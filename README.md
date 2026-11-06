@@ -1,12 +1,12 @@
-# Milo · M1A
+# Milo · 0.2.0
 
-Milo is a local-first Windows desktop application for conversations, notes, and projects. This milestone establishes the native desktop foundation. **No AI agent or model is connected.** Saving a note never sends it to an AI provider or fabricates a response.
+Milo is a local-first Windows desktop application for conversations, notes, and projects. Version 0.2 adds the lavender/graphite design system, persistent Theme Studio, and a resizable Working Mode layout. **No AI agent or model is connected.** Saving a note never sends it to an AI provider or fabricates a response.
 
-![Milo home](evidence/screenshots/home.png)
+![Milo home](evidence/ui-refinement/home-aurora.png)
 
 ## Run the desktop app
 
-The built installer is `release/Milo-Setup-0.1.0-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. Neither build needs Node, pnpm, Python, or a development server on the destination machine.
+The current installer is `release/Milo-Setup-0.2.0-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. Neither build needs Node, pnpm, Python, or a development server on the destination machine. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
@@ -34,12 +34,14 @@ pnpm.cmd start
 - Markdown, fenced code, syntax highlighting, and code copy. External links require native confirmation. Remote images and raw HTML execution are not enabled.
 - Projects: name/description, optional native-picked local directory, rename/edit, overview/activity, project chats, and metadata removal with native confirmation. Removing a project preserves the actual directory **and its conversations**, which move to personal space.
 - SQLite-backed global search across titles, notes, project names, and descriptions. Arrow keys and Enter navigate results.
-- Obsidian/warm-graphite appearance, system/reduced motion, note keyboard preferences, and persistent sidebar/window state.
+- Theme Studio in Settings: Dark, Light, True Black, and System bases; seven palettes and Custom; single/dual/triple accents; five backgrounds; glass, motion, gradient intensity, and speed controls. All changes preview immediately and persist.
+- Resizable Working Mode layout with keyboard/pointer separators, optional preview pane, Focus Mode, project metadata selection, and saved layout preferences. Editor, file access, terminal, browser, and agent execution are explicitly unavailable.
+- Collapsible chat history, note keyboard preferences, and persistent sidebar/window state. Ambient animation pauses while the window is inactive/hidden and respects Windows reduced motion.
 - Native minimize/maximize/restore/close, app menu, single-instance behavior, startup errors, and renderer error boundaries.
 
 Shortcuts: **Ctrl+N** new chat, **Ctrl+K** search, **Ctrl+,** settings, **Ctrl+Shift+H** home, **Ctrl+Enter** save note. Enter also saves when that preference is enabled; Shift+Enter inserts a line break. Use Tab/Shift+Tab to navigate controls and Escape to dismiss dialogs.
 
-Workspace, agents, accounts/models, usage, and Jev Auto mode are truthfully marked as future work. M1A does not read project source, run terminals, call providers, or manipulate Git.
+Working Mode is a layout foundation. Functional workspace tools, agents, accounts/models, usage, and Jev Auto mode remain future work. Milo does not read project source, run terminals, call providers, or manipulate Git. Ctrl+Shift+F toggles Working Mode's Focus Mode.
 
 ## Data and updates
 
@@ -62,4 +64,4 @@ The unit tests exercise real SQLite and filesystem sentinels. Desktop tests laun
 
 `scripts/installer-smoke.ps1` provides guarded **Install** and **Uninstall** stages for an isolated per-user installation. See [PACKAGING.md](PACKAGING.md) before running it; it intentionally refuses to overwrite an existing Milo installation.
 
-See [M1A_REPORT.md](M1A_REPORT.md) for real results and remaining manual checks, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
+See [UI_REFINEMENT_REPORT.md](UI_REFINEMENT_REPORT.md) for this milestone's results/screenshots, [M1A_REPORT.md](M1A_REPORT.md) for the desktop foundation history, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.

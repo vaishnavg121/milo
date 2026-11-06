@@ -10,6 +10,7 @@ import { ChatView } from './views/Chat';
 import { Library } from './views/Library';
 import { ProjectView } from './views/Project';
 import { FutureView, SettingsView } from './views/Settings';
+import { WorkingMode } from './views/WorkingMode';
 function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
@@ -97,6 +98,11 @@ function Desktop() {
     route.page === 'project' ? data.projects.find((p) => p.id === route.id) : undefined;
   return (
     <div className={`desktop-shell ${data.preferences.sidebarCollapsed ? 'is-collapsed' : ''}`}>
+      <div className="ambient-background" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
       <Shell
         route={route}
         navigate={setRoute}
@@ -106,7 +112,7 @@ function Desktop() {
       <div className="desktop-main">
         <TitleBar route={route} />
         <main
-          className={`main-content ${route.page === 'chat' ? 'main-chat' : ''}`}
+          className={`main-content ${['chat', 'workspace'].includes(route.page) ? 'main-chat' : ''}`}
           id="main-content"
         >
           {route.page === 'home' && (
@@ -115,6 +121,12 @@ function Desktop() {
               newChat={() => newChat()}
               newProject={() => setProjectDraft({})}
               openProject={openProject}
+              saveNote={async (content, projectId) => {
+                const chat = await request('chat.create', { projectId });
+                await request('message.save', { chatId: chat.id, content });
+                await refresh();
+                setRoute({ page: 'chat', id: chat.id });
+              }}
             />
           )}
           {(route.page === 'chats' || route.page === 'projects') && (
@@ -127,7 +139,12 @@ function Desktop() {
             />
           )}
           {route.page === 'chat' && (
-            <ChatView key={route.id} id={route.id} removed={() => setRoute({ page: 'chats' })} />
+            <ChatView
+              key={route.id}
+              id={route.id}
+              removed={() => setRoute({ page: 'chats' })}
+              opened={(id) => setRoute({ page: 'chat', id })}
+            />
           )}
           {route.page === 'project' &&
             (selectedProject ? (
@@ -145,9 +162,8 @@ function Desktop() {
               </div>
             ))}
           {route.page === 'settings' && <SettingsView />}
-          {(route.page === 'workspace' || route.page === 'agents') && (
-            <FutureView kind={route.page} />
-          )}
+          {route.page === 'workspace' && <WorkingMode navigate={setRoute} newChat={newChat} />}
+          {route.page === 'agents' && <FutureView kind="agents" />}
         </main>
       </div>
       {projectDraft && (

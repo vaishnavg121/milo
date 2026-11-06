@@ -1,16 +1,5 @@
-import {
-  Check,
-  ChevronRight,
-  CircleHelp,
-  HardDrive,
-  Info,
-  Keyboard,
-  Monitor,
-  Palette,
-  ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
-} from 'lucide-react';
+import { ThemeStudioView } from '../components/ThemeStudio';
+import { HardDrive, Keyboard, ShieldCheck, Sparkles } from 'lucide-react';
 import type { Preferences } from '../../../shared/contracts';
 import { Button, PageHeader, SectionHeading } from '../components/ui';
 import { request, useMilo } from '../state';
@@ -28,55 +17,7 @@ export function SettingsView() {
         title="Settings"
         description="A few thoughtful choices. A space that feels like yours."
       />
-      <section className="settings-section">
-        <SectionHeading title="Appearance" />
-        <div className="settings-card">
-          <div className="setting-description">
-            <Palette size={18} />
-            <div>
-              <h3>Choose your atmosphere</h3>
-              <p>Two quiet takes on a dark workspace.</p>
-            </div>
-          </div>
-          <div className="theme-options">
-            {(['obsidian', 'warm'] as const).map((theme) => (
-              <button
-                key={theme}
-                className={`theme-option ${theme} ${data.preferences.theme === theme ? 'selected' : ''}`}
-                onClick={() => save({ theme })}
-                aria-pressed={data.preferences.theme === theme}
-              >
-                <span className="theme-preview">
-                  <i />
-                  <span>
-                    <b />
-                    <b />
-                    <b />
-                  </span>
-                </span>
-                <span>
-                  {theme === 'obsidian' ? 'Obsidian' : 'Warm graphite'}
-                  {data.preferences.theme === theme && <Check size={13} />}
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="setting-row">
-            <div>
-              <h3>Reduced motion</h3>
-              <p>System follows Windows. Reduced keeps transitions still.</p>
-            </div>
-            <select
-              aria-label="Motion preference"
-              value={data.preferences.motion}
-              onChange={(e) => save({ motion: e.target.value as Preferences['motion'] })}
-            >
-              <option value="system">Follow system</option>
-              <option value="reduced">Reduce motion</option>
-            </select>
-          </div>
-        </div>
-      </section>
+      <ThemeStudioView />
       <section className="settings-section">
         <SectionHeading title="Everyday preferences" />
         <div className="settings-card">
@@ -133,7 +74,7 @@ export function SettingsView() {
             <span>
               Milo
               <strong>
-                {info?.version || '0.1.0'}{' '}
+                {info?.version || '0.2.0'}{' '}
                 <small>{info?.packaged ? 'Packaged desktop' : 'Development build'}</small>
               </strong>
             </span>

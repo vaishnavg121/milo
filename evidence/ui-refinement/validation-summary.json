@@ -1,0 +1,47 @@
+{
+  "milestone": "Milo UI refinement / 0.2.0",
+  "verifiedAtUtc": "2026-11-06T20:39:43.5961785Z",
+  "typecheck": "passed",
+  "unit": {
+    "passed": 17,
+    "failed": 0,
+    "skipped": 0
+  },
+  "desktop": {
+    "startTime": "2026-11-06T20:34:29.196Z",
+    "duration": 30891.489,
+    "expected": 4,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "packaged": {
+    "startTime": "2026-11-06T20:37:00.409Z",
+    "duration": 5801.723,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "packagedIdentity": {
+    "name": "Milo",
+    "version": "0.2.0",
+    "packaged": true,
+    "webPreferences": {
+      "sandbox": true,
+      "nodeIntegration": false,
+      "contextIsolation": true
+    }
+  },
+  "build": "passed",
+  "nsisPackaging": "completed",
+  "installer": {
+    "path": "release/Milo-Setup-0.2.0-x64.exe",
+    "bytes": 125998254,
+    "sha256": "320dc6f0acfdf4df331b299b5bd43b88438578e88a6c3a06794b91989ee4972b",
+    "signed": false
+  },
+  "installerInstallUninstall": "Not repeated for 0.2.0; previous 0.1.0 verification is historical.",
+  "databaseSchemaVersion": 1,
+  "dependenciesAdded": 0
+}

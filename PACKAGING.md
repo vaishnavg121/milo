@@ -13,9 +13,9 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/Milo-Setup-0.1.0-x64.exe` — per-user assisted installer.
+- `release/Milo-Setup-0.2.0-x64.exe` — per-user assisted installer.
 - `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
-- `release/Milo-Setup-0.1.0-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+- `release/Milo-Setup-0.2.0-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
@@ -35,7 +35,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\installer-smok
 
 Uninstall checks exact ownership before launching the uninstaller. It verifies executable/registration/Start Menu removal and preservation of both a standard Milo userData sentinel and an outside-install source sentinel. It then removes only its own userData sentinel, leaving the data directory/database intact. The report is `evidence/installer-smoke.json`. Source-file preservation on actual project metadata removal is separately tested with real linked project directories in unit and desktop tests.
 
-The smoke test was actually executed for M1A, including the installed executable's persistence test and cleanup. The interactive optional desktop-checkbox click path was compiled but not clicked by automation; silent installation verified the unchecked default. Installer/upgrade behavior across other Windows accounts, long/unicode paths, external displays, high-contrast mode, signing trust, and OS versions remains release-hardening work. No claim is made that those combinations were tested.
+The installer smoke test was executed for M1A (0.1.0), including the installed executable's persistence test and cleanup. For the UI refinement milestone (0.2.0), NSIS packaging and the unpacked packaged application's persistence/theme restart test passed; installation/uninstallation was not repeated. The harness now reads the version from package.json. The interactive optional desktop-checkbox click path was compiled but not clicked by automation; silent installation verified the unchecked default in M1A. Installer/upgrade behavior across other Windows accounts, long/unicode paths, external displays, high-contrast mode, signing trust, and OS versions remains release-hardening work. No claim is made that those combinations were tested.
 
 ## User data and uninstall
 

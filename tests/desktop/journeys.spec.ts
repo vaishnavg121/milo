@@ -66,7 +66,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
       page.getByRole('heading', { name: 'Architecture notebook', exact: true }),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('button', { name: 'Warm graphite' }).click();
+    await page.getByRole('button', { name: 'Sunset palette' }).click();
     await page.getByLabel('Motion preference').selectOption('reduced');
     await page.getByLabel('Save notes with Enter').uncheck();
     await app.evaluate(({ BrowserWindow }) => {
@@ -88,7 +88,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds().width),
     ).toBe(1110);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Warm graphite' })).toHaveAttribute(
+    await expect(page.getByRole('button', { name: 'Sunset palette' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -98,7 +98,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
       await page.evaluate(() =>
         getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
       ),
-    ).toBe('#1b1917');
+    ).toBe('#17181e');
     await page.getByRole('button', { name: 'Chats', exact: true }).click();
     await page.locator('.chat-library-row').filter({ hasText: 'Architecture notebook' }).click();
     await expect(page.locator('.message')).toHaveCount(1);

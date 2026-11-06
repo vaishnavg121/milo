@@ -1,3 +1,4 @@
+import type { ThemeStudio, WorkspaceLayout } from './appearance';
 export type Project = {
   id: string;
   name: string;
@@ -33,6 +34,9 @@ export type Preferences = {
   motion: 'system' | 'reduced';
   sidebarCollapsed: boolean;
   sendWithEnter: boolean;
+  chatHistoryCollapsed?: boolean;
+  themeStudio?: ThemeStudio;
+  workspaceLayout?: WorkspaceLayout;
 };
 export type Activity = {
   id: number;
@@ -89,7 +93,10 @@ export interface Operations {
   'preferences.update': { input: Partial<Preferences>; output: Preferences };
   'app.info': { input: undefined; output: AppInfo };
   'window.control': { input: { action: 'minimize' | 'maximize' | 'close' }; output: boolean };
-  'window.state': { input: undefined; output: { maximized: boolean } };
+  'window.state': {
+    input: undefined;
+    output: { maximized: boolean; minimized: boolean; visible: boolean; focused: boolean };
+  };
   'link.open': { input: { url: string }; output: boolean };
   'clipboard.write': { input: { text: string }; output: boolean };
 }

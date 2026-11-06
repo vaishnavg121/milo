@@ -28,7 +28,7 @@ type Props = {
   search: () => void;
 };
 export function Shell({ route, navigate, newChat, search }: Props) {
-  const { data, refresh, attempt } = useMilo();
+  const { data, info, refresh, attempt } = useMilo();
   const collapsed = data.preferences.sidebarCollapsed;
   const nav = [
     {
@@ -106,12 +106,12 @@ export function Shell({ route, navigate, newChat, search }: Props) {
         <button
           className={`nav-item ${route.page === 'workspace' ? 'active' : ''}`}
           onClick={() => navigate({ page: 'workspace' })}
-          title="Workspace · available in M1B"
+          title="Working Mode · layout foundation"
           aria-label="Workspace"
         >
           <TerminalSquare size={17} />
           <span>Workspace</span>
-          <small>M1B</small>
+          <small>LAYOUT</small>
         </button>
         <button
           className={`nav-item ${route.page === 'agents' ? 'active' : ''}`}
@@ -182,7 +182,7 @@ export function Shell({ route, navigate, newChat, search }: Props) {
         >
           <Settings2 size={17} />
           <span>Settings</span>
-          <small>v0.1</small>
+          <small>v{info?.version || '0.2.0'}</small>
         </button>
       </div>
     </aside>

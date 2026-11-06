@@ -1,0 +1,152 @@
+export type PaletteId =
+  | 'aurora'
+  | 'forest'
+  | 'oceanic'
+  | 'sunset'
+  | 'cosmic'
+  | 'arctic'
+  | 'obsidian'
+  | 'custom';
+export type ThemeStudio = {
+  version: 1;
+  base: 'dark' | 'light' | 'black' | 'system';
+  palette: PaletteId;
+  accentMode: 'single' | 'dual' | 'triple';
+  colors: [string, string, string];
+  background: 'solid' | 'waves' | 'aurora' | 'mesh' | 'radial';
+  glass: 'off' | 'subtle' | 'frosted';
+  motion: 'off' | 'subtle' | 'normal';
+  gradientIntensity: number;
+  animationSpeed: number;
+};
+export type WorkspaceLayout = {
+  explorer: number;
+  agent: number;
+  terminal: number;
+  focus: boolean;
+  preview: boolean;
+  projectId: string | null;
+};
+export const palettes: {
+  id: Exclude<PaletteId, 'custom'>;
+  name: string;
+  description: string;
+  colors: [string, string, string];
+}[] = [
+  {
+    id: 'aurora',
+    name: 'Aurora',
+    description: 'Lavender · sage · graphite',
+    colors: ['#b9a6ea', '#a8c4b0', '#90bdd3'],
+  },
+  {
+    id: 'forest',
+    name: 'Forest',
+    description: 'Sage · moss · graphite',
+    colors: ['#a8c7ad', '#cad1a0', '#8bbdb7'],
+  },
+  {
+    id: 'oceanic',
+    name: 'Oceanic',
+    description: 'Blue · cyan',
+    colors: ['#90b7e6', '#8bcdd0', '#acb8e6'],
+  },
+  {
+    id: 'sunset',
+    name: 'Sunset',
+    description: 'Amber · coral',
+    colors: ['#e6b38c', '#dfa29e', '#c7abd3'],
+  },
+  {
+    id: 'cosmic',
+    name: 'Cosmic',
+    description: 'Violet · magenta',
+    colors: ['#ba9ee6', '#d2a1ce', '#9eaee1'],
+  },
+  {
+    id: 'arctic',
+    name: 'Arctic',
+    description: 'Ice blue · slate',
+    colors: ['#a4ccd9', '#aab6d0', '#a6c9c0'],
+  },
+  {
+    id: 'obsidian',
+    name: 'Obsidian',
+    description: 'Quiet monochrome',
+    colors: ['#c4c7d0', '#aeb4bf', '#d6d8df'],
+  },
+];
+export const defaultStudio: ThemeStudio = {
+  version: 1,
+  base: 'dark',
+  palette: 'aurora',
+  accentMode: 'dual',
+  colors: [...palettes[0].colors],
+  background: 'aurora',
+  glass: 'subtle',
+  motion: 'subtle',
+  gradientIntensity: 28,
+  animationSpeed: 35,
+};
+export const defaultLayout: WorkspaceLayout = {
+  explorer: 21,
+  agent: 28,
+  terminal: 29,
+  focus: false,
+  preview: false,
+  projectId: null,
+};
+
+export function studioForLegacy(theme: 'obsidian' | 'warm', studio?: ThemeStudio): ThemeStudio {
+  if (studio) return studio;
+  return theme === 'warm'
+    ? { ...defaultStudio, palette: 'sunset', colors: [...palettes[3].colors] }
+    : defaultStudio;
+}
+function channels(hex: string) {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+}
+function luminance(hex: string) {
+  return channels(hex)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+}
+export function contrast(a: string, b: string) {
+  const x = luminance(a),
+    y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+export function readableAccent(color: string, background: string, ratio = 4.5) {
+  if (contrast(color, background) >= ratio) return color;
+  const end =
+    contrast('#ffffff', background) > contrast('#111111', background) ? '#ffffff' : '#111111';
+  const from = channels(color),
+    to = channels(end);
+  for (let step = 1; step <= 100; step++) {
+    const mixed =
+      '#' +
+      from
+        .map((v, i) =>
+          Math.round((v + ((to[i] - v) * step) / 100) * 255)
+            .toString(16)
+            .padStart(2, '0'),
+        )
+        .join('');
+    if (contrast(mixed, background) >= ratio) return mixed;
+  }
+  return end;
+}
+export function resolveTheme(studio: ThemeStudio, systemLight = false) {
+  const base = studio.base === 'system' ? (systemLight ? 'light' : 'dark') : studio.base;
+  const surface = base === 'light' ? '#ffffff' : base === 'black' ? '#111116' : '#20212b';
+  const [primary, secondary, tertiary] = studio.colors;
+  return {
+    base,
+    surface,
+    primary,
+    secondary: studio.accentMode === 'single' ? primary : secondary,
+    tertiary: studio.accentMode === 'triple' ? tertiary : primary,
+    accentText: readableAccent(primary, surface),
+    onAccent: contrast('#111111', primary) >= contrast('#ffffff', primary) ? '#111111' : '#ffffff',
+  };
+}

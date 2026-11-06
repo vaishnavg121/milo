@@ -1,5 +1,15 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { AppInfo, Operation, Operations, Snapshot } from '../../shared/contracts';
+import { studioForLegacy, type ThemeStudio } from '../../shared/appearance';
+import { useAppearance } from './theme';
 
 export async function request<K extends Operation>(
   operation: K,
@@ -30,6 +40,10 @@ type Store = {
   refresh: () => Promise<void>;
   notify: (message: string, error?: boolean) => void;
   attempt: (work: () => Promise<void>) => Promise<void>;
+  studio: ThemeStudio;
+  updateStudio: (patch: Partial<ThemeStudio>) => void;
+  themeSaving: boolean;
+  themeError: string;
 };
 const Context = createContext<Store | null>(null);
 export function MiloProvider({ children }: { children: ReactNode }) {
@@ -37,6 +51,41 @@ export function MiloProvider({ children }: { children: ReactNode }) {
     [info, setInfo] = useState<AppInfo | null>(null);
   const [loading, setLoading] = useState(true),
     [error, setError] = useState('');
+  const [preview, setPreview] = useState<ThemeStudio | null>(null);
+  const [themeSaving, setThemeSaving] = useState(false),
+    [themeError, setThemeError] = useState('');
+  const studio = preview || studioForLegacy(data.preferences.theme, data.preferences.themeStudio);
+  const studioRef = useRef(studio);
+  studioRef.current = studio;
+  const themeQueue = useRef(Promise.resolve());
+  const themeGeneration = useRef(0);
+  const updateStudio = useCallback((patch: Partial<ThemeStudio>) => {
+    const next = { ...studioRef.current, ...patch };
+    studioRef.current = next;
+    setPreview(next);
+    setThemeSaving(true);
+    setThemeError('');
+    const generation = ++themeGeneration.current;
+    themeQueue.current = themeQueue.current
+      .catch(() => {})
+      .then(async () => {
+        if (generation !== themeGeneration.current) return;
+        try {
+          const preferences = await request('preferences.update', { themeStudio: next });
+          if (generation === themeGeneration.current) {
+            setData((current) => ({ ...current, preferences }));
+            setPreview(null);
+            setThemeSaving(false);
+          }
+        } catch (e) {
+          if (generation === themeGeneration.current) {
+            setThemeError((e as Error).message);
+            setThemeSaving(false);
+          }
+        }
+      });
+  }, []);
+  useAppearance(studio, data.preferences.motion === 'reduced');
   const [toast, setToast] = useState<{ message: string; error: boolean; key: number } | null>(null);
   const notify = useCallback(
     (message: string, error = false) => setToast({ message, error, key: Date.now() }),
@@ -75,16 +124,26 @@ export function MiloProvider({ children }: { children: ReactNode }) {
     };
   }, []);
   useEffect(() => {
-    document.documentElement.dataset.theme = data.preferences.theme;
-    document.documentElement.dataset.motion = data.preferences.motion;
-  }, [data.preferences]);
-  useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), toast.error ? 8000 : 3500);
     return () => clearTimeout(timer);
   }, [toast]);
   return (
-    <Context.Provider value={{ data, info, loading, error, refresh, notify, attempt }}>
+    <Context.Provider
+      value={{
+        data,
+        info,
+        loading,
+        error,
+        refresh,
+        notify,
+        attempt,
+        studio,
+        updateStudio,
+        themeSaving,
+        themeError,
+      }}
+    >
       {children}
       {toast && (
         <div

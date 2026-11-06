@@ -9,6 +9,39 @@ const name = z
 const description = z.string().trim().max(4000);
 const empty = z.undefined();
 const projectId = id.nullable();
+export const themeStudioSchema = z.strictObject({
+  version: z.literal(1),
+  base: z.enum(['dark', 'light', 'black', 'system']),
+  palette: z.enum([
+    'aurora',
+    'forest',
+    'oceanic',
+    'sunset',
+    'cosmic',
+    'arctic',
+    'obsidian',
+    'custom',
+  ]),
+  accentMode: z.enum(['single', 'dual', 'triple']),
+  colors: z.tuple([
+    z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  ]),
+  background: z.enum(['solid', 'waves', 'aurora', 'mesh', 'radial']),
+  glass: z.enum(['off', 'subtle', 'frosted']),
+  motion: z.enum(['off', 'subtle', 'normal']),
+  gradientIntensity: z.number().int().min(0).max(100),
+  animationSpeed: z.number().int().min(10).max(100),
+});
+const workspaceLayoutSchema = z.strictObject({
+  explorer: z.number().min(15).max(32),
+  agent: z.number().min(20).max(38),
+  terminal: z.number().min(18).max(48),
+  focus: z.boolean(),
+  preview: z.boolean(),
+  projectId: id.nullable(),
+});
 export const schemas = {
   snapshot: empty,
   'project.create': z.strictObject({ name, description, directoryToken: id.optional() }),
@@ -31,6 +64,9 @@ export const schemas = {
     motion: z.enum(['system', 'reduced']).optional(),
     sidebarCollapsed: z.boolean().optional(),
     sendWithEnter: z.boolean().optional(),
+    chatHistoryCollapsed: z.boolean().optional(),
+    themeStudio: themeStudioSchema.optional(),
+    workspaceLayout: workspaceLayoutSchema.optional(),
   }),
   'app.info': empty,
   'window.control': z.strictObject({ action: z.enum(['minimize', 'maximize', 'close']) }),

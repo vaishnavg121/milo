@@ -5,6 +5,9 @@
 @import './chat.css';
 @import './settings.css';
 @import './preferences.css';
+@import './refinement.css';
+@import './studio.css';
+@import './workspace.css';
 @keyframes enter {
   from {
     opacity: 0;

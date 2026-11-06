@@ -1,4 +1,4 @@
-# Milo M1A architecture
+# Milo desktop architecture
 
 Milo is one Electron application, with a React/TypeScript renderer built by electron-vite. It has no web/backend service pair. `milo://app/index.html` serves packaged assets from a restricted custom protocol. Development uses electron-vite's local renderer server; the packaged executable never depends on it.
 
@@ -34,5 +34,13 @@ One React context owns the persisted snapshot and application information; route
 Electron's userData path contains the database. Window dimensions, normal placement, maximized state, and preferences persist in SQLite. Restoration checks display work areas, handles disconnected monitors, and normalizes Windows frame bounds to prevent size drift. The OS single-instance lock focuses the existing window. Main shutdown closes SQLite; startup failures explain how to recover without deleting data. Development and production both keep context isolation, sandboxing, and Node-disabled renderer settings.
 
 ## M1B extension points
+
+### UI refinement / 0.2
+
+`src/shared/appearance.ts` defines versioned appearance/layout types, harmonious preset palettes, and contrast-aware accent resolution. The existing `preferences.update` IPC operation accepts optional strict `themeStudio`, `workspaceLayout`, and `chatHistoryCollapsed` fields. They live in the existing SQLite settings JSON; schema version 1, project/chat/message tables, and legacy preference keys remain intact. Old warm appearance maps to Sunset; other legacy defaults map to Aurora until customized.
+
+The renderer's shared appearance hook applies root variables and attributes across every view, menu, and dialog. Token declarations are centralized in `styles/tokens.css`; component CSS has no literal color values. Theme preview updates immediately; serialized/coalesced persistence reports saving or failure explicitly. `window.state` retains its `maximized` field and adds read-only minimized/visible/focused flags. A 1.5-second fallback and visibility/focus events pause transform-only ambient animation even under Electron debugging, where document visibility alone is insufficient.
+
+Working Mode persists panel proportions, Focus Mode, preview visibility, and selected project metadata. Pointer resizing updates local layout without database writes until release; keyboard changes and final layout saves use the existing preferences operation. Tools remain disabled and no filesystem, process, browser, or agent capabilities were added.
 
 The Workspace route and project directory identity already exist. M1B can add a project-scoped capability layer for file access, editor persistence, bounded terminal lifecycle, isolated browser surfaces, and Git operations behind additional typed IPC operations. Keep privileged operations in main or dedicated supervised processes. Do not broaden the existing preload into unrestricted Node or shell access. Agent adapters begin later, after workspace boundaries are tested. Manual orchestration remains the default; no Jev dependency or Auto-mode runtime is present.

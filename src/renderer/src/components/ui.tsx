@@ -27,14 +27,28 @@ export function IconButton({
 }
 export function Brand({ size = 36, className = '' }: { size?: number; className?: string }) {
   return (
-    <img
+    <svg
       className={`brand-mark ${className}`}
       width={size}
       height={size}
-      src="./brand/milo.svg"
-      alt="Milo"
-      draggable={false}
-    />
+      viewBox="0 0 64 64"
+      role="img"
+      aria-label="Milo"
+    >
+      <rect
+        x="1"
+        y="1"
+        width="62"
+        height="62"
+        rx="17"
+        fill="var(--raised)"
+        stroke="var(--accent-line)"
+      />
+      <path
+        d="M17 45V22c0-2 2.5-3 4-1.4L32 33l11-12.4c1.5-1.6 4-.6 4 1.4v23h-7V33l-8 9-8-9v12Z"
+        fill="var(--accent-text)"
+      />
+    </svg>
   );
 }
 export function Empty({

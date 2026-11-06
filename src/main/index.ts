@@ -143,7 +143,12 @@ async function dispatch(operation: Operation, input: any) {
         packaged: app.isPackaged,
       };
     case 'window.state':
-      return { maximized: mainWindow!.isMaximized() };
+      return {
+        maximized: mainWindow!.isMaximized(),
+        minimized: mainWindow!.isMinimized(),
+        visible: mainWindow!.isVisible(),
+        focused: mainWindow!.isFocused(),
+      };
     case 'window.control':
       if (input.action === 'minimize') mainWindow!.minimize();
       else if (input.action === 'maximize')

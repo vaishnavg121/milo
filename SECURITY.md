@@ -1,6 +1,8 @@
-# Milo M1A security
+# Milo desktop security
 
-M1A organizes local notes and project metadata. It does not execute code, run agents/terminals, browse project files, collect usage, authenticate accounts, or store provider credentials.
+Milo organizes local notes and project metadata. The 0.2 UI milestone adds appearance and layout preferences, not execution privileges. It does not execute code, run agents/terminals, browse project files, collect usage, authenticate accounts, or store provider credentials.
+
+Theme colors are validated six-digit hex values; bases, effects, and palettes are allowlisted; numeric effect and panel ranges are bounded. CSS strings, URLs, unknown fields, and path-like project IDs are rejected. Existing IPC operations and SQLite schema remain in place. The read-only window-state response additionally exposes visibility flags for animation pausing. The preload API and Electron security configuration are unchanged.
 
 ## Implemented guarantees
 

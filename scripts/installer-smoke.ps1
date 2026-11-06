@@ -25,7 +25,8 @@ if ($Stage -eq 'Install') {
     New-Item -ItemType Directory -Path (Split-Path -Parent $installDir),$userData -Force | Out-Null
     Set-Content -LiteralPath $sentinel -Value 'Milo uninstall must preserve user data.'
     Set-Content -LiteralPath $linked -Value 'Linked source files must remain untouched.'
-    $installer = Join-Path $root 'release\Milo-Setup-0.1.0-x64.exe'
+    $version = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
+    $installer = Join-Path $root "release\Milo-Setup-$version-x64.exe"
     $process = Start-Process -FilePath $installer -ArgumentList @('/S','/currentuser',"/D=$installDir") -WindowStyle Hidden -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
     if (-not (Test-Path -LiteralPath (Join-Path $installDir 'Milo.exe'))) { throw 'Installed executable is missing.' }

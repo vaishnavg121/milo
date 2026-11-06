@@ -1,0 +1,354 @@
+.working-mode {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 22px 24px 0;
+}
+.working-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.working-toolbar h1 {
+  font-size: 24px;
+  letter-spacing: -0.6px;
+  font-weight: 450;
+  margin: 6px 0 0;
+}
+.workspace-toolbar-actions {
+  display: flex;
+  gap: 7px;
+}
+.workspace-toolbar-actions .button {
+  font-size: 10px;
+  padding: 7px 9px;
+}
+.workspace-toolbar-actions .button[aria-pressed='true'] {
+  background: var(--selected);
+  border-color: var(--accent-line);
+  color: var(--accent-text);
+}
+.workspace-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.8;
+  padding: 17px 1px;
+}
+.workspace-banner > svg {
+  color: var(--sage-text);
+}
+.working-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+}
+.working-grid {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+}
+.work-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--glass);
+}
+.work-panel > header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  min-height: 38px;
+  flex-wrap: wrap;
+}
+.work-panel > header h2 {
+  color: var(--secondary);
+  font-size: 10px;
+  font-weight: 500;
+}
+.work-panel header > .neutral-badge {
+  margin-left: auto;
+  font-size: 7px;
+}
+.workspace-project-label {
+  display: block;
+  padding: 14px 11px;
+  font-size: 9px;
+  color: var(--muted);
+}
+.workspace-project-label select {
+  width: 100%;
+  display: block;
+  margin-top: 7px;
+  font-size: 10px;
+  padding: 7px;
+}
+.project-root-row {
+  padding: 7px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent-text);
+}
+.project-root-row strong {
+  font-size: 11px;
+  font-weight: 450;
+  overflow-wrap: anywhere;
+}
+.project-root-row small {
+  width: 100%;
+  font: 8px/1.7 var(--font-mono);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.panel-help {
+  font-size: 10px;
+  color: var(--muted);
+  padding: 4px 12px;
+  line-height: 1.8;
+}
+.explorer-unavailable {
+  padding: 24px 12px;
+  color: var(--muted);
+}
+.disabled-tree-line {
+  display: block;
+  width: 80%;
+  height: 4px;
+  background: var(--border-strong);
+  border-radius: 3px;
+  margin: 0 0 14px 6px;
+}
+.disabled-tree-line.short {
+  width: 58%;
+  margin-left: 20px;
+}
+.explorer-unavailable p {
+  font-size: 9px;
+  line-height: 1.9;
+  margin-top: 21px;
+}
+.editor-panel,
+.terminal-panel {
+  background: var(--code-bg);
+}
+.editor-surface {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 20px 10px;
+  overflow: auto;
+}
+.editor-symbol {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  margin-bottom: 20px;
+}
+.editor-surface h2 {
+  font-size: 21px;
+  letter-spacing: -0.6px;
+  font-weight: 400;
+}
+.editor-surface > p {
+  font-size: 11px;
+  line-height: 1.9;
+  color: var(--muted);
+  margin: 12px 0;
+}
+.editor-caption {
+  font-size: 8px;
+  color: var(--faint);
+  line-height: 1.7;
+}
+.editor-caption > span {
+  padding: 0 4px;
+}
+.panel-resizer {
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+}
+.panel-resizer i {
+  height: 28px;
+  width: 2px;
+  border-radius: 4px;
+  background: var(--border-strong);
+}
+.panel-resizer:hover i,
+.panel-resizer:focus-visible i {
+  background: var(--accent-text);
+}
+.panel-resizer.horizontal {
+  cursor: row-resize;
+}
+.panel-resizer.horizontal i {
+  height: 2px;
+  width: 28px;
+}
+.agent-setup {
+  flex: 1;
+  padding: 17px 13px;
+  overflow: auto;
+}
+.agent-setup h3 {
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -0.6px;
+  font-weight: 400;
+  margin: 20px 0 15px;
+}
+.agent-setup p {
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.9;
+}
+.agent-setup .button {
+  margin-top: 19px;
+  font-size: 10px;
+  white-space: normal;
+}
+.agent-setup .arrow-link {
+  display: flex;
+  margin-top: 15px;
+  font-size: 9px;
+}
+.agent-panel > textarea {
+  margin: 0 10px 10px;
+  width: calc(100% - 20px);
+  font-size: 9px;
+  line-height: 1.8;
+  resize: none;
+  background: var(--bg);
+  padding: 10px;
+}
+.terminal-surface {
+  padding: 18px;
+  font: 11px/1.9 var(--font-mono);
+  color: var(--secondary);
+  overflow: auto;
+}
+.terminal-surface p {
+  color: var(--muted);
+  margin-top: 7px;
+  font-size: 10px;
+}
+.browser-placeholder {
+  background: var(--surface);
+  border-top: 1px solid var(--border-strong);
+  padding: 12px;
+  max-height: 45%;
+  overflow: auto;
+}
+.browser-placeholder > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--secondary);
+}
+.browser-placeholder h3 {
+  font-size: 10px;
+  font-weight: 450;
+}
+.browser-placeholder .neutral-badge {
+  margin-left: auto;
+}
+.browser-placeholder input {
+  display: block;
+  margin-top: 12px;
+  width: 100%;
+  padding: 6px 8px;
+  font-size: 9px;
+}
+.browser-placeholder p {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.8;
+  margin-top: 8px;
+}
+.working-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  padding: 12px 0;
+  color: var(--muted);
+  font-size: 8px;
+  flex-shrink: 0;
+}
+.working-status > span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.working-status i {
+  font-style: normal;
+}
+.working-status button {
+  color: var(--danger);
+}
+@media (max-width: 1100px) {
+  .working-mode {
+    padding: 18px 14px 0;
+  }
+  .working-toolbar h1 {
+    font-size: 21px;
+  }
+  .workspace-toolbar-actions .button {
+    font-size: 9px;
+    padding: 7px;
+    gap: 5px;
+  }
+  .working-grid .work-panel header > .neutral-badge {
+    display: none;
+  }
+  .editor-surface h2 {
+    font-size: 17px;
+  }
+  .editor-surface > p {
+    font-size: 10px;
+  }
+  .editor-symbol {
+    padding: 10px;
+    margin-bottom: 15px;
+  }
+  .editor-symbol svg {
+    width: 25px;
+  }
+  .agent-setup {
+    padding: 14px 10px;
+  }
+  .agent-setup h3 {
+    font-size: 19px;
+  }
+  .working-status {
+    font-size: 7px;
+  }
+  .work-panel > header {
+    padding: 9px;
+  }
+}

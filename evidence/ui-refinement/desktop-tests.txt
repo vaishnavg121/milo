@@ -1,0 +1,14 @@
+> milo-desktop@0.2.0 test:desktop C:\Users\gvnag\Documents\ChatGPT\Milo
+> playwright test
+
+
+Running 4 tests using 1 worker
+
+(node:89144) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\desktop\boot.spec.ts:9:1 › secure native desktop boot (2.3s)
+  ok 2 tests\desktop\journeys.spec.ts:7:1 › projects, local notes, search, preferences, window state, and restart (8.0s)
+  ok 3 tests\desktop\journeys.spec.ts:146:1 › IPC rejects unsafe input; renderer content and navigation stay isolated; window controls work (10.2s)
+  ok 4 tests\desktop\theme.spec.ts:7:1 › Theme Studio, shared colors, home composer, Working Mode, motion, and restart (9.6s)
+
+  4 passed (30.9s)

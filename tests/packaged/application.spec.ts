@@ -26,12 +26,19 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
     await page.getByRole('button', { name: 'Save local note' }).click();
     await expect(page.locator('.message')).toHaveCount(1);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Forest palette', exact: true }).click();
+    await page.getByRole('button', { name: 'Light', exact: true }).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Saved on this device' }),
+    ).toBeVisible();
     await page.getByLabel('Motion preference').selectOption('reduced');
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Expand sidebar', exact: true })).toBeVisible();
     await app.close();
     app = await electron.launch({ executablePath, env: environment(data) });
     page = await app.firstWindow();
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'forest');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(page.getByRole('button', { name: 'Expand sidebar', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Chats', exact: true }).click();
     await page.locator('.chat-library-row').first().click();

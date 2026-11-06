@@ -11,11 +11,11 @@
   place-items: center;
   position: relative;
   margin: 5px auto 32px;
-  color: #ceaa7b;
+  color: var(--accent-text);
 }
 .future-orbit > span {
   position: absolute;
-  border: 1px solid #bda4762b;
+  border: 1px solid color-mix(in srgb, var(--accent) 16.9%, transparent);
   width: 100%;
   height: 100%;
   border-radius: 28px;
@@ -25,14 +25,14 @@
   width: 75%;
   height: 75%;
   transform: rotate(-10deg);
-  background: #bda47606;
+  background: color-mix(in srgb, var(--accent) 2.4%, transparent);
   border-radius: 22px;
 }
 .future-orbit > span:nth-child(3) {
   width: 50%;
   height: 50%;
   transform: rotate(15deg);
-  background: #bda47607;
+  background: color-mix(in srgb, var(--accent) 2.7%, transparent);
   border-radius: 14px;
 }
 .future-page h1 {
@@ -50,11 +50,11 @@
 }
 .roadmap-badge {
   display: inline-flex;
-  border: 1px solid #bda4762d;
-  background: #bda47607;
+  border: 1px solid color-mix(in srgb, var(--accent) 17.6%, transparent);
+  background: color-mix(in srgb, var(--accent) 2.7%, transparent);
   border-radius: 6px;
   padding: 8px 11px;
-  color: #baa27e;
+  color: var(--accent-text);
   font-size: 9px;
   margin-top: 22px;
 }
@@ -78,9 +78,9 @@
 }
 .roadmap-list > div > span:first-child {
   font: 9px var(--font-mono);
-  color: #b79b76;
+  color: var(--accent-text);
   padding: 6px;
-  border: 1px solid #b79b7628;
+  border: 1px solid color-mix(in srgb, var(--accent) 15.7%, transparent);
   border-radius: 5px;
 }
 .roadmap-list p {
@@ -88,22 +88,22 @@
 }
 .roadmap-list strong {
   display: block;
-  color: #ccbea8;
+  color: var(--secondary);
   font-size: 12px;
   font-weight: 450;
 }
 .roadmap-list small {
   display: block;
-  color: #a1937e;
+  color: var(--muted);
   font-size: 9px;
   line-height: 1.8;
   margin-top: 5px;
 }
 .not-enabled {
   font-size: 8px;
-  color: #9d8b6e;
+  color: var(--accent-text);
 }
 .future-page .future-footnote {
   font-size: 9px;
-  color: #9a896e;
+  color: var(--muted);
 }
