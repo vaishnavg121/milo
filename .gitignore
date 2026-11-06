@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.tsbuildinfo
+next-env.d.ts
+.env*
+!.env.example
+.jev-forge/
+*.sqlite*
+*.db
+*.log
+test-results/
+evidence/local/
