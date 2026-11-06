@@ -1,0 +1,34 @@
+appId: dev.milo.desktop
+productName: Milo
+electronDist: node_modules/electron/dist
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: resources/brand/milo.ico
+    to: milo.ico
+asar: true
+npmRebuild: false
+win:
+  target: nsis
+  icon: resources/brand/milo.ico
+  artifactName: Milo-Setup-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: false
+  include: resources/installer.nsh
+  createStartMenuShortcut: true
+  shortcutName: Milo
+  deleteAppDataOnUninstall: false
+  runAfterFinish: false
+  installerIcon: resources/brand/milo.ico
+  uninstallerIcon: resources/brand/milo.ico
+  installerHeaderIcon: resources/brand/milo.ico
+  uninstallDisplayName: Milo
+publish: null

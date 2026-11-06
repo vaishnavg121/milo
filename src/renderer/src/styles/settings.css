@@ -1,0 +1,109 @@
+.future-page {
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 55px 50px;
+  text-align: center;
+}
+.future-orbit {
+  width: 105px;
+  height: 105px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  margin: 5px auto 32px;
+  color: #ceaa7b;
+}
+.future-orbit > span {
+  position: absolute;
+  border: 1px solid #bda4762b;
+  width: 100%;
+  height: 100%;
+  border-radius: 28px;
+  transform: rotate(15deg);
+}
+.future-orbit > span:nth-child(2) {
+  width: 75%;
+  height: 75%;
+  transform: rotate(-10deg);
+  background: #bda47606;
+  border-radius: 22px;
+}
+.future-orbit > span:nth-child(3) {
+  width: 50%;
+  height: 50%;
+  transform: rotate(15deg);
+  background: #bda47607;
+  border-radius: 14px;
+}
+.future-page h1 {
+  font-size: 32px;
+  font-weight: 450;
+  letter-spacing: -1.2px;
+  margin: 15px 0;
+}
+.future-page > p {
+  font-size: 12px;
+  line-height: 1.9;
+  color: var(--muted);
+  max-width: 530px;
+  margin: 0 auto;
+}
+.roadmap-badge {
+  display: inline-flex;
+  border: 1px solid #bda4762d;
+  background: #bda47607;
+  border-radius: 6px;
+  padding: 8px 11px;
+  color: #baa27e;
+  font-size: 9px;
+  margin-top: 22px;
+}
+.roadmap-list {
+  text-align: left;
+  margin: 35px auto 24px;
+  max-width: 550px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.roadmap-list > div {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.roadmap-list > div:last-child {
+  border-bottom: 0;
+}
+.roadmap-list > div > span:first-child {
+  font: 9px var(--font-mono);
+  color: #b79b76;
+  padding: 6px;
+  border: 1px solid #b79b7628;
+  border-radius: 5px;
+}
+.roadmap-list p {
+  flex: 1;
+}
+.roadmap-list strong {
+  display: block;
+  color: #ccbea8;
+  font-size: 12px;
+  font-weight: 450;
+}
+.roadmap-list small {
+  display: block;
+  color: #a1937e;
+  font-size: 9px;
+  line-height: 1.8;
+  margin-top: 5px;
+}
+.not-enabled {
+  font-size: 8px;
+  color: #9d8b6e;
+}
+.future-page .future-footnote {
+  font-size: 9px;
+  color: #9a896e;
+}

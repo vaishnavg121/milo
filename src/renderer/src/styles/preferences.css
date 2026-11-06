@@ -1,0 +1,234 @@
+.settings-page {
+  max-width: 950px;
+}
+.settings-section {
+  margin-bottom: 29px;
+}
+.settings-card {
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 22px;
+  background: linear-gradient(120deg, #ffffff02, transparent);
+}
+.setting-description {
+  display: flex;
+  gap: 13px;
+  color: #bfa485;
+  align-items: flex-start;
+}
+.setting-description > div {
+  min-width: 0;
+  flex: 1;
+}
+.settings-card h3 {
+  color: #d1c4b3;
+  font-size: 12px;
+  font-weight: 450;
+}
+.settings-card p {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.9;
+  margin-top: 6px;
+}
+.theme-options {
+  display: flex;
+  gap: 14px;
+  margin: 22px 0 21px;
+}
+.theme-option {
+  width: 165px;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  text-align: left;
+  background: #ffffff02;
+}
+.theme-option.selected {
+  border-color: #c89c6c91;
+  box-shadow: 0 0 0 2px #c89c6c0d;
+}
+.theme-preview {
+  display: flex;
+  height: 75px;
+  border: 1px solid #fff1;
+  border-radius: 5px;
+  background: #151515;
+  overflow: hidden;
+}
+.theme-preview > i {
+  width: 32px;
+  background: #212121;
+  border-right: 1px solid #fff1;
+}
+.theme-preview > span {
+  flex: 1;
+  padding: 16px 14px;
+}
+.theme-preview b {
+  display: block;
+  height: 3px;
+  background: #ba9b7733;
+  margin-bottom: 7px;
+  width: 70%;
+  border-radius: 4px;
+}
+.theme-preview b:first-child {
+  background: #d7ad8266;
+  width: 40%;
+  height: 4px;
+}
+.theme-preview b:last-child {
+  width: 55%;
+}
+.warm .theme-preview {
+  background: #251f19;
+}
+.warm .theme-preview > i {
+  background: #362c22;
+}
+.theme-option > span:last-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 5px 4px;
+  font-size: 10px;
+  color: #c8b79f;
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-top: 21px;
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.setting-row:first-child {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
+}
+.setting-row select {
+  font-size: 10px;
+}
+.switch {
+  appearance: none;
+  flex-shrink: 0;
+  width: 31px;
+  height: 18px;
+  border-radius: 15px;
+  background: #39352e;
+  border: 1px solid #9f8a6a38;
+  padding: 0;
+  position: relative;
+  cursor: pointer;
+  transition: background var(--fast);
+}
+.switch:after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #b7aa96;
+  left: 2px;
+  top: 2px;
+  transition: transform var(--fast);
+}
+.switch:checked {
+  background: #b58c5e;
+  border-color: #cda876;
+}
+.switch:checked:after {
+  transform: translateX(13px);
+  background: #f4e6d0;
+}
+.data-directory {
+  display: block;
+  padding: 10px 12px;
+  margin: 15px 0 5px;
+  color: #b5a48d;
+  background: #0002;
+  border: 1px solid #c5a37717;
+  border-radius: 6px;
+  font: 10px/1.8 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.build-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+  border-top: 1px solid var(--border);
+  padding-top: 21px;
+  margin-top: 20px;
+}
+.build-facts > span {
+  font-size: 9px;
+  color: var(--muted);
+}
+.build-facts strong {
+  display: block;
+  color: #c1b29e;
+  font-size: 10px;
+  font-weight: 450;
+  margin-top: 7px;
+}
+.build-facts small {
+  display: block;
+  font-size: 7px;
+  color: var(--faint);
+  margin-top: 5px;
+}
+.integration-setting {
+  display: flex;
+  gap: 14px;
+  border: 1px solid #9f92702a;
+  padding: 21px;
+  border-radius: 10px;
+  background: #a28e6806;
+}
+.integration-setting > svg {
+  color: #a99a7d;
+}
+.integration-setting h3 {
+  font-size: 12px;
+  font-weight: 450;
+  color: #c4b69c;
+}
+.integration-setting p {
+  font-size: 10px;
+  color: #a79b87;
+  line-height: 1.9;
+  margin: 7px 0 13px;
+}
+.future-chips {
+  font-size: 8px;
+  color: #a38e71;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.future-chips i {
+  width: 2px;
+  height: 2px;
+  background: #9f8662;
+}
+.keyboard-reference {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 8px;
+  color: #a49379;
+  padding: 0 2px 16px;
+}
+.keyboard-reference kbd {
+  font: 8px var(--font-mono);
+  color: #b0a18a;
+  border: 1px solid #ad94722e;
+  padding: 3px 4px;
+  border-radius: 3px;
+  margin-right: 4px;
+}

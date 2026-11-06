@@ -1,0 +1,37 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type { MiloBridge, Operation } from '../shared/contracts';
+const operations: Operation[] = [
+  'snapshot',
+  'project.create',
+  'project.update',
+  'project.remove',
+  'directory.choose',
+  'chat.create',
+  'chat.update',
+  'chat.remove',
+  'chat.get',
+  'message.save',
+  'search',
+  'preferences.update',
+  'app.info',
+  'window.control',
+  'window.state',
+  'link.open',
+  'clipboard.write',
+];
+const bridge: MiloBridge = {
+  invoke(operation, input) {
+    if (!operations.includes(operation))
+      return Promise.resolve({ ok: false, error: 'Unknown operation.' });
+    return ipcRenderer.invoke('milo:invoke', operation, input);
+  },
+  onShortcut(listener) {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      action: 'search' | 'new-chat' | 'home' | 'settings',
+    ) => listener(action);
+    ipcRenderer.on('milo:shortcut', handler);
+    return () => ipcRenderer.removeListener('milo:shortcut', handler);
+  },
+};
+contextBridge.exposeInMainWorld('milo', Object.freeze(bridge));

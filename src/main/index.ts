@@ -1,0 +1,352 @@
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  Menu,
+  net,
+  protocol,
+  screen,
+  session,
+  shell,
+} from 'electron';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { Repository } from './database';
+import {
+  externalURL,
+  isTrustedFrame,
+  resourcePath,
+  restoreBounds,
+  selectedDirectory,
+  type WindowState,
+} from './policy';
+import { schemas } from '../shared/validation';
+import type { Operation, Preferences } from '../shared/contracts';
+
+const here = dirname(fileURLToPath(import.meta.url));
+app.setName('Milo');
+app.setAppUserModelId('dev.milo.desktop');
+// Test-only process launch configuration: never exposed to renderer/IPC.
+if (process.env.MILO_TEST_DATA) app.setPath('userData', process.env.MILO_TEST_DATA);
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'milo', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
+const ownInstance = app.requestSingleInstanceLock();
+if (!ownInstance) app.quit();
+let mainWindow: BrowserWindow | null = null;
+let repository: Repository;
+const directoryGrants = new Map<string, { path: string; at: number }>();
+const devURL = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
+const rendererRoot = join(here, '../renderer');
+
+function shortcut(action: 'search' | 'new-chat' | 'home' | 'settings') {
+  mainWindow?.webContents.send('milo:shortcut', action);
+}
+function saveWindow() {
+  if (!mainWindow || mainWindow.isDestroyed() || !repository) return;
+  const bounds =
+    mainWindow.isMaximized() || mainWindow.isMinimized()
+      ? mainWindow.getNormalBounds()
+      : mainWindow.getBounds();
+  repository.saveSetting('window', { ...bounds, maximized: mainWindow.isMaximized() });
+}
+function takeDirectory(token?: string): string | undefined {
+  if (!token) return undefined;
+  const grant = directoryGrants.get(token);
+  if (!grant || Date.now() - grant.at > 600000)
+    throw new Error('Directory selection expired. Choose the directory again.');
+  directoryGrants.delete(token);
+  return selectedDirectory(grant.path);
+}
+async function dispatch(operation: Operation, input: any) {
+  switch (operation) {
+    case 'snapshot':
+      return repository.snapshot();
+    case 'project.create':
+      return repository.createProject(
+        input.name,
+        input.description,
+        takeDirectory(input.directoryToken) ?? null,
+      );
+    case 'project.update':
+      return repository.updateProject(
+        input.id,
+        input.name,
+        input.description,
+        takeDirectory(input.directoryToken),
+      );
+    case 'project.remove': {
+      const project = repository.project(input.id);
+      const result = await dialog.showMessageBox(mainWindow!, {
+        type: 'warning',
+        title: 'Remove project from Milo?',
+        message: `Remove “${project.name}”?`,
+        detail:
+          'Only Milo metadata is removed. Your local directory and files are never deleted. Chats will remain in your library.',
+        buttons: ['Keep project', 'Remove project'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return result.response === 1 ? repository.removeProject(input.id) : false;
+    }
+    case 'directory.choose': {
+      const result = await dialog.showOpenDialog(mainWindow!, {
+        title: 'Choose a local project directory',
+        properties: ['openDirectory', 'dontAddToRecent'],
+      });
+      if (result.canceled || !result.filePaths[0]) return null;
+      const path = selectedDirectory(result.filePaths[0]),
+        token = randomUUID();
+      for (const [key, grant] of directoryGrants)
+        if (Date.now() - grant.at > 600000) directoryGrants.delete(key);
+      directoryGrants.set(token, { path, at: Date.now() });
+      return { path, token };
+    }
+    case 'chat.create':
+      return repository.createChat(input.title, input.projectId);
+    case 'chat.update':
+      return repository.updateChat(input);
+    case 'chat.remove': {
+      const chat = repository.chat(input.id).chat;
+      const result = await dialog.showMessageBox(mainWindow!, {
+        type: 'warning',
+        title: 'Delete chat?',
+        message: `Delete “${chat.title}”?`,
+        detail: 'This permanently removes the local conversation and its saved messages.',
+        buttons: ['Keep chat', 'Delete chat'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return result.response === 1 ? repository.removeChat(input.id) : false;
+    }
+    case 'chat.get':
+      return repository.chat(input.id);
+    case 'message.save':
+      return repository.saveMessage(input.chatId, input.content);
+    case 'search':
+      return repository.search(input.query);
+    case 'preferences.update':
+      return repository.updatePreferences(input as Partial<Preferences>);
+    case 'app.info':
+      return {
+        version: app.getVersion(),
+        electron: process.versions.electron,
+        chromium: process.versions.chrome,
+        node: process.versions.node,
+        dataDirectory: app.getPath('userData'),
+        packaged: app.isPackaged,
+      };
+    case 'window.state':
+      return { maximized: mainWindow!.isMaximized() };
+    case 'window.control':
+      if (input.action === 'minimize') mainWindow!.minimize();
+      else if (input.action === 'maximize')
+        mainWindow!.isMaximized() ? mainWindow!.unmaximize() : mainWindow!.maximize();
+      else mainWindow!.close();
+      return true;
+    case 'clipboard.write':
+      clipboard.writeText(input.text);
+      return true;
+    case 'link.open': {
+      const url = externalURL(input.url);
+      const choice = await dialog.showMessageBox(mainWindow!, {
+        type: 'question',
+        title: 'Open external link?',
+        message: 'Open this link in your default browser?',
+        detail: url,
+        buttons: ['Cancel', 'Open browser'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (choice.response === 1) await shell.openExternal(url);
+      return choice.response === 1;
+    }
+  }
+}
+
+function createWindow() {
+  const saved = restoreBounds(
+    repository.setting<WindowState | null>('window', null),
+    screen.getAllDisplays().map((d) => d.workArea),
+  );
+  mainWindow = new BrowserWindow({
+    ...saved,
+    minWidth: 900,
+    minHeight: 640,
+    show: false,
+    backgroundColor: '#141414',
+    title: 'Milo',
+    icon: app.isPackaged
+      ? join(process.resourcesPath, 'milo.ico')
+      : join(app.getAppPath(), 'resources/brand/milo.ico'),
+    titleBarStyle: 'hidden',
+    titleBarOverlay: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(here, '../preload/index.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      webviewTag: false,
+      spellcheck: false,
+    },
+  });
+  const window = mainWindow;
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!isTrustedFrame(url, devURL)) event.preventDefault();
+  });
+  window.webContents.on('will-redirect', (event, url) => {
+    if (!isTrustedFrame(url, devURL)) event.preventDefault();
+  });
+  window.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  window.webContents.on('render-process-gone', () => {
+    if (!window.isDestroyed())
+      dialog.showErrorBox(
+        'Milo renderer stopped',
+        'Please close and reopen Milo. Your saved data is preserved.',
+      );
+  });
+  window.webContents.on('did-fail-load', (_event, code, _description, _url, isMainFrame) => {
+    if (isMainFrame && code !== -3)
+      dialog.showErrorBox(
+        'Milo could not load',
+        'The application interface could not be loaded. Reinstall Milo if the problem persists. Saved data will be retained.',
+      );
+  });
+  window.once('ready-to-show', () => {
+    // Normalize the DWM frame after construction; otherwise Windows can add two pixels per restart.
+    const initial = window.getBounds();
+    window.setBounds({
+      x: saved.x ?? initial.x,
+      y: saved.y ?? initial.y,
+      width: saved.width,
+      height: saved.height,
+    });
+    if (saved.maximized) window.maximize();
+    window.show();
+  });
+  window.on('close', saveWindow);
+  let timer: ReturnType<typeof setTimeout>;
+  const scheduleSave = () => {
+    clearTimeout(timer);
+    timer = setTimeout(saveWindow, 250);
+  };
+  window.on('resize', scheduleSave);
+  window.on('move', scheduleSave);
+  window.on('closed', () => {
+    clearTimeout(timer);
+    mainWindow = null;
+  });
+  if (devURL) void window.loadURL(devURL);
+  else void window.loadURL('milo://app/index.html');
+}
+
+if (ownInstance)
+  app
+    .whenReady()
+    .then(() => {
+      mkdirSync(app.getPath('userData'), { recursive: true });
+      repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
+      protocol.handle('milo', async (request) => {
+        try {
+          return await net.fetch(pathToFileURL(resourcePath(request.url, rendererRoot)).href);
+        } catch {
+          return new Response('Not found', { status: 404 });
+        }
+      });
+      session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
+        callback(false),
+      );
+      session.defaultSession.setPermissionCheckHandler(() => false);
+      session.defaultSession.on('will-download', (event) => event.preventDefault());
+      ipcMain.handle('milo:invoke', async (event, operation: unknown, payload: unknown) => {
+        if (
+          !mainWindow ||
+          event.sender.id !== mainWindow.webContents.id ||
+          event.senderFrame !== event.sender.mainFrame ||
+          !isTrustedFrame(event.senderFrame.url, devURL)
+        )
+          return { ok: false, error: 'Untrusted IPC sender.' };
+        if (typeof operation !== 'string' || !Object.hasOwn(schemas, operation))
+          return { ok: false, error: 'Unknown operation.' };
+        const parsed = schemas[operation as Operation].safeParse(payload);
+        if (!parsed.success)
+          return {
+            ok: false,
+            error: `Invalid input: ${parsed.error.issues[0]?.message || 'Request rejected.'}`,
+          };
+        try {
+          return { ok: true, value: await dispatch(operation as Operation, parsed.data) };
+        } catch (error) {
+          return {
+            ok: false,
+            error:
+              error instanceof Error && !/SQLITE|ENOENT|EACCES|constraint/i.test(error.message)
+                ? error.message
+                : 'The local operation could not be completed. Your saved data is preserved.',
+          };
+        }
+      });
+      Menu.setApplicationMenu(
+        Menu.buildFromTemplate([
+          {
+            label: 'Milo',
+            submenu: [
+              { label: 'Home', accelerator: 'CmdOrCtrl+Shift+H', click: () => shortcut('home') },
+              { label: 'New chat', accelerator: 'CmdOrCtrl+N', click: () => shortcut('new-chat') },
+              { label: 'Search', accelerator: 'CmdOrCtrl+K', click: () => shortcut('search') },
+              { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => shortcut('settings') },
+              { type: 'separator' },
+              { role: 'quit' },
+            ],
+          },
+          {
+            label: 'Edit',
+            submenu: [
+              { role: 'undo' },
+              { role: 'redo' },
+              { type: 'separator' },
+              { role: 'cut' },
+              { role: 'copy' },
+              { role: 'paste' },
+              { role: 'selectAll' },
+            ],
+          },
+          {
+            label: 'View',
+            submenu: [
+              { role: 'resetZoom' },
+              { role: 'zoomIn' },
+              { role: 'zoomOut' },
+              { role: 'togglefullscreen' },
+            ],
+          },
+        ]),
+      );
+      createWindow();
+    })
+    .catch(() => {
+      dialog.showErrorBox(
+        'Milo could not start',
+        'The local database could not be opened. Check data-directory access or install the latest Milo version. No data was deleted.',
+      );
+      app.quit();
+    });
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
+app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => {
+  repository?.close();
+});

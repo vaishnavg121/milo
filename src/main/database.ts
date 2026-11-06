@@ -1,0 +1,298 @@
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import type {
+  Activity,
+  Chat,
+  ChatDetail,
+  Message,
+  Preferences,
+  Project,
+  SearchResult,
+  Snapshot,
+} from '../shared/contracts';
+
+export const defaults: Preferences = {
+  theme: 'obsidian',
+  motion: 'system',
+  sidebarCollapsed: false,
+  sendWithEnter: true,
+};
+export const migration1 = `
+  CREATE TABLE projects(id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', directory TEXT, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL);
+  CREATE TABLE chats(id TEXT PRIMARY KEY, title TEXT NOT NULL, projectId TEXT REFERENCES projects(id) ON DELETE SET NULL, pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0,1)), createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL);
+  CREATE TABLE messages(id TEXT PRIMARY KEY, chatId TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE, content TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('user','assistant','system','tool')), agentId TEXT, modelId TEXT, accountId TEXT, state TEXT NOT NULL DEFAULT 'complete', toolEvents TEXT NOT NULL DEFAULT '[]', contextRefs TEXT NOT NULL DEFAULT '[]', createdAt TEXT NOT NULL);
+  CREATE INDEX messages_chat ON messages(chatId, createdAt);
+  CREATE INDEX chats_project ON chats(projectId);
+  CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  CREATE TABLE activity(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, itemId TEXT NOT NULL, label TEXT NOT NULL, projectId TEXT, at TEXT NOT NULL);
+`;
+
+export class Repository {
+  readonly db: DatabaseSync;
+  constructor(filename: string) {
+    this.db = new DatabaseSync(filename);
+    this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
+    const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
+    if (version > 1) {
+      this.db.close();
+      throw new Error('This Milo database requires a newer application version.');
+    }
+    if (version < 1)
+      this.transaction(() => {
+        this.db.exec(migration1);
+        this.db.exec('PRAGMA user_version=1');
+      });
+  }
+  close() {
+    this.db.close();
+  }
+  private get<T>(sql: string, ...params: SQLInputValue[]): T | undefined {
+    return this.db.prepare(sql).get(...params) as T | undefined;
+  }
+  private all<T>(sql: string, ...params: SQLInputValue[]): T[] {
+    return this.db.prepare(sql).all(...params) as T[];
+  }
+  private run(sql: string, ...params: SQLInputValue[]) {
+    return this.db.prepare(sql).run(...params);
+  }
+  transaction<T>(work: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const value = work();
+      this.db.exec('COMMIT');
+      return value;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  private activity(kind: string, itemId: string, label: string, projectId: string | null) {
+    this.run(
+      'INSERT INTO activity(kind,itemId,label,projectId,at) VALUES(?,?,?,?,?)',
+      kind,
+      itemId,
+      label,
+      projectId,
+      new Date().toISOString(),
+    );
+    this.run(
+      'DELETE FROM activity WHERE id NOT IN (SELECT id FROM activity ORDER BY id DESC LIMIT 500)',
+    );
+  }
+  project(id: string): Project {
+    const project = this.get<Project>('SELECT * FROM projects WHERE id=?', id);
+    if (!project) throw new Error('Project no longer exists.');
+    return project;
+  }
+  createProject(name: string, description: string, directory: string | null): Project {
+    return this.transaction(() => {
+      const id = randomUUID(),
+        at = new Date().toISOString();
+      this.run(
+        'INSERT INTO projects VALUES(?,?,?,?,?,?)',
+        id,
+        name,
+        description,
+        directory,
+        at,
+        at,
+      );
+      this.activity('project.created', id, `Created ${name}`, id);
+      return this.project(id);
+    });
+  }
+  updateProject(id: string, name: string, description: string, directory?: string): Project {
+    return this.transaction(() => {
+      const old = this.project(id);
+      this.run(
+        'UPDATE projects SET name=?,description=?,directory=?,updatedAt=? WHERE id=?',
+        name,
+        description,
+        directory ?? old.directory,
+        new Date().toISOString(),
+        id,
+      );
+      this.activity('project.updated', id, `Updated ${name}`, id);
+      return this.project(id);
+    });
+  }
+  removeProject(id: string) {
+    return this.transaction(() => {
+      const old = this.project(id);
+      this.run('DELETE FROM projects WHERE id=?', id);
+      this.run('DELETE FROM activity WHERE projectId=?', id);
+      this.activity('project.removed', id, `Removed ${old.name} from Milo`, null);
+      return true;
+    });
+  }
+  private chatRow(id: string): Chat {
+    const chat = this.get<Chat>(
+      'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount FROM chats c WHERE id=?',
+      id,
+    );
+    if (!chat) throw new Error('Chat no longer exists.');
+    return { ...chat, pinned: Boolean(chat.pinned) };
+  }
+  createChat(title = 'Untitled chat', projectId: string | null = null): Chat {
+    return this.transaction(() => {
+      if (projectId) this.project(projectId);
+      const id = randomUUID(),
+        at = new Date().toISOString();
+      this.run('INSERT INTO chats VALUES(?,?,?,?,?,?)', id, title, projectId, 0, at, at);
+      this.activity('chat.created', id, `Created ${title}`, projectId);
+      return this.chatRow(id);
+    });
+  }
+  updateChat(input: {
+    id: string;
+    title?: string;
+    pinned?: boolean;
+    projectId?: string | null;
+  }): Chat {
+    return this.transaction(() => {
+      const old = this.chatRow(input.id);
+      if (input.projectId) this.project(input.projectId);
+      this.run(
+        'UPDATE chats SET title=?,pinned=?,projectId=?,updatedAt=? WHERE id=?',
+        input.title ?? old.title,
+        Number(input.pinned ?? old.pinned),
+        input.projectId === undefined ? old.projectId : input.projectId,
+        new Date().toISOString(),
+        input.id,
+      );
+      this.activity(
+        'chat.updated',
+        input.id,
+        `Updated ${input.title ?? old.title}`,
+        input.projectId === undefined ? old.projectId : input.projectId,
+      );
+      return this.chatRow(input.id);
+    });
+  }
+  removeChat(id: string) {
+    return this.transaction(() => {
+      this.chatRow(id);
+      this.run('DELETE FROM chats WHERE id=?', id);
+      this.run('DELETE FROM activity WHERE itemId=?', id);
+      return true;
+    });
+  }
+  chat(id: string): ChatDetail {
+    const chat = this.chatRow(id);
+    const messages = this.all<Message & { toolEvents: string; contextRefs: string }>(
+      'SELECT * FROM messages WHERE chatId=? ORDER BY createdAt,rowid',
+      id,
+    ).map((m) => ({
+      ...m,
+      toolEvents: JSON.parse(m.toolEvents),
+      contextRefs: JSON.parse(m.contextRefs),
+    }));
+    return { chat, messages };
+  }
+  saveMessage(chatId: string, content: string): Message {
+    return this.transaction(() => {
+      const chat = this.chatRow(chatId),
+        id = randomUUID(),
+        at = new Date().toISOString();
+      this.run(
+        'INSERT INTO messages(id,chatId,content,role,createdAt) VALUES(?,?,?,?,?)',
+        id,
+        chatId,
+        content,
+        'user',
+        at,
+      );
+      const title =
+        chat.title === 'Untitled chat'
+          ? content
+              .replace(/[#*`\n\r]/g, ' ')
+              .trim()
+              .slice(0, 80) || 'Untitled chat'
+          : chat.title;
+      this.run('UPDATE chats SET title=?,updatedAt=? WHERE id=?', title, at, chatId);
+      if (chat.projectId)
+        this.run('UPDATE projects SET updatedAt=? WHERE id=?', at, chat.projectId);
+      this.activity('message.saved', chatId, `Saved a note in ${title}`, chat.projectId);
+      return this.chat(chatId).messages.find((m) => m.id === id)!;
+    });
+  }
+  setting<T>(key: string, fallback: T): T {
+    const row = this.get<{ value: string }>('SELECT value FROM settings WHERE key=?', key);
+    if (!row) return fallback;
+    try {
+      return JSON.parse(row.value) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  saveSetting(key: string, value: unknown) {
+    this.run(
+      'INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+      key,
+      JSON.stringify(value),
+    );
+  }
+  preferences(): Preferences {
+    return { ...defaults, ...this.setting<Partial<Preferences>>('preferences', {}) };
+  }
+  updatePreferences(value: Partial<Preferences>): Preferences {
+    return this.transaction(() => {
+      const next = { ...this.preferences(), ...value };
+      this.saveSetting('preferences', next);
+      return next;
+    });
+  }
+  snapshot(): Snapshot {
+    return {
+      projects: this.all<Project>('SELECT * FROM projects ORDER BY updatedAt DESC, rowid DESC'),
+      chats: this.all<Chat>(
+        'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount FROM chats c ORDER BY pinned DESC,updatedAt DESC,c.rowid DESC',
+      ).map((c) => ({ ...c, pinned: Boolean(c.pinned) })),
+      activity: this.all<Activity>('SELECT * FROM activity ORDER BY id DESC LIMIT 30'),
+      preferences: this.preferences(),
+    };
+  }
+  search(query: string): SearchResult[] {
+    if (!query) return [];
+    const pattern = `%${query.replace(/[!%_]/g, '!$&')}%`;
+    const projects = this.all<Project>(
+      "SELECT * FROM projects WHERE name LIKE ? ESCAPE '!' OR description LIKE ? ESCAPE '!' ORDER BY updatedAt DESC LIMIT 12",
+      pattern,
+      pattern,
+    );
+    const chats = this.all<Chat>(
+      "SELECT * FROM chats WHERE title LIKE ? ESCAPE '!' ORDER BY updatedAt DESC LIMIT 12",
+      pattern,
+    );
+    const messages = this.all<{ id: string; chatId: string; title: string; content: string }>(
+      "SELECT m.id,m.chatId,c.title,m.content FROM messages m JOIN chats c ON c.id=m.chatId WHERE m.content LIKE ? ESCAPE '!' ORDER BY m.createdAt DESC LIMIT 20",
+      pattern,
+    );
+    return [
+      ...projects.map((p) => ({
+        kind: 'project' as const,
+        id: p.id,
+        title: p.name,
+        excerpt: p.description.slice(0, 180),
+        projectId: p.id,
+      })),
+      ...chats.map((c) => ({
+        kind: 'chat' as const,
+        id: c.id,
+        title: c.title,
+        excerpt: 'Conversation title',
+        chatId: c.id,
+      })),
+      ...messages.map((m) => {
+        const offset = Math.max(0, m.content.toLowerCase().indexOf(query.toLowerCase()) - 55);
+        return {
+          kind: 'message' as const,
+          id: m.id,
+          chatId: m.chatId,
+          title: m.title,
+          excerpt: `${offset ? '…' : ''}${m.content.slice(offset, offset + 180)}`,
+        };
+      }),
+    ];
+  }
+}

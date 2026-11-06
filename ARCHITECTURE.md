@@ -1,38 +1,38 @@
-# M1 architecture
+# Milo M1A architecture
 
-Next.js 16 + React + TypeScript provides the dashboard. Tailwind CSS 4 and local CSS define the dark studio interface. Next rewrites `/api/*` to FastAPI at `127.0.0.1:8000`, so browser requests use the same origin in development and production. The frontend is pre-renderable and does not need the backend during its production build.
+Milo is one Electron application, with a React/TypeScript renderer built by electron-vite. It has no web/backend service pair. `milo://app/index.html` serves packaged assets from a restricted custom protocol. Development uses electron-vite's local renderer server; the packaged executable never depends on it.
 
-FastAPI owns persistence and execution. A SQLite store uses parameterized queries, foreign keys, WAL, explicit state transitions, and a partial unique index that permits exactly one `RUNNING`/`VERIFYING` record. Each operation opens a short-lived connection. An OS lifetime lock prevents multiple backend instances from recovering one another's live work.
+## Boundaries
 
-## Modules
-
-| Module | Responsibility |
+| Area | Responsibility |
 | --- | --- |
-| `backend/forge/main.py` | API, request validation, origin/host restrictions, lifecycle ownership |
-| `storage.py` | Projects, requests, plans, reports, bounded events, durable transition history |
-| `models.py` | Input schemas, state graph, versioned reusable agent report schema |
-| `orchestrator.py` | Recipe planning, explicit start, agent dispatch, verification, cancellation, final reports |
-| `agents.py` | `AgentAdapter` contract, built-in `DemoAgentAdapter`, deterministic recipe |
-| `safety.py` | Server-issued workspace IDs, path containment, link checks, instance lock |
-| `verifier.py` | Allowlisted subprocess launch, filtered environment, bounded output, timeout, kill/drain/reap |
-| `acceptance.py` | Trusted independent test runner, individual case outcomes and exit codes |
+| `src/main/index.ts` | Application/window lifecycle, app menu, native dialogs, grants, sender-validated IPC dispatch |
+| `src/main/database.ts` | Transactional SQLite repository, schema migrations, persisted search, activity and settings |
+| `src/main/policy.ts` | URL/resource boundaries, canonical directory metadata, safe window restoration |
+| `src/preload/index.ts` | Frozen, narrow operation API and removable app-shortcut subscription |
+| `src/shared/` | Shared operation/input/output/message contracts and strict Zod validators |
+| `src/renderer/src/` | View state, reusable UI, shell, feature views and token-based styling |
+| `resources/`, `scripts/brand.mjs` | Original SVG brand sources, reproducible PNG/ICO resources, NSIS customization |
+| `tests/unit`, `tests/desktop`, `tests/packaged` | Repository/policy tests and real Electron journeys |
 
-## Execution lifecycle
+The renderer cannot import Node, SQLite, Electron, or filesystem APIs. Requests cross a single fixed channel with an operation allowlist; every operation has a shared typed contract and a strict runtime schema. The main process validates both the exact main frame and its URL before processing any payload. Errors return a discriminated result, never a raw Electron event or IPC object.
 
-`PENDING → PLANNED → RUNNING → VERIFYING → SUCCEEDED | FAILED`
+Native directory selection creates a short-lived UUID grant in main-process memory. Project mutations accept the grant token, never an arbitrary renderer-supplied path. The main process revalidates/canonicalizes the selected local directory and stores a reference. No project-directory file operations exist. Metadata removal leaves both project files and project chats intact.
 
-Pending/planned tasks may be canceled. Running/verifying tasks may fail, cancel, or become interrupted. Terminal states have no outgoing transitions. Unsupported tasks persist in `PLANNED`, carry an explanatory plan, and cannot start. Plans are persisted before becoming `PLANNED`. The user explicitly starts only after reviewing the plan.
+## SQLite
 
-The orchestrator creates one asyncio task per execution. The demo writes three predefined files using exclusive creation into a fresh task directory. The agent's return value describes work, not an authoritative success decision. The verifier separately runs generated tests and trusted acceptance tests. It requires nonempty, correctly structured evidence, the expected case count, all passing outcomes, and exit code zero. Even if generated tests fail, independent acceptance tests still run. Failure, missing evidence, invalid output, output overflow, and timeout cannot produce success.
+Electron 45's embedded Node supports `node:sqlite`. The same built-in SQLite API runs repository tests under Node 24, avoiding a second native binary ABI/rebuild dependency. `DatabaseSync` suits this small, local metadata workload. WAL, foreign keys, a busy timeout, prepared statements, and explicit transactions protect related mutations.
 
-Verifier commands that actually start are persisted before awaiting completion, so canceled/timed-out runs retain their command record. Final manifests include real file sizes and SHA-256 hashes, including safe partial files. Reports retain version, task and adapter identity, work performed, files, command arrays, test evidence, errors/warnings, completion status, and next action. Commands with no completed test result are not represented as passed tests.
+Schema v1 has `projects`, `chats`, `messages`, `settings`, and bounded `activity`. The repository reads `PRAGMA user_version`; initial creation is transactional and repeatable. A newer unknown version is refused without downgrading or deleting data. Future versions append migrations rather than replacing databases. Chat deletion cascades to messages. Project deletion sets chat project references to null. Recent activity is capped at 500 rows. Search uses escaped parameterized SQLite LIKE queries and bounded category results; no embeddings or retrieval service is involved.
 
-Cancellation sets an asyncio event, reaches adapter checkpoints, kills a live verifier process, drains its pipe, and waits for cleanup before returning `CANCELED`. Graceful backend shutdown requests cancellation. Abrupt termination leaves an active SQLite state; the next exclusive backend owner marks it `INTERRUPTED`, preserves prior evidence/files, and never automatically repeats it. The SQLite transition history is separate from the rolling event log.
+Messages already carry role, agent/model/account identity slots, streaming state, structured tool-event slots, and context-reference slots. M1A exposes only user-note creation; it cannot fabricate assistant or tool messages. No unused provider/session execution engine is installed.
 
-The dashboard polls selected-task evidence every second and the global task list every 1.5 seconds. It keeps the global active state current when another task is selected. No WebSocket server, queue, distributed scheduler, or external model is required.
+## State and desktop behavior
 
-## Extension boundary
+One React context owns the persisted snapshot and application information; route and dialog state are local. Feature views own their drafts and loading/error states. The main process is authoritative. A new mutation refreshes the snapshot, with no duplicate database implementation in React. Markdown/highlighting is a lazy-loaded chunk, keeping home startup independent of the heavier rendering dependency.
 
-`AgentAdapter.execute(task, workspace, paths, log, canceled) -> AgentReport` is the runtime contract. A registry currently exposes only `demo`. Future OpenCode/Antigravity adapters can implement this contract after a separate isolation milestone. The request schema currently rejects other IDs. No runtime Codex integration is installed. Plans include a planner identifier, tasks retain original requests and selected adapter IDs, and reports carry a schema version. A schema migration strategy should accompany future database changes; M1 marks SQLite `user_version=1` and assumes its own new database.
+Electron's userData path contains the database. Window dimensions, normal placement, maximized state, and preferences persist in SQLite. Restoration checks display work areas, handles disconnected monitors, and normalizes Windows frame bounds to prevent size drift. The OS single-instance lock focuses the existing window. Main shutdown closes SQLite; startup failures explain how to recover without deleting data. Development and production both keep context isolation, sandboxing, and Node-disabled renderer settings.
 
-Future model/account switching can build on persisted original requests, plan records, adapter identities, reports, events, and transition history. M1 deliberately includes no RAG, vector database, autonomous repair loop, or provider credentials.
+## M1B extension points
+
+The Workspace route and project directory identity already exist. M1B can add a project-scoped capability layer for file access, editor persistence, bounded terminal lifecycle, isolated browser surfaces, and Git operations behind additional typed IPC operations. Keep privileged operations in main or dedicated supervised processes. Do not broaden the existing preload into unrestricted Node or shell access. Agent adapters begin later, after workspace boundaries are tested. Manual orchestration remains the default; no Jev dependency or Auto-mode runtime is present.

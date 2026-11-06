@@ -1,26 +1,52 @@
 {
-  "name": "jev-forge",
+  "name": "milo-desktop",
   "version": "0.1.0",
   "private": true,
+  "description": "Milo — a local home for your development ideas",
+  "author": "Venkatanaga Vaishnav Gadamsetty <gvnagavaishnav@gmail.com>",
+  "main": "out/main/index.js",
+  "type": "module",
   "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=24.9.0"
+  },
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1",
-    "build": "next build",
-    "start": "next start --hostname 127.0.0.1",
-    "typecheck": "next typegen && tsc --noEmit"
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "brand": "node scripts/brand.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/unit/*.test.ts",
+    "test:desktop": "playwright test",
+    "test:packaged": "playwright test -c playwright.packaged.config.ts",
+    "package": "pnpm brand && pnpm build && electron-builder --win nsis --x64",
+    "package:dir": "electron-builder --win --x64 --dir",
+    "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {
-    "next": "16.4.5",
+    "lucide-react": "0.577.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "lucide-react": "^0.577.0"
+    "react-markdown": "10.1.0",
+    "rehype-highlight": "7.0.2",
+    "remark-gfm": "4.0.1",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
+    "@playwright/test": "1.65.0",
+    "@tailwindcss/vite": "4.3.4",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "6.2.1",
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "prettier": "3.8.3",
+    "sharp": "0.35.5",
     "tailwindcss": "4.3.4",
-    "@tailwindcss/postcss": "4.3.4"
+    "tsx": "^4.21.0",
+    "typescript": "5.9.3",
+    "vite": "8.3.6"
   }
 }

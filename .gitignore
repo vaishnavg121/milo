@@ -1,5 +1,10 @@
 node_modules/
 .next/
+out/
+release/
+playwright-report/
+artifacts/local/
+.milo-test-data/
 .venv/
 __pycache__/
 .pytest_cache/

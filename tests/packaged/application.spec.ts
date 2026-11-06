@@ -1,0 +1,63 @@
+import { test, expect, _electron as electron } from '@playwright/test';
+import { mkdtemp, rm, mkdir, writeFile, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { environment } from '../desktop/helpers';
+test('packaged Milo runs locally, keeps data across restart, and handles close', async () => {
+  const data = await mkdtemp(path.join(os.tmpdir(), 'milo-packaged-'));
+  const executablePath =
+    process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe');
+  let app = await electron.launch({ executablePath, env: environment(data) });
+  try {
+    let page = await app.firstWindow();
+    const externalRequests: string[] = [];
+    page.on('request', (request) => {
+      if (/^https?:/.test(request.url())) externalRequests.push(request.url());
+    });
+    await expect(
+      page.getByRole('heading', { name: 'Big ideas start with a little space.' }),
+    ).toBeVisible();
+    expect(page.url()).toBe('milo://app/index.html');
+    expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
+    await page.getByRole('button', { name: 'Start a conversation', exact: false }).click();
+    await page
+      .getByLabel('Write a local note')
+      .fill('Packaged milestone evidence: local persistence works.');
+    await page.getByRole('button', { name: 'Save local note' }).click();
+    await expect(page.locator('.message')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByLabel('Motion preference').selectOption('reduced');
+    await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Expand sidebar', exact: true })).toBeVisible();
+    await app.close();
+    app = await electron.launch({ executablePath, env: environment(data) });
+    page = await app.firstWindow();
+    await expect(page.getByRole('button', { name: 'Expand sidebar', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Chats', exact: true }).click();
+    await page.locator('.chat-library-row').first().click();
+    await expect(page.locator('.message')).toContainText('Packaged milestone evidence');
+    expect(externalRequests).toEqual([]);
+    await mkdir('evidence/screenshots', { recursive: true });
+    await page.screenshot({ path: 'evidence/screenshots/packaged.png', animations: 'disabled' });
+    const identity = await app.evaluate(({ app, BrowserWindow }) => ({
+      name: app.name,
+      version: app.getVersion(),
+      packaged: app.isPackaged,
+      webPreferences: (() => {
+        const p = (BrowserWindow.getAllWindows()[0].webContents as any).getLastWebPreferences();
+        return {
+          sandbox: p.sandbox,
+          nodeIntegration: p.nodeIntegration,
+          contextIsolation: p.contextIsolation,
+        };
+      })(),
+    }));
+    await writeFile('evidence/packaged-identity.json', JSON.stringify(identity, null, 2) + '\n');
+    const closing = app.waitForEvent('close');
+    await page.getByRole('button', { name: 'Close window', exact: true }).click();
+    await closing;
+  } finally {
+    await app.close().catch(() => {});
+    await rm(data, { recursive: true, force: true });
+  }
+});

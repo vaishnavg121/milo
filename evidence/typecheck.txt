@@ -1,6 +1,0 @@
-
-> jev-forge@0.1.0 typecheck C:\Users\gvnag\Documents\ChatGPT\Milo
-> next typegen && tsc --noEmit
-
-Generating route types...
-✓ Types generated successfully

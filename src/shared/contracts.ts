@@ -1,0 +1,109 @@
+export type Project = {
+  id: string;
+  name: string;
+  description: string;
+  directory: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type Chat = {
+  id: string;
+  title: string;
+  projectId: string | null;
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+};
+export type Message = {
+  id: string;
+  chatId: string;
+  content: string;
+  role: 'user' | 'assistant' | 'system' | 'tool';
+  agentId: string | null;
+  modelId: string | null;
+  accountId: string | null;
+  state: 'complete' | 'streaming' | 'error';
+  toolEvents: unknown[];
+  contextRefs: unknown[];
+  createdAt: string;
+};
+export type Preferences = {
+  theme: 'obsidian' | 'warm';
+  motion: 'system' | 'reduced';
+  sidebarCollapsed: boolean;
+  sendWithEnter: boolean;
+};
+export type Activity = {
+  id: number;
+  kind: string;
+  itemId: string;
+  label: string;
+  projectId: string | null;
+  at: string;
+};
+export type Snapshot = {
+  projects: Project[];
+  chats: Chat[];
+  activity: Activity[];
+  preferences: Preferences;
+};
+export type SearchResult = {
+  kind: 'chat' | 'message' | 'project';
+  id: string;
+  title: string;
+  excerpt: string;
+  chatId?: string;
+  projectId?: string;
+};
+export type AppInfo = {
+  version: string;
+  electron: string;
+  chromium: string;
+  node: string;
+  dataDirectory: string;
+  packaged: boolean;
+};
+export type ChatDetail = { chat: Chat; messages: Message[] };
+export interface Operations {
+  snapshot: { input: undefined; output: Snapshot };
+  'project.create': {
+    input: { name: string; description: string; directoryToken?: string };
+    output: Project;
+  };
+  'project.update': {
+    input: { id: string; name: string; description: string; directoryToken?: string };
+    output: Project;
+  };
+  'project.remove': { input: { id: string }; output: boolean };
+  'directory.choose': { input: undefined; output: { token: string; path: string } | null };
+  'chat.create': { input: { title?: string; projectId?: string | null }; output: Chat };
+  'chat.update': {
+    input: { id: string; title?: string; pinned?: boolean; projectId?: string | null };
+    output: Chat;
+  };
+  'chat.remove': { input: { id: string }; output: boolean };
+  'chat.get': { input: { id: string }; output: ChatDetail };
+  'message.save': { input: { chatId: string; content: string }; output: Message };
+  search: { input: { query: string }; output: SearchResult[] };
+  'preferences.update': { input: Partial<Preferences>; output: Preferences };
+  'app.info': { input: undefined; output: AppInfo };
+  'window.control': { input: { action: 'minimize' | 'maximize' | 'close' }; output: boolean };
+  'window.state': { input: undefined; output: { maximized: boolean } };
+  'link.open': { input: { url: string }; output: boolean };
+  'clipboard.write': { input: { text: string }; output: boolean };
+}
+export type Operation = keyof Operations;
+export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+export interface MiloBridge {
+  invoke<K extends Operation>(
+    operation: K,
+    input: Operations[K]['input'],
+  ): Promise<Result<Operations[K]['output']>>;
+  onShortcut(listener: (action: 'search' | 'new-chat' | 'home' | 'settings') => void): () => void;
+}
+declare global {
+  interface Window {
+    milo: MiloBridge;
+  }
+}

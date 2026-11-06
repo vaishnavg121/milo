@@ -1,0 +1,44 @@
+# Windows packaging and verification
+
+## Build
+
+```powershell
+pnpm.cmd install --frozen-lockfile
+pnpm.cmd exec install-electron --no
+pnpm.cmd package
+pnpm.cmd test:packaged
+```
+
+`pnpm package` regenerates original brand assets, compiles main/preload/renderer, and runs electron-builder for Windows x64 NSIS. It uses the already-downloaded Electron distribution. NSIS and compression tools are downloaded on first packaging use and cached by electron-builder.
+
+Artifacts:
+
+- `release/Milo-Setup-0.1.0-x64.exe` — per-user assisted installer.
+- `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
+- `release/Milo-Setup-0.1.0-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+
+The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
+
+These artifacts are **unsigned** development builds. No signing certificate was requested or used. Release signing, hardened fuses, signed update provenance, production channels, upgrade/rollback coverage, and distribution belong to M1H. `publish: null` is configured, and no auto-updater is installed or claimed to be active.
+
+## Automated installer smoke test
+
+The guarded harness refuses to overwrite an existing Milo installation, Start Menu/desktop shortcut, or non-fresh target. It installs for the current user into this repository's `artifacts/local/installer-Milo`, checks HKCU uninstall registration and the shortcut's exact executable target, and creates preservation sentinels.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\installer-smoke.ps1 -Stage Install
+$env:MILO_PACKAGED_EXE = Join-Path (Get-Location) 'artifacts\local\installer-Milo\Milo.exe'
+pnpm.cmd test:packaged
+Remove-Item Env:\MILO_PACKAGED_EXE
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\installer-smoke.ps1 -Stage Uninstall
+```
+
+Uninstall checks exact ownership before launching the uninstaller. It verifies executable/registration/Start Menu removal and preservation of both a standard Milo userData sentinel and an outside-install source sentinel. It then removes only its own userData sentinel, leaving the data directory/database intact. The report is `evidence/installer-smoke.json`. Source-file preservation on actual project metadata removal is separately tested with real linked project directories in unit and desktop tests.
+
+The smoke test was actually executed for M1A, including the installed executable's persistence test and cleanup. The interactive optional desktop-checkbox click path was compiled but not clicked by automation; silent installation verified the unchecked default. Installer/upgrade behavior across other Windows accounts, long/unicode paths, external displays, high-contrast mode, signing trust, and OS versions remains release-hardening work. No claim is made that those combinations were tested.
+
+## User data and uninstall
+
+Normal data is `%APPDATA%\Milo`; uninstall preserves it by default (`deleteAppDataOnUninstall: false`). Linked repositories are never installation-owned and are never passed to any removal operation. To back up data, close Milo and copy its userData directory. Do not delete that directory unless you intentionally want to remove your local conversations and settings.
+
+No release was published. Local executable artifacts are ignored by Git; build sources, original assets, configuration, and validation evidence are committed. The milestone report records the exact artifact digest and Git delivery status.
