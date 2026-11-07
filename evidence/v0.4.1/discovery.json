@@ -1,0 +1,2566 @@
+{
+  "at": "2026-11-07T15:49:43.399Z",
+  "cli": "2.0.32",
+  "modelRequestSent": false,
+  "source": "https://models.dev/api.json",
+  "retrievedAt": "2026-11-07",
+  "providers": [
+    {
+      "id": "google",
+      "name": "Google",
+      "enabled": true,
+      "connected": true,
+      "auth": "configured",
+      "profileTypes": [
+        "environment"
+      ]
+    },
+    {
+      "id": "nvidia",
+      "name": "Nvidia",
+      "enabled": true,
+      "connected": true,
+      "auth": "configured",
+      "profileTypes": [
+        "key"
+      ]
+    }
+  ],
+  "primaryAgents": [
+    {
+      "id": "build",
+      "name": "Build",
+      "description": "The default agent. Executes tools based on configured permissions.",
+      "mode": "primary",
+      "modelOverride": null,
+      "permissions": [
+        "read: approval required; existing deny rules retained",
+        "glob: approval required; existing deny rules retained",
+        "grep: approval required; existing deny rules retained",
+        "edit: approval required; existing deny rules retained",
+        "shell: approval required; existing deny rules retained"
+      ]
+    },
+    {
+      "id": "plan",
+      "name": "Plan",
+      "description": "Read-only agent for exploring the codebase and planning work before implementation.",
+      "mode": "primary",
+      "modelOverride": null,
+      "permissions": [
+        "read: approval required; existing deny rules retained",
+        "glob: approval required; existing deny rules retained",
+        "grep: approval required; existing deny rules retained",
+        "edit: approval required; existing deny rules retained",
+        "shell: approval required; existing deny rules retained"
+      ]
+    }
+  ],
+  "projectModels": [
+    {
+      "providerId": "opencode",
+      "id": "iceman-free",
+      "apiModelId": "iceman-free",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "opencode",
+      "id": "beam-free",
+      "apiModelId": "beam-free",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "opencode",
+      "id": "flint-40b-free",
+      "apiModelId": "flint-40b-free",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "opencode",
+      "id": "nemotron-3.5-super-vl-free",
+      "apiModelId": "nemotron-3.5-super-vl-free",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "opencode",
+      "id": "mimo-v2.6-flash-free",
+      "apiModelId": "mimo-v2.6-flash-free",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "opencode",
+      "id": "deepseek-v4.1-flash-free",
+      "apiModelId": "deepseek-v4.1-flash-free",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "opencode",
+      "id": "big-pickle",
+      "apiModelId": "big-pickle",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "opencode",
+      "id": "crouton-alpha-free",
+      "apiModelId": "crouton-alpha-free",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "opencode",
+      "id": "nemotron-3.5-lightning-free",
+      "apiModelId": "nemotron-3.5-lightning-free",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "opencode",
+      "id": "glm-5.3-flash-free",
+      "apiModelId": "glm-5.3-flash-free",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "opencode",
+      "id": "inkling-2-small-free",
+      "apiModelId": "inkling-2-small-free",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3.1-flash-live-preview",
+      "apiModelId": "gemini-3.1-flash-live-preview",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "deep-research-max-preview-04-2026",
+      "apiModelId": "deep-research-max-preview-04-2026",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-2.5-computer-use-preview-10-2025",
+      "apiModelId": "gemini-2.5-computer-use-preview-10-2025",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemma-4-26b-a4b-it",
+      "apiModelId": "gemma-4-26b-a4b-it",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "thinking"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-embedding-2",
+      "apiModelId": "gemini-embedding-2",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-flash-lite-latest",
+      "apiModelId": "gemini-flash-lite-latest",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3-flash-preview",
+      "apiModelId": "gemini-3-flash-preview",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "lyria-3-pro-preview",
+      "apiModelId": "lyria-3-pro-preview",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3.1-flash-lite-image",
+      "apiModelId": "gemini-3.1-flash-lite-image",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "minimal",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3.1-flash-image",
+      "apiModelId": "gemini-3.1-flash-image",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "minimal",
+        "high"
+      ],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "deep-research-preview-04-2026",
+      "apiModelId": "deep-research-preview-04-2026",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3.5-flash-lite",
+      "apiModelId": "gemini-3.5-flash-lite",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3.8-flash",
+      "apiModelId": "gemini-3.8-flash",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3.1-pro-preview",
+      "apiModelId": "gemini-3.1-pro-preview",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-4-argon",
+      "apiModelId": "gemini-4-argon",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-embedding-001",
+      "apiModelId": "gemini-embedding-001",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-pro-latest",
+      "apiModelId": "gemini-pro-latest",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3.6-flash",
+      "apiModelId": "gemini-3.6-flash",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "lyria-3-clip-preview",
+      "apiModelId": "lyria-3-clip-preview",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-flash-latest",
+      "apiModelId": "gemini-flash-latest",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemma-4-31b-it",
+      "apiModelId": "gemma-4-31b-it",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "thinking"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-2.5-flash-lite",
+      "apiModelId": "gemini-2.5-flash-lite",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3-pro-image",
+      "apiModelId": "gemini-3-pro-image",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "low",
+        "high"
+      ],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3.1-flash-lite",
+      "apiModelId": "gemini-3.1-flash-lite",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-2.5-flash",
+      "apiModelId": "gemini-2.5-flash",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3.1-pro-preview-customtools",
+      "apiModelId": "gemini-3.1-pro-preview-customtools",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3.5-flash",
+      "apiModelId": "gemini-3.5-flash",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-2.5-pro",
+      "apiModelId": "gemini-2.5-pro",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google",
+      "id": "gemini-3.7-flash",
+      "apiModelId": "gemini-3.7-flash",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "google/gemma-4-31b-it",
+      "apiModelId": "google/gemma-4-31b-it",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "thinking"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "google/google-paligemma",
+      "apiModelId": "google/google-paligemma",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "google/diffusiongemma-26b-a4b-it",
+      "apiModelId": "google/diffusiongemma-26b-a4b-it",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "apiModelId": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "thinking"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "apiModelId": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "nvidia/nemotron-3-ultra-550b-a55b",
+      "apiModelId": "nvidia/nemotron-3-ultra-550b-a55b",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "nvidia/nemotron-voicechat",
+      "apiModelId": "nvidia/nemotron-voicechat",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "nvidia/llama-nemotron-rerank-vl-1b-v2",
+      "apiModelId": "nvidia/llama-nemotron-rerank-vl-1b-v2",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "nvidia/nemotron-3.5-content-safety",
+      "apiModelId": "nvidia/nemotron-3.5-content-safety",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "thinking"
+      ],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "apiModelId": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "thinking"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "nvidia/llama-nemotron-embed-vl-1b-v2",
+      "apiModelId": "nvidia/llama-nemotron-embed-vl-1b-v2",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "nvidia/llama-3.1-nemotron-safety-guard-8b-v3",
+      "apiModelId": "nvidia/llama-3.1-nemotron-safety-guard-8b-v3",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "deepseek-ai/deepseek-v4.1-flash",
+      "apiModelId": "deepseek-ai/deepseek-v4.1-flash",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "low",
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "z-ai/glm-5.3-flash",
+      "apiModelId": "z-ai/glm-5.3-flash",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "thinking"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "poolside/laguna-xs-2.1",
+      "apiModelId": "poolside/laguna-xs-2.1",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "meta/llama-3.2-11b-vision-instruct",
+      "apiModelId": "meta/llama-3.2-11b-vision-instruct",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "meta/llama-3.2-90b-vision-instruct",
+      "apiModelId": "meta/llama-3.2-90b-vision-instruct",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "meta/llama-guard-4-12b",
+      "apiModelId": "meta/llama-guard-4-12b",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "meta/muse-glimmer-30b",
+      "apiModelId": "meta/muse-glimmer-30b",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "stepfun-ai/step-5-preview",
+      "apiModelId": "stepfun-ai/step-5-preview",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "minimaxai/minimax-m3.1-flash",
+      "apiModelId": "minimaxai/minimax-m3.1-flash",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "none",
+        "thinking"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "id": "openai/gpt-oss-20b",
+      "apiModelId": "openai/gpt-oss-20b",
+      "enabled": true,
+      "inProject": true,
+      "auth": "configured",
+      "readiness": "CONFIGURED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "codestral-2",
+      "apiModelId": "codestral-2",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-fable-5-1@default",
+      "apiModelId": "claude-fable-5-1@default",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-opus-4-5@20251101",
+      "apiModelId": "claude-opus-4-5@20251101",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-nano-banana-2.1",
+      "apiModelId": "gemini-nano-banana-2.1",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "minimal",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "mistral-medium-3",
+      "apiModelId": "mistral-medium-3",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "mistral-small-2503",
+      "apiModelId": "mistral-small-2503",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-haiku-5-5@default",
+      "apiModelId": "claude-haiku-5-5@default",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-3-flash-preview",
+      "apiModelId": "gemini-3-flash-preview",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-3.1-flash-lite-image",
+      "apiModelId": "gemini-3.1-flash-lite-image",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "minimal",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-sonnet-5-5@default",
+      "apiModelId": "claude-sonnet-5-5@default",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-fable-5@default",
+      "apiModelId": "claude-fable-5@default",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-3.1-flash-image",
+      "apiModelId": "gemini-3.1-flash-image",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "minimal",
+        "high"
+      ],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-opus-4-8@default",
+      "apiModelId": "claude-opus-4-8@default",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-sonnet-5@default",
+      "apiModelId": "claude-sonnet-5@default",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-3.5-flash-lite",
+      "apiModelId": "gemini-3.5-flash-lite",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-3.8-flash",
+      "apiModelId": "gemini-3.8-flash",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-3.1-pro-preview",
+      "apiModelId": "gemini-3.1-pro-preview",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-4-argon",
+      "apiModelId": "gemini-4-argon",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-embedding-001",
+      "apiModelId": "gemini-embedding-001",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-opus-4-6@default",
+      "apiModelId": "claude-opus-4-6@default",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-haiku-4-5@20251001",
+      "apiModelId": "claude-haiku-4-5@20251001",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-sonnet-4-6@default",
+      "apiModelId": "claude-sonnet-4-6@default",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-2.5-flash-image",
+      "apiModelId": "gemini-2.5-flash-image",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-opus-5@default",
+      "apiModelId": "claude-opus-5@default",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-opus-4-7@default",
+      "apiModelId": "claude-opus-4-7@default",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-3-pro-image",
+      "apiModelId": "gemini-3-pro-image",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": false,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-3.1-flash-lite",
+      "apiModelId": "gemini-3.1-flash-lite",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "claude-opus-5-5@default",
+      "apiModelId": "claude-opus-5-5@default",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-3.1-pro-preview-customtools",
+      "apiModelId": "gemini-3.1-pro-preview-customtools",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-3.5-flash",
+      "apiModelId": "gemini-3.5-flash",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "gemini-3.7-flash",
+      "apiModelId": "gemini-3.7-flash",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "google/gemma-4-26b-a4b-it-maas",
+      "apiModelId": "google/gemma-4-26b-a4b-it-maas",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "xai/grok-4.20-non-reasoning",
+      "apiModelId": "xai/grok-4.20-non-reasoning",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "xai/grok-4.20-reasoning",
+      "apiModelId": "xai/grok-4.20-reasoning",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "xai/grok-4.7",
+      "apiModelId": "xai/grok-4.7",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "xai/grok-4.3",
+      "apiModelId": "xai/grok-4.3",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "xai/grok-4.6",
+      "apiModelId": "xai/grok-4.6",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "zai-org/glm-5.2-maas",
+      "apiModelId": "zai-org/glm-5.2-maas",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "none",
+        "thinking"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "meta/llama-4-scout-17b-16e-instruct-maas",
+      "apiModelId": "meta/llama-4-scout-17b-16e-instruct-maas",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "meta/llama-4-maverick-17b-128e-instruct-maas",
+      "apiModelId": "meta/llama-4-maverick-17b-128e-instruct-maas",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "providerId": "google-vertex",
+      "id": "openai/gpt-oss-120b-maas",
+      "apiModelId": "openai/gpt-oss-120b-maas",
+      "enabled": true,
+      "inProject": false,
+      "auth": "required",
+      "readiness": "AUTH_REQUIRED",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": {
+        "tools": true,
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    }
+  ],
+  "broaderModels": 8830
+}

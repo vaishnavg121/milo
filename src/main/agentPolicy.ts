@@ -1,12 +1,26 @@
 import type { PermissionRuleset } from '@opencode/client';
 export function sessionRules(existing: PermissionRuleset): PermissionRuleset {
+  const supported = ['read', 'glob', 'grep', 'edit', 'shell'];
+  const matches = (pattern: string, action: string) =>
+    new RegExp(
+      '^' +
+        pattern
+          .split('*')
+          .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+          .join('.*') +
+        '$',
+    ).test(action);
   return [
     { action: '*', resource: '*', effect: 'deny' },
-    ...['read', 'glob', 'grep', 'edit', 'shell'].map((action) => ({
-      action,
-      resource: '*',
-      effect: 'ask' as const,
-    })),
+    ...supported.map((action) => ({ action, resource: '*', effect: 'ask' as const })),
+    // Preserve effective rule order. Native grants become requests, never automatic approvals.
+    ...existing.flatMap((rule) =>
+      rule.effect === 'deny'
+        ? [rule]
+        : supported
+            .filter((action) => matches(rule.action, action))
+            .map((action) => ({ ...rule, action, effect: 'ask' as const })),
+    ),
     { action: 'external_directory', resource: '*', effect: 'deny' },
     ...['read', 'edit'].flatMap((action) =>
       ['../*', '*/../*', '/*', '?:/*', '.git/*', '*.env', '*.env.*'].map((resource) => ({
@@ -15,7 +29,6 @@ export function sessionRules(existing: PermissionRuleset): PermissionRuleset {
         effect: 'deny' as const,
       })),
     ),
-    ...existing.filter((rule) => rule.effect === 'deny'),
   ];
 }
 export function safeDetail(value: unknown, limit = 3000): string {

@@ -1,6 +1,6 @@
 import type { ThemeStudio, WorkspaceLayout } from './appearance';
 import type { WorkspaceOperations } from './workspace';
-import type { AgentOperations } from './agent';
+import type { AgentOperations, RunConfiguration } from './agent';
 export type Project = {
   id: string;
   name: string;
@@ -20,6 +20,7 @@ export type Chat = {
   agentSessionId?: string | null;
 };
 export type Message = {
+  execution?: RunConfiguration | null;
   id: string;
   chatId: string;
   content: string;

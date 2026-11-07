@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
-import type { AgentSession, AgentActivity } from '../shared/agent';
+import type { AgentSession, AgentActivity, RunConfiguration } from '../shared/agent';
 import type { Message } from '../shared/contracts';
 import type { Repository } from './database';
 
@@ -53,7 +53,9 @@ export class AgentRepository {
         error: '',
       };
       this.repo.db
-        .prepare('INSERT INTO agent_sessions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .prepare(
+          'INSERT INTO agent_sessions(id,chatId,projectId,workspaceId,directory,providerId,modelId,agentId,remoteId,title,state,createdAt,updatedAt,lastEventId,usage,error,variantId) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        )
         .run(
           row.id,
           row.chatId,
@@ -71,6 +73,7 @@ export class AgentRepository {
           null,
           null,
           '',
+          row.variantId,
         );
       return row;
     } catch (error) {
@@ -82,7 +85,7 @@ export class AgentRepository {
     this.repo.transaction(() => {
       this.repo.db
         .prepare(
-          'UPDATE agent_sessions SET state=?,updatedAt=?,lastEventId=?,usage=?,error=? WHERE id=?',
+          'UPDATE agent_sessions SET state=?,updatedAt=?,lastEventId=?,usage=?,error=?,providerId=?,modelId=?,agentId=?,variantId=? WHERE id=?',
         )
         .run(
           session.state,
@@ -90,10 +93,14 @@ export class AgentRepository {
           session.lastEventId,
           JSON.stringify(session.usage),
           session.error,
+          session.providerId,
+          session.modelId,
+          session.agentId,
+          session.variantId,
           session.id,
         );
       const statement = this.repo.db.prepare(
-        'INSERT INTO messages(id,chatId,content,role,agentId,modelId,accountId,state,toolEvents,contextRefs,createdAt) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,state=excluded.state,toolEvents=excluded.toolEvents',
+        'INSERT INTO messages(id,chatId,content,role,agentId,modelId,accountId,state,toolEvents,contextRefs,createdAt,execution) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,state=excluded.state,toolEvents=excluded.toolEvents,agentId=excluded.agentId,modelId=excluded.modelId,execution=coalesce(messages.execution,excluded.execution)',
       );
       for (const m of messages)
         statement.run(
@@ -108,11 +115,25 @@ export class AgentRepository {
           JSON.stringify(m.toolEvents),
           JSON.stringify(m.contextRefs),
           m.createdAt,
+          m.execution ? JSON.stringify(m.execution) : null,
         );
       this.repo.db
         .prepare('UPDATE chats SET updatedAt=? WHERE id=?')
         .run(session.updatedAt, session.chatId);
     });
+  }
+  submission(sessionId: string, remoteMessageId: string, configuration: RunConfiguration) {
+    this.repo.db
+      .prepare('INSERT OR REPLACE INTO agent_submissions VALUES(?,?,?)')
+      .run(sessionId, remoteMessageId, JSON.stringify(configuration));
+  }
+  submissions(sessionId: string): Record<string, RunConfiguration> {
+    return Object.fromEntries(
+      this.repo.db
+        .prepare('SELECT remoteMessageId,configuration FROM agent_submissions WHERE sessionId=?')
+        .all(sessionId)
+        .map((r) => [r.remoteMessageId, JSON.parse(r.configuration as string)]),
+    );
   }
   event(sessionId: string, event: AgentActivity) {
     this.repo.db

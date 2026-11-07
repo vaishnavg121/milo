@@ -182,7 +182,7 @@ export function Shell({ route, navigate, newChat, search }: Props) {
         >
           <Settings2 size={17} />
           <span>Settings</span>
-          <small>v{info?.version || '0.4.0'}</small>
+          <small>v{info?.version || '0.4.1'}</small>
         </button>
       </div>
     </aside>

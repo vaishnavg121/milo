@@ -24,7 +24,9 @@ function fixture() {
     diff: any[] = [];
   const calls: any[] = [],
     events: any[] = [];
+  let chosen:any={};
   const info = () => ({
+    ...chosen,
     id: 'remote-1',
     time: { created: 1000, updated: 2000 },
     tokens: { input: 5, output: 7, reasoning: 0, cache: { read: 0, write: 0 } },
@@ -40,6 +42,7 @@ function fixture() {
         },
       ],
     },
+    integration: {list:async()=>({data:[]})},
     location: { get: async () => ({}) },
     provider: {
       list: async () => ({
@@ -80,6 +83,7 @@ function fixture() {
     },
     session: {
       create: async (input: any) => {
+        chosen={agent:input.agent,model:input.model,location:input.location};
         calls.push(['create', input]);
         return info();
       },

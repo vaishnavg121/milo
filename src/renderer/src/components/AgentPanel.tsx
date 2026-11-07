@@ -4,6 +4,7 @@ import { useAgent } from '../agentState';
 import type { Message } from '../../../shared/contracts';
 import { request, useMilo } from '../state';
 import { Button } from './ui';
+import { SessionToolbar } from './ModelPicker';
 import { ConversationMessage } from './ConversationMessage';
 export function AgentPanel({
   chatId,
@@ -24,6 +25,7 @@ export function AgentPanel({
     [modelId, setModel] = useState(''),
     [agentId, setAgent] = useState(''),
     [projectId, setProject] = useState('');
+  const [variantId, setVariant] = useState<string | null>(null);
   const [prompt, setPrompt] = useState(''),
     [newSession, setNewSession] = useState(false),
     [detection, setDetection] = useState('');
@@ -35,6 +37,17 @@ export function AgentPanel({
   const mapped = chatId ? data.chats.find((c) => c.id === chatId)?.agentSessionId : null;
   const showSetup = newSession || ((!session || !matches) && !mapped);
   const ready = state?.phase === 'ready';
+  const selectedModel = state?.catalogue.models.find(
+    (m) => m.providerId === session?.providerId && m.id === session?.modelId,
+  );
+  const executionValid = Boolean(
+    session &&
+    selectedModel?.inProject &&
+    selectedModel.enabled &&
+    !['AUTH_REQUIRED', 'DISABLED', 'UNAVAILABLE', 'UNKNOWN'].includes(selectedModel.readiness) &&
+    state?.catalogue.agents.some((a) => a.id === session.agentId) &&
+    (!session.variantId || selectedModel.variants.includes(session.variantId)),
+  );
   useEffect(() => {
     setProvider('');
     setModel('');
@@ -55,6 +68,7 @@ export function AgentPanel({
         providerId,
         modelId,
         agentId,
+        variantId,
         title: `OpenCode · ${workspace.name}`,
       }),
     );
@@ -64,9 +78,19 @@ export function AgentPanel({
     }
   }
   async function send() {
-    if (!workspace || !session || !matches || !prompt.trim()) return;
+    if (!workspace || !session || !matches || !prompt.trim() || !executionValid) return;
     const result = await run(() =>
-      request('agent.prompt', { workspaceId: workspace.id, id: session.id, text: prompt }),
+      request('agent.prompt', {
+        workspaceId: workspace.id,
+        id: session.id,
+        text: prompt,
+        configuration: {
+          providerId: session.providerId,
+          modelId: session.modelId,
+          agentId: session.agentId,
+          variantId: session.variantId || null,
+        },
+      }),
     );
     if (result) setPrompt('');
   }
@@ -202,60 +226,21 @@ export function AgentPanel({
             void create();
           }}
         >
-          <label>
-            Provider
-            <select
-              aria-label="OpenCode provider"
-              value={providerId}
-              disabled={!ready || busy || Boolean(running)}
-              onChange={(e) => {
-                setProvider(e.target.value);
-                setModel('');
-              }}
-            >
-              <option value="">Select a discovered provider</option>
-              {state?.catalogue.providers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Model
-            <select
-              aria-label="OpenCode model"
-              value={modelId}
-              disabled={!ready || !providerId || busy || Boolean(running)}
-              onChange={(e) => setModel(e.target.value)}
-            >
-              <option value="">Choose explicitly · no fallback</option>
-              {state?.catalogue.models
-                .filter((m) => m.providerId === providerId)
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                    {m.inputCost === 0 && m.outputCost === 0 ? ' · reported $0' : ''}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            Agent
-            <select
-              aria-label="OpenCode agent"
-              value={agentId}
-              disabled={!ready || busy || Boolean(running)}
-              onChange={(e) => setAgent(e.target.value)}
-            >
-              <option value="">Select agent</option>
-              {state?.catalogue.agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SessionToolbar
+            value={{ providerId, modelId, agentId, variantId }}
+            disabled={
+              !state?.installed ||
+              busy ||
+              Boolean(running) ||
+              !['ready', 'setup-required'].includes(state?.phase || '')
+            }
+            change={(v) => {
+              setProvider(v.providerId);
+              setModel(v.modelId);
+              setAgent(v.agentId);
+              setVariant(v.variantId);
+            }}
+          />
           <label>
             Milo project
             <select
@@ -291,9 +276,24 @@ export function AgentPanel({
       )}
       {session && matches && !showSetup && (
         <>
+          <SessionToolbar
+            value={{
+              providerId: session.providerId,
+              modelId: session.modelId,
+              agentId: session.agentId,
+              variantId: session.variantId || null,
+            }}
+            disabled={!state?.reconciled || busy || Boolean(running)}
+            change={(v) =>
+              void run(() =>
+                request('agent.configure', { workspaceId: workspace!.id, id: session.id, ...v }),
+              )
+            }
+          />
           <div className="agent-session-facts">
             <span>
-              {session.agentId} · {session.providerId}/{session.modelId}
+              {session.agentId} · {session.providerId}/{session.modelId} ·{' '}
+              {session.variantId || 'Default'}
             </span>
             <span>{state?.reconciled ? session.state : 'Saved session · resume required'}</span>
             {!state?.reconciled && (
@@ -364,7 +364,10 @@ export function AgentPanel({
                   {session.state === 'stopping' ? 'Waiting for abort…' : 'Stop'}
                 </Button>
               ) : (
-                <Button variant="primary" disabled={!prompt.trim() || !state?.reconciled || busy}>
+                <Button
+                  variant="primary"
+                  disabled={!prompt.trim() || !state?.reconciled || !executionValid || busy}
+                >
                   <ArrowUp size={12} />
                   Start
                 </Button>

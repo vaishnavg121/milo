@@ -7,17 +7,77 @@ export type AgentPhase =
   | 'missing'
   | 'incompatible'
   | 'error';
+export type ModelReadiness =
+  | 'CATALOG_ONLY'
+  | 'AUTH_REQUIRED'
+  | 'CONFIGURED'
+  | 'VERIFIED'
+  | 'DISABLED'
+  | 'UNAVAILABLE'
+  | 'CONNECTION_ERROR'
+  | 'UNKNOWN';
+export type ModelVerification = {
+  state: 'VERIFIED' | 'UNAVAILABLE' | 'CONNECTION_ERROR' | 'AUTH_REQUIRED' | 'UNKNOWN';
+  at: string;
+  error: string;
+  kind: 'success' | 'tls' | 'network' | 'credentials' | 'quota' | 'model' | 'unknown' | 'cancelled';
+  variantId: string | null;
+  connectionSignature?: string;
+  lastVerifiedAt?: string | null;
+};
+export type AgentProviderInfo = {
+  id: string;
+  name: string;
+  integrationId: string | null;
+  inProject: boolean;
+  enabled: boolean | null;
+  connected: boolean | null;
+  auth: 'configured' | 'required' | 'unknown';
+  methods: { type: string; label: string }[];
+  profiles: { id: string; label: string; type: string; needsAuth: boolean }[];
+};
 export type AgentModel = {
   id: string;
   providerId: string;
   name: string;
+  apiModelId: string;
   inputCost: number | null;
   outputCost: number | null;
+  enabled: boolean;
+  inProject: boolean;
+  readiness: ModelReadiness;
+  auth: AgentProviderInfo['auth'];
+  connected: boolean | null;
+  variants: string[];
+  capabilities: { tools: boolean | null; input: string[]; output: string[] };
+  verification: ModelVerification | null;
+  error: string;
+  favorite: boolean;
+  recentAt: string | null;
+  source: 'project' | 'models.dev';
 };
 export type AgentCatalogue = {
-  providers: { id: string; name: string }[];
+  providers: AgentProviderInfo[];
   models: AgentModel[];
-  agents: { id: string; name: string; description: string }[];
+  agents: {
+    id: string;
+    name: string;
+    description: string;
+    mode: string;
+    modelOverride: { providerId: string; modelId: string; variantId: string | null } | null;
+    permissions: string[];
+  }[];
+  revision: number;
+  source: string;
+  retrievedAt: string;
+};
+export type RunConfiguration = {
+  providerId: string;
+  modelId: string;
+  agentId: string;
+  variantId: string | null;
+  profileAtSubmission: string | null;
+  source: 'provider' | 'submission';
 };
 export type AgentSession = {
   id: string;
@@ -28,6 +88,7 @@ export type AgentSession = {
   providerId: string;
   modelId: string;
   agentId: string;
+  variantId: string | null;
   remoteId: string;
   title: string;
   state:
@@ -86,6 +147,55 @@ export type AgentSnapshot = {
   reconciled: boolean;
 };
 export interface AgentOperations {
+  'agent.test.cancel': { input: { workspaceId: string }; output: boolean };
+  'agent.models': {
+    input: {
+      workspaceId: string;
+      query: string;
+      providerId: string;
+      filter: 'all' | 'ready' | 'setup' | 'favorites' | 'recent' | 'project' | 'connected';
+      offset: number;
+    };
+    output: { items: AgentModel[]; total: number; source: string; retrievedAt: string };
+  };
+  'agent.favorite': {
+    input: { workspaceId: string; providerId: string; modelId: string; favorite: boolean };
+    output: boolean;
+  };
+  'agent.refresh': {
+    input: {
+      workspaceId: string;
+      broader?: boolean;
+      requested?: { providerId: string; modelId: string };
+    };
+    output: AgentSnapshot;
+  };
+  'agent.configure': {
+    input: {
+      workspaceId: string;
+      id: string;
+      providerId: string;
+      modelId: string;
+      agentId: string;
+      variantId: string | null;
+    };
+    output: AgentSnapshot;
+  };
+  'agent.auth': {
+    input: { workspaceId: string; providerId: string; action: 'login' | 'profiles' };
+    output: { launched: boolean; message: string };
+  };
+  'agent.test': {
+    input: {
+      workspaceId: string;
+      providerId: string;
+      modelId: string;
+      variantId: string | null;
+      acknowledgeUsage: true;
+    };
+    output: ModelVerification;
+  };
+
   'agent.detect': {
     input: undefined;
     output: { installed: boolean; version: string; compatible: boolean };
@@ -104,11 +214,25 @@ export interface AgentOperations {
       modelId: string;
       agentId: string;
       title: string;
+      variantId?: string | null;
     };
     output: AgentSession;
   };
   'agent.resume': { input: { workspaceId: string; id: string }; output: AgentSnapshot };
-  'agent.prompt': { input: { workspaceId: string; id: string; text: string }; output: boolean };
+  'agent.prompt': {
+    input: {
+      workspaceId: string;
+      id: string;
+      text: string;
+      configuration: {
+        providerId: string;
+        modelId: string;
+        agentId: string;
+        variantId: string | null;
+      };
+    };
+    output: boolean;
+  };
   'agent.stop': { input: { workspaceId: string; id: string }; output: boolean };
   'agent.permission': {
     input: {

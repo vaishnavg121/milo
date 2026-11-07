@@ -13,9 +13,9 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/Milo-Setup-0.4.0-x64.exe` — per-user assisted installer.
+- `release/Milo-Setup-0.4.1-x64.exe` — per-user assisted installer.
 - `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
-- `release/Milo-Setup-0.4.0-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+- `release/Milo-Setup-0.4.1-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
@@ -54,3 +54,10 @@ No release was published. Local executable artifacts are ignored by Git; build s
 ## OpenCode v0.4 packaging
 
 The packaged app includes the pinned first-party v2 HTTP client but does not bundle, install, update or modify OpenCode itself. OpenCode v2.0.x must be on PATH before Milo starts. The packaged UI tests connect to the actual installed CLI, discover models, create an empty real session and resume the same ID, with no model request. Full live coding remains partial because provider TLS transport reports a certificate-chain error. The installer/shortcut guard is retained; existing Milo software must never be removed merely to force this test. See the v0.4 report for actual package/guard results.
+
+
+## OpenCode controls / 0.4.1
+
+The package includes `resources/opencode-catalog.json` as a public extraResource. Main resolves it relative to `process.resourcesPath` in a packaged app, so browsing discovery does not depend on the checkout. Existing ASAR isolation, local Monaco workers, node-pty unpacking, application identity and data preservation remain unchanged. The separately installed OpenCode CLI and its authentication data are never bundled.
+
+The v0.4.1 package journeys verify real session model/mode/variant changes and resume via the exact typed backend, along with bundled editor, terminal, persistence and security regressions. No Vite server is needed. These are session/protocol tests, not proof of successful NVIDIA inference. The current detailed results and installer digest are in `MILO_V0.4.1_REPORT.md` and `evidence/v0.4.1/verification.json`.

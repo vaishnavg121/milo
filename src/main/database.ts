@@ -32,13 +32,18 @@ export const migration2 = `
   CREATE TABLE agent_events(sessionId TEXT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE, eventId TEXT NOT NULL, type TEXT NOT NULL, at INTEGER NOT NULL, detail TEXT NOT NULL, PRIMARY KEY(sessionId,eventId));
 `;
 
+export const migration3 = `
+  ALTER TABLE agent_sessions ADD COLUMN variantId TEXT;
+  ALTER TABLE messages ADD COLUMN execution TEXT;
+  CREATE TABLE agent_submissions(sessionId TEXT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,remoteMessageId TEXT NOT NULL,configuration TEXT NOT NULL,PRIMARY KEY(sessionId,remoteMessageId));
+`;
 export class Repository {
   readonly db: DatabaseSync;
   constructor(filename: string) {
     this.db = new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
     const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
-    if (version > 2) {
+    if (version > 3) {
       this.db.close();
       throw new Error('This Milo database requires a newer application version.');
     }
@@ -51,6 +56,11 @@ export class Repository {
       this.transaction(() => {
         this.db.exec(migration2);
         this.db.exec('PRAGMA user_version=2');
+      });
+    if (version < 3)
+      this.transaction(() => {
+        this.db.exec(migration3);
+        this.db.exec('PRAGMA user_version=3');
       });
   }
   close() {
@@ -200,6 +210,7 @@ export class Repository {
       ...m,
       toolEvents: JSON.parse(m.toolEvents),
       contextRefs: JSON.parse(m.contextRefs),
+      execution: typeof m.execution === 'string' ? JSON.parse(m.execution) : null,
     }));
     return { chat, messages };
   }

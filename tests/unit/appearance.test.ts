@@ -106,7 +106,7 @@ test('appearance and workspace settings survive reopen without migrating or chan
     assert.equal(repo.project(project.id).description, 'Preserve me');
     assert.equal(
       (repo.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version,
-      2,
+      3,
     );
   } finally {
     repo.close();

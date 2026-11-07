@@ -23,7 +23,7 @@ test('Vite development renderer connects to real OpenCode', async ({ devUrl }) =
   });
   try {
     expect((await app.firstWindow()).url()).toBe(url);
-    await agentConnectionJourney(app, root, 'evidence/v0.4.0/development-agent');
+    await agentConnectionJourney(app, root, 'evidence/v0.4.1/development-agent');
   } finally {
     await app.close().catch(() => {});
     await rm(directory, { recursive: true, force: true });

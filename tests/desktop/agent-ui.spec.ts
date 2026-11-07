@@ -16,9 +16,21 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
         version: 'mock-2.0.32',
         error: '',
         catalogue: {
-          providers: [{ id: 'mock', name: 'Mock provider' }],
+          providers: [{ id: 'mock', name: 'Mock provider', methods: [], profiles: [] }],
           models: [
-            { id: 'free', providerId: 'mock', name: 'Mock free', inputCost: 0, outputCost: 0 },
+            {
+              id: 'free',
+              providerId: 'mock',
+              name: 'Mock free',
+              inputCost: 0,
+              outputCost: 0,
+              enabled: true,
+              inProject: true,
+              readiness: 'CONFIGURED',
+              auth: 'configured',
+              variants: [],
+              capabilities: { tools: true, input: ['text'], output: ['text'] },
+            },
           ],
           agents: [{ id: 'build', name: 'Build', description: '' }],
         },
@@ -35,6 +47,30 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
       ipcMain.removeHandler('milo:invoke');
       ipcMain.handle('milo:invoke', async (event, op, input) => {
         if (!op.startsWith('agent.')) return original(event, op, input);
+        if (op === 'agent.models')
+          return {
+            ok: true,
+            value: {
+              items: state.catalogue.models.map((m: any) => ({
+                ...m,
+                enabled: true,
+                inProject: true,
+                readiness: 'CONFIGURED',
+                auth: 'configured',
+                connected: true,
+                variants: [],
+                capabilities: { tools: true, input: ['text'], output: ['text'] },
+                verification: null,
+                error: '',
+                favorite: false,
+                recentAt: null,
+                source: 'project',
+              })),
+              total: 1,
+              source: 'mock',
+              retrievedAt: 'test',
+            },
+          };
         if (op === 'agent.connect') {
           state.phase = 'ready';
           state.reconciled = true;
@@ -116,8 +152,10 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
     await page.getByRole('button', { name: 'Open Folder', exact: true }).click();
     const panel = page.locator('.compact-agent');
     await panel.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
-    await panel.getByLabel('OpenCode provider', { exact: true }).selectOption('mock');
-    await panel.getByLabel('OpenCode model', { exact: true }).selectOption('free');
+    await panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
+    await picker.getByRole('option', { name: 'mock/free', exact: true }).click();
+    await picker.getByRole('button', { name: 'Select model', exact: true }).click();
     await panel.getByLabel('OpenCode agent', { exact: true }).selectOption('build');
     await panel.getByRole('button', { name: 'Create OpenCode session', exact: true }).click();
     await panel.getByLabel('OpenCode prompt', { exact: true }).fill('Mock task');
@@ -126,9 +164,9 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('test.ts');
     await expect(dialog.getByRole('checkbox')).toHaveCount(0);
-    await mkdir('evidence/v0.4.0/mock-ui', { recursive: true });
+    await mkdir('evidence/v0.4.1/mock-ui', { recursive: true });
     await page.screenshot({
-      path: 'evidence/v0.4.0/mock-ui/permission.png',
+      path: 'evidence/v0.4.1/mock-ui/permission.png',
       animations: 'disabled',
     });
     await dialog.getByRole('button', { name: 'Deny', exact: true }).click();

@@ -12,7 +12,7 @@ test('packaged OpenCode integration connects without development server', async 
     env: environment(path.join(root, 'data')),
   });
   try {
-    const session = await agentConnectionJourney(app, root, 'evidence/v0.4.0/packaged-agent');
+    const session = await agentConnectionJourney(app, root, 'evidence/v0.4.1/packaged-agent');
     await app.close();
     app = await electron.launch({
       executablePath: path.resolve('release/win-unpacked/Milo.exe'),

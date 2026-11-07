@@ -13,7 +13,11 @@ export function ConversationMessage({ message }: { message: Message }) {
       <div className="message-body">
         <div className="message-meta">
           <strong>{agent ? 'OpenCode' : 'You'}</strong>
-          <span>{connected ? `${message.agentId} · ${message.modelId}` : 'Local note'}</span>
+          <span>
+            {connected
+              ? `${message.execution?.agentId || message.agentId} · ${message.execution?.providerId ? message.execution.providerId + '/' : ''}${message.execution?.modelId || message.modelId} · ${message.execution?.variantId || 'Default'}`
+              : 'Local note'}
+          </span>
           <time title={fullDate(message.createdAt)}>
             {new Date(message.createdAt).toLocaleTimeString([], {
               hour: '2-digit',
@@ -34,6 +38,20 @@ export function ConversationMessage({ message }: { message: Message }) {
             {tool.detail && <pre>{tool.detail}</pre>}
           </details>
         ))}
+        {message.execution && (
+          <details className="agent-tool">
+            <summary>Run configuration</summary>
+            <p>
+              {message.execution.providerId}/{message.execution.modelId} ·{' '}
+              {message.execution.agentId} · {message.execution.variantId || 'Default'}
+            </p>
+            <p>
+              Source: {message.execution.source}. Reported connection at submission:{' '}
+              {message.execution.profileAtSubmission || 'Not exposed'}. Provider billing identity is
+              not exposed per response.
+            </p>
+          </details>
+        )}
         <div className="message-detail">
           <Check size={10} />
           {message.state === 'streaming'

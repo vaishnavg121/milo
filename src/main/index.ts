@@ -28,6 +28,7 @@ import { schemas } from '../shared/validation';
 import type { Operation, Preferences } from '../shared/contracts';
 import { WorkspaceService, fileError } from './workspace';
 import { TerminalService } from './terminal';
+import { loadModelSeed } from './modelCatalogue';
 import { AgentService } from './agentService';
 import path from 'node:path';
 
@@ -52,6 +53,20 @@ let shutdownFinished = false;
 let shutdownStarted = false;
 async function agentDispatch(operation: Operation, input: any) {
   switch (operation) {
+    case 'agent.models':
+      return agents.searchModels(input);
+    case 'agent.favorite':
+      return agents.favorite(input.workspaceId, input.providerId, input.modelId, input.favorite);
+    case 'agent.refresh':
+      return agents.refresh(input.workspaceId, input.broader, input.requested);
+    case 'agent.configure':
+      return agents.configure(input);
+    case 'agent.auth':
+      return agents.authenticate(input.workspaceId, input.providerId, input.action);
+    case 'agent.test.cancel':
+      return agents.cancelConnectionTest(input.workspaceId);
+    case 'agent.test':
+      return agents.testConnection(input);
     case 'agent.detect':
       return agents.detect();
     case 'agent.connect':
@@ -66,7 +81,7 @@ async function agentDispatch(operation: Operation, input: any) {
     case 'agent.resume':
       return agents.resume(input.workspaceId, input.id);
     case 'agent.prompt':
-      return agents.prompt(input.workspaceId, input.id, input.text);
+      return agents.prompt(input.workspaceId, input.id, input.text, input.configuration);
     case 'agent.stop':
       return agents.stop(input.workspaceId, input.id);
     case 'agent.permission':
@@ -445,7 +460,16 @@ if (ownInstance)
       mkdirSync(app.getPath('userData'), { recursive: true });
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
-      agents = new AgentService(repository, workspace);
+      agents = new AgentService(
+        repository,
+        workspace,
+        undefined,
+        loadModelSeed(
+          app.isPackaged
+            ? join(process.resourcesPath, 'opencode-catalog.json')
+            : join(app.getAppPath(), 'resources/opencode-catalog.json'),
+        ),
+      );
       protocol.handle('milo', async (request) => {
         try {
           return await net.fetch(pathToFileURL(resourcePath(request.url, rendererRoot)).href);

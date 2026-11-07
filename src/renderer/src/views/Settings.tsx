@@ -74,7 +74,7 @@ export function SettingsView() {
             <span>
               Milo
               <strong>
-                {info?.version || '0.4.0'}{' '}
+                {info?.version || '0.4.1'}{' '}
                 <small>{info?.packaged ? 'Packaged desktop' : 'Development build'}</small>
               </strong>
             </span>

@@ -14,25 +14,61 @@ import type {
   AgentCatalogue,
   AgentTool,
   AgentPermission,
+  RunConfiguration,
+  ModelVerification,
 } from '../shared/agent';
 import type { Message } from '../shared/contracts';
 import { OpenCodeConnection } from './opencodeConnection';
 import { AgentRepository, agentMessageId } from './agentRepository';
 import { safeDetail, sessionRules, providerError } from './agentPolicy';
+import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
+import { launchNativeAuth } from './nativeAuth';
 import { relativePath } from '../shared/validation';
 import type { WorkspaceService } from './workspace';
 import type { Repository } from './database';
 
-const emptyCatalogue = (): AgentCatalogue => ({ providers: [], models: [], agents: [] });
+const emptyCatalogue = (): AgentCatalogue => ({
+  providers: [],
+  models: [],
+  agents: [],
+  revision: 0,
+  source: '',
+  retrievedAt: '',
+});
 export function normalizeMessages(
   session: AgentSession,
   input: readonly SessionMessageInfo[],
+  submissions: Record<string, RunConfiguration> = {},
+  existing: Message[] = [],
 ): Message[] {
+  let submitted: RunConfiguration | undefined;
   return input
     .filter((m) => m && typeof m.id === 'string' && ['user', 'assistant'].includes(m.type))
     .slice(-200)
     .map((m) => {
       const assistant = m.type === 'assistant' ? m : null;
+      if (m.type === 'user') submitted = submissions[m.id];
+      const frozen = existing.find((old) => old.id === agentMessageId(session.id, m.id))?.execution;
+      const execution: RunConfiguration | null =
+        frozen ||
+        (assistant?.model && assistant.agent
+          ? {
+              providerId: assistant.model.providerID,
+              modelId: assistant.model.id,
+              variantId:
+                assistant.model.variant && assistant.model.variant !== 'default'
+                  ? assistant.model.variant
+                  : null,
+              agentId: assistant.agent,
+              profileAtSubmission:
+                submitted?.providerId === assistant.model.providerID
+                  ? submitted.profileAtSubmission
+                  : null,
+              source: 'provider',
+            }
+          : m.type === 'user'
+            ? submissions[m.id] || null
+            : null);
       const tools: AgentTool[] = assistant
         ? (Array.isArray(assistant.content) ? assistant.content : [])
             .filter((p) => p.type === 'tool')
@@ -78,8 +114,9 @@ export function normalizeMessages(
         chatId: session.chatId,
         content: content.slice(0, 100000),
         role: m.type === 'user' ? 'user' : 'assistant',
-        agentId: session.agentId,
-        modelId: session.modelId,
+        execution,
+        agentId: execution?.agentId || assistant?.agent || session.agentId,
+        modelId: execution?.modelId || assistant?.model?.id || session.modelId,
         accountId: null,
         state: assistant?.error
           ? 'error'
@@ -97,6 +134,11 @@ export class AgentService {
   private client: OpenCodeClient | null = null;
   private agents: AgentInfo[] = [];
   private configuredDenials: PermissionRuleset = [];
+  readonly modelCatalogue: ModelCatalogue;
+  private testing = false;
+  private testAbort: AbortController | null = null;
+  private testTask: Promise<ModelVerification> | null = null;
+  private catalogueDirty = false;
   private phase: AgentSnapshot['phase'] = 'disconnected';
   private error = '';
   private catalogue = emptyCatalogue();
@@ -124,12 +166,16 @@ export class AgentService {
     private repo: Repository,
     private workspaces: WorkspaceService,
     readonly connection = new OpenCodeConnection(),
+    seed = loadModelSeed(),
+    private authLauncher = launchNativeAuth,
   ) {
     this.store = new AgentRepository(repo);
+    this.modelCatalogue = new ModelCatalogue(repo, seed);
   }
   get running() {
-    return Boolean(
-      this.selected && ['running', 'permission', 'stopping'].includes(this.selected.state),
+    return (
+      this.testing ||
+      Boolean(this.selected && ['running', 'permission', 'stopping'].includes(this.selected.state))
     );
   }
   get version() {
@@ -174,7 +220,8 @@ export class AgentService {
         this.client &&
         this.connection.connected &&
         this.phase === 'ready' &&
-        selected?.state !== 'missing',
+        selected?.state !== 'missing' &&
+        selected?.state !== 'disconnected',
       ),
     });
   }
@@ -241,35 +288,26 @@ export class AgentService {
         discovery = await discover();
       }
       const { providers, models, agents } = discovery;
-      const configuration = await client.config.get({ location: { directory } });
-      this.configuredDenials = configuration
-        .flatMap((entry) => (entry.type === 'document' ? entry.info.permissions || [] : []))
-        .filter((rule) => rule.effect === 'deny');
-      this.agents = agents.data.filter((a) => !a.hidden && a.mode !== 'subagent');
-      const available = models.data.filter(
-        (m) =>
-          m.enabled &&
-          m.status !== 'deprecated' &&
-          providers.data.some((p) => p.id === m.providerID && p.activation !== 'disabled'),
+      // AgentInfo carries effective global + agent permissions. Never fetch credential-bearing config.
+      this.configuredDenials = [];
+      this.agents = agents.data.filter((agent) => !agent.hidden && agent.mode !== 'subagent');
+      const integrations = client.integration
+        ? await client.integration
+            .list({ location: { directory } })
+            .then((r) => r.data)
+            .catch(() => null)
+        : null;
+      this.catalogue = this.modelCatalogue.build(
+        workspaceId,
+        providers.data,
+        models.data,
+        agents.data,
+        integrations,
       );
-      this.catalogue = {
-        providers: providers.data
-          .filter((p) => p.activation !== 'disabled')
-          .map((p) => ({ id: p.id, name: p.name })),
-        models: available.map((m) => ({
-          id: m.id,
-          providerId: m.providerID,
-          name: m.name,
-          inputCost: m.cost[0]?.input ?? null,
-          outputCost: m.cost[0]?.output ?? null,
-        })),
-        agents: this.agents.map((a) => ({
-          id: a.id,
-          name: a.name,
-          description: safeDetail(a.description, 300),
-        })),
-      };
-      this.phase = this.catalogue.models.length && this.agents.length ? 'ready' : 'setup-required';
+      this.phase =
+        this.catalogue.models.some((model) => model.inProject) && this.agents.length
+          ? 'ready'
+          : 'setup-required';
       if (this.phase === 'setup-required')
         this.error =
           'No usable model/agent configuration is exposed. Connect a provider in OpenCode, then retry.';
@@ -304,11 +342,30 @@ export class AgentService {
       throw new Error('Reconnect OpenCode to this workspace before continuing.');
     return this.client;
   }
-  private model(providerId: string, modelId: string, agentId: string) {
-    if (!this.catalogue.models.some((m) => m.providerId === providerId && m.id === modelId))
+  private model(
+    providerId: string,
+    modelId: string,
+    agentId: string,
+    variantId: string | null = null,
+    verificationOnly = false,
+  ) {
+    if (
+      !this.catalogue.models.some(
+        (m) =>
+          m.providerId === providerId &&
+          m.id === modelId &&
+          m.inProject &&
+          m.auth !== 'required' &&
+          (verificationOnly ||
+            !['AUTH_REQUIRED', 'DISABLED', 'UNAVAILABLE', 'UNKNOWN'].includes(m.readiness)),
+      )
+    )
       throw new Error(
         'The selected model is unavailable. Choose a discovered model explicitly; Milo will not substitute one.',
       );
+    const chosen = this.modelCatalogue.get(providerId, modelId);
+    if (variantId && !chosen?.variants.includes(variantId))
+      throw new Error('Unsupported reasoning variant for this model.');
     const agent = this.agents.find((a) => a.id === agentId);
     if (!agent) throw new Error('The selected OpenCode agent is unavailable.');
     return agent;
@@ -320,6 +377,7 @@ export class AgentService {
     modelId: string;
     agentId: string;
     title: string;
+    variantId?: string | null;
   }) {
     if (this.busy || this.running)
       throw new Error('Stop the current task before creating another session.');
@@ -327,7 +385,12 @@ export class AgentService {
       client = this.ready();
     if (this.workspaceId !== input.workspaceId)
       throw new Error('Connect the selected workspace first.');
-    const agent = this.model(input.providerId, input.modelId, input.agentId);
+    const agent = this.model(
+      input.providerId,
+      input.modelId,
+      input.agentId,
+      input.variantId || null,
+    );
     if (input.projectId) {
       const project = this.repo.project(input.projectId);
       if (
@@ -344,16 +407,38 @@ export class AgentService {
         title: input.title,
         location: { directory },
         agent: input.agentId,
-        model: { providerID: input.providerId, id: input.modelId },
+        model: {
+          providerID: input.providerId,
+          id: input.modelId,
+          ...(input.variantId ? { variant: input.variantId } : {}),
+        },
         permissions: sessionRules([...this.configuredDenials, ...agent.permissions]),
       });
+      try {
+        await this.confirmConfiguration(
+          client,
+          remote.id,
+          { ...input, variantId: input.variantId || null },
+          directory,
+        );
+      } catch (error) {
+        await client.session.remove({ sessionID: remote.id }).catch(() => {});
+        throw error;
+      }
       const projectId =
         input.projectId ||
         this.repo
           .snapshot()
           .projects.find((p) => p.directory?.toLowerCase() === directory.toLowerCase())?.id ||
         this.repo.createProject(path.basename(directory), 'OpenCode workspace', directory).id;
-      this.selected = this.store.create({ ...input, projectId, directory, remoteId: remote.id });
+      this.selected = this.store.create({
+        ...input,
+        variantId: input.variantId || null,
+        projectId,
+        directory,
+        remoteId: remote.id,
+      });
+      this.modelCatalogue.used(input.providerId, input.modelId);
       this.repo.saveSetting(`agent.active/${input.workspaceId}`, this.selected.id);
       this.providerNotice = '';
       this.messages = [];
@@ -384,9 +469,18 @@ export class AgentService {
     this.seen = new Set(this.activity.map((event) => event.id));
     this.lastSerialized = '';
     this.repo.saveSetting(`agent.active/${workspaceId}`, id);
+    let originalFound = false;
     try {
-      await client.session.get({ sessionID: session.remoteId });
-      const agent = this.model(session.providerId, session.modelId, session.agentId);
+      const info = await client.session.get({ sessionID: session.remoteId });
+      this.assertRemoteDirectory(info, session.directory);
+      this.adoptConfiguration(session, info);
+      originalFound = true;
+      const agent = this.model(
+        session.providerId,
+        session.modelId,
+        session.agentId,
+        session.variantId,
+      );
       await client.session.update({
         sessionID: session.remoteId,
         permissions: sessionRules([...this.configuredDenials, ...agent.permissions]),
@@ -395,23 +489,43 @@ export class AgentService {
     } catch (error) {
       const detail = error instanceof Error ? error.message : '';
       const missing = /not found|unavailable|404/i.test(detail);
-      session.state = missing ? 'missing' : 'disconnected';
-      session.error = missing
-        ? 'The original provider session or selected model is unavailable. Nothing was recreated or substituted. Reconnect and retry, or explicitly create a new session.'
-        : 'The original session could not be reached. Reconnect and retry; no prompt was resubmitted.';
+      session.state = originalFound ? 'error' : missing ? 'missing' : 'disconnected';
+      session.error = originalFound
+        ? 'The original session exists but its model, mode or variant needs configuration. Choose a supported configuration in this session; no prompt was resubmitted.'
+        : missing
+          ? 'The original provider session or selected model is unavailable. Nothing was recreated or substituted. Reconnect and retry, or explicitly create a new session.'
+          : 'The original session could not be reached. Reconnect and retry; no prompt was resubmitted.';
       this.store.save(session, []);
       this.selected = session;
       this.bump();
     }
     return this.snapshot(workspaceId);
   }
-  async prompt(workspaceId: string, id: string, text: string) {
+  async prompt(
+    workspaceId: string,
+    id: string,
+    text: string,
+    expected?: { providerId: string; modelId: string; agentId: string; variantId: string | null },
+  ) {
     const session = this.scope(workspaceId, id),
       client = this.ready();
     if (session.id !== this.selected?.id)
       throw new Error('Resume this session before sending a prompt.');
     if (this.running || this.busy) throw new Error('Wait for the current task, or stop it first.');
-    this.model(session.providerId, session.modelId, session.agentId);
+    const requested = expected || session;
+    const actual = await client.session.get({ sessionID: session.remoteId });
+    this.assertRemoteDirectory(actual, session.directory);
+    if (!this.sameConfiguration(actual, requested)) {
+      this.adoptConfiguration(this.selected!, actual);
+      this.store.save(this.selected!, this.messages);
+      this.bump();
+      throw Error(
+        'Session configuration changed in OpenCode. Review the actual model, mode and effort before submitting again. No prompt was resubmitted.',
+      );
+    }
+    this.adoptConfiguration(session, actual);
+    this.adoptConfiguration(this.selected!, actual);
+    this.model(session.providerId, session.modelId, session.agentId, session.variantId);
     await client.session.update({
       sessionID: session.remoteId,
       permissions: sessionRules([
@@ -425,7 +539,9 @@ export class AgentService {
     this.error = '';
     this.bump();
     try {
-      await client.session.prompt({ sessionID: session.remoteId, text });
+      const submitted = await client.session.prompt({ sessionID: session.remoteId, text });
+      if (submitted?.id)
+        this.store.submission(session.id, submitted.id, this.configuration(session, 'submission'));
       await this.reconcile(true);
       return true;
     } catch {
@@ -478,6 +594,11 @@ export class AgentService {
     );
     if (!pending)
       throw new Error('This permission request is no longer pending. Refresh the session.');
+    if (decision !== 'reject')
+      this.assertRemoteDirectory(
+        await client.session.get({ sessionID: session.remoteId }),
+        session.directory,
+      );
     if (decision !== 'reject' && (await this.blocked(session, pending)))
       throw new Error(
         'This request is outside the selected workspace or its supported operations. Deny it.',
@@ -580,6 +701,29 @@ export class AgentService {
           this.seen.add(raw.id);
           if (this.seen.size > 2000) this.seen.delete(this.seen.values().next().value!);
           if (raw.type === 'server.connected') this.schedule();
+          if (
+            [
+              'config.updated',
+              'credential.updated',
+              'credential.switched',
+              'integration.updated',
+              'provider.updated',
+              'model.updated',
+              'agent.updated',
+              'models-dev.refreshed',
+            ].includes(raw.type)
+          ) {
+            this.catalogueDirty = true;
+            if (
+              [
+                'config.updated',
+                'credential.updated',
+                'credential.switched',
+                'integration.updated',
+              ].includes(raw.type)
+            )
+              this.modelCatalogue.invalidateConnections();
+          }
           const sessionID = 'sessionID' in raw.data ? raw.data.sessionID : null;
           const selected = this.selected;
           if (sessionID && selected && sessionID === selected.remoteId) {
@@ -634,7 +778,10 @@ export class AgentService {
     })();
     this.poll = setInterval(() => {
       if (!this.connection.connected || this.phase === 'error') void this.recover();
-      else if (this.selected?.state !== 'missing') void this.reconcile().catch(() => {});
+      else if (this.catalogueDirty && !this.running && !this.busy && this.workspaceId) {
+        this.catalogueDirty = false;
+        void this.refresh(this.workspaceId).catch(() => {});
+      } else if (this.selected?.state !== 'missing') void this.reconcile().catch(() => {});
     }, 2000);
   }
   private schedule() {
@@ -668,6 +815,7 @@ export class AgentService {
     this.syncing = (async () => {
       try {
         const info = await client.session.get({ sessionID: selected.remoteId });
+        this.assertRemoteDirectory(info, selected.directory);
         const messages = await client.message.list({
           sessionID: selected.remoteId,
           limit: 200,
@@ -676,7 +824,13 @@ export class AgentService {
         const pending = await client.permission.list({ sessionID: selected.remoteId });
         const active = await client.session.active();
         if (this.selected?.id !== selected.id || this.client !== client) return;
-        this.messages = normalizeMessages(selected, [...messages.data].reverse());
+        this.adoptConfiguration(selected, info);
+        this.messages = normalizeMessages(
+          selected,
+          [...messages.data].reverse(),
+          this.store.submissions(selected.id),
+          this.store.messages(selected),
+        );
         this.permissions = await Promise.all(
           pending
             .filter((p) => p.sessionID === selected.remoteId)
@@ -702,11 +856,48 @@ export class AgentService {
                 ? 'error'
                 : 'idle';
         if (info.outcome === 'succeeded' && !active[selected.remoteId]) this.providerNotice = '';
-        const failure = [...messages.data].find((m) => m.type === 'assistant' && m.error);
+        const failure = [...messages.data].find((m) => m.type === 'assistant');
         selected.error =
           failure?.type === 'assistant' && failure.error
             ? safeDetail(failure.error.message)
             : this.providerNotice;
+        if (
+          info.outcome === 'succeeded' &&
+          !active[selected.remoteId] &&
+          failure?.type === 'assistant' &&
+          !failure.error &&
+          failure.time.completed &&
+          failure.model
+        ) {
+          const at = new Date(failure.time.completed).toISOString();
+          const previous = this.modelCatalogue.verification(
+            selected.workspaceId,
+            failure.model.providerID,
+            failure.model.id,
+          );
+          // Re-reading old history must not erase a later failed test or revalidate changed credentials.
+          if (
+            !previous ||
+            (Date.parse(at) > Date.parse(previous.at) && previous.lastVerifiedAt !== at)
+          ) {
+            this.modelCatalogue.saveVerification(
+              selected.workspaceId,
+              failure.model.providerID,
+              failure.model.id,
+              {
+                state: 'VERIFIED',
+                kind: 'success',
+                error: '',
+                at,
+                variantId:
+                  failure.model.variant && failure.model.variant !== 'default'
+                    ? failure.model.variant
+                    : null,
+              },
+            );
+            this.catalogue.revision++;
+          }
+        }
         selected.usage = info.tokens
           ? {
               input: info.tokens.input,
@@ -749,6 +940,7 @@ export class AgentService {
       } catch {
         if (this.selected?.id !== selected.id || this.client !== client) return;
         selected.state = 'disconnected';
+        this.permissions = [];
         selected.error =
           'Session reconciliation failed. Reconnect to recover the original session; no task was resubmitted.';
         this.phase = 'error';
@@ -763,6 +955,402 @@ export class AgentService {
       if (this.syncing === pending) this.syncing = null;
     }
   }
+  private assertRemoteDirectory(info: SessionInfo, directory: string) {
+    const reported = info.location?.directory;
+    if (
+      typeof reported !== 'string' ||
+      path.resolve(reported).toLowerCase() !== path.resolve(directory).toLowerCase()
+    )
+      throw Error(
+        'The provider session is outside its original workspace. No prompt or approval is permitted here.',
+      );
+  }
+  private sameConfiguration(
+    info: SessionInfo,
+    expected: { providerId: string; modelId: string; agentId: string; variantId: string | null },
+  ) {
+    return (
+      info.agent === expected.agentId &&
+      info.model?.providerID === expected.providerId &&
+      info.model?.id === expected.modelId &&
+      (info.model.variant && info.model.variant !== 'default' ? info.model.variant : null) ===
+        expected.variantId
+    );
+  }
+  private async confirmConfiguration(
+    client: OpenCodeClient,
+    id: string,
+    expected: { providerId: string; modelId: string; agentId: string; variantId: string | null },
+    directory: string,
+  ) {
+    let info = await client.session.get({ sessionID: id });
+    this.assertRemoteDirectory(info, directory);
+    for (let attempt = 0; attempt < 20 && !this.sameConfiguration(info, expected); attempt++) {
+      await new Promise((r) => setTimeout(r, 150));
+      info = await client.session.get({ sessionID: id });
+      this.assertRemoteDirectory(info, directory);
+    }
+    if (!this.sameConfiguration(info, expected))
+      throw Error(
+        'Requested model configuration unavailable; no inference was submitted and no replacement model was selected.',
+      );
+    return info;
+  }
+  private adoptConfiguration(session: AgentSession, info: SessionInfo) {
+    if (info.agent) session.agentId = info.agent;
+    if (info.model) {
+      session.providerId = info.model.providerID;
+      session.modelId = info.model.id;
+      session.variantId =
+        info.model.variant && info.model.variant !== 'default' ? info.model.variant : null;
+    }
+  }
+  private configuration(
+    session: AgentSession,
+    source: RunConfiguration['source'],
+  ): RunConfiguration {
+    const profiles =
+      this.modelCatalogue.provider(session.providerId)?.profiles.filter((p) => !p.needsAuth) || [];
+    return {
+      providerId: session.providerId,
+      modelId: session.modelId,
+      agentId: session.agentId,
+      variantId: session.variantId,
+      profileAtSubmission: profiles.length === 1 ? profiles[0].id : null,
+      source,
+    };
+  }
+  searchModels(input: {
+    workspaceId: string;
+    query: string;
+    providerId: string;
+    filter: string;
+    offset: number;
+  }) {
+    this.workspaces.root(input.workspaceId);
+    if (input.workspaceId !== this.workspaceId)
+      throw Error('Connect this workspace before browsing its project catalogue.');
+    return this.modelCatalogue.search(input);
+  }
+  favorite(workspaceId: string, p: string, m: string, value: boolean) {
+    this.workspaces.root(workspaceId);
+    if (workspaceId !== this.workspaceId) throw Error('Connect this workspace first.');
+    this.modelCatalogue.favorite(p, m, value);
+    this.catalogue.revision++;
+    this.bump();
+    return true;
+  }
+  async refresh(
+    workspaceId: string,
+    broader = false,
+    requested?: Pick<AgentSession, 'providerId' | 'modelId'>,
+  ) {
+    this.workspaces.root(workspaceId);
+    if (this.workspaceId !== workspaceId || !this.client || !this.connection.connected)
+      throw Error('Connect this workspace first.');
+    await this.client.location.reload();
+    let warning = '';
+    if (broader)
+      try {
+        await this.modelCatalogue.refreshOfficial();
+      } catch (error) {
+        warning = `Broader catalogue refresh failed: ${classifyProviderError(error).error} The previous public snapshot was retained.`;
+      }
+    if (requested && !this.modelCatalogue.get(requested.providerId, requested.modelId))
+      throw Error('Requested model is not discoverable.');
+    await this.connect(workspaceId, requested || this.selected || undefined);
+    if (warning) {
+      this.error = warning;
+      this.bump();
+    }
+    return this.snapshot(workspaceId);
+  }
+  async authenticate(workspaceId: string, providerId: string, action: 'login' | 'profiles') {
+    const directory = this.workspaces.root(workspaceId);
+    if (this.workspaceId !== workspaceId || !this.client || !this.connection.connected)
+      throw Error('Connect this workspace first.');
+    if (this.running || this.busy)
+      throw Error('Stop active execution before changing provider authentication.');
+    const provider = this.modelCatalogue.provider(providerId);
+    if (!provider?.integrationId)
+      throw Error(
+        'No supported native authentication integration was discovered for this provider.',
+      );
+    const install = await this.connection.inspect();
+    if (!install.executable) throw Error('OpenCode executable is unavailable.');
+    await this.authLauncher(install.executable, directory, provider.integrationId, action);
+    return {
+      launched: true,
+      message:
+        'OpenCode owns the interactive terminal and credentials. Complete or close it, then choose Refresh & select in Milo. Cancel preserves your previous model.',
+    };
+  }
+  async configure(input: {
+    workspaceId: string;
+    id: string;
+    providerId: string;
+    modelId: string;
+    agentId: string;
+    variantId: string | null;
+  }) {
+    const stored = this.scope(input.workspaceId, input.id),
+      client = this.ready();
+    if (this.selected?.id !== stored.id) throw Error('Resume the original session first.');
+    if (this.running || this.busy)
+      throw Error('Stop execution before changing model, mode or reasoning.');
+    const agent = this.model(input.providerId, input.modelId, input.agentId, input.variantId);
+    this.assertRemoteDirectory(
+      await client.session.get({ sessionID: stored.remoteId }),
+      stored.directory,
+    );
+    this.busy = true;
+    try {
+      if (stored.agentId !== input.agentId)
+        await client.session.switchAgent({ sessionID: stored.remoteId, agent: input.agentId });
+      if (
+        stored.providerId !== input.providerId ||
+        stored.modelId !== input.modelId ||
+        stored.variantId !== input.variantId
+      )
+        await client.session.switchModel({
+          sessionID: stored.remoteId,
+          model: {
+            providerID: input.providerId,
+            id: input.modelId,
+            ...(input.variantId ? { variant: input.variantId } : {}),
+          },
+        });
+      await client.session.update({
+        sessionID: stored.remoteId,
+        permissions: sessionRules(agent.permissions),
+      });
+      const matches = (info: SessionInfo) =>
+        info.agent === input.agentId &&
+        info.model?.providerID === input.providerId &&
+        info.model?.id === input.modelId &&
+        (info.model.variant && info.model.variant !== 'default' ? info.model.variant : null) ===
+          input.variantId;
+      let actual = await client.session.get({ sessionID: stored.remoteId });
+      for (let attempt = 0; attempt < 20 && !matches(actual); attempt++) {
+        await new Promise((r) => setTimeout(r, 150));
+        actual = await client.session.get({ sessionID: stored.remoteId });
+      }
+      this.assertRemoteDirectory(actual, stored.directory);
+      this.adoptConfiguration(this.selected, actual);
+      this.store.save(this.selected, this.messages);
+      if (!matches(actual))
+        throw Error(
+          'OpenCode did not confirm the requested configuration. Its actual settings are shown; no replacement session was created.',
+        );
+      this.modelCatalogue.used(input.providerId, input.modelId);
+      this.store.save(this.selected, this.messages);
+      await this.reconcile(true);
+      return this.snapshot(input.workspaceId);
+    } catch {
+      try {
+        const actual = await client.session.get({ sessionID: stored.remoteId });
+        this.assertRemoteDirectory(actual, stored.directory);
+        this.adoptConfiguration(this.selected!, actual);
+        const resolved = this.agents.find((a) => a.id === this.selected!.agentId);
+        if (!resolved) throw Error('Agent configuration unavailable');
+        await client.session.update({
+          sessionID: stored.remoteId,
+          permissions: sessionRules(resolved.permissions),
+        });
+        this.store.save(this.selected!, this.messages);
+        await this.reconcile(true);
+      } catch {
+        this.phase = 'error';
+        if (this.selected) {
+          this.selected.state = 'disconnected';
+          this.selected.error =
+            'Configuration could not be confirmed. Resume the original session before continuing.';
+          this.store.save(this.selected, this.messages);
+        }
+      }
+      throw Error(
+        'Configuration update was not confirmed. The original session was retained; inspect its actual settings and retry.',
+      );
+    } finally {
+      this.busy = false;
+      this.bump();
+    }
+  }
+  cancelConnectionTest(workspaceId: string) {
+    this.workspaces.root(workspaceId);
+    if (workspaceId !== this.workspaceId || !this.testAbort) return false;
+    this.testAbort.abort();
+    return true;
+  }
+  async testConnection(input: {
+    workspaceId: string;
+    providerId: string;
+    modelId: string;
+    variantId: string | null;
+    acknowledgeUsage: true;
+  }): Promise<ModelVerification> {
+    if (input.workspaceId !== this.workspaceId) throw Error('Connect this workspace first.');
+    const directory = this.workspaces.root(input.workspaceId),
+      client = this.ready();
+    if (this.running || this.busy)
+      throw Error('Stop the current task before testing another model.');
+    this.model(
+      input.providerId,
+      input.modelId,
+      this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id,
+      input.variantId,
+      true,
+    );
+    const controller = new AbortController();
+    this.testAbort = controller;
+    this.testing = true;
+    const run = async () => {
+      let remoteId = '';
+      let fault = '';
+      let verified = false;
+      const cancelled = (): ModelVerification => ({
+        state: 'UNKNOWN',
+        kind: 'cancelled',
+        error:
+          'Connection-test cancellation requested. No new inference result was recorded; the previous model selection is unchanged.',
+        at: new Date().toISOString(),
+        variantId: input.variantId,
+      });
+      let stream: AbortController | null = null;
+      try {
+        const remote = await client.session.create({
+          location: { directory },
+          title: 'Milo explicit connection test',
+          agent: this.agents.find((a) => a.id === 'build')?.id || this.agents[0].id,
+          model: {
+            providerID: input.providerId,
+            id: input.modelId,
+            ...(input.variantId ? { variant: input.variantId } : {}),
+          },
+          permissions: [{ action: '*', resource: '*', effect: 'deny' }],
+        });
+        remoteId = remote.id;
+        await this.confirmConfiguration(
+          client,
+          remoteId,
+          {
+            providerId: input.providerId,
+            modelId: input.modelId,
+            variantId: input.variantId,
+            agentId: this.agents.find((a) => a.id === 'build')?.id || this.agents[0].id,
+          },
+          directory,
+        );
+        stream = new AbortController();
+        const signal = stream.signal;
+        void (async () => {
+          try {
+            for await (const event of client.event.subscribe({ signal })) {
+              if (
+                event.data &&
+                'sessionID' in event.data &&
+                event.data.sessionID === remoteId &&
+                event.type === 'session.retry.scheduled'
+              )
+                fault = providerError(
+                  'error' in event.data ? event.data.error : 'Provider transport retry',
+                );
+            }
+          } catch {}
+        })();
+        if (controller.signal.aborted) return cancelled();
+        await client.session.prompt({
+          sessionID: remoteId,
+          text: 'Reply with exactly MILO_CONNECTION_OK. Do not use tools or access files.',
+        });
+        const until = Date.now() + 45000;
+        while (Date.now() < until && !controller.signal.aborted && !fault) {
+          const list = await client.message.list({ sessionID: remoteId, limit: 10, order: 'desc' });
+          const assistant = list.data.find((m) => m.type === 'assistant');
+          if (assistant?.type === 'assistant') {
+            if (assistant.error) {
+              fault = assistant.error.message;
+              break;
+            }
+            if (
+              assistant.time.completed &&
+              this.sameConfiguration(
+                { agent: assistant.agent, model: assistant.model } as SessionInfo,
+                {
+                  providerId: input.providerId,
+                  modelId: input.modelId,
+                  variantId: input.variantId,
+                  agentId: this.agents.find((a) => a.id === 'build')?.id || this.agents[0].id,
+                },
+              ) &&
+              assistant.content.some(
+                (p) => p.type === 'text' && p.text.includes('MILO_CONNECTION_OK'),
+              )
+            ) {
+              verified = true;
+              break;
+            }
+          }
+          await new Promise((r) => setTimeout(r, 300));
+        }
+        if (controller.signal.aborted) return cancelled();
+        const result: ModelVerification = {
+          ...(verified
+            ? { state: 'VERIFIED' as const, kind: 'success' as const, error: '' }
+            : classifyProviderError(fault || 'Connection test timed out or was cancelled')),
+          at: new Date().toISOString(),
+          variantId: input.variantId,
+        };
+        const saved = this.modelCatalogue.saveVerification(
+          input.workspaceId,
+          input.providerId,
+          input.modelId,
+          result,
+        );
+        this.catalogue.revision++;
+        this.bump();
+        return saved;
+      } catch (error) {
+        if (controller.signal.aborted) return cancelled();
+        const result: ModelVerification = {
+          ...classifyProviderError(error),
+          at: new Date().toISOString(),
+          variantId: input.variantId,
+        };
+        const saved = this.modelCatalogue.saveVerification(
+          input.workspaceId,
+          input.providerId,
+          input.modelId,
+          result,
+        );
+        this.catalogue.revision++;
+        this.bump();
+        return saved;
+      } finally {
+        stream?.abort();
+        if (remoteId) {
+          await client.session.interrupt({ sessionID: remoteId, resume: false }).catch(() => {});
+          const active = await client.session.active().catch(() => null);
+          if (!active || active[remoteId]) {
+            await this.connection.close();
+            this.client = null;
+            this.phase = 'disconnected';
+            this.error =
+              'Test cancellation was not confirmed. Milo closed only its managed service. Resume the original session before continuing.';
+            this.bump();
+          } else await client.session.remove({ sessionID: remoteId }).catch(() => {});
+        }
+        this.testing = false;
+        this.testAbort = null;
+      }
+    };
+    this.testTask = run();
+    try {
+      return await this.testTask;
+    } finally {
+      this.testTask = null;
+    }
+  }
   async forgetChat(chatId: string) {
     if (this.selected?.chatId !== chatId) return;
     await this.disconnect();
@@ -774,6 +1362,8 @@ export class AgentService {
     this.bump();
   }
   async disconnect() {
+    this.testAbort?.abort();
+    if (this.testTask) await this.testTask.catch(() => {});
     this.wanted = false;
     this.reconnectAttempts = 0;
     if (this.selected && this.running && this.workspaceId)

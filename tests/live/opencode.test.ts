@@ -22,7 +22,7 @@ test(
       assert.equal(detected.compatible, true);
       const state = await service.connect(id);
       assert.equal(state.phase, 'ready');
-      const model = state.catalogue.models.find((m) => m.inputCost === 0 && m.outputCost === 0)!;
+      const model = state.catalogue.models.find((m) => m.providerId==='nvidia' && m.inProject && m.inputCost === 0 && m.outputCost === 0)!;
       assert.ok(model);
       const session = await service.create({
         workspaceId: id,
@@ -84,9 +84,9 @@ test(
       await service.resume(id, session.id);
       assert.equal(service.snapshot(id).selected?.remoteId, session.remoteId);
       assert.equal(service.snapshot(id).reconciled, true);
-      await mkdir('evidence/v0.4.0', { recursive: true });
+      await mkdir('evidence/v0.4.1', { recursive: true });
       await writeFile(
-        'evidence/v0.4.0/real-protocol.json',
+        'evidence/v0.4.1/real-protocol.json',
         JSON.stringify(
           {
             cli: detected.version,

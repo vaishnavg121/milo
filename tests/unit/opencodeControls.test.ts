@@ -1,0 +1,731 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { Repository } from '../../src/main/database';
+import { WorkspaceService } from '../../src/main/workspace';
+import { AgentService } from '../../src/main/agentService';
+import { ModelCatalogue, classifyProviderError } from '../../src/main/modelCatalogue';
+import { OpenCodeConnection } from '../../src/main/opencodeConnection';
+import { sessionRules } from '../../src/main/agentPolicy';
+import { schemas } from '../../src/shared/validation';
+function fixture() {
+  const root = mkdtempSync(path.join(tmpdir(), 'milo041-unit-')),
+    repo = new Repository(path.join(root, 'data.sqlite3')),
+    work = new WorkspaceService(repo);
+  const id = work.select(root).activeId!;
+  const native = (id: string, variants: string[] = []) => ({
+    id,
+    modelID: id,
+    providerID: 'nvidia',
+    name: id,
+    enabled: true,
+    status: 'active',
+    variants: variants.map((id) => ({ id })),
+    capabilities: { tools: true, input: ['text'], output: ['text'] },
+    cost: [{ input: 0, output: 0 }],
+    headers: { apiKey: 'MUST_NOT_LEAK' },
+  });
+  let models: any[] = [
+    native('a', ['low', 'high']),
+    native('b'),
+    { ...native('disabled'), enabled: false },
+  ];
+  let integrations: any[] = [
+    {
+      id: 'nvidia',
+      name: 'NVIDIA',
+      methods: [{ type: 'key' }],
+      connections: [{ type: 'credential', id: 'cred-test', label: 'Work', method: 'key' }],
+    },
+    {
+      id: 'oauth',
+      name: 'OAuth',
+      methods: [{ type: 'oauth', id: 'signin', label: 'Subscription sign-in' }],
+      connections: [],
+    },
+    {
+      id: 'env',
+      name: 'Environment',
+      methods: [{ type: 'env', names: ['TEST_KEY'] }],
+      connections: [{ type: 'env', name: 'TEST_KEY' }],
+    },
+    { id: 'disabled', name: 'Disabled', methods: [{ type: 'key' }], connections: [] },
+  ];
+  const providers: any[] = [
+    { id: 'nvidia', name: 'NVIDIA', integrationID: 'nvidia', activation: 'enabled' },
+    { id: 'env', name: 'Environment', integrationID: 'env', activation: 'enabled' },
+    { id: 'disabled', name: 'Disabled', activation: 'disabled' },
+  ];
+  const agents: any[] = [
+    {
+      id: 'build',
+      name: 'Build',
+      mode: 'primary',
+      permissions: [{ action: 'shell', resource: 'dangerous', effect: 'deny' }],
+    },
+    {
+      id: 'plan',
+      name: 'Plan',
+      mode: 'primary',
+      permissions: [{ action: 'edit', resource: '*', effect: 'deny' }],
+    },
+    {
+      id: 'custom',
+      name: 'Custom',
+      mode: 'all',
+      model: { providerID: 'nvidia', id: 'a', variant: 'high' },
+      permissions: [],
+    },
+    { id: 'sub', name: 'Subagent', mode: 'subagent', permissions: [] },
+  ];
+  const sessions = new Map<string, any>(),
+    messages = new Map<string, any[]>(),
+    calls: any[] = [],
+    auth: any[] = [];
+  let fault = '';
+  let count = 0;
+  const info = (s: any) => ({
+    ...s,
+    time: { created: 1000, updated: 2000 },
+    tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+    cost: 0,
+  });
+  const api: any = {
+    permission: { list: async () => [], reply: async () => {} },
+    location: { get: async () => ({}), reload: async () => {} },
+    provider: { list: async () => ({ data: providers }) },
+    model: { list: async () => ({ data: models }) },
+    agent: { list: async () => ({ data: agents }) },
+    integration: { list: async () => ({ data: integrations }) },
+    config: {
+      get: async () => {
+        throw Error('RAW CONFIG MUST NOT BE READ');
+      },
+    },
+    credential: {
+      list: async () => {
+        throw Error('RAW CREDENTIALS MUST NOT BE READ');
+      },
+    },
+    session: {
+      create: async (v: any) => {
+        const s = { ...v, id: `remote-${++count}` };
+        sessions.set(s.id, s);
+        messages.set(s.id, []);
+        calls.push(['create', v]);
+        return info(s);
+      },
+      get: async ({ sessionID }: any) => info(sessions.get(sessionID)),
+      update: async (v: any) => {
+        calls.push(['permissions', v]);
+      },
+      switchAgent: async (v: any) => {
+        sessions.get(v.sessionID).agent = v.agent;
+        calls.push(['agent', v]);
+      },
+      switchModel: async (v: any) => {
+        sessions.get(v.sessionID).model = v.model;
+        calls.push(['model', v]);
+      },
+      active: async () => ({}),
+      diff: async () => [],
+      prompt: async (v: any) => {
+        if (fault) throw Error(fault);
+        const s = sessions.get(v.sessionID);
+        messages.get(v.sessionID)!.push({
+          id: `user-${messages.get(v.sessionID)!.length}`,
+          type: 'user',
+          text: v.text,
+          time: { created: 1000 },
+        });
+        calls.push(['prompt', v]);
+        return { id: messages.get(v.sessionID)!.at(-1).id };
+      },
+      interrupt: async () => ({ interrupted: true }),
+      remove: async ({ sessionID }: any) => {
+        sessions.delete(sessionID);
+      },
+    },
+    message: {
+      list: async ({ sessionID }: any) => ({
+        data: [...(messages.get(sessionID) || [])].reverse(),
+      }),
+    },
+    event: {
+      subscribe: async function* ({ signal }: any) {
+        await new Promise((r) => signal.addEventListener('abort', r, { once: true }));
+      },
+    },
+  };
+  class Connection extends OpenCodeConnection {
+    online = false;
+    override get connected() {
+      return this.online;
+    }
+    override async connect() {
+      this.online = true;
+      this.installation = {
+        installed: true,
+        version: '2.0.32',
+        compatible: true,
+        executable: 'test-opencode.exe',
+      };
+      return api;
+    }
+    override async inspect() {
+      return this.installation;
+    }
+    override async close() {
+      this.online = false;
+    }
+  }
+  const seed = {
+    source: 'official fixture',
+    retrievedAt: '2026-11-07',
+    models: ['nvidia', 'oauth', 'env', 'disabled'].map((providerId) => ({
+      providerId,
+      providerName: providerId,
+      id: 'broad',
+      name: 'Broad model',
+      inputCost: 1,
+      outputCost: 2,
+      tools: true,
+      input: ['text'],
+      output: ['text'],
+    })),
+  };
+  const service = new AgentService(repo, work, new Connection(), seed, async (...args) => {
+    auth.push(args);
+  });
+  return {
+    root,
+    repo,
+    work,
+    id,
+    api,
+    service,
+    calls,
+    auth,
+    sessions,
+    messages,
+    seed,
+    providers,
+    agents,
+    getModels: () => models,
+    integrations: () => integrations,
+    setIntegrations: (v: any[]) => {
+      integrations = v;
+    },
+    setFault: (v: string) => {
+      fault = v;
+    },
+    create: (variantId: string | null = 'low') =>
+      service.create({
+        workspaceId: id,
+        projectId: null,
+        providerId: 'nvidia',
+        modelId: 'a',
+        agentId: 'build',
+        variantId,
+        title: 'v041 test',
+      }),
+    close: async () => {
+      await service.disconnect();
+      repo.close();
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+test('readiness separates catalogues, API keys, OAuth, environment, disabled and inference facts', async () => {
+  const f = fixture();
+  try {
+    const state = await f.service.connect(f.id);
+    assert.equal(state.catalogue.agents.length, 3);
+    assert.ok(
+      state.catalogue.agents.some(
+        (a) => a.id === 'custom' && a.modelOverride?.variantId === 'high',
+      ),
+    );
+    assert.ok(!JSON.stringify(state).includes('MUST_NOT_LEAK'));
+    const all = f.service.searchModels({
+      workspaceId: f.id,
+      query: '',
+      providerId: '',
+      filter: 'all',
+      offset: 0,
+    }).items;
+    assert.equal(all.find((m) => m.providerId === 'oauth')?.readiness, 'AUTH_REQUIRED');
+    assert.equal(all.find((m) => m.providerId === 'env')?.auth, 'configured');
+    assert.equal(
+      all.find((m) => m.id === 'disabled' && m.providerId === 'nvidia')?.readiness,
+      'DISABLED',
+    );
+    const ready = f.service.searchModels({
+      workspaceId: f.id,
+      query: '',
+      providerId: '',
+      filter: 'ready',
+      offset: 0,
+    }).items;
+    assert.ok(ready.every((m) => m.inProject && m.readiness === 'CONFIGURED'));
+    const a = ready.find((m) => m.id === 'a')!;
+    assert.deepEqual(a.variants, ['low', 'high']);
+    assert.equal(ready.find((m) => m.id === 'b')?.variants.length, 0);
+    assert.equal(a.verification, null);
+    f.service.favorite(f.id, 'nvidia', 'a', true);
+    assert.equal(
+      f.service.searchModels({
+        workspaceId: f.id,
+        query: '',
+        providerId: '',
+        filter: 'favorites',
+        offset: 0,
+      }).total,
+      1,
+    );
+  } finally {
+    await f.close();
+  }
+});
+test('real typed switching methods preserve remote ID and independently apply mode, model and variant', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const s = await f.create();
+    await assert.rejects(
+      f.service.configure({
+        workspaceId: f.id,
+        id: s.id,
+        providerId: 'nvidia',
+        modelId: 'b',
+        agentId: 'build',
+        variantId: 'high',
+      }),
+      /Unsupported reasoning/,
+    );
+    const set = async (modelId: string, agentId: string, variantId: string | null) =>
+      f.service.configure({
+        workspaceId: f.id,
+        id: s.id,
+        providerId: 'nvidia',
+        modelId,
+        agentId,
+        variantId,
+      });
+    await set('a', 'plan', 'low');
+    assert.equal(f.sessions.get(s.remoteId).model.variant, 'low');
+    await set('b', 'plan', null);
+    assert.equal(f.sessions.get(s.remoteId).agent, 'plan');
+    await set('a', 'custom', 'high');
+    assert.equal(f.sessions.get(s.remoteId).model.variant, 'high');
+    assert.equal(f.service.snapshot(f.id).selected?.remoteId, s.remoteId);
+    assert.equal(f.calls.filter((c) => c[0] === 'create').length, 1);
+    assert.ok(
+      f.calls.some(
+        (c) =>
+          c[0] === 'permissions' &&
+          c[1].permissions.some((r: any) => r.action === 'edit' && r.effect === 'deny'),
+      ),
+    );
+    await f.service.disconnect();
+    const resumed = await f.service.resume(f.id, s.id);
+    assert.equal(resumed.selected?.variantId, 'high');
+    assert.equal(resumed.selected?.agentId, 'custom');
+    assert.equal(resumed.selected?.modelId, 'a');
+  } finally {
+    await f.close();
+  }
+});
+test('responses retain actual provider/agent/model/variant attribution after later switches', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const s = await f.create('low');
+    await f.service.prompt(f.id, s.id, 'First run');
+    f.messages.get(s.remoteId)!.push({
+      id: 'assistant-first',
+      type: 'assistant',
+      agent: 'build',
+      model: { providerID: 'nvidia', id: 'a', variant: 'low' },
+      content: [{ type: 'text', text: 'First actual response' }],
+      time: { created: 1100, completed: 1200 },
+    });
+    await f.service.reconcile(true);
+    await f.service.configure({
+      workspaceId: f.id,
+      id: s.id,
+      providerId: 'nvidia',
+      modelId: 'a',
+      agentId: 'plan',
+      variantId: 'high',
+    });
+    const first = f.repo
+      .chat(s.chatId)
+      .messages.find((m) => m.content === 'First actual response')!;
+    assert.equal(first.execution?.variantId, 'low');
+    assert.equal(first.execution?.agentId, 'build');
+    assert.equal(first.execution?.providerId, 'nvidia');
+    assert.equal(first.execution?.source, 'provider');
+    assert.equal(
+      f.repo.chat(s.chatId).messages.find((m) => m.role === 'user')?.execution?.variantId,
+      'low',
+    );
+  } finally {
+    await f.close();
+  }
+});
+test('native authentication launch, cancellation and refresh do not switch the original session', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const s = await f.create();
+    await f.service.authenticate(f.id, 'oauth', 'login');
+    assert.equal(f.auth[0][2], 'oauth');
+    assert.equal(f.sessions.get(s.remoteId).model.id, 'a');
+    await f.service.refresh(f.id);
+    assert.equal(f.sessions.get(s.remoteId).model.id, 'a');
+    await assert.rejects(
+      f.service.configure({
+        workspaceId: f.id,
+        id: s.id,
+        providerId: 'oauth',
+        modelId: 'broad',
+        agentId: 'build',
+        variantId: null,
+      }),
+      /unavailable/,
+    );
+    f.getModels().push({ ...f.getModels()[0], id: 'broad', providerID: 'oauth', variants: [] });
+    f.setIntegrations(
+      f.integrations().map((i) =>
+        i.id === 'oauth'
+          ? {
+              ...i,
+              connections: [
+                {
+                  type: 'credential',
+                  id: 'oauth-profile-2',
+                  label: 'Subscription',
+                  method: 'oauth',
+                },
+              ],
+            }
+          : i,
+      ),
+    );
+    f.providers.push({ id: 'oauth', name: 'OAuth', integrationID: 'oauth', activation: 'enabled' });
+    await f.service.refresh(f.id);
+    await f.service.configure({
+      workspaceId: f.id,
+      id: s.id,
+      providerId: 'oauth',
+      modelId: 'broad',
+      agentId: 'build',
+      variantId: null,
+    });
+    assert.equal(f.service.snapshot(f.id).selected?.providerId, 'oauth');
+    assert.equal(f.service.snapshot(f.id).selected?.remoteId, s.remoteId);
+  } finally {
+    await f.close();
+  }
+});
+test('TLS with valid configured authentication remains a connection error; tests require explicit usage acknowledgement', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    f.setFault('SELF_SIGNED_CERT_IN_CHAIN');
+    const result = await f.service.testConnection({
+      workspaceId: f.id,
+      providerId: 'nvidia',
+      modelId: 'a',
+      variantId: 'high',
+      acknowledgeUsage: true,
+    });
+    assert.equal(result.kind, 'tls');
+    assert.equal(result.state, 'CONNECTION_ERROR');
+    assert.equal(
+      f.service
+        .searchModels({
+          workspaceId: f.id,
+          query: 'a',
+          providerId: 'nvidia',
+          filter: 'all',
+          offset: 0,
+        })
+        .items.find((m) => m.id === 'a')?.auth,
+      'configured',
+    );
+    assert.equal(f.calls[0][1].permissions[0].effect, 'deny');
+    assert.equal(f.sessions.size, 0);
+    assert.equal(
+      schemas['agent.test'].safeParse({
+        workspaceId: f.id,
+        providerId: 'nvidia',
+        modelId: 'a',
+        variantId: null,
+      }).success,
+      false,
+    );
+    for (const [text, kind] of [
+      ['invalid API key', 'credentials'],
+      ['insufficient balance', 'quota'],
+      ['Model unavailable', 'model'],
+      ['ECONNREFUSED', 'network'],
+    ] as const)
+      assert.equal(classifyProviderError(text).kind, kind);
+  } finally {
+    await f.close();
+  }
+});
+
+test('successful inference is recorded separately from auth, retains last verified time and invalidates current readiness after profile changes', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const original = f.api.session.prompt;
+    f.api.session.prompt = async (v: any) => {
+      const result = await original(v);
+      const s = f.sessions.get(v.sessionID);
+      f.messages.get(v.sessionID)!.push({
+        id: 'verified',
+        type: 'assistant',
+        agent: s.agent,
+        model: s.model,
+        content: [{ type: 'text', text: 'MILO_CONNECTION_OK' }],
+        time: { created: 2000, completed: 3000 },
+      });
+      return result;
+    };
+    const result = await f.service.testConnection({
+      workspaceId: f.id,
+      providerId: 'nvidia',
+      modelId: 'a',
+      variantId: 'high',
+      acknowledgeUsage: true,
+    });
+    assert.equal(result.state, 'VERIFIED');
+    assert.equal(result.lastVerifiedAt, result.at);
+    f.service.modelCatalogue.saveVerification(f.id, 'nvidia', 'a', {
+      state: 'CONNECTION_ERROR',
+      kind: 'tls',
+      at: '2026-11-07T00:00:00Z',
+      variantId: 'high',
+      error: 'TLS',
+    });
+    assert.equal(
+      f.service.modelCatalogue.verification(f.id, 'nvidia', 'a')?.lastVerifiedAt,
+      result.at,
+    );
+    f.setIntegrations(
+      f.integrations().map((i) =>
+        i.id === 'nvidia'
+          ? {
+              ...i,
+              connections: [
+                { type: 'credential', id: 'new-profile', label: 'Other account', method: 'key' },
+              ],
+            }
+          : i,
+      ),
+    );
+    await f.service.refresh(f.id);
+    assert.equal(
+      f.service
+        .searchModels({
+          workspaceId: f.id,
+          query: 'a',
+          providerId: 'nvidia',
+          filter: 'all',
+          offset: 0,
+        })
+        .items.find((m) => m.id === 'a')?.readiness,
+      'CONFIGURED',
+    );
+  } finally {
+    await f.close();
+  }
+});
+test('ordered native grants remain approval requests and Plan does not acquire a blanket shell ban', () => {
+  const rules = sessionRules([
+    { action: 'shell', resource: '*', effect: 'deny' },
+    { action: 'shell', resource: 'git status', effect: 'allow' },
+  ]);
+  const effective = rules
+    .filter(
+      (r) =>
+        (r.action === 'shell' || r.action === '*') &&
+        (r.resource === '*' || r.resource === 'git status'),
+    )
+    .at(-1);
+  assert.equal(effective?.effect, 'ask');
+  assert.ok(rules.every((r) => r.effect !== 'allow'));
+  assert.equal(rules.at(-1)?.effect, 'deny');
+});
+test('official broader catalogue refresh is bounded, credential-free and retains the previous snapshot on failure', async () => {
+  const f = fixture();
+  try {
+    const cat = new ModelCatalogue(f.repo, f.seed);
+    let called = '';
+    await cat.refreshOfficial(async (url, init) => {
+      called = String(url);
+      assert.equal(init?.redirect, 'error');
+      return new Response(
+        JSON.stringify({
+          oauth: {
+            id: 'oauth',
+            name: 'OAuth',
+            headers: { secret: 'NO_LEAK' },
+            models: {
+              new: {
+                id: 'new',
+                name: 'New',
+                headers: { Authorization: 'NO_LEAK' },
+                cost: { input: 1, output: 2 },
+                modalities: { input: ['text'], output: ['text'] },
+                tool_call: true,
+              },
+            },
+          },
+        }),
+      );
+    });
+    assert.equal(called, 'https://models.dev/api.json');
+    assert.ok(
+      !JSON.stringify(f.repo.setting('agent.publicCatalogueCache', {})).includes('NO_LEAK'),
+    );
+    const before = f.repo.setting('agent.publicCatalogueCache', {});
+    await assert.rejects(cat.refreshOfficial(async () => new Response('invalid json')));
+    assert.deepEqual(f.repo.setting('agent.publicCatalogueCache', {}), before);
+  } finally {
+    await f.close();
+  }
+});
+
+test('stale visible configuration and moved remote sessions cannot submit or approve', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const selected = await f.create();
+    const remote = f.sessions.get(selected.remoteId);
+    remote.model.variant = 'high';
+    await assert.rejects(
+      () =>
+        f.service.prompt(f.id, selected.id, 'must not send', {
+          providerId: 'nvidia',
+          modelId: 'a',
+          agentId: 'build',
+          variantId: 'low',
+        }),
+      /configuration changed/,
+    );
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, 0);
+    remote.location = { directory: path.join(f.root, 'elsewhere') };
+    await assert.rejects(
+      () => f.service.prompt(f.id, selected.id, 'must not send'),
+      /outside its original workspace/,
+    );
+    await assert.rejects(
+      () =>
+        f.service.configure({
+          workspaceId: f.id,
+          id: selected.id,
+          providerId: 'nvidia',
+          modelId: 'a',
+          agentId: 'plan',
+          variantId: 'high',
+        }),
+      /outside its original workspace/,
+    );
+    assert.equal(f.calls.filter((c) => c[0] === 'agent').length, 0);
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test('substituted backend model is rejected before any connection-test inference', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const create = f.api.session.create;
+    f.api.session.create = async (v: any) => {
+      const result = await create(v);
+      f.sessions.get(result.id).model.id = 'unexpected-paid-model';
+      return result;
+    };
+    await assert.rejects(() => f.create(), /no replacement model was selected/);
+    assert.equal(f.sessions.size, 0);
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test('TLS cause codes and quota errors remain distinct from credential rejection', () => {
+  assert.equal(
+    classifyProviderError(
+      new Error('fetch failed', { cause: { code: 'SELF_SIGNED_CERT_IN_CHAIN' } }),
+    ).kind,
+    'tls',
+  );
+  assert.equal(
+    classifyProviderError('Authentication accepted but insufficient billing quota').kind,
+    'quota',
+  );
+  assert.equal(
+    classifyProviderError('network timeout; authentication status unknown').kind,
+    'network',
+  );
+  assert.equal(classifyProviderError('401 invalid API key').kind, 'credentials');
+});
+
+test('connection-test cancellation before submission preserves the original session and verification', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const selected = await f.create();
+    const pending = f.service.testConnection({
+      workspaceId: f.id,
+      providerId: 'nvidia',
+      modelId: 'a',
+      variantId: 'high',
+      acknowledgeUsage: true,
+    });
+    assert.equal(f.service.cancelConnectionTest(f.id), true);
+    const result = await pending;
+    assert.equal(result.kind, 'cancelled');
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, 0);
+    assert.equal(f.service.snapshot(f.id).selected?.remoteId, selected.remoteId);
+    assert.equal(
+      f.service.snapshot(f.id).catalogue.models.find((m) => m.id === 'a')?.verification,
+      null,
+    );
+    assert.equal(f.sessions.size, 1);
+  } finally {
+    await f.close();
+  }
+});
+
+test('requested Configure & Select refresh crosses strict IPC without accepting URLs or credentials', () => {
+  const workspaceId = '11111111-1111-4111-a111-111111111111';
+  assert.equal(
+    schemas['agent.refresh'].safeParse({
+      workspaceId,
+      requested: { providerId: 'oauth', modelId: 'requested-model' },
+    }).success,
+    true,
+  );
+  assert.equal(
+    schemas['agent.refresh'].safeParse({
+      workspaceId,
+      requested: { providerId: 'oauth', modelId: 'requested-model', apiKey: 'forbidden' },
+    }).success,
+    false,
+  );
+  assert.equal(
+    schemas['agent.refresh'].safeParse({ workspaceId, url: 'http://other-service' }).success,
+    false,
+  );
+});

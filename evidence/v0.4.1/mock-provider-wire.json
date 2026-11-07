@@ -1,0 +1,76 @@
+{
+  "runtime": "real installed OpenCode 2.0.32",
+  "provider": "loopback HTTP mock; synthetic credential; no paid service",
+  "requests": [
+    {
+      "model": "fixture-wire-id",
+      "effort": "low",
+      "marker": "LOW",
+      "customMode": false
+    },
+    {
+      "model": "fixture-wire-id",
+      "effort": "high",
+      "marker": "HIGH",
+      "customMode": true
+    },
+    {
+      "model": "fixture-wire-id",
+      "effort": "low",
+      "marker": "LOW",
+      "customMode": false
+    },
+    {
+      "model": "fixture-wire-id",
+      "effort": "low",
+      "marker": "LOW",
+      "customMode": false
+    },
+    {
+      "model": "fixture-wire-id",
+      "effort": "low",
+      "marker": "LOW",
+      "customMode": false
+    },
+    {
+      "model": "fixture-wire-id",
+      "effort": "low",
+      "marker": "LOW",
+      "customMode": false
+    },
+    {
+      "model": "fixture-wire-id",
+      "effort": "low",
+      "marker": "LOW",
+      "customMode": false
+    },
+    {
+      "model": "fixture-wire-id",
+      "effort": "low",
+      "marker": "LOW",
+      "customMode": false
+    }
+  ],
+  "toolCalls": [
+    "build:read",
+    "build:edit",
+    "plan:read",
+    "plan:edit"
+  ],
+  "buildApprovals": 2,
+  "planApprovals": 1,
+  "approvedBuildFileEdit": true,
+  "planProtectedFileUnchanged": true,
+  "sameSession": true,
+  "responseVariants": [
+    {
+      "agentId": "build",
+      "variantId": "low"
+    },
+    {
+      "agentId": "milo-custom",
+      "variantId": "high"
+    }
+  ],
+  "credentialHeadersRecorded": false
+}

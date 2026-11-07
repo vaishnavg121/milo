@@ -121,6 +121,47 @@ export const schemas = {
     workspaceId: id,
     afterRevision: z.number().int().min(-1).optional(),
   }),
+  'agent.test.cancel': z.strictObject({ workspaceId: id }),
+  'agent.models': z.strictObject({
+    workspaceId: id,
+    query: z.string().max(200),
+    providerId: z.string().max(200),
+    filter: z.enum(['all', 'ready', 'setup', 'favorites', 'recent', 'project', 'connected']),
+    offset: z.number().int().min(0).max(20000),
+  }),
+  'agent.favorite': z.strictObject({
+    workspaceId: id,
+    providerId: z.string().min(1).max(200),
+    modelId: z.string().min(1).max(200),
+    favorite: z.boolean(),
+  }),
+  'agent.refresh': z.strictObject({
+    workspaceId: id,
+    broader: z.boolean().optional(),
+    requested: z
+      .strictObject({ providerId: z.string().min(1).max(200), modelId: z.string().min(1).max(200) })
+      .optional(),
+  }),
+  'agent.configure': z.strictObject({
+    workspaceId: id,
+    id,
+    providerId: z.string().min(1).max(200),
+    modelId: z.string().min(1).max(200),
+    agentId: z.string().min(1).max(200),
+    variantId: z.string().min(1).max(100).nullable(),
+  }),
+  'agent.auth': z.strictObject({
+    workspaceId: id,
+    providerId: z.string().min(1).max(200),
+    action: z.enum(['login', 'profiles']),
+  }),
+  'agent.test': z.strictObject({
+    workspaceId: id,
+    providerId: z.string().min(1).max(200),
+    modelId: z.string().min(1).max(200),
+    variantId: z.string().min(1).max(100).nullable(),
+    acknowledgeUsage: z.literal(true),
+  }),
   'agent.create': z.strictObject({
     workspaceId: id,
     projectId: id.nullable(),
@@ -128,12 +169,19 @@ export const schemas = {
     modelId: z.string().min(1).max(200),
     agentId: z.string().min(1).max(200),
     title: name,
+    variantId: z.string().min(1).max(100).nullable().optional(),
   }),
   'agent.resume': z.strictObject({ workspaceId: id, id }),
   'agent.prompt': z.strictObject({
     workspaceId: id,
     id,
     text: z.string().trim().min(1).max(30000),
+    configuration: z.strictObject({
+      providerId: z.string().min(1).max(200),
+      modelId: z.string().min(1).max(200),
+      agentId: z.string().min(1).max(200),
+      variantId: z.string().min(1).max(100).nullable(),
+    }),
   }),
   'agent.stop': z.strictObject({ workspaceId: id, id }),
   'agent.permission': z.strictObject({

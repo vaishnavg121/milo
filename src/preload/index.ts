@@ -1,6 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { MiloBridge, Operation } from '../shared/contracts';
 const operations: Operation[] = [
+  'agent.models',
+  'agent.favorite',
+  'agent.refresh',
+  'agent.configure',
+  'agent.auth',
+  'agent.test',
+  'agent.test.cancel',
   'agent.detect',
   'agent.connect',
   'agent.disconnect',
