@@ -1,0 +1,218 @@
+.opencode-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  min-width: 0;
+  overflow: auto;
+  color: var(--secondary);
+}
+.agent-page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 30px;
+}
+.agent-page > h1 {
+  color: var(--text);
+  margin: 10px 0;
+}
+.agent-page > .opencode-panel {
+  margin-top: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--glass);
+}
+.agent-connection,
+.agent-session-picker,
+.agent-composer > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.agent-connection > div {
+  display: grid;
+  gap: 5px;
+}
+.agent-connection strong {
+  color: var(--accent-text);
+}
+.agent-connection span,
+.agent-configuration p,
+.agent-session-facts,
+.agent-usage,
+.agent-activity,
+.agent-empty,
+.agent-setup-links {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.agent-configuration {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.agent-configuration label,
+.agent-session-picker label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  flex: 1;
+}
+.agent-configuration p,
+.agent-configuration > button {
+  grid-column: 1 / -1;
+}
+.opencode-panel select,
+.agent-composer textarea {
+  width: 100%;
+  color: var(--text);
+  background: var(--code-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 9px;
+  min-width: 0;
+}
+.agent-composer textarea {
+  resize: vertical;
+  min-height: 85px;
+  max-height: 300px;
+}
+.agent-composer > div {
+  margin-top: 8px;
+}
+.agent-composer small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.agent-session-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.agent-message-scroll {
+  min-height: 80px;
+  max-height: 46vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.agent-message-scroll .message {
+  padding: 16px 0;
+}
+.agent-error {
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-setup-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.agent-setup-links button,
+.agent-disconnect {
+  color: var(--accent-text);
+  text-align: left;
+  font-size: 12px;
+}
+.agent-changes,
+.agent-activity,
+.agent-usage {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  overflow-wrap: anywhere;
+}
+.agent-changes button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: left;
+}
+.agent-changes small {
+  color: var(--sage-text);
+}
+.agent-tool {
+  padding: 8px 10px;
+  margin: 8px 0;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+.agent-tool pre,
+.permission-content pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 200px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.compact-agent {
+  padding: 12px;
+  gap: 12px;
+}
+.compact-agent .agent-connection,
+.compact-agent .agent-session-picker {
+  align-items: stretch;
+  flex-direction: column;
+}
+.compact-agent .agent-configuration {
+  grid-template-columns: 1fr;
+}
+.compact-agent .message {
+  gap: 8px;
+}
+.compact-agent .note-avatar {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  font-size: 10px;
+}
+.compact-agent .message-meta {
+  flex-wrap: wrap;
+}
+.compact-agent .agent-composer > div {
+  flex-wrap: wrap;
+}
+.chat-view > .opencode-panel {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 30px;
+}
+.chat-view > .opencode-panel .agent-message-scroll {
+  flex: 1;
+  max-height: none;
+}
+.permission-content {
+  padding: 8px 0;
+  color: var(--secondary);
+  line-height: 1.6;
+}
+.permission-content h3 {
+  color: var(--text);
+}
+.permission-content dd {
+  margin: 6px 0 15px;
+  overflow-wrap: anywhere;
+}
+.permission-risk {
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  padding: 12px;
+  border-radius: var(--radius-sm);
+}
+.permission-remember {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 12px;
+}

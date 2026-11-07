@@ -74,7 +74,7 @@ export function SettingsView() {
             <span>
               Milo
               <strong>
-                {info?.version || '0.3.0'}{' '}
+                {info?.version || '0.4.0'}{' '}
                 <small>{info?.packaged ? 'Packaged desktop' : 'Development build'}</small>
               </strong>
             </span>
@@ -97,11 +97,12 @@ export function SettingsView() {
           <div>
             <h3>Local foundations: ready</h3>
             <p>
-              No agent providers, accounts, models, quotas, or automatic orchestration are
-              connected. These arrive as independently tested milestones.
+              OpenCode sessions are available in Working Mode. Accounts, subscription quotas and
+              automatic orchestration are connected. These arrive as independently tested
+              milestones.
             </p>
             <span className="future-chips">
-              Agents · M1C <i /> Accounts & models · M1F <i /> Jev Auto mode · M2
+              OpenCode · v0.4 <i /> More integrations · Future
             </span>
           </div>
         </div>
@@ -174,7 +175,8 @@ export function FutureView({ kind }: { kind: 'workspace' | 'agents' }) {
         ))}
       </div>
       <p className="future-footnote">
-        Manual mode comes first. Agent providers and Jev orchestration are not connected in this version.
+        Manual mode comes first. Agent providers and Jev orchestration are not connected in this
+        version.
       </p>
     </div>
   );

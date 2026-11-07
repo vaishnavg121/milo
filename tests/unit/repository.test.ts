@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { Repository } from '../../src/main/database';
+import { migration1, Repository } from '../../src/main/database';
 import { schemas } from '../../src/shared/validation';
 import {
   externalURL,
@@ -38,7 +38,7 @@ test('migrations initialize once and preserve existing data after reopen', () =>
   try {
     assert.equal(reopened.project(project.id).name, 'Compass');
     assert.equal(reopened.chat(chat.id).messages[0].content, 'SQLite WAL is enabled.');
-    assert.equal((reopened.db.prepare('PRAGMA user_version').get() as any).user_version, 1);
+    assert.equal((reopened.db.prepare('PRAGMA user_version').get() as any).user_version, 2);
     assert.equal((reopened.db.prepare('PRAGMA foreign_keys').get() as any).foreign_keys, 1);
   } finally {
     reopened.close();
@@ -244,4 +244,16 @@ test('window restoration corrects offscreen and invalid dimensions', () => {
     true,
   );
   assert.equal(restoreBounds({ width: NaN, height: 800, maximized: false }, displays).width, 1280);
+});
+
+test('v1 to v2 additive migration preserves existing chat, project and preferences', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'milo-v1-migration-'));
+  const file = join(directory, 'old.sqlite3');
+  const db = new DatabaseSync(file); db.exec(migration1); db.exec('PRAGMA user_version=1');
+  db.prepare('INSERT INTO projects VALUES(?,?,?,?,?,?)').run('project', 'Preserved', 'Description', null, '2026-01-01', '2026-01-01');
+  db.prepare('INSERT INTO chats VALUES(?,?,?,?,?,?)').run('chat', 'Old notes', 'project', 1, '2026-01-01', '2026-01-01');
+  db.prepare('INSERT INTO settings VALUES(?,?)').run('test.preference', JSON.stringify({ theme: 'forest' })); db.close();
+  const repo = new Repository(file);
+  try { assert.equal(repo.project('project').name, 'Preserved'); assert.equal(repo.chat('chat').chat.pinned, true); assert.deepEqual(repo.setting('test.preference', null), { theme: 'forest' }); assert.equal(repo.db.prepare('SELECT COUNT(*) AS n FROM agent_sessions').get()?.n, 0); }
+  finally { repo.close(); rmSync(directory, { recursive: true, force: true }); }
 });

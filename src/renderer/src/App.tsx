@@ -9,7 +9,9 @@ import { Home } from './views/Home';
 import { ChatView } from './views/Chat';
 import { Library } from './views/Library';
 import { ProjectView } from './views/Project';
-import { FutureView, SettingsView } from './views/Settings';
+import { SettingsView } from './views/Settings';
+import { AgentProvider } from './agentState';
+import { AgentPanel } from './components/AgentPanel';
 import { WorkingMode } from './views/WorkingMode';
 function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
@@ -163,7 +165,15 @@ function Desktop() {
             ))}
           {route.page === 'settings' && <SettingsView />}
           <WorkingMode navigate={setRoute} newChat={newChat} visible={route.page === 'workspace'} />
-          {route.page === 'agents' && <FutureView kind="agents" />}
+          {route.page === 'agents' && (
+            <div className="agent-page page-enter">
+              <span className="eyebrow">CODING AGENT</span>
+              <h1>Build with OpenCode.</h1>
+              <p>Open a folder in Working Mode, then connect its managed service.</p>
+              <Button onClick={() => setRoute({ page: 'workspace' })}>Open Working Mode</Button>
+              <AgentPanel openChat={(id) => setRoute({ page: 'chat', id })} />
+            </div>
+          )}
         </main>
       </div>
       {projectDraft && (
@@ -184,7 +194,9 @@ export function App() {
   return (
     <ErrorBoundary>
       <MiloProvider>
-        <Desktop />
+        <AgentProvider>
+          <Desktop />
+        </AgentProvider>
       </MiloProvider>
     </ErrorBoundary>
   );

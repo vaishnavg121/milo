@@ -1,0 +1,89 @@
+{
+  "version": "0.4.0",
+  "recordedUTC": "2026-11-07T10:40:42.087348+00:00",
+  "status": "implemented; live model coding partially verified",
+  "typecheck": "passed",
+  "unit": {
+    "passed": 32,
+    "failed": 0
+  },
+  "realInstalledProtocol": {
+    "passed": 1,
+    "failed": 0,
+    "modelPromptSent": false
+  },
+  "desktop": {
+    "startTime": "2026-11-07T10:30:25.938Z",
+    "duration": 63683.481,
+    "expected": 8,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "development": {
+    "startTime": "2026-11-07T10:39:36.509Z",
+    "duration": 35688.228,
+    "expected": 2,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "packaged": {
+    "startTime": "2026-11-07T10:38:06.027Z",
+    "duration": 33800.076,
+    "expected": 3,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "nativeResumeRepetition": {
+    "passed": 3,
+    "failed": 0
+  },
+  "packageIdentity": {
+    "name": "Milo",
+    "version": "0.4.0",
+    "packaged": true,
+    "webPreferences": {
+      "sandbox": true,
+      "nodeIntegration": false,
+      "contextIsolation": true
+    }
+  },
+  "packagedRealConnection": {
+    "kind": "real installed CLI; no model request",
+    "version": "2.0.32",
+    "models": 51,
+    "agents": [
+      "build",
+      "plan"
+    ],
+    "created": true,
+    "resumedSameRemoteSession": true,
+    "rendererReceivedCredentials": false
+  },
+  "installer": {
+    "path": "C:\\Users\\gvnag\\Documents\\ChatGPT\\Milo\\release\\Milo-Setup-0.4.0-x64.exe",
+    "bytes": 153349902,
+    "sha256": "bc8304c76b9a6357c6eac0a3eb46e0add63610e5c39f98a5f1ee04138114529d",
+    "signed": false,
+    "installationVerified": false,
+    "uninstallationVerified": false,
+    "guardResult": "refused existing installation/shortcut/target; no overwrite"
+  },
+  "bundles": {
+    "mainSHA256": "5b1ac47485ae99c7cdf6d3c585f25c36797f6140080dd2b3763d243d9924a34b",
+    "asarSHA256": "43a5d43ccd4c45000b73d169a79e54c00a978c2170db0dc25832b1e4e7b7fc89"
+  },
+  "liveProvider": {
+    "successfulCodingVerified": false,
+    "error": "SELF_SIGNED_CERT_IN_CHAIN",
+    "certificateBypass": false,
+    "paidFallback": false
+  },
+  "git": {
+    "branch": "master",
+    "remoteConfigured": false,
+    "pushAttempted": false
+  }
+}

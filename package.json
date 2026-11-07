@@ -1,6 +1,6 @@
 {
   "name": "milo-desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Milo — a local home for your development ideas",
   "author": "Venkatanaga Vaishnav Gadamsetty <gvnagavaishnav@gmail.com>",
@@ -17,6 +17,7 @@
     "brand": "node scripts/brand.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/unit/*.test.ts",
+    "test:opencode": "node --import tsx --test tests/live/*.test.ts",
     "test:desktop": "playwright test",
     "test:development": "playwright test -c playwright.dev.config.ts",
     "test:packaged": "playwright test -c playwright.packaged.config.ts",
@@ -27,6 +28,7 @@
     "postinstall": "node scripts/verify-native.cjs --if-present"
   },
   "dependencies": {
+    "@opencode/client": "2.0.32",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "lucide-react": "0.577.0",

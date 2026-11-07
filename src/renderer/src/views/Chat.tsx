@@ -1,8 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDown,
   ArrowUp,
-  Check,
   Clock3,
   Folder,
   LoaderCircle,
@@ -17,16 +16,8 @@ import {
 } from 'lucide-react';
 import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, Empty, IconButton } from '../components/ui';
-const LazyMarkdown = lazy(() =>
-  import('../components/Markdown').then((module) => ({ default: module.Markdown })),
-);
-function Markdown({ content }: { content: string }) {
-  return (
-    <Suspense fallback={<p className="markdown">{content}</p>}>
-      <LazyMarkdown content={content} />
-    </Suspense>
-  );
-}
+import { AgentPanel } from '../components/AgentPanel';
+import { ConversationMessage } from '../components/ConversationMessage';
 import { fullDate, request, useMilo } from '../state';
 
 export function ChatView({
@@ -153,7 +144,12 @@ export function ChatView({
               <span>
                 {item.title}
                 <small>
-                  {item.messageCount} saved {item.messageCount === 1 ? 'note' : 'notes'}
+                  {item.messageCount}{' '}
+                  {item.agentSessionId
+                    ? 'agent messages'
+                    : item.messageCount === 1
+                      ? 'saved note'
+                      : 'saved notes'}
                 </small>
               </span>
               {item.pinned && <Pin size={10} />}
@@ -169,7 +165,9 @@ export function ChatView({
       <div className="chat-view page-enter">
         <header className="chat-header">
           <div>
-            <span className="eyebrow">LOCAL CONVERSATION</span>
+            <span className="eyebrow">
+              {chat.agentSessionId ? 'OPENCODE SESSION' : 'LOCAL CONVERSATION'}
+            </span>
             <h1 title={chat.title}>{chat.title}</h1>
             <span
               className="chat-dates"
@@ -177,7 +175,7 @@ export function ChatView({
             >
               <Clock3 size={11} />
               Created {fullDate(chat.createdAt)} <span>·</span> {messages.length} saved{' '}
-              {messages.length === 1 ? 'note' : 'notes'}
+              {chat.agentSessionId ? 'agent messages' : messages.length === 1 ? 'note' : 'notes'}
             </span>
           </div>
           <div className="chat-header-actions">
@@ -233,160 +231,150 @@ export function ChatView({
             </div>
           </div>
         </header>
-        <div className="chat-context">
-          <Folder size={13} />
-          <label htmlFor="chat-project">Project</label>
-          <select
-            id="chat-project"
-            value={chat.projectId || ''}
-            onChange={(e) =>
-              void attempt(async () => {
-                await update({ projectId: e.target.value || null });
-              })
-            }
-          >
-            <option value="">Personal space</option>
-            {data.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <span className="context-label">Notes stay on this device</span>
-        </div>
-        <div className="provider-status">
-          <span className="neutral-badge">Local notes</span>
-          <span>
-            Agent <strong>Not connected</strong>
-          </span>
-          <span>
-            Model <strong>Unavailable</strong>
-          </span>
-          <span>
-            Account <strong>Not connected</strong>
-          </span>
-        </div>
-        <div className="message-scroll">
-          {messages.length === 0 ? (
-            <div className="conversation-empty">
-              <span className="conversation-glyph">
-                <MessageCircle size={30} />
+        {chat.agentSessionId ? (
+          <AgentPanel chatId={id} openChat={opened} archivedMessages={messages} />
+        ) : (
+          <>
+            <div className="chat-context">
+              <Folder size={13} />
+              <label htmlFor="chat-project">Project</label>
+              <select
+                id="chat-project"
+                value={chat.projectId || ''}
+                onChange={(e) =>
+                  void attempt(async () => {
+                    await update({ projectId: e.target.value || null });
+                  })
+                }
+              >
+                <option value="">Personal space</option>
+                {data.projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <span className="context-label">Notes stay on this device</span>
+            </div>
+            <div className="provider-status">
+              <span className="neutral-badge">Local notes</span>
+              <span>
+                Agent <strong>Not connected</strong>
               </span>
-              <h2>A little space to think out loud.</h2>
-              <p>
-                Save a note, draft a prompt, or work through an idea.
-                <br />
-                No AI agent is connected yet. This conversation is yours to shape.
-              </p>
-              <div className="prompt-hints">
-                <button
-                  onClick={() => {
-                    setContent('## What I want to build\n\n');
-                    composer.current?.focus();
+              <span>
+                Model <strong>Unavailable</strong>
+              </span>
+              <span>
+                Account <strong>Not connected</strong>
+              </span>
+            </div>
+            <div className="message-scroll">
+              {messages.length === 0 ? (
+                <div className="conversation-empty">
+                  <span className="conversation-glyph">
+                    <MessageCircle size={30} />
+                  </span>
+                  <h2>A little space to think out loud.</h2>
+                  <p>
+                    Save a note, draft a prompt, or work through an idea.
+                    <br />
+                    This is a local notes conversation. Start an OpenCode session in Working Mode to
+                    use AI.
+                  </p>
+                  <div className="prompt-hints">
+                    <button
+                      onClick={() => {
+                        setContent('## What I want to build\n\n');
+                        composer.current?.focus();
+                      }}
+                    >
+                      Shape an idea
+                    </button>
+                    <button
+                      onClick={() => {
+                        setContent('## Things to explore\n\n- ');
+                        composer.current?.focus();
+                      }}
+                    >
+                      Start a list
+                    </button>
+                    <button
+                      onClick={() => {
+                        setContent('## Project context\n\n');
+                        composer.current?.focus();
+                      }}
+                    >
+                      Capture context
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="messages">
+                  {messages.map((message) => (
+                    <ConversationMessage key={message.id} message={message} />
+                  ))}
+                </div>
+              )}
+              <div ref={end} />
+            </div>
+            <div className="composer-area">
+              {error && (
+                <p role="alert" className="inline-error">
+                  {error}
+                </p>
+              )}
+              <form className="chat-composer" onSubmit={save}>
+                <label className="sr-only" htmlFor="message-content">
+                  Write a local note
+                </label>
+                <textarea
+                  ref={composer}
+                  id="message-content"
+                  value={content}
+                  disabled={busy}
+                  onChange={(e) => setContent(e.target.value)}
+                  placeholder="A thought worth keeping…"
+                  maxLength={100000}
+                  rows={3}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      !e.nativeEvent.isComposing &&
+                      (e.ctrlKey || e.metaKey || (data.preferences.sendWithEnter && !e.shiftKey))
+                    ) {
+                      e.preventDefault();
+                      void save();
+                    }
                   }}
-                >
-                  Shape an idea
-                </button>
-                <button
-                  onClick={() => {
-                    setContent('## Things to explore\n\n- ');
-                    composer.current?.focus();
-                  }}
-                >
-                  Start a list
-                </button>
-                <button
-                  onClick={() => {
-                    setContent('## Project context\n\n');
-                    composer.current?.focus();
-                  }}
-                >
-                  Capture context
-                </button>
+                />
+                <div className="composer-toolbar">
+                  <span className="note-mode">
+                    <span />
+                    Local note <small>Markdown supported</small>
+                  </span>
+                  <button
+                    className="send-note"
+                    aria-label="Save local note"
+                    title="Save local note"
+                    disabled={busy || !content.trim()}
+                  >
+                    {busy ? <LoaderCircle size={17} className="spin" /> : <ArrowUp size={18} />}
+                  </button>
+                </div>
+              </form>
+              <div className="composer-disclosure">
+                <span>
+                  Local notes stay on this device. OpenCode sessions are available in Working Mode.
+                </span>
+                <span>
+                  {data.preferences.sendWithEnter
+                    ? 'Enter to save · Shift Enter for a new line'
+                    : 'Ctrl Enter to save'}
+                </span>
               </div>
             </div>
-          ) : (
-            <div className="messages">
-              {messages.map((message) => (
-                <article className="message" key={message.id} id={`message-${message.id}`}>
-                  <div className="note-avatar">M</div>
-                  <div className="message-body">
-                    <div className="message-meta">
-                      <strong>You</strong>
-                      <span>Local note</span>
-                      <time title={fullDate(message.createdAt)}>
-                        {new Date(message.createdAt).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </time>
-                    </div>
-                    <Markdown content={message.content} />
-                    <div className="message-detail">
-                      <Check size={10} />
-                      Saved {fullDate(message.createdAt)}
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-          <div ref={end} />
-        </div>
-        <div className="composer-area">
-          {error && (
-            <p role="alert" className="inline-error">
-              {error}
-            </p>
-          )}
-          <form className="chat-composer" onSubmit={save}>
-            <label className="sr-only" htmlFor="message-content">
-              Write a local note
-            </label>
-            <textarea
-              ref={composer}
-              id="message-content"
-              value={content}
-              disabled={busy}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="A thought worth keeping…"
-              maxLength={100000}
-              rows={3}
-              onKeyDown={(e) => {
-                if (
-                  e.key === 'Enter' &&
-                  !e.nativeEvent.isComposing &&
-                  (e.ctrlKey || e.metaKey || (data.preferences.sendWithEnter && !e.shiftKey))
-                ) {
-                  e.preventDefault();
-                  void save();
-                }
-              }}
-            />
-            <div className="composer-toolbar">
-              <span className="note-mode">
-                <span />
-                Local note <small>Markdown supported</small>
-              </span>
-              <button
-                className="send-note"
-                aria-label="Save local note"
-                title="Save local note"
-                disabled={busy || !content.trim()}
-              >
-                {busy ? <LoaderCircle size={17} className="spin" /> : <ArrowUp size={18} />}
-              </button>
-            </div>
-          </form>
-          <div className="composer-disclosure">
-            <span>Save notes now. Connect an agent in a later milestone to use AI.</span>
-            <span>
-              {data.preferences.sendWithEnter
-                ? 'Enter to save · Shift Enter for a new line'
-                : 'Ctrl Enter to save'}
-            </span>
-          </div>
-        </div>
+          </>
+        )}
         {renaming && (
           <Dialog title="Rename conversation" close={() => setRenaming(false)}>
             <form

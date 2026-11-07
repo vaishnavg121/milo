@@ -1,0 +1,137 @@
+import { randomUUID, createHash } from 'node:crypto';
+import type { AgentSession, AgentActivity } from '../shared/agent';
+import type { Message } from '../shared/contracts';
+import type { Repository } from './database';
+
+export function agentMessageId(sessionId: string, remoteId: string) {
+  const hash = createHash('sha256')
+    .update(`milo-opencode/${sessionId}/${remoteId}`)
+    .digest('hex')
+    .slice(0, 32);
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20)}`;
+}
+export class AgentRepository {
+  constructor(private repo: Repository) {}
+  private decode(row: Record<string, unknown>): AgentSession {
+    return { ...row, usage: row.usage ? JSON.parse(row.usage as string) : null } as AgentSession;
+  }
+  list(workspaceId: string) {
+    return (
+      this.repo.db
+        .prepare(
+          'SELECT * FROM agent_sessions WHERE workspaceId=? ORDER BY updatedAt DESC LIMIT 100',
+        )
+        .all(workspaceId) as Record<string, unknown>[]
+    ).map((r) => this.decode(r));
+  }
+  byChat(chatId: string) {
+    const row = this.repo.db.prepare('SELECT * FROM agent_sessions WHERE chatId=?').get(chatId);
+    return row ? this.decode(row) : null;
+  }
+  get(id: string) {
+    const row = this.repo.db.prepare('SELECT * FROM agent_sessions WHERE id=?').get(id);
+    if (!row) throw new Error('This agent session is unavailable.');
+    return this.decode(row);
+  }
+  create(
+    input: Omit<
+      AgentSession,
+      'id' | 'chatId' | 'createdAt' | 'updatedAt' | 'lastEventId' | 'usage' | 'state' | 'error'
+    >,
+  ) {
+    const chat = this.repo.createChat(input.title, input.projectId);
+    try {
+      const row: AgentSession = {
+        ...input,
+        id: randomUUID(),
+        chatId: chat.id,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        state: 'idle',
+        lastEventId: null,
+        usage: null,
+        error: '',
+      };
+      this.repo.db
+        .prepare('INSERT INTO agent_sessions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(
+          row.id,
+          row.chatId,
+          row.projectId,
+          row.workspaceId,
+          row.directory,
+          row.providerId,
+          row.modelId,
+          row.agentId,
+          row.remoteId,
+          row.title,
+          row.state,
+          row.createdAt,
+          row.updatedAt,
+          null,
+          null,
+          '',
+        );
+      return row;
+    } catch (error) {
+      this.repo.removeChat(chat.id);
+      throw error;
+    }
+  }
+  save(session: AgentSession, messages: Message[]) {
+    this.repo.transaction(() => {
+      this.repo.db
+        .prepare(
+          'UPDATE agent_sessions SET state=?,updatedAt=?,lastEventId=?,usage=?,error=? WHERE id=?',
+        )
+        .run(
+          session.state,
+          session.updatedAt,
+          session.lastEventId,
+          JSON.stringify(session.usage),
+          session.error,
+          session.id,
+        );
+      const statement = this.repo.db.prepare(
+        'INSERT INTO messages(id,chatId,content,role,agentId,modelId,accountId,state,toolEvents,contextRefs,createdAt) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,state=excluded.state,toolEvents=excluded.toolEvents',
+      );
+      for (const m of messages)
+        statement.run(
+          m.id,
+          m.chatId,
+          m.content,
+          m.role,
+          m.agentId,
+          m.modelId,
+          null,
+          m.state,
+          JSON.stringify(m.toolEvents),
+          JSON.stringify(m.contextRefs),
+          m.createdAt,
+        );
+      this.repo.db
+        .prepare('UPDATE chats SET updatedAt=? WHERE id=?')
+        .run(session.updatedAt, session.chatId);
+    });
+  }
+  event(sessionId: string, event: AgentActivity) {
+    this.repo.db
+      .prepare('INSERT OR IGNORE INTO agent_events VALUES(?,?,?,?,?)')
+      .run(sessionId, event.id, event.type, event.at, event.detail);
+    this.repo.db
+      .prepare(
+        'DELETE FROM agent_events WHERE sessionId=? AND eventId NOT IN (SELECT eventId FROM agent_events WHERE sessionId=? ORDER BY at DESC LIMIT 500)',
+      )
+      .run(sessionId, sessionId);
+  }
+  events(sessionId: string): AgentActivity[] {
+    return this.repo.db
+      .prepare(
+        'SELECT eventId AS id,type,at,detail FROM agent_events WHERE sessionId=? ORDER BY at DESC LIMIT 50',
+      )
+      .all(sessionId) as AgentActivity[];
+  }
+  messages(session: AgentSession) {
+    return this.repo.chat(session.chatId).messages;
+  }
+}

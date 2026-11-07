@@ -115,7 +115,7 @@ export function Home({
               </button>
             </div>
             <p className="home-composer-disclosure">
-              Saved on this device. Connect an agent in a later milestone to use AI.
+              Saved on this device. OpenCode sessions are available in Working Mode.
             </p>
           </form>
           {error && (
@@ -226,7 +226,8 @@ export function Home({
             </span>
             <h2>A quieter kind of workspace.</h2>
             <p>
-              Your notes and projects stay on your machine. Nothing here is sent to an AI provider.
+              Local notes stay on this machine. OpenCode sends the requests you explicitly start,
+              with provider approvals for tools.
             </p>
             <span className="availability">
               <span />
@@ -236,11 +237,11 @@ export function Home({
           <section className="context-card connection-context">
             <div className="context-section-heading">
               <h3>Connections</h3>
-              <span className="neutral-badge">Not connected</span>
+              <span className="neutral-badge">OpenCode</span>
             </div>
-            <p>Agents, models, and accounts arrive in future milestones.</p>
+            <p>Connect OpenCode and choose a discovered model in your opened workspace.</p>
             <button className="arrow-link" onClick={() => navigate({ page: 'agents' })}>
-              View integration roadmap <ArrowUpRight size={12} />
+              Open agent controls <ArrowUpRight size={12} />
             </button>
           </section>
           <button className="theme-invitation" onClick={() => navigate({ page: 'settings' })}>

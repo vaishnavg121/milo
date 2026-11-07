@@ -1,0 +1,50 @@
+import { lazy, Suspense } from 'react';
+import { Check } from 'lucide-react';
+import type { Message } from '../../../shared/contracts';
+import type { AgentTool } from '../../../shared/agent';
+import { fullDate } from '../state';
+const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
+export function ConversationMessage({ message }: { message: Message }) {
+  const agent = message.role === 'assistant',
+    connected = Boolean(message.agentId);
+  return (
+    <article className={`message ${agent ? 'agent-message' : ''}`} id={`message-${message.id}`}>
+      <div className="note-avatar">{agent ? 'O' : 'M'}</div>
+      <div className="message-body">
+        <div className="message-meta">
+          <strong>{agent ? 'OpenCode' : 'You'}</strong>
+          <span>{connected ? `${message.agentId} · ${message.modelId}` : 'Local note'}</span>
+          <time title={fullDate(message.createdAt)}>
+            {new Date(message.createdAt).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </time>
+        </div>
+        <Suspense fallback={<p className="markdown">{message.content}</p>}>
+          <Markdown content={message.content} />
+        </Suspense>
+        {(message.toolEvents as AgentTool[]).map((tool) => (
+          <details className="agent-tool" key={tool.id}>
+            <summary>
+              <span>{tool.name}</span>
+              <small>{tool.status}</small>
+            </summary>
+            {tool.target && <pre>{tool.target}</pre>}
+            {tool.detail && <pre>{tool.detail}</pre>}
+          </details>
+        ))}
+        <div className="message-detail">
+          <Check size={10} />
+          {message.state === 'streaming'
+            ? 'Receiving from OpenCode…'
+            : message.state === 'error'
+              ? 'Provider error'
+              : connected
+                ? 'OpenCode session history'
+                : `Saved ${fullDate(message.createdAt)}`}
+        </div>
+      </div>
+    </article>
+  );
+}

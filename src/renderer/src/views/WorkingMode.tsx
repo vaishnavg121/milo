@@ -24,6 +24,8 @@ import {
 import { defaultLayout, type WorkspaceLayout } from '../../../shared/appearance';
 import type { GitInfo } from '../../../shared/workspace';
 import { Button, Dialog, IconButton } from '../components/ui';
+import { AgentPanel } from '../components/AgentPanel';
+import { useAgent } from '../agentState';
 import { FileExplorer } from '../components/FileExplorer';
 import { WorkspaceTerminal } from '../components/WorkspaceTerminal';
 import { useWorkspaceBuffers } from '../workspaceState';
@@ -45,6 +47,7 @@ export function WorkingMode({
 }) {
   const { data, refresh } = useMilo();
   const work = useWorkspaceBuffers();
+  const agent = useAgent();
   const workspace = work.state.recent.find((w) => w.id === work.state.activeId);
   const file = work.files.find((f) => f.path === work.active);
   const [layout, setLayout] = useState<WorkspaceLayout>(() => ({
@@ -113,7 +116,7 @@ export function WorkingMode({
   useEffect(() => {
     setGit(null);
     if (workspace) void work.operation(refreshGit);
-  }, [workspace?.id]);
+  }, [workspace?.id, agent.state?.filesRevision]);
   function begin(event: PointerEvent<HTMLDivElement>, axis: Dimension) {
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -323,6 +326,7 @@ export function WorkingMode({
               <FileExplorer
                 key={workspace.id + workspace.openedAt}
                 workspaceId={workspace.id}
+                externalRevision={agent.state?.filesRevision || 0}
                 openFile={(p) => void work.operation(() => work.openFile(p))}
                 mutate={mutate}
                 report={work.operation}
@@ -497,30 +501,10 @@ export function WorkingMode({
               <MessageCircle size={13} />
               <h2>Assistant / context</h2>
             </header>
-            <div className="agent-setup">
-              <span className="neutral-badge">No agent connected</span>
-              <h3>
-                Context first.
-                <br />
-                Connection next.
-              </h3>
-              <p>
-                Open files and terminal sessions are local. No AI provider receives workspace
-                content.
-              </p>
-              <Button onClick={() => newChat(layout.projectId || undefined)}>
-                <MessageCircle size={13} />
-                Open a local note
-              </Button>
-              <button className="arrow-link" onClick={() => navigate({ page: 'agents' })}>
-                Integration roadmap
-              </button>
-            </div>
-            <textarea
-              aria-label="Agent message"
-              disabled
-              placeholder="Agent integrations arrive in a later milestone."
-              rows={3}
+            <AgentPanel
+              compact
+              openChat={(id) => navigate({ page: 'chat', id })}
+              openFile={(p) => void work.operation(() => work.openFile(p))}
             />
           </section>
         </div>

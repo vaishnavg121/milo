@@ -17,7 +17,7 @@ test('functional workspace: real explorer, Monaco, conflicts, PowerShell, Git, a
   execFileSync('git', ['-C', root, 'init', '-b', 'milo-workspace-test'], { windowsHide: true });
   let app = await launch(data);
   try {
-    const { shutdownPid } = await workspaceJourney(app, root, 'evidence/v0.3.0');
+    const { shutdownPid } = await workspaceJourney(app, root, 'evidence/v0.4.0');
     await app.close();
     await expect
       .poll(() => {
@@ -50,7 +50,7 @@ test('functional workspace: real explorer, Monaco, conflicts, PowerShell, Git, a
       true,
     );
     await page.screenshot({
-      path: 'evidence/v0.3.0/workspace-compact.png',
+      path: 'evidence/v0.4.0/workspace-compact.png',
       animations: 'disabled',
     });
   } finally {

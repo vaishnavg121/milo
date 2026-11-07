@@ -121,7 +121,7 @@ export function Shell({ route, navigate, newChat, search }: Props) {
         >
           <Blocks size={17} />
           <span>Agents</span>
-          <small>SOON</small>
+          <small>OpenCode</small>
         </button>
       </nav>
       <div className="sidebar-scroll">
@@ -182,7 +182,7 @@ export function Shell({ route, navigate, newChat, search }: Props) {
         >
           <Settings2 size={17} />
           <span>Settings</span>
-          <small>v{info?.version || '0.3.0'}</small>
+          <small>v{info?.version || '0.4.0'}</small>
         </button>
       </div>
     </aside>

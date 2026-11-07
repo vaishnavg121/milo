@@ -26,6 +26,11 @@ export const migration1 = `
   CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE activity(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, itemId TEXT NOT NULL, label TEXT NOT NULL, projectId TEXT, at TEXT NOT NULL);
 `;
+export const migration2 = `
+  CREATE TABLE agent_sessions(id TEXT PRIMARY KEY, chatId TEXT NOT NULL UNIQUE REFERENCES chats(id) ON DELETE CASCADE, projectId TEXT REFERENCES projects(id) ON DELETE SET NULL, workspaceId TEXT NOT NULL, directory TEXT NOT NULL, providerId TEXT NOT NULL, modelId TEXT NOT NULL, agentId TEXT NOT NULL, remoteId TEXT NOT NULL UNIQUE, title TEXT NOT NULL, state TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL, lastEventId TEXT, usage TEXT, error TEXT NOT NULL DEFAULT '');
+  CREATE INDEX agent_sessions_workspace ON agent_sessions(workspaceId,updatedAt);
+  CREATE TABLE agent_events(sessionId TEXT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE, eventId TEXT NOT NULL, type TEXT NOT NULL, at INTEGER NOT NULL, detail TEXT NOT NULL, PRIMARY KEY(sessionId,eventId));
+`;
 
 export class Repository {
   readonly db: DatabaseSync;
@@ -33,7 +38,7 @@ export class Repository {
     this.db = new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
     const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
-    if (version > 1) {
+    if (version > 2) {
       this.db.close();
       throw new Error('This Milo database requires a newer application version.');
     }
@@ -41,6 +46,11 @@ export class Repository {
       this.transaction(() => {
         this.db.exec(migration1);
         this.db.exec('PRAGMA user_version=1');
+      });
+    if (version < 2)
+      this.transaction(() => {
+        this.db.exec(migration2);
+        this.db.exec('PRAGMA user_version=2');
       });
   }
   close() {
@@ -127,7 +137,7 @@ export class Repository {
   }
   private chatRow(id: string): Chat {
     const chat = this.get<Chat>(
-      'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount FROM chats c WHERE id=?',
+      'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount, (SELECT id FROM agent_sessions a WHERE a.chatId=c.id) AS agentSessionId FROM chats c WHERE id=?',
       id,
     );
     if (!chat) throw new Error('Chat no longer exists.');
@@ -151,6 +161,10 @@ export class Repository {
   }): Chat {
     return this.transaction(() => {
       const old = this.chatRow(input.id);
+      if (old.agentSessionId && input.projectId !== undefined && input.projectId !== old.projectId)
+        throw new Error(
+          'An OpenCode chat retains its original project mapping. Create a new session to change projects.',
+        );
       if (input.projectId) this.project(input.projectId);
       this.run(
         'UPDATE chats SET title=?,pinned=?,projectId=?,updatedAt=? WHERE id=?',
@@ -190,6 +204,10 @@ export class Repository {
     return { chat, messages };
   }
   saveMessage(chatId: string, content: string): Message {
+    if (this.chatRow(chatId).agentSessionId)
+      throw new Error(
+        'Send this message through the connected OpenCode session. Local notes cannot impersonate provider history.',
+      );
     return this.transaction(() => {
       const chat = this.chatRow(chatId),
         id = randomUUID(),
@@ -246,7 +264,7 @@ export class Repository {
     return {
       projects: this.all<Project>('SELECT * FROM projects ORDER BY updatedAt DESC, rowid DESC'),
       chats: this.all<Chat>(
-        'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount FROM chats c ORDER BY pinned DESC,updatedAt DESC,c.rowid DESC',
+        'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount, (SELECT id FROM agent_sessions a WHERE a.chatId=c.id) AS agentSessionId FROM chats c ORDER BY pinned DESC,updatedAt DESC,c.rowid DESC',
       ).map((c) => ({ ...c, pinned: Boolean(c.pinned) })),
       activity: this.all<Activity>('SELECT * FROM activity ORDER BY id DESC LIMIT 30'),
       preferences: this.preferences(),

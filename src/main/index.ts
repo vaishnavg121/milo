@@ -28,6 +28,7 @@ import { schemas } from '../shared/validation';
 import type { Operation, Preferences } from '../shared/contracts';
 import { WorkspaceService, fileError } from './workspace';
 import { TerminalService } from './terminal';
+import { AgentService } from './agentService';
 import path from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,9 +44,35 @@ if (!ownInstance) app.quit();
 let mainWindow: BrowserWindow | null = null;
 let repository: Repository;
 let workspace: WorkspaceService;
+let agents: AgentService;
 const terminals = new TerminalService();
 let dirtyFiles = 0;
 let approvedClose = false;
+let shutdownFinished = false;
+let shutdownStarted = false;
+async function agentDispatch(operation: Operation, input: any) {
+  switch (operation) {
+    case 'agent.detect':
+      return agents.detect();
+    case 'agent.connect':
+      return agents.connect(input.workspaceId);
+    case 'agent.disconnect':
+      return agents.disconnect();
+    case 'agent.state':
+      workspace.root(input.workspaceId);
+      return input.afterRevision === agents.version ? null : agents.snapshot(input.workspaceId);
+    case 'agent.create':
+      return agents.create(input);
+    case 'agent.resume':
+      return agents.resume(input.workspaceId, input.id);
+    case 'agent.prompt':
+      return agents.prompt(input.workspaceId, input.id, input.text);
+    case 'agent.stop':
+      return agents.stop(input.workspaceId, input.id);
+    case 'agent.permission':
+      return agents.permission(input.workspaceId, input.id, input.requestId, input.decision);
+  }
+}
 async function discardChanges(paths: string[]) {
   if (!paths.length) return true;
   const result = await dialog.showMessageBox(mainWindow!, {
@@ -66,6 +93,8 @@ async function workspaceDispatch(operation: Operation, input: any): Promise<unkn
     case 'workspace.state':
       return workspace.snapshot();
     case 'workspace.open': {
+      if (agents.running)
+        throw new Error('Stop the active OpenCode task before switching workspaces.');
       if (dirtyFiles || terminals.count) {
         const result = await dialog.showMessageBox(mainWindow!, {
           type: 'warning',
@@ -80,13 +109,16 @@ async function workspaceDispatch(operation: Operation, input: any): Promise<unkn
         if (result.response !== 1) return null;
       }
       let state;
-      if (input.recentId) state = workspace.reopen(input.recentId);
-      else {
+      if (input.recentId) {
+        await agents.disconnect();
+        state = workspace.reopen(input.recentId);
+      } else {
         const chosen = await dialog.showOpenDialog(mainWindow!, {
           title: 'Open development workspace',
           properties: ['openDirectory', 'dontAddToRecent'],
         });
         if (chosen.canceled || !chosen.filePaths[0]) return null;
+        await agents.disconnect();
         state = workspace.select(chosen.filePaths[0]);
       }
       dirtyFiles = 0;
@@ -180,6 +212,7 @@ function takeDirectory(token?: string): string | undefined {
   return selectedDirectory(grant.path);
 }
 async function dispatch(operation: Operation, input: any) {
+  if (operation.startsWith('agent.')) return agentDispatch(operation, input);
   if (operation.startsWith('workspace.') || operation.startsWith('terminal.')) {
     try {
       return await workspaceDispatch(operation, input);
@@ -247,7 +280,9 @@ async function dispatch(operation: Operation, input: any) {
         cancelId: 0,
         noLink: true,
       });
-      return result.response === 1 ? repository.removeChat(input.id) : false;
+      if (result.response !== 1) return false;
+      await agents.forgetChat(input.id);
+      return repository.removeChat(input.id);
     }
     case 'chat.get':
       return repository.chat(input.id);
@@ -338,6 +373,7 @@ function createWindow() {
   window.webContents.on('will-attach-webview', (event) => event.preventDefault());
   window.webContents.on('render-process-gone', () => {
     terminals.closeAll();
+    void agents.disconnect().catch(() => {});
     dirtyFiles = 0;
     if (!window.isDestroyed())
       dialog.showErrorBox(
@@ -366,14 +402,14 @@ function createWindow() {
   });
   window.on('close', saveWindow);
   window.on('close', (event) => {
-    if (approvedClose || (!dirtyFiles && !terminals.count)) return;
+    if (approvedClose || (!dirtyFiles && !terminals.count && !agents.running)) return;
     event.preventDefault();
     void dialog
       .showMessageBox(window, {
         type: 'warning',
         title: 'Close workspace?',
         message: 'Close Milo?',
-        detail: `${dirtyFiles} unsaved file(s) and ${terminals.count} running terminal(s). Unsaved edits will be discarded and shell processes stopped.`,
+        detail: `${dirtyFiles} unsaved file(s), ${terminals.count} running terminal(s), ${agents.running ? 'one active OpenCode task' : 'no active OpenCode task'}. Closing discards unsaved edits and requests agent cancellation before stopping Milo-owned processes.`,
         buttons: ['Keep working', 'Close Milo'],
         defaultId: 0,
         cancelId: 0,
@@ -394,6 +430,7 @@ function createWindow() {
   window.on('resize', scheduleSave);
   window.on('move', scheduleSave);
   window.on('closed', () => {
+    approvedClose = true;
     clearTimeout(timer);
     mainWindow = null;
   });
@@ -408,6 +445,7 @@ if (ownInstance)
       mkdirSync(app.getPath('userData'), { recursive: true });
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
+      agents = new AgentService(repository, workspace);
       protocol.handle('milo', async (request) => {
         try {
           return await net.fetch(pathToFileURL(resourcePath(request.url, rendererRoot)).href);
@@ -500,6 +538,19 @@ app.on('second-instance', () => {
   }
 });
 app.on('window-all-closed', () => app.quit());
+app.on('before-quit', (event) => {
+  if (shutdownFinished) return;
+  if (mainWindow && !approvedClose && (dirtyFiles || terminals.count || agents?.running)) return;
+  event.preventDefault();
+  if (shutdownStarted) return;
+  shutdownStarted = true;
+  void (agents ? agents.disconnect() : Promise.resolve())
+    .catch(() => {})
+    .finally(() => {
+      shutdownFinished = true;
+      app.quit();
+    });
+});
 app.on('will-quit', () => {
   terminals.closeAll();
   repository?.close();

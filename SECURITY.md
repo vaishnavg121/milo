@@ -1,6 +1,6 @@
 # Milo desktop security
 
-Milo 0.3 adds explicitly selected workspace files, local Monaco editing, user-controlled PowerShell, and read-only Git inspection. It does not run AI agents, generate or automatically execute commands, collect usage, authenticate accounts, or connect to Jev/providers.
+Milo 0.4 retains explicitly selected workspace files, Monaco editing, user-controlled PowerShell and read-only Git. It adds one OpenCode coding agent, explicit prompts, provider-backed tool approvals and provider-reported session usage. No other runtime agent, account pooling or orchestration is enabled.
 
 Theme colors are validated six-digit hex values; bases, effects, and palettes are allowlisted; numeric effect and panel ranges are bounded. Existing SQLite schema/data/preferences remain intact. The typed invocation API gains strict workspace/terminal operations; no raw Node or filesystem object is exposed. Electron isolation and sandboxing remain enabled.
 
@@ -26,7 +26,7 @@ SQLite is plaintext and inherits the Windows account's filesystem permissions. O
 
 The current binaries are **unsigned development artifacts**. Code signing, hardened release fuses, signed update provenance, update rollback, and broader installer/upgrade testing belong to M1H. No automatic update channel or release publication is enabled. M1A has been tested on this Windows environment, not every hardware/DPI/multi-monitor combination.
 
-Path checks are not an OS security sandbox against another process running as the same user. Rechecks reduce accidental races; they are not kernel-enforced isolation from adversarial directory/file replacement between checks and a rename. Atomic replacement does not preserve every custom ACL, alternate stream, or extended file attribute. Unsaved buffers are memory-only and may be lost after a crash; ordinary close/switch/discard paths ask for confirmation. Future agents/browser content require separate boundaries. Never load untrusted sites into the privileged application window.
+Path checks are not an OS security sandbox against another process running as the same user. Rechecks reduce accidental races; they are not kernel-enforced isolation from adversarial directory/file replacement between checks and a rename. Atomic replacement does not preserve every custom ACL, alternate stream, or extended file attribute. Unsaved buffers are memory-only and may be lost after a crash; ordinary close/switch/discard paths ask for confirmation. OpenCode adds the boundaries below; future browser content needs separate isolation. Never load untrusted sites into the privileged application window.
 
 ## Workspace and terminal boundaries
 
@@ -39,3 +39,15 @@ Path checks are not an OS security sandbox against another process running as th
 - Monaco workers/fonts and xterm are bundled locally. CSP adds only `worker-src 'self'`; no remote worker/CDN or unsafe-eval permission is introduced.
 
 `MILO_TEST_DATA` is a process-launch override used by automated tests to isolate Electron userData; it is never accepted over IPC. Normal launches use Electron's standard `%APPDATA%\Milo` path. Development tooling and downloaded dependencies require their own maintenance and vulnerability review. M1A does not claim a full adversarial security audit.
+
+## OpenCode / 0.4
+
+OpenCode is the only runtime agent. Nine strict IPC operations expose discovery/state, connect/disconnect, explicit create/resume, prompt, interrupt and pending-permission replies. They expose no arbitrary URL, executable, HTTP proxy, credential or shell-execution parameter. The existing owning-webContents/main-frame/URL checks cover these operations. OpenCode authentication stays in main; provider secrets remain OpenCode-managed. Raw service stderr/configuration is never relayed or persisted. Credential-like error/tool strings are redacted defensively; arbitrary user/code content is not a secret vault.
+
+The owned service binds 127.0.0.1 on a dynamic port, requires a random password, rejects anonymous health requests, verifies its PID/version and rejects redirects or origin changes. Milo never attaches to or kills another user's OpenCode server. TLS validation remains enabled. A certificate trust error is surfaced and requires proper host/provider trust configuration, never a silent validation bypass.
+
+Session rules deny unsupported tools/subagents and external_directory, ask for read/glob/grep/edit/shell and retain existing configured/agent deny rules. Read/edit approval targets are canonical-checked against the one active workspace, excluding traversal, links, `.git` and `.env` paths. Broad or shell persistent patterns are not approvable; only provider-supplied exact read/edit paths may be remembered after an explicit checkbox selection. The main process re-reads the actual pending request before replying through OpenCode. Closing the dialog denies it. No settings weakening or auto-approval is performed globally.
+
+**Provider permissions are not an operating-system sandbox.** An explicitly approved shell command has the Windows user's normal filesystem/network privileges; code or tools can attempt indirect access or launch children. Do not approve untrusted commands. Recent-project visibility supplies no agent context or implicit access grant. Strong per-task OS isolation and a hostile-tool audit remain future work. Other same-user processes can inspect memory/environment or access OpenCode data, as with ordinary local developer tools.
+
+Events/history/activity are bounded in transit and activity storage; code/conversations persist as plaintext in the existing local database. The managed server's process lease closes on normal shutdown; stop remains unconfirmed while the actual API reports execution active. Reconnect restores the original session without replaying prompts. This release's mock and protocol tests do not prove live model/tool correctness: provider TLS prevented the required live coding task on this host.

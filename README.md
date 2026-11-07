@@ -1,12 +1,12 @@
-# Milo · 0.3.0
+# Milo · 0.4.0
 
-Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. **No AI agent or model is connected.** Saving a note never sends it to an AI provider or fabricates a response.
+Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Live coding verification is partial on this machine: provider TLS requests fail with `SELF_SIGNED_CERT_IN_CHAIN`.**
 
-![Milo workspace](evidence/v0.3.0/workspace.png)
+![Milo workspace](evidence/v0.4.0/workspace.png)
 
 ## Run the desktop app
 
-The current installer is `release/Milo-Setup-0.3.0-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
+The current installer is `release/Milo-Setup-0.4.0-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
@@ -46,7 +46,7 @@ pnpm.cmd start
 
 Shortcuts: **Ctrl+N** new chat, **Ctrl+K** search, **Ctrl+,** settings, **Ctrl+Shift+H** home, **Ctrl+Enter** save note. Enter also saves when that preference is enabled; Shift+Enter inserts a line break. Use Tab/Shift+Tab to navigate controls and Escape to dismiss dialogs.
 
-Workspace → Open Folder explicitly authorizes filesystem editing in that workspace. Existing project links remain metadata until you open a folder in Working Mode. The terminal runs user-entered commands with your Windows account's normal permissions, including the ability to change directory. Agents, accounts/models, browser preview, usage, and Jev orchestration remain future work. Ctrl+Shift+F toggles Focus Mode; Ctrl+F / Ctrl+H find and replace in Monaco; Ctrl+Shift+C copies a terminal selection and Ctrl+V pastes.
+Workspace → Open Folder explicitly authorizes filesystem editing in that workspace. Existing project links remain metadata until you open a folder in Working Mode. The terminal runs user-entered commands with your Windows account's normal permissions, including the ability to change directory. OpenCode connects through its separately installed v2.0.x CLI. Browser preview, other agents, account pooling and orchestration remain future work. Ctrl+Shift+F toggles Focus Mode; Ctrl+F / Ctrl+H find and replace in Monaco; Ctrl+Shift+C copies a terminal selection and Ctrl+V pastes.
 
 ## Data and updates
 
@@ -60,6 +60,7 @@ This repository replaces the earlier Jev Forge web prototype; that implementatio
 pnpm.cmd typecheck
 pnpm.cmd test
 pnpm.cmd build
+pnpm.cmd test:opencode # optional installed-CLI protocol check, no model request
 pnpm.cmd test:desktop
 pnpm.cmd test:development
 pnpm.cmd package
@@ -70,4 +71,14 @@ The unit tests exercise real SQLite and filesystem sentinels. Desktop tests laun
 
 `scripts/installer-smoke.ps1` provides guarded **Install** and **Uninstall** stages for an isolated per-user installation. See [PACKAGING.md](PACKAGING.md) before running it; it intentionally refuses to overwrite an existing Milo installation.
 
-See [MILO_V0.3.0_REPORT.md](MILO_V0.3.0_REPORT.md) for current results and manual test steps, [UI_REFINEMENT_REPORT.md](UI_REFINEMENT_REPORT.md) and [M1A_REPORT.md](M1A_REPORT.md) for history, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
+See [MILO_V0.4.0_REPORT.md](MILO_V0.4.0_REPORT.md) for current results and manual test steps, [UI_REFINEMENT_REPORT.md](UI_REFINEMENT_REPORT.md) and [M1A_REPORT.md](M1A_REPORT.md) for history, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
+
+## OpenCode
+
+Install/configure the official OpenCode v2.0.x CLI separately using [OpenCode setup](https://opencode.ai/docs). Milo detects the native executable from PATH, starts an authenticated loopback service in the explicitly opened workspace, and discovers actual providers/models and Build/Plan agents. Credentials stay in OpenCode; no key is copied into Milo.
+
+In Working Mode, open a disposable folder, Connect OpenCode, explicitly choose provider/model/agent/project, and Create OpenCode session. Start submits the prompt; Stop requests and confirms a real interrupt. Approve each requested operation with Allow once or Deny. Persistent approval is opt-in and offered only for provider-supplied exact workspace read/edit paths. Approvals are not an OS sandbox: an approved shell command runs with your Windows permissions.
+
+Responses and tool details use the existing chat message view; agent changes refresh the explorer/Git and open buffers retain their conflict protection. Session history preserves original remote IDs. After restarting, Resume saved session reconnects without creating a replacement or resending a prompt. Usage displays provider-reported tokens/cost; subscription quota is not exposed. No model fallback is automatic.
+
+`@opencode/client@2.0.32` is the installed v2 CLI's first-party HTTP client. The brief's preferred `@opencode-ai/sdk` targets legacy v1 and is incompatible with this installed API. See the milestone report for the versioned integration references, limits, mocked/live evidence and exact manual verification procedure.

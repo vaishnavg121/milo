@@ -13,9 +13,9 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/Milo-Setup-0.3.0-x64.exe` — per-user assisted installer.
+- `release/Milo-Setup-0.4.0-x64.exe` — per-user assisted installer.
 - `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
-- `release/Milo-Setup-0.3.0-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+- `release/Milo-Setup-0.4.0-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
@@ -50,3 +50,7 @@ The installer smoke test was executed for M1A (0.1.0), including the installed e
 Normal data is `%APPDATA%\Milo`; uninstall preserves it by default (`deleteAppDataOnUninstall: false`). Linked repositories are never installation-owned and are never passed to any removal operation. To back up data, close Milo and copy its userData directory. Do not delete that directory unless you intentionally want to remove your local conversations and settings.
 
 No release was published. Local executable artifacts are ignored by Git; build sources, original assets, configuration, and validation evidence are committed. The milestone report records the exact artifact digest and Git delivery status.
+
+## OpenCode v0.4 packaging
+
+The packaged app includes the pinned first-party v2 HTTP client but does not bundle, install, update or modify OpenCode itself. OpenCode v2.0.x must be on PATH before Milo starts. The packaged UI tests connect to the actual installed CLI, discover models, create an empty real session and resume the same ID, with no model request. Full live coding remains partial because provider TLS transport reports a certificate-chain error. The installer/shortcut guard is retained; existing Milo software must never be removed merely to force this test. See the v0.4 report for actual package/guard results.

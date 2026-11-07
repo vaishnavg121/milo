@@ -1,0 +1,426 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, ExternalLink, Square, RefreshCw } from 'lucide-react';
+import { useAgent } from '../agentState';
+import type { Message } from '../../../shared/contracts';
+import { request, useMilo } from '../state';
+import { Button } from './ui';
+import { ConversationMessage } from './ConversationMessage';
+export function AgentPanel({
+  chatId,
+  openChat,
+  openFile,
+  compact = false,
+  archivedMessages = [],
+}: {
+  chatId?: string;
+  openChat?: (id: string) => void;
+  openFile?: (path: string) => void;
+  compact?: boolean;
+  archivedMessages?: Message[];
+}) {
+  const { state, workspace, error, busy, run } = useAgent();
+  const { data } = useMilo();
+  const [providerId, setProvider] = useState(''),
+    [modelId, setModel] = useState(''),
+    [agentId, setAgent] = useState(''),
+    [projectId, setProject] = useState('');
+  const [prompt, setPrompt] = useState(''),
+    [newSession, setNewSession] = useState(false),
+    [detection, setDetection] = useState('');
+  const end = useRef<HTMLDivElement>(null);
+  const session = state?.selected;
+  const matches = !chatId || session?.chatId === chatId;
+  const running =
+    matches && session && ['running', 'permission', 'stopping'].includes(session.state);
+  const mapped = chatId ? data.chats.find((c) => c.id === chatId)?.agentSessionId : null;
+  const showSetup = newSession || ((!session || !matches) && !mapped);
+  const ready = state?.phase === 'ready';
+  useEffect(() => {
+    setProvider('');
+    setModel('');
+    setAgent('');
+    setProject('');
+    setNewSession(false);
+    setPrompt('');
+  }, [workspace?.id]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' });
+  }, [state?.revision]);
+  async function create() {
+    if (!workspace) return;
+    const result = await run(() =>
+      request('agent.create', {
+        workspaceId: workspace.id,
+        projectId: projectId || null,
+        providerId,
+        modelId,
+        agentId,
+        title: `OpenCode · ${workspace.name}`,
+      }),
+    );
+    if (result) {
+      setNewSession(false);
+      if (!compact) openChat?.(result.chatId);
+    }
+  }
+  async function send() {
+    if (!workspace || !session || !matches || !prompt.trim()) return;
+    const result = await run(() =>
+      request('agent.prompt', { workspaceId: workspace.id, id: session.id, text: prompt }),
+    );
+    if (result) setPrompt('');
+  }
+  const phase = !workspace
+    ? 'Open a workspace first'
+    : state?.phase === 'ready'
+      ? 'Connected to managed OpenCode'
+      : state?.phase === 'setup-required'
+        ? 'Provider setup required'
+        : state?.phase === 'connecting'
+          ? 'Connecting…'
+          : state?.phase === 'missing'
+            ? 'OpenCode not installed'
+            : state?.phase === 'incompatible'
+              ? 'CLI version incompatible'
+              : state?.phase === 'error'
+                ? 'Connection error'
+                : 'OpenCode disconnected';
+  return (
+    <div
+      className={`opencode-panel ${compact ? 'compact-agent' : ''}`}
+      aria-label="OpenCode coding agent"
+    >
+      <div className="agent-connection">
+        <div>
+          <strong>OpenCode</strong>
+          <span role="status">
+            {phase}
+            {state?.version ? ` · v${state.version}` : ''}
+          </span>
+        </div>
+        <Button
+          disabled={!workspace || busy}
+          onClick={() => void run(() => request('agent.connect', { workspaceId: workspace!.id }))}
+        >
+          <RefreshCw size={12} />
+          {ready ? 'Reconnect' : 'Connect OpenCode'}
+        </Button>
+      </div>
+      {(error || state?.error || (matches && session?.error)) && (
+        <p className="agent-error" role="alert">
+          {error || state?.error || session?.error}
+        </p>
+      )}
+      {(!ready || Boolean(error || state?.error || session?.error)) && (
+        <div className="agent-setup-links">
+          <button
+            onClick={() =>
+              void run(async () => {
+                const d = await request('agent.detect', undefined);
+                setDetection(
+                  d.installed
+                    ? `Detected v${d.version}${d.compatible ? '' : ' · this adapter requires v2.0.x'}`
+                    : 'OpenCode was not found on PATH.',
+                );
+              })
+            }
+          >
+            Detect CLI
+          </button>
+          <button
+            onClick={() =>
+              void run(() => request('link.open', { url: 'https://opencode.ai/docs/providers/' }))
+            }
+          >
+            Provider setup <ExternalLink size={10} />
+          </button>
+          {detection && <span>{detection}</span>}
+        </div>
+      )}
+      {state?.sessions.length ? (
+        <div className="agent-session-picker">
+          <label>
+            Session history
+            <select
+              aria-label="OpenCode session history"
+              value={matches ? session?.id || '' : ''}
+              disabled={busy || Boolean(running)}
+              onChange={(e) => {
+                if (workspace && e.target.value)
+                  void run(() =>
+                    request('agent.resume', { workspaceId: workspace.id, id: e.target.value }),
+                  ).then((result) => {
+                    setNewSession(false);
+                    if (!compact && result?.selected) openChat?.(result.selected.chatId);
+                  });
+              }}
+            >
+              <option value="">Select saved session</option>
+              {state.sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title} · {s.modelId}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button
+            disabled={!workspace || busy || Boolean(running)}
+            onClick={() => setNewSession((v) => !v)}
+          >
+            New session
+          </Button>
+        </div>
+      ) : null}
+      {mapped && !matches && (
+        <div className="agent-resume">
+          <p>
+            Open the original workspace and resume this chat's original OpenCode session. A new
+            session will not be substituted.
+          </p>
+          <Button
+            disabled={!workspace || busy}
+            onClick={() =>
+              void run(() => request('agent.resume', { workspaceId: workspace!.id, id: mapped }))
+            }
+          >
+            Resume this session
+          </Button>
+        </div>
+      )}
+      {mapped && !matches && archivedMessages.length > 0 && (
+        <div className="agent-message-scroll">
+          {archivedMessages.map((message) => (
+            <ConversationMessage key={message.id} message={message} />
+          ))}
+        </div>
+      )}
+      {showSetup && (
+        <form
+          className="agent-configuration"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create();
+          }}
+        >
+          <label>
+            Provider
+            <select
+              aria-label="OpenCode provider"
+              value={providerId}
+              disabled={!ready || busy || Boolean(running)}
+              onChange={(e) => {
+                setProvider(e.target.value);
+                setModel('');
+              }}
+            >
+              <option value="">Select a discovered provider</option>
+              {state?.catalogue.providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Model
+            <select
+              aria-label="OpenCode model"
+              value={modelId}
+              disabled={!ready || !providerId || busy || Boolean(running)}
+              onChange={(e) => setModel(e.target.value)}
+            >
+              <option value="">Choose explicitly · no fallback</option>
+              {state?.catalogue.models
+                .filter((m) => m.providerId === providerId)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                    {m.inputCost === 0 && m.outputCost === 0 ? ' · reported $0' : ''}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Agent
+            <select
+              aria-label="OpenCode agent"
+              value={agentId}
+              disabled={!ready || busy || Boolean(running)}
+              onChange={(e) => setAgent(e.target.value)}
+            >
+              <option value="">Select agent</option>
+              {state?.catalogue.agents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Milo project
+            <select
+              aria-label="OpenCode Milo project"
+              value={projectId}
+              disabled={!ready || busy || Boolean(running)}
+              onChange={(e) => setProject(e.target.value)}
+            >
+              <option value="">Workspace project · create or reuse</option>
+              {data.projects
+                .filter(
+                  (p) =>
+                    !p.directory || p.directory.toLowerCase() === workspace?.path.toLowerCase(),
+                )
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <p>
+            Only the explicitly opened workspace is attached. File reads, writes and shell commands
+            require provider approvals. Listed models can still require provider authentication.
+          </p>
+          <Button
+            variant="primary"
+            disabled={!ready || !providerId || !modelId || !agentId || busy || Boolean(running)}
+          >
+            Create OpenCode session
+          </Button>
+        </form>
+      )}
+      {session && matches && !showSetup && (
+        <>
+          <div className="agent-session-facts">
+            <span>
+              {session.agentId} · {session.providerId}/{session.modelId}
+            </span>
+            <span>{state?.reconciled ? session.state : 'Saved session · resume required'}</span>
+            {!state?.reconciled && (
+              <Button
+                disabled={!workspace || busy}
+                onClick={() =>
+                  void run(() =>
+                    request('agent.resume', { workspaceId: workspace!.id, id: session.id }),
+                  )
+                }
+              >
+                Resume saved session
+              </Button>
+            )}
+            {compact && openChat && (
+              <button className="arrow-link" onClick={() => openChat(session.chatId)}>
+                Open in Chats ↗
+              </button>
+            )}
+          </div>
+          <div className="agent-message-scroll">
+            {state?.messages.length ? (
+              state.messages.map((message) => (
+                <ConversationMessage key={message.id} message={message} />
+              ))
+            ) : (
+              <p className="agent-empty">
+                This is a real OpenCode session. Send a prompt when ready; no request has been sent
+                automatically.
+              </p>
+            )}
+            <div ref={end} />
+          </div>
+          <form
+            className="agent-composer"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send();
+            }}
+          >
+            <textarea
+              aria-label="OpenCode prompt"
+              placeholder="Ask OpenCode to work in this workspace…"
+              rows={compact ? 3 : 4}
+              value={prompt}
+              disabled={!state?.reconciled || busy || Boolean(running)}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.ctrlKey && e.key === 'Enter') {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+            />
+            <div>
+              <small>Ctrl+Enter · agent request, not a local note</small>
+              {running ? (
+                <Button
+                  type="button"
+                  disabled={busy || session.state === 'stopping'}
+                  onClick={() =>
+                    void run(() =>
+                      request('agent.stop', { workspaceId: workspace!.id, id: session.id }),
+                    )
+                  }
+                >
+                  <Square size={12} />
+                  {session.state === 'stopping' ? 'Waiting for abort…' : 'Stop'}
+                </Button>
+              ) : (
+                <Button variant="primary" disabled={!prompt.trim() || !state?.reconciled || busy}>
+                  <ArrowUp size={12} />
+                  Start
+                </Button>
+              )}
+            </div>
+          </form>
+          <details className="agent-usage">
+            <summary>Session usage</summary>
+            <p>
+              {session.usage
+                ? `${session.usage.input} input · ${session.usage.output} output · ${session.usage.reasoning} reasoning tokens · ${session.usage.cacheRead} cache read · ${session.usage.cacheWrite} cache write`
+                : 'Not exposed by provider yet.'}
+            </p>
+            <p>
+              Reported session cost:{' '}
+              {session.usage?.cost === null || !session.usage
+                ? 'Unknown'
+                : `$${session.usage.cost.toFixed(6)}`}
+            </p>
+            <p>Subscription remaining quota: Not exposed by provider.</p>
+          </details>
+          {state?.changes.length ? (
+            <details className="agent-changes" open>
+              <summary>Changed files · {state.changes.length}</summary>
+              {state.changes.map((c) => (
+                <button key={c.file} disabled={!openFile} onClick={() => openFile?.(c.file)}>
+                  {c.file}{' '}
+                  <small>
+                    +{c.additions} −{c.deletions} · {c.status}
+                  </small>
+                </button>
+              ))}
+            </details>
+          ) : null}
+          {state?.activity.length ? (
+            <details className="agent-activity">
+              <summary>Provider activity</summary>
+              {state.activity.map((a) => (
+                <p key={a.id}>
+                  {a.type}
+                  {a.detail ? ` · ${a.detail}` : ''}
+                </p>
+              ))}
+            </details>
+          ) : null}
+        </>
+      )}
+      {ready && (
+        <button
+          className="agent-disconnect"
+          disabled={busy}
+          onClick={() => void run(() => request('agent.disconnect', undefined))}
+        >
+          Disconnect OpenCode{running ? ' · requests task cancellation' : ''}
+        </button>
+      )}
+    </div>
+  );
+}

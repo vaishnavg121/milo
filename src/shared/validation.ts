@@ -114,6 +114,34 @@ export const workspaceSchemas = {
   'terminal.close': z.strictObject({ id }),
 } as const;
 export const schemas = {
+  'agent.detect': empty,
+  'agent.connect': z.strictObject({ workspaceId: id }),
+  'agent.disconnect': empty,
+  'agent.state': z.strictObject({
+    workspaceId: id,
+    afterRevision: z.number().int().min(-1).optional(),
+  }),
+  'agent.create': z.strictObject({
+    workspaceId: id,
+    projectId: id.nullable(),
+    providerId: z.string().min(1).max(200),
+    modelId: z.string().min(1).max(200),
+    agentId: z.string().min(1).max(200),
+    title: name,
+  }),
+  'agent.resume': z.strictObject({ workspaceId: id, id }),
+  'agent.prompt': z.strictObject({
+    workspaceId: id,
+    id,
+    text: z.string().trim().min(1).max(30000),
+  }),
+  'agent.stop': z.strictObject({ workspaceId: id, id }),
+  'agent.permission': z.strictObject({
+    workspaceId: id,
+    id,
+    requestId: z.string().min(1).max(200),
+    decision: z.enum(['once', 'always', 'reject']),
+  }),
   ...workspaceSchemas,
   snapshot: empty,
   'project.create': z.strictObject({ name, description, directoryToken: id.optional() }),

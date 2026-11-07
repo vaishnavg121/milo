@@ -137,6 +137,7 @@ function Directory({
 }
 export function FileExplorer({
   workspaceId,
+  externalRevision = 0,
   openFile,
   mutate,
   report,
@@ -144,6 +145,7 @@ export function FileExplorer({
   workspaceId: string;
   openFile: (path: string) => void;
   mutate: (path: string, action: () => Promise<string | boolean>) => Promise<void>;
+  externalRevision?: number;
   report: (work: () => Promise<void>) => Promise<void>;
 }) {
   const [refresh, setRefresh] = useState(0),
@@ -248,7 +250,7 @@ export function FileExplorer({
         <Directory
           workspaceId={workspaceId}
           path=""
-          refresh={refresh}
+          refresh={refresh + externalRevision}
           showIgnored={showIgnored}
           selected={selected?.path || ''}
           select={setSelected}
