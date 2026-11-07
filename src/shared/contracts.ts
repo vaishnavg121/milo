@@ -1,4 +1,5 @@
 import type { ThemeStudio, WorkspaceLayout } from './appearance';
+import type { WorkspaceOperations } from './workspace';
 export type Project = {
   id: string;
   name: string;
@@ -69,7 +70,7 @@ export type AppInfo = {
   packaged: boolean;
 };
 export type ChatDetail = { chat: Chat; messages: Message[] };
-export interface Operations {
+export interface Operations extends WorkspaceOperations {
   snapshot: { input: undefined; output: Snapshot };
   'project.create': {
     input: { name: string; description: string; directoryToken?: string };

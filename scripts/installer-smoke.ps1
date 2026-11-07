@@ -2,14 +2,16 @@
 param([Parameter(Mandatory=$true)][ValidateSet('Install','Uninstall')][string]$Stage)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$version = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid package version for evidence path.' }
 $installDir = [IO.Path]::GetFullPath((Join-Path $root 'artifacts\local\installer-Milo'))
 if (-not $installDir.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Installer test path escaped the repository.' }
 $programLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'Milo.lnk'
 $desktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Milo.lnk'
 $userData = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Milo'
-$sentinel = Join-Path $userData 'm1a-uninstall-preservation-sentinel.txt'
+$sentinel = Join-Path $userData "milo-$version-uninstall-preservation-sentinel.txt"
 $linked = Join-Path $root 'artifacts\local\linked-source-sentinel.txt'
-$reportPath = Join-Path $root 'evidence\installer-smoke.json'
+$reportPath = Join-Path $root "evidence\v$version\installer-smoke.json"
 function Milo-UninstallEntries {
     Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
         Get-ItemProperty | Where-Object { $_.DisplayName -eq 'Milo' }
@@ -22,10 +24,10 @@ function Own-Entry($entry) {
 if ($Stage -eq 'Install') {
     if ((Milo-UninstallEntries) -or (Test-Path -LiteralPath $programLink) -or (Test-Path -LiteralPath $desktopLink) -or (Test-Path -LiteralPath $installDir)) { throw 'An existing Milo installation, shortcut, or test target exists. Refusing to overwrite it.' }
     if (Test-Path -LiteralPath $sentinel) { throw 'An earlier preservation sentinel exists; inspect it before retrying.' }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $reportPath) -Force | Out-Null
     New-Item -ItemType Directory -Path (Split-Path -Parent $installDir),$userData -Force | Out-Null
     Set-Content -LiteralPath $sentinel -Value 'Milo uninstall must preserve user data.'
     Set-Content -LiteralPath $linked -Value 'Linked source files must remain untouched.'
-    $version = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
     $installer = Join-Path $root "release\Milo-Setup-$version-x64.exe"
     $process = Start-Process -FilePath $installer -ArgumentList @('/S','/currentuser',"/D=$installDir") -WindowStyle Hidden -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }

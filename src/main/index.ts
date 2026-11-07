@@ -26,6 +26,9 @@ import {
 } from './policy';
 import { schemas } from '../shared/validation';
 import type { Operation, Preferences } from '../shared/contracts';
+import { WorkspaceService, fileError } from './workspace';
+import { TerminalService } from './terminal';
+import path from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 app.setName('Milo');
@@ -39,6 +42,120 @@ const ownInstance = app.requestSingleInstanceLock();
 if (!ownInstance) app.quit();
 let mainWindow: BrowserWindow | null = null;
 let repository: Repository;
+let workspace: WorkspaceService;
+const terminals = new TerminalService();
+let dirtyFiles = 0;
+let approvedClose = false;
+async function discardChanges(paths: string[]) {
+  if (!paths.length) return true;
+  const result = await dialog.showMessageBox(mainWindow!, {
+    type: 'warning',
+    title: 'Discard unsaved changes?',
+    message: 'Discard unsaved file changes?',
+    detail: paths.join('\n'),
+    buttons: ['Keep editing', 'Discard changes'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  return result.response === 1;
+}
+async function workspaceDispatch(operation: Operation, input: any): Promise<unknown> {
+  const id = input?.workspaceId;
+  switch (operation) {
+    case 'workspace.state':
+      return workspace.snapshot();
+    case 'workspace.open': {
+      if (dirtyFiles || terminals.count) {
+        const result = await dialog.showMessageBox(mainWindow!, {
+          type: 'warning',
+          title: 'Switch workspace?',
+          message: 'Switch workspace and close its terminals?',
+          detail: `${dirtyFiles} unsaved file(s). Discard unsaved changes and stop active shell processes only if you are ready.`,
+          buttons: ['Keep workspace', 'Switch workspace'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        });
+        if (result.response !== 1) return null;
+      }
+      let state;
+      if (input.recentId) state = workspace.reopen(input.recentId);
+      else {
+        const chosen = await dialog.showOpenDialog(mainWindow!, {
+          title: 'Open development workspace',
+          properties: ['openDirectory', 'dontAddToRecent'],
+        });
+        if (chosen.canceled || !chosen.filePaths[0]) return null;
+        state = workspace.select(chosen.filePaths[0]);
+      }
+      dirtyFiles = 0;
+      terminals.closeAll();
+      return state;
+    }
+    case 'workspace.tabs':
+      return workspace.tabs(id, input.tabs, input.activeFile);
+    case 'workspace.list':
+      return workspace.list(id, input.path, input.showIgnored);
+    case 'workspace.read':
+      return workspace.read(id, input.path);
+    case 'workspace.inspect':
+      return workspace.inspect(id, input.paths);
+    case 'workspace.write':
+      return workspace.write(id, input.path, input.content, input.revision);
+    case 'workspace.saveAs': {
+      const root = workspace.root(id);
+      const chosen = await dialog.showSaveDialog(mainWindow!, {
+        title: 'Save a new copy inside this workspace',
+        defaultPath: path.join(root, input.path),
+        properties: ['showOverwriteConfirmation', 'dontAddToRecent'],
+      });
+      if (chosen.canceled || !chosen.filePath) return null;
+      const relative = path.relative(root, chosen.filePath).split(path.sep).join('/');
+      return workspace.saveAs(id, input.path, relative, input.content);
+    }
+    case 'workspace.create':
+      return workspace.create(id, input.parent, input.name, input.kind);
+    case 'workspace.rename':
+      return workspace.rename(id, input.path, input.name);
+    case 'workspace.delete': {
+      await workspace.resolve(id, input.path);
+      const result = await dialog.showMessageBox(mainWindow!, {
+        type: 'warning',
+        title: 'Move to Recycle Bin?',
+        message: `Move “${input.path}” to the Recycle Bin?`,
+        detail:
+          'This changes the actual workspace filesystem, including the contents of a selected folder.',
+        buttons: ['Keep', 'Move to Recycle Bin'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return result.response === 1
+        ? workspace.delete(id, input.path, (p) => shell.trashItem(p))
+        : false;
+    }
+    case 'workspace.discard':
+      return discardChanges(input.paths);
+    case 'workspace.dirty':
+      dirtyFiles = input.count;
+      return true;
+    case 'workspace.git':
+      return workspace.git(id);
+    case 'terminal.start': {
+      const cwd = await workspace.resolve(id, input.cwd);
+      return terminals.start(cwd, input.cols, input.rows);
+    }
+    case 'terminal.read':
+      return terminals.read(input.id, input.cursor);
+    case 'terminal.input':
+      return terminals.input(input.id, input.data);
+    case 'terminal.resize':
+      return terminals.resize(input.id, input.cols, input.rows);
+    case 'terminal.close':
+      return terminals.close(input.id);
+  }
+}
 const directoryGrants = new Map<string, { path: string; at: number }>();
 const devURL = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
 const rendererRoot = join(here, '../renderer');
@@ -63,6 +180,13 @@ function takeDirectory(token?: string): string | undefined {
   return selectedDirectory(grant.path);
 }
 async function dispatch(operation: Operation, input: any) {
+  if (operation.startsWith('workspace.') || operation.startsWith('terminal.')) {
+    try {
+      return await workspaceDispatch(operation, input);
+    } catch (error) {
+      throw fileError(error);
+    }
+  }
   switch (operation) {
     case 'snapshot':
       return repository.snapshot();
@@ -213,6 +337,8 @@ function createWindow() {
   });
   window.webContents.on('will-attach-webview', (event) => event.preventDefault());
   window.webContents.on('render-process-gone', () => {
+    terminals.closeAll();
+    dirtyFiles = 0;
     if (!window.isDestroyed())
       dialog.showErrorBox(
         'Milo renderer stopped',
@@ -239,6 +365,27 @@ function createWindow() {
     window.show();
   });
   window.on('close', saveWindow);
+  window.on('close', (event) => {
+    if (approvedClose || (!dirtyFiles && !terminals.count)) return;
+    event.preventDefault();
+    void dialog
+      .showMessageBox(window, {
+        type: 'warning',
+        title: 'Close workspace?',
+        message: 'Close Milo?',
+        detail: `${dirtyFiles} unsaved file(s) and ${terminals.count} running terminal(s). Unsaved edits will be discarded and shell processes stopped.`,
+        buttons: ['Keep working', 'Close Milo'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      })
+      .then((result) => {
+        if (result.response === 1) {
+          approvedClose = true;
+          window.close();
+        }
+      });
+  });
   let timer: ReturnType<typeof setTimeout>;
   const scheduleSave = () => {
     clearTimeout(timer);
@@ -260,6 +407,7 @@ if (ownInstance)
     .then(() => {
       mkdirSync(app.getPath('userData'), { recursive: true });
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
+      workspace = new WorkspaceService(repository);
       protocol.handle('milo', async (request) => {
         try {
           return await net.fetch(pathToFileURL(resourcePath(request.url, rendererRoot)).href);
@@ -353,5 +501,6 @@ app.on('second-instance', () => {
 });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => {
+  terminals.closeAll();
   repository?.close();
 });

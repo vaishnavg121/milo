@@ -162,7 +162,7 @@ function Desktop() {
               </div>
             ))}
           {route.page === 'settings' && <SettingsView />}
-          {route.page === 'workspace' && <WorkingMode navigate={setRoute} newChat={newChat} />}
+          <WorkingMode navigate={setRoute} newChat={newChat} visible={route.page === 'workspace'} />
           {route.page === 'agents' && <FutureView kind="agents" />}
         </main>
       </div>

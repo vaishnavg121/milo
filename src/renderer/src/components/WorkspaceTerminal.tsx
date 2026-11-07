@@ -1,0 +1,274 @@
+import { useEffect, useRef, useState } from 'react';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import '@xterm/xterm/css/xterm.css';
+import type { TerminalInfo } from '../../../shared/workspace';
+import { request } from '../state';
+import { Button, IconButton } from './ui';
+
+function TerminalSurface({
+  session,
+  visible,
+  clear,
+  error,
+}: {
+  session: TerminalInfo;
+  visible: boolean;
+  clear: number;
+  error: (value: string) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null),
+    terminal = useRef<Terminal | null>(null),
+    fit = useRef<FitAddon | null>(null);
+  const fail = useRef(error);
+  fail.current = error;
+  const [exit, setExit] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true,
+      reading = false,
+      cursor = 0;
+    const term = new Terminal({
+      cursorBlink: false,
+      fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-mono'),
+      fontSize: 12,
+      scrollback: 2000,
+      allowProposedApi: false,
+      screenReaderMode: true,
+      allowTransparency: false,
+    });
+    terminal.current = term;
+    const addon = new FitAddon();
+    fit.current = addon;
+    term.loadAddon(addon);
+    term.open(host.current!);
+    const theme = () => {
+      const css = getComputedStyle(document.documentElement),
+        color = (name: string) => css.getPropertyValue(name).trim();
+      const red = color('--danger'),
+        green = color('--syntax-string'),
+        yellow = color('--syntax-number'),
+        blue = color('--syntax-function'),
+        magenta = color('--syntax-keyword'),
+        cyan = color('--accent-3');
+      term.options.theme = {
+        background: color('--code-bg'),
+        foreground: color('--text'),
+        cursor: color('--accent-text'),
+        selectionBackground: color('--raised'),
+        black: color('--muted'),
+        red,
+        green,
+        yellow,
+        blue,
+        magenta,
+        cyan,
+        white: color('--text'),
+        brightBlack: color('--faint'),
+        brightRed: red,
+        brightGreen: green,
+        brightYellow: yellow,
+        brightBlue: blue,
+        brightMagenta: magenta,
+        brightCyan: cyan,
+        brightWhite: color('--text'),
+      };
+    };
+    theme();
+    const observer = new MutationObserver(theme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'style'],
+    });
+    const resize = () => {
+      if (host.current && host.current.clientWidth > 20 && host.current.clientHeight > 20) {
+        addon.fit();
+        void request('terminal.resize', {
+          id: session.id,
+          cols: Math.max(2, Math.min(500, term.cols)),
+          rows: Math.max(1, Math.min(200, term.rows)),
+        }).catch((e) => fail.current(e.message));
+      }
+    };
+    const sizeObserver = new ResizeObserver(resize);
+    sizeObserver.observe(host.current!);
+    const input = term.onData((data) => {
+      void request('terminal.input', { id: session.id, data }).catch((e) =>
+        fail.current(e.message),
+      );
+    });
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type === 'keydown' && event.ctrlKey && event.shiftKey && event.code === 'KeyC') {
+        void request('clipboard.write', { text: term.getSelection() });
+        return false;
+      }
+      return true;
+    });
+    const read = async () => {
+      if (!live || reading) return;
+      reading = true;
+      try {
+        const result = await request('terminal.read', { id: session.id, cursor });
+        if (!live) return;
+        if (result.truncated)
+          term.writeln('\r\n[Output truncated: terminal buffer limit reached]\r\n');
+        cursor = result.cursor;
+        if (result.data) term.write(result.data);
+        if (result.exited) {
+          setExit(result.exitCode ?? 0);
+          clearInterval(timer);
+        }
+      } catch (e) {
+        if (live) fail.current((e as Error).message);
+        clearInterval(timer);
+      } finally {
+        reading = false;
+      }
+    };
+    const timer = setInterval(read, 100);
+    void read();
+    return () => {
+      live = false;
+      clearInterval(timer);
+      input.dispose();
+      observer.disconnect();
+      sizeObserver.disconnect();
+      term.dispose();
+      terminal.current = null;
+      fit.current = null;
+    };
+  }, [session.id]);
+  useEffect(() => {
+    if (visible) {
+      fit.current?.fit();
+    }
+  }, [visible]);
+  useEffect(() => {
+    terminal.current?.clear();
+  }, [clear]);
+  return (
+    <div className="terminal-instance" style={{ display: visible ? 'flex' : 'none' }}>
+      <div className="xterm-host" ref={host} aria-label="PowerShell terminal" />
+      {exit !== null && (
+        <div className="terminal-exit" role="status">
+          PowerShell exited with code {exit}. Restart to open a new shell.
+        </div>
+      )}
+    </div>
+  );
+}
+export function WorkspaceTerminal({
+  workspaceId,
+  visible,
+}: {
+  workspaceId: string | null;
+  visible: boolean;
+}) {
+  const [sessions, setSessions] = useState<TerminalInfo[]>([]),
+    [active, setActive] = useState(''),
+    [cwd, setCwd] = useState('');
+  const [clear, setClear] = useState(0),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setSessions([]);
+    setActive('');
+    setCwd('');
+    setError('');
+  }, [workspaceId]);
+  async function start(replace = false) {
+    if (!workspaceId) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (replace && active) {
+        await request('terminal.close', { id: active });
+        setSessions((s) => s.filter((p) => p.id !== active));
+      }
+      const session = await request('terminal.start', { workspaceId, cwd, cols: 80, rows: 24 });
+      setSessions((existing) => [...existing, session]);
+      setActive(session.id);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function close(id: string) {
+    try {
+      await request('terminal.close', { id });
+      setSessions((s) => s.filter((p) => p.id !== id));
+      if (active === id) setActive(sessions.find((s) => s.id !== id)?.id || '');
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  return (
+    <>
+      <div className="terminal-toolbar">
+        <label>
+          Start in
+          <input
+            aria-label="Terminal working directory"
+            value={cwd}
+            onChange={(e) => setCwd(e.target.value)}
+            placeholder="Workspace root (or relative folder)"
+          />
+        </label>
+        <Button
+          disabled={!workspaceId || busy || sessions.length >= 4}
+          onClick={() => void start()}
+        >
+          <Plus size={12} />
+          Start PowerShell
+        </Button>
+        <IconButton
+          label="Clear terminal"
+          disabled={!active}
+          onClick={() => setClear((v) => v + 1)}
+        >
+          <Trash2 size={12} />
+        </IconButton>
+        <IconButton
+          label="Restart terminal"
+          disabled={!active || busy}
+          onClick={() => void start(true)}
+        >
+          <RotateCcw size={12} />
+        </IconButton>
+      </div>
+      <div className="terminal-tabs" role="tablist" aria-label="Terminal sessions">
+        {sessions.map((s, i) => (
+          <div key={s.id} title={s.cwd}>
+            <button role="tab" aria-selected={s.id === active} onClick={() => setActive(s.id)}>
+              PowerShell {i + 1}
+            </button>
+            <IconButton label={`Close PowerShell ${i + 1}`} onClick={() => void close(s.id)}>
+              <X size={11} />
+            </IconButton>
+          </div>
+        ))}
+      </div>
+      {error && (
+        <p className="terminal-error" role="alert">
+          {error}
+        </p>
+      )}
+      {!sessions.length && (
+        <div className="terminal-idle">
+          No shell is running. Start PowerShell when ready. Commands run with your Windows account's
+          permissions. Ctrl+Shift+C copies a selection; Ctrl+V pastes.
+        </div>
+      )}
+      {sessions.map((session) => (
+        <TerminalSurface
+          key={session.id}
+          session={session}
+          visible={visible && active === session.id}
+          clear={active === session.id ? clear : 0}
+          error={setError}
+        />
+      ))}
+    </>
+  );
+}

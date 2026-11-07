@@ -13,13 +13,19 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/Milo-Setup-0.2.0-x64.exe` — per-user assisted installer.
+- `release/Milo-Setup-0.3.0-x64.exe` — per-user assisted installer.
 - `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
-- `release/Milo-Setup-0.2.0-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+- `release/Milo-Setup-0.3.0-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
 These artifacts are **unsigned** development builds. No signing certificate was requested or used. Release signing, hardened fuses, signed update provenance, production channels, upgrade/rollback coverage, and distribution belong to M1H. `publish: null` is configured, and no auto-updater is installed or claimed to be active.
+
+## Native terminal binaries
+
+node-pty 1.1.0 ships Windows x64 Node-API ConPTY binaries. `pnpm native:verify` loads the actual binding under Electron (ABI 150 / Node-API 10 here) and checks its bundled ConPTY DLL. Sessions explicitly use that DLL to handle rapid close/shutdown reliably. `pnpm build` requires this check; initial dependency installation may defer it if Electron's separate runtime download is still missing. node-pty runtime files, binaries, DLLs, and helpers are unpacked outside ASAR. Monaco workers and fonts are compiled as local renderer assets. The packaged journey exercises actual editing, worker startup, PowerShell I/O, resizing, child-process cleanup, and immediate shutdown without a dev server.
+
+An optional `pnpm native:rebuild` uses @electron/rebuild for the installed Electron version. A forced source build was attempted here and failed because Visual Studio C++ tools were absent; the bundled Node-API prebuild loads successfully. A source build is unnecessary for this matching prebuild. Other platforms/architectures may need the Microsoft C++ build tools, Windows SDK, and Python. Do not claim a source rebuild succeeded on this machine.
 
 ## Automated installer smoke test
 
@@ -33,7 +39,9 @@ Remove-Item Env:\MILO_PACKAGED_EXE
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\installer-smoke.ps1 -Stage Uninstall
 ```
 
-Uninstall checks exact ownership before launching the uninstaller. It verifies executable/registration/Start Menu removal and preservation of both a standard Milo userData sentinel and an outside-install source sentinel. It then removes only its own userData sentinel, leaving the data directory/database intact. The report is `evidence/installer-smoke.json`. Source-file preservation on actual project metadata removal is separately tested with real linked project directories in unit and desktop tests.
+Uninstall checks exact ownership before launching the uninstaller. It verifies executable/registration/Start Menu removal and preservation of both a standard Milo userData sentinel and an outside-install source sentinel. It then removes only its own userData sentinel, leaving the data directory/database intact. Current reports use `evidence/v<version>/installer-smoke.json`; historical M1A evidence remains in `evidence/installer-smoke.json`. Source-file preservation on actual project metadata removal is separately tested with real linked project directories in unit and desktop tests.
+
+For v0.3.0, the installer smoke command was attempted and refused before installation because the existing Start Menu `Milo.lnk` was present. It was not removed or overwritten, and no existing installation was uninstalled. The report distinguishes this untested install/upgrade path from successful NSIS construction and packaged-executable verification.
 
 The installer smoke test was executed for M1A (0.1.0), including the installed executable's persistence test and cleanup. For the UI refinement milestone (0.2.0), NSIS packaging and the unpacked packaged application's persistence/theme restart test passed; installation/uninstallation was not repeated. The harness now reads the version from package.json. The interactive optional desktop-checkbox click path was compiled but not clicked by automation; silent installation verified the unchecked default in M1A. Installer/upgrade behavior across other Windows accounts, long/unicode paths, external displays, high-contrast mode, signing trust, and OS versions remains release-hardening work. No claim is made that those combinations were tested.
 

@@ -1,0 +1,70 @@
+{
+  "milestone": "Milo v0.3.0 functional workspace",
+  "verifiedAtUtc": "2026-11-07T09:07:15.9830906Z",
+  "typecheck": "passed",
+  "unit": {
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0
+  },
+  "desktop": {
+    "startTime": "2026-11-07T09:05:16.326Z",
+    "duration": 53609.836,
+    "expected": 6,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "development": {
+    "startTime": "2026-11-06T22:11:55.777Z",
+    "duration": 26753.662,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "packaged": {
+    "startTime": "2026-11-07T09:06:11.047Z",
+    "duration": 23522.506,
+    "expected": 2,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "packagedIdentity": {
+    "name": "Milo",
+    "version": "0.3.0",
+    "packaged": true,
+    "webPreferences": {
+      "sandbox": true,
+      "nodeIntegration": false,
+      "contextIsolation": true
+    }
+  },
+  "native": {
+    "electron": "45.2.3",
+    "node": "24.22.2",
+    "abi": "150",
+    "napi": "10",
+    "platform": "win32",
+    "arch": "x64",
+    "binding": "../prebuilds/win32-x64/conpty.node",
+    "conptyDll": true,
+    "verified": true
+  },
+  "sourceNativeRebuild": "Attempted; unavailable because Visual Studio C++ build tools are absent. Matching bundled Node-API prebuild verified instead.",
+  "productionBuild": "passed",
+  "nsisPackaging": "completed",
+  "installer": {
+    "path": "release/Milo-Setup-0.3.0-x64.exe",
+    "bytes": 147032262,
+    "sha256": "0cbfc0a16343e4d7a006bd9bd094b7090f00e148a8aefefe91b177f768483be1",
+    "signed": false,
+    "installSmoke": "Refused before installation by the ownership guard",
+    "reason": "Existing Milo Start Menu shortcut",
+    "previousInstallationRemoved": false,
+    "userDataModifiedBySmoke": false
+  },
+  "databaseSchemaVersion": 1,
+  "apiAgentIntegrationsAdded": 0
+}

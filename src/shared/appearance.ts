@@ -26,6 +26,9 @@ export type WorkspaceLayout = {
   focus: boolean;
   preview: boolean;
   projectId: string | null;
+  explorerHidden?: boolean;
+  assistantHidden?: boolean;
+  terminalHidden?: boolean;
 };
 export const palettes: {
   id: Exclude<PaletteId, 'custom'>;

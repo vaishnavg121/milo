@@ -11,6 +11,8 @@ extraResources:
   - from: resources/brand/milo.ico
     to: milo.ico
 asar: true
+asarUnpack:
+  - node_modules/node-pty/**/*
 npmRebuild: false
 win:
   target: nsis

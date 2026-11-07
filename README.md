@@ -1,12 +1,12 @@
-# Milo · 0.2.0
+# Milo · 0.3.0
 
-Milo is a local-first Windows desktop application for conversations, notes, and projects. Version 0.2 adds the lavender/graphite design system, persistent Theme Studio, and a resizable Working Mode layout. **No AI agent or model is connected.** Saving a note never sends it to an AI provider or fabricates a response.
+Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. **No AI agent or model is connected.** Saving a note never sends it to an AI provider or fabricates a response.
 
-![Milo home](evidence/ui-refinement/home-aurora.png)
+![Milo workspace](evidence/v0.3.0/workspace.png)
 
 ## Run the desktop app
 
-The current installer is `release/Milo-Setup-0.2.0-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. Neither build needs Node, pnpm, Python, or a development server on the destination machine. Installers remain unsigned development artifacts.
+The current installer is `release/Milo-Setup-0.3.0-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
@@ -15,6 +15,7 @@ cd C:\Users\gvnag\Documents\ChatGPT\Milo
 pnpm.cmd install --frozen-lockfile
 pnpm.cmd exec install-electron --no
 pnpm.cmd brand
+pnpm.cmd native:verify
 pnpm.cmd dev
 ```
 
@@ -35,13 +36,17 @@ pnpm.cmd start
 - Projects: name/description, optional native-picked local directory, rename/edit, overview/activity, project chats, and metadata removal with native confirmation. Removing a project preserves the actual directory **and its conversations**, which move to personal space.
 - SQLite-backed global search across titles, notes, project names, and descriptions. Arrow keys and Enter navigate results.
 - Theme Studio in Settings: Dark, Light, True Black, and System bases; seven palettes and Custom; single/dual/triple accents; five backgrounds; glass, motion, gradient intensity, and speed controls. All changes preview immediately and persist.
-- Resizable Working Mode layout with keyboard/pointer separators, optional preview pane, Focus Mode, project metadata selection, and saved layout preferences. Editor, file access, terminal, browser, and agent execution are explicitly unavailable.
+- Native Open Folder, recent workspaces, lazy file explorer, refresh, file/folder creation and rename, and confirmed Recycle Bin deletion. Explorer hides generated/Git folders by default and can reveal them. Links/junctions must be opened explicitly as separate workspaces; Git metadata is protected from explorer mutations.
+- Monaco editor with syntax highlighting, line numbers, find/replace, undo/redo, multiple independent buffers, dirty indicators, Ctrl+S, and Save As for a new copy inside the workspace. UTF-8 and BOM-marked UTF-16 are supported up to 2 MiB. External changes require reload/compare/explicit overwrite, and unsaved edits have discard/close confirmation.
+- Up to four real Windows PowerShell/ConPTY terminals with xterm.js, ANSI output, working-directory choice, resize, clear, restart, close, copy/paste, and process cleanup. Shells start only when requested; commands and shell output are not persisted by Milo.
+- Read-only Git branch/status, including new repositories and detached HEAD. Milo never automatically stages, commits, resets, merges, or pushes workspace changes.
+- Resizable Working Mode with explorer/assistant/terminal visibility toggles, optional disabled browser preview, Focus Mode, and saved proportions. Recent context and existing file tabs restore after restart; shells do not restart.
 - Collapsible chat history, note keyboard preferences, and persistent sidebar/window state. Ambient animation pauses while the window is inactive/hidden and respects Windows reduced motion.
 - Native minimize/maximize/restore/close, app menu, single-instance behavior, startup errors, and renderer error boundaries.
 
 Shortcuts: **Ctrl+N** new chat, **Ctrl+K** search, **Ctrl+,** settings, **Ctrl+Shift+H** home, **Ctrl+Enter** save note. Enter also saves when that preference is enabled; Shift+Enter inserts a line break. Use Tab/Shift+Tab to navigate controls and Escape to dismiss dialogs.
 
-Working Mode is a layout foundation. Functional workspace tools, agents, accounts/models, usage, and Jev Auto mode remain future work. Milo does not read project source, run terminals, call providers, or manipulate Git. Ctrl+Shift+F toggles Working Mode's Focus Mode.
+Workspace → Open Folder explicitly authorizes filesystem editing in that workspace. Existing project links remain metadata until you open a folder in Working Mode. The terminal runs user-entered commands with your Windows account's normal permissions, including the ability to change directory. Agents, accounts/models, browser preview, usage, and Jev orchestration remain future work. Ctrl+Shift+F toggles Focus Mode; Ctrl+F / Ctrl+H find and replace in Monaco; Ctrl+Shift+C copies a terminal selection and Ctrl+V pastes.
 
 ## Data and updates
 
@@ -56,12 +61,13 @@ pnpm.cmd typecheck
 pnpm.cmd test
 pnpm.cmd build
 pnpm.cmd test:desktop
+pnpm.cmd test:development
 pnpm.cmd package
 pnpm.cmd test:packaged
 ```
 
-The unit tests exercise real SQLite and filesystem sentinels. Desktop tests launch real Electron windows; they use isolated temporary data and mock only native file-picker/confirmation results where deterministic automation is needed. Packaged tests execute `release/win-unpacked/Milo.exe`, use the packaged custom protocol, save data, restart, and verify desktop security and identity.
+The unit tests exercise real SQLite and filesystem sentinels. Desktop tests launch real Electron windows; they use disposable repositories and mock only native picker/confirmation results where deterministic automation is needed. Packaged tests execute `release/win-unpacked/Milo.exe`, exercise Monaco and native PowerShell with no development server, save files/data, restart, and verify security and local workers. See [PACKAGING.md](PACKAGING.md) for Node-API verification and the optional source rebuild path.
 
 `scripts/installer-smoke.ps1` provides guarded **Install** and **Uninstall** stages for an isolated per-user installation. See [PACKAGING.md](PACKAGING.md) before running it; it intentionally refuses to overwrite an existing Milo installation.
 
-See [UI_REFINEMENT_REPORT.md](UI_REFINEMENT_REPORT.md) for this milestone's results/screenshots, [M1A_REPORT.md](M1A_REPORT.md) for the desktop foundation history, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
+See [MILO_V0.3.0_REPORT.md](MILO_V0.3.0_REPORT.md) for current results and manual test steps, [UI_REFINEMENT_REPORT.md](UI_REFINEMENT_REPORT.md) and [M1A_REPORT.md](M1A_REPORT.md) for history, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.

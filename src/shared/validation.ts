@@ -41,8 +41,80 @@ const workspaceLayoutSchema = z.strictObject({
   focus: z.boolean(),
   preview: z.boolean(),
   projectId: id.nullable(),
+  explorerHidden: z.boolean().optional(),
+  assistantHidden: z.boolean().optional(),
+  terminalHidden: z.boolean().optional(),
 });
+export const relativePath = z
+  .string()
+  .max(1024)
+  .refine(
+    (p) =>
+      p === '' ||
+      (!/[\\:\x00-\x1f]/.test(p) &&
+        !p.startsWith('/') &&
+        p
+          .split('/')
+          .every(
+            (part) =>
+              part !== '' &&
+              part !== '.' &&
+              part !== '..' &&
+              !/[. ]$/.test(part) &&
+              !/[<>"|?*]/.test(part) &&
+              !/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part),
+          )),
+    'Invalid workspace-relative path.',
+  );
+const filePath = relativePath.refine((p) => p.length > 0, 'Choose a file.');
+const filename = filePath.refine((p) => !p.includes('/'), 'Use a single name.');
+const scope = { workspaceId: id };
+const terminalSize = {
+  cols: z.number().int().min(2).max(500),
+  rows: z.number().int().min(1).max(200),
+};
+export const workspaceSchemas = {
+  'workspace.state': empty,
+  'workspace.open': z.strictObject({ recentId: id.optional() }),
+  'workspace.tabs': z.strictObject({
+    ...scope,
+    tabs: z.array(filePath).max(20),
+    activeFile: filePath.nullable(),
+  }),
+  'workspace.list': z.strictObject({ ...scope, path: relativePath, showIgnored: z.boolean() }),
+  'workspace.read': z.strictObject({ ...scope, path: filePath }),
+  'workspace.inspect': z.strictObject({ ...scope, paths: z.array(filePath).max(20) }),
+  'workspace.write': z.strictObject({
+    ...scope,
+    path: filePath,
+    content: z.string().max(2097152),
+    revision: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
+  'workspace.saveAs': z.strictObject({
+    ...scope,
+    path: filePath,
+    content: z.string().max(2097152),
+    revision: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
+  'workspace.create': z.strictObject({
+    ...scope,
+    parent: relativePath,
+    name: filename,
+    kind: z.enum(['file', 'directory']),
+  }),
+  'workspace.rename': z.strictObject({ ...scope, path: filePath, name: filename }),
+  'workspace.delete': z.strictObject({ ...scope, path: filePath }),
+  'workspace.discard': z.strictObject({ paths: z.array(filePath).max(20) }),
+  'workspace.dirty': z.strictObject({ count: z.number().int().min(0).max(20) }),
+  'workspace.git': z.strictObject(scope),
+  'terminal.start': z.strictObject({ ...scope, cwd: relativePath, ...terminalSize }),
+  'terminal.read': z.strictObject({ id, cursor: z.number().int().min(0) }),
+  'terminal.input': z.strictObject({ id, data: z.string().max(65536) }),
+  'terminal.resize': z.strictObject({ id, ...terminalSize }),
+  'terminal.close': z.strictObject({ id }),
+} as const;
 export const schemas = {
+  ...workspaceSchemas,
   snapshot: empty,
   'project.create': z.strictObject({ name, description, directoryToken: id.optional() }),
   'project.update': z.strictObject({ id, name, description, directoryToken: id.optional() }),

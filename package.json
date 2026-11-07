@@ -1,6 +1,6 @@
 {
   "name": "milo-desktop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Milo — a local home for your development ideas",
   "author": "Venkatanaga Vaishnav Gadamsetty <gvnagavaishnav@gmail.com>",
@@ -12,19 +12,26 @@
   },
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build": "pnpm native:verify && electron-vite build",
     "start": "electron-vite preview",
     "brand": "node scripts/brand.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/unit/*.test.ts",
     "test:desktop": "playwright test",
+    "test:development": "playwright test -c playwright.dev.config.ts",
     "test:packaged": "playwright test -c playwright.packaged.config.ts",
     "package": "pnpm brand && pnpm build && electron-builder --win nsis --x64",
     "package:dir": "electron-builder --win --x64 --dir",
-    "postinstall": "electron-builder install-app-deps"
+    "native:verify": "node scripts/verify-native.cjs",
+    "native:rebuild": "electron-rebuild -f -w node-pty",
+    "postinstall": "node scripts/verify-native.cjs --if-present"
   },
   "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "lucide-react": "0.577.0",
+    "monaco-editor": "0.57.0",
+    "node-pty": "1.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
@@ -33,6 +40,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@electron/rebuild": "4.2.1",
     "@playwright/test": "1.65.0",
     "@tailwindcss/vite": "4.3.4",
     "@types/node": "^24.0.0",

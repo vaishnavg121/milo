@@ -1,28 +1,52 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 import {
   Code2,
   Folder,
+  FolderOpen,
+  GitBranch,
   Globe,
   Maximize2,
   MessageCircle,
+  RefreshCw,
   RotateCcw,
-  ShieldCheck,
+  Save,
   TerminalSquare,
+  X,
 } from 'lucide-react';
 import { defaultLayout, type WorkspaceLayout } from '../../../shared/appearance';
-import { Button } from '../components/ui';
+import type { GitInfo } from '../../../shared/workspace';
+import { Button, Dialog, IconButton } from '../components/ui';
+import { FileExplorer } from '../components/FileExplorer';
+import { WorkspaceTerminal } from '../components/WorkspaceTerminal';
+import { useWorkspaceBuffers } from '../workspaceState';
 import { request, useMilo, type Route } from '../state';
-
+const CodeEditor = lazy(() => import('../components/CodeEditor'));
+const CompareEditor = lazy(() =>
+  import('../components/CodeEditor').then((m) => ({ default: m.CompareEditor })),
+);
 type Dimension = 'explorer' | 'agent' | 'terminal';
 const limits = { explorer: [15, 32], agent: [20, 38], terminal: [18, 48] };
 export function WorkingMode({
   navigate,
   newChat,
+  visible,
 }: {
   navigate: (route: Route) => void;
   newChat: (projectId?: string) => void;
+  visible: boolean;
 }) {
   const { data, refresh } = useMilo();
+  const work = useWorkspaceBuffers();
+  const workspace = work.state.recent.find((w) => w.id === work.state.activeId);
+  const file = work.files.find((f) => f.path === work.active);
   const [layout, setLayout] = useState<WorkspaceLayout>(() => ({
     ...defaultLayout,
     ...data.preferences.workspaceLayout,
@@ -31,8 +55,9 @@ export function WorkingMode({
   current.current = layout;
   const [saveError, setSaveError] = useState(''),
     [saving, setSaving] = useState(false);
-  const queue = useRef(Promise.resolve());
-  const saveGeneration = useRef(0);
+  const [git, setGit] = useState<GitInfo | null>(null);
+  const queue = useRef(Promise.resolve()),
+    saveGeneration = useRef(0);
   const body = useRef<HTMLDivElement>(null),
     grid = useRef<HTMLDivElement>(null);
   const drag = useRef<{
@@ -42,7 +67,6 @@ export function WorkingMode({
     value: number;
     span: number;
   } | null>(null);
-  const selected = data.projects.find((p) => p.id === layout.projectId);
   function change(patch: Partial<WorkspaceLayout>, persist = true) {
     const next = { ...current.current, ...patch };
     current.current = next;
@@ -69,6 +93,7 @@ export function WorkingMode({
   }
   useEffect(() => {
     const key = (event: globalThis.KeyboardEvent) => {
+      if (!visible) return;
       if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'f') {
         event.preventDefault();
         change({ focus: !current.current.focus });
@@ -76,7 +101,19 @@ export function WorkingMode({
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, []);
+  }, [visible]);
+  async function refreshGit() {
+    if (!workspace) {
+      setGit(null);
+      return;
+    }
+    const result = await request('workspace.git', { workspaceId: workspace.id });
+    setGit(result);
+  }
+  useEffect(() => {
+    setGit(null);
+    if (workspace) void work.operation(refreshGit);
+  }, [workspace?.id]);
   function begin(event: PointerEvent<HTMLDivElement>, axis: Dimension) {
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -118,19 +155,16 @@ export function WorkingMode({
         : !['ArrowLeft', 'ArrowRight'].includes(event.key)
     )
       return;
-    const direction = ['ArrowLeft', 'ArrowDown'].includes(event.key)
-      ? -1
-      : ['ArrowRight', 'ArrowUp'].includes(event.key)
-        ? 1
-        : 0;
-    if (!direction) return;
     event.preventDefault();
-    const delta = direction * (axis === 'agent' ? -2 : 2);
+    const direction = ['ArrowLeft', 'ArrowDown'].includes(event.key) ? -1 : 1;
     change({
-      [axis]: Math.min(limits[axis][1], Math.max(limits[axis][0], current.current[axis] + delta)),
+      [axis]: Math.min(
+        limits[axis][1],
+        Math.max(limits[axis][0], current.current[axis] + direction * (axis === 'agent' ? -2 : 2)),
+      ),
     });
   }
-  function separator(axis: Dimension) {
+  function separator(axis: Dimension, shown: boolean) {
     return (
       <div
         role="separator"
@@ -141,6 +175,7 @@ export function WorkingMode({
         aria-valuemin={limits[axis][0]}
         aria-valuemax={limits[axis][1]}
         className={`panel-resizer ${axis === 'terminal' ? 'horizontal' : ''}`}
+        style={{ display: shown ? undefined : 'none' }}
         onPointerDown={(e) => begin(e, axis)}
         onPointerMove={move}
         onPointerUp={end}
@@ -151,124 +186,292 @@ export function WorkingMode({
       </div>
     );
   }
+  async function mutate(path: string, action: () => Promise<string | boolean>) {
+    const affected = work.files.filter((f) => f.path === path || f.path.startsWith(path + '/'));
+    const dirty = affected.filter((f) => f.value !== f.content).map((f) => f.path);
+    if (dirty.length && !(await request('workspace.discard', { paths: dirty }))) return;
+    const result = await action();
+    if (result) {
+      // Buffers close only after the filesystem operation succeeds. A declined deletion preserves them.
+      await work.closeFiles(
+        affected.map((f) => f.path),
+        true,
+      );
+      if (typeof result === 'string' && affected.some((f) => f.path === path))
+        await work.openFile(result);
+      await refreshGit();
+    }
+  }
+  const explorerShown = !layout.focus && !layout.explorerHidden,
+    assistantShown = !layout.focus && !layout.assistantHidden;
+  const terminalShown = !layout.focus && !layout.terminalHidden;
+  const columns = `${explorerShown ? `${layout.explorer}fr 6px ` : ''}minmax(0,${100 - (explorerShown ? layout.explorer : 0) - (assistantShown ? layout.agent : 0)}fr)${assistantShown ? ` 6px ${layout.agent}fr` : ''}`;
   return (
-    <div className={`working-mode ${layout.focus ? 'focus-mode' : ''} page-enter`}>
+    <div
+      className={`working-mode functional-workspace ${layout.focus ? 'focus-mode' : ''}`}
+      style={{ display: visible ? 'flex' : 'none' }}
+    >
       <header className="working-toolbar">
         <div>
           <span className="eyebrow">WORKING MODE</span>
-          <h1>Room to build.</h1>
+          <h1>{workspace?.name || 'Room to build.'}</h1>
         </div>
         <div className="workspace-toolbar-actions">
+          <Button
+            disabled={work.busy || !work.ready}
+            onClick={() => void work.operation(() => work.openWorkspace())}
+          >
+            <FolderOpen size={13} />
+            Open Folder
+          </Button>
+          <Button
+            aria-pressed={explorerShown}
+            onClick={() => change({ explorerHidden: !layout.explorerHidden })}
+            disabled={layout.focus}
+          >
+            Explorer
+          </Button>
+          <Button
+            aria-pressed={assistantShown}
+            onClick={() => change({ assistantHidden: !layout.assistantHidden })}
+            disabled={layout.focus}
+          >
+            Assistant
+          </Button>
+          <Button
+            aria-pressed={terminalShown}
+            onClick={() => change({ terminalHidden: !layout.terminalHidden })}
+            disabled={layout.focus}
+          >
+            <TerminalSquare size={12} />
+            Terminal
+          </Button>
           <Button
             aria-pressed={layout.preview}
             onClick={() => change({ preview: !layout.preview })}
             disabled={layout.focus}
           >
-            <Globe size={13} />
+            <Globe size={12} />
             Preview
           </Button>
           <Button aria-pressed={layout.focus} onClick={() => change({ focus: !layout.focus })}>
-            <Maximize2 size={13} />
+            <Maximize2 size={12} />
             {layout.focus ? 'Exit Focus Mode' : 'Focus Mode'}
           </Button>
-          <Button onClick={() => change({ ...defaultLayout, projectId: layout.projectId })}>
-            <RotateCcw size={12} />
-            Reset layout
-          </Button>
+          <IconButton
+            label="Reset layout"
+            onClick={() =>
+              change({
+                ...defaultLayout,
+                explorerHidden: false,
+                assistantHidden: false,
+                terminalHidden: false,
+              })
+            }
+          >
+            <RotateCcw size={13} />
+          </IconButton>
         </div>
       </header>
-      <div className="workspace-banner">
-        <ShieldCheck size={14} />
-        <span>
-          Layout foundation · Editor, file access, terminal, browser, and agents are not connected
-          yet.
+      <div className="workspace-pathbar">
+        <span title={workspace?.path}>
+          {workspace?.path || 'Open a folder to browse, edit, and start a terminal.'}
         </span>
+        <select
+          aria-label="Recent workspaces"
+          value=""
+          disabled={work.busy}
+          onChange={(e) => {
+            if (e.target.value) void work.operation(() => work.openWorkspace(e.target.value));
+          }}
+        >
+          <option value="">Recent folders</option>
+          {work.state.recent.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.path}
+            </option>
+          ))}
+        </select>
       </div>
+      {work.error && (
+        <div className="workspace-error" role="alert">
+          <span>{work.error}</span>
+          <IconButton label="Dismiss workspace error" onClick={() => work.setError('')}>
+            <X size={12} />
+          </IconButton>
+        </div>
+      )}
       <div
         className="working-body"
         ref={body}
         style={{
-          gridTemplateRows: layout.focus
-            ? 'minmax(0,1fr)'
-            : `minmax(180px,1fr) 6px minmax(95px,${layout.terminal}%)`,
+          gridTemplateRows: terminalShown
+            ? `minmax(120px,1fr) 6px minmax(120px,${layout.terminal}%)`
+            : 'minmax(0,1fr)',
         }}
       >
-        <div
-          className="working-grid"
-          ref={grid}
-          style={{
-            gridTemplateColumns: layout.focus
-              ? 'minmax(0,1fr)'
-              : `minmax(120px,${layout.explorer}fr) 6px minmax(210px,${100 - layout.explorer - layout.agent}fr) 6px minmax(165px,${layout.agent}fr)`,
-          }}
-        >
-          {!layout.focus && (
-            <>
-              <section className="work-panel explorer-panel">
-                <header>
-                  <Folder size={13} />
-                  <h2>Explorer</h2>
-                  <span className="neutral-badge">Metadata only</span>
-                </header>
-                <label className="workspace-project-label">
-                  Project
-                  <select
-                    aria-label="Working project"
-                    value={selected?.id || ''}
-                    onChange={(e) => change({ projectId: e.target.value || null })}
-                  >
-                    <option value="">Choose a project</option>
-                    {data.projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
+        <div className="working-grid" ref={grid} style={{ gridTemplateColumns: columns }}>
+          <section
+            className="work-panel explorer-panel"
+            style={{ display: explorerShown ? undefined : 'none' }}
+          >
+            <header>
+              <Folder size={13} />
+              <h2>Explorer</h2>
+            </header>
+            {workspace ? (
+              <FileExplorer
+                key={workspace.id + workspace.openedAt}
+                workspaceId={workspace.id}
+                openFile={(p) => void work.operation(() => work.openFile(p))}
+                mutate={mutate}
+                report={work.operation}
+              />
+            ) : (
+              <p className="panel-help">
+                Open a local folder using the native picker. Recent workspace paths remain on this
+                device.
+              </p>
+            )}
+            <div className="git-panel">
+              <div>
+                <GitBranch size={12} />
+                <strong>
+                  {git?.branch || (git?.available === false ? 'Git unavailable' : 'Git')}
+                </strong>
+                <IconButton
+                  label="Refresh Git status"
+                  disabled={!workspace}
+                  onClick={() => void work.operation(refreshGit)}
+                >
+                  <RefreshCw size={11} />
+                </IconButton>
+              </div>
+              {git?.repository ? (
+                <>
+                  <small title={git.root}>{git.root}</small>
+                  <span>
+                    {git.files.length
+                      ? `${git.files.length} changed / untracked`
+                      : 'Working tree clean'}
+                  </span>
+                  <ul>
+                    {git.files.map((f) => (
+                      <li key={f.path} title={f.path}>
+                        <code>{f.status}</code>
+                        <span>{f.path}</span>
+                      </li>
                     ))}
-                  </select>
-                </label>
-                {selected ? (
-                  <div className="project-root-row">
-                    <Folder size={15} />
-                    <strong>{selected.name}</strong>
-                    <small>{selected.directory || 'No linked directory'}</small>
-                  </div>
-                ) : (
-                  <p className="panel-help">
-                    Select an existing project to keep your context close.
-                  </p>
-                )}
-                <div className="explorer-unavailable">
-                  <span className="disabled-tree-line" />
-                  <span className="disabled-tree-line short" />
-                  <p>
-                    File browsing is not enabled.
-                    <br />
-                    Your source files stay untouched.
-                  </p>
-                </div>
-              </section>
-              {separator('explorer')}
-            </>
-          )}
+                  </ul>
+                </>
+              ) : (
+                <small>{git?.error || 'Read-only repository awareness'}</small>
+              )}
+            </div>
+          </section>
+          {separator('explorer', explorerShown)}
           <section className="work-panel editor-panel">
             <header>
               <Code2 size={13} />
               <h2>Editor</h2>
-              <span className="neutral-badge">Setup required · M1B</span>
+              <div className="editor-actions">
+                <Button
+                  disabled={!file || work.busy || file.readOnly}
+                  onClick={() => void work.operation(() => work.save())}
+                >
+                  <Save size={12} />
+                  Save
+                </Button>
+                <Button
+                  disabled={!file || work.busy}
+                  onClick={() => void work.operation(() => work.save(true))}
+                >
+                  Save As…
+                </Button>
+              </div>
             </header>
-            <div className="editor-surface">
-              <span className="editor-symbol">
-                <Code2 size={35} />
-              </span>
-              <h2>A clear view of the work.</h2>
-              <p>
-                The editor will live here. No files are open,
-                <br />
-                and no code is being edited or executed.
-              </p>
-              <span className="editor-caption">
-                {selected?.name || 'Your next project'} <span>·</span> Local workspace foundation
-              </span>
+            <div className="file-tabs" role="tablist" aria-label="Open files">
+              {work.files.map((f) => (
+                <div key={f.path} className={work.active === f.path ? 'active' : ''} title={f.path}>
+                  <button
+                    role="tab"
+                    aria-selected={work.active === f.path}
+                    onClick={() => work.setActive(f.path)}
+                  >
+                    {f.value !== f.content && <span aria-label="Unsaved changes">● </span>}
+                    {f.path.split('/').pop()}
+                  </button>
+                  <IconButton
+                    label={`Close ${f.path}`}
+                    onClick={() =>
+                      void work.operation(async () => {
+                        await work.closeFiles([f.path]);
+                      })
+                    }
+                  >
+                    <X size={11} />
+                  </IconButton>
+                </div>
+              ))}
             </div>
+            {file?.external !== undefined && (
+              <div className="external-change" role="status">
+                <span>
+                  {file.external === null
+                    ? 'File missing or inaccessible on disk.'
+                    : 'File changed outside Milo.'}
+                </span>
+                <button onClick={() => void work.operation(() => work.reload(file.path))}>
+                  Reload
+                </button>
+                <button onClick={() => void work.operation(() => work.compare(file.path))}>
+                  Compare
+                </button>
+                <button
+                  onClick={() =>
+                    work.setError(
+                      'Local edits are retained. Saving will check the disk revision again.',
+                    )
+                  }
+                >
+                  Keep editing
+                </button>
+              </div>
+            )}
+            {work.files.length > 0 ? (
+              <Suspense fallback={<p className="panel-help">Loading local Monaco editor…</p>}>
+                <CodeEditor
+                  key={workspace?.id}
+                  files={work.files}
+                  active={work.active}
+                  edit={work.edit}
+                  save={() => void work.operation(() => work.save())}
+                />
+              </Suspense>
+            ) : (
+              <div className="editor-surface">
+                <span className="editor-symbol">
+                  <Code2 size={30} />
+                </span>
+                <h2>A clear view of the work.</h2>
+                <p>
+                  Open a file from the explorer.
+                  <br />
+                  Your edits stay local until you save.
+                </p>
+                <span className="editor-caption">Monaco · UTF-8 / UTF-16 · Ctrl+S to save</span>
+              </div>
+            )}
+            {file && (
+              <div className="editor-status">
+                <span title={file.path}>{file.path}</span>
+                <span>
+                  {file.readOnly ? 'Read-only · ' : ''}
+                  {file.encoding.toUpperCase()} · {file.eol}
+                  {file.value !== file.content ? ' · Unsaved' : ' · Saved'}
+                </span>
+              </div>
+            )}
             {layout.preview && !layout.focus && (
               <section className="browser-placeholder">
                 <div>
@@ -285,64 +488,64 @@ export function WorkingMode({
               </section>
             )}
           </section>
-          {!layout.focus && (
-            <>
-              {separator('agent')}
-              <section className="work-panel agent-panel">
-                <header>
-                  <MessageCircle size={13} />
-                  <h2>Agent conversation</h2>
-                </header>
-                <div className="agent-setup">
-                  <span className="neutral-badge">No agent connected</span>
-                  <h3>
-                    Context first.
-                    <br />
-                    Connection next.
-                  </h3>
-                  <p>
-                    No sessions, models, or accounts are active. Saved project notes remain
-                    available.
-                  </p>
-                  <Button onClick={() => newChat(selected?.id)}>
-                    <MessageCircle size={13} />
-                    Open a local note
-                  </Button>
-                  <button className="arrow-link" onClick={() => navigate({ page: 'agents' })}>
-                    Integration roadmap
-                  </button>
-                </div>
-                <textarea
-                  aria-label="Agent message"
-                  disabled
-                  placeholder="Connect an agent in a later milestone to start a coding session."
-                  rows={3}
-                />
-              </section>
-            </>
-          )}
+          {separator('agent', assistantShown)}
+          <section
+            className="work-panel agent-panel"
+            style={{ display: assistantShown ? undefined : 'none' }}
+          >
+            <header>
+              <MessageCircle size={13} />
+              <h2>Assistant / context</h2>
+            </header>
+            <div className="agent-setup">
+              <span className="neutral-badge">No agent connected</span>
+              <h3>
+                Context first.
+                <br />
+                Connection next.
+              </h3>
+              <p>
+                Open files and terminal sessions are local. No AI provider receives workspace
+                content.
+              </p>
+              <Button onClick={() => newChat(layout.projectId || undefined)}>
+                <MessageCircle size={13} />
+                Open a local note
+              </Button>
+              <button className="arrow-link" onClick={() => navigate({ page: 'agents' })}>
+                Integration roadmap
+              </button>
+            </div>
+            <textarea
+              aria-label="Agent message"
+              disabled
+              placeholder="Agent integrations arrive in a later milestone."
+              rows={3}
+            />
+          </section>
         </div>
-        {!layout.focus && (
-          <>
-            {separator('terminal')}
-            <section className="work-panel terminal-panel">
-              <header>
-                <TerminalSquare size={13} />
-                <h2>Terminal</h2>
-                <span className="neutral-badge">Execution disabled</span>
-              </header>
-              <div className="terminal-surface">
-                <span>Terminal integration is not enabled in this milestone.</span>
-                <p>No shell process is running. Commands cannot be entered or executed.</p>
-              </div>
-            </section>
-          </>
-        )}
+        {separator('terminal', terminalShown)}
+        <section
+          className="work-panel terminal-panel"
+          style={{ display: terminalShown ? undefined : 'none' }}
+        >
+          <header>
+            <TerminalSquare size={13} />
+            <h2>Terminal</h2>
+            <span className="neutral-badge">User-controlled · PowerShell / ConPTY</span>
+          </header>
+          <WorkspaceTerminal
+            key={workspace ? workspace.id + workspace.openedAt : 'none'}
+            workspaceId={workspace?.id || null}
+            visible={visible && terminalShown}
+          />
+        </section>
       </div>
       <footer className="working-status">
         <span>
           <span className="local-dot" />
-          {selected?.name || 'No project selected'}
+          {work.dirtyCount ? `${work.dirtyCount} unsaved file(s)` : 'Local workspace'}
+          {git?.branch ? ` · ${git.branch}` : ''}
         </span>
         <span>
           {saveError ? (
@@ -359,6 +562,40 @@ export function WorkingMode({
         <p className="inline-error" role="alert">
           {saveError}
         </p>
+      )}
+      {work.comparison && (
+        <Dialog title="File changed on disk" wide close={() => work.setComparison(null)}>
+          <div className="conflict-content">
+            <p>
+              Disk version is on the left; your local buffer is on the right.{' '}
+              {work.comparison.disk
+                ? 'Reload discards local edits. Overwrite replaces only this disk revision.'
+                : 'The file is missing or inaccessible. Your buffer is retained; use Save As to make a new copy.'}
+            </p>
+            <Suspense fallback={<p>Loading comparison…</p>}>
+              <CompareEditor
+                disk={work.comparison.disk?.content || '[Missing or inaccessible file]'}
+                local={work.files.find((f) => f.path === work.comparison!.path)?.value || ''}
+              />
+            </Suspense>
+            <div className="dialog-actions">
+              <Button onClick={() => work.setComparison(null)}>Cancel · keep editing</Button>
+              <Button
+                disabled={!work.comparison.disk || work.busy}
+                onClick={() => void work.operation(() => work.reload(work.comparison!.path))}
+              >
+                Reload from disk
+              </Button>
+              <Button
+                variant="danger"
+                disabled={!work.comparison.disk || work.busy}
+                onClick={() => void work.operation(() => work.save(false, true))}
+              >
+                Overwrite disk with my version
+              </Button>
+            </div>
+          </div>
+        </Dialog>
       )}
     </div>
   );

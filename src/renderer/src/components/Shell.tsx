@@ -106,12 +106,12 @@ export function Shell({ route, navigate, newChat, search }: Props) {
         <button
           className={`nav-item ${route.page === 'workspace' ? 'active' : ''}`}
           onClick={() => navigate({ page: 'workspace' })}
-          title="Working Mode · layout foundation"
+          title="Working Mode · development workspace"
           aria-label="Workspace"
         >
           <TerminalSquare size={17} />
           <span>Workspace</span>
-          <small>LAYOUT</small>
+          <small>LOCAL</small>
         </button>
         <button
           className={`nav-item ${route.page === 'agents' ? 'active' : ''}`}
@@ -182,7 +182,7 @@ export function Shell({ route, navigate, newChat, search }: Props) {
         >
           <Settings2 size={17} />
           <span>Settings</span>
-          <small>v{info?.version || '0.2.0'}</small>
+          <small>v{info?.version || '0.3.0'}</small>
         </button>
       </div>
     </aside>

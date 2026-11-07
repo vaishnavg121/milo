@@ -74,7 +74,7 @@ export function SettingsView() {
             <span>
               Milo
               <strong>
-                {info?.version || '0.2.0'}{' '}
+                {info?.version || '0.3.0'}{' '}
                 <small>{info?.packaged ? 'Packaged desktop' : 'Development build'}</small>
               </strong>
             </span>
@@ -174,8 +174,7 @@ export function FutureView({ kind }: { kind: 'workspace' | 'agents' }) {
         ))}
       </div>
       <p className="future-footnote">
-        Manual mode comes first. Jev-powered Auto mode requires future API access and is not part of
-        M1A.
+        Manual mode comes first. Agent providers and Jev orchestration are not connected in this version.
       </p>
     </div>
   );

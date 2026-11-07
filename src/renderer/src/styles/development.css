@@ -1,0 +1,436 @@
+.functional-workspace {
+  padding-top: 15px;
+}
+.functional-workspace .working-toolbar {
+  align-items: flex-start;
+}
+.functional-workspace .working-toolbar h1 {
+  font-size: 20px;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.functional-workspace .workspace-toolbar-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.workspace-pathbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  color: var(--muted);
+  font-size: 10px;
+  min-width: 0;
+}
+.workspace-pathbar > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.workspace-pathbar select {
+  max-width: 210px;
+  font-size: 10px;
+  padding: 5px 23px 5px 8px;
+}
+.workspace-error {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+  max-height: 80px;
+  overflow: auto;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  color: var(--danger);
+  background: var(--surface);
+  font-size: 11px;
+}
+.workspace-error > span {
+  overflow-wrap: anywhere;
+}
+.functional-workspace .work-panel > header {
+  min-height: 32px;
+  padding: 7px 10px;
+}
+.functional-workspace .work-panel > header h2 {
+  font-size: 11px;
+}
+.explorer-actions {
+  display: flex;
+  gap: 1px;
+  padding: 5px 4px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+.explorer-actions .icon-button {
+  width: 25px;
+  height: 25px;
+}
+.ignored-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  color: var(--muted);
+  font-size: 9px;
+}
+.ignored-toggle input {
+  accent-color: var(--accent-text);
+}
+.file-tree-scroll {
+  flex: 1;
+  min-height: 40px;
+  overflow: auto;
+  padding: 5px 0;
+}
+.file-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 7px;
+  color: var(--secondary);
+  font-size: 11px;
+}
+.file-tree-row:hover {
+  background: var(--hover);
+}
+.file-tree-row.selected {
+  background: var(--selected);
+  color: var(--text);
+}
+.file-tree-row > span:not(.tree-indent) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-tree-row > svg {
+  color: var(--accent-text);
+}
+.file-tree-row > small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 8px;
+}
+.tree-indent {
+  width: 11px;
+  flex-shrink: 0;
+}
+.explorer-location {
+  font-size: 9px;
+  padding: 6px 9px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.explorer-error {
+  color: var(--danger);
+  font-size: 10px;
+  line-height: 1.6;
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+.git-panel {
+  border-top: 1px solid var(--border);
+  font-size: 10px;
+  color: var(--secondary);
+  padding: 7px 9px;
+  max-height: 32%;
+  overflow: auto;
+}
+.git-panel > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.git-panel > div > strong {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  color: var(--sage-text);
+}
+.git-panel small {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.6;
+}
+.git-panel > span {
+  display: block;
+  margin-top: 5px;
+}
+.git-panel ul {
+  list-style: none;
+  padding: 0;
+  margin: 7px 0 0;
+}
+.git-panel li {
+  display: flex;
+  gap: 6px;
+  padding: 3px 0;
+}
+.git-panel li code {
+  color: var(--sage-text);
+  white-space: pre;
+}
+.git-panel li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 5px;
+}
+.editor-actions .button {
+  font-size: 9px;
+  padding: 4px 7px;
+}
+.file-tabs,
+.terminal-tabs {
+  display: flex;
+  overflow-x: auto;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.file-tabs > div,
+.terminal-tabs > div {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  padding: 0 4px 0 0;
+}
+.file-tabs > div.active {
+  background: var(--code-bg);
+  box-shadow: inset 0 2px var(--accent-text);
+}
+.file-tabs [role='tab'],
+.terminal-tabs [role='tab'] {
+  padding: 9px 10px;
+  color: var(--secondary);
+  font-size: 10px;
+}
+.file-tabs [role='tab'][aria-selected='true'],
+.terminal-tabs [role='tab'][aria-selected='true'] {
+  color: var(--accent-text);
+}
+.file-tabs .icon-button,
+.terminal-tabs .icon-button {
+  height: 22px;
+  width: 22px;
+}
+.monaco-host {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  background: var(--code-bg);
+}
+.editor-status {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 9px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  font-size: 9px;
+  background: var(--code-bg);
+}
+.editor-status > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.external-change {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 9px;
+  font-size: 10px;
+  color: var(--secondary);
+  background: var(--selected);
+}
+.external-change > span {
+  flex: 1 1 100%;
+}
+.external-change button {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.functional-workspace .terminal-panel {
+  background: var(--code-bg);
+}
+.terminal-toolbar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.terminal-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 9px;
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+}
+.terminal-toolbar input {
+  min-width: 0;
+  width: 100%;
+  font-size: 10px;
+  padding: 4px 7px;
+}
+.terminal-toolbar .button {
+  font-size: 9px;
+  padding: 5px 8px;
+  flex-shrink: 0;
+}
+.terminal-toolbar .icon-button {
+  width: 22px;
+  height: 22px;
+}
+.terminal-tabs:empty {
+  display: none;
+}
+.terminal-tabs [role='tab'] {
+  padding: 5px 7px;
+  font-size: 9px;
+}
+.terminal-instance {
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 5px 5px 0 8px;
+}
+.xterm-host {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.terminal-idle {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.7;
+  padding: 12px;
+  overflow: auto;
+}
+.terminal-error,
+.terminal-exit {
+  font-size: 10px;
+  color: var(--danger);
+  padding: 5px 9px;
+  flex-shrink: 0;
+}
+.terminal-exit {
+  color: var(--muted);
+}
+.conflict-content {
+  padding: 0 22px 20px;
+}
+.conflict-content > p {
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 1.7;
+  margin-bottom: 12px;
+}
+.compare-host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  height: 330px;
+  min-height: 180px;
+  border: 1px solid var(--border-strong);
+  margin-bottom: 15px;
+}
+.compare-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.compare-column + .compare-column {
+  border-left: 1px solid var(--border-strong);
+}
+.compare-column h4 {
+  color: var(--secondary);
+  background: var(--surface);
+  padding: 8px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.compare-column > div {
+  flex: 1;
+  min-height: 0;
+}
+.functional-workspace .working-status {
+  font-size: 9px;
+  padding: 9px 0;
+}
+.functional-workspace .browser-placeholder {
+  padding: 8px;
+}
+.functional-workspace .browser-placeholder input {
+  margin-top: 6px;
+}
+@media (max-width: 1100px) {
+  .functional-workspace {
+    padding: 12px 10px 0;
+  }
+  .functional-workspace .working-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .functional-workspace .working-toolbar > div:first-child {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .functional-workspace .working-toolbar h1 {
+    font-size: 15px;
+    margin: 0;
+  }
+  .functional-workspace .workspace-toolbar-actions {
+    justify-content: flex-start;
+  }
+  .functional-workspace .workspace-toolbar-actions .button {
+    padding: 5px 7px;
+  }
+  .functional-workspace .agent-setup h3 {
+    font-size: 16px;
+  }
+  .functional-workspace .agent-setup {
+    padding: 12px 8px;
+  }
+  .functional-workspace .agent-panel textarea {
+    font-size: 10px;
+  }
+  .functional-workspace .agent-setup p {
+    font-size: 10px;
+  }
+  .functional-workspace .working-status {
+    font-size: 8px;
+  }
+}

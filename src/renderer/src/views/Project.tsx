@@ -134,16 +134,16 @@ export function ProjectView({
           <button className="workspace-preview" onClick={() => navigate({ page: 'workspace' })}>
             <span>
               <TerminalSquare size={19} />
-              <small>M1B</small>
+              <small>LOCAL</small>
             </span>
             <h3>The working space</h3>
             <p>
               Files, editor, terminal, Git.
               <br />
-              The next chapter of Milo.
+              Open a folder to begin.
             </p>
             <span className="preview-link">
-              See what’s coming <ArrowUpRight size={13} />
+              Open Working Mode <ArrowUpRight size={13} />
             </span>
           </button>
           <button
