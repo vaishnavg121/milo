@@ -1,197 +1,170 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
-  Clock3,
-  Folder,
-  LoaderCircle,
-  MessageCircle,
   MoreHorizontal,
-  Pencil,
   Pin,
   PinOff,
-  Trash2,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Copy,
+  Download,
+  TerminalSquare,
+  Folder,
+  Globe,
+  GitBranch,
 } from 'lucide-react';
 import type { ChatDetail } from '../../../shared/contracts';
-import { Button, Dialog, Empty, IconButton } from '../components/ui';
+import { Button, Dialog, IconButton } from '../components/ui';
 import { AgentPanel } from '../components/AgentPanel';
 import { ConversationMessage } from '../components/ConversationMessage';
-import { fullDate, request, useMilo } from '../state';
-
+import { request, useMilo } from '../state';
 export function ChatView({
   id,
   removed,
   opened,
+  openTool,
 }: {
   id: string;
   removed: () => void;
   opened: (id: string) => void;
+  openTool?: (tool: string | null) => void;
 }) {
   const { data, attempt, refresh, notify } = useMilo();
   const [detail, setDetail] = useState<ChatDetail | null>(null),
-    [error, setError] = useState('');
-  const [content, setContent] = useState(''),
-    [busy, setBusy] = useState(false),
+    [text, setText] = useState(''),
+    [error, setError] = useState(''),
+    [menu, setMenu] = useState(false),
     [renaming, setRenaming] = useState(false),
-    [title, setTitle] = useState('');
-  const [menu, setMenu] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
-  const composer = useRef<HTMLTextAreaElement>(null);
+    [title, setTitle] = useState(''),
+    [busy, setBusy] = useState(false),
+    [useAI, setAI] = useState(true),
+    [mode, setMode] = useState<'chat' | 'work'>('chat');
+  const mapping = data.chats.find((c) => c.id === id)?.agentSessionId;
   useEffect(() => {
     let live = true;
-    setDetail(null);
-    setError('');
-    request('chat.get', { id })
+    void request('chat.get', { id })
       .then((d) => {
-        if (live) setDetail(d);
+        if (live) {
+          setDetail(d);
+          setText((old) => old || d.draft || '');
+          setAI(Boolean(d.chat.agentSessionId) || d.messages.length === 0);
+          setMode(d.interfaceMode || 'chat');
+        }
       })
-      .catch((e) => {
-        if (live) setError(e.message);
-      });
+      .catch((e) => setError(e.message));
     return () => {
       live = false;
     };
-  }, [id]);
+  }, [id, mapping]);
   useEffect(() => {
-    end.current?.scrollIntoView({
-      behavior:
-        document.documentElement.dataset.motion === 'off' ||
-        data.preferences.motion === 'reduced' ||
-        matchMedia('(prefers-reduced-motion: reduce)').matches
-          ? 'instant'
-          : 'smooth',
-    });
-  }, [detail?.messages.length, data.preferences.motion]);
+    if (!detail) return;
+    const timer = setTimeout(
+      () => void request('chat.draft', { id, text }).catch((e) => setError(e.message)),
+      300,
+    );
+    return () => clearTimeout(timer);
+  }, [id, text, Boolean(detail)]);
   async function update(input: { title?: string; pinned?: boolean; projectId?: string | null }) {
     await request('chat.update', { id, ...input });
     setDetail(await request('chat.get', { id }));
     await refresh();
   }
-  async function save(e?: FormEvent) {
-    e?.preventDefault();
-    if (!content.trim() || busy) return;
+  async function switchMode(next: 'chat' | 'work') {
     setBusy(true);
-    setError('');
     try {
-      await request('message.save', { chatId: id, content });
-      setDetail(await request('chat.get', { id }));
-      await refresh();
-      setContent('');
+      await request('chat.mode', { id, mode: next });
+      setMode(next);
+      if (next === 'chat') openTool?.(null);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
-      composer.current?.focus();
     }
   }
-  if (!detail)
-    return (
-      <div className="view-loading">
-        {error ? (
-          <Empty icon={<MessageCircle />} title="This conversation is unavailable">
-            {error}
-          </Empty>
-        ) : (
-          <>
-            <span className="skeleton skeleton-title" />
-            <span className="skeleton" />
-            <span className="skeleton skeleton-short" />
-          </>
-        )}
-      </div>
-    );
+  async function save() {
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    try {
+      await request('message.save', { chatId: id, content: text });
+      setDetail(await request('chat.get', { id }));
+      setText('');
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!detail) return <div className="view-loading">{error || 'Opening conversation…'}</div>;
   const { chat, messages } = detail;
   return (
-    <div
-      className={`chat-layout ${data.preferences.chatHistoryCollapsed ? 'history-collapsed' : ''}`}
-    >
-      <aside className="chat-history" aria-label="Chat history">
-        <header>
-          <span>YOUR CONVERSATIONS</span>
-          <IconButton
-            label={
-              data.preferences.chatHistoryCollapsed
-                ? 'Expand chat history'
-                : 'Collapse chat history'
-            }
-            onClick={() =>
-              void attempt(async () => {
-                await request('preferences.update', {
-                  chatHistoryCollapsed: !data.preferences.chatHistoryCollapsed,
-                });
-                await refresh();
-              })
-            }
-          >
-            {data.preferences.chatHistoryCollapsed ? (
-              <PanelLeftOpen size={15} />
-            ) : (
-              <PanelLeftClose size={15} />
-            )}
-          </IconButton>
-        </header>
-        <div className="history-items">
-          {data.chats.map((item) => (
-            <button
-              key={item.id}
-              title={item.title}
-              className={item.id === id ? 'selected' : ''}
-              onClick={() => opened(item.id)}
-            >
-              <MessageCircle size={14} />
-              <span>
-                {item.title}
-                <small>
-                  {item.messageCount}{' '}
-                  {item.agentSessionId
-                    ? 'agent messages'
-                    : item.messageCount === 1
-                      ? 'saved note'
-                      : 'saved notes'}
-                </small>
-              </span>
-              {item.pinned && <Pin size={10} />}
-            </button>
-          ))}
-        </div>
-        <p>
-          Local conversations.
-          <br />
-          Always yours.
-        </p>
-      </aside>
-      <div className="chat-view page-enter">
+    <div className="chat-layout clean-conversation">
+      <div className="chat-view">
         <header className="chat-header">
           <div>
-            <span className="eyebrow">
-              {chat.agentSessionId ? 'OPENCODE SESSION' : 'LOCAL CONVERSATION'}
-            </span>
             <h1 title={chat.title}>{chat.title}</h1>
-            <span
-              className="chat-dates"
-              title={`Created ${fullDate(chat.createdAt)}\nUpdated ${fullDate(chat.updatedAt)}`}
+            <small>
+              {data.projects.find((p) => p.id === chat.projectId)?.name || 'Personal space'}
+            </small>
+          </div>
+          <div className="interface-mode" aria-label="Milo interface mode">
+            <Button
+              disabled={busy}
+              aria-pressed={mode === 'chat'}
+              onClick={() => void switchMode('chat')}
             >
-              <Clock3 size={11} />
-              Created {fullDate(chat.createdAt)} <span>·</span> {messages.length} saved{' '}
-              {chat.agentSessionId ? 'agent messages' : messages.length === 1 ? 'note' : 'notes'}
-            </span>
+              Chat
+            </Button>
+            <Button
+              disabled={busy}
+              aria-pressed={mode === 'work'}
+              onClick={() => void switchMode('work')}
+            >
+              Work
+            </Button>
           </div>
           <div className="chat-header-actions">
+            {mode === 'work' &&
+              [
+                ['Terminal', TerminalSquare],
+                ['Browser', Globe],
+                ['Files', Folder],
+                ['Git', GitBranch],
+              ].map(([label, Icon]) => (
+                <IconButton
+                  key={label as string}
+                  label={label as string}
+                  onClick={() => openTool?.((label as string).toLowerCase())}
+                >
+                  <Icon size={16} />
+                </IconButton>
+              ))}
             <IconButton
-              label={chat.pinned ? 'Unpin chat' : 'Pin chat'}
+              label="Copy conversation"
+              onClick={() =>
+                void request('clipboard.write', {
+                  text: messages.map((m) => `${m.role}: ${m.content}`).join('\n\n'),
+                }).then(() => notify('Conversation copied.'))
+              }
+            >
+              <Copy size={16} />
+            </IconButton>
+            <IconButton
+              label="Export conversation"
               onClick={() =>
                 void attempt(async () => {
-                  await update({ pinned: !chat.pinned });
+                  await request('chat.export', { id, format: 'markdown' });
                 })
               }
+            >
+              <Download size={16} />
+            </IconButton>
+            <IconButton
+              label={chat.pinned ? 'Unpin chat' : 'Pin chat'}
+              onClick={() => void attempt(() => update({ pinned: !chat.pinned }))}
             >
               {chat.pinned ? <PinOff size={16} /> : <Pin size={16} />}
             </IconButton>
             <div className="menu-container">
               <IconButton label="Chat actions" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-                <MoreHorizontal size={19} />
+                <MoreHorizontal size={18} />
               </IconButton>
               {menu && (
                 <>
@@ -205,24 +178,20 @@ export function ChatView({
                         setMenu(false);
                       }}
                     >
-                      <Pencil size={14} />
                       Rename chat
                     </button>
                     <button
                       role="menuitem"
-                      className="danger-text"
                       onClick={() => {
                         setMenu(false);
                         void attempt(async () => {
                           if (await request('chat.remove', { id })) {
                             await refresh();
-                            notify('Chat deleted.');
                             removed();
                           }
                         });
                       }}
                     >
-                      <Trash2 size={14} />
                       Delete chat
                     </button>
                   </div>
@@ -231,116 +200,80 @@ export function ChatView({
             </div>
           </div>
         </header>
-        {chat.agentSessionId ? (
-          <AgentPanel chatId={id} openChat={opened} archivedMessages={messages} />
-        ) : (
-          <>
-            <div className="chat-context">
-              <Folder size={13} />
-              <label htmlFor="chat-project">Project</label>
+        {error && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        )}
+        {!chat.agentSessionId && (
+          <div className="conversation-source">
+            <Button aria-pressed={useAI} disabled={messages.length > 0} onClick={() => setAI(true)}>
+              OpenCode
+            </Button>
+            <Button aria-pressed={!useAI} onClick={() => setAI(false)}>
+              Local notes
+            </Button>
+            <label>
+              Project
               <select
+                aria-label="Project"
                 id="chat-project"
                 value={chat.projectId || ''}
-                onChange={(e) =>
-                  void attempt(async () => {
-                    await update({ projectId: e.target.value || null });
-                  })
-                }
+                onChange={(e) => void attempt(() => update({ projectId: e.target.value || null }))}
               >
                 <option value="">Personal space</option>
                 {data.projects.map((p) => (
-                  <option key={p.id} value={p.id}>
+                  <option value={p.id} key={p.id}>
                     {p.name}
                   </option>
                 ))}
               </select>
-              <span className="context-label">Notes stay on this device</span>
-            </div>
-            <div className="provider-status">
-              <span className="neutral-badge">Local notes</span>
-              <span>
-                Agent <strong>Not connected</strong>
-              </span>
-              <span>
-                Model <strong>Unavailable</strong>
-              </span>
-              <span>
-                Account <strong>Not connected</strong>
-              </span>
-            </div>
+            </label>
+          </div>
+        )}
+        {chat.agentSessionId || useAI ? (
+          <AgentPanel
+            chatId={id}
+            interfaceMode={mode}
+            draft={text}
+            onDraft={setText}
+            openChat={opened}
+            archivedMessages={messages}
+          />
+        ) : (
+          <>
             <div className="message-scroll">
-              {messages.length === 0 ? (
-                <div className="conversation-empty">
-                  <span className="conversation-glyph">
-                    <MessageCircle size={30} />
-                  </span>
-                  <h2>A little space to think out loud.</h2>
-                  <p>
-                    Save a note, draft a prompt, or work through an idea.
-                    <br />
-                    This is a local notes conversation. Start an OpenCode session in Working Mode to
-                    use AI.
-                  </p>
-                  <div className="prompt-hints">
-                    <button
-                      onClick={() => {
-                        setContent('## What I want to build\n\n');
-                        composer.current?.focus();
-                      }}
-                    >
-                      Shape an idea
-                    </button>
-                    <button
-                      onClick={() => {
-                        setContent('## Things to explore\n\n- ');
-                        composer.current?.focus();
-                      }}
-                    >
-                      Start a list
-                    </button>
-                    <button
-                      onClick={() => {
-                        setContent('## Project context\n\n');
-                        composer.current?.focus();
-                      }}
-                    >
-                      Capture context
-                    </button>
-                  </div>
-                </div>
+              {messages.length ? (
+                messages.map((m) => <ConversationMessage key={m.id} message={m} />)
               ) : (
-                <div className="messages">
-                  {messages.map((message) => (
-                    <ConversationMessage key={message.id} message={message} />
-                  ))}
+                <div className="conversation-empty">
+                  <h2>A place to think.</h2>
+                  <p>
+                    Local notes stay on this device. Choose OpenCode in a new empty conversation for
+                    AI.
+                  </p>
                 </div>
               )}
-              <div ref={end} />
             </div>
             <div className="composer-area">
-              {error && (
-                <p role="alert" className="inline-error">
-                  {error}
-                </p>
-              )}
-              <form className="chat-composer" onSubmit={save}>
-                <label className="sr-only" htmlFor="message-content">
-                  Write a local note
-                </label>
+              <form
+                className="chat-composer"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void save();
+                }}
+              >
                 <textarea
-                  ref={composer}
-                  id="message-content"
-                  value={content}
-                  disabled={busy}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="A thought worth keeping…"
-                  maxLength={100000}
+                  aria-label="Write a local note"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
                   rows={3}
+                  placeholder="Write a local note…"
                   onKeyDown={(e) => {
                     if (
                       e.key === 'Enter' &&
                       !e.nativeEvent.isComposing &&
-                      (e.ctrlKey || e.metaKey || (data.preferences.sendWithEnter && !e.shiftKey))
+                      (e.ctrlKey || (data.preferences.sendWithEnter && !e.shiftKey))
                     ) {
                       e.preventDefault();
                       void save();
@@ -348,30 +281,16 @@ export function ChatView({
                   }}
                 />
                 <div className="composer-toolbar">
-                  <span className="note-mode">
-                    <span />
-                    Local note <small>Markdown supported</small>
-                  </span>
-                  <button
-                    className="send-note"
+                  <small>Local note · Markdown supported</small>
+                  <Button
+                    variant="primary"
                     aria-label="Save local note"
-                    title="Save local note"
-                    disabled={busy || !content.trim()}
+                    disabled={busy || !text.trim()}
                   >
-                    {busy ? <LoaderCircle size={17} className="spin" /> : <ArrowUp size={18} />}
-                  </button>
+                    Save
+                  </Button>
                 </div>
               </form>
-              <div className="composer-disclosure">
-                <span>
-                  Local notes stay on this device. OpenCode sessions are available in Working Mode.
-                </span>
-                <span>
-                  {data.preferences.sendWithEnter
-                    ? 'Enter to save · Shift Enter for a new line'
-                    : 'Ctrl Enter to save'}
-                </span>
-              </div>
             </div>
           </>
         )}
@@ -384,7 +303,6 @@ export function ChatView({
                 void attempt(async () => {
                   await update({ title });
                   setRenaming(false);
-                  notify('Conversation renamed.');
                 });
               }}
             >
@@ -393,18 +311,16 @@ export function ChatView({
                 <input
                   autoFocus
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
                   maxLength={100}
                   required
+                  onChange={(e) => setTitle(e.target.value)}
                 />
               </label>
               <div className="dialog-actions">
                 <Button type="button" onClick={() => setRenaming(false)}>
                   Cancel
                 </Button>
-                <Button variant="primary" disabled={!title.trim()}>
-                  Save title
-                </Button>
+                <Button variant="primary">Save title</Button>
               </div>
             </form>
           </Dialog>

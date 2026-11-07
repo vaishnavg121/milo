@@ -40,10 +40,12 @@ export function WorkingMode({
   navigate,
   newChat,
   visible,
+  contextTool,
 }: {
   navigate: (route: Route) => void;
   newChat: (projectId?: string) => void;
   visible: boolean;
+  contextTool?: string | null;
 }) {
   const { data, refresh } = useMilo();
   const work = useWorkspaceBuffers();
@@ -54,6 +56,25 @@ export function WorkingMode({
     ...defaultLayout,
     ...data.preferences.workspaceLayout,
   }));
+  const dockLayout = useRef<WorkspaceLayout | null>(null);
+  useEffect(() => {
+    if (contextTool) {
+      if (!dockLayout.current) dockLayout.current = { ...current.current };
+      change(
+        {
+          terminalHidden: contextTool !== 'terminal',
+          preview: contextTool === 'browser',
+          assistantHidden: true,
+          explorerHidden: false,
+          focus: false,
+        },
+        false,
+      );
+    } else if (dockLayout.current) {
+      change(dockLayout.current, false);
+      dockLayout.current = null;
+    }
+  }, [contextTool]);
   const current = useRef(layout);
   current.current = layout;
   const [saveError, setSaveError] = useState(''),

@@ -13,7 +13,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
   try {
     let page = await app.firstWindow();
     await expect(
-      page.getByRole('heading', { name: 'Big ideas start with a little space.' }),
+      page.getByRole('heading', { name: 'What are we working on?' }),
     ).toBeVisible();
     await mkdir('evidence/v0.5.0/regression', { recursive: true });
     await page.screenshot({ path: 'evidence/v0.5.0/regression/home.png', animations: 'disabled' });
@@ -28,6 +28,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await expect(page.getByRole('heading', { name: 'Lighthouse', exact: true })).toBeVisible();
     await expect(page.getByText(linked, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'New project chat', exact: true }).click();
+    await page.getByRole('button',{name:'Local notes',exact:true}).click();
     const note =
       '# Lighthouse architecture\n\nKeep the core small.\n\n```typescript\nconst localFirst = true;\n```\n\nA private nebula for ideas.';
     await page.getByLabel('Write a local note').fill(note);
@@ -82,7 +83,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     app = await launch(data);
     page = await app.firstWindow();
     await expect(
-      page.getByRole('heading', { name: 'Big ideas start with a little space.' }),
+      page.getByRole('heading', { name: 'What are we working on?' }),
     ).toBeVisible();
     expect(
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds().width),
@@ -149,7 +150,7 @@ test('IPC rejects unsafe input; renderer content and navigation stay isolated; w
   try {
     const page = await app.firstWindow();
     await expect(
-      page.getByRole('heading', { name: 'Big ideas start with a little space.' }),
+      page.getByRole('heading', { name: 'What are we working on?' }),
     ).toBeVisible();
     expect(
       await page.evaluate(() =>
@@ -177,6 +178,7 @@ test('IPC rejects unsafe input; renderer content and navigation stay isolated; w
     });
     expect(rejected).toMatchObject({ ok: false, error: 'Untrusted IPC sender.' });
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await page.getByRole('button',{name:'Local notes',exact:true}).click();
     await page
       .getByLabel('Write a local note')
       .fill(

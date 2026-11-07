@@ -13,7 +13,7 @@ import {
 } from 'electron';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { Repository } from './database';
 import {
@@ -291,6 +291,38 @@ async function dispatch(operation: Operation, input: any) {
         if (Date.now() - grant.at > 600000) directoryGrants.delete(key);
       directoryGrants.set(token, { path, at: Date.now() });
       return { path, token };
+    }
+    case 'chat.mode': {
+      const chat = repository.chat(input.id).chat;
+      if (chat.agentSessionId) {
+        const session = agents
+          .snapshot(workspace.snapshot().activeId!)
+          .sessions.find((s) => s.id === chat.agentSessionId);
+        if (!session) throw Error('Open the original workspace first.');
+        await agents.interfaceMode(session.workspaceId, session.id, input.mode);
+      }
+      repository.saveSetting(`chat.mode/${input.id}`, input.mode);
+      return true;
+    }
+    case 'chat.draft':
+      repository.chat(input.id);
+      repository.saveSetting(`chat.draft/${input.id}`, input.text);
+      return true;
+    case 'chat.export': {
+      const thread = repository.chat(input.id);
+      const target = await dialog.showSaveDialog(mainWindow!, {
+        title: 'Export conversation locally',
+        defaultPath: `Milo-conversation.${input.format === 'json' ? 'json' : 'md'}`,
+        properties: ['showOverwriteConfirmation', 'dontAddToRecent'],
+      });
+      if (target.canceled || !target.filePath) return false;
+      const content =
+        input.format === 'json'
+          ? JSON.stringify({ chat: thread.chat, messages: thread.messages }, null, 2)
+          : `# ${thread.chat.title}\n\n` +
+            thread.messages.map((m) => `## ${m.role}\n\n${m.content}\n`).join('\n');
+      writeFileSync(target.filePath, content, 'utf8');
+      return true;
     }
     case 'chat.create':
       return repository.createChat(input.title, input.projectId);

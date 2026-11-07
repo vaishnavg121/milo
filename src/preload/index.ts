@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { MiloBridge, Operation } from '../shared/contracts';
 const operations: Operation[] = [
+  'chat.mode',
+  'chat.draft',
+  'chat.export',
   'project.pin',
   'agent.interfaceMode',
   'agent.audit',

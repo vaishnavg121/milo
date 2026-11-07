@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Check } from 'lucide-react';
 import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
-import { fullDate } from '../state';
+import { fullDate, request } from '../state';
 const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
 export function ConversationMessage({ message }: { message: Message }) {
   const agent = message.role === 'assistant',
@@ -52,6 +52,14 @@ export function ConversationMessage({ message }: { message: Message }) {
             </p>
           </details>
         )}
+        <button
+          className="copy-message"
+          aria-label="Copy message"
+          title="Copy message"
+          onClick={() => void request('clipboard.write', { text: message.content })}
+        >
+          Copy
+        </button>
         <div className="message-detail">
           <Check size={10} />
           {message.state === 'streaming'

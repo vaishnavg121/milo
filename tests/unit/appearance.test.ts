@@ -32,7 +32,7 @@ test('single, dual, triple accents and System resolution stay independent', () =
   const single = resolveTheme({ ...defaultStudio, accentMode: 'single' });
   assert.equal(single.secondary, single.primary);
   assert.equal(single.tertiary, single.primary);
-  const dual = resolveTheme(defaultStudio);
+  const dual = resolveTheme({...defaultStudio,accentMode:'dual'});
   assert.notEqual(dual.secondary, dual.primary);
   assert.equal(dual.tertiary, dual.primary);
   const triple = resolveTheme({ ...defaultStudio, accentMode: 'triple' });
@@ -40,8 +40,8 @@ test('single, dual, triple accents and System resolution stay independent', () =
   assert.equal(resolveTheme({ ...defaultStudio, base: 'system' }, true).base, 'light');
   assert.equal(resolveTheme({ ...defaultStudio, base: 'system' }, false).base, 'dark');
 });
-test('legacy preferences remain compatible and new default is Aurora', () => {
-  assert.equal(studioForLegacy('obsidian').palette, 'aurora');
+test('legacy preferences remain compatible and new default is neutral and restrained', () => {
+  assert.equal(studioForLegacy('obsidian').palette, 'obsidian');
   assert.equal(studioForLegacy('warm').palette, 'sunset');
   const custom = { ...defaultStudio, base: 'light' as const };
   assert.equal(studioForLegacy('warm', custom), custom);

@@ -73,7 +73,12 @@ export type AppInfo = {
   dataDirectory: string;
   packaged: boolean;
 };
-export type ChatDetail = { chat: Chat; messages: Message[] };
+export type ChatDetail = {
+  chat: Chat;
+  messages: Message[];
+  draft?: string;
+  interfaceMode?: 'chat' | 'work';
+};
 export interface Operations extends WorkspaceOperations, AgentOperations {
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };
@@ -87,6 +92,9 @@ export interface Operations extends WorkspaceOperations, AgentOperations {
   };
   'project.remove': { input: { id: string }; output: boolean };
   'directory.choose': { input: undefined; output: { token: string; path: string } | null };
+  'chat.mode': { input: { id: string; mode: 'chat' | 'work' }; output: boolean };
+  'chat.draft': { input: { id: string; text: string }; output: boolean };
+  'chat.export': { input: { id: string; format: 'markdown' | 'json' }; output: boolean };
   'chat.create': { input: { title?: string; projectId?: string | null }; output: Chat };
   'chat.update': {
     input: { id: string; title?: string; pinned?: boolean; projectId?: string | null };

@@ -118,3 +118,283 @@
 .session-toolbar .agent-mode-note {
   display: none;
 }
+
+.clean-home {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 36px;
+}
+.clean-home > section {
+  width: min(620px, 100%);
+  text-align: center;
+}
+.clean-home h1 {
+  font-size: 30px;
+  letter-spacing: -1px;
+  font-weight: 500;
+}
+.clean-home p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.home-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 28px 0 18px;
+}
+.home-note {
+  margin-top: 38px;
+  text-align: left;
+  color: var(--muted);
+  font-size: 12px;
+}
+.home-note summary {
+  cursor: pointer;
+  text-align: center;
+}
+.home-note form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.home-note textarea {
+  resize: vertical;
+  padding: 16px;
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+.clean-conversation {
+  display: flex !important;
+  height: 100%;
+  min-width: 0;
+}
+.clean-conversation > .chat-view {
+  width: 100%;
+  min-width: 0;
+}
+.clean-conversation .chat-header {
+  padding: 14px 24px;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.clean-conversation .chat-header h1 {
+  font-size: 16px;
+  margin: 0 0 4px;
+  max-width: 360px;
+}
+.clean-conversation .chat-header small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.interface-mode {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+}
+.interface-mode button {
+  padding: 5px 12px;
+  font-size: 11px;
+}
+.interface-mode button[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--text);
+}
+.chat-header-actions {
+  padding: 0;
+  margin-left: auto;
+}
+.conversation-source {
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+.conversation-source label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.conversation-source select {
+  max-width: 180px;
+}
+.conversation-source button {
+  font-size: 11px;
+  padding: 5px 9px;
+}
+.conversation-source button[aria-pressed='true'] {
+  color: var(--accent-text);
+  background: var(--selected);
+}
+.clean-conversation .message-scroll,
+.clean-conversation .agent-message-scroll {
+  max-width: 860px;
+  width: 100%;
+  margin: auto;
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+}
+.clean-conversation .composer-area,
+.clean-conversation .agent-composer {
+  width: min(830px, calc(100% - 40px));
+  margin: 12px auto 20px;
+  flex-shrink: 0;
+}
+.clean-conversation .opencode-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px 20px;
+  gap: 8px;
+}
+.clean-conversation .agent-connection {
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.clean-conversation .agent-connection > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.clean-conversation .agent-connection strong {
+  font-size: 11px;
+}
+.clean-conversation .agent-connection button {
+  padding: 5px 8px;
+  font-size: 10px;
+}
+.clean-conversation .agent-session-picker {
+  display: none;
+}
+.clean-conversation .agent-configuration {
+  max-width: 720px;
+  width: 100%;
+  margin: 24px auto;
+}
+.clean-conversation .agent-session-facts {
+  font-size: 10px;
+  border: 0;
+  padding: 0;
+  justify-content: center;
+}
+.clean-conversation .agent-session-facts > span:first-child {
+  display: none;
+}
+.clean-conversation .session-toolbar {
+  max-width: 830px;
+  width: 100%;
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+.clean-conversation .session-toolbar > label {
+  max-width: 140px;
+}
+.clean-conversation .session-toolbar select,
+.clean-conversation .session-toolbar > button {
+  font-size: 11px;
+  padding: 6px 8px;
+}
+.clean-conversation .agent-usage,
+.clean-conversation .agent-activity,
+.clean-conversation .agent-footer {
+  display: none;
+}
+.clean-conversation .agent-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  max-width: 500px;
+  margin: auto;
+  font-size: 13px;
+}
+.clean-conversation .agent-composer textarea {
+  min-height: 72px;
+  max-height: 200px;
+  resize: vertical;
+}
+.message {
+  max-width: 820px;
+  margin: 0 auto;
+}
+.copy-message {
+  font-size: 10px;
+  color: var(--faint);
+  padding: 4px 0;
+}
+.copy-message:hover {
+  color: var(--text);
+}
+@media (max-width: 900px) {
+  .clean-conversation .chat-header {
+    padding: 12px;
+  }
+  .clean-conversation .chat-header-actions {
+    gap: 2px;
+  }
+  .clean-conversation .chat-header h1 {
+    max-width: 210px;
+  }
+  .desktop-shell {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+}
+
+.workspace-host {
+  display: contents;
+}
+.conversation-dock {
+  position: absolute;
+  right: 0;
+  top: 76px;
+  bottom: 0;
+  width: min(780px, 65vw);
+  z-index: 15;
+  background: var(--panel);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+.conversation-dock .working-mode {
+  flex: 1;
+  min-height: 0;
+}
+.dock-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.conversation-dock .working-toolbar {
+  padding: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.conversation-dock .working-toolbar h1 {
+  font-size: 13px;
+}
+.conversation-dock .working-toolbar .eyebrow {
+  display: none;
+}
+.conversation-dock .workspace-toolbar-actions {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.conversation-dock .workspace-toolbar-actions button {
+  padding: 5px;
+  font-size: 10px;
+}

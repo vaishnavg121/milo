@@ -11,21 +11,22 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     let page = await app.firstWindow();
     await mkdir('evidence/v0.5.0/themes', { recursive: true });
     await expect(
-      page.getByRole('heading', { name: 'Big ideas start with a little space.' }),
+      page.getByRole('heading', { name: 'What are we working on?' }),
     ).toBeVisible();
     await page.screenshot({
       path: 'evidence/v0.5.0/themes/home-aurora.png',
       animations: 'disabled',
     });
+    await page.getByText('Keep a local note',{exact:true}).click();
     await page.getByLabel('Start with a local note').fill('A quieter place to build.');
     await page.getByRole('button', { name: 'Create chat with note' }).click();
     await expect(page.locator('.message')).toContainText('A quieter place to build.');
     await expect(
       page.getByRole('complementary', { name: 'Chat history', exact: true }),
     ).toBeVisible();
-    await page.getByRole('button', { name: 'Collapse chat history' }).click();
-    await expect(page.getByRole('button', { name: 'Expand chat history' })).toBeVisible();
-    await page.getByRole('button', { name: 'Expand chat history' }).click();
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+    await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+    await page.getByRole('button', { name: 'Expand sidebar' }).click();
     await page.screenshot({
       path: 'evidence/v0.5.0/themes/chat-aurora.png',
       animations: 'disabled',

@@ -370,19 +370,36 @@ export class AgentService {
     if (!agent) throw new Error('The selected OpenCode agent is unavailable.');
     return agent;
   }
-  private rulesFor(sessionId:string,rules:PermissionRuleset):PermissionRuleset{
-    const normal=sessionRules(rules);
-    return this.repo.setting<string>(`agent.uiMode/${sessionId}`,'work')==='chat'?[...normal,{action:'*',resource:'*',effect:'deny'}]:normal;
+  private rulesFor(sessionId: string, rules: PermissionRuleset): PermissionRuleset {
+    const normal = sessionRules(rules);
+    return this.repo.setting<string>(`agent.uiMode/${sessionId}`, 'work') === 'chat'
+      ? [...normal, { action: '*', resource: '*', effect: 'deny' }]
+      : normal;
   }
-  async interfaceMode(workspaceId:string,id:string,mode:'chat'|'work'){
-    const session=this.scope(workspaceId,id),client=this.ready();
-    if(this.running||this.busy)throw Error('Stop the current run before changing Chat/Work permissions.');
-    this.assertRemoteDirectory(await client.session.get({sessionID:session.remoteId}),session.directory);
-    const agent=this.agents.find(a=>a.id===session.agentId);if(!agent)throw Error('Agent unavailable');
-    const previous=this.repo.setting(`agent.uiMode/${id}`,'work');
-    this.repo.saveSetting(`agent.uiMode/${id}`,mode);
-    try{await client.session.update({sessionID:session.remoteId,permissions:this.rulesFor(id,agent.permissions)});}catch(error){this.repo.saveSetting(`agent.uiMode/${id}`,previous);throw error;}
-    this.bump();return true;
+  async interfaceMode(workspaceId: string, id: string, mode: 'chat' | 'work') {
+    const session = this.scope(workspaceId, id),
+      client = this.ready();
+    if (this.running || this.busy)
+      throw Error('Stop the current run before changing Chat/Work permissions.');
+    this.assertRemoteDirectory(
+      await client.session.get({ sessionID: session.remoteId }),
+      session.directory,
+    );
+    const agent = this.agents.find((a) => a.id === session.agentId);
+    if (!agent) throw Error('Agent unavailable');
+    const previous = this.repo.setting(`agent.uiMode/${id}`, 'work');
+    this.repo.saveSetting(`agent.uiMode/${id}`, mode);
+    try {
+      await client.session.update({
+        sessionID: session.remoteId,
+        permissions: this.rulesFor(id, agent.permissions),
+      });
+    } catch (error) {
+      this.repo.saveSetting(`agent.uiMode/${id}`, previous);
+      throw error;
+    }
+    this.bump();
+    return true;
   }
   async create(input: {
     workspaceId: string;
@@ -392,7 +409,7 @@ export class AgentService {
     agentId: string;
     title: string;
     variantId?: string | null;
-    interfaceMode?:'chat'|'work';
+    interfaceMode?: 'chat' | 'work';
   }) {
     if (this.busy || this.running)
       throw new Error('Stop the current task before creating another session.');
@@ -427,7 +444,10 @@ export class AgentService {
           id: input.modelId,
           ...(input.variantId ? { variant: input.variantId } : {}),
         },
-        permissions: input.interfaceMode==='chat'?[{action:'*',resource:'*',effect:'deny'}]:sessionRules([...this.configuredDenials, ...agent.permissions]),
+        permissions:
+          input.interfaceMode === 'chat'
+            ? [{ action: '*', resource: '*', effect: 'deny' }]
+            : sessionRules([...this.configuredDenials, ...agent.permissions]),
       });
       try {
         await this.confirmConfiguration(
@@ -453,9 +473,10 @@ export class AgentService {
         directory,
         remoteId: remote.id,
       });
-      this.repo.saveSetting(`agent.uiMode/${this.selected.id}`,input.interfaceMode||'work');
+      this.repo.saveSetting(`agent.uiMode/${this.selected.id}`, input.interfaceMode || 'work');
       this.modelCatalogue.used(input.providerId, input.modelId);
       this.repo.saveSetting(`agent.active/${input.workspaceId}`, this.selected.id);
+      this.repo.saveSetting(`chat.mode/${this.selected.chatId}`, input.interfaceMode || 'work');
       this.providerNotice = '';
       this.messages = [];
       this.activity = [];
@@ -499,7 +520,7 @@ export class AgentService {
       );
       await client.session.update({
         sessionID: session.remoteId,
-        permissions: this.rulesFor(session.id,[...this.configuredDenials, ...agent.permissions]),
+        permissions: this.rulesFor(session.id, [...this.configuredDenials, ...agent.permissions]),
       });
       await this.reconcile(true);
     } catch (error) {
@@ -544,7 +565,7 @@ export class AgentService {
     this.model(session.providerId, session.modelId, session.agentId, session.variantId);
     await client.session.update({
       sessionID: session.remoteId,
-      permissions: this.rulesFor(session.id,[
+      permissions: this.rulesFor(session.id, [
         ...this.configuredDenials,
         ...this.agents.find((a) => a.id === session.agentId)!.permissions,
       ]),
@@ -615,7 +636,13 @@ export class AgentService {
         await client.session.get({ sessionID: session.remoteId }),
         session.directory,
       );
-    if(decision!=='reject'&&this.repo.setting<string>(`agent.uiMode/${session.id}`,'work')==='chat')throw Error('Tools are denied in Chat mode. Enter Work explicitly before a permitted workflow.');
+    if (
+      decision !== 'reject' &&
+      this.repo.setting<string>(`agent.uiMode/${session.id}`, 'work') === 'chat'
+    )
+      throw Error(
+        'Tools are denied in Chat mode. Enter Work explicitly before a permitted workflow.',
+      );
     if (decision !== 'reject' && (await this.blocked(session, pending)))
       throw new Error(
         'This request is outside the selected workspace or its supported operations. Deny it.',
@@ -1139,7 +1166,7 @@ export class AgentService {
         });
       await client.session.update({
         sessionID: stored.remoteId,
-        permissions: this.rulesFor(stored.id,agent.permissions),
+        permissions: this.rulesFor(stored.id, agent.permissions),
       });
       const matches = (info: SessionInfo) =>
         info.agent === input.agentId &&
@@ -1172,7 +1199,7 @@ export class AgentService {
         if (!resolved) throw Error('Agent configuration unavailable');
         await client.session.update({
           sessionID: stored.remoteId,
-          permissions: this.rulesFor(stored.id,resolved.permissions),
+          permissions: this.rulesFor(stored.id, resolved.permissions),
         });
         this.store.save(this.selected!, this.messages);
         await this.reconcile(true);

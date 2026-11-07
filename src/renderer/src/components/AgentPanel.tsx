@@ -12,8 +12,14 @@ export function AgentPanel({
   openFile,
   compact = false,
   archivedMessages = [],
+  interfaceMode = 'work',
+  draft,
+  onDraft,
 }: {
   chatId?: string;
+  interfaceMode?: 'chat' | 'work';
+  draft?: string;
+  onDraft?: (text: string) => void;
   openChat?: (id: string) => void;
   openFile?: (path: string) => void;
   compact?: boolean;
@@ -26,9 +32,11 @@ export function AgentPanel({
     [agentId, setAgent] = useState(''),
     [projectId, setProject] = useState('');
   const [variantId, setVariant] = useState<string | null>(null);
-  const [prompt, setPrompt] = useState(''),
+  const [localPrompt, setLocalPrompt] = useState(''),
     [newSession, setNewSession] = useState(false),
     [detection, setDetection] = useState('');
+  const prompt = draft ?? localPrompt,
+    setPrompt = onDraft || setLocalPrompt;
   const end = useRef<HTMLDivElement>(null);
   const session = state?.selected;
   const matches = !chatId || session?.chatId === chatId;
@@ -54,7 +62,7 @@ export function AgentPanel({
     setAgent('');
     setProject('');
     setNewSession(false);
-    setPrompt('');
+    if (!onDraft) setPrompt('');
   }, [workspace?.id]);
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' });
@@ -69,11 +77,29 @@ export function AgentPanel({
         modelId,
         agentId,
         variantId,
+        interfaceMode,
+        ...(chatId ? { chatId } : {}),
         title: `OpenCode · ${workspace.name}`,
       }),
     );
     if (result) {
       setNewSession(false);
+      if (chatId && prompt.trim()) {
+        const sent = await run(() =>
+          request('agent.prompt', {
+            workspaceId: workspace.id,
+            id: result.id,
+            text: prompt,
+            configuration: {
+              providerId: result.providerId,
+              modelId: result.modelId,
+              agentId: result.agentId,
+              variantId: result.variantId,
+            },
+          }),
+        );
+        if (sent) setPrompt('');
+      }
       if (!compact) openChat?.(result.chatId);
     }
   }
@@ -114,6 +140,11 @@ export function AgentPanel({
       className={`opencode-panel ${compact ? 'compact-agent' : ''}`}
       aria-label="OpenCode coding agent"
     >
+      {!workspace && (
+        <Button onClick={() => void run(() => request('workspace.open', {}))}>
+          Open a folder for OpenCode
+        </Button>
+      )}
       <div className="agent-connection">
         <div>
           <strong>OpenCode</strong>
@@ -266,11 +297,31 @@ export function AgentPanel({
             Only the explicitly opened workspace is attached. File reads, writes and shell commands
             require provider approvals. Listed models can still require provider authentication.
           </p>
+          {chatId && (
+            <label className="setup-draft">
+              Message
+              <textarea
+                aria-label="Draft message"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                rows={3}
+                placeholder="Write your message…"
+              />
+            </label>
+          )}
           <Button
             variant="primary"
-            disabled={!ready || !providerId || !modelId || !agentId || busy || Boolean(running)}
+            disabled={
+              !ready ||
+              !providerId ||
+              !modelId ||
+              !agentId ||
+              busy ||
+              Boolean(running) ||
+              Boolean(chatId && !prompt.trim())
+            }
           >
-            Create OpenCode session
+            {chatId ? 'Send' : 'Create OpenCode session'}
           </Button>
         </form>
       )}

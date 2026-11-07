@@ -18,7 +18,7 @@ test('secure native desktop boot', async () => {
   try {
     const page = await app.firstWindow();
     await expect(
-      page.getByRole('heading', { name: 'Big ideas start with a little space.' }),
+      page.getByRole('heading', { name: 'What are we working on?' }),
     ).toBeVisible();
     await expect
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()))

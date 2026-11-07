@@ -37,9 +37,14 @@ export class AgentRepository {
     input: Omit<
       AgentSession,
       'id' | 'chatId' | 'createdAt' | 'updatedAt' | 'lastEventId' | 'usage' | 'state' | 'error'
-    >,
+    > & { chatId?: string },
   ) {
-    const chat = this.repo.createChat(input.title, input.projectId);
+    const existing = input.chatId ? this.repo.chat(input.chatId) : null;
+    if (existing && (existing.chat.agentSessionId || existing.messages.length))
+      throw Error(
+        'Only a new empty chat can be connected. Existing history is preserved; start a new OpenCode conversation.',
+      );
+    const chat = existing?.chat || this.repo.createChat(input.title, input.projectId);
     try {
       const row: AgentSession = {
         ...input,
@@ -77,7 +82,7 @@ export class AgentRepository {
         );
       return row;
     } catch (error) {
-      this.repo.removeChat(chat.id);
+      if (!existing) this.repo.removeChat(chat.id);
       throw error;
     }
   }

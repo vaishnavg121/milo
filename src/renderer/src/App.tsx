@@ -16,6 +16,7 @@ import { WorkingMode } from './views/WorkingMode';
 function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
+  const [tool, setTool] = useState<string | null>(null);
   const [projectDraft, setProjectDraft] = useState<ProjectDraft | null>(null),
     [search, setSearch] = useState(false);
   const [creatingChat, setCreatingChat] = useState(false);
@@ -156,6 +157,7 @@ function Desktop() {
               id={route.id}
               removed={() => setRoute({ page: 'chats' })}
               opened={(id) => setRoute({ page: 'chat', id })}
+              openTool={setTool}
             />
           )}
           {route.page === 'project' &&
@@ -174,7 +176,20 @@ function Desktop() {
               </div>
             ))}
           {route.page === 'settings' && <SettingsView />}
-          <WorkingMode navigate={setRoute} newChat={newChat} visible={route.page === 'workspace'} />
+          <div className={tool && route.page === 'chat' ? 'conversation-dock' : 'workspace-host'}>
+            {tool && route.page === 'chat' && (
+              <header className="dock-heading">
+                <strong>Work tools</strong>
+                <Button onClick={() => setTool(null)}>Close tools</Button>
+              </header>
+            )}
+            <WorkingMode
+              navigate={setRoute}
+              newChat={newChat}
+              visible={route.page === 'workspace' || Boolean(tool && route.page === 'chat')}
+              contextTool={route.page === 'chat' ? tool : null}
+            />
+          </div>
           {route.page === 'agents' && (
             <div className="agent-page page-enter">
               <span className="eyebrow">CODING AGENT</span>

@@ -212,7 +212,15 @@ export class Repository {
       contextRefs: JSON.parse(m.contextRefs),
       execution: typeof m.execution === 'string' ? JSON.parse(m.execution) : null,
     }));
-    return { chat, messages };
+    return {
+      chat,
+      messages,
+      draft: this.setting<string>(`chat.draft/${id}`, ''),
+      interfaceMode: this.setting<'chat' | 'work'>(
+        `chat.mode/${id}`,
+        chat.agentSessionId ? 'work' : 'chat',
+      ),
+    };
   }
   saveMessage(chatId: string, content: string): Message {
     if (this.chatRow(chatId).agentSessionId)

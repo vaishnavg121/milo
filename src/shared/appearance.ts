@@ -82,13 +82,13 @@ export const palettes: {
 export const defaultStudio: ThemeStudio = {
   version: 1,
   base: 'dark',
-  palette: 'aurora',
-  accentMode: 'dual',
-  colors: [...palettes[0].colors],
-  background: 'aurora',
-  glass: 'subtle',
-  motion: 'subtle',
-  gradientIntensity: 28,
+  palette: 'obsidian',
+  accentMode: 'single',
+  colors: [...palettes[6].colors],
+  background: 'solid',
+  glass: 'off',
+  motion: 'off',
+  gradientIntensity: 0,
   animationSpeed: 35,
 };
 export const defaultLayout: WorkspaceLayout = {

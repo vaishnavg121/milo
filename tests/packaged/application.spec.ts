@@ -15,7 +15,7 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
       if (/^https?:/.test(request.url())) externalRequests.push(request.url());
     });
     await expect(
-      page.getByRole('heading', { name: 'Big ideas start with a little space.' }),
+      page.getByRole('heading', { name: 'What are we working on?' }),
     ).toBeVisible();
     expect(page.url()).toBe('milo://app/index.html');
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
