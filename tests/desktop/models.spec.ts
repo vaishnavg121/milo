@@ -250,9 +250,9 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
     await picker.getByRole('button', { name: 'Test Connection', exact: true }).click();
     await expect(picker).toContainText('SELF_SIGNED_CERT_IN_CHAIN');
     await expect(picker.getByLabel('Selected model details')).toContainText('configured');
-    await mkdir('evidence/v0.4.1/mock-ui', { recursive: true });
+    await mkdir('evidence/v0.5.0/mock-ui', { recursive: true });
     await page.screenshot({
-      path: 'evidence/v0.4.1/mock-ui/model-picker.png',
+      path: 'evidence/v0.5.0/mock-ui/model-picker.png',
       animations: 'disabled',
     });
     await picker.getByRole('button', { name: 'Cancel · keep previous model', exact: true }).click();

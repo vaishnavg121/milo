@@ -1176,9 +1176,82 @@ export class AgentService {
       this.bump();
     }
   }
+  audit(workspaceId: string) {
+    if (workspaceId !== this.workspaceId) throw Error('Connect the audit workspace first.');
+    const models = [];
+    for (let offset = 0; ; offset += 60) {
+      const page = this.searchModels({
+        workspaceId,
+        query: '',
+        providerId: '',
+        filter: 'all',
+        offset,
+      });
+      models.push(...page.items);
+      if (models.length >= page.total) break;
+    }
+    return {
+      models,
+      providers: this.catalogue.providers,
+      at: new Date().toISOString(),
+      source: this.catalogue.source,
+    };
+  }
+  private batchCancelled = false;
+  private batchActive = false;
+  async verifyBatch(input: {
+    workspaceId: string;
+    models: { providerId: string; modelId: string }[];
+    timeoutMs: number;
+    budgetMs: number;
+    acknowledgeUsage: true;
+  }) {
+    if (this.batchActive || this.running || this.busy)
+      throw Error('Another task or audit is active.');
+    const choices = input.models.map((m) => this.modelCatalogue.get(m.providerId, m.modelId));
+    if (
+      choices.some(
+        (m) =>
+          !m ||
+          !m.inProject ||
+          m.auth !== 'configured' ||
+          m.inputCost !== 0 ||
+          m.outputCost !== 0 ||
+          !m.capabilities.input.includes('text') ||
+          !m.capabilities.output.includes('text'),
+      )
+    )
+      throw Error(
+        'This audit is restricted to configured, enabled text models reporting zero input/output price. No paid or unknown-price test was started.',
+      );
+    this.batchActive = true;
+    this.batchCancelled = false;
+    const deadline = Date.now() + input.budgetMs,
+      results: ModelVerification[] = [];
+    try {
+      for (const m of choices) {
+        if (this.batchCancelled || Date.now() + 1000 >= deadline) break;
+        results.push(
+          await this.testConnection({
+            workspaceId: input.workspaceId,
+            providerId: m!.providerId,
+            modelId: m!.id,
+            variantId: m!.variants.includes('none') ? 'none' : null,
+            acknowledgeUsage: true,
+            timeoutMs: Math.min(input.timeoutMs, deadline - Date.now()),
+          }),
+        );
+        if (!this.connection.connected) break;
+      }
+      return results;
+    } finally {
+      this.batchActive = false;
+    }
+  }
   cancelConnectionTest(workspaceId: string) {
     this.workspaces.root(workspaceId);
     if (workspaceId !== this.workspaceId || !this.testAbort) return false;
+    this.batchCancelled = true;
     this.testAbort.abort();
     return true;
   }
@@ -1188,6 +1261,7 @@ export class AgentService {
     modelId: string;
     variantId: string | null;
     acknowledgeUsage: true;
+    timeoutMs?: number;
   }): Promise<ModelVerification> {
     if (input.workspaceId !== this.workspaceId) throw Error('Connect this workspace first.');
     const directory = this.workspaces.root(input.workspaceId),
@@ -1208,6 +1282,13 @@ export class AgentService {
       let remoteId = '';
       let fault = '';
       let verified = false;
+      const started = Date.now(),
+        deadline = started + Math.max(1000, Math.min(input.timeoutMs || 45000, 90000));
+      let firstResponseMs: number | null = null,
+        completionMs: number | null = null;
+      let tokens: ModelVerification['tokens'],
+        cost: number | null = null;
+      let diagnostic: ModelVerification['diagnostic'] = 'unknown';
       const cancelled = (): ModelVerification => ({
         state: 'UNKNOWN',
         kind: 'cancelled',
@@ -1261,13 +1342,18 @@ export class AgentService {
         if (controller.signal.aborted) return cancelled();
         await client.session.prompt({
           sessionID: remoteId,
-          text: 'Reply with exactly MILO_CONNECTION_OK. Do not use tools or access files.',
+          text: 'Reply with exactly OK. Do not use tools or access files.',
         });
-        const until = Date.now() + 45000;
+        const until = deadline;
         while (Date.now() < until && !controller.signal.aborted && !fault) {
           const list = await client.message.list({ sessionID: remoteId, limit: 10, order: 'desc' });
           const assistant = list.data.find((m) => m.type === 'assistant');
           if (assistant?.type === 'assistant') {
+            if (
+              firstResponseMs === null &&
+              assistant.content.some((p) => p.type === 'text' && p.text.trim())
+            )
+              firstResponseMs = Date.now() - started;
             if (assistant.error) {
               fault = assistant.error.message;
               break;
@@ -1283,11 +1369,17 @@ export class AgentService {
                   agentId: this.agents.find((a) => a.id === 'build')?.id || this.agents[0].id,
                 },
               ) &&
-              assistant.content.some(
-                (p) => p.type === 'text' && p.text.includes('MILO_CONNECTION_OK'),
-              )
+              assistant.content.some((p) => p.type === 'text' && p.text.trim().length > 0)
             ) {
               verified = true;
+              completionMs = Date.now() - started;
+              if (assistant.tokens)
+                tokens = {
+                  input: assistant.tokens.input,
+                  output: assistant.tokens.output,
+                  reasoning: assistant.tokens.reasoning,
+                };
+              cost = typeof assistant.cost === 'number' ? assistant.cost : null;
               break;
             }
           }
@@ -1300,6 +1392,21 @@ export class AgentService {
             : classifyProviderError(fault || 'Connection test timed out or was cancelled')),
           at: new Date().toISOString(),
           variantId: input.variantId,
+          firstResponseMs,
+          completionMs,
+          tokens,
+          cost,
+          diagnostic: verified
+            ? undefined
+            : !fault
+              ? firstResponseMs === null
+                ? 'request_timeout'
+                : 'stream_timeout'
+              : classifyProviderError(fault).kind === 'quota'
+                ? /429|rate/i.test(fault)
+                  ? 'rate_limit'
+                  : 'credits'
+                : (classifyProviderError(fault).kind as ModelVerification['diagnostic']),
         };
         const saved = this.modelCatalogue.saveVerification(
           input.workspaceId,
@@ -1314,6 +1421,12 @@ export class AgentService {
         if (controller.signal.aborted) return cancelled();
         const result: ModelVerification = {
           ...classifyProviderError(error),
+          firstResponseMs,
+          completionMs,
+          cost,
+          diagnostic: !this.connection.connected
+            ? 'service'
+            : (classifyProviderError(error).kind as ModelVerification['diagnostic']),
           at: new Date().toISOString(),
           variantId: input.variantId,
         };

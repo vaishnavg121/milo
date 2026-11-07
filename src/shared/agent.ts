@@ -19,6 +19,22 @@ export type ModelReadiness =
 export type ModelVerification = {
   state: 'VERIFIED' | 'UNAVAILABLE' | 'CONNECTION_ERROR' | 'AUTH_REQUIRED' | 'UNKNOWN';
   at: string;
+  firstResponseMs?: number | null;
+  completionMs?: number | null;
+  tokens?: { input: number; output: number; reasoning: number };
+  cost?: number | null;
+  diagnostic?:
+    | 'tls'
+    | 'network'
+    | 'credentials'
+    | 'rate_limit'
+    | 'credits'
+    | 'model'
+    | 'service'
+    | 'request_timeout'
+    | 'stream_timeout'
+    | 'cancelled'
+    | 'unknown';
   error: string;
   kind: 'success' | 'tls' | 'network' | 'credentials' | 'quota' | 'model' | 'unknown' | 'cancelled';
   variantId: string | null;
@@ -147,6 +163,20 @@ export type AgentSnapshot = {
   reconciled: boolean;
 };
 export interface AgentOperations {
+  'agent.audit': {
+    input: { workspaceId: string };
+    output: { models: AgentModel[]; providers: AgentProviderInfo[]; at: string; source: string };
+  };
+  'agent.verifyBatch': {
+    input: {
+      workspaceId: string;
+      models: { providerId: string; modelId: string }[];
+      timeoutMs: number;
+      budgetMs: number;
+      acknowledgeUsage: true;
+    };
+    output: ModelVerification[];
+  };
   'agent.test.cancel': { input: { workspaceId: string }; output: boolean };
   'agent.models': {
     input: {
@@ -243,4 +273,43 @@ export interface AgentOperations {
     };
     output: boolean;
   };
+}
+
+export type ModelHealth =
+  | 'VERIFIED'
+  | 'CONFIGURED'
+  | 'SETUP_REQUIRED'
+  | 'UNAVAILABLE'
+  | 'ERROR'
+  | 'UNKNOWN';
+export function modelHealth(m: AgentModel): ModelHealth {
+  if (m.readiness === 'DISABLED' || (!m.inProject && m.readiness === 'UNAVAILABLE'))
+    return 'UNAVAILABLE';
+  if (m.readiness === 'CATALOG_ONLY' || m.readiness === 'AUTH_REQUIRED') return 'SETUP_REQUIRED';
+  if (m.readiness === 'UNKNOWN') return 'UNKNOWN';
+  if (m.verification && m.readiness !== 'CONFIGURED' && m.verification.state !== 'VERIFIED')
+    return 'ERROR';
+  if (
+    m.readiness === 'VERIFIED' &&
+    m.verification &&
+    Date.now() - Date.parse(m.verification.at) < 24 * 3600000
+  )
+    return 'VERIFIED';
+  return m.inProject ? 'CONFIGURED' : 'UNAVAILABLE';
+}
+export function variantLabel(id: string) {
+  return (
+    (
+      {
+        none: 'None',
+        minimal: 'Minimal',
+        low: 'Low',
+        medium: 'Medium',
+        high: 'High',
+        xhigh: 'Extra High',
+        max: 'Max',
+        thinking: 'Thinking',
+      } as Record<string, string>
+    )[id] || id
+  );
 }

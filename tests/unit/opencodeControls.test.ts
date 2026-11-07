@@ -493,7 +493,7 @@ test('successful inference is recorded separately from auth, retains last verifi
         type: 'assistant',
         agent: s.agent,
         model: s.model,
-        content: [{ type: 'text', text: 'MILO_CONNECTION_OK' }],
+        content: [{ type: 'text', text: 'OK' }],
         time: { created: 2000, completed: 3000 },
       });
       return result;
@@ -728,4 +728,29 @@ test('requested Configure & Select refresh crosses strict IPC without accepting 
     schemas['agent.refresh'].safeParse({ workspaceId, url: 'http://other-service' }).success,
     false,
   );
+});
+
+test('full public audit covers every discoverable model and refuses paid or unknown-price batches', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const audit = f.service.audit(f.id);
+    assert.ok(audit.models.length > 3);
+    assert.ok(audit.models.every((m) => m.id && m.providerId && Array.isArray(m.variants)));
+    assert.equal(JSON.stringify(audit).includes('MUST_NOT_LEAK'), false);
+    await assert.rejects(
+      () =>
+        f.service.verifyBatch({
+          workspaceId: f.id,
+          models: [{ providerId: 'oauth', modelId: 'broad' }],
+          timeoutMs: 1000,
+          budgetMs: 1000,
+          acknowledgeUsage: true,
+        }),
+      /zero input/,
+    );
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, 0);
+  } finally {
+    await f.close();
+  }
 });

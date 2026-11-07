@@ -15,8 +15,8 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await expect(
       page.getByRole('heading', { name: 'Big ideas start with a little space.' }),
     ).toBeVisible();
-    await mkdir('evidence/v0.4.1/regression', { recursive: true });
-    await page.screenshot({ path: 'evidence/v0.4.1/regression/home.png', animations: 'disabled' });
+    await mkdir('evidence/v0.5.0/regression', { recursive: true });
+    await page.screenshot({ path: 'evidence/v0.5.0/regression/home.png', animations: 'disabled' });
     // Mock the native picker result, exercising the real directory-grant validation path.
     await app.evaluate(({ dialog }, directory) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] });
@@ -52,7 +52,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
       page.getByRole('heading', { name: 'Architecture notebook', exact: true }),
     ).toBeVisible();
     await page.screenshot({
-      path: 'evidence/v0.4.1/regression/conversation.png',
+      path: 'evidence/v0.5.0/regression/conversation.png',
       animations: 'disabled',
     });
     await page.keyboard.press('Control+k');
@@ -121,7 +121,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await page.getByLabel('Project name').fill('Lighthouse studio');
     await page.getByRole('button', { name: 'Save project' }).click();
     await expect(page.getByRole('heading', { name: 'Lighthouse studio' })).toBeVisible();
-    await page.screenshot({ path: 'evidence/v0.4.1/regression/project.png', animations: 'disabled' });
+    await page.screenshot({ path: 'evidence/v0.5.0/regression/project.png', animations: 'disabled' });
     await page.getByRole('button', { name: 'Remove project from Milo' }).click();
     await expect(
       page.getByRole('heading', { name: 'Make space for something good' }),

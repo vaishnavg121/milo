@@ -121,6 +121,22 @@ export const schemas = {
     workspaceId: id,
     afterRevision: z.number().int().min(-1).optional(),
   }),
+  'agent.audit': z.strictObject({ workspaceId: id }),
+  'agent.verifyBatch': z.strictObject({
+    workspaceId: id,
+    models: z
+      .array(
+        z.strictObject({
+          providerId: z.string().min(1).max(200),
+          modelId: z.string().min(1).max(200),
+        }),
+      )
+      .min(1)
+      .max(51),
+    timeoutMs: z.number().int().min(1000).max(90000),
+    budgetMs: z.number().int().min(1000).max(600000),
+    acknowledgeUsage: z.literal(true),
+  }),
   'agent.test.cancel': z.strictObject({ workspaceId: id }),
   'agent.models': z.strictObject({
     workspaceId: id,

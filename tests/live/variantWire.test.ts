@@ -213,9 +213,9 @@ test(
       await writeFile(path.join(root, 'fixture.txt'), 'before');
       const planApprovals = await toolRun('plan');
       assert.equal(await readFile(path.join(root, 'fixture.txt'), 'utf8'), 'before');
-      await mkdir('evidence/v0.4.1', { recursive: true });
+      await mkdir('evidence/v0.5.0', { recursive: true });
       await writeFile(
-        'evidence/v0.4.1/mock-provider-wire.json',
+        'evidence/v0.5.0/mock-provider-wire.json',
         JSON.stringify(
           {
             runtime: 'real installed OpenCode 2.0.32',

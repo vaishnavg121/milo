@@ -72,9 +72,9 @@ test(
       assert.ok(
         ['VERIFIED', 'CONNECTION_ERROR', 'AUTH_REQUIRED', 'UNAVAILABLE'].includes(result.state),
       );
-      await mkdir('evidence/v0.4.1', { recursive: true });
+      await mkdir('evidence/v0.5.0', { recursive: true });
       await writeFile(
-        'evidence/v0.4.1/nvidia-live.json',
+        'evidence/v0.5.0/nvidia-live.json',
         JSON.stringify(
           {
             cli: state.version,
