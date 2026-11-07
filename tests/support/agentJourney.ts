@@ -6,6 +6,7 @@ export async function agentConnectionJourney(
   evidence: string,
 ) {
   const page = await app.firstWindow();
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
   await app.evaluate(({ dialog }, root) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
   }, root);
@@ -37,6 +38,8 @@ export async function agentConnectionJourney(
   await picker
     .getByRole('option', { name: `${model.providerId}/${model.id}`, exact: true })
     .click();
+  await mkdir(evidence, { recursive: true });
+  await page.screenshot({ path: `${evidence}/model-selector.png`, animations: 'disabled' });
   await picker.getByRole('button', { name: 'Select model', exact: true }).click();
   await panel.getByLabel('OpenCode agent', { exact: true }).selectOption('build');
   await panel.getByRole('button', { name: 'Create OpenCode session', exact: true }).click();
@@ -135,11 +138,7 @@ export async function agentResumeJourney(
   },
 ) {
   const page = await app.firstWindow();
-  await page.keyboard.press('Control+Shift+W');
-  const panel = page.locator('.compact-agent');
-  await expect(panel).toContainText('Saved session · resume required');
-  const resume = panel.getByRole('button', { name: 'Resume saved session', exact: true });
-  if (await resume.isVisible()) await resume.click();
+  const panel = page.locator('.chat-view > .opencode-panel');
   await expect(panel.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled({
     timeout: 90000,
   });

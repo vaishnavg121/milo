@@ -8,16 +8,29 @@ import { request, useMilo } from '../state';
 export function SettingsView({ openWorkspace }: { openWorkspace?: () => void }) {
   const [section, setSection] = useState('general');
   const { data, info, refresh, attempt, notify } = useMilo();
-  const tools = data.preferences.workspaceTools || {
+  const [pending, setPending] = useState<Partial<Preferences>>({});
+  const preferences = { ...data.preferences, ...pending };
+  const tools = preferences.workspaceTools || {
     editorFontSize: 13,
     terminalFontSize: 12,
     wordWrap: false,
   };
-  const save = (value: Partial<Preferences>) =>
+  const save = (value: Partial<Preferences>) => {
+    setPending((current) => ({ ...current, ...value }));
     void attempt(async () => {
-      await request('preferences.update', value);
-      await refresh();
+      try {
+        await request('preferences.update', value);
+        await refresh();
+      } finally {
+        setPending((current) => {
+          const next = { ...current };
+          for (const key of Object.keys(value) as (keyof Preferences)[])
+            if (current[key] === value[key]) delete next[key];
+          return next;
+        });
+      }
     });
+  };
   return (
     <div className="settings-page page-enter">
       <PageHeader
@@ -103,7 +116,7 @@ export function SettingsView({ openWorkspace }: { openWorkspace?: () => void }) 
             <input
               type="checkbox"
               className="switch"
-              checked={data.preferences.sendWithEnter}
+              checked={preferences.sendWithEnter}
               onChange={(e) => save({ sendWithEnter: e.target.checked })}
             />
           </label>
@@ -115,7 +128,7 @@ export function SettingsView({ openWorkspace }: { openWorkspace?: () => void }) 
             <input
               type="checkbox"
               className="switch"
-              checked={data.preferences.sidebarCollapsed}
+              checked={preferences.sidebarCollapsed}
               onChange={(e) => save({ sidebarCollapsed: e.target.checked })}
             />
           </label>

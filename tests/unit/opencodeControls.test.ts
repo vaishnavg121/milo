@@ -797,18 +797,16 @@ test('authorized zero-price audit batches run sequentially and record successful
       const response = await original(v);
       await new Promise((r) => setTimeout(r, 5));
       const session = f.sessions.get(v.sessionID);
-      f.messages
-        .get(v.sessionID)!
-        .push({
-          id: 'assistant-' + v.sessionID,
-          type: 'assistant',
-          agent: session.agent,
-          model: session.model,
-          time: { created: Date.now(), completed: Date.now() },
-          content: [{ type: 'text', text: 'OK' }],
-          tokens: { input: 1, output: 1, reasoning: 0 },
-          cost: 0,
-        });
+      f.messages.get(v.sessionID)!.push({
+        id: 'assistant-' + v.sessionID,
+        type: 'assistant',
+        agent: session.agent,
+        model: session.model,
+        time: { created: Date.now(), completed: Date.now() },
+        content: [{ type: 'text', text: 'OK' }],
+        tokens: { input: 1, output: 1, reasoning: 0 },
+        cost: 0,
+      });
       active--;
       return response;
     };
@@ -842,6 +840,82 @@ test('authorized zero-price audit batches run sequentially and record successful
           acknowledgeUsage: true,
         }),
       /Duplicate/,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test('connecting an empty chat preserves identity, project and draft and rejects existing notes before remote creation', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const project = f.repo.createProject('Existing project', '', null),
+      chat = f.repo.createChat('Existing draft', project.id);
+    f.repo.saveSetting(`chat.draft/${chat.id}`, 'Keep this draft');
+    const input = {
+      workspaceId: f.id,
+      projectId: null,
+      providerId: 'nvidia',
+      modelId: 'a',
+      agentId: 'build',
+      variantId: 'low',
+      title: 'Connected draft',
+      interfaceMode: 'chat' as const,
+      chatId: chat.id,
+    };
+    const session = await f.service.create(input);
+    assert.equal(session.chatId, chat.id);
+    assert.equal(session.projectId, project.id);
+    assert.equal(f.repo.chat(chat.id).chat.projectId, project.id);
+    assert.equal(f.repo.chat(chat.id).draft, 'Keep this draft');
+    assert.equal(f.calls.filter((c) => c[0] === 'create').length, 1);
+    const local = f.repo.createChat();
+    f.repo.saveMessage(local.id, 'Preserve existing notes');
+    await assert.rejects(
+      () => f.service.create({ ...input, chatId: local.id }),
+      /empty conversation/,
+    );
+    assert.equal(f.calls.filter((c) => c[0] === 'create').length, 1);
+  } finally {
+    await f.close();
+  }
+});
+
+test('completed ordinary run failures update public model health without changing authentication or replaying prompts', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const session = await f.create();
+    const original = f.api.session.get,
+      when = Date.now();
+    f.api.session.get = async (v: any) => ({
+      ...(await original(v)),
+      outcome: 'failed',
+      time: { created: when - 10, updated: when },
+    });
+    f.messages
+      .get(session.remoteId)!
+      .push({
+        id: 'failed-assistant',
+        type: 'assistant',
+        agent: 'build',
+        model: { providerID: 'nvidia', id: 'a', variant: 'low' },
+        time: { created: when - 10, completed: when },
+        content: [],
+        error: { type: 'provider.transport', message: 'ECONNRESET' },
+      });
+    await f.service.reconcile(true);
+    const model = f.service.snapshot(f.id).catalogue.models.find((m) => m.id === 'a')!;
+    assert.equal(model.readiness, 'CONNECTION_ERROR');
+    assert.equal(model.verification?.kind, 'network');
+    assert.equal(model.auth, 'configured');
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, 0);
+    const at = model.verification?.at;
+    await f.service.reconcile(true);
+    assert.equal(
+      f.service.snapshot(f.id).catalogue.models.find((m) => m.id === 'a')?.verification?.at,
+      at,
     );
   } finally {
     await f.close();

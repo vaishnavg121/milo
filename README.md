@@ -1,12 +1,12 @@
-# Milo · 0.4.1
+# Milo · 0.5.0
 
-Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Live NVIDIA inference remains unverified on this machine: the latest probe timed out; the earlier certificate-chain failure remains a distinct TLS error.**
+Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Live NVIDIA inference remains unverified: bounded requests timed out in both Milo and the native OpenCode CLI. TLS validation remains enabled. No paid-model tests were run.**
 
-![Milo workspace](evidence/v0.4.1/workspace.png)
+![Milo conversation](evidence/v0.5.0/ux/chat.png)
 
 ## Run the desktop app
 
-The current installer is `release/Milo-Setup-0.4.1-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
+The current installer is `release/Milo-Setup-0.5.0-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
@@ -60,7 +60,7 @@ This repository replaces the earlier Jev Forge web prototype; that implementatio
 pnpm.cmd typecheck
 pnpm.cmd test
 pnpm.cmd build
-pnpm.cmd test:opencode # real CLI + isolated HTTP mock + one NVIDIA inference probe; may incur usage
+pnpm.cmd test:opencode # installed-service protocol + local HTTP mock; no live provider inference
 pnpm.cmd test:desktop
 pnpm.cmd test:development
 pnpm.cmd package
@@ -71,7 +71,7 @@ The unit tests exercise real SQLite and filesystem sentinels. Desktop tests laun
 
 `scripts/installer-smoke.ps1` provides guarded **Install** and **Uninstall** stages for an isolated per-user installation. See [PACKAGING.md](PACKAGING.md) before running it; it intentionally refuses to overwrite an existing Milo installation.
 
-See [MILO_V0.4.1_REPORT.md](MILO_V0.4.1_REPORT.md) for current results and manual test steps, [UI_REFINEMENT_REPORT.md](UI_REFINEMENT_REPORT.md) and [M1A_REPORT.md](M1A_REPORT.md) for history, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
+See [MILO_V0.5.0_REPORT.md](MILO_V0.5.0_REPORT.md) for current results and manual test steps, [UI_REFINEMENT_REPORT.md](UI_REFINEMENT_REPORT.md) and [M1A_REPORT.md](M1A_REPORT.md) for history, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
 
 ## OpenCode
 
@@ -84,7 +84,7 @@ Responses and tool details use the existing chat message view; agent changes ref
 `@opencode/client@2.0.32` is the installed v2 CLI's first-party HTTP client. The brief's preferred `@opencode-ai/sdk` targets legacy v1 and is incompatible with this installed API. See the milestone report for the versioned integration references, limits, mocked/live evidence and exact manual verification procedure.
 
 
-### Session controls and provider setup / 0.4.1
+### Session controls and provider setup / 0.5.0
 
 The compact toolbar selects the real primary agent (Build, Plan or configured custom primary), model, and that model's actual reasoning variant independently in the same OpenCode session. Default is always available; unsupported variants are never invented. Agent defaults are displayed while the explicit session model remains independent. Each response retains its actual provider/model/mode/variant after later changes.
 
@@ -93,3 +93,20 @@ Choose model opens a searchable, paginated catalogue with This Project, All Mode
 Configure & Select opens OpenCode's own interactive authentication console. Enter API keys or complete OAuth there, then return to Milo and choose Refresh & select requested model. Milo selects only that requested model after it appears enabled in the project. Cancel keeps the previous model. Credentials already saved in the native console remain OpenCode-managed. Public profile labels and authentication types are displayed where reported; Manage profiles opens OpenCode's native account picker. No account pool or per-session billing-account selection is implemented.
 
 Test Connection requires an explicit usage acknowledgement and sends one short prompt in a separate temporary session with tools denied. Project instructions may be included by OpenCode. It can consume provider credits. TLS, network, rejected credentials, quota/model failures and successful inference have distinct results; authentication presence never means VERIFIED. Last successful inference time survives a later failed test. Cancel requests interrupt and preserves the original conversation.
+
+
+## Chat-first workflow / 0.5.0
+
+New Chat opens a conversation with OpenCode setup and a persistent draft. Choose an explicit folder, connect OpenCode, choose the inference provider/model, primary agent and supported effort, then Send. No model or paid fallback is selected automatically. Local notes remain available as an explicit alternative; existing local-note conversations are preserved. Only an empty conversation can be connected to a new remote session, retaining its identity and project.
+
+The sidebar contains New Chat, Projects, Search, collapsible Pinned, dated Recent Chats and Settings. Recent conversation menus support rename, pin and confirmed delete; projects can be pinned too. The default appearance is solid graphite with one accent and no background animation or glass. Saved Theme Studio/custom settings remain unchanged.
+
+Chat and Work are Milo interface modes, independent of OpenCode Build/Plan/custom primary agents. Chat denies all agent tools in the backend. Work uses the real effective OpenCode rules with approvals. Switching does not send a task. Work's Files, Terminal, Browser and Git buttons open existing tools in a dock without clearing the conversation or draft. Ctrl+Shift+W opens the complete workspace; Ctrl+Shift+L opens all conversations. The last valid view and original session restore after restart, without replacing a missing session or replaying a prompt.
+
+Use + to select files, images, PDFs, DOCX, ZIP contents or a folder reference. Review/remove chips before sending. Files are snapshotted into deduplicated local storage; provider transmission starts only when you submit. Text/code is UTF-8; DOCX converts its main document text; ZIP requires explicit selection of supported entries and has traversal/link/expansion limits. Folder references contain names only, without recursively attaching contents. Images/PDFs require the selected model to report that input modality. Native file drop and PNG paste are supported. Original files are never changed by attaching or removing them.
+
+Browser preview uses a separate sandboxed WebContentsView with no Node or Milo bridge. It supports HTTPS and HTTP localhost, history, reload, errors and confirmed external opening. Downloads/popups/permissions and privileged URL schemes are blocked. Git diffs are read-only and bounded; no staging, committing or pushing of linked repositories is automatic.
+
+Settings groups General/Theme Studio, AI & Agents/Models & Diagnostics, Workspace and Advanced. The audit covers the complete public/project catalogue and distinguishes metadata from actual inference, with last success, latency and classified errors. Batch verification is explicit and sequential, with a request deadline and total time budget; paid/unknown-price or unconfigured choices are refused. Reported $0 pricing is not a subscription quota guarantee.
+
+Ordinary regression commands do not invoke live providers. The separate `test:live-zero` script is gated by `MILO_LIVE_ZERO_PRICE=1` and should be run only after explicitly approving its configured, zero-reported-price model probe. A test recording a timeout is not successful live inference. See the v0.5.0 report for the exact remaining manual checks.

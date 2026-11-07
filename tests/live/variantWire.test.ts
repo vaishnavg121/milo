@@ -184,6 +184,10 @@ test(
         agent.snapshot(id).messages.find((m) => m.role === 'user')?.contextRefs.length,
         1,
       );
+      assert.equal(
+        repo.chat(session.chatId).messages.find((m) => m.role === 'user')?.contextRefs.length,
+        1,
+      );
       await agent.configure({
         workspaceId: id,
         id: session.id,

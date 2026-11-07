@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
   MoreHorizontal,
   Pin,
@@ -38,6 +38,8 @@ export function ChatView({
     [useAI, setAI] = useState(true),
     [mode, setMode] = useState<'chat' | 'work'>('chat');
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
+  const draftInitialized = useRef(false);
+  const updatedAt = data.chats.find((c) => c.id === id)?.updatedAt;
   const mapping = data.chats.find((c) => c.id === id)?.agentSessionId;
   useEffect(() => {
     let live = true;
@@ -45,16 +47,19 @@ export function ChatView({
       .then((d) => {
         if (live) {
           setDetail(d);
-          setText((old) => old || d.draft || '');
-          setAI(Boolean(d.chat.agentSessionId) || d.messages.length === 0);
-          setMode(d.interfaceMode || 'chat');
+          if (!draftInitialized.current) {
+            draftInitialized.current = true;
+            setText(d.draft || '');
+            setAI(Boolean(d.chat.agentSessionId) || d.messages.length === 0);
+            setMode(d.interfaceMode || 'chat');
+          } else if (d.chat.agentSessionId) setAI(true);
         }
       })
       .catch((e) => setError(e.message));
     return () => {
       live = false;
     };
-  }, [id, mapping]);
+  }, [id, mapping, updatedAt]);
   useEffect(() => {
     if (!detail) return;
     const timer = setTimeout(

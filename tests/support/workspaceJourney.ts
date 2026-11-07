@@ -5,6 +5,7 @@ import path from 'node:path';
 export async function workspaceJourney(app: ElectronApplication, root: string, evidence: string) {
   await mkdir(evidence, { recursive: true });
   const page = await app.firstWindow();
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await app.evaluate(({ dialog }, root) => {
@@ -41,7 +42,7 @@ export async function workspaceJourney(app: ElectronApplication, root: string, e
   expect(await app.evaluate(() => (globalThis as any).lastWorkspaceDialog)).toBe(
     'Discard unsaved changes?',
   );
-  await page.getByRole('button', {name:'Milo home',exact:true}).click();
+  await page.getByRole('button', { name: 'Milo home', exact: true }).click();
   await page.keyboard.press('Control+Shift+W');
   await editor.focus();
   await page.keyboard.press('Control+s');

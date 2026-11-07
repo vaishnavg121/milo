@@ -705,3 +705,14 @@
   border-radius: 6px;
   color: var(--text);
 }
+
+.session-toolbar > button[aria-label='Provider account profiles'] {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titlebar .window-controls {
+  margin-left: auto;
+}

@@ -44,7 +44,7 @@ test('packaged workspace bundles Monaco workers and native ConPTY; real edits, s
       .toBe(false);
     app = await launch();
     const restored = await app.firstWindow();
-    await restored.getByRole('button', { name: 'Workspace', exact: true }).click();
+    // The last workspace now restores directly; retain the tab/layout assertions below.
     await expect(restored.getByRole('tab', { name: 'second.py', exact: true })).toBeVisible();
     await expect(restored.getByRole('button', { name: 'Assistant', exact: true })).toHaveAttribute(
       'aria-pressed',

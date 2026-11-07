@@ -250,6 +250,7 @@ export interface AgentOperations {
       title: string;
       variantId?: string | null;
       interfaceMode?: 'chat' | 'work';
+      chatId?: string;
     };
     output: AgentSession;
   };

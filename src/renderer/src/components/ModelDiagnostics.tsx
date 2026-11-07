@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { modelHealth, type AgentModel, type ModelVerification } from '../../../shared/agent';
 import { useAgent } from '../agentState';
 import { request } from '../state';
@@ -23,6 +23,13 @@ export function ModelDiagnostics() {
     agentId: '',
     variantId: null as string | null,
   });
+  useEffect(() => {
+    setModels([]);
+    setSelected([]);
+    setResults([]);
+    setAck(false);
+    setOffset(0);
+  }, [workspace?.id]);
   const key = (m: AgentModel) => `${m.providerId}/${m.id}`,
     eligible = (m: AgentModel) =>
       m.inProject &&
@@ -90,7 +97,11 @@ export function ModelDiagnostics() {
           onClick={() =>
             void request('clipboard.write', {
               text: JSON.stringify(
-                { at: new Date().toISOString(), workspace: workspace?.name, models },
+                {
+                  at: new Date().toISOString(),
+                  workspace: workspace?.name,
+                  models: models.map((m) => ({ ...m, health: modelHealth(m) })),
+                },
                 null,
                 2,
               ),

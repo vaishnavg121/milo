@@ -196,6 +196,7 @@ export function AgentPanel({
           <span role="status">
             {phase}
             {state?.version ? ` · v${state.version}` : ''}
+            {workspace && <span title={workspace.path}> · {workspace.name}</span>}
           </span>
         </div>
         <Button
@@ -317,27 +318,29 @@ export function AgentPanel({
               setVariant(v.variantId);
             }}
           />
-          <label>
-            Milo project
-            <select
-              aria-label="OpenCode Milo project"
-              value={projectId}
-              disabled={!ready || busy || Boolean(running)}
-              onChange={(e) => setProject(e.target.value)}
-            >
-              <option value="">Workspace project · create or reuse</option>
-              {data.projects
-                .filter(
-                  (p) =>
-                    !p.directory || p.directory.toLowerCase() === workspace?.path.toLowerCase(),
-                )
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-            </select>
-          </label>
+          {!chatId && (
+            <label>
+              Milo project
+              <select
+                aria-label="OpenCode Milo project"
+                value={projectId}
+                disabled={!ready || busy || Boolean(running)}
+                onChange={(e) => setProject(e.target.value)}
+              >
+                <option value="">Workspace project · create or reuse</option>
+                {data.projects
+                  .filter(
+                    (p) =>
+                      !p.directory || p.directory.toLowerCase() === workspace?.path.toLowerCase(),
+                  )
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           <p>
             Only the explicitly opened workspace is attached. File reads, writes and shell commands
             require provider approvals. Listed models can still require provider authentication.

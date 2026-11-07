@@ -29,7 +29,18 @@ export function SessionToolbar({
   return (
     <>
       <div className="session-toolbar" aria-label="OpenCode session configuration">
-        <span className="session-brand" title="Coding-agent runtime">OpenCode</span>
+        <span className="session-brand" title="Coding-agent runtime">
+          OpenCode
+        </span>
+        <Button
+          type="button"
+          disabled={disabled}
+          onClick={() => setPicker(true)}
+          aria-label="Choose OpenCode model"
+        >
+          {model?.name || value.modelId || 'Choose model'}
+          <small>{value.providerId || 'Search catalogue'}</small>
+        </Button>
         <label>
           Agent
           <select
@@ -47,15 +58,6 @@ export function SessionToolbar({
             ))}
           </select>
         </label>
-        <Button
-          type="button"
-          disabled={disabled}
-          onClick={() => setPicker(true)}
-          aria-label="Choose OpenCode model"
-        >
-          {model?.name || value.modelId || 'Choose model'}
-          <small>{value.providerId || 'Search catalogue'}</small>
-        </Button>
         <label>
           Thinking effort
           <select
@@ -72,16 +74,18 @@ export function SessionToolbar({
             ))}
           </select>
         </label>
-        <Button
-          type="button"
-          disabled={disabled || !value.providerId}
-          onClick={() => setPicker(true)}
-          aria-label="Provider account profiles"
-        >
-          {provider?.profiles?.length
-            ? provider.profiles.map((p) => `${p.label} (${p.type})`).join(', ')
-            : 'Profile not reported'}
-        </Button>
+        {Boolean(provider?.profiles?.length) && (
+          <Button
+            type="button"
+            disabled={disabled || !value.providerId}
+            onClick={() => setPicker(true)}
+            aria-label="Provider account profiles"
+          >
+            {provider?.profiles?.length
+              ? provider.profiles.map((p) => `${p.label} (${p.type})`).join(', ')
+              : 'Profile not reported'}
+          </Button>
+        )}
       </div>
       {agent?.modelOverride && (
         <small className="agent-mode-note">
@@ -341,8 +345,15 @@ export function ModelPicker({
                     }}
                   >
                     <strong>{m.name}</strong>
-                    <small>{state?.catalogue.providers.find(p=>p.id===m.providerId)?.name||m.providerId}</small>
-                    <span className={`health-dot health-${modelHealth(m).toLowerCase()}`} title={modelHealth(m)} aria-label={modelHealth(m)} />
+                    <small>
+                      {state?.catalogue.providers.find((p) => p.id === m.providerId)?.name ||
+                        m.providerId}
+                    </small>
+                    <span
+                      className={`health-dot health-${modelHealth(m).toLowerCase()}`}
+                      title={modelHealth(m)}
+                      aria-label={modelHealth(m)}
+                    />
                   </button>
                   <button
                     className="model-favorite"

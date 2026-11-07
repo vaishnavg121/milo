@@ -412,6 +412,7 @@ export class AgentService {
     title: string;
     variantId?: string | null;
     interfaceMode?: 'chat' | 'work';
+    chatId?: string;
   }) {
     if (this.busy || this.running)
       throw new Error('Stop the current task before creating another session.');
@@ -419,14 +420,22 @@ export class AgentService {
       client = this.ready();
     if (this.workspaceId !== input.workspaceId)
       throw new Error('Connect the selected workspace first.');
+    const original = input.chatId ? this.repo.chat(input.chatId) : null;
+    if (original && (original.chat.agentSessionId || original.messages.length))
+      throw Error(
+        'Only a new empty conversation can be connected. Existing history was preserved.',
+      );
+    if (original && input.projectId && input.projectId !== original.chat.projectId)
+      throw Error('Change this conversation’s project before connecting OpenCode.');
+    const requestedProjectId = original ? original.chat.projectId : input.projectId;
     const agent = this.model(
       input.providerId,
       input.modelId,
       input.agentId,
       input.variantId || null,
     );
-    if (input.projectId) {
-      const project = this.repo.project(input.projectId);
+    if (requestedProjectId) {
+      const project = this.repo.project(requestedProjectId);
       if (
         project.directory &&
         path.resolve(project.directory).toLowerCase() !== directory.toLowerCase()
@@ -462,12 +471,13 @@ export class AgentService {
         await client.session.remove({ sessionID: remote.id }).catch(() => {});
         throw error;
       }
-      const projectId =
-        input.projectId ||
-        this.repo
-          .snapshot()
-          .projects.find((p) => p.directory?.toLowerCase() === directory.toLowerCase())?.id ||
-        this.repo.createProject(path.basename(directory), 'OpenCode workspace', directory).id;
+      const projectId = original
+        ? original.chat.projectId
+        : input.projectId ||
+          this.repo
+            .snapshot()
+            .projects.find((p) => p.directory?.toLowerCase() === directory.toLowerCase())?.id ||
+          this.repo.createProject(path.basename(directory), 'OpenCode workspace', directory).id;
       this.selected = this.store.create({
         ...input,
         variantId: input.variantId || null,
@@ -590,6 +600,7 @@ export class AgentService {
         text,
         ...(attached.files.length ? { files: attached.files } : {}),
       });
+      if (submitted?.id) this.repo.saveSetting(`chat.draft/${session.chatId}`, '');
       if (submitted?.id && attached.refs.length)
         this.attachments?.submitted(session.chatId, submitted.id, attached.refs);
       if (submitted?.id)
@@ -929,6 +940,43 @@ export class AgentService {
           failure?.type === 'assistant' && failure.error
             ? safeDetail(failure.error.message)
             : this.providerNotice;
+        if (
+          info.outcome === 'failed' &&
+          !active[selected.remoteId] &&
+          failure?.type === 'assistant' &&
+          failure.error &&
+          failure.model
+        ) {
+          const at = new Date(failure.time.completed || info.time.updated).toISOString(),
+            previous = this.modelCatalogue.verification(
+              selected.workspaceId,
+              failure.model.providerID,
+              failure.model.id,
+            );
+          if (!previous || Date.parse(at) > Date.parse(previous.at)) {
+            const classified = classifyProviderError(providerError(failure.error));
+            this.modelCatalogue.saveVerification(
+              selected.workspaceId,
+              failure.model.providerID,
+              failure.model.id,
+              {
+                ...classified,
+                at,
+                variantId:
+                  failure.model.variant && failure.model.variant !== 'default'
+                    ? failure.model.variant
+                    : null,
+                diagnostic:
+                  classified.kind === 'quota'
+                    ? /429|\brate.?limit|too many requests/i.test(providerError(failure.error))
+                      ? 'rate_limit'
+                      : 'credits'
+                    : (classified.kind as ModelVerification['diagnostic']),
+              },
+            );
+            this.catalogue.revision++;
+          }
+        }
         if (
           info.outcome === 'succeeded' &&
           !active[selected.remoteId] &&

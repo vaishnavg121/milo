@@ -395,6 +395,7 @@ async function dispatch(operation: Operation, input: any) {
         'pdf',
       ]);
       const message = repository.saveMessage(input.chatId, input.content);
+      repository.saveSetting(`chat.draft/${input.chatId}`, '');
       if (attached.refs.length) {
         repository.db
           .prepare('UPDATE messages SET contextRefs=? WHERE id=?')
@@ -487,6 +488,7 @@ function createWindow() {
   });
   window.webContents.on('will-attach-webview', (event) => event.preventDefault());
   window.webContents.on('render-process-gone', () => {
+    preview.close();
     terminals.closeAll();
     void agents.disconnect().catch(() => {});
     dirtyFiles = 0;

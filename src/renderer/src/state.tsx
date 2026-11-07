@@ -73,7 +73,10 @@ export function MiloProvider({ children }: { children: ReactNode }) {
         try {
           const preferences = await request('preferences.update', { themeStudio: next });
           if (generation === themeGeneration.current) {
-            setData((current) => ({ ...current, preferences }));
+            setData((current) => ({
+              ...current,
+              preferences: { ...current.preferences, themeStudio: preferences.themeStudio },
+            }));
             setPreview(null);
             setThemeSaving(false);
           }

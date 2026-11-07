@@ -12,9 +12,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
   let app = await launch(data);
   try {
     let page = await app.firstWindow();
-    await expect(
-      page.getByRole('heading', { name: 'What are we working on?' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What are we working on?' })).toBeVisible();
     await mkdir('evidence/v0.5.0/regression', { recursive: true });
     await page.screenshot({ path: 'evidence/v0.5.0/regression/home.png', animations: 'disabled' });
     // Mock the native picker result, exercising the real directory-grant validation path.
@@ -27,8 +25,12 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await page.getByRole('button', { name: 'Create project', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Lighthouse', exact: true })).toBeVisible();
     await expect(page.getByText(linked, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Pin project', exact: true }).click();
+    await expect(
+      page.locator('.pinned-section').getByRole('button', { name: 'Lighthouse', exact: true }),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'New project chat', exact: true }).click();
-    await page.getByRole('button',{name:'Local notes',exact:true}).click();
+    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
     const note =
       '# Lighthouse architecture\n\nKeep the core small.\n\n```typescript\nconst localFirst = true;\n```\n\nA private nebula for ideas.';
     await page.getByLabel('Write a local note').fill(note);
@@ -82,9 +84,9 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await app.close();
     app = await launch(data);
     page = await app.firstWindow();
-    await expect(
-      page.getByRole('heading', { name: 'What are we working on?' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Milo home', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'What are we working on?' })).toBeVisible();
     expect(
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds().width),
     ).toBe(1110);
@@ -122,7 +124,10 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await page.getByLabel('Project name').fill('Lighthouse studio');
     await page.getByRole('button', { name: 'Save project' }).click();
     await expect(page.getByRole('heading', { name: 'Lighthouse studio' })).toBeVisible();
-    await page.screenshot({ path: 'evidence/v0.5.0/regression/project.png', animations: 'disabled' });
+    await page.screenshot({
+      path: 'evidence/v0.5.0/regression/project.png',
+      animations: 'disabled',
+    });
     await page.getByRole('button', { name: 'Remove project from Milo' }).click();
     await expect(
       page.getByRole('heading', { name: 'Make space for something good' }),
@@ -149,9 +154,7 @@ test('IPC rejects unsafe input; renderer content and navigation stay isolated; w
   const app = await launch(data);
   try {
     const page = await app.firstWindow();
-    await expect(
-      page.getByRole('heading', { name: 'What are we working on?' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What are we working on?' })).toBeVisible();
     expect(
       await page.evaluate(() =>
         window.milo.invoke('project.create', {
@@ -178,7 +181,7 @@ test('IPC rejects unsafe input; renderer content and navigation stay isolated; w
     });
     expect(rejected).toMatchObject({ ok: false, error: 'Untrusted IPC sender.' });
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
-    await page.getByRole('button',{name:'Local notes',exact:true}).click();
+    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
     await page
       .getByLabel('Write a local note')
       .fill(
@@ -211,7 +214,7 @@ test('IPC rejects unsafe input; renderer content and navigation stay isolated; w
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setBounds({ width: 900, height: 640 }),
     );
-    await page.getByRole('button', {name:'Milo home',exact:true}).click();
+    await page.getByRole('button', { name: 'Milo home', exact: true }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );

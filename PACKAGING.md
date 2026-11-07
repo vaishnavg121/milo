@@ -13,9 +13,9 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/Milo-Setup-0.4.1-x64.exe` — per-user assisted installer.
+- `release/Milo-Setup-0.5.0-x64.exe` — per-user assisted installer.
 - `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
-- `release/Milo-Setup-0.4.1-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+- `release/Milo-Setup-0.5.0-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
@@ -61,3 +61,12 @@ The packaged app includes the pinned first-party v2 HTTP client but does not bun
 The package includes `resources/opencode-catalog.json` as a public extraResource. Main resolves it relative to `process.resourcesPath` in a packaged app, so browsing discovery does not depend on the checkout. Existing ASAR isolation, local Monaco workers, node-pty unpacking, application identity and data preservation remain unchanged. The separately installed OpenCode CLI and its authentication data are never bundled.
 
 The v0.4.1 package journeys verify real session model/mode/variant changes and resume via the exact typed backend, along with bundled editor, terminal, persistence and security regressions. No Vite server is needed. These are session/protocol tests, not proof of successful NVIDIA inference. The current detailed results and installer digest are in `MILO_V0.4.1_REPORT.md` and `evidence/v0.4.1/verification.json`.
+
+
+## Desktop simplification / 0.5.0
+
+The release installer is `release/Milo-Setup-0.5.0-x64.exe`; run `release/win-unpacked/Milo.exe` with its complete directory for the unpacked application. Identity, normal data path, per-user assisted NSIS settings, shortcut ownership guards and data-preserving uninstall are unchanged. No updater or publishing channel was activated.
+
+The v0.5.0 release suites run conversation/mode/attachment/drop/paste/export/restart and isolated-browser checks in native, Vite development and packaged Windows builds. Packaged verification also runs the existing local Monaco/ConPTY/Git and real OpenCode session-selection journeys. The public catalogue remains a verified extraResource; OpenCode itself and its credentials are not bundled. The current exact results/digests and installer guard outcome are in `MILO_V0.5.0_REPORT.md` and `evidence/v0.5.0/verification.json`.
+
+`pnpm test:opencode` is now a repeatable installed-service and local-mock test, with no live provider inference. `test:live-zero` requires `MILO_LIVE_ZERO_PRICE=1`; it is a separate explicitly approved probe, not a normal packaging step. This release's NVIDIA timeout evidence does not constitute successful live coding. Native authentication/account switching still requires human account verification.

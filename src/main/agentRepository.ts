@@ -44,6 +44,8 @@ export class AgentRepository {
       throw Error(
         'Only a new empty chat can be connected. Existing history is preserved; start a new OpenCode conversation.',
       );
+    if (existing && existing.chat.projectId !== input.projectId)
+      throw Error('The original conversation project must be preserved.');
     const chat = existing?.chat || this.repo.createChat(input.title, input.projectId);
     try {
       const row: AgentSession = {
@@ -105,7 +107,7 @@ export class AgentRepository {
           session.id,
         );
       const statement = this.repo.db.prepare(
-        'INSERT INTO messages(id,chatId,content,role,agentId,modelId,accountId,state,toolEvents,contextRefs,createdAt,execution) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,state=excluded.state,toolEvents=excluded.toolEvents,agentId=excluded.agentId,modelId=excluded.modelId,execution=coalesce(messages.execution,excluded.execution)',
+        'INSERT INTO messages(id,chatId,content,role,agentId,modelId,accountId,state,toolEvents,contextRefs,createdAt,execution) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,state=excluded.state,toolEvents=excluded.toolEvents,agentId=excluded.agentId,modelId=excluded.modelId,contextRefs=excluded.contextRefs,execution=coalesce(messages.execution,excluded.execution)',
       );
       for (const m of messages)
         statement.run(
