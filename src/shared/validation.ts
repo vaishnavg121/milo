@@ -121,6 +121,7 @@ export const schemas = {
     workspaceId: id,
     afterRevision: z.number().int().min(-1).optional(),
   }),
+  'agent.interfaceMode':z.strictObject({workspaceId:id,id,mode:z.enum(['chat','work'])}),
   'agent.audit': z.strictObject({ workspaceId: id }),
   'agent.verifyBatch': z.strictObject({
     workspaceId: id,
@@ -186,6 +187,7 @@ export const schemas = {
     agentId: z.string().min(1).max(200),
     title: name,
     variantId: z.string().min(1).max(100).nullable().optional(),
+    interfaceMode:z.enum(['chat','work']).optional(),
   }),
   'agent.resume': z.strictObject({ workspaceId: id, id }),
   'agent.prompt': z.strictObject({

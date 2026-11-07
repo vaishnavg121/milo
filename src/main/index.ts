@@ -53,6 +53,7 @@ let shutdownFinished = false;
 let shutdownStarted = false;
 async function agentDispatch(operation: Operation, input: any) {
   switch (operation) {
+    case 'agent.interfaceMode':return agents.interfaceMode(input.workspaceId,input.id,input.mode);
     case 'agent.audit':
       return agents.audit(input.workspaceId);
     case 'agent.verifyBatch':

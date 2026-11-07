@@ -163,6 +163,7 @@ export type AgentSnapshot = {
   reconciled: boolean;
 };
 export interface AgentOperations {
+ 'agent.interfaceMode':{input:{workspaceId:string;id:string;mode:'chat'|'work'};output:boolean};
   'agent.audit': {
     input: { workspaceId: string };
     output: { models: AgentModel[]; providers: AgentProviderInfo[]; at: string; source: string };
@@ -245,6 +246,7 @@ export interface AgentOperations {
       agentId: string;
       title: string;
       variantId?: string | null;
+      interfaceMode?:'chat'|'work';
     };
     output: AgentSession;
   };

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { AgentModel } from '../../../shared/agent';
+import { modelHealth, variantLabel, type AgentModel } from '../../../shared/agent';
 import { useAgent } from '../agentState';
 import { request } from '../state';
 import { Button, Dialog } from './ui';
@@ -29,9 +29,9 @@ export function SessionToolbar({
   return (
     <>
       <div className="session-toolbar" aria-label="OpenCode session configuration">
-        <span className="session-brand">OpenCode</span>
+        <span className="session-brand" title="Coding-agent runtime">OpenCode</span>
         <label>
-          Mode
+          Agent
           <select
             aria-label="OpenCode agent"
             disabled={disabled}
@@ -67,7 +67,7 @@ export function SessionToolbar({
             <option value="">Default</option>
             {model?.variants?.map((v) => (
               <option key={v} value={v}>
-                {v}
+                {variantLabel(v)}
               </option>
             ))}
           </select>
@@ -91,10 +91,6 @@ export function SessionToolbar({
           keeps the session's explicit model independent.
         </small>
       )}
-      <small className="agent-mode-note">
-        Primary modes use real OpenCode agents. Shell remains approval-controlled in Build and Plan;
-        existing deny rules are retained.
-      </small>
       {picker &&
         createPortal(
           <ModelPicker
@@ -345,12 +341,8 @@ export function ModelPicker({
                     }}
                   >
                     <strong>{m.name}</strong>
-                    <code>
-                      {m.providerId}/{m.id}
-                    </code>
-                    <span className={`model-state state-${m.readiness.toLowerCase()}`}>
-                      {m.readiness}
-                    </span>
+                    <small>{state?.catalogue.providers.find(p=>p.id===m.providerId)?.name||m.providerId}</small>
+                    <span className={`health-dot health-${modelHealth(m).toLowerCase()}`} title={modelHealth(m)} aria-label={modelHealth(m)} />
                   </button>
                   <button
                     className="model-favorite"
@@ -398,7 +390,7 @@ export function ModelPicker({
           <section className="model-details" aria-label="Selected model details">
             {requested ? (
               <>
-                <span className="model-state">{requested.readiness}</span>
+                <span className="model-state">{modelHealth(requested)}</span>
                 <h3>{requested.name}</h3>
                 <code>
                   {requested.providerId}/{requested.id}

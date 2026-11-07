@@ -754,3 +754,8 @@ test('full public audit covers every discoverable model and refuses paid or unkn
     await f.close();
   }
 });
+
+
+test('Chat and Work are backend permission modes independent of primary agent and remote identity',async()=>{
+ const f=fixture();try{await f.service.connect(f.id);const selected=await f.create();await f.service.interfaceMode(f.id,selected.id,'chat');assert.deepEqual(f.calls.filter(c=>c[0]==='permissions').at(-1)[1].permissions.at(-1),{action:'*',resource:'*',effect:'deny'});await f.service.prompt(f.id,selected.id,'Explain only');assert.equal(f.calls.filter(c=>c[0]==='permissions').at(-1)[1].permissions.at(-1).effect,'deny');await f.service.interfaceMode(f.id,selected.id,'work');assert.equal(f.service.snapshot(f.id).selected?.remoteId,selected.remoteId);assert.equal(f.service.snapshot(f.id).selected?.agentId,'build');}finally{await f.close();}
+});
