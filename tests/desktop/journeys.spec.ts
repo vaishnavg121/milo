@@ -99,7 +99,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
         getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
       ),
     ).toBe('#17181e');
-    await page.getByRole('button', { name: 'Chats', exact: true }).click();
+    await page.keyboard.press('Control+Shift+L');
     await page.locator('.chat-library-row').filter({ hasText: 'Architecture notebook' }).click();
     await expect(page.locator('.message')).toHaveCount(1);
     await expect(page.locator('.message')).toContainText('A private nebula');
@@ -129,7 +129,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     expect(await readFile(path.join(linked, 'sentinel.txt'), 'utf8')).toBe(
       'source files are not Milo metadata',
     );
-    await page.getByRole('button', { name: 'Chats', exact: true }).click();
+    await page.keyboard.press('Control+Shift+L');
     await page.locator('.chat-library-row').filter({ hasText: 'Architecture notebook' }).click();
     await expect(page.getByLabel('Project', { exact: true })).toHaveValue('');
     await page.getByRole('button', { name: 'Chat actions' }).click();
@@ -209,7 +209,7 @@ test('IPC rejects unsafe input; renderer content and navigation stay isolated; w
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setBounds({ width: 900, height: 640 }),
     );
-    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await page.getByRole('button', {name:'Milo home',exact:true}).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );

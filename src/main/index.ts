@@ -53,7 +53,8 @@ let shutdownFinished = false;
 let shutdownStarted = false;
 async function agentDispatch(operation: Operation, input: any) {
   switch (operation) {
-    case 'agent.interfaceMode':return agents.interfaceMode(input.workspaceId,input.id,input.mode);
+    case 'agent.interfaceMode':
+      return agents.interfaceMode(input.workspaceId, input.id, input.mode);
     case 'agent.audit':
       return agents.audit(input.workspaceId);
     case 'agent.verifyBatch':
@@ -243,6 +244,13 @@ async function dispatch(operation: Operation, input: any) {
   switch (operation) {
     case 'snapshot':
       return repository.snapshot();
+    case 'project.pin': {
+      repository.project(input.id);
+      const pins = new Set(repository.setting<string[]>('ui.pinnedProjects', []));
+      input.pinned ? pins.add(input.id) : pins.delete(input.id);
+      repository.saveSetting('ui.pinnedProjects', [...pins]);
+      return true;
+    }
     case 'project.create':
       return repository.createProject(
         input.name,

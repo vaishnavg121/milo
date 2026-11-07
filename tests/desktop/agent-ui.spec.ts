@@ -148,7 +148,7 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
       });
     }, root);
     const page = await app.firstWindow();
-    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await page.keyboard.press('Control+Shift+W');
     await page.getByRole('button', { name: 'Open Folder', exact: true }).click();
     const panel = page.locator('.compact-agent');
     await panel.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();

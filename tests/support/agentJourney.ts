@@ -9,7 +9,7 @@ export async function agentConnectionJourney(
   await app.evaluate(({ dialog }, root) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
   }, root);
-  await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+  await page.keyboard.press('Control+Shift+W');
   await page.getByRole('button', { name: 'Open Folder', exact: true }).click();
   await expect(page.getByRole('tree', { name: 'Workspace files' })).toBeVisible();
   const panel = page.locator('.compact-agent');
@@ -135,7 +135,7 @@ export async function agentResumeJourney(
   },
 ) {
   const page = await app.firstWindow();
-  await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+  await page.keyboard.press('Control+Shift+W');
   const panel = page.locator('.compact-agent');
   await expect(panel).toContainText('Saved session · resume required');
   await panel.getByRole('button', { name: 'Resume saved session', exact: true }).click();

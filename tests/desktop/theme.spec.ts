@@ -133,7 +133,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       window.restore();
       window.focus();
     });
-    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await page.keyboard.press('Control+Shift+W');
     await expect(
       page.getByText('No shell is running. Start PowerShell when ready.', { exact: false }),
     ).toBeVisible();
@@ -169,7 +169,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
         )
       ).trim(),
     ).toBe('#c1b2e8');
-    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await page.keyboard.press('Control+Shift+W');
     await expect(page.getByRole('button', { name: 'Exit Focus Mode' })).toBeVisible();
     await page.getByRole('button', { name: 'Exit Focus Mode' }).click();
     await expect(page.getByRole('separator', { name: 'Resize explorer panel' })).toHaveAttribute(
@@ -185,7 +185,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setBounds({ width: 900, height: 640 }),
     );
-    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await page.getByRole('button', {name:'Milo home',exact:true}).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -193,7 +193,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       path: 'evidence/v0.5.0/themes/compact-light.png',
       animations: 'disabled',
     });
-    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await page.keyboard.press('Control+Shift+W');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -201,7 +201,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       path: 'evidence/v0.5.0/themes/compact-workspace.png',
       animations: 'disabled',
     });
-    await page.getByRole('button', { name: 'Chats', exact: true }).click();
+    await page.keyboard.press('Control+Shift+L');
     await page.locator('.chat-library-row').first().click();
     await expect(page.locator('.message')).toContainText('A quieter place to build.');
   } finally {

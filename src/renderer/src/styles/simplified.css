@@ -1,0 +1,120 @@
+.desktop-shell {
+  grid-template-columns: 244px minmax(0, 1fr);
+}
+.sidebar {
+  padding: 18px 12px 10px;
+}
+.sidebar-brand {
+  padding: 0 8px 22px;
+}
+.wordmark {
+  font-size: 21px;
+  letter-spacing: -0.6px;
+}
+.new-chat-action {
+  border: 1px solid var(--border-strong);
+  background: var(--selected);
+  margin-bottom: 8px;
+}
+.sidebar-scroll {
+  margin-top: 22px;
+}
+.sidebar-label {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  margin: 12px 8px;
+}
+.sidebar-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 10px 8px;
+}
+.history-date {
+  font-size: 10px;
+  color: var(--faint);
+  margin: 14px 8px 4px;
+}
+.pinned-section {
+  margin-bottom: 24px;
+}
+.pinned-section summary {
+  cursor: pointer;
+}
+.sidebar-chat-row {
+  display: flex;
+  position: relative;
+  min-width: 0;
+  align-items: center;
+}
+.sidebar-chat-row > .recent-item {
+  flex: 1;
+  min-width: 0;
+  padding-right: 25px;
+}
+.chat-row-menu {
+  position: absolute;
+  right: 5px;
+  width: 24px;
+  color: var(--muted);
+  font-size: 18px;
+  opacity: 0;
+}
+.sidebar-chat-row:hover .chat-row-menu,
+.chat-row-menu:focus-visible {
+  opacity: 1;
+}
+.sidebar-context {
+  position: absolute;
+  top: 32px;
+  right: 0;
+  z-index: 60;
+}
+.collapsed .sidebar-scroll {
+  display: none;
+}
+.health-dot {
+  width: 7px;
+  height: 7px;
+  display: inline-block;
+  border-radius: 50%;
+  background: var(--faint);
+  flex-shrink: 0;
+}
+.health-verified {
+  background: var(--sage-text);
+}
+.health-configured {
+  background: var(--accent);
+}
+.health-error {
+  background: var(--danger);
+}
+.health-unavailable {
+  opacity: 0.4;
+}
+.model-row {
+  position: relative;
+  padding: 11px 28px 11px 12px;
+}
+.model-row > .health-dot {
+  position: absolute;
+  right: 12px;
+  top: 18px;
+}
+.model-row > small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.model-row strong {
+  font-weight: 500;
+}
+.session-toolbar {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.session-toolbar > label {
+  max-width: 170px;
+}
+.session-toolbar .agent-mode-note {
+  display: none;
+}

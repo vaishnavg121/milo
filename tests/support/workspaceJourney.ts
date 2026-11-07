@@ -16,7 +16,7 @@ export async function workspaceJourney(app: ElectronApplication, root: string, e
     };
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: root + '\\copy.ts' });
   }, root);
-  await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+  await page.keyboard.press('Control+Shift+W');
   await page.getByRole('button', { name: 'Open Folder', exact: true }).click();
   await expect(page.getByRole('tree', { name: 'Workspace files' })).toBeVisible();
   await expect(page.locator('.workspace-pathbar')).toContainText(root);
@@ -41,8 +41,8 @@ export async function workspaceJourney(app: ElectronApplication, root: string, e
   expect(await app.evaluate(() => (globalThis as any).lastWorkspaceDialog)).toBe(
     'Discard unsaved changes?',
   );
-  await page.getByRole('button', { name: 'Home', exact: true }).click();
-  await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+  await page.getByRole('button', {name:'Milo home',exact:true}).click();
+  await page.keyboard.press('Control+Shift+W');
   await editor.focus();
   await page.keyboard.press('Control+s');
   await expect
@@ -229,7 +229,7 @@ export async function workspaceJourney(app: ElectronApplication, root: string, e
   await page.screenshot({ path: path.join(evidence, 'workspace.png'), animations: 'disabled' });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Light', exact: true }).click();
-  await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+  await page.keyboard.press('Control+Shift+W');
   await page.screenshot({
     path: path.join(evidence, 'workspace-light.png'),
     animations: 'disabled',

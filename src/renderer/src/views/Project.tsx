@@ -31,6 +31,15 @@ export function ProjectView({
   const activity = data.activity.filter((a) => a.projectId === project.id).slice(0, 7);
   return (
     <div className="project-page page-enter">
+      <Button
+        onClick={() =>
+          void request('project.pin', { id: project.id, pinned: !project.pinned }).then(() =>
+            refresh(),
+          )
+        }
+      >
+        {project.pinned ? 'Unpin project' : 'Pin project'}
+      </Button>
       <header className="project-heading">
         <span className="project-symbol large">
           <Folder size={29} />

@@ -2,6 +2,7 @@ import type { ThemeStudio, WorkspaceLayout } from './appearance';
 import type { WorkspaceOperations } from './workspace';
 import type { AgentOperations, RunConfiguration } from './agent';
 export type Project = {
+  pinned?: boolean;
   id: string;
   name: string;
   description: string;
@@ -74,6 +75,7 @@ export type AppInfo = {
 };
 export type ChatDetail = { chat: Chat; messages: Message[] };
 export interface Operations extends WorkspaceOperations, AgentOperations {
+  'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };
   'project.create': {
     input: { name: string; description: string; directoryToken?: string };

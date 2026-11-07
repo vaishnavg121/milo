@@ -31,7 +31,7 @@ test('functional workspace: real explorer, Monaco, conflicts, PowerShell, Git, a
       .toBe(false);
     app = await launch(data);
     const page = await app.firstWindow();
-    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await page.keyboard.press('Control+Shift+W');
     await expect(page.locator('.workspace-pathbar')).toContainText(root);
     await expect(page.getByRole('tab', { name: 'second.py', exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'PowerShell 1', exact: true })).toHaveCount(0);
@@ -74,7 +74,7 @@ test('workspace errors and unsaved context remain safe across missing files, per
       dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false });
     }, root);
     const page = await app.firstWindow();
-    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await page.keyboard.press('Control+Shift+W');
     await page.getByRole('button', { name: 'Open Folder', exact: true }).click();
     await page.getByRole('treeitem', { name: 'binary.dat', exact: true }).click();
     await expect(

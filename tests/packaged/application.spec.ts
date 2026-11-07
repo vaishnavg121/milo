@@ -40,7 +40,7 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
     await expect(page.locator('html')).toHaveAttribute('data-palette', 'forest');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(page.getByRole('button', { name: 'Expand sidebar', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Chats', exact: true }).click();
+    await page.keyboard.press('Control+Shift+L');
     await page.locator('.chat-library-row').first().click();
     await expect(page.locator('.message')).toContainText('Packaged milestone evidence');
     expect(externalRequests).toEqual([]);

@@ -273,7 +273,9 @@ export class Repository {
   }
   snapshot(): Snapshot {
     return {
-      projects: this.all<Project>('SELECT * FROM projects ORDER BY updatedAt DESC, rowid DESC'),
+      projects: this.all<Project>('SELECT * FROM projects ORDER BY updatedAt DESC, rowid DESC').map(
+        (p) => ({ ...p, pinned: this.setting<string[]>('ui.pinnedProjects', []).includes(p.id) }),
+      ),
       chats: this.all<Chat>(
         'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount, (SELECT id FROM agent_sessions a WHERE a.chatId=c.id) AS agentSessionId FROM chats c ORDER BY pinned DESC,updatedAt DESC,c.rowid DESC',
       ).map((c) => ({ ...c, pinned: Boolean(c.pinned) })),

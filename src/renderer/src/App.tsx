@@ -59,6 +59,16 @@ function Desktop() {
     const key = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return;
       const letter = event.key.toLowerCase();
+      if (event.shiftKey && letter === 'w') {
+        event.preventDefault();
+        setRoute({ page: 'workspace' });
+        return;
+      }
+      if (event.shiftKey && letter === 'l') {
+        event.preventDefault();
+        setRoute({ page: 'chats' });
+        return;
+      }
       if (letter === 'k') {
         event.preventDefault();
         setSearch(true);
