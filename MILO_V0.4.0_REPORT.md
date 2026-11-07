@@ -112,3 +112,5 @@ Recommended v0.4.1: resolve trusted provider transport, complete the exact live 
 ## Git delivery
 
 The existing `master` checkout was clean at baseline and already contained `3347d18` / `ffee9f5`. Author identity was verified. No Git remote is configured, so no push was attempted. Implementation and verification changes are committed locally; the final delivery record below identifies the implementation commit. Release binaries remain ignored, available at the paths above.
+
+Implementation and verification commit: `1e56c0e1772a461bad5dca4604612a75ce18ef89` on `master`. The following documentation-only commit records this hash; it changes no runtime code or packaged artifact. No remote/push exists.
