@@ -82,4 +82,6 @@ Manual remaining checks: open a disposable folder in packaged Milo, configure an
 
 ## Git delivery
 
-The intended existing default branch is `master`. Completed source, tests, safe evidence and documentation are committed there after verification. No Git remote is configured, so there is no authorized push destination and no push is attempted. The implementation commit is recorded in the final delivery update. Generated binaries, local logs, databases, dependencies and credentials remain ignored.
+The intended existing default branch is `master`. Completed source, tests, safe evidence and documentation are committed there after verification. No Git remote is configured, so there is no authorized push destination and no push is attempted. Implementation commit: `640ac1434dfa05f5042aa254de266b43302b617d`. The subsequent documentation-only commit records this exact tested source SHA. Generated binaries, local logs, databases, dependencies and credentials remain ignored.
+
+Installer SHA-256: `a9793f3e03e239a60382309459faa15d4032c09948ae8ead3684db2fb1e21d72` (153457384 bytes).
