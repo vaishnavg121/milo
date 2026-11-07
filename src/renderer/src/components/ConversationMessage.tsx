@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Check } from 'lucide-react';
+import type { Attachment } from '../../../shared/attachments';
 import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
 import { fullDate, request } from '../state';
@@ -28,6 +29,17 @@ export function ConversationMessage({ message }: { message: Message }) {
         <Suspense fallback={<p className="markdown">{message.content}</p>}>
           <Markdown content={message.content} />
         </Suspense>
+        {Boolean(message.contextRefs.length) && (
+          <div className="message-attachments">
+            {(message.contextRefs as Attachment[])
+              .filter((a) => a.name && a.kind)
+              .map((a) => (
+                <span key={a.id}>
+                  {a.name} · {a.kind} · {(a.size / 1024).toFixed(1)} KB
+                </span>
+              ))}
+          </div>
+        )}
         {(message.toolEvents as AgentTool[]).map((tool) => (
           <details className="agent-tool" key={tool.id}>
             <summary>

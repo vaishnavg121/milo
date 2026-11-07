@@ -1,4 +1,5 @@
 import type { ThemeStudio, WorkspaceLayout } from './appearance';
+import type { AttachmentOperations, Attachment } from './attachments';
 import type { WorkspaceOperations } from './workspace';
 import type { AgentOperations, RunConfiguration } from './agent';
 export type Project = {
@@ -79,7 +80,7 @@ export type ChatDetail = {
   draft?: string;
   interfaceMode?: 'chat' | 'work';
 };
-export interface Operations extends WorkspaceOperations, AgentOperations {
+export interface Operations extends WorkspaceOperations, AgentOperations, AttachmentOperations {
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };
   'project.create': {
@@ -102,7 +103,10 @@ export interface Operations extends WorkspaceOperations, AgentOperations {
   };
   'chat.remove': { input: { id: string }; output: boolean };
   'chat.get': { input: { id: string }; output: ChatDetail };
-  'message.save': { input: { chatId: string; content: string }; output: Message };
+  'message.save': {
+    input: { chatId: string; content: string; attachments?: string[] };
+    output: Message;
+  };
   search: { input: { query: string }; output: SearchResult[] };
   'preferences.update': { input: Partial<Preferences>; output: Preferences };
   'app.info': { input: undefined; output: AppInfo };
@@ -121,6 +125,7 @@ export interface MiloBridge {
     operation: K,
     input: Operations[K]['input'],
   ): Promise<Result<Operations[K]['output']>>;
+  dropAttachments(chatId: string, files: File[]): Promise<Result<Attachment[]>>;
   onShortcut(listener: (action: 'search' | 'new-chat' | 'home' | 'settings') => void): () => void;
 }
 declare global {

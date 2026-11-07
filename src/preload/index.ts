@@ -1,6 +1,12 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { MiloBridge, Operation } from '../shared/contracts';
 const operations: Operation[] = [
+  'attachment.paste',
+  'attachment.pick',
+  'attachment.list',
+  'attachment.remove',
+  'attachment.preview',
+  'attachment.extract',
   'chat.mode',
   'chat.draft',
   'chat.export',
@@ -62,6 +68,18 @@ const operations: Operation[] = [
   'clipboard.write',
 ];
 const bridge: MiloBridge = {
+  dropAttachments(chatId, files) {
+    try {
+      const paths = files.map((file) => webUtils.getPathForFile(file));
+      return ipcRenderer.invoke('milo:drop', chatId, paths);
+    } catch {
+      return Promise.resolve({
+        ok: false,
+        error:
+          'Drop original files from Windows Explorer; synthetic files cannot grant filesystem access.',
+      });
+    }
+  },
   invoke(operation, input) {
     if (!operations.includes(operation))
       return Promise.resolve({ ok: false, error: 'Unknown operation.' });

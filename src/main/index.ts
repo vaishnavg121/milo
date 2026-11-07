@@ -29,6 +29,7 @@ import type { Operation, Preferences } from '../shared/contracts';
 import { WorkspaceService, fileError } from './workspace';
 import { TerminalService } from './terminal';
 import { loadModelSeed } from './modelCatalogue';
+import { AttachmentService } from './attachments';
 import { AgentService } from './agentService';
 import path from 'node:path';
 
@@ -46,6 +47,7 @@ let mainWindow: BrowserWindow | null = null;
 let repository: Repository;
 let workspace: WorkspaceService;
 let agents: AgentService;
+let attachments: AttachmentService;
 const terminals = new TerminalService();
 let dirtyFiles = 0;
 let approvedClose = false;
@@ -87,7 +89,13 @@ async function agentDispatch(operation: Operation, input: any) {
     case 'agent.resume':
       return agents.resume(input.workspaceId, input.id);
     case 'agent.prompt':
-      return agents.prompt(input.workspaceId, input.id, input.text, input.configuration);
+      return agents.prompt(
+        input.workspaceId,
+        input.id,
+        input.text,
+        input.configuration,
+        input.attachments,
+      );
     case 'agent.stop':
       return agents.stop(input.workspaceId, input.id);
     case 'agent.permission':
@@ -292,6 +300,27 @@ async function dispatch(operation: Operation, input: any) {
       directoryGrants.set(token, { path, at: Date.now() });
       return { path, token };
     }
+    case 'attachment.paste':
+      return attachments.pasteImage(input.chatId, input.mime, input.base64);
+    case 'attachment.list':
+      return attachments.list(input.chatId);
+    case 'attachment.remove':
+      return attachments.remove(input.chatId, input.id);
+    case 'attachment.preview':
+      return attachments.preview(input.chatId, input.id);
+    case 'attachment.extract':
+      return attachments.extract(input.chatId, input.id, input.names);
+    case 'attachment.pick': {
+      repository.chat(input.chatId);
+      const chosen = await dialog.showOpenDialog(mainWindow!, {
+        title: 'Attach to this conversation',
+        properties:
+          input.kind === 'folder'
+            ? ['openDirectory', 'dontAddToRecent']
+            : ['openFile', 'multiSelections', 'dontAddToRecent'],
+      });
+      return chosen.canceled ? [] : attachments.importPaths(input.chatId, chosen.filePaths);
+    }
     case 'chat.mode': {
       const chat = repository.chat(input.id).chat;
       if (chat.agentSessionId) {
@@ -346,8 +375,21 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'chat.get':
       return repository.chat(input.id);
-    case 'message.save':
-      return repository.saveMessage(input.chatId, input.content);
+    case 'message.save': {
+      const attached = await attachments.promptFiles(input.chatId, input.attachments || [], [
+        'text',
+        'image',
+        'pdf',
+      ]);
+      const message = repository.saveMessage(input.chatId, input.content);
+      if (attached.refs.length) {
+        repository.db
+          .prepare('UPDATE messages SET contextRefs=? WHERE id=?')
+          .run(JSON.stringify(attached.refs), message.id);
+        attachments.submitted(input.chatId, message.id, attached.refs);
+      }
+      return { ...message, contextRefs: attached.refs };
+    }
     case 'search':
       return repository.search(input.query);
     case 'preferences.update':
@@ -505,6 +547,7 @@ if (ownInstance)
       mkdirSync(app.getPath('userData'), { recursive: true });
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
+      attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
       agents = new AgentService(
         repository,
         workspace,
@@ -514,6 +557,8 @@ if (ownInstance)
             ? join(process.resourcesPath, 'opencode-catalog.json')
             : join(app.getAppPath(), 'resources/opencode-catalog.json'),
         ),
+        undefined,
+        attachments,
       );
       protocol.handle('milo', async (request) => {
         try {
@@ -527,6 +572,29 @@ if (ownInstance)
       );
       session.defaultSession.setPermissionCheckHandler(() => false);
       session.defaultSession.on('will-download', (event) => event.preventDefault());
+      ipcMain.handle('milo:drop', async (event, chatId: unknown, paths: unknown) => {
+        if (
+          !mainWindow ||
+          event.sender.id !== mainWindow.webContents.id ||
+          event.senderFrame !== event.sender.mainFrame ||
+          !isTrustedFrame(event.senderFrame.url, devURL)
+        )
+          return { ok: false, error: 'Untrusted attachment sender.' };
+        if (
+          typeof chatId !== 'string' ||
+          !schemas['attachment.list'].safeParse({ chatId }).success ||
+          !Array.isArray(paths) ||
+          !paths.length ||
+          paths.length > 12 ||
+          paths.some((p) => typeof p !== 'string' || !p || p.length > 32768)
+        )
+          return { ok: false, error: 'Invalid dropped files.' };
+        try {
+          return { ok: true, value: await attachments.importPaths(chatId, paths) };
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : 'Attachment failed.' };
+        }
+      });
       ipcMain.handle('milo:invoke', async (event, operation: unknown, payload: unknown) => {
         if (
           !mainWindow ||

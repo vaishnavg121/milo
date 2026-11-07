@@ -6,6 +6,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { Repository } from '../../src/main/database';
 import { WorkspaceService } from '../../src/main/workspace';
+import { AttachmentService } from '../../src/main/attachments';
 import { AgentService } from '../../src/main/agentService';
 test(
   'real OpenCode applies model variants to an isolated mock provider HTTP request',
@@ -13,7 +14,13 @@ test(
   async () => {
     assert.equal(process.env.MILO_FIXTURE_API_KEY, undefined);
     process.env.MILO_FIXTURE_API_KEY = 'synthetic-test-value';
-    const requests: { model: string; effort: string; marker: string; customMode: boolean }[] = [];
+    const requests: {
+      model: string;
+      effort: string;
+      marker: string;
+      customMode: boolean;
+      attachmentText: boolean;
+    }[] = [];
     const stages: Record<string, number> = {};
     const toolCalls: string[] = [];
     const server = createServer(async (req, res) => {
@@ -22,6 +29,7 @@ test(
         for await (const c of req) chunks.push(Buffer.from(c));
         const body = JSON.parse(Buffer.concat(chunks).toString());
         requests.push({
+          attachmentText: JSON.stringify(body.messages).includes('MILO_EXPLICIT_ATTACHMENT'),
           model: body.model,
           effort: body.reasoning_effort,
           marker: body.milo_effort,
@@ -32,6 +40,7 @@ test(
           id: 'milo-fixture-response',
           object: 'chat.completion.chunk',
           created: 1,
+          attachmentText: JSON.stringify(body.messages).includes('MILO_EXPLICIT_ATTACHMENT'),
           model: body.model,
           choices: [{ index: 0, delta, finish_reason }],
         });
@@ -81,7 +90,8 @@ test(
     const repo = new Repository(path.join(root, 'data.sqlite3')),
       work = new WorkspaceService(repo),
       id = work.select(root).activeId!;
-    const agent = new AgentService(repo, work);
+    const attachments = new AttachmentService(repo, path.join(root, 'attachment-blobs'));
+    const agent = new AgentService(repo, work, undefined, undefined, undefined, attachments);
     try {
       await writeFile(
         path.join(root, 'opencode.json'),
@@ -141,8 +151,8 @@ test(
         agentId: 'build',
         title: 'Mock HTTP variant proof',
       });
-      async function prompt(text: string) {
-        assert.equal(await agent.prompt(id, session.id, text), true);
+      async function prompt(text: string, ids: string[] = []) {
+        assert.equal(await agent.prompt(id, session.id, text, undefined, ids), true);
         const until = Date.now() + 20000;
         while (Date.now() < until) {
           await agent.reconcile(true);
@@ -156,7 +166,19 @@ test(
         }
         throw Error('Mock provider response did not complete');
       }
-      await prompt('Return the fixture response without tools.');
+      const attachedFile = path.join(root, 'attachment.txt');
+      await writeFile(attachedFile, 'MILO_EXPLICIT_ATTACHMENT');
+      const [attached] = await attachments.importPaths(session.chatId, [attachedFile]);
+      assert.equal(requests.length, 0);
+      await prompt('Return the fixture response without tools.', [attached.id]);
+      assert.ok(
+        requests.some((r) => r.attachmentText),
+        'Explicit text attachment must reach the actual provider request.',
+      );
+      assert.equal(
+        agent.snapshot(id).messages.find((m) => m.role === 'user')?.contextRefs.length,
+        1,
+      );
       await agent.configure({
         workspaceId: id,
         id: session.id,

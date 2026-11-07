@@ -3,48 +3,56 @@
   "provider": "loopback HTTP mock; synthetic credential; no paid service",
   "requests": [
     {
+      "attachmentText": true,
       "model": "fixture-wire-id",
       "effort": "low",
       "marker": "LOW",
       "customMode": false
     },
     {
+      "attachmentText": true,
       "model": "fixture-wire-id",
       "effort": "high",
       "marker": "HIGH",
       "customMode": true
     },
     {
+      "attachmentText": true,
       "model": "fixture-wire-id",
       "effort": "low",
       "marker": "LOW",
       "customMode": false
     },
     {
+      "attachmentText": true,
       "model": "fixture-wire-id",
       "effort": "low",
       "marker": "LOW",
       "customMode": false
     },
     {
+      "attachmentText": true,
       "model": "fixture-wire-id",
       "effort": "low",
       "marker": "LOW",
       "customMode": false
     },
     {
+      "attachmentText": true,
       "model": "fixture-wire-id",
       "effort": "low",
       "marker": "LOW",
       "customMode": false
     },
     {
+      "attachmentText": true,
       "model": "fixture-wire-id",
       "effort": "low",
       "marker": "LOW",
       "customMode": false
     },
     {
+      "attachmentText": true,
       "model": "fixture-wire-id",
       "effort": "low",
       "marker": "LOW",

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { AttachmentService } from './attachments';
 import type {
   PermissionRuleset,
   AgentInfo,
@@ -168,6 +169,7 @@ export class AgentService {
     readonly connection = new OpenCodeConnection(),
     seed = loadModelSeed(),
     private authLauncher = launchNativeAuth,
+    private attachments?: AttachmentService,
   ) {
     this.store = new AgentRepository(repo);
     this.modelCatalogue = new ModelCatalogue(repo, seed);
@@ -543,6 +545,7 @@ export class AgentService {
     id: string,
     text: string,
     expected?: { providerId: string; modelId: string; agentId: string; variantId: string | null },
+    attachmentIds: string[] = [],
   ) {
     const session = this.scope(workspaceId, id),
       client = this.ready();
@@ -570,13 +573,25 @@ export class AgentService {
         ...this.agents.find((a) => a.id === session.agentId)!.permissions,
       ]),
     });
+    if (attachmentIds.length && !this.attachments) throw Error('Attachments are unavailable.');
+    const attached = (await this.attachments?.promptFiles(
+      session.chatId,
+      attachmentIds,
+      this.modelCatalogue.get(session.providerId, session.modelId)?.capabilities.input || [],
+    )) || { files: [], refs: [] };
     this.providerNotice = '';
     this.selected!.state = 'running';
     this.selected!.error = '';
     this.error = '';
     this.bump();
     try {
-      const submitted = await client.session.prompt({ sessionID: session.remoteId, text });
+      const submitted = await client.session.prompt({
+        sessionID: session.remoteId,
+        text,
+        ...(attached.files.length ? { files: attached.files } : {}),
+      });
+      if (submitted?.id && attached.refs.length)
+        this.attachments?.submitted(session.chatId, submitted.id, attached.refs);
       if (submitted?.id)
         this.store.submission(session.id, submitted.id, this.configuration(session, 'submission'));
       await this.reconcile(true);
@@ -875,6 +890,15 @@ export class AgentService {
           this.store.submissions(selected.id),
           this.store.messages(selected),
         );
+        for (const remote of messages.data) {
+          const refs = this.repo.setting<unknown[]>(`attachments.message/${remote.id}`, []);
+          if (refs.length) {
+            const local = this.messages.find(
+              (m) => m.id === agentMessageId(selected.id, remote.id),
+            );
+            if (local) local.contextRefs = refs;
+          }
+        }
         this.permissions = await Promise.all(
           pending
             .filter((p) => p.sessionID === selected.remoteId)

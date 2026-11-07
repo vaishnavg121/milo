@@ -259,6 +259,7 @@ export interface AgentOperations {
       workspaceId: string;
       id: string;
       text: string;
+      attachments?: string[];
       configuration: {
         providerId: string;
         modelId: string;

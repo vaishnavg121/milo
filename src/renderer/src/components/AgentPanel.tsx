@@ -5,6 +5,7 @@ import type { Message } from '../../../shared/contracts';
 import { request, useMilo } from '../state';
 import { Button } from './ui';
 import { SessionToolbar } from './ModelPicker';
+import { AttachmentTray, attachmentsChanged, dropped, pasted } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
 export function AgentPanel({
   chatId,
@@ -37,6 +38,7 @@ export function AgentPanel({
     [detection, setDetection] = useState('');
   const prompt = draft ?? localPrompt,
     setPrompt = onDraft || setLocalPrompt;
+  const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
   const end = useRef<HTMLDivElement>(null);
   const session = state?.selected;
   const matches = !chatId || session?.chatId === chatId;
@@ -90,6 +92,7 @@ export function AgentPanel({
             workspaceId: workspace.id,
             id: result.id,
             text: prompt,
+            attachments: attachmentIds,
             configuration: {
               providerId: result.providerId,
               modelId: result.modelId,
@@ -98,7 +101,10 @@ export function AgentPanel({
             },
           }),
         );
-        if (sent) setPrompt('');
+        if (sent) {
+          setPrompt('');
+          attachmentsChanged();
+        }
       }
       if (!compact) openChat?.(result.chatId);
     }
@@ -110,6 +116,7 @@ export function AgentPanel({
         workspaceId: workspace.id,
         id: session.id,
         text: prompt,
+        attachments: attachmentIds,
         configuration: {
           providerId: session.providerId,
           modelId: session.modelId,
@@ -118,7 +125,10 @@ export function AgentPanel({
         },
       }),
     );
-    if (result) setPrompt('');
+    if (result) {
+      setPrompt('');
+      attachmentsChanged();
+    }
   }
   const phase = !workspace
     ? 'Open a workspace first'
@@ -139,6 +149,33 @@ export function AgentPanel({
     <div
       className={`opencode-panel ${compact ? 'compact-agent' : ''}`}
       aria-label="OpenCode coding agent"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const target = chatId || session?.chatId;
+        if (target)
+          void dropped(target, Array.from(e.dataTransfer.files)).catch(
+            (error) =>
+              void run(async () => {
+                throw error;
+              }),
+          );
+      }}
+      onPaste={(e) => {
+        const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
+        const target = chatId || session?.chatId;
+        if (file && target) {
+          e.preventDefault();
+          e.stopPropagation();
+          void pasted(target, file).catch(
+            (error) =>
+              void run(async () => {
+                throw error;
+              }),
+          );
+        }
+      }}
     >
       {!workspace && (
         <Button onClick={() => void run(() => request('workspace.open', {}))}>
@@ -297,6 +334,7 @@ export function AgentPanel({
             Only the explicitly opened workspace is attached. File reads, writes and shell commands
             require provider approvals. Listed models can still require provider authentication.
           </p>
+          {chatId && <AttachmentTray chatId={chatId} onChange={setAttachmentIds} disabled={busy} />}
           {chatId && (
             <label className="setup-draft">
               Message
@@ -385,6 +423,11 @@ export function AgentPanel({
               void send();
             }}
           >
+            <AttachmentTray
+              chatId={session.chatId}
+              onChange={setAttachmentIds}
+              disabled={busy || Boolean(running)}
+            />
             <textarea
               aria-label="OpenCode prompt"
               placeholder="Ask OpenCode to work in this workspace…"

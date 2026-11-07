@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
+import { AttachmentTray, attachmentsChanged, dropped, pasted } from '../components/AttachmentTray';
 import { AgentPanel } from '../components/AgentPanel';
 import { ConversationMessage } from '../components/ConversationMessage';
 import { request, useMilo } from '../state';
@@ -36,6 +37,7 @@ export function ChatView({
     [busy, setBusy] = useState(false),
     [useAI, setAI] = useState(true),
     [mode, setMode] = useState<'chat' | 'work'>('chat');
+  const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
   const mapping = data.chats.find((c) => c.id === id)?.agentSessionId;
   useEffect(() => {
     let live = true;
@@ -82,9 +84,10 @@ export function ChatView({
     if (!text.trim() || busy) return;
     setBusy(true);
     try {
-      await request('message.save', { chatId: id, content: text });
+      await request('message.save', { chatId: id, content: text, attachments: attachmentIds });
       setDetail(await request('chat.get', { id }));
       setText('');
+      attachmentsChanged();
       await refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -95,7 +98,23 @@ export function ChatView({
   if (!detail) return <div className="view-loading">{error || 'Opening conversation…'}</div>;
   const { chat, messages } = detail;
   return (
-    <div className="chat-layout clean-conversation">
+    <div
+      className="chat-layout clean-conversation"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        if (useAI || chat.agentSessionId) return;
+        e.preventDefault();
+        void dropped(id, Array.from(e.dataTransfer.files)).catch((e) => setError(e.message));
+      }}
+      onPaste={(e) => {
+        if (useAI || chat.agentSessionId) return;
+        const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
+        if (file) {
+          e.preventDefault();
+          void pasted(id, file).catch((e) => setError(e.message));
+        }
+      }}
+    >
       <div className="chat-view">
         <header className="chat-header">
           <div>
@@ -263,6 +282,7 @@ export function ChatView({
                   void save();
                 }}
               >
+                <AttachmentTray chatId={id} onChange={setAttachmentIds} disabled={busy} />
                 <textarea
                   aria-label="Write a local note"
                   value={text}

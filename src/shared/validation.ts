@@ -195,6 +195,7 @@ export const schemas = {
     workspaceId: id,
     id,
     text: z.string().trim().min(1).max(30000),
+    attachments: z.array(id).max(12).optional(),
     configuration: z.strictObject({
       providerId: z.string().min(1).max(200),
       modelId: z.string().min(1).max(200),
@@ -216,6 +217,24 @@ export const schemas = {
   'project.update': z.strictObject({ id, name, description, directoryToken: id.optional() }),
   'project.remove': z.strictObject({ id }),
   'directory.choose': empty,
+  'attachment.paste': z.strictObject({
+    chatId: id,
+    mime: z.literal('image/png'),
+    base64: z
+      .string()
+      .min(1)
+      .max(7 * 1024 * 1024)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  }),
+  'attachment.pick': z.strictObject({ chatId: id, kind: z.enum(['files', 'folder']) }),
+  'attachment.list': z.strictObject({ chatId: id }),
+  'attachment.remove': z.strictObject({ chatId: id, id }),
+  'attachment.preview': z.strictObject({ chatId: id, id }),
+  'attachment.extract': z.strictObject({
+    chatId: id,
+    id,
+    names: z.array(z.string().min(1).max(500)).min(1).max(12),
+  }),
   'chat.mode': z.strictObject({ id, mode: z.enum(['chat', 'work']) }),
   'chat.draft': z.strictObject({ id, text: z.string().max(100000) }),
   'chat.export': z.strictObject({ id, format: z.enum(['markdown', 'json']) }),
@@ -228,7 +247,11 @@ export const schemas = {
   }),
   'chat.remove': z.strictObject({ id }),
   'chat.get': z.strictObject({ id }),
-  'message.save': z.strictObject({ chatId: id, content: z.string().trim().min(1).max(100000) }),
+  'message.save': z.strictObject({
+    chatId: id,
+    content: z.string().trim().min(1).max(100000),
+    attachments: z.array(id).max(12).optional(),
+  }),
   search: z.strictObject({ query: z.string().trim().max(200) }),
   'preferences.update': z.strictObject({
     theme: z.enum(['obsidian', 'warm']).optional(),
