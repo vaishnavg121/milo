@@ -179,6 +179,7 @@ test('Git inspection supports new repositories, untracked files, detached HEAD a
     let info = await f.service.git(f.id);
     assert.equal(info.branch, 'milo-test');
     assert.equal(info.files[0].status, '??');
+    assert.match(await f.service.gitDiff(f.id, 'source.ts'), /Untracked file/);
     git('add', 'source.ts');
     git(
       '-c',
@@ -189,6 +190,10 @@ test('Git inspection supports new repositories, untracked files, detached HEAD a
       '-m',
       'Disposable fixture',
     );
+    await fs.writeFile(path.join(f.root, 'source.ts'), 'export const ready = false;');
+    assert.match(await f.service.gitDiff(f.id, 'source.ts'), /[-]export const ready = true/);
+    await assert.rejects(() => f.service.gitDiff(f.id, '../outside'), /path|outside|traversal/i);
+    await fs.writeFile(path.join(f.root, 'source.ts'), 'export const ready = true;');
     git('checkout', '--detach');
     info = await f.service.git(f.id);
     assert.match(info.branch, /^Detached /);

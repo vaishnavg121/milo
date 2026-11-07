@@ -19,7 +19,8 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
     ).toBeVisible();
     expect(page.url()).toBe('milo://app/index.html');
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
-    await page.getByRole('button', { name: 'Start a conversation', exact: false }).click();
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await page.getByRole('button',{name:'Local notes',exact:true}).click();
     await page
       .getByLabel('Write a local note')
       .fill('Packaged milestone evidence: local persistence works.');

@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-07T18:14:56.730Z",
+  "at": "2026-11-07T18:54:18.628Z",
   "model": "google/gemma-4-31b-it",
   "provider": "nvidia",
   "reportedPrice": {
@@ -20,7 +20,7 @@
     "connectionSignature": "0:cred_14ea44193001u0zkSU5OmSEupt:false",
     "lastVerifiedAt": null
   },
-  "cli": {
+  "cliPlan": {
     "completed": false,
     "diagnostic": "request_timeout",
     "firstResponseMs": null,
@@ -28,7 +28,15 @@
     "configuration": "nvidia/google/gemma-4-31b-it#none",
     "agent": "plan"
   },
+  "cliBuild": {
+    "completed": false,
+    "diagnostic": "request_timeout",
+    "firstResponseMs": null,
+    "elapsedMs": 60013,
+    "configuration": "nvidia/google/gemma-4-31b-it#none",
+    "agent": "build"
+  },
   "tlsBypass": false,
-  "promptSubmissions": 2,
-  "comparisonLimit": "Same model/variant, API Build versus native CLI Plan; no response in either. Not an equivalent-agent proof."
+  "promptSubmissions": 3,
+  "comparison": "Same provider/model, none variant and Build agent; API and native standalone CLI both bounded at 60 seconds."
 }

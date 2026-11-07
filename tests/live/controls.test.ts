@@ -8,7 +8,7 @@ import { WorkspaceService } from '../../src/main/workspace';
 import { AgentService } from '../../src/main/agentService';
 test(
   'installed NVIDIA session switches actual Build/Plan/model/variant and explicitly tests inference',
-  { timeout: 120000 },
+  { timeout: 120000, skip: process.env.MILO_LIVE_ZERO_PRICE !== '1' },
   async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'milo041-nvidia-'));
     const repo = new Repository(path.join(root, 'milo.sqlite3')),

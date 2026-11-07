@@ -163,7 +163,7 @@
 .home-note textarea {
   resize: vertical;
   padding: 16px;
-  background: var(--input);
+  background: var(--code-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text);
@@ -361,7 +361,7 @@
   bottom: 0;
   width: min(780px, 65vw);
   z-index: 15;
-  background: var(--panel);
+  background: var(--surface);
   border-left: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   display: flex;
@@ -529,4 +529,179 @@
 }
 .clean-conversation .chat-composer {
   overflow: visible;
+}
+
+.browser-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 240px;
+  height: 50%;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.browser-controls {
+  display: flex;
+  gap: 5px;
+  padding: 8px;
+  align-items: center;
+}
+.browser-controls input {
+  flex: 1;
+  min-width: 60px;
+  font-size: 11px;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--code-bg);
+  color: var(--text);
+}
+.browser-controls button {
+  padding: 5px 7px;
+  font-size: 11px;
+}
+.browser-surface {
+  flex: 1;
+  min-height: 150px;
+  background: var(--code-bg);
+}
+.preview-location {
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 10px;
+  color: var(--muted);
+}
+
+[hidden] {
+  display: none !important;
+}
+.settings-categories {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.settings-categories button[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--text);
+}
+.settings-page .page-heading {
+  margin-bottom: 18px;
+}
+.model-diagnostics p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.model-diagnostics h2 {
+  font-size: 19px;
+  font-weight: 500;
+}
+.diagnostic-actions,
+.diagnostic-filters,
+.diagnostic-pagination {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.diagnostic-filters input {
+  flex: 1;
+  min-width: 140px;
+}
+.diagnostic-filters input,
+.diagnostic-filters select,
+.verification-batch input[type='number'] {
+  padding: 8px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+}
+.diagnostic-table {
+  overflow: auto;
+  max-height: 55vh;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.diagnostic-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 11px;
+  text-align: left;
+}
+.diagnostic-table th {
+  position: sticky;
+  top: 0;
+  background: var(--raised);
+  font-size: 10px;
+  z-index: 1;
+}
+.diagnostic-table td,
+.diagnostic-table th {
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.diagnostic-table code,
+.diagnostic-table small {
+  display: block;
+  font-size: 10px;
+  max-width: 250px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.diagnostic-table strong {
+  font-weight: 500;
+}
+.verification-batch {
+  border-top: 1px solid var(--border);
+  padding: 18px 0;
+  font-size: 12px;
+}
+.verification-batch label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+}
+.verification-batch input[type='number'] {
+  width: 90px;
+}
+.git-diff-preview {
+  max-height: 65vh;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+.git-status li button {
+  font-size: 11px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--secondary);
+}
+
+.workspace-preferences {
+  display: grid;
+  gap: 14px;
+  margin: 20px 0;
+  font-size: 12px;
+}
+.workspace-preferences label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.workspace-preferences input[type='number'] {
+  width: 70px;
+  padding: 8px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
 }

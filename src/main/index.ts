@@ -29,6 +29,7 @@ import type { Operation, Preferences } from '../shared/contracts';
 import { WorkspaceService, fileError } from './workspace';
 import { TerminalService } from './terminal';
 import { loadModelSeed } from './modelCatalogue';
+import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
 import { AgentService } from './agentService';
 import path from 'node:path';
@@ -49,6 +50,7 @@ let workspace: WorkspaceService;
 let agents: AgentService;
 let attachments: AttachmentService;
 const terminals = new TerminalService();
+const preview = new BrowserPreview(() => mainWindow);
 let dirtyFiles = 0;
 let approvedClose = false;
 let shutdownFinished = false;
@@ -201,6 +203,8 @@ async function workspaceDispatch(operation: Operation, input: any): Promise<unkn
     case 'workspace.dirty':
       dirtyFiles = input.count;
       return true;
+    case 'workspace.gitDiff':
+      return workspace.gitDiff(id, input.path);
     case 'workspace.git':
       return workspace.git(id);
     case 'terminal.start': {
@@ -252,6 +256,11 @@ async function dispatch(operation: Operation, input: any) {
   switch (operation) {
     case 'snapshot':
       return repository.snapshot();
+    case 'ui.route':
+      if (input.page === 'chat') repository.chat(input.id);
+      if (input.page === 'project') repository.project(input.id);
+      repository.saveSetting('ui.route', input);
+      return true;
     case 'project.pin': {
       repository.project(input.id);
       const pins = new Set(repository.setting<string[]>('ui.pinnedProjects', []));
@@ -302,6 +311,10 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'attachment.paste':
       return attachments.pasteImage(input.chatId, input.mime, input.base64);
+    case 'preview.action':
+      return preview.action(input.action, input.url);
+    case 'preview.bounds':
+      return preview.bounds(input);
     case 'attachment.list':
       return attachments.list(input.chatId);
     case 'attachment.remove':
@@ -689,6 +702,7 @@ app.on('before-quit', (event) => {
     });
 });
 app.on('will-quit', () => {
+  preview.close();
   terminals.closeAll();
   repository?.close();
 });

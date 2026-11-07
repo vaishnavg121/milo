@@ -24,6 +24,7 @@ import {
 import { defaultLayout, type WorkspaceLayout } from '../../../shared/appearance';
 import type { GitInfo } from '../../../shared/workspace';
 import { Button, Dialog, IconButton } from '../components/ui';
+import { BrowserPreview } from '../components/BrowserPreview';
 import { AgentPanel } from '../components/AgentPanel';
 import { useAgent } from '../agentState';
 import { FileExplorer } from '../components/FileExplorer';
@@ -79,6 +80,7 @@ export function WorkingMode({
   current.current = layout;
   const [saveError, setSaveError] = useState(''),
     [saving, setSaving] = useState(false);
+  const [gitDiff, setGitDiff] = useState<{ path: string; text: string } | null>(null);
   const [git, setGit] = useState<GitInfo | null>(null);
   const queue = useRef(Promise.resolve()),
     saveGeneration = useRef(0);
@@ -384,7 +386,19 @@ export function WorkingMode({
                     {git.files.map((f) => (
                       <li key={f.path} title={f.path}>
                         <code>{f.status}</code>
-                        <span>{f.path}</span>
+                        <button
+                          title={`View diff for ${f.path}`}
+                          onClick={() =>
+                            void request('workspace.gitDiff', {
+                              workspaceId: workspace!.id,
+                              path: f.path,
+                            })
+                              .then((text) => setGitDiff({ path: f.path, text }))
+                              .catch((e) => setSaveError(e.message))
+                          }
+                        >
+                          {f.path}
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -498,19 +512,7 @@ export function WorkingMode({
               </div>
             )}
             {layout.preview && !layout.focus && (
-              <section className="browser-placeholder">
-                <div>
-                  <Globe size={13} />
-                  <h3>Browser preview</h3>
-                  <span className="neutral-badge">Unavailable</span>
-                </div>
-                <input
-                  aria-label="Browser preview address"
-                  disabled
-                  placeholder="Browser integration required"
-                />
-                <p>No preview server or embedded website is running.</p>
-              </section>
+              <BrowserPreview visible={visible && layout.preview && !layout.focus} />
             )}
           </section>
           {separator('agent', assistantShown)}
@@ -546,6 +548,11 @@ export function WorkingMode({
           />
         </section>
       </div>
+      {gitDiff && (
+        <Dialog title={`Git diff: ${gitDiff.path}`} wide close={() => setGitDiff(null)}>
+          <pre className="git-diff-preview">{gitDiff.text}</pre>
+        </Dialog>
+      )}
       <footer className="working-status">
         <span>
           <span className="local-dot" />

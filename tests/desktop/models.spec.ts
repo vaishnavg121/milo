@@ -261,3 +261,28 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('Settings exposes complete actual model diagnostics without automatic inference', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'milo050-diagnostics-')),
+    app = await launch(path.join(root, 'data'));
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ dialog }, root) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
+    }, root);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await page.getByRole('button', { name: 'Choose audit workspace', exact: true }).click();
+    await page.getByRole('button', { name: 'Refresh model audit', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText('model entries');
+    await page.getByLabel('Audit provider').selectOption('nvidia');
+    await page.getByLabel('Audit status').selectOption('configured');
+    await expect(page.locator('.diagnostic-table tbody tr').first()).toBeVisible();
+    await page.locator('.verification-batch summary').click();
+    await expect(page.getByRole('button', { name: 'Run approved batch' })).toBeDisabled();
+    await page.screenshot({ path: 'evidence/v0.5.0/ux/diagnostics.png' });
+  } finally {
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -24,6 +24,7 @@ export type GitInfo = {
 };
 export type TerminalInfo = { id: string; pid: number; cwd: string };
 export interface WorkspaceOperations {
+  'workspace.gitDiff': { input: { workspaceId: string; path: string }; output: string };
   'workspace.state': { input: undefined; output: WorkspaceState };
   'workspace.open': { input: { recentId?: string }; output: WorkspaceState | null };
   'workspace.tabs': {

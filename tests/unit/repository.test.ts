@@ -310,3 +310,18 @@ test('v2 to v3 preserves sessions, old response metadata and user preferences', 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('preview URLs exclude privileged schemes, embedded credentials and non-local plain HTTP', async () => {
+  const { previewURL } = await import('../../src/main/policy');
+  assert.equal(previewURL('http://localhost:3000'), 'http://localhost:3000/');
+  assert.equal(previewURL('https://example.com'), 'https://example.com/');
+  for (const value of [
+    'file:///C:/secret',
+    'milo://app/index.html',
+    'javascript:alert(1)',
+    'http://example.com',
+    'http://localhost.evil/',
+    'https://user:secret@example.com',
+  ])
+    assert.throws(() => previewURL(value));
+});

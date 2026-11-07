@@ -106,6 +106,7 @@ export const workspaceSchemas = {
   'workspace.delete': z.strictObject({ ...scope, path: filePath }),
   'workspace.discard': z.strictObject({ paths: z.array(filePath).max(20) }),
   'workspace.dirty': z.strictObject({ count: z.number().int().min(0).max(20) }),
+  'workspace.gitDiff': z.strictObject({ workspaceId: id, path: relativePath }),
   'workspace.git': z.strictObject(scope),
   'terminal.start': z.strictObject({ ...scope, cwd: relativePath, ...terminalSize }),
   'terminal.read': z.strictObject({ id, cursor: z.number().int().min(0) }),
@@ -212,11 +213,28 @@ export const schemas = {
   }),
   ...workspaceSchemas,
   snapshot: empty,
+  'ui.route': z.union([
+    z.strictObject({
+      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings']),
+    }),
+    z.strictObject({ page: z.enum(['chat', 'project']), id }),
+  ]),
   'project.pin': z.strictObject({ id, pinned: z.boolean() }),
   'project.create': z.strictObject({ name, description, directoryToken: id.optional() }),
   'project.update': z.strictObject({ id, name, description, directoryToken: id.optional() }),
   'project.remove': z.strictObject({ id }),
   'directory.choose': empty,
+  'preview.action': z.strictObject({
+    action: z.enum(['open', 'back', 'forward', 'reload', 'hide', 'state']),
+    url: z.string().max(2048).optional(),
+  }),
+  'preview.bounds': z.strictObject({
+    x: z.number().finite().min(-10000).max(10000),
+    y: z.number().finite().min(-10000).max(10000),
+    width: z.number().finite().min(0).max(10000),
+    height: z.number().finite().min(0).max(10000),
+    visible: z.boolean(),
+  }),
   'attachment.paste': z.strictObject({
     chatId: id,
     mime: z.literal('image/png'),
@@ -261,6 +279,13 @@ export const schemas = {
     chatHistoryCollapsed: z.boolean().optional(),
     themeStudio: themeStudioSchema.optional(),
     workspaceLayout: workspaceLayoutSchema.optional(),
+    workspaceTools: z
+      .strictObject({
+        editorFontSize: z.number().int().min(11).max(22),
+        terminalFontSize: z.number().int().min(10).max(22),
+        wordWrap: z.boolean(),
+      })
+      .optional(),
   }),
   'app.info': empty,
   'window.control': z.strictObject({ action: z.enum(['minimize', 'maximize', 'close']) }),

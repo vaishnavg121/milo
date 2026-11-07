@@ -1,10 +1,18 @@
+import { useState } from 'react';
+import { ModelDiagnostics } from '../components/ModelDiagnostics';
 import { ThemeStudioView } from '../components/ThemeStudio';
 import { HardDrive, Keyboard, ShieldCheck, Sparkles } from 'lucide-react';
 import type { Preferences } from '../../../shared/contracts';
 import { Button, PageHeader, SectionHeading } from '../components/ui';
 import { request, useMilo } from '../state';
-export function SettingsView() {
+export function SettingsView({ openWorkspace }: { openWorkspace?: () => void }) {
+  const [section, setSection] = useState('general');
   const { data, info, refresh, attempt, notify } = useMilo();
+  const tools = data.preferences.workspaceTools || {
+    editorFontSize: 13,
+    terminalFontSize: 12,
+    wordWrap: false,
+  };
   const save = (value: Partial<Preferences>) =>
     void attempt(async () => {
       await request('preferences.update', value);
@@ -15,10 +23,76 @@ export function SettingsView() {
       <PageHeader
         eyebrow="MAKE YOURSELF AT HOME"
         title="Settings"
-        description="A few thoughtful choices. A space that feels like yours."
+        description="Appearance, models, workspace tools and local data."
       />
-      <ThemeStudioView />
-      <section className="settings-section">
+      <nav className="settings-categories" aria-label="Settings sections">
+        {[
+          ['general', 'General'],
+          ['models', 'AI & Agents'],
+          ['workspace', 'Workspace'],
+          ['advanced', 'Advanced'],
+        ].map(([id, label]) => (
+          <Button key={id} aria-pressed={section === id} onClick={() => setSection(id)}>
+            {label}
+          </Button>
+        ))}
+      </nav>
+      {section === 'models' && <ModelDiagnostics />}
+      {section === 'workspace' && (
+        <section className="settings-section">
+          <h2>Workspace & permissions</h2>
+          <div className="workspace-preferences">
+            <label>
+              Editor font size
+              <input
+                aria-label="Editor font size"
+                type="number"
+                min={11}
+                max={22}
+                value={tools.editorFontSize}
+                onChange={(e) =>
+                  save({ workspaceTools: { ...tools, editorFontSize: Number(e.target.value) } })
+                }
+              />
+            </label>
+            <label>
+              Terminal font size
+              <input
+                aria-label="Terminal font size"
+                type="number"
+                min={10}
+                max={22}
+                value={tools.terminalFontSize}
+                onChange={(e) =>
+                  save({ workspaceTools: { ...tools, terminalFontSize: Number(e.target.value) } })
+                }
+              />
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={tools.wordWrap}
+                onChange={(e) => save({ workspaceTools: { ...tools, wordWrap: e.target.checked } })}
+              />{' '}
+              Wrap editor lines
+            </label>
+          </div>
+          <p>
+            Chat denies agent tools. Work uses native OpenCode rules and explicit approvals.
+            Build/Plan remains an independent agent selection.
+          </p>
+          <p>
+            Monaco retains unsaved buffers and conflict detection. PowerShell terminals keep their
+            sessions when hidden. Git status and diffs are read-only. Browser preview uses isolated,
+            sandboxed web content with no Milo bridge.
+          </p>
+          <Button onClick={openWorkspace}>Open work tools</Button>
+        </section>
+      )}
+      <div hidden={section !== 'general'}>
+        <ThemeStudioView />
+      </div>
+      <section className="settings-section" hidden={section !== 'general'}>
         <SectionHeading title="Everyday preferences" />
         <div className="settings-card">
           <label className="setting-row">
@@ -47,7 +121,7 @@ export function SettingsView() {
           </label>
         </div>
       </section>
-      <section className="settings-section">
+      <section className="settings-section" hidden={section !== 'advanced'}>
         <SectionHeading title="Local data & application" />
         <div className="settings-card">
           <div className="setting-description">
@@ -74,7 +148,7 @@ export function SettingsView() {
             <span>
               Milo
               <strong>
-                {info?.version || '0.4.1'}{' '}
+                {info?.version || '0.5.0'}{' '}
                 <small>{info?.packaged ? 'Packaged desktop' : 'Development build'}</small>
               </strong>
             </span>
@@ -90,24 +164,13 @@ export function SettingsView() {
           </div>
         </div>
       </section>
-      <section className="settings-section">
-        <SectionHeading title="Integration readiness" />
-        <div className="integration-setting">
-          <ShieldCheck size={20} />
-          <div>
-            <h3>Local foundations: ready</h3>
-            <p>
-              OpenCode sessions are available in Working Mode. Accounts, subscription quotas and
-              automatic orchestration are connected. These arrive as independently tested
-              milestones.
-            </p>
-            <span className="future-chips">
-              OpenCode · v0.4 <i /> More integrations · Future
-            </span>
-          </div>
-        </div>
-      </section>
-      <div className="keyboard-reference">
+      <div className="keyboard-reference" hidden={section !== 'general'}>
+        <span>
+          <kbd>Ctrl Shift W</kbd> work tools
+        </span>
+        <span>
+          <kbd>Ctrl Shift L</kbd> all conversations
+        </span>
         <Keyboard size={16} />
         <span>
           <kbd>Ctrl K</kbd> search
@@ -122,62 +185,6 @@ export function SettingsView() {
           <kbd>Ctrl Shift H</kbd> home
         </span>
       </div>
-    </div>
-  );
-}
-export function FutureView({ kind }: { kind: 'workspace' | 'agents' }) {
-  const workspace = kind === 'workspace';
-  return (
-    <div className="future-page page-enter">
-      <span className="future-orbit">
-        <span />
-        <span />
-        <span />
-        <Sparkles size={30} />
-      </span>
-      <span className="eyebrow">THE NEXT CHAPTER</span>
-      <h1>{workspace ? 'One space. The whole workflow.' : 'Your tools. Working together.'}</h1>
-      <p>
-        {workspace
-          ? 'The working space will connect your files, editor, terminal, browser, and Git. Your projects and conversations already have their place.'
-          : 'Milo will bring your coding agents into one thoughtful workflow. Every integration will be real, permission-aware, and independently tested.'}
-      </p>
-      <span className="roadmap-badge">
-        {workspace
-          ? 'Available in M1B · not enabled in this version'
-          : 'Integrations begin in M1C · no agents connected'}
-      </span>
-      <div className="roadmap-list">
-        {(workspace
-          ? [
-              [
-                'M1B',
-                'A working development space',
-                'Files, Monaco editor, terminal, browser, and Git.',
-              ],
-              ['M1C', 'OpenCode, connected', 'Session streaming, permissions, and cancellation.'],
-            ]
-          : [
-              ['M1C', 'OpenCode', 'The first real provider integration.'],
-              ['M1D', 'Antigravity', 'Agent sessions and switching workflows.'],
-              ['M1E', 'Codex & Cursor', 'Subject to supported integration interfaces.'],
-              ['M1F', 'Accounts & models', 'Authorized profiles, selection, and account health.'],
-            ]
-        ).map(([milestone, name, description]) => (
-          <div key={milestone}>
-            <span>{milestone}</span>
-            <p>
-              <strong>{name}</strong>
-              <small>{description}</small>
-            </p>
-            <span className="not-enabled">Planned</span>
-          </div>
-        ))}
-      </div>
-      <p className="future-footnote">
-        Manual mode comes first. Agent providers and Jev orchestration are not connected in this
-        version.
-      </p>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import type {
   Project,
   SearchResult,
   Snapshot,
+  SavedRoute,
 } from '../shared/contracts';
 
 export const defaults: Preferences = {
@@ -280,7 +281,14 @@ export class Repository {
     });
   }
   snapshot(): Snapshot {
+    let route = this.setting<SavedRoute>('ui.route', { page: 'home' });
+    if (
+      (route.page === 'chat' && !this.get('SELECT id FROM chats WHERE id=?', route.id)) ||
+      (route.page === 'project' && !this.get('SELECT id FROM projects WHERE id=?', route.id))
+    )
+      route = { page: 'home' };
     return {
+      route,
       projects: this.all<Project>('SELECT * FROM projects ORDER BY updatedAt DESC, rowid DESC').map(
         (p) => ({ ...p, pinned: this.setting<string[]>('ui.pinnedProjects', []).includes(p.id) }),
       ),

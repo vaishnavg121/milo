@@ -1,3 +1,4 @@
+import { useMilo } from '../state';
 import { useEffect, useRef } from 'react';
 import * as monaco from 'monaco-editor';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
@@ -94,6 +95,8 @@ export default function CodeEditor({
   edit: (path: string, value: string) => void;
   save: () => void;
 }) {
+  const { data } = useMilo();
+  const tools = data.preferences.workspaceTools;
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const models = useRef(
@@ -144,6 +147,12 @@ export default function CodeEditor({
       disposeTheme();
     };
   }, []);
+  useEffect(() => {
+    editor.current?.updateOptions({
+      fontSize: tools?.editorFontSize || 13,
+      wordWrap: tools?.wordWrap ? 'on' : 'off',
+    });
+  }, [tools?.editorFontSize, tools?.wordWrap]);
   useEffect(() => {
     const instance = editor.current;
     if (!instance) return;

@@ -317,6 +317,48 @@ export class WorkspaceService {
     await trash(candidate);
     return true;
   }
+  async gitDiff(id: string, relative: string) {
+    const root = this.root(id);
+    await this.resolve(id, relative, true);
+    if (relative.split('/').some((p) => p === '.git' || /^\.env(?:\.|$)/i.test(p)))
+      throw Error('Protected file diff is unavailable.');
+    const info = await this.git(id);
+    if (!info.repository) throw Error('Open a Git repository first.');
+    const changed = info.files.find((f) => f.path === relative);
+    if (!changed) return 'No changes reported for this file.';
+    if (changed.status === '??') {
+      const file = await this.read(id, relative);
+      return `Untracked file: ${relative}\n\n${file.content}`;
+    }
+    const args = [
+      '--no-optional-locks',
+      '-c',
+      'core.fsmonitor=false',
+      '-C',
+      root,
+      'diff',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-color',
+      'HEAD',
+      '--',
+      relative,
+    ];
+    try {
+      return (
+        (
+          await execute('git', args, {
+            windowsHide: true,
+            timeout: 5000,
+            maxBuffer: 2 * 1024 * 1024,
+            env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' },
+          })
+        ).stdout || 'No textual diff (binary, staged-only or empty file).'
+      );
+    } catch {
+      throw Error('Diff unavailable or exceeds 2 MiB. Use the terminal for this repository.');
+    }
+  }
   async git(id: string): Promise<GitInfo> {
     const root = this.root(id);
     const run = (args: string[]) =>

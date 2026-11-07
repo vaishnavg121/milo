@@ -294,11 +294,7 @@ export function TitleBar({ route }: { route: Route }) {
       <div className="titlebar-breadcrumb">
         <span>Milo</span>
         <ChevronRight size={11} />
-        <strong>{title || 'Your space'}</strong>
-      </div>
-      <div className="mode-pill">
-        <span />
-        Manual mode
+        <strong>{route.page === 'chat' ? 'Conversation' : title || 'Your space'}</strong>
       </div>
       <div className="window-controls">
         <button aria-label="Minimize window" title="Minimize" onClick={() => control('minimize')}>

@@ -138,7 +138,8 @@ export async function agentResumeJourney(
   await page.keyboard.press('Control+Shift+W');
   const panel = page.locator('.compact-agent');
   await expect(panel).toContainText('Saved session · resume required');
-  await panel.getByRole('button', { name: 'Resume saved session', exact: true }).click();
+  const resume = panel.getByRole('button', { name: 'Resume saved session', exact: true });
+  if (await resume.isVisible()) await resume.click();
   await expect(panel.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled({
     timeout: 90000,
   });

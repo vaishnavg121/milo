@@ -10,19 +10,17 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
   try {
     let page = await app.firstWindow();
     await mkdir('evidence/v0.5.0/themes', { recursive: true });
-    await expect(
-      page.getByRole('heading', { name: 'What are we working on?' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What are we working on?' })).toBeVisible();
     await page.screenshot({
       path: 'evidence/v0.5.0/themes/home-aurora.png',
       animations: 'disabled',
     });
-    await page.getByText('Keep a local note',{exact:true}).click();
+    await page.getByText('Keep a local note', { exact: true }).click();
     await page.getByLabel('Start with a local note').fill('A quieter place to build.');
-    await page.getByRole('button', { name: 'Create chat with note' }).click();
+    await page.getByRole('button', { name: 'Save note' }).click();
     await expect(page.locator('.message')).toContainText('A quieter place to build.');
     await expect(
-      page.getByRole('complementary', { name: 'Chat history', exact: true }),
+      page.getByRole('navigation', { name: 'Main navigation', exact: true }),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Collapse sidebar' }).click();
     await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
@@ -151,7 +149,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await page.mouse.move(bounds!.x - 35, bounds!.y + bounds!.height / 2);
     await page.mouse.up();
     await page.getByRole('button', { name: 'Preview', exact: true }).click();
-    await expect(page.getByLabel('Browser preview address')).toBeDisabled();
+    await expect(page.getByLabel('Browser preview address')).toBeEnabled();
     await page.screenshot({
       path: 'evidence/v0.5.0/themes/working-mode.png',
       animations: 'disabled',
@@ -186,7 +184,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setBounds({ width: 900, height: 640 }),
     );
-    await page.getByRole('button', {name:'Milo home',exact:true}).click();
+    await page.getByRole('button', { name: 'Milo home', exact: true }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );

@@ -1,5 +1,6 @@
 import type { ThemeStudio, WorkspaceLayout } from './appearance';
 import type { AttachmentOperations, Attachment } from './attachments';
+import type { PreviewOperations } from './browser';
 import type { WorkspaceOperations } from './workspace';
 import type { AgentOperations, RunConfiguration } from './agent';
 export type Project = {
@@ -43,6 +44,7 @@ export type Preferences = {
   chatHistoryCollapsed?: boolean;
   themeStudio?: ThemeStudio;
   workspaceLayout?: WorkspaceLayout;
+  workspaceTools?: { editorFontSize: number; terminalFontSize: number; wordWrap: boolean };
 };
 export type Activity = {
   id: number;
@@ -52,7 +54,11 @@ export type Activity = {
   projectId: string | null;
   at: string;
 };
+export type SavedRoute =
+  | { page: 'home' | 'chats' | 'projects' | 'workspace' | 'agents' | 'settings' }
+  | { page: 'chat' | 'project'; id: string };
 export type Snapshot = {
+  route?: SavedRoute;
   projects: Project[];
   chats: Chat[];
   activity: Activity[];
@@ -80,7 +86,9 @@ export type ChatDetail = {
   draft?: string;
   interfaceMode?: 'chat' | 'work';
 };
-export interface Operations extends WorkspaceOperations, AgentOperations, AttachmentOperations {
+export interface Operations
+  extends WorkspaceOperations, AgentOperations, AttachmentOperations, PreviewOperations {
+  'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };
   'project.create': {

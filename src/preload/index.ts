@@ -1,6 +1,10 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { MiloBridge, Operation } from '../shared/contracts';
 const operations: Operation[] = [
+  'ui.route',
+  'workspace.gitDiff',
+  'preview.action',
+  'preview.bounds',
   'attachment.paste',
   'attachment.pick',
   'attachment.list',

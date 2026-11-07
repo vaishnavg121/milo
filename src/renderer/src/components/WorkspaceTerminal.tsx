@@ -4,7 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalInfo } from '../../../shared/workspace';
-import { request } from '../state';
+import { request, useMilo } from '../state';
 import { Button, IconButton } from './ui';
 
 function TerminalSurface({
@@ -18,6 +18,14 @@ function TerminalSurface({
   clear: number;
   error: (value: string) => void;
 }) {
+  const { data } = useMilo();
+  const fontSize = data.preferences.workspaceTools?.terminalFontSize || 12;
+  useEffect(() => {
+    if (terminal.current) {
+      terminal.current.options.fontSize = fontSize;
+      fit.current?.fit();
+    }
+  }, [fontSize]);
   const host = useRef<HTMLDivElement>(null),
     terminal = useRef<Terminal | null>(null),
     fit = useRef<FitAddon | null>(null);
@@ -31,7 +39,7 @@ function TerminalSurface({
     const term = new Terminal({
       cursorBlink: false,
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-mono'),
-      fontSize: 12,
+      fontSize,
       scrollback: 2000,
       allowProposedApi: false,
       screenReaderMode: true,

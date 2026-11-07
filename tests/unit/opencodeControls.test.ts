@@ -755,7 +755,95 @@ test('full public audit covers every discoverable model and refuses paid or unkn
   }
 });
 
+test('Chat and Work are backend permission modes independent of primary agent and remote identity', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const selected = await f.create();
+    await f.service.interfaceMode(f.id, selected.id, 'chat');
+    assert.deepEqual(
+      f.calls
+        .filter((c) => c[0] === 'permissions')
+        .at(-1)[1]
+        .permissions.at(-1),
+      { action: '*', resource: '*', effect: 'deny' },
+    );
+    await f.service.prompt(f.id, selected.id, 'Explain only');
+    assert.equal(
+      f.calls
+        .filter((c) => c[0] === 'permissions')
+        .at(-1)[1]
+        .permissions.at(-1).effect,
+      'deny',
+    );
+    await f.service.interfaceMode(f.id, selected.id, 'work');
+    assert.equal(f.service.snapshot(f.id).selected?.remoteId, selected.remoteId);
+    assert.equal(f.service.snapshot(f.id).selected?.agentId, 'build');
+  } finally {
+    await f.close();
+  }
+});
 
-test('Chat and Work are backend permission modes independent of primary agent and remote identity',async()=>{
- const f=fixture();try{await f.service.connect(f.id);const selected=await f.create();await f.service.interfaceMode(f.id,selected.id,'chat');assert.deepEqual(f.calls.filter(c=>c[0]==='permissions').at(-1)[1].permissions.at(-1),{action:'*',resource:'*',effect:'deny'});await f.service.prompt(f.id,selected.id,'Explain only');assert.equal(f.calls.filter(c=>c[0]==='permissions').at(-1)[1].permissions.at(-1).effect,'deny');await f.service.interfaceMode(f.id,selected.id,'work');assert.equal(f.service.snapshot(f.id).selected?.remoteId,selected.remoteId);assert.equal(f.service.snapshot(f.id).selected?.agentId,'build');}finally{await f.close();}
+test('authorized zero-price audit batches run sequentially and record successful attribution/latency', async () => {
+  const f = fixture();
+  let active = 0,
+    max = 0;
+  try {
+    await f.service.connect(f.id);
+    const original = f.api.session.prompt;
+    f.api.session.prompt = async (v: any) => {
+      active++;
+      max = Math.max(max, active);
+      const response = await original(v);
+      await new Promise((r) => setTimeout(r, 5));
+      const session = f.sessions.get(v.sessionID);
+      f.messages
+        .get(v.sessionID)!
+        .push({
+          id: 'assistant-' + v.sessionID,
+          type: 'assistant',
+          agent: session.agent,
+          model: session.model,
+          time: { created: Date.now(), completed: Date.now() },
+          content: [{ type: 'text', text: 'OK' }],
+          tokens: { input: 1, output: 1, reasoning: 0 },
+          cost: 0,
+        });
+      active--;
+      return response;
+    };
+    const result = await f.service.verifyBatch({
+      workspaceId: f.id,
+      models: [
+        { providerId: 'nvidia', modelId: 'a' },
+        { providerId: 'nvidia', modelId: 'b' },
+      ],
+      timeoutMs: 1000,
+      budgetMs: 3000,
+      acknowledgeUsage: true,
+    });
+    assert.equal(max, 1);
+    assert.equal(result.length, 2);
+    assert.ok(
+      result.every(
+        (r) => r.state === 'VERIFIED' && r.completionMs !== null && r.firstResponseMs !== null,
+      ),
+    );
+    await assert.rejects(
+      () =>
+        f.service.verifyBatch({
+          workspaceId: f.id,
+          models: [
+            { providerId: 'nvidia', modelId: 'a' },
+            { providerId: 'nvidia', modelId: 'a' },
+          ],
+          timeoutMs: 1000,
+          budgetMs: 3000,
+          acknowledgeUsage: true,
+        }),
+      /Duplicate/,
+    );
+  } finally {
+    await f.close();
+  }
 });

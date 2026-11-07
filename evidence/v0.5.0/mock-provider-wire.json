@@ -19,6 +19,13 @@
     {
       "attachmentText": true,
       "model": "fixture-wire-id",
+      "effort": "medium",
+      "marker": "MEDIUM",
+      "customMode": false
+    },
+    {
+      "attachmentText": true,
+      "model": "fixture-wire-id",
       "effort": "low",
       "marker": "LOW",
       "customMode": false
@@ -70,6 +77,8 @@
   "approvedBuildFileEdit": true,
   "planProtectedFileUnchanged": true,
   "sameSession": true,
+  "backendChatDenyAllConfirmed": true,
+  "mediumEffortApplied": true,
   "responseVariants": [
     {
       "agentId": "build",

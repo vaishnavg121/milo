@@ -1050,12 +1050,13 @@ export class AgentService {
     id: string,
     expected: { providerId: string; modelId: string; agentId: string; variantId: string | null },
     directory: string,
+    signal?: AbortSignal,
   ) {
-    let info = await client.session.get({ sessionID: id });
+    let info = await client.session.get({ sessionID: id }, signal ? { signal } : undefined);
     this.assertRemoteDirectory(info, directory);
     for (let attempt = 0; attempt < 20 && !this.sameConfiguration(info, expected); attempt++) {
       await new Promise((r) => setTimeout(r, 150));
-      info = await client.session.get({ sessionID: id });
+      info = await client.session.get({ sessionID: id }, signal ? { signal } : undefined);
       this.assertRemoteDirectory(info, directory);
     }
     if (!this.sameConfiguration(info, expected))
@@ -1276,6 +1277,10 @@ export class AgentService {
   }) {
     if (this.batchActive || this.running || this.busy)
       throw Error('Another task or audit is active.');
+    if (
+      new Set(input.models.map((m) => `${m.providerId}/${m.modelId}`)).size !== input.models.length
+    )
+      throw Error('Duplicate model in verification batch.');
     const choices = input.models.map((m) => this.modelCatalogue.get(m.providerId, m.modelId));
     if (
       choices.some(
@@ -1352,11 +1357,14 @@ export class AgentService {
       let verified = false;
       const started = Date.now(),
         deadline = started + Math.max(1000, Math.min(input.timeoutMs || 45000, 90000));
+      const deadlineSignal = AbortSignal.timeout(
+          Math.max(1000, Math.min(input.timeoutMs || 45000, 90000)),
+        ),
+        requestSignal = AbortSignal.any([controller.signal, deadlineSignal]);
       let firstResponseMs: number | null = null,
         completionMs: number | null = null;
       let tokens: ModelVerification['tokens'],
         cost: number | null = null;
-      let diagnostic: ModelVerification['diagnostic'] = 'unknown';
       const cancelled = (): ModelVerification => ({
         state: 'UNKNOWN',
         kind: 'cancelled',
@@ -1367,17 +1375,20 @@ export class AgentService {
       });
       let stream: AbortController | null = null;
       try {
-        const remote = await client.session.create({
-          location: { directory },
-          title: 'Milo explicit connection test',
-          agent: this.agents.find((a) => a.id === 'build')?.id || this.agents[0].id,
-          model: {
-            providerID: input.providerId,
-            id: input.modelId,
-            ...(input.variantId ? { variant: input.variantId } : {}),
+        const remote = await client.session.create(
+          {
+            location: { directory },
+            title: 'Milo explicit connection test',
+            agent: this.agents.find((a) => a.id === 'build')?.id || this.agents[0].id,
+            model: {
+              providerID: input.providerId,
+              id: input.modelId,
+              ...(input.variantId ? { variant: input.variantId } : {}),
+            },
+            permissions: [{ action: '*', resource: '*', effect: 'deny' }],
           },
-          permissions: [{ action: '*', resource: '*', effect: 'deny' }],
-        });
+          { signal: requestSignal },
+        );
         remoteId = remote.id;
         await this.confirmConfiguration(
           client,
@@ -1389,6 +1400,7 @@ export class AgentService {
             agentId: this.agents.find((a) => a.id === 'build')?.id || this.agents[0].id,
           },
           directory,
+          requestSignal,
         );
         stream = new AbortController();
         const signal = stream.signal;
@@ -1408,13 +1420,19 @@ export class AgentService {
           } catch {}
         })();
         if (controller.signal.aborted) return cancelled();
-        await client.session.prompt({
-          sessionID: remoteId,
-          text: 'Reply with exactly OK. Do not use tools or access files.',
-        });
+        await client.session.prompt(
+          {
+            sessionID: remoteId,
+            text: 'Reply with exactly OK. Do not use tools or access files.',
+          },
+          { signal: requestSignal },
+        );
         const until = deadline;
         while (Date.now() < until && !controller.signal.aborted && !fault) {
-          const list = await client.message.list({ sessionID: remoteId, limit: 10, order: 'desc' });
+          const list = await client.message.list(
+            { sessionID: remoteId, limit: 10, order: 'desc' },
+            { signal: requestSignal },
+          );
           const assistant = list.data.find((m) => m.type === 'assistant');
           if (assistant?.type === 'assistant') {
             if (
@@ -1488,13 +1506,17 @@ export class AgentService {
       } catch (error) {
         if (controller.signal.aborted) return cancelled();
         const result: ModelVerification = {
-          ...classifyProviderError(error),
+          ...classifyProviderError(deadlineSignal.aborted ? 'request timed out' : error),
           firstResponseMs,
           completionMs,
           cost,
-          diagnostic: !this.connection.connected
-            ? 'service'
-            : (classifyProviderError(error).kind as ModelVerification['diagnostic']),
+          diagnostic: deadlineSignal.aborted
+            ? firstResponseMs === null
+              ? 'request_timeout'
+              : 'stream_timeout'
+            : !this.connection.connected
+              ? 'service'
+              : (classifyProviderError(error).kind as ModelVerification['diagnostic']),
           at: new Date().toISOString(),
           variantId: input.variantId,
         };
@@ -1543,6 +1565,7 @@ export class AgentService {
     this.bump();
   }
   async disconnect() {
+    this.batchCancelled = true;
     this.testAbort?.abort();
     if (this.testTask) await this.testTask.catch(() => {});
     this.wanted = false;

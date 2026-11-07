@@ -44,7 +44,15 @@ export function AgentPanel({
   const matches = !chatId || session?.chatId === chatId;
   const running =
     matches && session && ['running', 'permission', 'stopping'].includes(session.state);
+  const autoResume = useRef<string | null>(null);
   const mapped = chatId ? data.chats.find((c) => c.id === chatId)?.agentSessionId : null;
+  useEffect(() => {
+    if (chatId && mapped && workspace && state && autoResume.current === null) {
+      autoResume.current = mapped;
+      if (state.selected?.id === mapped && state.phase === 'disconnected')
+        void run(() => request('agent.resume', { workspaceId: workspace.id, id: mapped }));
+    }
+  }, [chatId, mapped, workspace?.id, state?.phase]);
   const showSetup = newSession || ((!session || !matches) && !mapped);
   const ready = state?.phase === 'ready';
   const selectedModel = state?.catalogue.models.find(

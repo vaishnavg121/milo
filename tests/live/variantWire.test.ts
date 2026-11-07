@@ -109,6 +109,7 @@ test(
                   name: 'Milo effort fixture',
                   variants: [
                     { id: 'low', body: { reasoning_effort: 'low', milo_effort: 'LOW' } },
+                    { id: 'medium', body: { reasoning_effort: 'medium', milo_effort: 'MEDIUM' } },
                     { id: 'high', body: { reasoning_effort: 'high', milo_effort: 'HIGH' } },
                   ],
                   capabilities: { tools: true, input: ['text'], output: ['text'] },
@@ -134,7 +135,7 @@ test(
       assert.equal(state.phase, 'ready');
       const model = state.catalogue.models.find((m) => m.providerId === 'milo-fixture')!;
       assert.ok(model, 'Project custom model must be discovered');
-      assert.deepEqual(model.variants, ['low', 'high']);
+      assert.deepEqual(model.variants, ['low', 'medium', 'high']);
       assert.ok(
         model.inProject,
         JSON.stringify({
@@ -152,6 +153,9 @@ test(
         title: 'Mock HTTP variant proof',
       });
       async function prompt(text: string, ids: string[] = []) {
+        const before = agent
+          .snapshot(id)
+          .messages.filter((m) => m.role === 'assistant' && m.state === 'complete').length;
         assert.equal(await agent.prompt(id, session.id, text, undefined, ids), true);
         const until = Date.now() + 20000;
         while (Date.now() < until) {
@@ -159,7 +163,8 @@ test(
           const s = agent.snapshot(id);
           if (
             s.selected?.state === 'idle' &&
-            s.messages.some((m) => m.role === 'assistant' && m.state === 'complete')
+            s.messages.filter((m) => m.role === 'assistant' && m.state === 'complete').length >
+              before
           )
             return;
           await new Promise((r) => setTimeout(r, 150));
@@ -194,6 +199,23 @@ test(
       const responses = agent.snapshot(id).messages.filter((m) => m.role === 'assistant');
       assert.equal(responses[0].execution?.variantId, 'low');
       assert.equal(responses.at(-1)?.execution?.variantId, 'high');
+      await agent.configure({
+        workspaceId: id,
+        id: session.id,
+        providerId: 'milo-fixture',
+        modelId: model.id,
+        agentId: 'build',
+        variantId: 'medium',
+      });
+      await prompt('Return the medium fixture response without tools.');
+      assert.ok(requests.some((r) => r.effort === 'medium' && r.marker === 'MEDIUM'));
+      assert.equal(
+        agent
+          .snapshot(id)
+          .messages.filter((m) => m.role === 'assistant')
+          .at(-1)?.execution?.variantId,
+        'medium',
+      );
       await writeFile(path.join(root, 'fixture.txt'), 'before');
       const { readFile } = await import('node:fs/promises');
       async function toolRun(mode: 'build' | 'plan') {
@@ -229,6 +251,15 @@ test(
         assert.ok(stages[mode] >= 3, 'Tool flow must reach completion');
         return approvals;
       }
+      await agent.interfaceMode(id, session.id, 'chat');
+      const realClient = await agent.connection.connect(root);
+      const chatInfo = await realClient.session.get({ sessionID: session.remoteId });
+      assert.deepEqual(chatInfo.permissions?.at(-1), {
+        action: '*',
+        resource: '*',
+        effect: 'deny',
+      });
+      await agent.interfaceMode(id, session.id, 'work');
       const buildApprovals = await toolRun('build');
       assert.ok(buildApprovals > 0);
       assert.equal(await readFile(path.join(root, 'fixture.txt'), 'utf8'), 'after');
@@ -249,6 +280,8 @@ test(
             approvedBuildFileEdit: true,
             planProtectedFileUnchanged: true,
             sameSession: true,
+            backendChatDenyAllConfirmed: true,
+            mediumEffortApplied: true,
             responseVariants: responses.map((m) => ({
               agentId: m.execution?.agentId,
               variantId: m.execution?.variantId,

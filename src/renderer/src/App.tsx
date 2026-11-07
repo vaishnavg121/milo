@@ -16,6 +16,16 @@ import { WorkingMode } from './views/WorkingMode';
 function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
+  const [routeReady, setRouteReady] = useState(false);
+  useEffect(() => {
+    if (!loading && !routeReady) {
+      setRoute(data.route || { page: 'home' });
+      setRouteReady(true);
+    }
+  }, [loading]);
+  useEffect(() => {
+    if (routeReady) void request('ui.route', route).catch(() => {});
+  }, [route, routeReady]);
   const [tool, setTool] = useState<string | null>(null);
   const [projectDraft, setProjectDraft] = useState<ProjectDraft | null>(null),
     [search, setSearch] = useState(false);
@@ -175,7 +185,9 @@ function Desktop() {
                 <Button onClick={() => setRoute({ page: 'projects' })}>Open projects</Button>
               </div>
             ))}
-          {route.page === 'settings' && <SettingsView />}
+          {route.page === 'settings' && (
+            <SettingsView openWorkspace={() => setRoute({ page: 'workspace' })} />
+          )}
           <div className={tool && route.page === 'chat' ? 'conversation-dock' : 'workspace-host'}>
             {tool && route.page === 'chat' && (
               <header className="dock-heading">

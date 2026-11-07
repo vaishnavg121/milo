@@ -83,3 +83,20 @@ export function restoreBounds(
     maximized: !!saved.maximized,
   };
 }
+
+export function previewURL(value: string) {
+  const url = new URL(value);
+  if (
+    value.length > 2048 ||
+    url.username ||
+    url.password ||
+    !(
+      url.protocol === 'https:' ||
+      (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+    )
+  )
+    throw Error(
+      'Preview supports HTTPS sites and HTTP localhost only. Credentials and file/application URLs are blocked.',
+    );
+  return url.href;
+}
