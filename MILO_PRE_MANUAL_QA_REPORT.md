@@ -86,4 +86,4 @@ Remaining limits: human OAuth/API-key entry and billing-account identity are not
 
 ## Git delivery
 
-Final verified source commit: **pending provenance update** on `master`. A documentation-only follow-up records its exact identity and artifact hashes. No remote is configured, so no push was attempted or claimed. The final tree is left clean for manual review.
+Final verified source commit: **`30bdafee5e4ec02dee075292092680de8f56f905`** on `master`. A documentation/evidence-only follow-up records its exact identity and artifact hashes and removes a redundant intermediate screenshot; packaged runtime code is unchanged. No remote is configured, so no push was attempted or claimed. The final tree is left clean for manual review.
