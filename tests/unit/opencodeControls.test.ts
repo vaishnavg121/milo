@@ -10,6 +10,7 @@ import { ModelCatalogue, classifyProviderError } from '../../src/main/modelCatal
 import { OpenCodeConnection } from '../../src/main/opencodeConnection';
 import { sessionRules } from '../../src/main/agentPolicy';
 import { schemas } from '../../src/shared/validation';
+import { selectLiveModel } from '../support/liveSelection';
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'milo041-unit-')),
     repo = new Repository(path.join(root, 'data.sqlite3')),
@@ -894,17 +895,15 @@ test('completed ordinary run failures update public model health without changin
       outcome: 'failed',
       time: { created: when - 10, updated: when },
     });
-    f.messages
-      .get(session.remoteId)!
-      .push({
-        id: 'failed-assistant',
-        type: 'assistant',
-        agent: 'build',
-        model: { providerID: 'nvidia', id: 'a', variant: 'low' },
-        time: { created: when - 10, completed: when },
-        content: [],
-        error: { type: 'provider.transport', message: 'ECONNRESET' },
-      });
+    f.messages.get(session.remoteId)!.push({
+      id: 'failed-assistant',
+      type: 'assistant',
+      agent: 'build',
+      model: { providerID: 'nvidia', id: 'a', variant: 'low' },
+      time: { created: when - 10, completed: when },
+      content: [],
+      error: { type: 'provider.transport', message: 'ECONNRESET' },
+    });
     await f.service.reconcile(true);
     const model = f.service.snapshot(f.id).catalogue.models.find((m) => m.id === 'a')!;
     assert.equal(model.readiness, 'CONNECTION_ERROR');
@@ -916,6 +915,95 @@ test('completed ordinary run failures update public model health without changin
     assert.equal(
       f.service.snapshot(f.id).catalogue.models.find((m) => m.id === 'a')?.verification?.at,
       at,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test('connection verification waits for native retry recovery without replaying the prompt', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    f.api.event.subscribe = async function* ({ signal }: any) {
+      const session = [...f.sessions.values()].at(-1)!;
+      yield {
+        type: 'session.retry.scheduled',
+        data: { sessionID: session.id, error: { message: 'Transient provider transport error' } },
+      };
+      await new Promise((r) => setTimeout(r, 30));
+      if (!signal.aborted)
+        f.messages.get(session.id)!.push({
+          id: 'recovered-assistant',
+          type: 'assistant',
+          agent: session.agent,
+          model: session.model,
+          time: { created: Date.now(), completed: Date.now() },
+          content: [{ type: 'text', text: 'OK' }],
+        });
+      if (!signal.aborted)
+        await new Promise((r) => signal.addEventListener('abort', r, { once: true }));
+    };
+    const result = await f.service.testConnection({
+      workspaceId: f.id,
+      providerId: 'nvidia',
+      modelId: 'a',
+      variantId: null,
+      acknowledgeUsage: true,
+      timeoutMs: 1500,
+    });
+    assert.equal(result.state, 'VERIFIED');
+    assert.equal(result.retryCount, 1);
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, 1);
+  } finally {
+    await f.close();
+  }
+});
+
+test('live baseline selection requires the approved identity and refuses catalogue-order, paid and unknown fallbacks', async () => {
+  const f = fixture();
+  try {
+    const state = await f.service.connect(f.id),
+      models = state.catalogue.models;
+    assert.throws(() => selectLiveModel(models, undefined), /MILO_LIVE_MODEL/);
+    const choice = selectLiveModel(models, 'nvidia/b');
+    assert.equal(choice.model.id, 'b');
+    assert.equal(choice.variantId, null);
+    assert.equal(selectLiveModel(models, 'nvidia/a#high').variantId, 'high');
+    assert.throws(() => selectLiveModel(models, 'nvidia/absent'), /exact approved/);
+    assert.throws(() => selectLiveModel(models, 'nvidia/disabled'), /configured and enabled/);
+    assert.throws(() => selectLiveModel(models, 'nvidia/a#invented'), /Unsupported/);
+    assert.throws(() => selectLiveModel(models, 'google/b'), /authorized NVIDIA/);
+    for (const price of [null, 1]) {
+      const changed = models.map((m) => (m.id === 'b' ? { ...m, inputCost: price } : m));
+      assert.throws(() => selectLiveModel(changed, 'nvidia/b'), /paid or unknown/);
+    }
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test('connection-test deadline reports an observation budget without inventing a provider failure', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const result = await f.service.testConnection({
+      workspaceId: f.id,
+      providerId: 'nvidia',
+      modelId: 'b',
+      variantId: null,
+      acknowledgeUsage: true,
+      timeoutMs: 1000,
+    });
+    assert.equal(result.state, 'CONNECTION_ERROR');
+    assert.equal(result.diagnostic, 'request_timeout');
+    assert.match(result.error, /budget elapsed.*outcome was not established/);
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, 1);
+    assert.equal(f.sessions.size, 0);
+    assert.equal(
+      f.service.snapshot(f.id).catalogue.models.find((m) => m.id === 'b')?.auth,
+      'configured',
     );
   } finally {
     await f.close();

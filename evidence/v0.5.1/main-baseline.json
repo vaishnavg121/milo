@@ -1,0 +1,901 @@
+{
+  "path": "Milo main service, unmodified 0.5.0 source",
+  "directory": "C:\\Users\\gvnag\\Documents\\ChatGPT\\Milo\\artifacts\\local\\v051-fixture",
+  "provider": "nvidia",
+  "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "agent": "plan",
+  "variant": null,
+  "start": "2026-11-08T07:51:15.405Z",
+  "metadata": {
+    "enabled": true,
+    "inProject": true,
+    "auth": "configured",
+    "inputCost": 0,
+    "outputCost": 0,
+    "variants": [
+      "none",
+      "thinking"
+    ]
+  },
+  "sessionID": "ses_e45dc1ae1ffeii0Ejei23n9EKL",
+  "promptStartedAt": "2026-11-08T07:51:17.214Z",
+  "accepted": true,
+  "finalState": "idle",
+  "error": "",
+  "firstResponseMs": 1327,
+  "completionMs": 1327,
+  "response": "OK",
+  "execution": {
+    "providerId": "nvidia",
+    "modelId": "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "variantId": null,
+    "agentId": "plan",
+    "profileAtSubmission": "cred_14ea44193001u0zkSU5OmSEupt",
+    "source": "provider"
+  },
+  "events": [
+    {
+      "at": "2026-11-08T07:51:16.009Z",
+      "ms": 616,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/info"
+    },
+    {
+      "at": "2026-11-08T07:51:16.027Z",
+      "ms": 634,
+      "stage": "http.headers",
+      "route": "/api/info",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:16.029Z",
+      "ms": 636,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/info"
+    },
+    {
+      "at": "2026-11-08T07:51:16.032Z",
+      "ms": 639,
+      "stage": "http.headers",
+      "route": "/api/info",
+      "status": 401
+    },
+    {
+      "at": "2026-11-08T07:51:16.032Z",
+      "ms": 639,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/location"
+    },
+    {
+      "at": "2026-11-08T07:51:16.337Z",
+      "ms": 944,
+      "stage": "http.headers",
+      "route": "/api/location",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:16.338Z",
+      "ms": 945,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/provider"
+    },
+    {
+      "at": "2026-11-08T07:51:16.338Z",
+      "ms": 945,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/model"
+    },
+    {
+      "at": "2026-11-08T07:51:16.338Z",
+      "ms": 945,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/agent"
+    },
+    {
+      "at": "2026-11-08T07:51:16.484Z",
+      "ms": 1091,
+      "stage": "http.headers",
+      "route": "/api/provider",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:16.564Z",
+      "ms": 1171,
+      "stage": "http.headers",
+      "route": "/api/agent",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:16.901Z",
+      "ms": 1508,
+      "stage": "http.headers",
+      "route": "/api/model",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:16.902Z",
+      "ms": 1509,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/integration"
+    },
+    {
+      "at": "2026-11-08T07:51:16.918Z",
+      "ms": 1525,
+      "stage": "http.headers",
+      "route": "/api/integration",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.010Z",
+      "ms": 1617,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/event"
+    },
+    {
+      "at": "2026-11-08T07:51:17.017Z",
+      "ms": 1624,
+      "stage": "connected",
+      "phase": "ready",
+      "version": "2.0.32"
+    },
+    {
+      "at": "2026-11-08T07:51:17.018Z",
+      "ms": 1625,
+      "stage": "http.start",
+      "method": "POST",
+      "route": "/api/session"
+    },
+    {
+      "at": "2026-11-08T07:51:17.021Z",
+      "ms": 1628,
+      "stage": "http.headers",
+      "route": "/api/event",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.143Z",
+      "ms": 1750,
+      "stage": "http.headers",
+      "route": "/api/session",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.144Z",
+      "ms": 1751,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session"
+    },
+    {
+      "at": "2026-11-08T07:51:17.146Z",
+      "ms": 1753,
+      "stage": "http.headers",
+      "route": "/api/session/:session",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.151Z",
+      "ms": 1758,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session"
+    },
+    {
+      "at": "2026-11-08T07:51:17.165Z",
+      "ms": 1772,
+      "stage": "http.headers",
+      "route": "/api/session/:session",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.165Z",
+      "ms": 1772,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/message"
+    },
+    {
+      "at": "2026-11-08T07:51:17.181Z",
+      "ms": 1788,
+      "stage": "http.headers",
+      "route": "/api/session/:session/message",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.181Z",
+      "ms": 1788,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/permission"
+    },
+    {
+      "at": "2026-11-08T07:51:17.195Z",
+      "ms": 1802,
+      "stage": "http.headers",
+      "route": "/api/session/:session/permission",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.196Z",
+      "ms": 1803,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/active"
+    },
+    {
+      "at": "2026-11-08T07:51:17.210Z",
+      "ms": 1817,
+      "stage": "http.headers",
+      "route": "/api/session/active",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.210Z",
+      "ms": 1817,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/diff"
+    },
+    {
+      "at": "2026-11-08T07:51:17.213Z",
+      "ms": 1820,
+      "stage": "http.headers",
+      "route": "/api/session/:session/diff",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.214Z",
+      "ms": 1821,
+      "stage": "session.created"
+    },
+    {
+      "at": "2026-11-08T07:51:17.214Z",
+      "ms": 1821,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session"
+    },
+    {
+      "at": "2026-11-08T07:51:17.225Z",
+      "ms": 1832,
+      "stage": "http.headers",
+      "route": "/api/session/:session",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.226Z",
+      "ms": 1833,
+      "stage": "http.start",
+      "method": "PATCH",
+      "route": "/api/session/:session"
+    },
+    {
+      "at": "2026-11-08T07:51:17.243Z",
+      "ms": 1850,
+      "stage": "http.headers",
+      "route": "/api/session/:session",
+      "status": 204
+    },
+    {
+      "at": "2026-11-08T07:51:17.244Z",
+      "ms": 1851,
+      "stage": "http.start",
+      "method": "POST",
+      "route": "/api/session/:session/prompt"
+    },
+    {
+      "at": "2026-11-08T07:51:17.249Z",
+      "ms": 1856,
+      "stage": "http.headers",
+      "route": "/api/session/:session/prompt",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.251Z",
+      "ms": 1858,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session"
+    },
+    {
+      "at": "2026-11-08T07:51:17.282Z",
+      "ms": 1889,
+      "stage": "http.headers",
+      "route": "/api/session/:session",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.282Z",
+      "ms": 1889,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/message"
+    },
+    {
+      "at": "2026-11-08T07:51:17.289Z",
+      "ms": 1896,
+      "stage": "http.headers",
+      "route": "/api/session/:session/message",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.289Z",
+      "ms": 1896,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/permission"
+    },
+    {
+      "at": "2026-11-08T07:51:17.304Z",
+      "ms": 1911,
+      "stage": "http.headers",
+      "route": "/api/session/:session/permission",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.304Z",
+      "ms": 1911,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/active"
+    },
+    {
+      "at": "2026-11-08T07:51:17.305Z",
+      "ms": 1912,
+      "stage": "http.headers",
+      "route": "/api/session/active",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.307Z",
+      "ms": 1914,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/diff"
+    },
+    {
+      "at": "2026-11-08T07:51:17.320Z",
+      "ms": 1927,
+      "stage": "http.headers",
+      "route": "/api/session/:session/diff",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.321Z",
+      "ms": 1928,
+      "stage": "prompt.ack",
+      "accepted": true
+    },
+    {
+      "at": "2026-11-08T07:51:17.321Z",
+      "ms": 1928,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session"
+    },
+    {
+      "at": "2026-11-08T07:51:17.336Z",
+      "ms": 1943,
+      "stage": "http.headers",
+      "route": "/api/session/:session",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.337Z",
+      "ms": 1944,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/message"
+    },
+    {
+      "at": "2026-11-08T07:51:17.354Z",
+      "ms": 1961,
+      "stage": "http.headers",
+      "route": "/api/session/:session/message",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.354Z",
+      "ms": 1961,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/permission"
+    },
+    {
+      "at": "2026-11-08T07:51:17.366Z",
+      "ms": 1973,
+      "stage": "http.headers",
+      "route": "/api/session/:session/permission",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.366Z",
+      "ms": 1973,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/active"
+    },
+    {
+      "at": "2026-11-08T07:51:17.380Z",
+      "ms": 1987,
+      "stage": "http.headers",
+      "route": "/api/session/active",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.381Z",
+      "ms": 1988,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/diff"
+    },
+    {
+      "at": "2026-11-08T07:51:17.397Z",
+      "ms": 2004,
+      "stage": "http.headers",
+      "route": "/api/session/:session/diff",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.399Z",
+      "ms": 2006,
+      "stage": "event",
+      "type": "session.inbox.delivered",
+      "serverAt": 1794124277259
+    },
+    {
+      "at": "2026-11-08T07:51:17.399Z",
+      "ms": 2006,
+      "stage": "event",
+      "type": "session.inbox.delivered",
+      "serverAt": 1794124277257
+    },
+    {
+      "at": "2026-11-08T07:51:17.399Z",
+      "ms": 2006,
+      "stage": "event",
+      "type": "session.instructions.updated",
+      "serverAt": 1794124277255
+    },
+    {
+      "at": "2026-11-08T07:51:17.399Z",
+      "ms": 2006,
+      "stage": "event",
+      "type": "session.execution.started",
+      "serverAt": 1794124277250
+    },
+    {
+      "at": "2026-11-08T07:51:17.399Z",
+      "ms": 2006,
+      "stage": "event",
+      "type": "session.inbox.enqueued",
+      "serverAt": 1794124277248
+    },
+    {
+      "at": "2026-11-08T07:51:17.399Z",
+      "ms": 2006,
+      "stage": "event",
+      "type": "session.permissions",
+      "serverAt": 1794124277242
+    },
+    {
+      "at": "2026-11-08T07:51:17.613Z",
+      "ms": 2220,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session"
+    },
+    {
+      "at": "2026-11-08T07:51:17.631Z",
+      "ms": 2238,
+      "stage": "http.headers",
+      "route": "/api/session/:session",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.631Z",
+      "ms": 2238,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/message"
+    },
+    {
+      "at": "2026-11-08T07:51:17.645Z",
+      "ms": 2252,
+      "stage": "http.headers",
+      "route": "/api/session/:session/message",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.645Z",
+      "ms": 2252,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/permission"
+    },
+    {
+      "at": "2026-11-08T07:51:17.660Z",
+      "ms": 2267,
+      "stage": "http.headers",
+      "route": "/api/session/:session/permission",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.660Z",
+      "ms": 2267,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/active"
+    },
+    {
+      "at": "2026-11-08T07:51:17.674Z",
+      "ms": 2281,
+      "stage": "http.headers",
+      "route": "/api/session/active",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.674Z",
+      "ms": 2281,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/diff"
+    },
+    {
+      "at": "2026-11-08T07:51:17.792Z",
+      "ms": 2399,
+      "stage": "http.headers",
+      "route": "/api/session/:session/diff",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.794Z",
+      "ms": 2401,
+      "stage": "event",
+      "type": "session.reasoning.started",
+      "serverAt": 1794124277669
+    },
+    {
+      "at": "2026-11-08T07:51:17.794Z",
+      "ms": 2401,
+      "stage": "event",
+      "type": "session.step.started",
+      "serverAt": 1794124277666
+    },
+    {
+      "at": "2026-11-08T07:51:17.794Z",
+      "ms": 2401,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session"
+    },
+    {
+      "at": "2026-11-08T07:51:17.801Z",
+      "ms": 2408,
+      "stage": "http.headers",
+      "route": "/api/session/:session",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.801Z",
+      "ms": 2408,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/message"
+    },
+    {
+      "at": "2026-11-08T07:51:17.817Z",
+      "ms": 2424,
+      "stage": "http.headers",
+      "route": "/api/session/:session/message",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.817Z",
+      "ms": 2424,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/permission"
+    },
+    {
+      "at": "2026-11-08T07:51:17.831Z",
+      "ms": 2438,
+      "stage": "http.headers",
+      "route": "/api/session/:session/permission",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.831Z",
+      "ms": 2438,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/active"
+    },
+    {
+      "at": "2026-11-08T07:51:17.846Z",
+      "ms": 2453,
+      "stage": "http.headers",
+      "route": "/api/session/active",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:17.847Z",
+      "ms": 2454,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/diff"
+    },
+    {
+      "at": "2026-11-08T07:51:17.956Z",
+      "ms": 2563,
+      "stage": "http.headers",
+      "route": "/api/session/:session/diff",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.002Z",
+      "ms": 2609,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session"
+    },
+    {
+      "at": "2026-11-08T07:51:18.021Z",
+      "ms": 2628,
+      "stage": "http.headers",
+      "route": "/api/session/:session",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.021Z",
+      "ms": 2628,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/message"
+    },
+    {
+      "at": "2026-11-08T07:51:18.036Z",
+      "ms": 2643,
+      "stage": "http.headers",
+      "route": "/api/session/:session/message",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.037Z",
+      "ms": 2644,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/permission"
+    },
+    {
+      "at": "2026-11-08T07:51:18.046Z",
+      "ms": 2653,
+      "stage": "http.headers",
+      "route": "/api/session/:session/permission",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.046Z",
+      "ms": 2653,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/active"
+    },
+    {
+      "at": "2026-11-08T07:51:18.050Z",
+      "ms": 2657,
+      "stage": "http.headers",
+      "route": "/api/session/active",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.050Z",
+      "ms": 2657,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/diff"
+    },
+    {
+      "at": "2026-11-08T07:51:18.165Z",
+      "ms": 2772,
+      "stage": "http.headers",
+      "route": "/api/session/:session/diff",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.316Z",
+      "ms": 2923,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session"
+    },
+    {
+      "at": "2026-11-08T07:51:18.319Z",
+      "ms": 2926,
+      "stage": "http.headers",
+      "route": "/api/session/:session",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.320Z",
+      "ms": 2927,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/message"
+    },
+    {
+      "at": "2026-11-08T07:51:18.335Z",
+      "ms": 2942,
+      "stage": "http.headers",
+      "route": "/api/session/:session/message",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.336Z",
+      "ms": 2943,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/permission"
+    },
+    {
+      "at": "2026-11-08T07:51:18.350Z",
+      "ms": 2957,
+      "stage": "http.headers",
+      "route": "/api/session/:session/permission",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.350Z",
+      "ms": 2957,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/active"
+    },
+    {
+      "at": "2026-11-08T07:51:18.365Z",
+      "ms": 2972,
+      "stage": "http.headers",
+      "route": "/api/session/active",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.367Z",
+      "ms": 2974,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/diff"
+    },
+    {
+      "at": "2026-11-08T07:51:18.434Z",
+      "ms": 3041,
+      "stage": "http.headers",
+      "route": "/api/session/:session/diff",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.435Z",
+      "ms": 3042,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session"
+    },
+    {
+      "at": "2026-11-08T07:51:18.437Z",
+      "ms": 3044,
+      "stage": "http.headers",
+      "route": "/api/session/:session",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.438Z",
+      "ms": 3045,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/message"
+    },
+    {
+      "at": "2026-11-08T07:51:18.445Z",
+      "ms": 3052,
+      "stage": "http.headers",
+      "route": "/api/session/:session/message",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.446Z",
+      "ms": 3053,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/permission"
+    },
+    {
+      "at": "2026-11-08T07:51:18.460Z",
+      "ms": 3067,
+      "stage": "http.headers",
+      "route": "/api/session/:session/permission",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.461Z",
+      "ms": 3068,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/active"
+    },
+    {
+      "at": "2026-11-08T07:51:18.476Z",
+      "ms": 3083,
+      "stage": "http.headers",
+      "route": "/api/session/active",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.477Z",
+      "ms": 3084,
+      "stage": "http.start",
+      "method": "GET",
+      "route": "/api/session/:session/diff"
+    },
+    {
+      "at": "2026-11-08T07:51:18.538Z",
+      "ms": 3145,
+      "stage": "http.headers",
+      "route": "/api/session/:session/diff",
+      "status": 200
+    },
+    {
+      "at": "2026-11-08T07:51:18.541Z",
+      "ms": 3148,
+      "stage": "event",
+      "type": "session.execution.succeeded",
+      "serverAt": 1794124278316
+    },
+    {
+      "at": "2026-11-08T07:51:18.541Z",
+      "ms": 3148,
+      "stage": "event",
+      "type": "session.usage.updated",
+      "serverAt": 1794124278315
+    },
+    {
+      "at": "2026-11-08T07:51:18.541Z",
+      "ms": 3148,
+      "stage": "event",
+      "type": "session.step.ended",
+      "serverAt": 1794124278313
+    },
+    {
+      "at": "2026-11-08T07:51:18.541Z",
+      "ms": 3148,
+      "stage": "event",
+      "type": "session.text.ended",
+      "serverAt": 1794124278261
+    },
+    {
+      "at": "2026-11-08T07:51:18.541Z",
+      "ms": 3148,
+      "stage": "event",
+      "type": "session.reasoning.ended",
+      "serverAt": 1794124278259
+    },
+    {
+      "at": "2026-11-08T07:51:18.541Z",
+      "ms": 3148,
+      "stage": "event",
+      "type": "session.text.started",
+      "serverAt": 1794124278252
+    },
+    {
+      "at": "2026-11-08T07:51:18.541Z",
+      "ms": 3148,
+      "stage": "renderer.snapshot.firstText"
+    }
+  ]
+}

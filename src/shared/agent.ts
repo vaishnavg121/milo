@@ -21,6 +21,7 @@ export type ModelVerification = {
   at: string;
   firstResponseMs?: number | null;
   completionMs?: number | null;
+  retryCount?: number;
   tokens?: { input: number; output: number; reasoning: number };
   cost?: number | null;
   diagnostic?:

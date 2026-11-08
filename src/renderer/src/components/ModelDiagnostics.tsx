@@ -239,6 +239,9 @@ export function ModelDiagnostics() {
                         {m.verification.completionMs ?? '—'} ms
                       </small>
                       <small>{m.verification.error}</small>
+                      {Boolean(m.verification.retryCount) && (
+                        <small>Native retries observed: {m.verification.retryCount}</small>
+                      )}
                       <small>Last success: {m.verification.lastVerifiedAt || 'Never'}</small>
                     </>
                   ) : (

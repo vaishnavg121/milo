@@ -1,12 +1,12 @@
-# Milo · 0.5.0
+# Milo · 0.5.1
 
-Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Live NVIDIA inference remains unverified: bounded requests timed out in both Milo and the native OpenCode CLI. TLS validation remains enabled. No paid-model tests were run.**
+Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Real NVIDIA inference and coding are verified in packaged v0.5.1 using `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`. The earlier Gemma-specific timeout remains unresolved. TLS validation remains enabled; no paid-model tests were run.**
 
 ![Milo conversation](evidence/v0.5.0/ux/chat.png)
 
 ## Run the desktop app
 
-The current installer is `release/Milo-Setup-0.5.0-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
+The current installer is `release/Milo-Setup-0.5.1-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
@@ -71,7 +71,7 @@ The unit tests exercise real SQLite and filesystem sentinels. Desktop tests laun
 
 `scripts/installer-smoke.ps1` provides guarded **Install** and **Uninstall** stages for an isolated per-user installation. See [PACKAGING.md](PACKAGING.md) before running it; it intentionally refuses to overwrite an existing Milo installation.
 
-See [MILO_V0.5.0_REPORT.md](MILO_V0.5.0_REPORT.md) for current results and manual test steps, [UI_REFINEMENT_REPORT.md](UI_REFINEMENT_REPORT.md) and [M1A_REPORT.md](M1A_REPORT.md) for history, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
+See [MILO_V0.5.1_DEBUG_REPORT.md](MILO_V0.5.1_DEBUG_REPORT.md) for current live results and manual test steps, [UI_REFINEMENT_REPORT.md](UI_REFINEMENT_REPORT.md) and [M1A_REPORT.md](M1A_REPORT.md) for history, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
 
 ## OpenCode
 
@@ -109,4 +109,4 @@ Browser preview uses a separate sandboxed WebContentsView with no Node or Milo b
 
 Settings groups General/Theme Studio, AI & Agents/Models & Diagnostics, Workspace and Advanced. The audit covers the complete public/project catalogue and distinguishes metadata from actual inference, with last success, latency and classified errors. Batch verification is explicit and sequential, with a request deadline and total time budget; paid/unknown-price or unconfigured choices are refused. Reported $0 pricing is not a subscription quota guarantee.
 
-Ordinary regression commands do not invoke live providers. The separate `test:live-zero` script is gated by `MILO_LIVE_ZERO_PRICE=1` and should be run only after explicitly approving its configured, zero-reported-price model probe. A test recording a timeout is not successful live inference. See the v0.5.0 report for the exact remaining manual checks.
+Ordinary regression commands do not invoke live providers. The separate `test:live-zero` script requires both `MILO_LIVE_ZERO_PRICE=1` and an explicitly approved `MILO_LIVE_MODEL` (for example, `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`). It refuses paid/unknown-price or unavailable choices and fails on incomplete inference. A timeout is not success. See the v0.5.1 debug report for verified scope and remaining manual checks.

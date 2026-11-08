@@ -1,113 +1,97 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { WorkspaceService } from '../../src/main/workspace';
 import { AgentService } from '../../src/main/agentService';
+import { selectLiveModel } from '../support/liveSelection';
+
 test(
-  'installed NVIDIA session switches actual Build/Plan/model/variant and explicitly tests inference',
-  { timeout: 120000, skip: process.env.MILO_LIVE_ZERO_PRICE !== '1' },
+  'explicit approved NVIDIA model completes real Plan inference',
+  {
+    timeout: 120000,
+    skip: process.env.MILO_LIVE_ZERO_PRICE !== '1',
+  },
   async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'milo041-nvidia-'));
-    const repo = new Repository(path.join(root, 'milo.sqlite3')),
-      work = new WorkspaceService(repo),
-      id = work.select(root).activeId!;
+    // Separate from ordinary tests: no catalogue-order selection, error-as-success,
+    // prompt replay or substituted provider. Requires explicit per-run authorization.
+    assert.ok(process.env.MILO_LIVE_MODEL, 'MILO_LIVE_MODEL must name the authorized model');
+    const root = await mkdtemp(path.join(tmpdir(), 'milo051-live-'));
+    const repo = new Repository(path.join(root, 'milo.sqlite3'));
+    const work = new WorkspaceService(repo),
+      workspaceId = work.select(root).activeId!;
     const agent = new AgentService(repo, work);
+    const events: { at: string; type: string; serverAt?: number }[] = [];
     try {
-      const state = await agent.connect(id);
-      assert.equal(state.phase, 'ready');
-      const models = state.catalogue.models.filter(
-        (m) =>
-          m.providerId === 'nvidia' &&
-          m.inProject &&
-          m.capabilities.tools &&
-          m.inputCost === 0 &&
-          m.outputCost === 0,
-      );
-      assert.ok(models.length >= 2);
-      const first = models[0],
-        second = models[1];
-      const mode = state.catalogue.agents.find((a) => a.id === 'build')!;
-      assert.ok(mode);
-      const variant = first.variants[0] || null;
+      const connected = await agent.connect(workspaceId);
+      assert.equal(connected.phase, 'ready');
+      const choice = selectLiveModel(connected.catalogue.models, process.env.MILO_LIVE_MODEL);
       const session = await agent.create({
-        workspaceId: id,
+        workspaceId,
         projectId: null,
-        providerId: first.providerId,
-        modelId: first.id,
-        variantId: variant,
-        agentId: 'build',
-        title: 'Milo 0.4.1 controlled verification',
+        providerId: choice.providerId,
+        modelId: choice.modelId,
+        variantId: choice.variantId,
+        agentId: 'plan',
+        interfaceMode: 'chat',
+        title: 'Milo explicit live baseline',
       });
-      const configure = (modelId: string, agentId: string, variantId: string | null) =>
-        agent.configure({
-          workspaceId: id,
-          id: session.id,
-          providerId: 'nvidia',
-          modelId,
-          agentId,
-          variantId,
-        });
-      await configure(first.id, 'plan', variant);
-      assert.equal(agent.snapshot(id).selected?.agentId, 'plan');
-      assert.equal(agent.snapshot(id).selected?.variantId, variant);
-      await configure(second.id, 'plan', null);
-      assert.equal(agent.snapshot(id).selected?.modelId, second.id);
-      assert.equal(agent.snapshot(id).selected?.agentId, 'plan');
-      await configure(first.id, 'build', variant);
-      assert.equal(agent.snapshot(id).selected?.remoteId, session.remoteId);
-      await agent.disconnect();
-      await agent.resume(id, session.id);
-      assert.equal(agent.snapshot(id).selected?.variantId, variant);
-      assert.equal(agent.snapshot(id).selected?.remoteId, session.remoteId);
-      const result = await agent.testConnection({
-        workspaceId: id,
-        providerId: 'nvidia',
-        modelId: first.id,
-        variantId: variant,
-        acknowledgeUsage: true,
-      });
-      assert.ok(
-        ['VERIFIED', 'CONNECTION_ERROR', 'AUTH_REQUIRED', 'UNAVAILABLE'].includes(result.state),
-      );
-      await mkdir('evidence/v0.5.0', { recursive: true });
-      await writeFile(
-        'evidence/v0.5.0/nvidia-live.json',
-        JSON.stringify(
-          {
-            cli: state.version,
-            providerAuth: state.catalogue.providers.find((p) => p.id === 'nvidia')?.auth,
-            projectModels: state.catalogue.models.length,
-            broaderModels: agent.searchModels({
-              workspaceId: id,
-              query: '',
-              providerId: '',
-              filter: 'all',
-              offset: 0,
-            }).total,
-            primaryAgents: state.catalogue.agents.map((a) => a.id),
-            testedModels: [first, second].map((m) => ({
-              id: m.id,
-              variants: m.variants,
-              reportedInputCost: m.inputCost,
-              reportedOutputCost: m.outputCost,
-            })),
-            sameSessionAcrossModeModelVariantSwitch: true,
-            persistedVariantAfterResume: true,
-            inference: result,
-            successfulLiveInference: result.state === 'VERIFIED',
-            tlsBypass: false,
-          },
-          null,
-          2,
-        ),
-      );
+      const start = Date.now();
+      assert.equal(await agent.prompt(workspaceId, session.id, 'Reply with exactly OK.'), true);
+      let firstResponseMs: number | null = null,
+        final = agent.snapshot(workspaceId);
+      const seen = new Set<string>();
+      while (Date.now() - start < 90000) {
+        await agent.reconcile(true);
+        final = agent.snapshot(workspaceId);
+        if (
+          firstResponseMs === null &&
+          final.messages.some((m) => m.role === 'assistant' && m.content.trim())
+        )
+          firstResponseMs = Date.now() - start;
+        for (const e of final.activity)
+          if (!seen.has(e.id)) {
+            seen.add(e.id);
+            events.push({ at: new Date().toISOString(), type: e.type, serverAt: e.at });
+          }
+        if (!['running', 'permission', 'stopping'].includes(final.selected!.state)) break;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      const answer = final.messages.filter((m) => m.role === 'assistant').at(-1);
+      const evidence = {
+        cli: connected.version,
+        directory: root,
+        sessionID: session.remoteId,
+        providerId: choice.providerId,
+        modelId: choice.modelId,
+        variantId: choice.variantId,
+        agentId: 'plan',
+        start: new Date(start).toISOString(),
+        firstResponseMs,
+        completionMs: Date.now() - start,
+        state: final.selected!.state,
+        error: final.selected!.error,
+        response: answer?.content,
+        execution: answer?.execution,
+        events,
+        promptSubmissions: 1,
+        tlsBypass: false,
+      };
+      await mkdir('evidence/v0.5.1', { recursive: true });
+      await writeFile('evidence/v0.5.1/explicit-live.json', JSON.stringify(evidence, null, 2));
+      assert.equal(final.selected!.state, 'idle', 'Live inference must actually finish');
+      assert.ok(answer, 'A missing response is not success');
+      assert.ok(answer.content.trim(), 'A timeout or empty response is not success');
+      assert.equal(answer.execution?.providerId, choice.providerId);
+      assert.equal(answer.execution?.modelId, choice.modelId);
+      assert.equal(answer.execution?.variantId, choice.variantId);
+      assert.equal(answer.execution?.agentId, 'plan');
     } finally {
       await agent.disconnect();
       repo.close();
-      await rm(root, { recursive: true, force: true });
+      // Retain this owned disposable fixture for investigation; never touch user projects.
     }
   },
 );

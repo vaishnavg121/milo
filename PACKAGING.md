@@ -13,9 +13,9 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/Milo-Setup-0.5.0-x64.exe` — per-user assisted installer.
+- `release/Milo-Setup-0.5.1-x64.exe` — per-user assisted installer.
 - `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
-- `release/Milo-Setup-0.5.0-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+- `release/Milo-Setup-0.5.1-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
@@ -70,3 +70,7 @@ The release installer is `release/Milo-Setup-0.5.0-x64.exe`; run `release/win-un
 The v0.5.0 release suites run conversation/mode/attachment/drop/paste/export/restart and isolated-browser checks in native, Vite development and packaged Windows builds. Packaged verification also runs the existing local Monaco/ConPTY/Git and real OpenCode session-selection journeys. The public catalogue remains a verified extraResource; OpenCode itself and its credentials are not bundled. The current exact results/digests and installer guard outcome are in `MILO_V0.5.0_REPORT.md` and `evidence/v0.5.0/verification.json`.
 
 `pnpm test:opencode` is now a repeatable installed-service and local-mock test, with no live provider inference. `test:live-zero` requires `MILO_LIVE_ZERO_PRICE=1`; it is a separate explicitly approved probe, not a normal packaging step. This release's NVIDIA timeout evidence does not constitute successful live coding. Native authentication/account switching still requires human account verification.
+
+## OpenCode reliability patch / 0.5.1
+
+The current installer is `release/Milo-Setup-0.5.1-x64.exe`. Real NVIDIA coding, approvals, Python tests, Build/Plan switching, denial, cancellation and same-ID recovery were verified in the final packaged executable using the exact Nemotron baseline. See `MILO_V0.5.1_DEBUG_REPORT.md` and `evidence/v0.5.1/verification.json` for scope, results and hashes. No installer identity, schema, normal data path, updater or uninstall setting changed. The existing-install guard still refused overwrite. The optional live harness now also requires an explicitly approved `MILO_LIVE_MODEL` and refuses catalogue-order selection or an incomplete response.

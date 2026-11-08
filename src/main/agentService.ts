@@ -1402,6 +1402,7 @@ export class AgentService {
     const run = async () => {
       let remoteId = '';
       let fault = '';
+      let retryCount = 0;
       let verified = false;
       const started = Date.now(),
         deadline = started + Math.max(1000, Math.min(input.timeoutMs || 45000, 90000));
@@ -1461,9 +1462,9 @@ export class AgentService {
                 event.data.sessionID === remoteId &&
                 event.type === 'session.retry.scheduled'
               )
-                fault = providerError(
-                  'error' in event.data ? event.data.error : 'Provider transport retry',
-                );
+                // A native retry is progress, not a final provider outcome. Observe
+                // the original request within the existing budget; never replay it.
+                retryCount++;
             }
           } catch {}
         })();
@@ -1523,11 +1524,12 @@ export class AgentService {
         const result: ModelVerification = {
           ...(verified
             ? { state: 'VERIFIED' as const, kind: 'success' as const, error: '' }
-            : classifyProviderError(fault || 'Connection test timed out or was cancelled')),
+            : classifyProviderError(fault || 'Connection test timed out')),
           at: new Date().toISOString(),
           variantId: input.variantId,
           firstResponseMs,
           completionMs,
+          retryCount,
           tokens,
           cost,
           diagnostic: verified
@@ -1542,6 +1544,9 @@ export class AgentService {
                   : 'credits'
                 : (classifyProviderError(fault).kind as ModelVerification['diagnostic']),
         };
+        if (!verified && !fault)
+          result.error =
+            'The connection-test budget elapsed. The provider outcome was not established; OpenCode may have been waiting or retrying. No replacement prompt was submitted.';
         const saved = this.modelCatalogue.saveVerification(
           input.workspaceId,
           input.providerId,
@@ -1557,6 +1562,7 @@ export class AgentService {
           ...classifyProviderError(deadlineSignal.aborted ? 'request timed out' : error),
           firstResponseMs,
           completionMs,
+          retryCount,
           cost,
           diagnostic: deadlineSignal.aborted
             ? firstResponseMs === null
@@ -1568,6 +1574,9 @@ export class AgentService {
           at: new Date().toISOString(),
           variantId: input.variantId,
         };
+        if (deadlineSignal.aborted)
+          result.error =
+            'The connection-test budget elapsed. The provider outcome was not established; OpenCode may have been waiting or retrying. No replacement prompt was submitted.';
         const saved = this.modelCatalogue.saveVerification(
           input.workspaceId,
           input.providerId,
