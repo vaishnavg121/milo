@@ -173,7 +173,7 @@
   color: var(--text);
 }
 .clean-conversation {
-  display: flex !important;
+  display: flex;
   height: 100%;
   min-width: 0;
 }
@@ -408,9 +408,9 @@
 }
 
 .attachment-tray {
-  display: block !important;
+  display: block;
   position: relative;
-  margin: 4px 0 8px !important;
+  margin: 4px 0 8px;
 }
 .attachment-chips {
   display: flex;

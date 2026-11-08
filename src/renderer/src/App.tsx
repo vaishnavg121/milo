@@ -12,6 +12,7 @@ import { SettingsView } from './views/Settings';
 import { AgentProvider } from './agentState';
 import { AgentPanel } from './components/AgentPanel';
 import { WorkingMode } from './views/WorkingMode';
+import { ResizeHandle } from './components/ResizeHandle';
 function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
@@ -44,7 +45,38 @@ function Desktop() {
     if (routeReady) void request('ui.route', route).catch(() => {});
   }, [route, routeReady]);
   const [tool, setTool] = useState<string | null>(null);
+  const [dockMax, setDockMax] = useState(false),
+    [dockSize, setDockSize] = useState<number | null>(null),
+    [sidebarSize, setSidebarSize] = useState<number | null>(null),
+    [stacked, setStacked] = useState(innerWidth <= 1200);
+  const mainRef = useRef<HTMLElement>(null),
+    sizes = useRef({ dock: 50, sidebar: 230 });
+  sizes.current = {
+    dock: dockSize ?? data.preferences.dockSize ?? 50,
+    sidebar: sidebarSize ?? data.preferences.sidebarWidth ?? 230,
+  };
+  useEffect(() => {
+    const resize = () => setStacked(innerWidth <= 1200);
+    window.addEventListener('resize', resize);
+    const wheel = (event: WheelEvent) => {
+      if (
+        !event.ctrlKey ||
+        (event.target instanceof Element && event.target.closest('.monaco-editor,.xterm'))
+      )
+        return;
+      event.preventDefault();
+      void request('app.zoom', { action: event.deltaY < 0 ? 'in' : 'out' });
+    };
+    window.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('wheel', wheel);
+    };
+  }, []);
   const [settingsSection, setSettingsSection] = useState('general');
+  useEffect(() => {
+    if (!tool) setDockMax(false);
+  }, [tool]);
   useEffect(() => setTool(null), [route.page, route.page === 'chat' ? route.id : null]);
   const [projectDraft, setProjectDraft] = useState<ProjectDraft | null>(null),
     [search, setSearch] = useState(false);
@@ -98,6 +130,13 @@ function Desktop() {
     const key = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return;
       const letter = event.key.toLowerCase();
+      if (['+', '=', '-', '0'].includes(letter)) {
+        event.preventDefault();
+        void request('app.zoom', {
+          action: letter === '0' ? 'reset' : letter === '-' ? 'out' : 'in',
+        });
+        return;
+      }
       if (event.shiftKey && letter === 'w') {
         event.preventDefault();
         setRoute({ page: 'workspace' });
@@ -148,7 +187,15 @@ function Desktop() {
   const selectedProject =
     route.page === 'project' ? data.projects.find((p) => p.id === route.id) : undefined;
   return (
-    <div className={`desktop-shell ${data.preferences.sidebarCollapsed ? 'is-collapsed' : ''}`}>
+    <div
+      className={`desktop-shell ${data.preferences.sidebarCollapsed ? 'is-collapsed' : ''}`}
+      style={
+        {
+          gridTemplateColumns: `${data.preferences.sidebarCollapsed ? 68 : sizes.current.sidebar}px minmax(0,1fr)`,
+          '--sidebar-position': `${sizes.current.sidebar}px`,
+        } as import('react').CSSProperties
+      }
+    >
       <div className="ambient-background" aria-hidden="true">
         <i />
         <i />
@@ -160,10 +207,35 @@ function Desktop() {
         newChat={() => newChat()}
         search={() => setSearch(true)}
       />
+      {!data.preferences.sidebarCollapsed && (
+        <ResizeHandle
+          label="Resize sidebar"
+          axis="x"
+          value={sizes.current.sidebar}
+          min={170}
+          max={320}
+          className="sidebar-resizer"
+          measure={(v) => v}
+          change={(v) => {
+            sizes.current.sidebar = Math.round(v);
+            setSidebarSize(Math.round(v));
+          }}
+          commit={() =>
+            void attempt(async () => {
+              await request('preferences.update', { sidebarWidth: sizes.current.sidebar });
+              await refresh();
+            })
+          }
+        />
+      )}
       <div className="desktop-main">
         <TitleBar route={route} />
         <main
-          className={`main-content ${['chat', 'workspace'].includes(route.page) ? 'main-chat' : ''} ${tool && route.page === 'chat' ? 'has-dock' : ''}`}
+          ref={mainRef}
+          style={
+            { '--chat-share': `${100 - sizes.current.dock}%` } as import('react').CSSProperties
+          }
+          className={`main-content ${['chat', 'workspace'].includes(route.page) ? 'main-chat' : ''} ${tool && route.page === 'chat' ? 'has-dock' : ''} ${dockMax && tool ? 'dock-maximized' : ''}`}
           id="main-content"
         >
           {route.page === 'home' && (
@@ -217,20 +289,40 @@ function Desktop() {
               openWorkspace={() => setRoute({ page: 'workspace' })}
             />
           )}
+          {tool && route.page === 'chat' && !dockMax && (
+            <ResizeHandle
+              label="Resize chat and work tools"
+              axis={stacked ? 'y' : 'x'}
+              value={100 - sizes.current.dock}
+              min={30}
+              max={70}
+              className="main-splitter"
+              measure={(v) => {
+                const b = mainRef.current!.getBoundingClientRect();
+                return ((v - (stacked ? b.y : b.x)) / (stacked ? b.height : b.width)) * 100;
+              }}
+              change={(v) => {
+                sizes.current.dock = 100 - v;
+                setDockSize(100 - v);
+              }}
+              commit={() =>
+                void attempt(async () => {
+                  await request('preferences.update', { dockSize: sizes.current.dock });
+                  await refresh();
+                })
+              }
+            />
+          )}
           <div className={tool && route.page === 'chat' ? 'conversation-dock' : 'workspace-host'}>
             {tool && route.page === 'chat' && (
               <header className="dock-heading">
-                <nav aria-label="Work tools">
-                  {['Files', 'Editor', 'Terminal', 'Browser', 'Git'].map((name) => (
-                    <button
-                      key={name}
-                      aria-pressed={tool === name.toLowerCase()}
-                      onClick={() => setTool(name.toLowerCase())}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </nav>
+                <strong>Work tools</strong>
+                <button
+                  aria-label={dockMax ? 'Restore chat and tools' : 'Maximize work area'}
+                  onClick={() => setDockMax((v) => !v)}
+                >
+                  {dockMax ? 'Restore layout' : 'Maximize'}
+                </button>
                 <Button aria-label="Close tools" onClick={() => setTool(null)}>
                   ×
                 </Button>

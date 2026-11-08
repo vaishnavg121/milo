@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useImperativeHandle, type Ref } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
@@ -19,7 +19,7 @@ function TerminalSurface({
   error: (value: string) => void;
 }) {
   const { data } = useMilo();
-  const fontSize = data.preferences.workspaceTools?.terminalFontSize || 12;
+  const fontSize = data.preferences.workspaceTools?.terminalFontSize || 14;
   useEffect(() => {
     if (terminal.current) {
       terminal.current.options.fontSize = fontSize;
@@ -168,9 +168,13 @@ function TerminalSurface({
 export function WorkspaceTerminal({
   workspaceId,
   visible,
+  single = false,
+  ref,
 }: {
   workspaceId: string | null;
   visible: boolean;
+  single?: boolean;
+  ref?: Ref<{ count: () => number; close: () => Promise<void> }>;
 }) {
   const [sessions, setSessions] = useState<TerminalInfo[]>([]),
     [active, setActive] = useState(''),
@@ -178,6 +182,18 @@ export function WorkspaceTerminal({
   const [clear, setClear] = useState(0),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  useImperativeHandle(
+    ref,
+    () => ({
+      count: () => sessions.length,
+      close: async () => {
+        for (const s of sessions) await request('terminal.close', { id: s.id });
+        setSessions([]);
+        setActive('');
+      },
+    }),
+    [sessions],
+  );
   useEffect(() => {
     setSessions([]);
     setActive('');
@@ -224,7 +240,7 @@ export function WorkspaceTerminal({
           />
         </label>
         <Button
-          disabled={!workspaceId || busy || sessions.length >= 4}
+          disabled={!workspaceId || busy || sessions.length >= (single ? 1 : 4)}
           onClick={() => void start()}
         >
           <Plus size={12} />
@@ -245,7 +261,7 @@ export function WorkspaceTerminal({
           <RotateCcw size={12} />
         </IconButton>
       </div>
-      <div className="terminal-tabs" role="tablist" aria-label="Terminal sessions">
+      <div className="terminal-tabs" role="tablist" aria-label="Terminal sessions" hidden={single}>
         {sessions.map((s, i) => (
           <div key={s.id} title={s.cwd}>
             <button role="tab" aria-selected={s.id === active} onClick={() => setActive(s.id)}>

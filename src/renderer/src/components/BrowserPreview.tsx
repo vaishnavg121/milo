@@ -7,10 +7,12 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
     [url, setURL] = useState('http://localhost:3000'),
     [state, setState] = useState<PreviewState | null>(null),
     [error, setError] = useState('');
+  const addressEdited = useRef(false);
   async function act(action: 'open' | 'back' | 'forward' | 'reload') {
     try {
       setError('');
       setState(await request('preview.action', { action, ...(action === 'open' ? { url } : {}) }));
+      addressEdited.current = false;
     } catch (e) {
       setError((e as Error).message);
     }
@@ -29,7 +31,7 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
         y: b.y,
         width: b.width,
         height: b.height,
-        visible: visible && !document.querySelector('dialog[open]'),
+        visible: visible && !document.querySelector('dialog[open],.choice-popover'),
       }).catch(() => {});
     };
     const resize = new ResizeObserver(update),
@@ -46,6 +48,7 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
         .then((s) => {
           if (live) {
             setState(s);
+            if (s.url && !addressEdited.current) setURL(s.url);
             update();
           }
         })
@@ -95,7 +98,10 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
         <input
           aria-label="Browser preview address"
           value={url}
-          onChange={(e) => setURL(e.target.value)}
+          onChange={(e) => {
+            addressEdited.current = true;
+            setURL(e.target.value);
+          }}
           placeholder="https://… or localhost"
         />
         <Button type="submit">Go</Button>

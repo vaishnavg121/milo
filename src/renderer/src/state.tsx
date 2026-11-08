@@ -89,6 +89,14 @@ export function MiloProvider({ children }: { children: ReactNode }) {
       });
   }, []);
   useAppearance(studio, data.preferences.motion === 'reduced');
+  useEffect(() => {
+    document.documentElement.style.fontFamily =
+      data.preferences.fontFamily === 'arial'
+        ? 'Arial, sans-serif'
+        : data.preferences.fontFamily === 'segoe'
+          ? "'Segoe UI', sans-serif"
+          : "'Segoe UI Variable', 'Segoe UI', sans-serif";
+  }, [data.preferences.fontFamily]);
   const [toast, setToast] = useState<{ message: string; error: boolean; key: number } | null>(null);
   const notify = useCallback(
     (message: string, error = false) => setToast({ message, error, key: Date.now() }),

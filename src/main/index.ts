@@ -228,6 +228,18 @@ const rendererRoot = join(here, '../renderer');
 function shortcut(action: 'search' | 'new-chat' | 'home' | 'settings') {
   mainWindow?.webContents.send('milo:shortcut', action);
 }
+function changeZoom(action: 'in' | 'out' | 'reset') {
+  const steps = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
+  const current = repository.preferences().zoomFactor || 1;
+  const index = Math.max(0, steps.indexOf(current));
+  const value =
+    action === 'reset'
+      ? 1
+      : steps[Math.max(0, Math.min(steps.length - 1, index + (action === 'in' ? 1 : -1)))];
+  repository.updatePreferences({ zoomFactor: value });
+  mainWindow?.webContents.setZoomFactor(value);
+  return value;
+}
 function saveWindow() {
   if (!mainWindow || mainWindow.isDestroyed() || !repository) return;
   const bounds =
@@ -409,8 +421,13 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'search':
       return repository.search(input.query);
-    case 'preferences.update':
-      return repository.updatePreferences(input as Partial<Preferences>);
+    case 'preferences.update': {
+      const result = repository.updatePreferences(input as Partial<Preferences>);
+      if (input.zoomFactor !== undefined) mainWindow?.webContents.setZoomFactor(result.zoomFactor!);
+      return result;
+    }
+    case 'app.zoom':
+      return changeZoom(input.action);
     case 'app.info':
       return {
         version: app.getVersion(),
@@ -482,6 +499,19 @@ function createWindow() {
     },
   });
   const window = mainWindow;
+  window.webContents.setZoomFactor(repository.preferences().zoomFactor || 1);
+  window.webContents.once('did-finish-load', () =>
+    window.webContents.setZoomFactor(repository.preferences().zoomFactor || 1),
+  );
+  window.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !input.control) return;
+    if (['+', '=', 'Add', '-', 'Subtract', '0'].includes(input.key)) {
+      event.preventDefault();
+      changeZoom(
+        input.key === '0' ? 'reset' : ['-', 'Subtract'].includes(input.key) ? 'out' : 'in',
+      );
+    }
+  });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
     if (!isTrustedFrame(url, devURL)) event.preventDefault();
@@ -669,9 +699,9 @@ if (ownInstance)
           {
             label: 'View',
             submenu: [
-              { role: 'resetZoom' },
-              { role: 'zoomIn' },
-              { role: 'zoomOut' },
+              { label: 'Reset Zoom · Ctrl+0', click: () => changeZoom('reset') },
+              { label: 'Zoom In · Ctrl+Plus', click: () => changeZoom('in') },
+              { label: 'Zoom Out · Ctrl+Minus', click: () => changeZoom('out') },
               { role: 'togglefullscreen' },
             ],
           },

@@ -1,3 +1,4 @@
+import { choose, expectChoices } from '../support/choices';
 import { test, expect } from '@playwright/test';
 import { mkdtemp, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -156,17 +157,17 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
     const picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
     await picker.getByRole('option', { name: 'mock/free', exact: true }).click();
     await picker.getByRole('button', { name: 'Select model', exact: true }).click();
-    await panel.getByLabel('OpenCode agent', { exact: true }).selectOption('build');
+    await choose(panel, 'OpenCode agent', 'build');
     await panel.getByRole('button', { name: 'Create OpenCode session', exact: true }).click();
     await panel.getByLabel('OpenCode prompt', { exact: true }).fill('Mock task');
-    await panel.getByRole('button', { name: 'Start', exact: true }).click();
+    await panel.getByLabel('OpenCode prompt', { exact: true }).press('Enter');
     const dialog = page.getByRole('dialog', { name: 'OpenCode permission request' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('test.ts');
     await expect(dialog.getByRole('checkbox')).toHaveCount(0);
-    await mkdir('evidence/v0.6.0/mock-ui', { recursive: true });
+    await mkdir('evidence/v0.6.1/mock-ui', { recursive: true });
     await page.screenshot({
-      path: 'evidence/v0.6.0/mock-ui/permission.png',
+      path: 'evidence/v0.6.1/mock-ui/permission.png',
       animations: 'disabled',
     });
     await dialog.getByRole('button', { name: 'Deny', exact: true }).click();
@@ -175,6 +176,10 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
     await expect(panel.locator('.agent-tool')).toContainText('edit');
     await panel.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(panel.locator('.agent-session-facts')).toContainText('interrupted');
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await expect(page.locator('.chat-header h1')).toHaveText('New chat');
+    await expect(page.locator('.conversation-agent .message')).toHaveCount(0);
+    await expect(page.getByLabel('Draft message')).toHaveValue('');
   } finally {
     await app.close();
     await rm(root, { recursive: true, force: true });

@@ -66,6 +66,7 @@ const operations: Operation[] = [
   'search',
   'preferences.update',
   'app.info',
+  'app.zoom',
   'window.control',
   'window.state',
   'link.open',

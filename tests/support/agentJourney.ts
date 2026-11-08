@@ -1,4 +1,5 @@
-import { expect, type ElectronApplication } from '@playwright/test';
+import { choose, expectChoices } from './choices';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 export async function agentConnectionJourney(
   app: ElectronApplication,
@@ -41,7 +42,7 @@ export async function agentConnectionJourney(
   await mkdir(evidence, { recursive: true });
   await page.screenshot({ path: `${evidence}/model-selector.png`, animations: 'disabled' });
   await picker.getByRole('button', { name: 'Select model', exact: true }).click();
-  await panel.getByLabel('OpenCode agent', { exact: true }).selectOption('build');
+  await choose(panel, 'OpenCode agent', 'build');
   await panel.getByRole('button', { name: 'Create OpenCode session', exact: true }).click();
   await expect(panel.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled();
   const session = await page.evaluate(async (workspaceId) => {
@@ -54,17 +55,15 @@ export async function agentConnectionJourney(
       const r = await window.milo.invoke('agent.state', { workspaceId });
       return r.ok ? r.value?.selected : null;
     }, state.workspaceId);
-  await panel.getByLabel('OpenCode agent', { exact: true }).selectOption('plan');
+  await choose(panel, 'OpenCode agent', 'plan');
   await expect.poll(async () => (await actual())?.agentId).toBe('plan');
   if (model.variants.length) {
-    await panel
-      .getByLabel('OpenCode thinking effort', { exact: true })
-      .selectOption(model.variants[0]);
+    await choose(panel, 'OpenCode thinking effort', model.variants[0]);
     await expect.poll(async () => (await actual())?.variantId).toBe(model.variants[0]);
   }
-  await panel.getByLabel('OpenCode agent', { exact: true }).selectOption('build');
+  await choose(panel, 'OpenCode agent', 'build');
   await expect.poll(async () => (await actual())?.agentId).toBe('build');
-  await panel.getByLabel('OpenCode thinking effort', { exact: true }).selectOption('');
+  await choose(panel, 'OpenCode thinking effort', '');
   await expect.poll(async () => (await actual())?.variantId).toBe(null);
   expect((await actual())?.remoteId).toBe(session!.remoteId);
   const refreshed = await page.evaluate(
@@ -80,7 +79,7 @@ export async function agentConnectionJourney(
   await expect(connected.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled();
   await mkdir(evidence, { recursive: true });
   await page.screenshot({ path: `${evidence}/opencode-connected.png`, animations: 'disabled' });
-  await connected.getByRole('button', { name: 'Disconnect OpenCode', exact: true }).click();
+  await disconnect(page);
   await expect(connected.getByRole('status')).toContainText('disconnected');
   await connected.getByRole('button', { name: 'Resume saved session', exact: true }).click();
   try {
@@ -119,7 +118,7 @@ export async function agentConnectionJourney(
       2,
     ),
   );
-  await connected.getByRole('button', { name: 'Disconnect OpenCode', exact: true }).click();
+  await disconnect(page);
   const final = await page.evaluate(async (workspaceId) => {
     const r = await window.milo.invoke('agent.state', { workspaceId });
     return r.ok ? r.value?.selected : null;
@@ -139,6 +138,7 @@ export async function agentResumeJourney(
 ) {
   const page = await app.firstWindow();
   const panel = page.locator('.chat-view > .opencode-panel');
+  await panel.getByRole('button', { name: 'Resume saved session', exact: true }).click();
   await expect(panel.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled({
     timeout: 90000,
   });
@@ -150,5 +150,11 @@ export async function agentResumeJourney(
   expect(result.ok && result.value?.selected?.modelId).toBe(session.modelId);
   expect(result.ok && result.value?.selected?.agentId).toBe(session.agentId);
   expect(result.ok && result.value?.selected?.variantId).toBe(session.variantId);
-  await panel.getByRole('button', { name: 'Disconnect OpenCode', exact: true }).click();
+  await disconnect(page);
+}
+
+async function disconnect(page: Page) {
+  await page.getByRole('button', { name: 'Connections & setup', exact: true }).click();
+  await page.getByRole('button', { name: 'Disconnect OpenCode', exact: true }).click();
+  await page.getByRole('button', { name: 'Milo home', exact: true }).click();
 }

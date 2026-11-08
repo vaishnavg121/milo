@@ -1,3 +1,4 @@
+import { choose, expectChoices } from './choices';
 import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -118,7 +119,7 @@ export async function uxJourney(
     }, folder);
     await page.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
     await expect(page.locator('.conversation-agent .agent-connection')).toContainText('Connected');
-    await page.getByRole('button', { name: 'Choose inference provider', exact: true }).click();
+    await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     let picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
     await picker.getByLabel('Filter models by provider').selectOption('fixture');
     await picker.getByRole('option', { name: 'fixture/balanced', exact: true }).click();
@@ -129,20 +130,22 @@ export async function uxJourney(
     await page.screenshot({ path: `${evidence}/quick-model-picker.png` });
     await picker.getByRole('button', { name: 'Select model', exact: true }).click();
     const conversation = page.locator('.conversation-agent');
-    await conversation.getByLabel('OpenCode agent', { exact: true }).selectOption('plan');
-    await conversation
-      .getByLabel('OpenCode thinking effort', { exact: true })
-      .selectOption('thinking');
+    await choose(conversation, 'OpenCode agent', 'plan');
+    await choose(conversation, 'OpenCode thinking effort', 'thinking');
+    await conversation.getByLabel('OpenCode thinking effort', { exact: true }).click();
+    await expect(
+      page.getByRole('listbox', { name: 'OpenCode thinking effort', exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `${evidence}/effort-picker.png` });
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
     await picker.getByRole('option', { name: 'fixture/simple', exact: true }).click();
     await picker.getByRole('button', { name: 'Select model', exact: true }).click();
-    await expect(conversation.getByLabel('OpenCode thinking effort', { exact: true })).toHaveValue(
-      '',
-    );
     await expect(
-      conversation.getByLabel('OpenCode thinking effort', { exact: true }).locator('option'),
-    ).toHaveCount(1);
+      conversation.getByLabel('OpenCode thinking effort', { exact: true }),
+    ).toHaveAttribute('data-value', '');
+    await expectChoices(conversation, 'OpenCode thinking effort', ['Default']);
     await page.getByRole('button', { name: 'Local notes', exact: true }).click();
     await page.getByLabel('Write a local note').fill('UX context note');
     await page.getByRole('button', { name: 'Save local note', exact: true }).click();
@@ -168,7 +171,7 @@ export async function uxJourney(
     process.kill(terminalPid, 0);
     await page.getByRole('button', { name: 'Tools', exact: true }).click();
     await tools.getByRole('button', { name: 'Editor', exact: true }).click();
-    await expect(page.locator('.conversation-dock .monaco-editor')).toContainText(
+    await expect(page.locator('.conversation-dock .monaco-editor:visible')).toContainText(
       'retained buffer',
     );
     await page.screenshot({ path: `${evidence}/work-editor.png` });

@@ -17,8 +17,8 @@ export function SettingsView({
   const [pending, setPending] = useState<Partial<Preferences>>({});
   const preferences = { ...data.preferences, ...pending };
   const tools = preferences.workspaceTools || {
-    editorFontSize: 13,
-    terminalFontSize: 12,
+    editorFontSize: 14,
+    terminalFontSize: 14,
     wordWrap: false,
   };
   const save = (value: Partial<Preferences>) => {
@@ -115,6 +115,21 @@ export function SettingsView({
       <section className="settings-section" hidden={section !== 'general'}>
         <SectionHeading title="Everyday preferences" />
         <div className="settings-card">
+          <label className="setting-row">
+            <div>
+              <h3>Interface font</h3>
+              <p>System fonts already installed on Windows.</p>
+            </div>
+            <select
+              aria-label="Interface font"
+              value={preferences.fontFamily || 'system'}
+              onChange={(e) => save({ fontFamily: e.target.value as Preferences['fontFamily'] })}
+            >
+              <option value="system">System UI</option>
+              <option value="segoe">Segoe UI</option>
+              <option value="arial">Arial</option>
+            </select>
+          </label>
           <label className="setting-row">
             <div>
               <h3>Save notes with Enter</h3>

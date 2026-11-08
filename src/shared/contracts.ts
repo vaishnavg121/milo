@@ -37,6 +37,11 @@ export type Message = {
   createdAt: string;
 };
 export type Preferences = {
+  zoomFactor?: number;
+  fontFamily?: 'system' | 'segoe' | 'arial';
+  sidebarWidth?: number;
+  dockSize?: number;
+  dockLayouts?: Record<string, import('./dock').DockLayout>;
   theme: 'obsidian' | 'warm';
   motion: 'system' | 'reduced';
   sidebarCollapsed: boolean;
@@ -119,6 +124,7 @@ export interface Operations
   search: { input: { query: string }; output: SearchResult[] };
   'preferences.update': { input: Partial<Preferences>; output: Preferences };
   'app.info': { input: undefined; output: AppInfo };
+  'app.zoom': { input: { action: 'in' | 'out' | 'reset' }; output: number };
   'window.control': { input: { action: 'minimize' | 'maximize' | 'close' }; output: boolean };
   'window.state': {
     input: undefined;

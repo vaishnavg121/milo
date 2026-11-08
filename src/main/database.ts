@@ -243,7 +243,9 @@ export class Repository {
       const title =
         chat.title === 'Untitled chat'
           ? content
-              .replace(/[#*`\n\r]/g, ' ')
+              .split(/\r?\n/)
+              .find((line) => line.trim())!
+              .replace(/[#*`]/g, '')
               .trim()
               .slice(0, 80) || 'Untitled chat'
           : chat.title;

@@ -1,6 +1,6 @@
 # Windows packaging and verification
 
-Current milestone: **0.6.0**. See [MILO_V0.6.0_UX_REPORT.md](MILO_V0.6.0_UX_REPORT.md) for the conversation-first overhaul, Dino Prompt brand, final regression evidence and artifact digests. The installer is `release/Milo-Setup-0.6.0-x64.exe`. Identity, schema v3, normal data path, installer guards and uninstall preservation remain unchanged. The older milestone sections below are historical records.
+Current milestone: **0.6.1**. See [MILO_V0.6.1_UX_REPORT.md](MILO_V0.6.1_UX_REPORT.md) for the conversation-first overhaul, Dino Prompt brand, final regression evidence and artifact digests. The installer is `release/Milo-Setup-0.6.1-x64.exe`. Identity, schema v3, normal data path, installer guards and uninstall preservation remain unchanged. The older milestone sections below are historical records.
 
 ## Build
 
@@ -15,9 +15,9 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/Milo-Setup-0.6.0-x64.exe` — per-user assisted installer.
+- `release/Milo-Setup-0.6.1-x64.exe` — per-user assisted installer.
 - `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
-- `release/Milo-Setup-0.6.0-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+- `release/Milo-Setup-0.6.1-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
@@ -78,3 +78,7 @@ The current installer is `release/Milo-Setup-0.5.1-x64.exe`. Real NVIDIA coding,
 ## Pre-manual hardening / 0.5.2
 
 The latest installer is `release/Milo-Setup-0.5.2-x64.exe`; the complete `release/win-unpacked` folder remains the directly runnable build. This patch fixes reproduced draft-navigation, menu accessibility/clipping, setup scrolling and native preview zoom defects. No new live inference, physical installation, upgrade or uninstall was performed during this QA pass. Identity, schema, user-data path, installer guards and updater settings remain unchanged. Current results and artifact digests are in `MILO_PRE_MANUAL_QA_REPORT.md` and `evidence/pre-manual/verification.json`.
+
+## Daily-use refinement / 0.6.1
+
+The 0.6.1 package includes a 980px conversation column, integrated compact composer, themed agent/variant controls, two-pane tool tabs, persistent split/sidebar layout and native application zoom. The per-workspace dock model and font/zoom fields are additive preferences; SQLite remains schema v3. Existing OpenCode/terminal/browser security boundaries and Dino identity remain unchanged. Final checks and hashes are in `MILO_V0.6.1_UX_REPORT.md` and `evidence/v0.6.1/verification.json`. No existing installation was overwritten or uninstalled.

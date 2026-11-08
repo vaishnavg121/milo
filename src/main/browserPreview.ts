@@ -58,7 +58,9 @@ export class BrowserPreview {
   }
   async action(action: 'open' | 'back' | 'forward' | 'reload' | 'hide' | 'state', url?: string) {
     if (action === 'hide') {
+      const focused = this.view?.webContents.isFocused();
       this.view?.setVisible(false);
+      if (focused) this.host()?.webContents.focus();
       return this.state();
     }
     if (action === 'state') return this.state();
@@ -90,6 +92,7 @@ export class BrowserPreview {
       width = Math.max(0, Math.min(w - x, Math.round(rect.width * zoom))),
       height = Math.max(0, Math.min(h - y, Math.round(rect.height * zoom)));
     this.view.setBounds({ x, y, width, height });
+    if (!rect.visible && this.view.webContents.isFocused()) host.webContents.focus();
     this.view.setVisible(
       rect.visible && width >= 50 && height >= 40 && host.isVisible() && !host.isMinimized(),
     );

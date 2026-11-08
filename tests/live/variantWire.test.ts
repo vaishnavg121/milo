@@ -107,12 +107,39 @@ test(
                 'effort-model': {
                   modelID: 'fixture-wire-id',
                   name: 'Milo effort fixture',
+                  body: { reasoning_effort: 'medium', milo_effort: 'BASE' },
                   variants: [
                     { id: 'low', body: { reasoning_effort: 'low', milo_effort: 'LOW' } },
                     { id: 'medium', body: { reasoning_effort: 'medium', milo_effort: 'MEDIUM' } },
                     { id: 'high', body: { reasoning_effort: 'high', milo_effort: 'HIGH' } },
+                    {
+                      id: 'deep-review',
+                      body: { reasoning_effort: 'high', milo_effort: 'CUSTOM' },
+                    },
                   ],
                   capabilities: { tools: true, input: ['text'], output: ['text'] },
+                  limit: { context: 8192, output: 512 },
+                },
+                'plain-model': {
+                  modelID: 'fixture-plain',
+                  name: 'Default only fixture',
+                  variants: [],
+                  capabilities: { tools: true, input: ['text'], output: ['text'] },
+                  limit: { context: 8192, output: 512 },
+                },
+                'mixed-model': {
+                  modelID: 'fixture-mixed',
+                  name: 'Resolved reasoning fixture',
+                  capabilities: {
+                    tools: true,
+                    input: ['text'],
+                    output: ['text'],
+                    reasoning: { supported: true, toggle: true, effort: ['medium', 'high'] },
+                  },
+                  variants: [
+                    { id: 'none', body: { reasoning_effort: 'none' } },
+                    { id: 'custom-budget', body: { reasoning_effort: 'high' } },
+                  ],
                   limit: { context: 8192, output: 512 },
                 },
               },
@@ -133,9 +160,21 @@ test(
         modelId: 'effort-model',
       });
       assert.equal(state.phase, 'ready');
-      const model = state.catalogue.models.find((m) => m.providerId === 'milo-fixture')!;
+      const model = state.catalogue.models.find(
+        (m) => m.providerId === 'milo-fixture' && m.id === 'effort-model',
+      )!;
       assert.ok(model, 'Project custom model must be discovered');
-      assert.deepEqual(model.variants, ['low', 'medium', 'high']);
+      assert.deepEqual(model.variants, ['low', 'medium', 'high', 'deep-review']);
+      const resolved = state.catalogue.models
+        .filter((m) => m.providerId === 'milo-fixture')
+        .map((m) => ({ id: m.id, variants: m.variants }));
+      assert.deepEqual(resolved.find((m) => m.id === 'plain-model')?.variants, []);
+      assert.deepEqual([...resolved.find((m) => m.id === 'mixed-model')!.variants].sort(), [
+        'custom-budget',
+        'high',
+        'medium',
+        'none',
+      ]);
       assert.ok(
         model.inProject,
         JSON.stringify({
@@ -221,6 +260,56 @@ test(
         'medium',
       );
       await writeFile(path.join(root, 'fixture.txt'), 'before');
+      for (const variantId of [null, 'deep-review']) {
+        await agent.configure({
+          workspaceId: id,
+          id: session.id,
+          providerId: 'milo-fixture',
+          modelId: model.id,
+          agentId: 'build',
+          variantId,
+        });
+        await prompt('Return the fixture response without rewriting this prompt.');
+        assert.equal(requests.at(-1)?.marker, variantId ? 'CUSTOM' : 'BASE');
+        assert.equal(
+          agent
+            .snapshot(id)
+            .messages.filter((m) => m.role === 'assistant')
+            .at(-1)?.execution?.variantId,
+          variantId,
+        );
+      }
+      for (const variantId of ['none', 'custom-budget']) {
+        await agent.configure({
+          workspaceId: id,
+          id: session.id,
+          providerId: 'milo-fixture',
+          modelId: 'mixed-model',
+          agentId: 'build',
+          variantId,
+        });
+        await prompt('Return the exact fixture response, without tools.');
+        assert.equal(requests.at(-1)?.model, 'fixture-mixed');
+        assert.equal(requests.at(-1)?.effort, variantId === 'none' ? 'none' : 'high');
+        assert.equal(
+          agent
+            .snapshot(id)
+            .messages.filter((m) => m.role === 'assistant')
+            .at(-1)?.execution?.variantId,
+          variantId,
+        );
+      }
+      await agent.configure({
+        workspaceId: id,
+        id: session.id,
+        providerId: 'milo-fixture',
+        modelId: 'plain-model',
+        agentId: 'build',
+        variantId: null,
+      });
+      await prompt('Return the plain fixture response, without tools.');
+      assert.equal(requests.at(-1)?.model, 'fixture-plain');
+      assert.equal(requests.at(-1)?.effort, undefined);
       const { readFile } = await import('node:fs/promises');
       async function toolRun(mode: 'build' | 'plan') {
         await agent.configure({
@@ -270,9 +359,9 @@ test(
       await writeFile(path.join(root, 'fixture.txt'), 'before');
       const planApprovals = await toolRun('plan');
       assert.equal(await readFile(path.join(root, 'fixture.txt'), 'utf8'), 'before');
-      await mkdir('evidence/v0.5.0', { recursive: true });
+      await mkdir('evidence/v0.6.1', { recursive: true });
       await writeFile(
-        'evidence/v0.5.0/mock-provider-wire.json',
+        'evidence/v0.6.1/mock-provider-wire.json',
         JSON.stringify(
           {
             runtime: 'real installed OpenCode 2.0.32',
@@ -286,6 +375,9 @@ test(
             sameSession: true,
             backendChatDenyAllConfirmed: true,
             mediumEffortApplied: true,
+            resolvedModelVariants: resolved,
+            providerDefaultBodyPreserved: true,
+            customVariantApplied: true,
             responseVariants: responses.map((m) => ({
               agentId: m.execution?.agentId,
               variantId: m.execution?.variantId,

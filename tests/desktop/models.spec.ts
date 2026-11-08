@@ -1,3 +1,4 @@
+import { expectChoices } from '../support/choices';
 import { test, expect } from '@playwright/test';
 import { mkdtemp, rm, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -205,7 +206,10 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
     await page.getByRole('button', { name: 'Open Folder', exact: true }).click();
     const panel = page.locator('.compact-agent');
     await panel.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
-    await expect(panel.getByLabel('OpenCode thinking effort')).toHaveValue('high');
+    await expect(panel.getByLabel('OpenCode thinking effort')).toHaveAttribute(
+      'data-value',
+      'high',
+    );
     await panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     await page.getByRole('button', { name: 'Model details & setup', exact: true }).click();
     let picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
@@ -226,7 +230,10 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
     await expect(
       panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }),
     ).toContainText('Mock model-a');
-    await expect(panel.getByLabel('OpenCode thinking effort')).toHaveValue('high');
+    await expect(panel.getByLabel('OpenCode thinking effort')).toHaveAttribute(
+      'data-value',
+      'high',
+    );
     await panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     await page.getByRole('button', { name: 'Model details & setup', exact: true }).click();
     picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
@@ -241,7 +248,7 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
     await expect(
       panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }),
     ).toContainText('Mock needs-login');
-    await expect(panel.getByLabel('OpenCode thinking effort').locator('option')).toHaveCount(1);
+    await expectChoices(panel, 'OpenCode thinking effort', ['Default']);
     expect(await app.evaluate(() => (globalThis as any).modelTestCount)).toBe(0);
     await panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     await page.getByRole('button', { name: 'Model details & setup', exact: true }).click();
@@ -253,9 +260,9 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
     await picker.getByRole('button', { name: 'Test Connection', exact: true }).click();
     await expect(picker).toContainText('SELF_SIGNED_CERT_IN_CHAIN');
     await expect(picker.getByLabel('Selected model details')).toContainText('configured');
-    await mkdir('evidence/v0.6.0/mock-ui', { recursive: true });
+    await mkdir('evidence/v0.6.1/mock-ui', { recursive: true });
     await page.screenshot({
-      path: 'evidence/v0.6.0/mock-ui/model-picker.png',
+      path: 'evidence/v0.6.1/mock-ui/model-picker.png',
       animations: 'disabled',
     });
     await picker.getByRole('button', { name: 'Cancel · keep previous model', exact: true }).click();
@@ -283,7 +290,7 @@ test('Settings exposes complete actual model diagnostics without automatic infer
     await expect(page.locator('.diagnostic-table tbody tr').first()).toBeVisible();
     await page.locator('.verification-batch summary').click();
     await expect(page.getByRole('button', { name: 'Run approved batch' })).toBeDisabled();
-    await page.screenshot({ path: 'evidence/v0.6.0/ux/diagnostics.png' });
+    await page.screenshot({ path: 'evidence/v0.6.1/ux/diagnostics.png' });
   } finally {
     await app.close();
     await rm(root, { recursive: true, force: true });

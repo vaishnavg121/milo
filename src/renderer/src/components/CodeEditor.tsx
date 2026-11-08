@@ -112,6 +112,7 @@ export default function CodeEditor({
   );
   const previous = useRef<string | null>(null),
     callbacks = useRef({ edit, save });
+  const namespace = useRef(crypto.randomUUID());
   callbacks.current = { edit, save };
   useEffect(() => {
     const disposeTheme = observeEditorTheme();
@@ -120,7 +121,7 @@ export default function CodeEditor({
       theme: 'milo',
       automaticLayout: true,
       fontFamily: token('--font-mono'),
-      fontSize: 13,
+      fontSize: 14,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       renderLineHighlight: 'all',
@@ -149,7 +150,7 @@ export default function CodeEditor({
   }, []);
   useEffect(() => {
     editor.current?.updateOptions({
-      fontSize: tools?.editorFontSize || 13,
+      fontSize: tools?.editorFontSize || 14,
       wordWrap: tools?.wordWrap ? 'on' : 'off',
     });
   }, [tools?.editorFontSize, tools?.wordWrap]);
@@ -169,7 +170,10 @@ export default function CodeEditor({
         const model = monaco.editor.createModel(
           file.value,
           language(file.path),
-          monaco.Uri.from({ scheme: 'milo-source', path: '/' + file.path }),
+          monaco.Uri.from({
+            scheme: 'milo-source',
+            path: '/' + namespace.current + '/' + file.path,
+          }),
         );
         model.setEOL(
           file.eol === 'CRLF'
@@ -185,7 +189,10 @@ export default function CodeEditor({
           reset: file.reset || 0,
         };
         models.current.set(file.path, entry);
-      } else if (entry.reset !== (file.reset || 0)) {
+      } else if (
+        entry.reset !== (file.reset || 0) ||
+        (!instance.hasTextFocus() && entry.model.getValue() !== file.value)
+      ) {
         // Only explicit reloads replace a model. Reflecting React's last render during fast
         // typing can rewind characters that Monaco has already accepted.
         entry.reset = file.reset || 0;

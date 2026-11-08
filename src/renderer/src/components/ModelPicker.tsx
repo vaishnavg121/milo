@@ -4,6 +4,8 @@ import { modelHealth, variantLabel, type AgentModel } from '../../../shared/agen
 import { useAgent } from '../agentState';
 import { request } from '../state';
 import { Button, Dialog } from './ui';
+import { ChoiceSelect } from './ChoiceSelect';
+import { useMilo } from '../state';
 export type SessionChoice = {
   providerId: string;
   modelId: string;
@@ -22,6 +24,7 @@ export function SessionToolbar({
   detailed?: boolean;
 }) {
   const { state } = useAgent();
+  const { notify } = useMilo();
   const [picker, setPicker] = useState(false);
   const model = state?.catalogue.models.find(
     (m) => m.id === value.modelId && m.providerId === value.providerId,
@@ -49,41 +52,45 @@ export function SessionToolbar({
           disabled={disabled}
           onClick={() => setPicker(true)}
           aria-label="Choose OpenCode model"
+          title={`OpenCode · ${provider?.name || 'Choose provider'} · ${model?.name || 'Choose model'}${model ? ' · ' + modelHealth(model) : ''}`}
         >
-          {model?.name || value.modelId || 'Choose model'}
+          {model && (
+            <span
+              className={`health-dot health-${modelHealth(model).toLowerCase()}`}
+              role="img"
+              aria-label={`Model ${modelHealth(model)}`}
+              title={`${modelHealth(model)} · OpenCode · ${value.providerId}/${value.modelId}`}
+            />
+          )}
+          <span className="model-choice-label">
+            {model?.name || value.modelId || 'Choose model'}
+          </span>
         </Button>
         <label>
           Agent
-          <select
-            aria-label="OpenCode agent"
+          <ChoiceSelect
+            label="OpenCode agent"
             disabled={disabled}
             value={value.agentId}
-            onChange={(e) => change({ ...value, agentId: e.target.value })}
-          >
-            <option value="">Agent</option>
-            {state?.catalogue.agents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-                {a.mode === 'all' ? ' · primary-capable' : ''}
-              </option>
-            ))}
-          </select>
+            options={[
+              ...(!value.agentId ? [{ id: '', label: 'Agent' }] : []),
+              ...(state?.catalogue.agents.map((a) => ({ id: a.id, label: a.name })) || []),
+            ]}
+            change={(id) => change({ ...value, agentId: id })}
+          />
         </label>
         <label>
           Thinking effort
-          <select
-            aria-label="OpenCode thinking effort"
+          <ChoiceSelect
+            label="OpenCode thinking effort"
             disabled={disabled || !model}
             value={value.variantId || ''}
-            onChange={(e) => change({ ...value, variantId: e.target.value || null })}
-          >
-            <option value="">Default</option>
-            {model?.variants?.map((v) => (
-              <option key={v} value={v}>
-                {variantLabel(v)}
-              </option>
-            ))}
-          </select>
+            options={[
+              { id: '', label: 'Default' },
+              ...(model?.variants.map((id) => ({ id, label: variantLabel(id) })) || []),
+            ]}
+            change={(id) => change({ ...value, variantId: id || null })}
+          />
         </label>
         {detailed && Boolean(provider?.profiles?.length) && (
           <Button
@@ -113,6 +120,10 @@ export function SessionToolbar({
             initialDetailed={detailed}
             close={() => setPicker(false)}
             select={(m) => {
+              if (value.variantId && !m.variants.includes(value.variantId))
+                notify(
+                  `${variantLabel(value.variantId)} is not supported by ${m.name}. Using its OpenCode default.`,
+                );
               change({
                 ...value,
                 providerId: m.providerId,

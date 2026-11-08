@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createServer } from 'node:http';
 export async function browserJourney(
   launch: (data: string) => Promise<ElectronApplication>,
-  evidence = 'evidence/v0.6.0/ux',
+  evidence = 'evidence/v0.6.1/ux',
 ) {
   const root = await mkdtemp(path.join(tmpdir(), 'milo-preview-'));
   const server = createServer((req, res) => {
@@ -24,7 +24,9 @@ export async function browserJourney(
     expect(controls!.x).toBeGreaterThan((await page.evaluate(() => innerWidth)) - 200);
     await page.keyboard.press('Control+Shift+W');
     await page.getByRole('button', { name: 'Preview', exact: true }).click();
-    await page.getByLabel('Browser preview address').fill(`http://127.0.0.1:${port}/first`);
+    await page
+      .getByRole('textbox', { name: 'Browser preview address', exact: true })
+      .fill(`http://127.0.0.1:${port}/first`);
     await page.getByRole('button', { name: 'Go', exact: true }).click();
     await expect
       .poll(() =>
@@ -88,7 +90,7 @@ export async function browserJourney(
       );
       await expect
         .poll(async () => {
-          const rect = await page.locator('.browser-surface').boundingBox();
+          const rect = await page.locator('.browser-surface:visible').boundingBox();
           if (!rect) return false;
           return app.evaluate(
             ({ BrowserWindow }, { rect, zoom }) => {
@@ -114,7 +116,7 @@ export async function browserJourney(
         .toBe(true);
       scaling.push({
         zoom,
-        css: await page.locator('.browser-surface').boundingBox(),
+        css: await page.locator('.browser-surface:visible').boundingBox(),
         native: await app.evaluate(({ BrowserWindow }) => {
           const host = BrowserWindow.getAllWindows()[0];
           return host.contentView.children
@@ -125,7 +127,9 @@ export async function browserJourney(
       if (zoom === 1.25) await page.screenshot({ path: `${evidence}/browser-zoom-125.png` });
     }
     await writeFile(`${evidence}/browser-scaling.json`, JSON.stringify(scaling, null, 2));
-    await page.getByLabel('Browser preview address').fill(`http://127.0.0.1:${port}/second`);
+    await page
+      .getByRole('textbox', { name: 'Browser preview address', exact: true })
+      .fill(`http://127.0.0.1:${port}/second`);
     await page.getByRole('button', { name: 'Go', exact: true }).click();
     await expect
       .poll(async () => {
@@ -135,7 +139,7 @@ export async function browserJourney(
         return r.ok && r.value.canBack;
       })
       .toBe(true);
-    await page.getByTitle('Back', { exact: true }).click();
+    await page.locator('.browser-panel:visible').getByTitle('Back', { exact: true }).click();
     await expect
       .poll(async () => {
         const r = await page.evaluate(() =>
@@ -144,7 +148,9 @@ export async function browserJourney(
         return r.ok ? r.value.url : '';
       })
       .toContain('/first');
-    await page.getByLabel('Browser preview address').fill('file:///C:/Windows/win.ini');
+    await page
+      .getByRole('textbox', { name: 'Browser preview address', exact: true })
+      .fill('file:///C:/Windows/win.ini');
     await page.getByRole('button', { name: 'Go', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('blocked');
     await page.screenshot({ path: `${evidence}/browser.png` });

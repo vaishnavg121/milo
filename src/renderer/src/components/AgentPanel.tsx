@@ -4,6 +4,7 @@ import { useAgent } from '../agentState';
 import type { Message } from '../../../shared/contracts';
 import { request, useMilo } from '../state';
 import { Brand, Button } from './ui';
+import { AutoTextarea } from './AutoTextarea';
 import { SessionToolbar } from './ModelPicker';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
@@ -46,15 +47,7 @@ export function AgentPanel({
   const matches = !chatId || session?.chatId === chatId;
   const running =
     matches && session && ['running', 'permission', 'stopping'].includes(session.state);
-  const autoResume = useRef<string | null>(null);
   const mapped = chatId ? data.chats.find((c) => c.id === chatId)?.agentSessionId : null;
-  useEffect(() => {
-    if (chatId && mapped && workspace && state && autoResume.current === null) {
-      autoResume.current = mapped;
-      if (state.selected?.id === mapped && state.phase === 'disconnected')
-        void run(() => request('agent.resume', { workspaceId: workspace.id, id: mapped }));
-    }
-  }, [chatId, mapped, workspace?.id, state?.phase]);
   const showSetup = newSession || ((!session || !matches) && !mapped);
   const ready = state?.phase === 'ready';
   const selectedModel = state?.catalogue.models.find(
@@ -84,7 +77,17 @@ export function AgentPanel({
     end.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' });
   }, [state?.revision]);
   async function create() {
-    if (!workspace) return;
+    if (
+      !workspace ||
+      busy ||
+      running ||
+      !ready ||
+      !providerId ||
+      !modelId ||
+      !agentId ||
+      (chatId && !prompt.trim())
+    )
+      return;
     const result = await run(() =>
       request('agent.create', {
         workspaceId: workspace.id,
@@ -124,7 +127,17 @@ export function AgentPanel({
     }
   }
   async function send() {
-    if (!workspace || !session || !matches || !prompt.trim() || !executionValid) return;
+    if (
+      !workspace ||
+      !session ||
+      !matches ||
+      !prompt.trim() ||
+      !executionValid ||
+      busy ||
+      running ||
+      !state?.reconciled
+    )
+      return;
     const result = await run(() =>
       request('agent.prompt', {
         workspaceId: workspace.id,
@@ -159,6 +172,97 @@ export function AgentPanel({
               : state?.phase === 'error'
                 ? 'Connection error'
                 : 'OpenCode disconnected';
+  function promptKey(e: import('react').KeyboardEvent<HTMLTextAreaElement>) {
+    if (
+      e.key === 'Enter' &&
+      !e.nativeEvent.isComposing &&
+      (e.ctrlKey || (data.preferences.sendWithEnter && !e.shiftKey))
+    ) {
+      e.preventDefault();
+      e.currentTarget.form?.requestSubmit();
+    }
+  }
+  const connection = (
+    <div className="agent-connection">
+      <div>
+        {!chatId && <strong>OpenCode</strong>}
+        <span role="status">
+          <span className={chatId ? 'sr-only' : ''}>
+            {phase}
+            {state?.version ? ` · v${state.version}` : ''}
+          </span>
+          {chatId && (
+            <span
+              className={`connection-indicator ${ready ? 'is-ready' : ''}`}
+              title={`${phase}${state?.version ? ' · ' + state.version : ''}`}
+            >
+              {ready
+                ? 'Connected'
+                : state?.phase === 'connecting'
+                  ? 'Connecting…'
+                  : 'Not connected'}
+            </span>
+          )}
+          {workspace && (
+            <span className="connection-workspace" title={workspace.path}>
+              {workspace.name}
+            </span>
+          )}
+        </span>
+      </div>
+      <Button
+        type="button"
+        disabled={(!workspace && !chatId) || busy}
+        onClick={() =>
+          void run(async () => {
+            let id = workspace?.id;
+            if (!id) id = (await request('workspace.open', {}))?.activeId || undefined;
+            if (id) return request('agent.connect', { workspaceId: id });
+          })
+        }
+      >
+        <RefreshCw size={12} />
+        {ready ? 'Reconnect' : 'Connect OpenCode'}
+      </Button>
+      {chatId && openSettings && (
+        <button
+          type="button"
+          className="connection-help"
+          aria-label="Connections & setup"
+          title="Connection settings"
+          onClick={openSettings}
+        >
+          ⋯
+        </button>
+      )}
+    </div>
+  );
+  const controls = (
+    <SessionToolbar
+      value={
+        showSetup
+          ? { providerId, modelId, agentId, variantId }
+          : {
+              providerId: session?.providerId || '',
+              modelId: session?.modelId || '',
+              agentId: session?.agentId || '',
+              variantId: session?.variantId || null,
+            }
+      }
+      disabled={!ready || busy || Boolean(running)}
+      change={(v) => {
+        if (showSetup) {
+          setProvider(v.providerId);
+          setModel(v.modelId);
+          setAgent(v.agentId);
+          setVariant(v.variantId);
+        } else if (session)
+          void run(() =>
+            request('agent.configure', { workspaceId: workspace!.id, id: session.id, ...v }),
+          );
+      }}
+    />
+  );
   return (
     <div
       className={`opencode-panel ${compact ? 'compact-agent' : ''} ${chatId ? 'conversation-agent' : ''}`}
@@ -196,82 +300,11 @@ export function AgentPanel({
           Open a folder for OpenCode
         </Button>
       )}
-      <div className="agent-connection">
-        <div>
-          {!chatId && <strong>OpenCode</strong>}
-          <span role="status">
-            <span className={chatId ? 'sr-only' : ''}>
-              {phase}
-              {state?.version ? ` · v${state.version}` : ''}
-            </span>
-            {chatId && (
-              <span
-                className={`connection-indicator ${ready ? 'is-ready' : ''}`}
-                title={`${phase}${state?.version ? ' · ' + state.version : ''}`}
-              >
-                {ready
-                  ? 'Connected'
-                  : state?.phase === 'connecting'
-                    ? 'Connecting…'
-                    : 'Not connected'}
-              </span>
-            )}
-            {workspace && (
-              <span className="connection-workspace" title={workspace.path}>
-                {workspace.name}
-              </span>
-            )}
-          </span>
-        </div>
-        <Button
-          disabled={(!workspace && !chatId) || busy}
-          onClick={() =>
-            void run(async () => {
-              let id = workspace?.id;
-              if (!id) id = (await request('workspace.open', {}))?.activeId || undefined;
-              if (id) return request('agent.connect', { workspaceId: id });
-            })
-          }
-        >
-          <RefreshCw size={12} />
-          {ready ? 'Reconnect' : 'Connect OpenCode'}
-        </Button>
-      </div>
-      {chatId && (
-        <SessionToolbar
-          value={
-            showSetup
-              ? { providerId, modelId, agentId, variantId }
-              : {
-                  providerId: session?.providerId || '',
-                  modelId: session?.modelId || '',
-                  agentId: session?.agentId || '',
-                  variantId: session?.variantId || null,
-                }
-          }
-          disabled={!ready || busy || Boolean(running)}
-          change={(v) => {
-            if (showSetup) {
-              setProvider(v.providerId);
-              setModel(v.modelId);
-              setAgent(v.agentId);
-              setVariant(v.variantId);
-            } else if (session)
-              void run(() =>
-                request('agent.configure', { workspaceId: workspace!.id, id: session.id, ...v }),
-              );
-          }}
-        />
-      )}
+      {!chatId && connection}
       {(error || state?.error || (matches && session?.error)) && (
         <p className="agent-error" role="alert">
           {error || state?.error || session?.error}
         </p>
-      )}
-      {chatId && !ready && openSettings && (
-        <button className="connection-help" onClick={openSettings}>
-          Connections & setup
-        </button>
       )}
       {!chatId && (!ready || Boolean(error || state?.error || session?.error)) && (
         <div className="agent-setup-links">
@@ -333,6 +366,7 @@ export function AgentPanel({
           </Button>
         </div>
       ) : null}
+      {mapped && !matches && chatId && connection}
       {mapped && !matches && (
         <div className="agent-resume">
           <p>
@@ -351,9 +385,11 @@ export function AgentPanel({
       )}
       {mapped && !matches && archivedMessages.length > 0 && (
         <div className="agent-message-scroll">
-          {archivedMessages.map((message) => (
-            <ConversationMessage key={message.id} message={message} />
-          ))}
+          {archivedMessages
+            .filter((m) => m.chatId === chatId)
+            .map((message) => (
+              <ConversationMessage key={message.id} message={message} />
+            ))}
         </div>
       )}
       {showSetup && chatId && (
@@ -361,7 +397,7 @@ export function AgentPanel({
           <Brand size={42} />
           <h2>What are we building?</h2>
           <p>Ask a question, shape an idea, or make something work.</p>
-          {!ready && <span>Connect OpenCode above, or keep a local note.</span>}
+          {!ready && <span>Choose a workspace below, or keep a local note.</span>}
         </div>
       )}
       {showSetup && (
@@ -419,33 +455,39 @@ export function AgentPanel({
               authentication.
             </p>
           )}
-          {chatId && <AttachmentTray chatId={chatId} onChange={setAttachmentIds} disabled={busy} />}
           {chatId && (
             <label className="setup-draft">
               Message
-              <textarea
+              <AutoTextarea
                 aria-label="Draft message"
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                rows={3}
+                onKeyDown={promptKey}
                 placeholder={ready ? 'Message Milo…' : 'Write a message…'}
               />
             </label>
           )}
-          <Button
-            variant="primary"
-            disabled={
-              !ready ||
-              !providerId ||
-              !modelId ||
-              !agentId ||
-              busy ||
-              Boolean(running) ||
-              Boolean(chatId && !prompt.trim())
-            }
-          >
-            {chatId ? 'Send' : 'Create OpenCode session'}
-          </Button>
+          <div className="composer-bottom">
+            {chatId && (
+              <AttachmentTray chatId={chatId} onChange={setAttachmentIds} disabled={busy} />
+            )}
+            {chatId && controls}
+            {chatId && connection}
+            <Button
+              variant="primary"
+              disabled={
+                !ready ||
+                !providerId ||
+                !modelId ||
+                !agentId ||
+                busy ||
+                Boolean(running) ||
+                Boolean(chatId && !prompt.trim())
+              }
+            >
+              {chatId ? 'Send' : 'Create OpenCode session'}
+            </Button>
+          </div>
         </form>
       )}
       {session && matches && !showSetup && (
@@ -492,9 +534,9 @@ export function AgentPanel({
           </div>
           <div className="agent-message-scroll">
             {state?.messages.length ? (
-              state.messages.map((message) => (
-                <ConversationMessage key={message.id} message={message} />
-              ))
+              state.messages
+                .filter((m) => m.chatId === session.chatId)
+                .map((message) => <ConversationMessage key={message.id} message={message} />)
             ) : (
               <div className="agent-empty">
                 <Brand size={32} />
@@ -511,27 +553,24 @@ export function AgentPanel({
               void send();
             }}
           >
-            <AttachmentTray
-              chatId={session.chatId}
-              onChange={setAttachmentIds}
-              disabled={busy || Boolean(running)}
-            />
-            <textarea
+            <AutoTextarea
               aria-label="OpenCode prompt"
               placeholder="Message Milo…"
               rows={compact ? 3 : 4}
               value={prompt}
               disabled={!state?.reconciled || busy || Boolean(running)}
               onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.ctrlKey && e.key === 'Enter') {
-                  e.preventDefault();
-                  void send();
-                }
-              }}
+              onKeyDown={promptKey}
             />
-            <div>
-              <small>Ctrl+Enter · agent request, not a local note</small>
+            <div className="composer-bottom">
+              <AttachmentTray
+                chatId={session.chatId}
+                onChange={setAttachmentIds}
+                disabled={busy || Boolean(running)}
+              />
+              {chatId && controls}
+              {chatId && connection}
+              {!chatId && <small>Ctrl+Enter · agent request, not a local note</small>}
               {running ? (
                 <Button
                   type="button"
@@ -597,7 +636,7 @@ export function AgentPanel({
           ) : null}
         </>
       )}
-      {ready && (
+      {ready && !chatId && (
         <button
           className="agent-disconnect"
           disabled={busy}

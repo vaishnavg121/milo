@@ -155,9 +155,9 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
       setActive(current.current.files.find((f) => !paths.includes(f.path))?.path || null);
     return true;
   }
-  async function save(copy = false, overwrite = false) {
+  async function save(copy = false, overwrite = false, targetPath?: string) {
     const { state, files, active } = current.current;
-    const file = files.find((f) => f.path === active);
+    const file = files.find((f) => f.path === (targetPath || active));
     if (!file || !state.activeId || busy) return;
     setBusy(true);
     try {

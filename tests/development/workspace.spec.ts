@@ -24,7 +24,7 @@ test('Vite development renderer supports the complete native workspace journey',
   });
   try {
     expect((await app.firstWindow()).url()).toBe(url);
-    const { shutdownPid } = await workspaceJourney(app, root, 'evidence/v0.6.0/development');
+    const { shutdownPid } = await workspaceJourney(app, root, 'evidence/v0.6.1/development');
     await app.close();
     await expect
       .poll(() => {
@@ -37,6 +37,13 @@ test('Vite development renderer supports the complete native workspace journey',
       })
       .toBe(false);
   } finally {
+    // A failed assertion must not leave this disposable fixture waiting on
+    // its intentionally cancelled native close dialog and hide the real failure.
+    await app
+      .evaluate(({ dialog }) => {
+        dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+      })
+      .catch(() => {});
     await app.close().catch(() => {});
     await rm(directory, { recursive: true, force: true });
   }

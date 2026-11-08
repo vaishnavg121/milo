@@ -13,6 +13,7 @@ import {
 import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from '../components/AttachmentTray';
+import { AutoTextarea } from '../components/AutoTextarea';
 import { AgentPanel } from '../components/AgentPanel';
 import { ConversationMessage } from '../components/ConversationMessage';
 import { request, useMilo } from '../state';
@@ -127,7 +128,16 @@ export function ChatView({
       <div className="chat-view">
         <header className="chat-header">
           <div>
-            <h1 title={chat.title}>{chat.title === 'Untitled chat' ? 'New chat' : chat.title}</h1>
+            <h1 title={chat.title}>
+              {chat.title === 'Untitled chat'
+                ? chat.agentSessionId
+                  ? messages
+                      .find((m) => m.role === 'user')
+                      ?.content.split(/\r?\n/)[0]
+                      .slice(0, 80) || 'OpenCode conversation'
+                  : 'New chat'
+                : chat.title}
+            </h1>
             {chat.agentSessionId ? (
               <small className="project-context" title={useAI ? workspace?.path : undefined}>
                 {data.projects.find((p) => p.id === chat.projectId)?.name ||
@@ -186,7 +196,7 @@ export function ChatView({
               <Button
                 className="tools-trigger"
                 aria-expanded={Boolean(activeTool)}
-                onClick={() => openTool?.(activeTool ? null : 'files')}
+                onClick={() => openTool?.(activeTool ? null : 'dock')}
               >
                 <Folder size={14} />
                 Tools
@@ -325,12 +335,10 @@ export function ChatView({
                   void save();
                 }}
               >
-                <AttachmentTray chatId={id} onChange={setAttachmentIds} disabled={busy} />
-                <textarea
+                <AutoTextarea
                   aria-label="Write a local note"
                   value={text}
                   onChange={(e) => setText(e.target.value)}
-                  rows={3}
                   placeholder="Write a local note…"
                   onKeyDown={(e) => {
                     if (
@@ -344,6 +352,8 @@ export function ChatView({
                   }}
                 />
                 <div className="composer-toolbar">
+                  <AttachmentTray chatId={id} onChange={setAttachmentIds} disabled={busy} />
+
                   <small>Local note · Markdown supported</small>
                   <Button
                     variant="primary"

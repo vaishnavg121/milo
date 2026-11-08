@@ -88,6 +88,12 @@ export function ModelDiagnostics() {
       </p>
       <div className="diagnostic-actions">
         <Button
+          disabled={busy || !state || state.phase === 'disconnected'}
+          onClick={() => void run(() => request('agent.disconnect', undefined))}
+        >
+          Disconnect OpenCode
+        </Button>
+        <Button
           disabled={
             !workspace || !state || !['ready', 'setup-required'].includes(state.phase) || busy
           }

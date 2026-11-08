@@ -127,6 +127,17 @@ export class AgentRepository {
       this.repo.db
         .prepare('UPDATE chats SET updatedAt=? WHERE id=?')
         .run(session.updatedAt, session.chatId);
+      const first = messages.find((m) => m.role === 'user' && m.content.trim());
+      if (first)
+        this.repo.db.prepare("UPDATE chats SET title=? WHERE id=? AND title='Untitled chat'").run(
+          first.content
+            .split(/\r?\n/)
+            .find((s) => s.trim())!
+            .replace(/[#*`]/g, '')
+            .trim()
+            .slice(0, 80),
+          session.chatId,
+        );
     });
   }
   submission(sessionId: string, remoteMessageId: string, configuration: RunConfiguration) {

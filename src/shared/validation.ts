@@ -272,6 +272,56 @@ export const schemas = {
   }),
   search: z.strictObject({ query: z.string().trim().max(200) }),
   'preferences.update': z.strictObject({
+    zoomFactor: z
+      .union([
+        z.literal(0.8),
+        z.literal(0.9),
+        z.literal(1),
+        z.literal(1.1),
+        z.literal(1.25),
+        z.literal(1.5),
+      ])
+      .optional(),
+    fontFamily: z.enum(['system', 'segoe', 'arial']).optional(),
+    sidebarWidth: z.number().int().min(170).max(320).optional(),
+    dockSize: z.number().min(30).max(70).optional(),
+    dockLayouts: z
+      .record(
+        z.string().max(100),
+        z.strictObject({
+          version: z.literal(1),
+          direction: z.enum(['horizontal', 'vertical']),
+          ratio: z.number().min(20).max(80),
+          tabs: z
+            .array(
+              z.strictObject({
+                id: z.string().min(1).max(1100),
+                kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
+                path: relativePath.optional(),
+              }),
+            )
+            .max(30),
+          panes: z
+            .array(
+              z.strictObject({
+                tabs: z.array(z.string().max(1100)).max(30),
+                active: z.string().max(1100).nullable(),
+              }),
+            )
+            .max(2),
+          closed: z
+            .array(
+              z.strictObject({
+                id: z.string().min(1).max(1100),
+                kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
+                path: relativePath.optional(),
+              }),
+            )
+            .max(10),
+        }),
+      )
+      .refine((v) => Object.keys(v).length <= 50)
+      .optional(),
     theme: z.enum(['obsidian', 'warm']).optional(),
     motion: z.enum(['system', 'reduced']).optional(),
     sidebarCollapsed: z.boolean().optional(),
@@ -288,6 +338,7 @@ export const schemas = {
       .optional(),
   }),
   'app.info': empty,
+  'app.zoom': z.strictObject({ action: z.enum(['in', 'out', 'reset']) }),
   'window.control': z.strictObject({ action: z.enum(['minimize', 'maximize', 'close']) }),
   'window.state': empty,
   'link.open': z.strictObject({ url: z.string().max(2048).url() }),

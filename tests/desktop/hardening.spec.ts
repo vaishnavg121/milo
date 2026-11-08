@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { launch } from './helpers';
 import { draftNavigationJourney, attachmentKeyboardJourney } from '../support/hardeningJourney';
 
-const evidence = 'evidence/v0.6.0/hardening';
+const evidence = 'evidence/v0.6.1/hardening';
 test('new-chat OpenCode setup can scroll to its final action in a small window', async () => {
   const data = await mkdtemp(path.join(tmpdir(), 'milo-qa-setup-'));
   const app = await launch(data);
@@ -19,7 +19,9 @@ test('new-chat OpenCode setup can scroll to its final action in a small window',
     await panel.getByLabel('Draft message').fill('Unsent setup draft');
     await panel.hover();
     await page.mouse.wheel(0, 1200);
-    await expect(panel.locator('form > button').last()).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByRole('button', { name: 'Send', exact: true })).toBeInViewport({
+      ratio: 1,
+    });
     await page.screenshot({ path: `${evidence}/small-setup-scrolled.png` });
   } finally {
     await app.close();
