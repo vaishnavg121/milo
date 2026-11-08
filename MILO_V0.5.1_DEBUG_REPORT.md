@@ -89,4 +89,4 @@ Interactive TUI/desktop behavior was not independently remeasured; the user's su
 
 ## Git delivery
 
-Work began on clean `master` at `676e9ad`, with the configured repository author checked. No remote exists, so nothing was pushed. Final verified source commit: **pending provenance update**. Generated binaries, databases, dependencies and raw local logs remain ignored. The milestone ends with packaging and committed evidence for manual review.
+Work began on clean `master` at `676e9ad`, with the configured repository author checked. No remote exists, so nothing was pushed. Final verified source commit: **`ed6d54a9bce51d8e8a5da6c6186a4cbeebdf2bf5`**. A subsequent documentation-only commit records this source identity and the final artifact hashes without changing packaged runtime code. Generated binaries, databases, dependencies and raw local logs remain ignored. The milestone ends with packaging and committed evidence for manual review.

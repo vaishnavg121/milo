@@ -126,7 +126,7 @@
   "additionalRuntimeAgents": false,
   "git": {
     "branch": "master",
-    "sourceCommit": "pending provenance update",
+    "sourceCommit": "ed6d54a9bce51d8e8a5da6c6186a4cbeebdf2bf5",
     "remoteConfigured": false,
     "pushed": false
   }
