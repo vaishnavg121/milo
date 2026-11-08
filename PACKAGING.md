@@ -13,9 +13,9 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/Milo-Setup-0.5.1-x64.exe` — per-user assisted installer.
+- `release/Milo-Setup-0.5.2-x64.exe` — per-user assisted installer.
 - `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
-- `release/Milo-Setup-0.5.1-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+- `release/Milo-Setup-0.5.2-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
@@ -74,3 +74,7 @@ The v0.5.0 release suites run conversation/mode/attachment/drop/paste/export/res
 ## OpenCode reliability patch / 0.5.1
 
 The current installer is `release/Milo-Setup-0.5.1-x64.exe`. Real NVIDIA coding, approvals, Python tests, Build/Plan switching, denial, cancellation and same-ID recovery were verified in the final packaged executable using the exact Nemotron baseline. See `MILO_V0.5.1_DEBUG_REPORT.md` and `evidence/v0.5.1/verification.json` for scope, results and hashes. No installer identity, schema, normal data path, updater or uninstall setting changed. The existing-install guard still refused overwrite. The optional live harness now also requires an explicitly approved `MILO_LIVE_MODEL` and refuses catalogue-order selection or an incomplete response.
+
+## Pre-manual hardening / 0.5.2
+
+The latest installer is `release/Milo-Setup-0.5.2-x64.exe`; the complete `release/win-unpacked` folder remains the directly runnable build. This patch fixes reproduced draft-navigation, menu accessibility/clipping, setup scrolling and native preview zoom defects. No new live inference, physical installation, upgrade or uninstall was performed during this QA pass. Identity, schema, user-data path, installer guards and updater settings remain unchanged. Current results and artifact digests are in `MILO_PRE_MANUAL_QA_REPORT.md` and `evidence/pre-manual/verification.json`.

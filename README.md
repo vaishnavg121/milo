@@ -1,4 +1,4 @@
-# Milo · 0.5.1
+# Milo · 0.5.2
 
 Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Real NVIDIA inference and coding are verified in packaged v0.5.1 using `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`. The earlier Gemma-specific timeout remains unresolved. TLS validation remains enabled; no paid-model tests were run.**
 
@@ -6,7 +6,7 @@ Milo is a local-first Windows development workspace with local conversations, pr
 
 ## Run the desktop app
 
-The current installer is `release/Milo-Setup-0.5.1-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
+The current installer is `release/Milo-Setup-0.5.2-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
@@ -71,7 +71,7 @@ The unit tests exercise real SQLite and filesystem sentinels. Desktop tests laun
 
 `scripts/installer-smoke.ps1` provides guarded **Install** and **Uninstall** stages for an isolated per-user installation. See [PACKAGING.md](PACKAGING.md) before running it; it intentionally refuses to overwrite an existing Milo installation.
 
-See [MILO_V0.5.1_DEBUG_REPORT.md](MILO_V0.5.1_DEBUG_REPORT.md) for current live results and manual test steps, [UI_REFINEMENT_REPORT.md](UI_REFINEMENT_REPORT.md) and [M1A_REPORT.md](M1A_REPORT.md) for history, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
+See [MILO_PRE_MANUAL_QA_REPORT.md](MILO_PRE_MANUAL_QA_REPORT.md) for current hardening results and the short manual checklist, [MILO_V0.5.1_DEBUG_REPORT.md](MILO_V0.5.1_DEBUG_REPORT.md) for the previous live coding evidence, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
 
 ## OpenCode
 

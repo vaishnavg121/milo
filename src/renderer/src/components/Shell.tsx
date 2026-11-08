@@ -31,7 +31,22 @@ export function Shell({ route, navigate, newChat, search }: Props) {
   const { data, info, refresh, attempt } = useMilo(),
     collapsed = data.preferences.sidebarCollapsed;
   const [menu, setMenu] = useState<string | null>(null),
+    [menuAbove, setMenuAbove] = useState(false),
     [rename, setRename] = useState<{ id: string; title: string } | null>(null);
+  function openMenu(id: string, target: HTMLElement) {
+    const row = target.closest('.sidebar-chat-row')!;
+    const scroll = row.closest('.sidebar-scroll')!;
+    setMenuAbove(row.getBoundingClientRect().bottom + 130 > scroll.getBoundingClientRect().bottom);
+    setMenu(id);
+  }
+  useEffect(() => {
+    if (!menu) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(null);
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [menu]);
   const update = (id: string, input: { pinned?: boolean; title?: string }) =>
     attempt(async () => {
       await request('chat.update', { id, ...input });
@@ -61,7 +76,7 @@ export function Shell({ route, navigate, newChat, search }: Props) {
       key={chat.id}
       onContextMenu={(e) => {
         e.preventDefault();
-        setMenu(chat.id);
+        openMenu(chat.id, e.currentTarget);
       }}
     >
       <button
@@ -76,14 +91,17 @@ export function Shell({ route, navigate, newChat, search }: Props) {
         className="chat-row-menu"
         title={`Actions for ${chat.title}`}
         aria-label={`Actions for ${chat.title}`}
-        onClick={() => setMenu(menu === chat.id ? null : chat.id)}
+        onClick={(e) => (menu === chat.id ? setMenu(null) : openMenu(chat.id, e.currentTarget))}
       >
         ···
       </button>
       {menu === chat.id && (
         <>
           <div className="menu-dismiss" onClick={() => setMenu(null)} />
-          <div role="menu" className="dropdown-menu sidebar-context">
+          <div
+            role="menu"
+            className={`dropdown-menu sidebar-context ${menuAbove ? 'opens-up' : ''}`}
+          >
             <button
               role="menuitem"
               onClick={() => {

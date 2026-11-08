@@ -1,0 +1,137 @@
+{
+  "version": "0.5.2",
+  "baseVersion": "0.5.1",
+  "baseCommit": "7c9f755",
+  "recordedAt": "2026-11-08T09:21:44.094825+00:00",
+  "typecheck": "passed",
+  "lint": "not configured",
+  "unit": {
+    "tests": 59,
+    "pass": 59,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "installedOpenCode": {
+    "tests": 2,
+    "pass": 2,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "desktop": {
+    "startTime": "2026-11-08T09:18:31.738Z",
+    "duration": 76845.168,
+    "expected": 17,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "development": {
+    "startTime": "2026-11-08T09:17:50.085Z",
+    "duration": 40765.699,
+    "expected": 6,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "packaged": {
+    "startTime": "2026-11-08T09:17:09.112Z",
+    "duration": 39831.583,
+    "expected": 7,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "totalAutomatedChecks": 91,
+  "additionalPackagedDockProbe": "passed; 15 cycles, retained buffer/draft/terminal, owned PID stopped on app exit",
+  "fixedDefects": [
+    "draft lost on fast navigation",
+    "attachment keyboard menu",
+    "clipped sidebar menu",
+    "browser zoom geometry",
+    "clipped small-window setup action"
+  ],
+  "liveInferenceRequests": 0,
+  "physicalInstallAttempted": false,
+  "normalUserDataChanged": false,
+  "tlsBypass": false,
+  "metadata": {
+    "models": 8830,
+    "configured": 51,
+    "withVariants": 71,
+    "uniqueIdentities": true,
+    "duplicateVariants": false
+  },
+  "uiCoverage": {
+    "minimumWindowDips": [
+      900,
+      640
+    ],
+    "hostDisplayScale": 1.5,
+    "browserZoomFactors": [
+      0.8,
+      1,
+      1.25
+    ],
+    "attachmentMenuCyclesPerBuild": 20,
+    "retainedTrackedDocumentListeners": 0
+  },
+  "performance": {
+    "startupMs": 873,
+    "version": "0.5.2",
+    "scaleFactor": 1.5,
+    "processes": [
+      {
+        "type": "Browser",
+        "workingSetKB": 124248
+      },
+      {
+        "type": "GPU",
+        "workingSetKB": 156348
+      },
+      {
+        "type": "Utility",
+        "workingSetKB": 52376
+      },
+      {
+        "type": "Tab",
+        "workingSetKB": 94684
+      }
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "release/Milo-Setup-0.5.2-x64.exe",
+      "bytes": 153469121,
+      "sha256": "14da543b73eac230432c548938256c7ed673cd5cbf854fc0d7ac884d9413ea37"
+    },
+    {
+      "path": "release/win-unpacked/resources/app.asar",
+      "bytes": 216272103,
+      "sha256": "398f964bc59c4993357895d6be5671386bf220e915e16051c70eecf73c6b94ba"
+    },
+    {
+      "path": "release/win-unpacked/resources/opencode-catalog.json",
+      "bytes": 1798762,
+      "sha256": "2bc06971ab9f7ab6fffffcfb217c01f962248d1189d1492be24bdc47b2f0c92b"
+    }
+  ],
+  "publicCatalogueDigestMatches": true,
+  "packagedIdentity": {
+    "name": "Milo",
+    "version": "0.5.2",
+    "packaged": true,
+    "webPreferences": {
+      "sandbox": true,
+      "nodeIntegration": false,
+      "contextIsolation": true
+    }
+  },
+  "git": {
+    "branch": "master",
+    "remoteConfigured": false,
+    "pushed": false,
+    "sourceCommit": "pending provenance update"
+  }
+}

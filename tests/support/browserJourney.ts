@@ -78,6 +78,53 @@ export async function browserJourney(
       preload: '',
     });
     expect(facts.ipc.ok).toBe(false);
+    // The renderer reports CSS coordinates; native child views use window DIPs.
+    const scaling = [];
+    for (const zoom of [1.25, 0.8, 1]) {
+      await app.evaluate(
+        ({ BrowserWindow }, factor) =>
+          BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(factor),
+        zoom,
+      );
+      await expect
+        .poll(async () => {
+          const rect = await page.locator('.browser-surface').boundingBox();
+          if (!rect) return false;
+          return app.evaluate(
+            ({ BrowserWindow }, { rect, zoom }) => {
+              const host = BrowserWindow.getAllWindows()[0];
+              const view = host.contentView.children.find((v) =>
+                (v as any).webContents?.getURL().includes('/first'),
+              );
+              if (!view) return false;
+              const b = view.getBounds(),
+                [w, h] = host.getContentSize();
+              const x = Math.round(rect.x * zoom),
+                y = Math.round(rect.y * zoom);
+              return (
+                Math.abs(b.x - x) <= 1 &&
+                Math.abs(b.y - y) <= 1 &&
+                Math.abs(b.width - Math.min(w - x, Math.round(rect.width * zoom))) <= 1 &&
+                Math.abs(b.height - Math.min(h - y, Math.round(rect.height * zoom))) <= 1
+              );
+            },
+            { rect, zoom },
+          );
+        })
+        .toBe(true);
+      scaling.push({
+        zoom,
+        css: await page.locator('.browser-surface').boundingBox(),
+        native: await app.evaluate(({ BrowserWindow }) => {
+          const host = BrowserWindow.getAllWindows()[0];
+          return host.contentView.children
+            .find((v) => (v as any).webContents?.getURL().includes('/first'))!
+            .getBounds();
+        }),
+      });
+      if (zoom === 1.25) await page.screenshot({ path: `${evidence}/browser-zoom-125.png` });
+    }
+    await writeFile(`${evidence}/browser-scaling.json`, JSON.stringify(scaling, null, 2));
     await page.getByLabel('Browser preview address').fill(`http://127.0.0.1:${port}/second`);
     await page.getByRole('button', { name: 'Go', exact: true }).click();
     await expect

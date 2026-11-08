@@ -69,6 +69,10 @@
   right: 0;
   z-index: 60;
 }
+.sidebar-context.opens-up {
+  top: auto;
+  bottom: 100%;
+}
 .collapsed .sidebar-scroll {
   display: none;
 }
@@ -258,6 +262,9 @@
   padding: 12px 20px;
   gap: 8px;
 }
+.clean-conversation .opencode-panel:has(> .agent-configuration) {
+  overflow-y: auto;
+}
 .clean-conversation .agent-connection {
   font-size: 10px;
   flex-shrink: 0;
@@ -281,6 +288,7 @@
   max-width: 720px;
   width: 100%;
   margin: 24px auto;
+  flex-shrink: 0;
 }
 .clean-conversation .agent-session-facts {
   font-size: 10px;

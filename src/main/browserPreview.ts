@@ -81,11 +81,14 @@ export class BrowserPreview {
       host.contentView.addChildView(this.view);
       this.attached = true;
     }
+    // Renderer rectangles are CSS pixels; native views use window DIPs. OS
+    // display scaling is already handled by Electron and must not be reapplied.
+    const zoom = host.webContents.getZoomFactor();
     const [w, h] = host.getContentSize(),
-      x = Math.max(0, Math.min(w, Math.round(rect.x))),
-      y = Math.max(48, Math.min(h, Math.round(rect.y))),
-      width = Math.max(0, Math.min(w - x, Math.round(rect.width))),
-      height = Math.max(0, Math.min(h - y, Math.round(rect.height)));
+      x = Math.max(0, Math.min(w, Math.round(rect.x * zoom))),
+      y = Math.max(Math.round(48 * zoom), Math.min(h, Math.round(rect.y * zoom))),
+      width = Math.max(0, Math.min(w - x, Math.round(rect.width * zoom))),
+      height = Math.max(0, Math.min(h - y, Math.round(rect.height * zoom)));
     this.view.setBounds({ x, y, width, height });
     this.view.setVisible(
       rect.visible && width >= 50 && height >= 40 && host.isVisible() && !host.isMinimized(),

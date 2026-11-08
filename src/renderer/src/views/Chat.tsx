@@ -62,11 +62,9 @@ export function ChatView({
   }, [id, mapping, updatedAt]);
   useEffect(() => {
     if (!detail) return;
-    const timer = setTimeout(
-      () => void request('chat.draft', { id, text }).catch((e) => setError(e.message)),
-      300,
-    );
-    return () => clearTimeout(timer);
+    // Persist each committed edit. A debounce cancelled on unmount silently lost
+    // the final keystrokes when navigating away from a conversation.
+    void request('chat.draft', { id, text }).catch((e) => setError(e.message));
   }, [id, text, Boolean(detail)]);
   async function update(input: { title?: string; pinned?: boolean; projectId?: string | null }) {
     await request('chat.update', { id, ...input });

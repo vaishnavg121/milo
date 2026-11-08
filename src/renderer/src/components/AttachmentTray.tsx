@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Attachment } from '../../../shared/attachments';
 import { request } from '../state';
@@ -40,6 +40,42 @@ export function AttachmentTray({
     ),
     [archive, setArchive] = useState<Attachment | null>(null),
     [selected, setSelected] = useState<string[]>([]);
+  const menuRoot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const root = menuRoot.current!;
+    const trigger = root.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    const entries = () => [...root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    entries()[0]?.focus();
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setMenu(false);
+        trigger.focus();
+      } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault();
+        const items = entries(),
+          index = items.indexOf(document.activeElement as HTMLButtonElement);
+        const next =
+          event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? items.length - 1
+              : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items[next]?.focus();
+      } else if (event.key === 'Tab') setMenu(false);
+    };
+    const outside = (event: PointerEvent) => {
+      if (!root.contains(event.target as Node)) setMenu(false);
+    };
+    document.addEventListener('keydown', key, true);
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      document.removeEventListener('keydown', key, true);
+      document.removeEventListener('pointerdown', outside);
+    };
+  }, [menu]);
   async function reload() {
     const items = await request('attachment.list', { chatId });
     setItems(items);
@@ -98,13 +134,14 @@ export function AttachmentTray({
           </div>
         ))}
       </div>
-      <div className="attachment-menu-container">
+      <div className="attachment-menu-container" ref={menuRoot}>
         <Button
           type="button"
           aria-label="Add attachment"
           title="Attach files or a folder reference"
           disabled={disabled}
           aria-expanded={menu}
+          aria-haspopup="menu"
           onClick={() => setMenu(!menu)}
         >
           +
