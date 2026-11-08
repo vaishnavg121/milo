@@ -1,12 +1,12 @@
-# Milo · 0.5.2
+# Milo · 0.6.0
 
 Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Real NVIDIA inference and coding are verified in packaged v0.5.1 using `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`. The earlier Gemma-specific timeout remains unresolved. TLS validation remains enabled; no paid-model tests were run.**
 
-![Milo conversation](evidence/v0.5.0/ux/chat.png)
+![Milo conversation](evidence/v0.6.0/conversation.png)
 
 ## Run the desktop app
 
-The current installer is `release/Milo-Setup-0.5.2-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
+The current installer is `release/Milo-Setup-0.6.0-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
@@ -30,7 +30,7 @@ pnpm.cmd start
 
 ## What works
 
-- Home, collapsed/expanded navigation, recent conversations and projects.
+- Conversation-first launch, collapsed/expanded navigation, recent conversations and projects.
 - Local chats: create, rename, pin/unpin, delete with native confirmation, attach to a project, and retain saved notes.
 - Markdown, fenced code, syntax highlighting, and code copy. External links require native confirmation. Remote images and raw HTML execution are not enabled.
 - Projects: name/description, optional native-picked local directory, rename/edit, overview/activity, project chats, and metadata removal with native confirmation. Removing a project preserves the actual directory **and its conversations**, which move to personal space.
@@ -44,9 +44,9 @@ pnpm.cmd start
 - Collapsible chat history, note keyboard preferences, and persistent sidebar/window state. Ambient animation pauses while the window is inactive/hidden and respects Windows reduced motion.
 - Native minimize/maximize/restore/close, app menu, single-instance behavior, startup errors, and renderer error boundaries.
 
-Shortcuts: **Ctrl+N** new chat, **Ctrl+K** search, **Ctrl+,** settings, **Ctrl+Shift+H** home, **Ctrl+Enter** save note. Enter also saves when that preference is enabled; Shift+Enter inserts a line break. Use Tab/Shift+Tab to navigate controls and Escape to dismiss dialogs.
+Shortcuts: **Ctrl+N** new chat, **Ctrl+K** search, **Ctrl+,** settings, **Ctrl+Shift+H** last conversation, **Ctrl+Enter** save note. Enter also saves when that preference is enabled; Shift+Enter inserts a line break. Use Tab/Shift+Tab to navigate controls and Escape to dismiss dialogs.
 
-Workspace → Open Folder explicitly authorizes filesystem editing in that workspace. Existing project links remain metadata until you open a folder in Working Mode. The terminal runs user-entered commands with your Windows account's normal permissions, including the ability to change directory. OpenCode connects through its separately installed v2.0.x CLI. Browser preview, other agents, account pooling and orchestration remain future work. Ctrl+Shift+F toggles Focus Mode; Ctrl+F / Ctrl+H find and replace in Monaco; Ctrl+Shift+C copies a terminal selection and Ctrl+V pastes.
+Workspace → Open Folder explicitly authorizes filesystem editing in that workspace. Existing project links remain metadata until you open a folder in Working Mode. The terminal runs user-entered commands with your Windows account's normal permissions, including the ability to change directory. OpenCode connects through its separately installed v2.0.x CLI. Browser preview is available in Work tools; other agents, account pooling and orchestration remain future work. Ctrl+Shift+F toggles Focus Mode; Ctrl+F / Ctrl+H find and replace in Monaco; Ctrl+Shift+C copies a terminal selection and Ctrl+V pastes.
 
 ## Data and updates
 
@@ -71,7 +71,7 @@ The unit tests exercise real SQLite and filesystem sentinels. Desktop tests laun
 
 `scripts/installer-smoke.ps1` provides guarded **Install** and **Uninstall** stages for an isolated per-user installation. See [PACKAGING.md](PACKAGING.md) before running it; it intentionally refuses to overwrite an existing Milo installation.
 
-See [MILO_PRE_MANUAL_QA_REPORT.md](MILO_PRE_MANUAL_QA_REPORT.md) for current hardening results and the short manual checklist, [MILO_V0.5.1_DEBUG_REPORT.md](MILO_V0.5.1_DEBUG_REPORT.md) for the previous live coding evidence, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
+See [MILO_V0.6.0_UX_REPORT.md](MILO_V0.6.0_UX_REPORT.md) for current UX changes and verification, [MILO_PRE_MANUAL_QA_REPORT.md](MILO_PRE_MANUAL_QA_REPORT.md) for the preceding hardening pass, [MILO_V0.5.1_DEBUG_REPORT.md](MILO_V0.5.1_DEBUG_REPORT.md) for the previous live coding evidence, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
 
 ## OpenCode
 
@@ -83,30 +83,30 @@ Responses and tool details use the existing chat message view; agent changes ref
 
 `@opencode/client@2.0.32` is the installed v2 CLI's first-party HTTP client. The brief's preferred `@opencode-ai/sdk` targets legacy v1 and is incompatible with this installed API. See the milestone report for the versioned integration references, limits, mocked/live evidence and exact manual verification procedure.
 
-
-### Session controls and provider setup / 0.5.0
+### Session controls and provider setup
 
 The compact toolbar selects the real primary agent (Build, Plan or configured custom primary), model, and that model's actual reasoning variant independently in the same OpenCode session. Default is always available; unsupported variants are never invented. Agent defaults are displayed while the explicit session model remains independent. Each response retains its actual provider/model/mode/variant after later changes.
 
-Choose model opens a searchable, paginated catalogue with This Project, All Models, Ready to Use, Connected Models, Setup Required, Favorites and Recently Used views. Project choices come from the installed CLI, including custom models. A dated public models.dev snapshot supplies broader discovery; Refresh discovery refreshes that public metadata with TLS validation enabled. Catalogue presence, connection metadata, configured authentication and verified inference are distinct facts.
+Choose model opens quick selection with Configured, Favorites, Recent and All models views. Model details & setup opens the complete searchable, paginated catalogue with project, readiness, connection and setup filters. Project choices come from the installed CLI, including custom models. A dated public models.dev snapshot supplies broader discovery; Refresh discovery refreshes that public metadata with TLS validation enabled. Catalogue presence, connection metadata, configured authentication and verified inference are distinct facts.
 
 Configure & Select opens OpenCode's own interactive authentication console. Enter API keys or complete OAuth there, then return to Milo and choose Refresh & select requested model. Milo selects only that requested model after it appears enabled in the project. Cancel keeps the previous model. Credentials already saved in the native console remain OpenCode-managed. Public profile labels and authentication types are displayed where reported; Manage profiles opens OpenCode's native account picker. No account pool or per-session billing-account selection is implemented.
 
 Test Connection requires an explicit usage acknowledgement and sends one short prompt in a separate temporary session with tools denied. Project instructions may be included by OpenCode. It can consume provider credits. TLS, network, rejected credentials, quota/model failures and successful inference have distinct results; authentication presence never means VERIFIED. Last successful inference time survives a later failed test. Cancel requests interrupt and preserves the original conversation.
 
-
-## Chat-first workflow / 0.5.0
+## Conversation workflow / 0.6.0
 
 New Chat opens a conversation with OpenCode setup and a persistent draft. Choose an explicit folder, connect OpenCode, choose the inference provider/model, primary agent and supported effort, then Send. No model or paid fallback is selected automatically. Local notes remain available as an explicit alternative; existing local-note conversations are preserved. Only an empty conversation can be connected to a new remote session, retaining its identity and project.
 
 The sidebar contains New Chat, Projects, Search, collapsible Pinned, dated Recent Chats and Settings. Recent conversation menus support rename, pin and confirmed delete; projects can be pinned too. The default appearance is solid graphite with one accent and no background animation or glass. Saved Theme Studio/custom settings remain unchanged.
 
-Chat and Work are Milo interface modes, independent of OpenCode Build/Plan/custom primary agents. Chat denies all agent tools in the backend. Work uses the real effective OpenCode rules with approvals. Switching does not send a task. Work's Files, Terminal, Browser and Git buttons open existing tools in a dock without clearing the conversation or draft. Ctrl+Shift+W opens the complete workspace; Ctrl+Shift+L opens all conversations. The last valid view and original session restore after restart, without replacing a missing session or replaying a prompt.
+Chat and Work are Milo interface modes, independent of OpenCode Build/Plan/custom primary agents. Chat denies all agent tools in the backend. Work uses the real effective OpenCode rules with approvals. Switching does not send a task. Work's Tools button opens a dock with Files, Editor, Terminal, Browser and Git tabs. One tool is visible at a time; switching tabs or closing the dock preserves editor buffers and terminal processes. Ctrl+Shift+W opens the complete workspace; Ctrl+Shift+L opens all conversations. The last active conversation and original session restore after restart, without replacing a missing session or replaying a prompt.
 
 Use + to select files, images, PDFs, DOCX, ZIP contents or a folder reference. Review/remove chips before sending. Files are snapshotted into deduplicated local storage; provider transmission starts only when you submit. Text/code is UTF-8; DOCX converts its main document text; ZIP requires explicit selection of supported entries and has traversal/link/expansion limits. Folder references contain names only, without recursively attaching contents. Images/PDFs require the selected model to report that input modality. Native file drop and PNG paste are supported. Original files are never changed by attaching or removing them.
 
 Browser preview uses a separate sandboxed WebContentsView with no Node or Milo bridge. It supports HTTPS and HTTP localhost, history, reload, errors and confirmed external opening. Downloads/popups/permissions and privileged URL schemes are blocked. Git diffs are read-only and bounded; no staging, committing or pushing of linked repositories is automatic.
 
-Settings groups General/Theme Studio, AI & Agents/Models & Diagnostics, Workspace and Advanced. The audit covers the complete public/project catalogue and distinguishes metadata from actual inference, with last success, latency and classified errors. Batch verification is explicit and sequential, with a request deadline and total time budget; paid/unknown-price or unconfigured choices are refused. Reported $0 pricing is not a subscription quota guarantee.
+Settings groups General, Appearance/Theme Studio, AI & Agents, Workspace and Advanced. The quick model picker shows provider, friendly model name and configured/verified state; Model details & setup and Settings expose exact IDs, authentication, capabilities, variants, pricing and diagnostics. The audit covers the complete public/project catalogue and distinguishes metadata from actual inference, with last success, latency and classified errors. Batch verification is explicit and sequential, with a request deadline and total time budget; paid/unknown-price or unconfigured choices are refused. Reported $0 pricing is not a subscription quota guarantee.
 
 Ordinary regression commands do not invoke live providers. The separate `test:live-zero` script requires both `MILO_LIVE_ZERO_PRICE=1` and an explicitly approved `MILO_LIVE_MODEL` (for example, `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`). It refuses paid/unknown-price or unavailable choices and fails on incomplete inference. A timeout is not success. See the v0.5.1 debug report for verified scope and remaining manual checks.
+
+The Dino Prompt identity is generated from shared vector geometry for monochrome interface marks, light/dark tiles, Windows icons and the installer. See [the brand guide](resources/brand/README.md) and [the three explored directions](resources/brand/directions.svg). Normal startup opens the last active conversation, even after leaving it for Settings, or creates one empty local conversation when no chats exist. No remote session or inference starts on launch.

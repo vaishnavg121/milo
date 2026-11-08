@@ -14,10 +14,12 @@ export function SessionToolbar({
   value,
   change,
   disabled = false,
+  detailed = false,
 }: {
   value: SessionChoice;
   change: (v: SessionChoice) => void;
   disabled?: boolean;
+  detailed?: boolean;
 }) {
   const { state } = useAgent();
   const [picker, setPicker] = useState(false);
@@ -32,6 +34,16 @@ export function SessionToolbar({
         <span className="session-brand" title="Coding-agent runtime">
           OpenCode
         </span>
+        <button
+          type="button"
+          className="provider-trigger"
+          disabled={disabled}
+          onClick={() => setPicker(true)}
+          aria-label="Choose inference provider"
+        >
+          {provider?.name || 'Provider'}
+          <span>⌄</span>
+        </button>
         <Button
           type="button"
           disabled={disabled}
@@ -39,7 +51,6 @@ export function SessionToolbar({
           aria-label="Choose OpenCode model"
         >
           {model?.name || value.modelId || 'Choose model'}
-          <small>{value.providerId || 'Search catalogue'}</small>
         </Button>
         <label>
           Agent
@@ -49,7 +60,7 @@ export function SessionToolbar({
             value={value.agentId}
             onChange={(e) => change({ ...value, agentId: e.target.value })}
           >
-            <option value="">Choose mode</option>
+            <option value="">Agent</option>
             {state?.catalogue.agents.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -74,7 +85,7 @@ export function SessionToolbar({
             ))}
           </select>
         </label>
-        {Boolean(provider?.profiles?.length) && (
+        {detailed && Boolean(provider?.profiles?.length) && (
           <Button
             type="button"
             disabled={disabled || !value.providerId}
@@ -99,6 +110,7 @@ export function SessionToolbar({
         createPortal(
           <ModelPicker
             value={value}
+            initialDetailed={detailed}
             close={() => setPicker(false)}
             select={(m) => {
               change({
@@ -120,12 +132,15 @@ export function ModelPicker({
   value,
   select,
   close,
+  initialDetailed = false,
 }: {
   value: SessionChoice;
   select: (model: AgentModel) => void;
   close: () => void;
+  initialDetailed?: boolean;
 }) {
   const { workspace, state, busy, run } = useAgent();
+  const [detailed, setDetailed] = useState(initialDetailed);
   const [query, setQuery] = useState(''),
     [providerId, setProvider] = useState(''),
     [filter, setFilter] = useState<
@@ -252,6 +267,128 @@ export function ModelPicker({
       );
     }
   }
+  if (!detailed)
+    return (
+      <Dialog title="OpenCode models" close={close}>
+        <div className="quick-model-picker">
+          <p className="quick-model-intro">Find the right model for this conversation.</p>
+          <div className="quick-model-search">
+            <input
+              autoFocus
+              aria-label="Search OpenCode models"
+              placeholder="Search models…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <select
+              aria-label="Filter models by provider"
+              value={providerId}
+              onChange={(e) => setProvider(e.target.value)}
+            >
+              <option value="">All providers</option>
+              {state?.catalogue.providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <nav aria-label="Model lists" className="quick-model-tabs">
+            {[
+              ['project', 'Configured'],
+              ['favorites', 'Favorites'],
+              ['recent', 'Recent'],
+              ['all', 'All models'],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                aria-pressed={filter === id}
+                onClick={() => setFilter(id as typeof filter)}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          {error && (
+            <p role="alert" className="inline-error">
+              {error}
+            </p>
+          )}
+          <div className="quick-model-list" role="listbox" aria-label="Models" aria-busy={loading}>
+            {items.map((m) => (
+              <button
+                key={`${m.providerId}/${m.id}`}
+                type="button"
+                role="option"
+                aria-label={`${m.providerId}/${m.id}`}
+                aria-selected={requested?.id === m.id && requested?.providerId === m.providerId}
+                onClick={() => {
+                  setRequested(m);
+                  setAck(false);
+                  setNotice('');
+                }}
+              >
+                <span
+                  className={`health-dot health-${modelHealth(m).toLowerCase()}`}
+                  title={modelHealth(m)}
+                  aria-label={modelHealth(m)}
+                />
+                <span>
+                  <strong>{m.name}</strong>
+                  <small>
+                    {state?.catalogue.providers.find((p) => p.id === m.providerId)?.name ||
+                      m.providerId}
+                  </small>
+                </span>
+                <span className="quick-model-state">
+                  {modelHealth(m) === 'VERIFIED'
+                    ? 'Verified'
+                    : modelHealth(m) === 'CONFIGURED'
+                      ? 'Configured'
+                      : modelHealth(m) === 'ERROR'
+                        ? 'Error'
+                        : 'Setup'}
+                </span>
+              </button>
+            ))}
+            {!loading && !items.length && (
+              <p className="quick-empty">
+                No models here. Choose another provider or browse All models.
+              </p>
+            )}
+          </div>
+          <div className="quick-pagination">
+            <button
+              disabled={!offset || loading}
+              onClick={() => setOffset(Math.max(0, offset - 60))}
+            >
+              Previous
+            </button>
+            <small>
+              {total ? `${offset + 1}–${Math.min(offset + 60, total)} of ${total}` : 'No models'}
+            </small>
+            <button
+              disabled={offset + 60 >= total || loading}
+              onClick={() => setOffset(offset + 60)}
+            >
+              Next
+            </button>
+          </div>
+          <footer className="quick-model-footer">
+            <button className="arrow-link" onClick={() => setDetailed(true)}>
+              Model details & setup
+            </button>
+            <Button
+              variant="primary"
+              disabled={!selectable || busy}
+              onClick={() => requested && select(requested)}
+            >
+              Select model
+            </Button>
+          </footer>
+        </div>
+      </Dialog>
+    );
   return (
     <Dialog
       title="OpenCode models"
@@ -261,6 +398,13 @@ export function ModelPicker({
       }}
     >
       <div className="model-picker">
+        <button
+          className="arrow-link"
+          disabled={testing || busy}
+          onClick={() => setDetailed(false)}
+        >
+          ← Quick selection
+        </button>
         <div className="model-search">
           <input
             autoFocus

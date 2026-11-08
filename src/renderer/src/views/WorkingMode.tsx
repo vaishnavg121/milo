@@ -42,15 +42,17 @@ export function WorkingMode({
   newChat,
   visible,
   contextTool,
+  selectTool,
 }: {
   navigate: (route: Route) => void;
   newChat: (projectId?: string) => void;
   visible: boolean;
   contextTool?: string | null;
+  selectTool?: (tool: string) => void;
 }) {
   const { data, refresh } = useMilo();
-  const work = useWorkspaceBuffers();
   const agent = useAgent();
+  const work = useWorkspaceBuffers(agent.workspace);
   const workspace = work.state.recent.find((w) => w.id === work.state.activeId);
   const file = work.files.find((f) => f.path === work.active);
   const [layout, setLayout] = useState<WorkspaceLayout>(() => ({
@@ -66,7 +68,7 @@ export function WorkingMode({
           terminalHidden: contextTool !== 'terminal',
           preview: contextTool === 'browser',
           assistantHidden: true,
-          explorerHidden: false,
+          explorerHidden: !['files', 'git'].includes(contextTool),
           focus: false,
         },
         false,
@@ -231,10 +233,12 @@ export function WorkingMode({
   const explorerShown = !layout.focus && !layout.explorerHidden,
     assistantShown = !layout.focus && !layout.assistantHidden;
   const terminalShown = !layout.focus && !layout.terminalHidden;
-  const columns = `${explorerShown ? `${layout.explorer}fr 6px ` : ''}minmax(0,${100 - (explorerShown ? layout.explorer : 0) - (assistantShown ? layout.agent : 0)}fr)${assistantShown ? ` 6px ${layout.agent}fr` : ''}`;
+  const columns = contextTool
+    ? 'minmax(0,1fr)'
+    : `${explorerShown ? `${layout.explorer}fr 6px ` : ''}minmax(0,${100 - (explorerShown ? layout.explorer : 0) - (assistantShown ? layout.agent : 0)}fr)${assistantShown ? ` 6px ${layout.agent}fr` : ''}`;
   return (
     <div
-      className={`working-mode functional-workspace ${layout.focus ? 'focus-mode' : ''}`}
+      className={`working-mode functional-workspace ${layout.focus ? 'focus-mode' : ''} ${contextTool ? 'contextual context-' + contextTool : ''}`}
       style={{ display: visible ? 'flex' : 'none' }}
     >
       <header className="working-toolbar">
@@ -299,6 +303,18 @@ export function WorkingMode({
           </IconButton>
         </div>
       </header>
+      {contextTool && (
+        <div className="context-workspace">
+          <span title={workspace?.path}>{workspace?.name || 'No folder selected'}</span>
+          <Button
+            disabled={work.busy || !work.ready}
+            onClick={() => void work.operation(() => work.openWorkspace())}
+          >
+            <FolderOpen size={12} />
+            Open Folder
+          </Button>
+        </div>
+      )}
       <div className="workspace-pathbar">
         <span title={workspace?.path}>
           {workspace?.path || 'Open a folder to browse, edit, and start a terminal.'}
@@ -331,9 +347,11 @@ export function WorkingMode({
         className="working-body"
         ref={body}
         style={{
-          gridTemplateRows: terminalShown
-            ? `minmax(120px,1fr) 6px minmax(120px,${layout.terminal}%)`
-            : 'minmax(0,1fr)',
+          gridTemplateRows: contextTool
+            ? 'minmax(0,1fr)'
+            : terminalShown
+              ? `minmax(120px,1fr) 6px minmax(120px,${layout.terminal}%)`
+              : 'minmax(0,1fr)',
         }}
       >
         <div className="working-grid" ref={grid} style={{ gridTemplateColumns: columns }}>
@@ -350,7 +368,12 @@ export function WorkingMode({
                 key={workspace.id + workspace.openedAt}
                 workspaceId={workspace.id}
                 externalRevision={agent.state?.filesRevision || 0}
-                openFile={(p) => void work.operation(() => work.openFile(p))}
+                openFile={(p) =>
+                  void work.operation(async () => {
+                    await work.openFile(p);
+                    if (contextTool === 'files') selectTool?.('editor');
+                  })
+                }
                 mutate={mutate}
                 report={work.operation}
               />
@@ -511,9 +534,12 @@ export function WorkingMode({
                 </span>
               </div>
             )}
-            {layout.preview && !layout.focus && (
+            <div
+              className="browser-container"
+              style={{ display: layout.preview && !layout.focus ? undefined : 'none' }}
+            >
               <BrowserPreview visible={visible && layout.preview && !layout.focus} />
-            )}
+            </div>
           </section>
           {separator('agent', assistantShown)}
           <section

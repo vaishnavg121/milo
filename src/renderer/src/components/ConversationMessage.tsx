@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { Check } from 'lucide-react';
+import { Check, User } from 'lucide-react';
+import { Brand } from './ui';
 import type { Attachment } from '../../../shared/attachments';
 import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
@@ -10,13 +11,19 @@ export function ConversationMessage({ message }: { message: Message }) {
     connected = Boolean(message.agentId);
   return (
     <article className={`message ${agent ? 'agent-message' : ''}`} id={`message-${message.id}`}>
-      <div className="note-avatar">{agent ? 'O' : 'M'}</div>
+      <div className="note-avatar">{agent ? <Brand size={22} /> : <User size={16} />}</div>
       <div className="message-body">
         <div className="message-meta">
           <strong>{agent ? 'OpenCode' : 'You'}</strong>
-          <span>
+          <span
+            title={
+              message.execution
+                ? `${message.execution.providerId}/${message.execution.modelId} · ${message.execution.agentId} · ${message.execution.variantId || 'Default'}`
+                : undefined
+            }
+          >
             {connected
-              ? `${message.execution?.agentId || message.agentId} · ${message.execution?.providerId ? message.execution.providerId + '/' : ''}${message.execution?.modelId || message.modelId} · ${message.execution?.variantId || 'Default'}`
+              ? `${message.execution?.agentId || message.agentId} · ${(message.execution?.modelId || message.modelId || '').split('/').at(-1)}`
               : 'Local note'}
           </span>
           <time title={fullDate(message.createdAt)}>
@@ -26,7 +33,13 @@ export function ConversationMessage({ message }: { message: Message }) {
             })}
           </time>
         </div>
-        <Suspense fallback={<p className="markdown">{message.content}</p>}>
+        <Suspense
+          fallback={
+            <p className="markdown" style={{ whiteSpace: 'pre-wrap' }}>
+              {message.content}
+            </p>
+          }
+        >
           <Markdown content={message.content} />
         </Suspense>
         {Boolean(message.contextRefs.length) && (
@@ -51,8 +64,8 @@ export function ConversationMessage({ message }: { message: Message }) {
           </details>
         ))}
         {message.execution && (
-          <details className="agent-tool">
-            <summary>Run configuration</summary>
+          <details className="execution-details">
+            <summary>Response details</summary>
             <p>
               {message.execution.providerId}/{message.execution.modelId} ·{' '}
               {message.execution.agentId} · {message.execution.variantId || 'Default'}

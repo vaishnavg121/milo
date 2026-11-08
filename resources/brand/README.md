@@ -1,12 +1,17 @@
-# Milo identity
+# Milo identity · Dino Prompt
 
-The original Milo **folded-M** mark is a continuous geometric ribbon: two tool paths converge in a central fold and continue as a pair of stable stems. Its recognizable silhouette uses a single amber fill, with an optional warm-charcoal tile. It is original vector artwork created for this application; no stock or generated bitmap is required.
+The original Dino Prompt mark pairs a compact dinosaur silhouette with a terminal underscore. A square eye counter and restrained rounded tile keep the character precise and readable. It is code-native vector artwork created for Milo.
 
-- `milo.svg`: master application tile, 64-unit grid.
-- `milo-mark.svg`: transparent amber symbol.
-- `milo-light.svg`: light-surface tile variant.
-- `wordmark.svg`: independent vector lettering treatment; the application uses a compact Segoe UI wordmark with an amber terminal dot.
-- `milo-{16,24,32,48,64,128,256,512,1024}.png`: generated raster exports.
-- `milo.ico`: seven embedded PNG resolutions, including 16, 32, 64, and 256 pixels.
+Three directions were explored in `directions.svg`: **Dino Prompt** is the selected, recognizable developer companion; **M Dino** emphasizes a letterform but has a less distinctive silhouette; **Terminal Fossil** emphasizes brackets and a spine but feels less personal. Dino Prompt supplies the sidebar, assistant avatar, loading state, empty conversation, window icon, executable, installer and shortcuts. No mascot wallpaper is used.
 
-Regenerate using `pnpm brand`. The Node/Sharp script creates the PNGs, builds the ICO directory directly, and copies SVGs to the renderer. The same icon supplies window, executable, installer, uninstaller, and shortcut identity. Source assets and reproducible outputs are committed. Avoid gradients in the transparent symbol and do not modify the internal proportions independently.
+- `geometry.json`: canonical 64-unit symbol geometry, imported by the React Brand component and asset generator.
+- `milo.svg`: graphite application tile with a warm white symbol.
+- `milo-mark.svg`: transparent monochrome symbol using `currentColor`. Set its color to the surrounding text color.
+- `milo-light.svg`: light-surface tile with a charcoal symbol.
+- `wordmark.svg`: existing independent vector wordmark; the application uses compact Segoe UI lettering.
+- `milo-{16,24,32,48,64,128,256,512,1024}.png`: raster tile exports.
+- `milo.ico`: seven embedded PNG resolutions, from 16 to 256 pixels.
+
+Regenerate with `pnpm brand`. The Node/Sharp script generates both tile variants, the monochrome symbol, direction sheet, PNGs and ICO, then copies SVG assets to the renderer. Keep proportions and the eye counter intact. Use the tile for Windows icons and the monochrome symbol within the interface. At 16 pixels, preserve the filled silhouette rather than adding outlines or facial detail. Keep clear space of at least one eighth of the symbol width; avoid gradients, shadows, stretching, extra colors and decorative repetition.
+
+The UI defaults to solid graphite, quiet borders and one accent. Theme Studio continues to supply all user-selected palettes, accents and effects; the mark follows text color so it works across saved light, dark and custom themes.

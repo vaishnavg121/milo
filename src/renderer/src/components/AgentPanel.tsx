@@ -3,7 +3,7 @@ import { ArrowUp, ExternalLink, Square, RefreshCw } from 'lucide-react';
 import { useAgent } from '../agentState';
 import type { Message } from '../../../shared/contracts';
 import { request, useMilo } from '../state';
-import { Button } from './ui';
+import { Brand, Button } from './ui';
 import { SessionToolbar } from './ModelPicker';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
@@ -16,11 +16,13 @@ export function AgentPanel({
   interfaceMode = 'work',
   draft,
   onDraft,
+  openSettings,
 }: {
   chatId?: string;
   interfaceMode?: 'chat' | 'work';
   draft?: string;
   onDraft?: (text: string) => void;
+  openSettings?: () => void;
   openChat?: (id: string) => void;
   openFile?: (path: string) => void;
   compact?: boolean;
@@ -74,6 +76,10 @@ export function AgentPanel({
     setNewSession(false);
     if (!onDraft) setPrompt('');
   }, [workspace?.id]);
+  useEffect(() => {
+    if (showSetup && !agentId && state?.catalogue.agents.some((a) => a.id === 'build'))
+      setAgent('build');
+  }, [showSetup, agentId, state?.catalogue.agents]);
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' });
   }, [state?.revision]);
@@ -155,7 +161,7 @@ export function AgentPanel({
                 : 'OpenCode disconnected';
   return (
     <div
-      className={`opencode-panel ${compact ? 'compact-agent' : ''}`}
+      className={`opencode-panel ${compact ? 'compact-agent' : ''} ${chatId ? 'conversation-agent' : ''}`}
       aria-label="OpenCode coding agent"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
@@ -185,34 +191,89 @@ export function AgentPanel({
         }
       }}
     >
-      {!workspace && (
+      {!workspace && !chatId && (
         <Button onClick={() => void run(() => request('workspace.open', {}))}>
           Open a folder for OpenCode
         </Button>
       )}
       <div className="agent-connection">
         <div>
-          <strong>OpenCode</strong>
+          {!chatId && <strong>OpenCode</strong>}
           <span role="status">
-            {phase}
-            {state?.version ? ` · v${state.version}` : ''}
-            {workspace && <span title={workspace.path}> · {workspace.name}</span>}
+            <span className={chatId ? 'sr-only' : ''}>
+              {phase}
+              {state?.version ? ` · v${state.version}` : ''}
+            </span>
+            {chatId && (
+              <span
+                className={`connection-indicator ${ready ? 'is-ready' : ''}`}
+                title={`${phase}${state?.version ? ' · ' + state.version : ''}`}
+              >
+                {ready
+                  ? 'Connected'
+                  : state?.phase === 'connecting'
+                    ? 'Connecting…'
+                    : 'Not connected'}
+              </span>
+            )}
+            {workspace && (
+              <span className="connection-workspace" title={workspace.path}>
+                {workspace.name}
+              </span>
+            )}
           </span>
         </div>
         <Button
-          disabled={!workspace || busy}
-          onClick={() => void run(() => request('agent.connect', { workspaceId: workspace!.id }))}
+          disabled={(!workspace && !chatId) || busy}
+          onClick={() =>
+            void run(async () => {
+              let id = workspace?.id;
+              if (!id) id = (await request('workspace.open', {}))?.activeId || undefined;
+              if (id) return request('agent.connect', { workspaceId: id });
+            })
+          }
         >
           <RefreshCw size={12} />
           {ready ? 'Reconnect' : 'Connect OpenCode'}
         </Button>
       </div>
+      {chatId && (
+        <SessionToolbar
+          value={
+            showSetup
+              ? { providerId, modelId, agentId, variantId }
+              : {
+                  providerId: session?.providerId || '',
+                  modelId: session?.modelId || '',
+                  agentId: session?.agentId || '',
+                  variantId: session?.variantId || null,
+                }
+          }
+          disabled={!ready || busy || Boolean(running)}
+          change={(v) => {
+            if (showSetup) {
+              setProvider(v.providerId);
+              setModel(v.modelId);
+              setAgent(v.agentId);
+              setVariant(v.variantId);
+            } else if (session)
+              void run(() =>
+                request('agent.configure', { workspaceId: workspace!.id, id: session.id, ...v }),
+              );
+          }}
+        />
+      )}
       {(error || state?.error || (matches && session?.error)) && (
         <p className="agent-error" role="alert">
           {error || state?.error || session?.error}
         </p>
       )}
-      {(!ready || Boolean(error || state?.error || session?.error)) && (
+      {chatId && !ready && openSettings && (
+        <button className="connection-help" onClick={openSettings}>
+          Connections & setup
+        </button>
+      )}
+      {!chatId && (!ready || Boolean(error || state?.error || session?.error)) && (
         <div className="agent-setup-links">
           <button
             onClick={() =>
@@ -295,6 +356,14 @@ export function AgentPanel({
           ))}
         </div>
       )}
+      {showSetup && chatId && (
+        <div className="conversation-welcome">
+          <Brand size={42} />
+          <h2>What are we building?</h2>
+          <p>Ask a question, shape an idea, or make something work.</p>
+          {!ready && <span>Connect OpenCode above, or keep a local note.</span>}
+        </div>
+      )}
       {showSetup && (
         <form
           className="agent-configuration"
@@ -303,21 +372,23 @@ export function AgentPanel({
             void create();
           }}
         >
-          <SessionToolbar
-            value={{ providerId, modelId, agentId, variantId }}
-            disabled={
-              !state?.installed ||
-              busy ||
-              Boolean(running) ||
-              !['ready', 'setup-required'].includes(state?.phase || '')
-            }
-            change={(v) => {
-              setProvider(v.providerId);
-              setModel(v.modelId);
-              setAgent(v.agentId);
-              setVariant(v.variantId);
-            }}
-          />
+          {!chatId && (
+            <SessionToolbar
+              value={{ providerId, modelId, agentId, variantId }}
+              disabled={
+                !state?.installed ||
+                busy ||
+                Boolean(running) ||
+                !['ready', 'setup-required'].includes(state?.phase || '')
+              }
+              change={(v) => {
+                setProvider(v.providerId);
+                setModel(v.modelId);
+                setAgent(v.agentId);
+                setVariant(v.variantId);
+              }}
+            />
+          )}
           {!chatId && (
             <label>
               Milo project
@@ -341,10 +412,13 @@ export function AgentPanel({
               </select>
             </label>
           )}
-          <p>
-            Only the explicitly opened workspace is attached. File reads, writes and shell commands
-            require provider approvals. Listed models can still require provider authentication.
-          </p>
+          {!chatId && (
+            <p>
+              Only the explicitly opened workspace is attached. File reads, writes and shell
+              commands require provider approvals. Listed models can still require provider
+              authentication.
+            </p>
+          )}
           {chatId && <AttachmentTray chatId={chatId} onChange={setAttachmentIds} disabled={busy} />}
           {chatId && (
             <label className="setup-draft">
@@ -354,7 +428,7 @@ export function AgentPanel({
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 rows={3}
-                placeholder="Write your message…"
+                placeholder={ready ? 'Message Milo…' : 'Write a message…'}
               />
             </label>
           )}
@@ -376,20 +450,22 @@ export function AgentPanel({
       )}
       {session && matches && !showSetup && (
         <>
-          <SessionToolbar
-            value={{
-              providerId: session.providerId,
-              modelId: session.modelId,
-              agentId: session.agentId,
-              variantId: session.variantId || null,
-            }}
-            disabled={!state?.reconciled || busy || Boolean(running)}
-            change={(v) =>
-              void run(() =>
-                request('agent.configure', { workspaceId: workspace!.id, id: session.id, ...v }),
-              )
-            }
-          />
+          {!chatId && (
+            <SessionToolbar
+              value={{
+                providerId: session.providerId,
+                modelId: session.modelId,
+                agentId: session.agentId,
+                variantId: session.variantId || null,
+              }}
+              disabled={!state?.reconciled || busy || Boolean(running)}
+              change={(v) =>
+                void run(() =>
+                  request('agent.configure', { workspaceId: workspace!.id, id: session.id, ...v }),
+                )
+              }
+            />
+          )}
           <div className="agent-session-facts">
             <span>
               {session.agentId} · {session.providerId}/{session.modelId} ·{' '}
@@ -420,10 +496,11 @@ export function AgentPanel({
                 <ConversationMessage key={message.id} message={message} />
               ))
             ) : (
-              <p className="agent-empty">
-                This is a real OpenCode session. Send a prompt when ready; no request has been sent
-                automatically.
-              </p>
+              <div className="agent-empty">
+                <Brand size={32} />
+                <p>Ready when you are.</p>
+                <small>Your next idea starts here.</small>
+              </div>
             )}
             <div ref={end} />
           </div>
@@ -441,7 +518,7 @@ export function AgentPanel({
             />
             <textarea
               aria-label="OpenCode prompt"
-              placeholder="Ask OpenCode to work in this workspace…"
+              placeholder="Message Milo…"
               rows={compact ? 3 : 4}
               value={prompt}
               disabled={!state?.reconciled || busy || Boolean(running)}

@@ -289,6 +289,10 @@ export class Repository {
       route = { page: 'home' };
     return {
       route,
+      lastConversationId: (() => {
+        const id = this.setting<string | null>('ui.lastConversation', null);
+        return id && this.get('SELECT id FROM chats WHERE id=?', id) ? id : null;
+      })(),
       projects: this.all<Project>('SELECT * FROM projects ORDER BY updatedAt DESC, rowid DESC').map(
         (p) => ({ ...p, pinned: this.setting<string[]>('ui.pinnedProjects', []).includes(p.id) }),
       ),

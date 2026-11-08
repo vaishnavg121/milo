@@ -59,6 +59,7 @@ export type SavedRoute =
   | { page: 'chat' | 'project'; id: string };
 export type Snapshot = {
   route?: SavedRoute;
+  lastConversationId?: string | null;
   projects: Project[];
   chats: Chat[];
   activity: Activity[];

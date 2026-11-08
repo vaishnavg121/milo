@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FileDocument, WorkspaceState } from '../../shared/workspace';
+import type { FileDocument, Workspace, WorkspaceState } from '../../shared/workspace';
 import { request } from './state';
 export type BufferFile = FileDocument & { value: string; external?: string | null; reset?: number };
-export function useWorkspaceBuffers() {
+export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) {
   const [state, setState] = useState<WorkspaceState>({
     recent: [],
     activeId: null,
@@ -28,6 +28,15 @@ export function useWorkspaceBuffers() {
     }
   }, []);
   useEffect(() => {
+    const activeWorkspace = current.current.state.recent.find(
+      (w) => w.id === current.current.state.activeId,
+    );
+    if (
+      ready &&
+      externalWorkspace?.id === activeWorkspace?.id &&
+      externalWorkspace?.openedAt === activeWorkspace?.openedAt
+    )
+      return;
     let live = true;
     void operation(async () => {
       const restored = await request('workspace.state', undefined);
@@ -56,7 +65,7 @@ export function useWorkspaceBuffers() {
     return () => {
       live = false;
     };
-  }, [operation]);
+  }, [operation, externalWorkspace?.id, externalWorkspace?.openedAt]);
   const tabSignature = JSON.stringify(files.map((f) => f.path));
   const dirtyCount = files.filter((f) => f.value !== f.content).length;
   useEffect(() => {

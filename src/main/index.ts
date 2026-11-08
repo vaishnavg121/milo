@@ -257,7 +257,10 @@ async function dispatch(operation: Operation, input: any) {
     case 'snapshot':
       return repository.snapshot();
     case 'ui.route':
-      if (input.page === 'chat') repository.chat(input.id);
+      if (input.page === 'chat') {
+        repository.chat(input.id);
+        repository.saveSetting('ui.lastConversation', input.id);
+      }
       if (input.page === 'project') repository.project(input.id);
       repository.saveSetting('ui.route', input);
       return true;

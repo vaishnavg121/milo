@@ -28,6 +28,25 @@ function fixture() {
     },
   };
 }
+
+test('last conversation metadata survives navigation and reopening without a schema migration', () => {
+  const f = fixture();
+  let repository = f.repository;
+  try {
+    const chat = repository.createChat('Keep this conversation');
+    repository.saveSetting('ui.lastConversation', chat.id);
+    repository.saveSetting('ui.route', { page: 'settings' });
+    repository.close();
+    repository = new Repository(f.file);
+    assert.equal(repository.snapshot().lastConversationId, chat.id);
+    repository.removeChat(chat.id);
+    assert.equal(repository.snapshot().lastConversationId, null);
+    assert.equal((repository.db.prepare('PRAGMA user_version').get() as any).user_version, 3);
+  } finally {
+    repository.close();
+    rmSync(f.directory, { recursive: true, force: true });
+  }
+});
 test('migrations initialize once and preserve existing data after reopen', () => {
   const f = fixture();
   const project = f.repository.createProject('Compass', 'A design notebook', null);

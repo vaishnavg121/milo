@@ -14,19 +14,18 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
     page.on('request', (request) => {
       if (/^https?:/.test(request.url())) externalRequests.push(request.url());
     });
-    await expect(
-      page.getByRole('heading', { name: 'What are we working on?' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
     expect(page.url()).toBe('milo://app/index.html');
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
-    await page.getByRole('button',{name:'Local notes',exact:true}).click();
+    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
     await page
       .getByLabel('Write a local note')
       .fill('Packaged milestone evidence: local persistence works.');
     await page.getByRole('button', { name: 'Save local note' }).click();
     await expect(page.locator('.message')).toHaveCount(1);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Forest palette', exact: true }).click();
     await page.getByRole('button', { name: 'Light', exact: true }).click();
     await expect(
@@ -42,11 +41,17 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(page.getByRole('button', { name: 'Expand sidebar', exact: true })).toBeVisible();
     await page.keyboard.press('Control+Shift+L');
-    await page.locator('.chat-library-row').first().click();
+    await page
+      .locator('.chat-library-row')
+      .filter({ hasText: 'Packaged milestone evidence' })
+      .click();
     await expect(page.locator('.message')).toContainText('Packaged milestone evidence');
     expect(externalRequests).toEqual([]);
-    await mkdir('evidence/v0.5.0/packaged', { recursive: true });
-    await page.screenshot({ path: 'evidence/v0.5.0/packaged/packaged.png', animations: 'disabled' });
+    await mkdir('evidence/v0.6.0/packaged', { recursive: true });
+    await page.screenshot({
+      path: 'evidence/v0.6.0/packaged/packaged.png',
+      animations: 'disabled',
+    });
     const identity = await app.evaluate(({ app, BrowserWindow }) => ({
       name: app.name,
       version: app.getVersion(),
@@ -60,7 +65,10 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
         };
       })(),
     }));
-    await writeFile('evidence/v0.5.0/packaged-identity.json', JSON.stringify(identity, null, 2) + '\n');
+    await writeFile(
+      'evidence/v0.6.0/packaged-identity.json',
+      JSON.stringify(identity, null, 2) + '\n',
+    );
     const closing = app.waitForEvent('close');
     await page.getByRole('button', { name: 'Close window', exact: true }).click();
     await closing;

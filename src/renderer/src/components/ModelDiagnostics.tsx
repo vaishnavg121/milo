@@ -3,8 +3,9 @@ import { modelHealth, type AgentModel, type ModelVerification } from '../../../s
 import { useAgent } from '../agentState';
 import { request } from '../state';
 import { Button } from './ui';
-import { SessionToolbar } from './ModelPicker';
+import { ModelPicker, SessionToolbar } from './ModelPicker';
 export function ModelDiagnostics() {
+  const [providerDetails, setProviderDetails] = useState(false);
   const { state, workspace, run, busy } = useAgent();
   const [models, setModels] = useState<AgentModel[]>([]),
     [query, setQuery] = useState(''),
@@ -86,6 +87,14 @@ export function ModelDiagnostics() {
         Authentication metadata is separate from a recent successful inference.
       </p>
       <div className="diagnostic-actions">
+        <Button
+          disabled={
+            !workspace || !state || !['ready', 'setup-required'].includes(state.phase) || busy
+          }
+          onClick={() => setProviderDetails(true)}
+        >
+          Providers & model details
+        </Button>
         <Button disabled={busy} onClick={() => void run(() => request('workspace.open', {}))}>
           Choose audit workspace
         </Button>
@@ -113,19 +122,51 @@ export function ModelDiagnostics() {
           Copy public report
         </Button>
       </div>
+      {providerDetails && (
+        <ModelPicker
+          initialDetailed
+          value={state?.selected || choice}
+          close={() => setProviderDetails(false)}
+          select={(m) => {
+            const next = {
+              providerId: m.providerId,
+              modelId: m.id,
+              agentId: state?.selected?.agentId || choice.agentId,
+              variantId:
+                state?.selected?.variantId && m.variants.includes(state.selected.variantId)
+                  ? state.selected.variantId
+                  : null,
+            };
+            if (state?.selected && workspace)
+              void run(() =>
+                request('agent.configure', {
+                  workspaceId: workspace.id,
+                  id: state.selected!.id,
+                  ...next,
+                }),
+              );
+            else {
+              setChoice(next);
+              setMessage(`${m.name} is configured. Choose it in your conversation to start.`);
+            }
+            setProviderDetails(false);
+          }}
+        />
+      )}
       <p role="status">
         {message || 'Choose a folder, then refresh metadata. No inference is automatic.'}
       </p>
       {state && !state.selected && (
         <details>
           <summary>Browse models & configure providers</summary>
-          <SessionToolbar value={choice} disabled={busy} change={setChoice} />
+          <SessionToolbar detailed value={choice} disabled={busy} change={setChoice} />
         </details>
       )}
       {state?.selected && (
         <details>
           <summary>Active session configuration and provider setup</summary>
           <SessionToolbar
+            detailed
             value={state.selected}
             disabled={busy}
             change={(v) =>

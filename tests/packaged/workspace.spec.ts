@@ -28,7 +28,7 @@ test('packaged workspace bundles Monaco workers and native ConPTY; real edits, s
       if (/^https?:/.test(r.url())) external.push(r.url());
     });
     page.on('worker', (w) => workers.push(w.url()));
-    const { shutdownPid } = await workspaceJourney(app, root, 'evidence/v0.5.0/packaged');
+    const { shutdownPid } = await workspaceJourney(app, root, 'evidence/v0.6.0/packaged');
     expect(external).toEqual([]);
     expect(workers.some((url) => url.startsWith('milo://app/') && /worker/.test(url))).toBe(true);
     await app.close();
@@ -44,7 +44,9 @@ test('packaged workspace bundles Monaco workers and native ConPTY; real edits, s
       .toBe(false);
     app = await launch();
     const restored = await app.firstWindow();
-    // The last workspace now restores directly; retain the tab/layout assertions below.
+    // Launch is conversation-first; workspace buffers and layout still restore.
+    await restored.getByRole('button', { name: 'Settings', exact: true }).waitFor();
+    await restored.keyboard.press('Control+Shift+W');
     await expect(restored.getByRole('tab', { name: 'second.py', exact: true })).toBeVisible();
     await expect(restored.getByRole('button', { name: 'Assistant', exact: true })).toHaveAttribute(
       'aria-pressed',

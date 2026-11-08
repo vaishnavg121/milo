@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { MiloProvider, request, useMilo, type Route } from './state';
 import { ErrorBoundary, Brand, Button } from './components/ui';
 import { Shell, TitleBar } from './components/Shell';
 import { ProjectDialog, type ProjectDraft } from './components/ProjectDialog';
 import { SearchDialog } from './components/SearchDialog';
-import { Home } from './views/Home';
 import { ChatView } from './views/Chat';
 import { Library } from './views/Library';
 import { ProjectView } from './views/Project';
@@ -17,35 +16,63 @@ function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
   const [routeReady, setRouteReady] = useState(false);
+  const lastConversation = useRef<string | null>(null);
+  if (route.page === 'chat') lastConversation.current = route.id;
+  const launchStarted = useRef(false);
+  const [launchError, setLaunchError] = useState('');
   useEffect(() => {
-    if (!loading && !routeReady) {
-      setRoute(data.route || { page: 'home' });
+    if (loading || launchStarted.current) return;
+    launchStarted.current = true;
+    const saved = data.route?.page === 'chat' ? data.route.id : data.lastConversationId;
+    const chat =
+      data.chats.find((c) => c.id === saved) ||
+      [...data.chats].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    if (chat) {
+      setRoute({ page: 'chat', id: chat.id });
       setRouteReady(true);
+      return;
     }
+    void request('chat.create', {})
+      .then(async (chat) => {
+        await refresh();
+        setRoute({ page: 'chat', id: chat.id });
+        setRouteReady(true);
+      })
+      .catch((e) => setLaunchError(e.message));
   }, [loading]);
   useEffect(() => {
     if (routeReady) void request('ui.route', route).catch(() => {});
   }, [route, routeReady]);
   const [tool, setTool] = useState<string | null>(null);
+  const [settingsSection, setSettingsSection] = useState('general');
+  useEffect(() => setTool(null), [route.page, route.page === 'chat' ? route.id : null]);
   const [projectDraft, setProjectDraft] = useState<ProjectDraft | null>(null),
     [search, setSearch] = useState(false);
-  const [creatingChat, setCreatingChat] = useState(false);
+  const creatingChat = useRef(false);
   const newChat = useCallback(
     (projectId?: string) => {
-      if (creatingChat) return;
-      setCreatingChat(true);
+      if (creatingChat.current) return;
+      creatingChat.current = true;
       void attempt(async () => {
         try {
           const chat = await request('chat.create', { projectId });
           await refresh();
           setRoute({ page: 'chat', id: chat.id });
         } finally {
-          setCreatingChat(false);
+          creatingChat.current = false;
         }
       });
     },
-    [attempt, refresh, creatingChat],
+    [attempt, refresh],
   );
+  const openConversation = () => {
+    const id = lastConversation.current || data.lastConversationId;
+    const chat =
+      data.chats.find((c) => c.id === id) ||
+      [...data.chats].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    if (chat) setRoute({ page: 'chat', id: chat.id });
+    else newChat();
+  };
   const openProject = () =>
     void attempt(async () => {
       const chosen = await request('directory.choose', undefined);
@@ -62,9 +89,10 @@ function Desktop() {
       window.milo?.onShortcut((action) => {
         if (action === 'search') setSearch(true);
         else if (action === 'new-chat') newChat();
+        else if (action === 'home') openConversation();
         else setRoute({ page: action });
       }),
-    [newChat],
+    [newChat, data],
   );
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -91,27 +119,27 @@ function Desktop() {
         setRoute({ page: 'settings' });
       } else if (letter === 'h' && event.shiftKey) {
         event.preventDefault();
-        setRoute({ page: 'home' });
+        openConversation();
       }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [newChat]);
-  if (loading || error)
+  }, [newChat, data]);
+  if (loading || !routeReady || error)
     return (
       <div className="boot-screen">
         <Brand size={64} />
         <h1>
           milo<span>.</span>
         </h1>
-        {error ? (
+        {error || launchError ? (
           <>
-            <p role="alert">{error}</p>
+            <p role="alert">{error || launchError}</p>
             <Button onClick={() => location.reload()}>Try reopening the interface</Button>
           </>
         ) : (
           <>
-            <p>Making a little space.</p>
+            <p>Opening your conversation.</p>
             <LoaderCircle size={17} className="spin" />
           </>
         )}
@@ -128,29 +156,22 @@ function Desktop() {
       </div>
       <Shell
         route={route}
-        navigate={setRoute}
+        navigate={(next) => (next.page === 'home' ? openConversation() : setRoute(next))}
         newChat={() => newChat()}
         search={() => setSearch(true)}
       />
       <div className="desktop-main">
         <TitleBar route={route} />
         <main
-          className={`main-content ${['chat', 'workspace'].includes(route.page) ? 'main-chat' : ''}`}
+          className={`main-content ${['chat', 'workspace'].includes(route.page) ? 'main-chat' : ''} ${tool && route.page === 'chat' ? 'has-dock' : ''}`}
           id="main-content"
         >
           {route.page === 'home' && (
-            <Home
-              navigate={setRoute}
-              newChat={() => newChat()}
-              newProject={() => setProjectDraft({})}
-              openProject={openProject}
-              saveNote={async (content, projectId) => {
-                const chat = await request('chat.create', { projectId });
-                await request('message.save', { chatId: chat.id, content });
-                await refresh();
-                setRoute({ page: 'chat', id: chat.id });
-              }}
-            />
+            <div className="conversation-reset">
+              <Brand size={40} />
+              <h1>New conversation</h1>
+              <Button onClick={() => newChat()}>Start a chat</Button>
+            </div>
           )}
           {(route.page === 'chats' || route.page === 'projects') && (
             <Library
@@ -168,6 +189,11 @@ function Desktop() {
               removed={() => setRoute({ page: 'chats' })}
               opened={(id) => setRoute({ page: 'chat', id })}
               openTool={setTool}
+              activeTool={tool}
+              openSettings={() => {
+                setSettingsSection('models');
+                setRoute({ page: 'settings' });
+              }}
             />
           )}
           {route.page === 'project' &&
@@ -186,13 +212,28 @@ function Desktop() {
               </div>
             ))}
           {route.page === 'settings' && (
-            <SettingsView openWorkspace={() => setRoute({ page: 'workspace' })} />
+            <SettingsView
+              initialSection={settingsSection}
+              openWorkspace={() => setRoute({ page: 'workspace' })}
+            />
           )}
           <div className={tool && route.page === 'chat' ? 'conversation-dock' : 'workspace-host'}>
             {tool && route.page === 'chat' && (
               <header className="dock-heading">
-                <strong>Work tools</strong>
-                <Button onClick={() => setTool(null)}>Close tools</Button>
+                <nav aria-label="Work tools">
+                  {['Files', 'Editor', 'Terminal', 'Browser', 'Git'].map((name) => (
+                    <button
+                      key={name}
+                      aria-pressed={tool === name.toLowerCase()}
+                      onClick={() => setTool(name.toLowerCase())}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </nav>
+                <Button aria-label="Close tools" onClick={() => setTool(null)}>
+                  ×
+                </Button>
               </header>
             )}
             <WorkingMode
@@ -200,6 +241,7 @@ function Desktop() {
               newChat={newChat}
               visible={route.page === 'workspace' || Boolean(tool && route.page === 'chat')}
               contextTool={route.page === 'chat' ? tool : null}
+              selectTool={setTool}
             />
           </div>
           {route.page === 'agents' && (

@@ -9,15 +9,15 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
   let app = await launch(data);
   try {
     let page = await app.firstWindow();
-    await mkdir('evidence/v0.5.0/themes', { recursive: true });
-    await expect(page.getByRole('heading', { name: 'What are we working on?' })).toBeVisible();
+    await mkdir('evidence/v0.6.0/themes', { recursive: true });
+    await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
     await page.screenshot({
-      path: 'evidence/v0.5.0/themes/home-aurora.png',
+      path: 'evidence/v0.6.0/themes/home-aurora.png',
       animations: 'disabled',
     });
-    await page.getByText('Keep a local note', { exact: true }).click();
-    await page.getByLabel('Start with a local note').fill('A quieter place to build.');
-    await page.getByRole('button', { name: 'Save note' }).click();
+    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await page.getByLabel('Write a local note').fill('A quieter place to build.');
+    await page.getByRole('button', { name: 'Save local note' }).click();
     await expect(page.locator('.message')).toContainText('A quieter place to build.');
     await expect(
       page.getByRole('navigation', { name: 'Main navigation', exact: true }),
@@ -26,10 +26,11 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
     await page.getByRole('button', { name: 'Expand sidebar' }).click();
     await page.screenshot({
-      path: 'evidence/v0.5.0/themes/chat-aurora.png',
+      path: 'evidence/v0.6.0/themes/chat-aurora.png',
       animations: 'disabled',
     });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     for (const name of ['Forest', 'Oceanic', 'Sunset', 'Cosmic', 'Arctic', 'Obsidian', 'Aurora']) {
       await page.getByRole('button', { name: `${name} palette`, exact: true }).click();
       await expect(page.locator('html')).toHaveAttribute('data-palette', name.toLowerCase());
@@ -112,7 +113,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       page.getByRole('status').filter({ hasText: 'Saved on this device' }),
     ).toBeVisible();
     await page.screenshot({
-      path: 'evidence/v0.5.0/themes/theme-studio.png',
+      path: 'evidence/v0.6.0/themes/theme-studio.png',
       animations: 'disabled',
     });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -151,7 +152,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await page.getByRole('button', { name: 'Preview', exact: true }).click();
     await expect(page.getByLabel('Browser preview address')).toBeEnabled();
     await page.screenshot({
-      path: 'evidence/v0.5.0/themes/working-mode.png',
+      path: 'evidence/v0.6.0/themes/working-mode.png',
       animations: 'disabled',
     });
     await page.getByRole('button', { name: 'Focus Mode', exact: true }).click();
@@ -176,9 +177,10 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       '23',
     );
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Light', exact: true }).click();
     await page.screenshot({
-      path: 'evidence/v0.5.0/themes/light-theme.png',
+      path: 'evidence/v0.6.0/themes/light-theme.png',
       animations: 'disabled',
     });
     await app.evaluate(({ BrowserWindow }) =>
@@ -189,7 +191,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       true,
     );
     await page.screenshot({
-      path: 'evidence/v0.5.0/themes/compact-light.png',
+      path: 'evidence/v0.6.0/themes/compact-light.png',
       animations: 'disabled',
     });
     await page.keyboard.press('Control+Shift+W');
@@ -197,11 +199,14 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       true,
     );
     await page.screenshot({
-      path: 'evidence/v0.5.0/themes/compact-workspace.png',
+      path: 'evidence/v0.6.0/themes/compact-workspace.png',
       animations: 'disabled',
     });
     await page.keyboard.press('Control+Shift+L');
-    await page.locator('.chat-library-row').first().click();
+    await page
+      .locator('.chat-library-row')
+      .filter({ hasText: 'A quieter place to build.' })
+      .click();
     await expect(page.locator('.message')).toContainText('A quieter place to build.');
   } finally {
     await app.close();

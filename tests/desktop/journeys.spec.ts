@@ -12,14 +12,15 @@ test('projects, local notes, search, preferences, window state, and restart', as
   let app = await launch(data);
   try {
     let page = await app.firstWindow();
-    await expect(page.getByRole('heading', { name: 'What are we working on?' })).toBeVisible();
-    await mkdir('evidence/v0.5.0/regression', { recursive: true });
-    await page.screenshot({ path: 'evidence/v0.5.0/regression/home.png', animations: 'disabled' });
+    await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
+    await mkdir('evidence/v0.6.0/regression', { recursive: true });
+    await page.screenshot({ path: 'evidence/v0.6.0/regression/home.png', animations: 'disabled' });
     // Mock the native picker result, exercising the real directory-grant validation path.
     await app.evaluate(({ dialog }, directory) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] });
     }, linked);
-    await page.getByRole('button', { name: 'Open a local project' }).click();
+    await page.getByRole('button', { name: 'Projects', exact: true }).click();
+    await page.getByRole('button', { name: 'Open project', exact: true }).click();
     await page.getByLabel('Project name').fill('Lighthouse');
     await page.getByLabel('Description optional').fill('A calmer home for our development ideas.');
     await page.getByRole('button', { name: 'Create project', exact: true }).click();
@@ -55,7 +56,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
       page.getByRole('heading', { name: 'Architecture notebook', exact: true }),
     ).toBeVisible();
     await page.screenshot({
-      path: 'evidence/v0.5.0/regression/conversation.png',
+      path: 'evidence/v0.6.0/regression/conversation.png',
       animations: 'disabled',
     });
     await page.keyboard.press('Control+k');
@@ -69,8 +70,10 @@ test('projects, local notes, search, preferences, window state, and restart', as
       page.getByRole('heading', { name: 'Architecture notebook', exact: true }),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Sunset palette' }).click();
     await page.getByLabel('Motion preference').selectOption('reduced');
+    await page.getByRole('button', { name: 'General', exact: true }).click();
     await page.getByLabel('Save notes with Enter').uncheck();
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0];
@@ -84,18 +87,20 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await app.close();
     app = await launch(data);
     page = await app.firstWindow();
-    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    await expect(page.locator('.chat-header h1')).toHaveText('Architecture notebook');
     await page.getByRole('button', { name: 'Milo home', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'What are we working on?' })).toBeVisible();
+    await expect(page.locator('.chat-header h1')).toHaveText('Architecture notebook');
     expect(
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds().width),
     ).toBe(1110);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Sunset palette' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
     await expect(page.getByLabel('Motion preference')).toHaveValue('reduced');
+    await page.getByRole('button', { name: 'General', exact: true }).click();
     await expect(page.getByLabel('Save notes with Enter')).not.toBeChecked();
     expect(
       await page.evaluate(() =>
@@ -125,7 +130,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await page.getByRole('button', { name: 'Save project' }).click();
     await expect(page.getByRole('heading', { name: 'Lighthouse studio' })).toBeVisible();
     await page.screenshot({
-      path: 'evidence/v0.5.0/regression/project.png',
+      path: 'evidence/v0.6.0/regression/project.png',
       animations: 'disabled',
     });
     await page.getByRole('button', { name: 'Remove project from Milo' }).click();
@@ -140,9 +145,8 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await expect(page.getByLabel('Project', { exact: true })).toHaveValue('');
     await page.getByRole('button', { name: 'Chat actions' }).click();
     await page.getByRole('menuitem', { name: 'Delete chat' }).click();
-    await expect(
-      page.getByRole('heading', { name: 'Your first conversation awaits' }),
-    ).toBeVisible();
+    await expect(page.locator('.chat-library-row')).toHaveCount(1);
+    await expect(page.locator('.chat-library-row')).toContainText('Untitled chat');
   } finally {
     await app.close();
     await rm(data, { recursive: true, force: true });
@@ -154,7 +158,7 @@ test('IPC rejects unsafe input; renderer content and navigation stay isolated; w
   const app = await launch(data);
   try {
     const page = await app.firstWindow();
-    await expect(page.getByRole('heading', { name: 'What are we working on?' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
     expect(
       await page.evaluate(() =>
         window.milo.invoke('project.create', {

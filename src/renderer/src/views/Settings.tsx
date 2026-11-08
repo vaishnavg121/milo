@@ -5,8 +5,14 @@ import { HardDrive, Keyboard, ShieldCheck, Sparkles } from 'lucide-react';
 import type { Preferences } from '../../../shared/contracts';
 import { Button, PageHeader, SectionHeading } from '../components/ui';
 import { request, useMilo } from '../state';
-export function SettingsView({ openWorkspace }: { openWorkspace?: () => void }) {
-  const [section, setSection] = useState('general');
+export function SettingsView({
+  openWorkspace,
+  initialSection = 'general',
+}: {
+  openWorkspace?: () => void;
+  initialSection?: string;
+}) {
+  const [section, setSection] = useState(initialSection);
   const { data, info, refresh, attempt, notify } = useMilo();
   const [pending, setPending] = useState<Partial<Preferences>>({});
   const preferences = { ...data.preferences, ...pending };
@@ -34,13 +40,14 @@ export function SettingsView({ openWorkspace }: { openWorkspace?: () => void }) 
   return (
     <div className="settings-page page-enter">
       <PageHeader
-        eyebrow="MAKE YOURSELF AT HOME"
+        eyebrow="MILO"
         title="Settings"
         description="Appearance, models, workspace tools and local data."
       />
       <nav className="settings-categories" aria-label="Settings sections">
         {[
           ['general', 'General'],
+          ['appearance', 'Appearance'],
           ['models', 'AI & Agents'],
           ['workspace', 'Workspace'],
           ['advanced', 'Advanced'],
@@ -102,7 +109,7 @@ export function SettingsView({ openWorkspace }: { openWorkspace?: () => void }) 
           <Button onClick={openWorkspace}>Open work tools</Button>
         </section>
       )}
-      <div hidden={section !== 'general'}>
+      <div hidden={section !== 'appearance'}>
         <ThemeStudioView />
       </div>
       <section className="settings-section" hidden={section !== 'general'}>

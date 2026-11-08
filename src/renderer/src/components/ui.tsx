@@ -1,5 +1,6 @@
 import { Component, useEffect, useRef, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { AlertCircle, ArrowRight, X } from 'lucide-react';
+import brand from '../../../../resources/brand/geometry.json';
 export function Button({
   children,
   variant = 'secondary',
@@ -35,19 +36,8 @@ export function Brand({ size = 36, className = '' }: { size?: number; className?
       role="img"
       aria-label="Milo"
     >
-      <rect
-        x="1"
-        y="1"
-        width="62"
-        height="62"
-        rx="17"
-        fill="var(--raised)"
-        stroke="var(--accent-line)"
-      />
-      <path
-        d="M17 45V22c0-2 2.5-3 4-1.4L32 33l11-12.4c1.5-1.6 4-.6 4 1.4v23h-7V33l-8 9-8-9v12Z"
-        fill="var(--accent-text)"
-      />
+      <path d={brand.body} fill="currentColor" fillRule="evenodd" />
+      <path d={brand.prompt} fill="currentColor" />
     </svg>
   );
 }

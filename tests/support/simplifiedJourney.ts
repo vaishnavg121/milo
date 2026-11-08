@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { zipFixture } from './zipFixture';
 export async function simplifiedJourney(
   launch: (data: string) => Promise<ElectronApplication>,
-  evidence = 'evidence/v0.5.0/ux',
+  evidence = 'evidence/v0.6.0/ux',
 ) {
   const root = await mkdtemp(path.join(tmpdir(), 'milo050-ux-')),
     textFile = path.join(root, 'note.md'),
@@ -35,7 +35,11 @@ export async function simplifiedJourney(
     await draft.fill('A persistent draft');
     await page.getByRole('button', { name: 'Work', exact: true }).click();
     await expect(draft).toHaveValue('A persistent draft');
-    await page.getByRole('button', { name: 'Files', exact: true }).click();
+    await page.getByRole('button', { name: 'Tools', exact: true }).click();
+    await page
+      .getByRole('navigation', { name: 'Work tools' })
+      .getByRole('button', { name: 'Files', exact: true })
+      .click();
     await expect(page.getByRole('button', { name: 'Close tools', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Close tools', exact: true }).click();
     await expect(draft).toHaveValue('A persistent draft');

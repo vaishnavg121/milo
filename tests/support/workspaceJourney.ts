@@ -229,6 +229,7 @@ export async function workspaceJourney(app: ElectronApplication, root: string, e
   await mkdir(evidence, { recursive: true });
   await page.screenshot({ path: path.join(evidence, 'workspace.png'), animations: 'disabled' });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
   await page.getByRole('button', { name: 'Light', exact: true }).click();
   await page.keyboard.press('Control+Shift+W');
   await page.screenshot({

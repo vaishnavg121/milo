@@ -17,9 +17,7 @@ test('secure native desktop boot', async () => {
   const app = await electron.launch({ args: ['.'], env });
   try {
     const page = await app.firstWindow();
-    await expect(
-      page.getByRole('heading', { name: 'What are we working on?' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
     await expect
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()))
       .toBe(true);
@@ -47,8 +45,11 @@ test('secure native desktop boot', async () => {
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setBounds({ width: 900, height: 640 }),
     );
-    await mkdir('evidence/v0.5.0/regression', { recursive: true });
-    await page.screenshot({ path: 'evidence/v0.5.0/regression/compact.png', animations: 'disabled' });
+    await mkdir('evidence/v0.6.0/regression', { recursive: true });
+    await page.screenshot({
+      path: 'evidence/v0.6.0/regression/compact.png',
+      animations: 'disabled',
+    });
   } finally {
     await app.close();
     await rm(data, { recursive: true, force: true });

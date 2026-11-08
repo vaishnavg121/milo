@@ -16,18 +16,24 @@ import { AttachmentTray, attachmentsChanged, dropped, pasted } from '../componen
 import { AgentPanel } from '../components/AgentPanel';
 import { ConversationMessage } from '../components/ConversationMessage';
 import { request, useMilo } from '../state';
+import { useAgent } from '../agentState';
 export function ChatView({
   id,
   removed,
   opened,
   openTool,
+  openSettings,
+  activeTool,
 }: {
   id: string;
   removed: () => void;
   opened: (id: string) => void;
   openTool?: (tool: string | null) => void;
+  openSettings?: () => void;
+  activeTool?: string | null;
 }) {
   const { data, attempt, refresh, notify } = useMilo();
+  const { workspace } = useAgent();
   const [detail, setDetail] = useState<ChatDetail | null>(null),
     [text, setText] = useState(''),
     [error, setError] = useState(''),
@@ -121,10 +127,43 @@ export function ChatView({
       <div className="chat-view">
         <header className="chat-header">
           <div>
-            <h1 title={chat.title}>{chat.title}</h1>
-            <small>
-              {data.projects.find((p) => p.id === chat.projectId)?.name || 'Personal space'}
-            </small>
+            <h1 title={chat.title}>{chat.title === 'Untitled chat' ? 'New chat' : chat.title}</h1>
+            {chat.agentSessionId ? (
+              <small className="project-context" title={useAI ? workspace?.path : undefined}>
+                {data.projects.find((p) => p.id === chat.projectId)?.name ||
+                  (useAI && workspace ? workspace.name : 'Personal space')}
+              </small>
+            ) : (
+              <div className="chat-context-line">
+                <select
+                  aria-label="Project"
+                  value={chat.projectId || ''}
+                  title={useAI ? workspace?.path : 'Conversation project'}
+                  onChange={(e) =>
+                    void attempt(() => update({ projectId: e.target.value || null }))
+                  }
+                >
+                  <option value="">{useAI && workspace ? workspace.name : 'Personal space'}</option>
+                  {data.projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                {!useAI && (
+                  <Button
+                    aria-label="OpenCode"
+                    disabled={messages.length > 0}
+                    onClick={() => setAI(true)}
+                  >
+                    Use AI
+                  </Button>
+                )}
+                <Button aria-label="Local notes" aria-pressed={!useAI} onClick={() => setAI(false)}>
+                  {useAI ? 'Local notes' : 'Notes'}
+                </Button>
+              </div>
+            )}
           </div>
           <div className="interface-mode" aria-label="Milo interface mode">
             <Button
@@ -143,21 +182,16 @@ export function ChatView({
             </Button>
           </div>
           <div className="chat-header-actions">
-            {mode === 'work' &&
-              [
-                ['Terminal', TerminalSquare],
-                ['Browser', Globe],
-                ['Files', Folder],
-                ['Git', GitBranch],
-              ].map(([label, Icon]) => (
-                <IconButton
-                  key={label as string}
-                  label={label as string}
-                  onClick={() => openTool?.((label as string).toLowerCase())}
-                >
-                  <Icon size={16} />
-                </IconButton>
-              ))}
+            {mode === 'work' && (
+              <Button
+                className="tools-trigger"
+                aria-expanded={Boolean(activeTool)}
+                onClick={() => openTool?.(activeTool ? null : 'files')}
+              >
+                <Folder size={14} />
+                Tools
+              </Button>
+            )}
             <IconButton
               label="Copy conversation"
               onClick={() =>
@@ -195,6 +229,37 @@ export function ChatView({
                     <button
                       role="menuitem"
                       onClick={() => {
+                        setMenu(false);
+                        void request('clipboard.write', {
+                          text: messages.map((m) => `${m.role}: ${m.content}`).join('\n\n'),
+                        }).then(() => notify('Conversation copied.'));
+                      }}
+                    >
+                      Copy conversation
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        void attempt(async () => {
+                          await request('chat.export', { id, format: 'markdown' });
+                        });
+                      }}
+                    >
+                      Export conversation
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        void attempt(() => update({ pinned: !chat.pinned }));
+                      }}
+                    >
+                      {chat.pinned ? 'Unpin chat' : 'Pin chat'}
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => {
                         setTitle(chat.title);
                         setRenaming(true);
                         setMenu(false);
@@ -227,38 +292,13 @@ export function ChatView({
             {error}
           </p>
         )}
-        {!chat.agentSessionId && (
-          <div className="conversation-source">
-            <Button aria-pressed={useAI} disabled={messages.length > 0} onClick={() => setAI(true)}>
-              OpenCode
-            </Button>
-            <Button aria-pressed={!useAI} onClick={() => setAI(false)}>
-              Local notes
-            </Button>
-            <label>
-              Project
-              <select
-                aria-label="Project"
-                id="chat-project"
-                value={chat.projectId || ''}
-                onChange={(e) => void attempt(() => update({ projectId: e.target.value || null }))}
-              >
-                <option value="">Personal space</option>
-                {data.projects.map((p) => (
-                  <option value={p.id} key={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
         {chat.agentSessionId || useAI ? (
           <AgentPanel
             chatId={id}
             interfaceMode={mode}
             draft={text}
             onDraft={setText}
+            openSettings={openSettings}
             openChat={opened}
             archivedMessages={messages}
           />
