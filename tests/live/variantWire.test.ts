@@ -164,10 +164,11 @@ test(
         (m) => m.providerId === 'milo-fixture' && m.id === 'effort-model',
       )!;
       assert.ok(model, 'Project custom model must be discovered');
+      assert.equal(model.contextLimit, 8192);
       assert.deepEqual(model.variants, ['low', 'medium', 'high', 'deep-review']);
       const resolved = state.catalogue.models
         .filter((m) => m.providerId === 'milo-fixture')
-        .map((m) => ({ id: m.id, variants: m.variants }));
+        .map((m) => ({ id: m.id, variants: m.variants, contextLimit: m.contextLimit }));
       assert.deepEqual(resolved.find((m) => m.id === 'plain-model')?.variants, []);
       assert.deepEqual([...resolved.find((m) => m.id === 'mixed-model')!.variants].sort(), [
         'custom-budget',
@@ -215,6 +216,15 @@ test(
       const [attached] = await attachments.importPaths(session.chatId, [attachedFile]);
       assert.equal(requests.length, 0);
       await prompt('Return the fixture response without tools.', [attached.id]);
+      const footprint = agent.snapshot(id).selected?.contextUsage;
+      assert.ok(
+        footprint && footprint.used > 0,
+        'Actual native per-response token metadata must reach Milo',
+      );
+      assert.equal(footprint.providerId, 'milo-fixture');
+      assert.equal(footprint.modelId, 'effort-model');
+      assert.equal(footprint.source, 'last-response');
+
       assert.ok(
         requests.some((r) => r.attachmentText),
         'Explicit text attachment must reach the actual provider request.',
@@ -359,9 +369,9 @@ test(
       await writeFile(path.join(root, 'fixture.txt'), 'before');
       const planApprovals = await toolRun('plan');
       assert.equal(await readFile(path.join(root, 'fixture.txt'), 'utf8'), 'before');
-      await mkdir('evidence/v0.6.1', { recursive: true });
+      await mkdir('evidence/v0.6.2', { recursive: true });
       await writeFile(
-        'evidence/v0.6.1/mock-provider-wire.json',
+        'evidence/v0.6.2/mock-provider-wire.json',
         JSON.stringify(
           {
             runtime: 'real installed OpenCode 2.0.32',
@@ -376,6 +386,7 @@ test(
             backendChatDenyAllConfirmed: true,
             mediumEffortApplied: true,
             resolvedModelVariants: resolved,
+            contextTelemetry: footprint,
             providerDefaultBodyPreserved: true,
             customVariantApplied: true,
             responseVariants: responses.map((m) => ({

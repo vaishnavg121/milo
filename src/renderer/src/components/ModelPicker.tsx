@@ -6,139 +6,8 @@ import { request } from '../state';
 import { Button, Dialog } from './ui';
 import { ChoiceSelect } from './ChoiceSelect';
 import { useMilo } from '../state';
-export type SessionChoice = {
-  providerId: string;
-  modelId: string;
-  agentId: string;
-  variantId: string | null;
-};
-export function SessionToolbar({
-  value,
-  change,
-  disabled = false,
-  detailed = false,
-}: {
-  value: SessionChoice;
-  change: (v: SessionChoice) => void;
-  disabled?: boolean;
-  detailed?: boolean;
-}) {
-  const { state } = useAgent();
-  const { notify } = useMilo();
-  const [picker, setPicker] = useState(false);
-  const model = state?.catalogue.models.find(
-    (m) => m.id === value.modelId && m.providerId === value.providerId,
-  );
-  const agent = state?.catalogue.agents.find((a) => a.id === value.agentId);
-  const provider = state?.catalogue.providers.find((p) => p.id === value.providerId);
-  return (
-    <>
-      <div className="session-toolbar" aria-label="OpenCode session configuration">
-        <span className="session-brand" title="Coding-agent runtime">
-          OpenCode
-        </span>
-        <button
-          type="button"
-          className="provider-trigger"
-          disabled={disabled}
-          onClick={() => setPicker(true)}
-          aria-label="Choose inference provider"
-        >
-          {provider?.name || 'Provider'}
-          <span>⌄</span>
-        </button>
-        <Button
-          type="button"
-          disabled={disabled}
-          onClick={() => setPicker(true)}
-          aria-label="Choose OpenCode model"
-          title={`OpenCode · ${provider?.name || 'Choose provider'} · ${model?.name || 'Choose model'}${model ? ' · ' + modelHealth(model) : ''}`}
-        >
-          {model && (
-            <span
-              className={`health-dot health-${modelHealth(model).toLowerCase()}`}
-              role="img"
-              aria-label={`Model ${modelHealth(model)}`}
-              title={`${modelHealth(model)} · OpenCode · ${value.providerId}/${value.modelId}`}
-            />
-          )}
-          <span className="model-choice-label">
-            {model?.name || value.modelId || 'Choose model'}
-          </span>
-        </Button>
-        <label>
-          Agent
-          <ChoiceSelect
-            label="OpenCode agent"
-            disabled={disabled}
-            value={value.agentId}
-            options={[
-              ...(!value.agentId ? [{ id: '', label: 'Agent' }] : []),
-              ...(state?.catalogue.agents.map((a) => ({ id: a.id, label: a.name })) || []),
-            ]}
-            change={(id) => change({ ...value, agentId: id })}
-          />
-        </label>
-        <label>
-          Thinking effort
-          <ChoiceSelect
-            label="OpenCode thinking effort"
-            disabled={disabled || !model}
-            value={value.variantId || ''}
-            options={[
-              { id: '', label: 'Default' },
-              ...(model?.variants.map((id) => ({ id, label: variantLabel(id) })) || []),
-            ]}
-            change={(id) => change({ ...value, variantId: id || null })}
-          />
-        </label>
-        {detailed && Boolean(provider?.profiles?.length) && (
-          <Button
-            type="button"
-            disabled={disabled || !value.providerId}
-            onClick={() => setPicker(true)}
-            aria-label="Provider account profiles"
-          >
-            {provider?.profiles?.length
-              ? provider.profiles.map((p) => `${p.label} (${p.type})`).join(', ')
-              : 'Profile not reported'}
-          </Button>
-        )}
-      </div>
-      {agent?.modelOverride && (
-        <small className="agent-mode-note">
-          {agent.name} has a configured default of {agent.modelOverride.providerId}/
-          {agent.modelOverride.modelId}
-          {agent.modelOverride.variantId ? `#${agent.modelOverride.variantId}` : ''}. OpenCode v2
-          keeps the session's explicit model independent.
-        </small>
-      )}
-      {picker &&
-        createPortal(
-          <ModelPicker
-            value={value}
-            initialDetailed={detailed}
-            close={() => setPicker(false)}
-            select={(m) => {
-              if (value.variantId && !m.variants.includes(value.variantId))
-                notify(
-                  `${variantLabel(value.variantId)} is not supported by ${m.name}. Using its OpenCode default.`,
-                );
-              change({
-                ...value,
-                providerId: m.providerId,
-                modelId: m.id,
-                variantId:
-                  value.variantId && m.variants.includes(value.variantId) ? value.variantId : null,
-              });
-              setPicker(false);
-            }}
-          />,
-          document.body,
-        )}
-    </>
-  );
-}
+export { SessionToolbar, type SessionChoice } from './SessionToolbar';
+import type { SessionChoice } from './SessionToolbar';
 export function ModelPicker({
   value,
   select,
@@ -151,7 +20,6 @@ export function ModelPicker({
   initialDetailed?: boolean;
 }) {
   const { workspace, state, busy, run } = useAgent();
-  const [detailed, setDetailed] = useState(initialDetailed);
   const [query, setQuery] = useState(''),
     [providerId, setProvider] = useState(''),
     [filter, setFilter] = useState<
@@ -278,128 +146,6 @@ export function ModelPicker({
       );
     }
   }
-  if (!detailed)
-    return (
-      <Dialog title="OpenCode models" close={close}>
-        <div className="quick-model-picker">
-          <p className="quick-model-intro">Find the right model for this conversation.</p>
-          <div className="quick-model-search">
-            <input
-              autoFocus
-              aria-label="Search OpenCode models"
-              placeholder="Search models…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <select
-              aria-label="Filter models by provider"
-              value={providerId}
-              onChange={(e) => setProvider(e.target.value)}
-            >
-              <option value="">All providers</option>
-              {state?.catalogue.providers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <nav aria-label="Model lists" className="quick-model-tabs">
-            {[
-              ['project', 'Configured'],
-              ['favorites', 'Favorites'],
-              ['recent', 'Recent'],
-              ['all', 'All models'],
-            ].map(([id, label]) => (
-              <button
-                key={id}
-                aria-pressed={filter === id}
-                onClick={() => setFilter(id as typeof filter)}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-          {error && (
-            <p role="alert" className="inline-error">
-              {error}
-            </p>
-          )}
-          <div className="quick-model-list" role="listbox" aria-label="Models" aria-busy={loading}>
-            {items.map((m) => (
-              <button
-                key={`${m.providerId}/${m.id}`}
-                type="button"
-                role="option"
-                aria-label={`${m.providerId}/${m.id}`}
-                aria-selected={requested?.id === m.id && requested?.providerId === m.providerId}
-                onClick={() => {
-                  setRequested(m);
-                  setAck(false);
-                  setNotice('');
-                }}
-              >
-                <span
-                  className={`health-dot health-${modelHealth(m).toLowerCase()}`}
-                  title={modelHealth(m)}
-                  aria-label={modelHealth(m)}
-                />
-                <span>
-                  <strong>{m.name}</strong>
-                  <small>
-                    {state?.catalogue.providers.find((p) => p.id === m.providerId)?.name ||
-                      m.providerId}
-                  </small>
-                </span>
-                <span className="quick-model-state">
-                  {modelHealth(m) === 'VERIFIED'
-                    ? 'Verified'
-                    : modelHealth(m) === 'CONFIGURED'
-                      ? 'Configured'
-                      : modelHealth(m) === 'ERROR'
-                        ? 'Error'
-                        : 'Setup'}
-                </span>
-              </button>
-            ))}
-            {!loading && !items.length && (
-              <p className="quick-empty">
-                No models here. Choose another provider or browse All models.
-              </p>
-            )}
-          </div>
-          <div className="quick-pagination">
-            <button
-              disabled={!offset || loading}
-              onClick={() => setOffset(Math.max(0, offset - 60))}
-            >
-              Previous
-            </button>
-            <small>
-              {total ? `${offset + 1}–${Math.min(offset + 60, total)} of ${total}` : 'No models'}
-            </small>
-            <button
-              disabled={offset + 60 >= total || loading}
-              onClick={() => setOffset(offset + 60)}
-            >
-              Next
-            </button>
-          </div>
-          <footer className="quick-model-footer">
-            <button className="arrow-link" onClick={() => setDetailed(true)}>
-              Model details & setup
-            </button>
-            <Button
-              variant="primary"
-              disabled={!selectable || busy}
-              onClick={() => requested && select(requested)}
-            >
-              Select model
-            </Button>
-          </footer>
-        </div>
-      </Dialog>
-    );
   return (
     <Dialog
       title="OpenCode models"
@@ -409,13 +155,6 @@ export function ModelPicker({
       }}
     >
       <div className="model-picker">
-        <button
-          className="arrow-link"
-          disabled={testing || busy}
-          onClick={() => setDetailed(false)}
-        >
-          ← Quick selection
-        </button>
         <div className="model-search">
           <input
             autoFocus

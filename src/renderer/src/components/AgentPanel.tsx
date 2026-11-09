@@ -6,6 +6,7 @@ import { request, useMilo } from '../state';
 import { Brand, Button } from './ui';
 import { AutoTextarea } from './AutoTextarea';
 import { SessionToolbar } from './ModelPicker';
+import { ContextIndicator } from './ContextIndicator';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
 export function AgentPanel({
@@ -249,7 +250,8 @@ export function AgentPanel({
               variantId: session?.variantId || null,
             }
       }
-      disabled={!ready || busy || Boolean(running)}
+      disabled={busy || Boolean(running)}
+      openSettings={openSettings}
       change={(v) => {
         if (showSetup) {
           setProvider(v.providerId);
@@ -472,7 +474,18 @@ export function AgentPanel({
               <AttachmentTray chatId={chatId} onChange={setAttachmentIds} disabled={busy} />
             )}
             {chatId && controls}
-            {chatId && connection}
+            {chatId && (
+              <ContextIndicator
+                session={matches ? session : null}
+                model={state?.catalogue.models.find(
+                  (m) =>
+                    m.providerId === (showSetup ? providerId : session?.providerId) &&
+                    m.id === (showSetup ? modelId : session?.modelId),
+                )}
+                connected={ready}
+                draft={Boolean(prompt.trim())}
+              />
+            )}
             <Button
               variant="primary"
               disabled={
@@ -569,7 +582,14 @@ export function AgentPanel({
                 disabled={busy || Boolean(running)}
               />
               {chatId && controls}
-              {chatId && connection}
+              {chatId && (
+                <ContextIndicator
+                  session={matches ? session : null}
+                  model={selectedModel}
+                  connected={ready}
+                  draft={Boolean(prompt.trim())}
+                />
+              )}
               {!chatId && <small>Ctrl+Enter · agent request, not a local note</small>}
               {running ? (
                 <Button

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { contextUsage } from './contextUsage';
 import type { AttachmentService } from './attachments';
 import type {
   PermissionRuleset,
@@ -895,6 +896,7 @@ export class AgentService {
         const active = await client.session.active();
         if (this.selected?.id !== selected.id || this.client !== client) return;
         this.adoptConfiguration(selected, info);
+        selected.contextUsage = contextUsage(messages.data);
         this.messages = normalizeMessages(
           selected,
           [...messages.data].reverse(),

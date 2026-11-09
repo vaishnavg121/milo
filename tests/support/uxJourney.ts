@@ -117,18 +117,18 @@ export async function uxJourney(
         return r;
       });
     }, folder);
-    await page.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
-    await expect(page.locator('.conversation-agent .agent-connection')).toContainText('Connected');
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-    let picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
-    await picker.getByLabel('Filter models by provider').selectOption('fixture');
+    await page.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
+    await expect(page.getByLabel('Search OpenCode models')).toBeVisible();
+    let picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
     await picker.getByRole('option', { name: 'fixture/balanced', exact: true }).click();
     await expect(picker.locator('code')).toHaveCount(0);
     await expect(picker.getByRole('button', { name: 'Test Connection', exact: true })).toHaveCount(
       0,
     );
     await page.screenshot({ path: `${evidence}/quick-model-picker.png` });
-    await picker.getByRole('button', { name: 'Select model', exact: true }).click();
+    await picker.getByRole('option', { name: 'Build', exact: true }).click();
+    await picker.getByRole('button', { name: 'Apply selection', exact: true }).click();
     const conversation = page.locator('.conversation-agent');
     await choose(conversation, 'OpenCode agent', 'plan');
     await choose(conversation, 'OpenCode thinking effort', 'thinking');
@@ -139,9 +139,9 @@ export async function uxJourney(
     await page.screenshot({ path: `${evidence}/effort-picker.png` });
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-    picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
+    picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
     await picker.getByRole('option', { name: 'fixture/simple', exact: true }).click();
-    await picker.getByRole('button', { name: 'Select model', exact: true }).click();
+    await picker.getByRole('button', { name: 'Apply selection', exact: true }).click();
     await expect(
       conversation.getByLabel('OpenCode thinking effort', { exact: true }),
     ).toHaveAttribute('data-value', '');

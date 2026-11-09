@@ -154,9 +154,9 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
     const panel = page.locator('.compact-agent');
     await panel.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
     await panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-    const picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
+    const picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
     await picker.getByRole('option', { name: 'mock/free', exact: true }).click();
-    await picker.getByRole('button', { name: 'Select model', exact: true }).click();
+    await picker.getByRole('button', { name: 'Apply selection', exact: true }).click();
     await choose(panel, 'OpenCode agent', 'build');
     await panel.getByRole('button', { name: 'Create OpenCode session', exact: true }).click();
     await panel.getByLabel('OpenCode prompt', { exact: true }).fill('Mock task');
@@ -165,9 +165,9 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('test.ts');
     await expect(dialog.getByRole('checkbox')).toHaveCount(0);
-    await mkdir('evidence/v0.6.1/mock-ui', { recursive: true });
+    await mkdir('evidence/v0.6.2/mock-ui', { recursive: true });
     await page.screenshot({
-      path: 'evidence/v0.6.1/mock-ui/permission.png',
+      path: 'evidence/v0.6.2/mock-ui/permission.png',
       animations: 'disabled',
     });
     await dialog.getByRole('button', { name: 'Deny', exact: true }).click();

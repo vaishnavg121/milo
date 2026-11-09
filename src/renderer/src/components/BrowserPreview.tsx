@@ -31,7 +31,9 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
         y: b.y,
         width: b.width,
         height: b.height,
-        visible: visible && !document.querySelector('dialog[open],.choice-popover'),
+        visible:
+          visible &&
+          !document.querySelector('dialog[open],.choice-popover,.composer-popover,[data-docking]'),
       }).catch(() => {});
     };
     const resize = new ResizeObserver(update),
@@ -41,7 +43,7 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['open'],
+      attributeFilter: ['open', 'data-docking'],
     });
     const timer = setInterval(() => {
       void request('preview.action', { action: 'state' })

@@ -314,6 +314,12 @@ export class ModelCatalogue {
         auth: p.auth,
         connected: p.connected,
         variants: native?.variants?.map((v) => v.id).filter((id) => id !== 'default') || [],
+        contextLimit:
+          native?.limit?.context &&
+          Number.isFinite(native.limit.context) &&
+          native.limit.context > 0
+            ? native.limit.context
+            : null,
         capabilities: { tools: m.tools, input: m.input, output: m.output },
         verification,
         error: verification?.error || '',

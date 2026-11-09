@@ -4,6 +4,8 @@ import {
   addDockTab,
   closeDockTab,
   moveDockTab,
+  dockTab,
+  type DockEdge,
   type DockLayout,
   type DockTab,
   type ToolKind,
@@ -48,6 +50,31 @@ export function DockWorkspace({
     [confirm, setConfirm] = useState<string | null>(null),
     [error, setError] = useState('');
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [dropPreview, setDropPreview] = useState<string | null>(null);
+  const [undo, setUndo] = useState<DockLayout[]>([]);
+  function endDrag() {
+    drag.current = null;
+    setDragged(null);
+    setDropPreview(null);
+  }
+  function dockMove(next: DockLayout) {
+    if (next === current.current) {
+      notify(
+        'Two panes are supported. Merge a group or move its last tab to create a different split.',
+      );
+      return;
+    }
+    setUndo((old) => [...old.slice(-9), current.current]);
+    update(next);
+    setFocus(null);
+    setActivePane(
+      Math.max(
+        0,
+        next.panes.findIndex((p) => p.tabs.includes(drag.current || '')),
+      ),
+    );
+  }
   const current = useRef(layout),
     prefs = useRef(data.preferences.dockLayouts || {}),
     queue = useRef(Promise.resolve()),
@@ -57,8 +84,26 @@ export function DockWorkspace({
     drag = useRef<string | null>(null),
     resizing = useRef(false);
   const key = workspace?.id || 'no-workspace';
+  useEffect(() => {
+    document.body.toggleAttribute('data-docking', Boolean(dragged));
+    return () => document.body.removeAttribute('data-docking');
+  }, [dragged]);
+  useEffect(() => {
+    setUndo([]);
+    endDrag();
+  }, [
+    key,
+    layout.tabs
+      .map((t) => t.id)
+      .sort()
+      .join('|'),
+  ]);
   const visitedEditors = useRef(new Set<string>());
   function update(next: DockLayout, persist = true) {
+    next = {
+      ...next,
+      panes: next.panes.map((p) => (p.id ? p : { ...p, id: `pane:${p.tabs[0] || 'main'}` })),
+    };
     current.current = next;
     setLayout(next);
     if (persist && workspace) {
@@ -239,6 +284,20 @@ export function DockWorkspace({
         <button disabled={!layout.closed.length} onClick={() => void work.operation(reopen)}>
           Reopen closed tab
         </button>
+        <button
+          disabled={!undo.length}
+          onClick={() => {
+            const previous = undo.at(-1);
+            if (previous) {
+              update(previous);
+              setUndo((old) => old.slice(0, -1));
+              setFocus(null);
+              setActivePane(0);
+            }
+          }}
+        >
+          Undo docking
+        </button>
       </div>
       {(focus !== null || (narrow && layout.panes.length === 2)) && (
         <div className="dock-focus-controls">
@@ -277,7 +336,7 @@ export function DockWorkspace({
       >
         {layout.panes.map((pane, i) => (
           <div
-            key={`header-${i}`}
+            key={pane.id || `header-${i}`}
             className="dock-tabs"
             role="tablist"
             aria-label={`Tool pane ${i + 1}`}
@@ -288,8 +347,8 @@ export function DockWorkspace({
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
-              if (drag.current) update(moveDockTab(current.current, drag.current, i));
-              drag.current = null;
+              if (drag.current) dockMove(moveDockTab(current.current, drag.current, i));
+              endDrag();
             }}
           >
             {pane.tabs.map((id) => {
@@ -300,19 +359,26 @@ export function DockWorkspace({
                   key={id}
                   className={`dock-tab ${pane.active === id ? 'active' : ''}`}
                   draggable
-                  onDragStart={() => {
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('application/x-milo-tab', id);
+                    e.dataTransfer.effectAllowed = 'move';
                     drag.current = id;
+                    setDragged(id);
                   }}
-                  onDragEnd={() => {
-                    drag.current = null;
+                  onDragEnd={endDrag}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDropPreview(`insert:${id}`);
                   }}
-                  onDragOver={(e) => e.preventDefault()}
+                  data-insertion={dropPreview === `insert:${id}` || undefined}
                   onDrop={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     if (drag.current)
-                      update(moveDockTab(current.current, drag.current, i, pane.tabs.indexOf(id)));
-                    drag.current = null;
+                      dockMove(
+                        moveDockTab(current.current, drag.current, i, pane.tabs.indexOf(id)),
+                      );
+                    endDrag();
                   }}
                 >
                   <button
@@ -358,6 +424,42 @@ export function DockWorkspace({
             </button>
           </div>
         ))}
+        {dragged &&
+          layout.panes.map((pane, i) => (
+            <div
+              key={`drop-${pane.id || i}`}
+              className="dock-drop-layer"
+              style={{
+                ...area(i),
+                display: focused !== null && focused !== i ? 'none' : undefined,
+              }}
+              aria-label={`Dock targets pane ${i + 1}`}
+            >
+              {(['center', 'left', 'right', 'top', 'bottom'] as DockEdge[]).map((edge) => (
+                <div
+                  key={edge}
+                  className={`dock-drop-zone drop-${edge}`}
+                  data-preview={dropPreview === `${i}:${edge}` || undefined}
+                  role="group"
+                  aria-label={`Dock ${edge} in pane ${i + 1}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.dataTransfer.dropEffect = 'move';
+                    setDropPreview(`${i}:${edge}`);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (drag.current) dockMove(dockTab(current.current, drag.current, i, edge));
+                    endDrag();
+                  }}
+                >
+                  {edge === 'center' ? 'Group tabs' : `Split ${edge}`}
+                </div>
+              ))}
+            </div>
+          ))}
         {two && (
           <div
             role="separator"
@@ -530,6 +632,18 @@ export function DockWorkspace({
             {[
               ['Split Right', () => split(selectedAction.id, 'horizontal')],
               ['Split Down', () => split(selectedAction.id, 'vertical')],
+              ...(['left', 'top'] as const).map((edge) => [
+                edge === 'left' ? 'Split Left' : 'Split Up',
+                () =>
+                  dockMove(
+                    dockTab(
+                      current.current,
+                      selectedAction.id,
+                      layout.panes.findIndex((p) => p.tabs.includes(selectedAction.id)),
+                      edge,
+                    ),
+                  ),
+              ]),
               [
                 'Move to Other Pane',
                 () => {

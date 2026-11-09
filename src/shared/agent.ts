@@ -54,6 +54,7 @@ export type AgentProviderInfo = {
   profiles: { id: string; label: string; type: string; needsAuth: boolean }[];
 };
 export type AgentModel = {
+  contextLimit?: number | null;
   id: string;
   providerId: string;
   name: string;
@@ -97,6 +98,7 @@ export type RunConfiguration = {
   source: 'provider' | 'submission';
 };
 export type AgentSession = {
+  contextUsage?: ContextUsage | null;
   id: string;
   chatId: string;
   projectId: string | null;
@@ -129,6 +131,21 @@ export type AgentSession = {
     cost: number | null;
   } | null;
   error: string;
+};
+export type ContextUsage = {
+  providerId: string;
+  modelId: string;
+  messageId: string;
+  at: number;
+  input: number;
+  output: number;
+  reasoning: number;
+  cacheRead: number;
+  cacheWrite: number;
+  used: number;
+  stale: boolean;
+  compaction: 'unknown' | 'started' | 'completed' | 'failed';
+  source: 'last-response';
 };
 export type AgentTool = {
   id: string;

@@ -34,14 +34,26 @@ export async function agentConnectionJourney(
   )!;
   expect(model).toBeTruthy();
   await panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
+  const picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
+  const triggerBox = await panel
+    .getByRole('button', { name: 'Choose OpenCode model', exact: true })
+    .boundingBox();
+  const popupBox = await picker.boundingBox();
+  expect(
+    Math.min(
+      Math.abs(popupBox!.y - (triggerBox!.y + triggerBox!.height + 8)),
+      Math.abs(popupBox!.y + popupBox!.height - (triggerBox!.y - 8)),
+    ),
+  ).toBeLessThan(2);
+  await expect(picker).toBeInViewport({ ratio: 1 });
+
   await picker.getByLabel('Search OpenCode models').fill(model.id);
   await picker
     .getByRole('option', { name: `${model.providerId}/${model.id}`, exact: true })
     .click();
   await mkdir(evidence, { recursive: true });
   await page.screenshot({ path: `${evidence}/model-selector.png`, animations: 'disabled' });
-  await picker.getByRole('button', { name: 'Select model', exact: true }).click();
+  await picker.getByRole('button', { name: 'Apply selection', exact: true }).click();
   await choose(panel, 'OpenCode agent', 'build');
   await panel.getByRole('button', { name: 'Create OpenCode session', exact: true }).click();
   await expect(panel.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled();
@@ -80,7 +92,11 @@ export async function agentConnectionJourney(
   await mkdir(evidence, { recursive: true });
   await page.screenshot({ path: `${evidence}/opencode-connected.png`, animations: 'disabled' });
   await disconnect(page);
-  await expect(connected.getByRole('status')).toContainText('disconnected');
+  await connected.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'OpenCode selection', exact: true })).toContainText(
+    'disconnected',
+  );
+  await page.keyboard.press('Escape');
   await connected.getByRole('button', { name: 'Resume saved session', exact: true }).click();
   try {
     await expect(connected.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled({
@@ -154,7 +170,8 @@ export async function agentResumeJourney(
 }
 
 async function disconnect(page: Page) {
-  await page.getByRole('button', { name: 'Connections & setup', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
   await page.getByRole('button', { name: 'Disconnect OpenCode', exact: true }).click();
   await page.getByRole('button', { name: 'Milo home', exact: true }).click();
 }

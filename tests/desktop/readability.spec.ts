@@ -9,6 +9,6 @@ test('readable composer at 100, 125 and 150 percent device scales and supported 
         args: ['.', `--force-device-scale-factor=${scale}`],
         env: environment(data),
       }),
-    'evidence/v0.6.1/readability-desktop',
+    'evidence/v0.6.2/readability-desktop',
   );
 });

@@ -100,13 +100,47 @@ export async function dailyJourney(
         .filter({ hasText: 'retained edit' }),
     ).toHaveAttribute('data-uri', uri!);
     await page.screenshot({ path: `${evidence}/split-editors.png` });
+    await dragDock(
+      page,
+      page.getByRole('tab', { name: /a.py/ }).locator('..'),
+      'Dock center in pane 2',
+    );
+    await expect(
+      page
+        .locator('.dock-pane-content .monaco-editor:visible')
+        .filter({ hasText: 'retained edit' }),
+    ).toHaveAttribute('data-uri', uri!);
+    await page
+      .getByRole('tab', { name: /a.py/ })
+      .locator('..')
+      .dragTo(page.getByRole('tab', { name: /b.ts/ }).locator('..'));
+    await expect
+      .poll(() =>
+        page
+          .getByRole('tablist', { name: 'Tool pane 2', exact: true })
+          .getByRole('tab')
+          .first()
+          .textContent(),
+      )
+      .toContain('a.py');
+    await page.getByRole('button', { name: 'Undo docking', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo docking', exact: true }).click();
+    await expect(
+      page
+        .locator('.dock-pane-content .monaco-editor:visible')
+        .filter({ hasText: 'retained edit' }),
+    ).toHaveAttribute('data-uri', uri!);
+
     await nav.getByRole('button', { name: 'Terminal', exact: true }).click();
     await tabAction(page, 'Terminal', 'Split Down');
     await page
       .getByRole('tablist', { name: 'Tool pane 1', exact: true })
       .getByRole('tab', { name: /a.py/ })
       .click();
-    await page.getByRole('button', { name: 'Start PowerShell', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Start PowerShell', exact: true })
+      .and(page.locator(':not(:disabled)'))
+      .click();
     const firstTerminal = await app.evaluate(() => (globalThis as any).dailyTerminals[0]);
     await page.evaluate(
       async (id) =>
@@ -122,8 +156,47 @@ export async function dailyJourney(
       page.getByRole('separator', { name: 'Resize tool split', exact: true }),
       18,
     );
+    await tabAction(page, 'b.ts', 'Move to Other Pane');
+    // Real HTML dragging through every edge, then center grouping; no close operation.
+    const tabHeader = () => page.getByRole('tab', { name: 'Terminal', exact: true }).locator('..');
+    const readLayout = async () =>
+      page.evaluate(async () => {
+        const r = await window.milo.invoke('snapshot', undefined);
+        if (!r.ok) throw Error(r.error);
+        return Object.values(r.value.preferences.dockLayouts || {})[0];
+      });
+    for (const edge of ['left', 'right', 'top', 'bottom'] as const) {
+      const before = await readLayout();
+      const target = before.panes.findIndex((p) => !p.tabs.includes('terminal'));
+      await dragDock(
+        page,
+        tabHeader(),
+        `Dock ${edge} in pane ${target + 1}`,
+        `${evidence}/drop-preview-${edge}.png`,
+      );
+      await expect
+        .poll(async () => (await readLayout()).direction)
+        .toBe(edge === 'top' || edge === 'bottom' ? 'vertical' : 'horizontal');
+      const arranged = await readLayout();
+      expect(arranged.panes[edge === 'left' || edge === 'top' ? 0 : 1].tabs).toContain('terminal');
+      process.kill(firstTerminal.pid, 0);
+      await page.screenshot({ path: `${evidence}/docking-${edge}.png` });
+    }
+    const arranged = await readLayout();
+    await dragDock(
+      page,
+      tabHeader(),
+      `Dock center in pane ${arranged.panes.findIndex((p) => !p.tabs.includes('terminal')) + 1}`,
+    );
+    await expect.poll(async () => (await readLayout()).panes.length).toBe(1);
+    await page.getByRole('button', { name: 'Undo docking', exact: true }).click();
+    await expect.poll(async () => (await readLayout()).panes.length).toBe(2);
+    process.kill(firstTerminal.pid, 0);
     await page.getByRole('button', { name: '+ Terminal', exact: true }).click();
-    await page.getByRole('button', { name: 'Start PowerShell', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Start PowerShell', exact: true })
+      .and(page.locator(':not(:disabled)'))
+      .click();
     const terms = await app.evaluate(() => (globalThis as any).dailyTerminals);
     expect(terms).toHaveLength(2);
     pids = terms.map((t: any) => t.pid);
@@ -340,6 +413,12 @@ export async function dailyJourney(
           closingTerminalRequiredConfirmation: true,
           closedTerminalReopenedWithoutExecution: true,
           layoutRestored: true,
+          dockingEdges: ['left', 'right', 'top', 'bottom'],
+          centerGrouping: true,
+          dockingUndo: true,
+          terminalSurvivedDocking: true,
+          unsavedEditorSurvivedDrag: true,
+          realTabReordering: true,
           draftRestored: true,
           fontRestored: 'Arial',
           zoomRestored: 1.25,
@@ -408,4 +487,27 @@ async function captureWindow(app: ElectronApplication, file: string) {
     { windowsHide: true, encoding: 'utf8' },
   );
   if (result.status !== 0) throw Error(`Owned-window capture failed: ${result.stderr}`);
+}
+
+async function dragDock(
+  page: Page,
+  source: import('@playwright/test').Locator,
+  targetName: string,
+  screenshot?: string,
+) {
+  const box = await source.boundingBox();
+  if (!box) throw Error('Missing draggable tab');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 8, box.y + box.height / 2 + 8, { steps: 4 });
+  const target = page.getByRole('group', { name: targetName, exact: true });
+  await expect(target).toBeVisible();
+  const b = await target.boundingBox();
+  if (!b) throw Error('Missing docking zone');
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 });
+  await page.mouse.move(b.x + b.width / 2 + 1, b.y + b.height / 2 + 1);
+  await expect(target).toHaveAttribute('data-preview', 'true');
+  if (screenshot) await page.screenshot({ path: screenshot });
+  await page.mouse.up();
+  await expect(target).toHaveCount(0);
 }

@@ -304,6 +304,7 @@ export const schemas = {
           panes: z
             .array(
               z.strictObject({
+                id: z.string().min(1).max(1200).optional(),
                 tabs: z.array(z.string().max(1100)).max(30),
                 active: z.string().max(1100).nullable(),
               }),

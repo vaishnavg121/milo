@@ -245,6 +245,7 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
       .getByRole('button', { name: 'Refresh & select requested model', exact: true })
       .click();
     await expect(picker).not.toBeVisible();
+    await page.getByRole('dialog', {name:'OpenCode selection',exact:true}).getByRole('button',{name:'Apply selection',exact:true}).click();
     await expect(
       panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }),
     ).toContainText('Mock needs-login');
@@ -260,9 +261,9 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
     await picker.getByRole('button', { name: 'Test Connection', exact: true }).click();
     await expect(picker).toContainText('SELF_SIGNED_CERT_IN_CHAIN');
     await expect(picker.getByLabel('Selected model details')).toContainText('configured');
-    await mkdir('evidence/v0.6.1/mock-ui', { recursive: true });
+    await mkdir('evidence/v0.6.2/mock-ui', { recursive: true });
     await page.screenshot({
-      path: 'evidence/v0.6.1/mock-ui/model-picker.png',
+      path: 'evidence/v0.6.2/mock-ui/model-picker.png',
       animations: 'disabled',
     });
     await picker.getByRole('button', { name: 'Cancel · keep previous model', exact: true }).click();
@@ -290,7 +291,7 @@ test('Settings exposes complete actual model diagnostics without automatic infer
     await expect(page.locator('.diagnostic-table tbody tr').first()).toBeVisible();
     await page.locator('.verification-batch summary').click();
     await expect(page.getByRole('button', { name: 'Run approved batch' })).toBeDisabled();
-    await page.screenshot({ path: 'evidence/v0.6.1/ux/diagnostics.png' });
+    await page.screenshot({ path: 'evidence/v0.6.2/ux/diagnostics.png' });
   } finally {
     await app.close();
     await rm(root, { recursive: true, force: true });

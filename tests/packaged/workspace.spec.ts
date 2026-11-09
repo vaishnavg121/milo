@@ -28,7 +28,7 @@ test('packaged workspace bundles Monaco workers and native ConPTY; real edits, s
       if (/^https?:/.test(r.url())) external.push(r.url());
     });
     page.on('worker', (w) => workers.push(w.url()));
-    const { shutdownPid } = await workspaceJourney(app, root, 'evidence/v0.6.1/packaged');
+    const { shutdownPid } = await workspaceJourney(app, root, 'evidence/v0.6.2/packaged');
     expect(external).toEqual([]);
     expect(workers.some((url) => url.startsWith('milo://app/') && /worker/.test(url))).toBe(true);
     await app.close();

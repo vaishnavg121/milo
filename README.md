@@ -1,12 +1,12 @@
-# Milo · 0.6.1
+# Milo · 0.6.2
 
 Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Real NVIDIA inference and coding are verified in packaged v0.5.1 using `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`. The earlier Gemma-specific timeout remains unresolved. TLS validation remains enabled; no paid-model tests were run.**
 
-![Milo conversation](evidence/v0.6.1/daily-packaged/full-width-chat.png)
+![Milo composer selection](evidence/v0.6.2/selection-packaged/models.png)
 
 ## Run the desktop app
 
-The current installer is `release/Milo-Setup-0.6.1-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
+The current installer is `release/Milo-Setup-0.6.2-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
@@ -71,7 +71,7 @@ The unit tests exercise real SQLite and filesystem sentinels. Desktop tests laun
 
 `scripts/installer-smoke.ps1` provides guarded **Install** and **Uninstall** stages for an isolated per-user installation. See [PACKAGING.md](PACKAGING.md) before running it; it intentionally refuses to overwrite an existing Milo installation.
 
-See [MILO_V0.6.1_UX_REPORT.md](MILO_V0.6.1_UX_REPORT.md) for current UX changes and verification, [MILO_PRE_MANUAL_QA_REPORT.md](MILO_PRE_MANUAL_QA_REPORT.md) for the preceding hardening pass, [MILO_V0.5.1_DEBUG_REPORT.md](MILO_V0.5.1_DEBUG_REPORT.md) for the previous live coding evidence, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
+See [MILO_V0.6.2_UX_REPORT.md](MILO_V0.6.2_UX_REPORT.md) for current UX changes and verification, [MILO_PRE_MANUAL_QA_REPORT.md](MILO_PRE_MANUAL_QA_REPORT.md) for the preceding hardening pass, [MILO_V0.5.1_DEBUG_REPORT.md](MILO_V0.5.1_DEBUG_REPORT.md) for the previous live coding evidence, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
 
 ## OpenCode
 
@@ -112,3 +112,5 @@ Ordinary regression commands do not invoke live providers. The separate `test:li
 The Dino Prompt identity is generated from shared vector geometry for monochrome interface marks, light/dark tiles, Windows icons and the installer. See [the brand guide](resources/brand/README.md) and [the three explored directions](resources/brand/directions.svg). Normal startup opens the last active conversation, even after leaving it for Settings, or creates one empty local conversation when no chats exist. No remote session or inference starts on launch.
 
 The v0.6.1 composer contains provider/model, primary agent and exact supported effort controls. Enter follows the existing Enter preference, Shift+Enter inserts a line, and Ctrl+Enter submits. Work tabs can be reordered, moved and split into two resizable panes; the main divider and sidebar also resize and persist. Use a tab action menu to split right/down or maximize. Reopening a closed terminal never replays its command. Settings > General offers system font choices; Ctrl+Plus/Minus/0 and Ctrl+wheel apply persistent application zoom (80–150%) independently of embedded page zoom. Saved OpenCode history is displayed immediately and resumes through its original explicit Resume action.
+
+The v0.6.2 composer uses one anchored OpenCode selection flow, a last-response context estimate, and edge-drop tool docking with Undo. See [the v0.6.2 UX report](MILO_V0.6.2_UX_REPORT.md) for provenance, screenshots, verification and limits.

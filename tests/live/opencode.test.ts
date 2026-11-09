@@ -86,9 +86,9 @@ test(
       await service.resume(id, session.id);
       assert.equal(service.snapshot(id).selected?.remoteId, session.remoteId);
       assert.equal(service.snapshot(id).reconciled, true);
-      await mkdir('evidence/v0.6.1', { recursive: true });
+      await mkdir('evidence/v0.6.2', { recursive: true });
       await writeFile(
-        'evidence/v0.6.1/real-protocol.json',
+        'evidence/v0.6.2/real-protocol.json',
         JSON.stringify(
           {
             cli: detected.version,
