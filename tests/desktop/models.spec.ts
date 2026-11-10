@@ -208,6 +208,7 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
     await panel.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await page.getByRole('button', { name: 'Manage OpenCode', exact: true }).click();
     await page.getByRole('button', { name: 'Providers & model details', exact: true }).click();
     let picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
     await picker.getByRole('tab', { name: 'All Models', exact: true }).click();
@@ -267,11 +268,12 @@ test('Settings exposes complete actual model diagnostics without automatic infer
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
     await page.getByRole('button', { name: 'Choose audit workspace', exact: true }).click();
-    await page.getByRole('button', { name: 'Refresh model audit', exact: true }).click();
+    await page.getByRole('button', { name: 'Refresh Metadata', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('model entries');
     await page.getByLabel('Audit provider').selectOption('nvidia');
     await page.getByLabel('Audit status').selectOption('configured');
     await expect(page.locator('.diagnostic-table tbody tr').first()).toBeVisible();
+    await page.locator('#model-diagnostic-details>summary').click();
     await page.locator('.verification-batch summary').click();
     await expect(page.getByRole('button', { name: 'Run approved batch' })).toBeDisabled();
     await page.screenshot({ path: 'evidence/v0.6.3/ux/diagnostics.png' });

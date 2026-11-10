@@ -474,3 +474,120 @@
     font-size: 12px;
   }
 }
+
+.settings-page .model-diagnostics {
+  padding: 0;
+  max-width: 960px;
+  min-width: 0;
+  font-size: 14px;
+}
+.runtime-status {
+  font-size: 13px;
+  color: var(--muted);
+}
+.runtime-status.is-ready {
+  color: var(--success);
+}
+.settings-section-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 14px;
+}
+.settings-section-actions p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+.settings-section-actions h2 {
+  margin-bottom: 5px;
+}
+.model-catalog {
+  margin-bottom: 24px;
+  min-width: 0;
+}
+.settings-page .diagnostic-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.settings-page .diagnostic-filters input {
+  min-width: 120px;
+  flex: 1;
+}
+.settings-page .diagnostic-filters :is(input, select) {
+  min-height: 38px;
+  font-size: 13px;
+  max-width: 100%;
+}
+.settings-page .diagnostic-table {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: auto;
+  max-height: 470px;
+}
+.settings-page .diagnostic-table th {
+  font-size: 12px;
+  padding: 12px;
+  background: var(--raised);
+  position: sticky;
+  top: 0;
+}
+.settings-page .diagnostic-table td {
+  padding: 12px;
+  font-size: 13px;
+  vertical-align: middle;
+}
+.settings-page .diagnostic-table td strong {
+  font-size: 14px;
+}
+.settings-page .diagnostic-table small {
+  display: block;
+  font-size: 12px;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.settings-page .settings-disclosure {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin: 18px 0;
+}
+.settings-disclosure > summary {
+  font-size: 14px;
+  padding: 16px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.settings-disclosure > div,
+.settings-disclosure > details {
+  margin: 0 16px 16px;
+}
+.settings-page .verification-batch {
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.settings-page .verification-batch summary {
+  font-size: 14px;
+}
+.model-info {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  font-size: 14px;
+}
+.model-info dt {
+  color: var(--muted);
+}
+.model-info dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.settings-page .model-diagnostics > p[role='status'] {
+  font-size: 13px;
+  color: var(--muted);
+}

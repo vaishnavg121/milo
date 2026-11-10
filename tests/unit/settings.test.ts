@@ -33,3 +33,19 @@ test('Settings navigation merges into legacy data without resetting saved prefer
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+import { safeDetail } from '../../src/shared/diagnostics';
+test('public diagnostics redact tokens, secret assignments and account email', () => {
+  const publicText = safeDetail(
+    'Bearer abc.def.secret api_key=secret-value password=hunter2 user@example.com sk-abcdefghijk',
+  );
+  for (const secret of [
+    'abc.def.secret',
+    'secret-value',
+    'hunter2',
+    'user@example.com',
+    'sk-abcdefghijk',
+  ])
+    assert(!publicText.includes(secret));
+  assert(publicText.includes('[redacted]'));
+});

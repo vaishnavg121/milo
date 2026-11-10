@@ -177,6 +177,8 @@ export async function agentResumeJourney(
 async function disconnect(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+  if (await page.getByRole('button', { name: 'Manage OpenCode', exact: true }).count())
+    await page.getByRole('button', { name: 'Manage OpenCode', exact: true }).click();
   await page.getByRole('button', { name: 'Disconnect OpenCode', exact: true }).click();
   await page.getByRole('button', { name: 'Milo home', exact: true }).click();
 }
