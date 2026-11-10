@@ -1,5 +1,7 @@
 # Milo v0.6.2 · Composer selection, context and docking
 
+**Historical first implementation — superseded by [the picker/docking correction](MILO_V0.6.2_CORRECTION_REPORT.md). The local v0.6.2 installer has been rebuilt; use the correction report for its current hash and behavior.**
+
 The v0.6.1 design remains the foundation. This release replaces ordinary centered model selection with one composer-anchored flow, adds a conservative context indicator, and extends the two-pane workspace with real edge docking. OpenCode 2.0.32, Dino branding, existing SQLite schema v3 and application identity remain unchanged.
 
 ## Selection flow

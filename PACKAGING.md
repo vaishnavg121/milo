@@ -1,6 +1,6 @@
 # Windows packaging and verification
 
-Current milestone: **0.6.2**. See [MILO_V0.6.2_UX_REPORT.md](MILO_V0.6.2_UX_REPORT.md) for anchored selection, context provenance, docking evidence and artifact digests. The installer is `release/Milo-Setup-0.6.2-x64.exe`. Identity, schema v3, normal data path, installer guards and uninstall preservation remain unchanged. The older milestone sections below are historical records.
+Current milestone: **0.6.2**. See [MILO_V0.6.2_CORRECTION_REPORT.md](MILO_V0.6.2_CORRECTION_REPORT.md) for the corrected single-chip picker, live docking evidence and current artifact digests. The installer is `release/Milo-Setup-0.6.2-x64.exe`. Identity, schema v3, normal data path, installer guards and uninstall preservation remain unchanged. The older milestone sections below are historical records.
 
 ## Build
 
