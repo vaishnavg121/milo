@@ -56,6 +56,10 @@ function Desktop() {
     sidebar: sidebarSize ?? data.preferences.sidebarWidth ?? 230,
   };
   useEffect(() => {
+    setDockSize(null);
+    setDockMax(false);
+  }, [data.preferences.layoutResetRevision]);
+  useEffect(() => {
     const resize = () => setStacked(innerWidth <= 1200);
     window.addEventListener('resize', resize);
     const wheel = (event: WheelEvent) => {

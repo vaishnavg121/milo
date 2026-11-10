@@ -49,3 +49,40 @@ test('public diagnostics redact tokens, secret assignments and account email', (
     assert(!publicText.includes(secret));
   assert(publicText.includes('[redacted]'));
 });
+
+import { ApplicationLogs } from '../../src/main/applicationLogs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { schemas } from '../../src/shared/validation';
+import { initialDock, addDockTab, dockTab, resetDockLayout } from '../../src/shared/dock';
+test('structured application logs persist only whitelisted event fields with bounded retention', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'milo063-logs-'));
+  try {
+    const log = new ApplicationLogs(dir, new Set(['app.info']));
+    log.record('operation-failed', 'Bearer should-not-be-recorded');
+    for (let i = 0; i < 150; i++) log.record('operation-failed', 'app.info');
+    assert.equal(log.snapshot().length, 100);
+    const raw = readFileSync(path.join(log.directory, 'application-events.json'), 'utf8');
+    assert(!raw.includes('Bearer'));
+    assert(log.snapshot().every((e) => Object.keys(e).sort().join(',') === 'at,code,operation'));
+    const reopened = new ApplicationLogs(dir, new Set(['app.info']));
+    assert.equal(reopened.snapshot().length, 100);
+    assert(!schemas['app.openFolder'].safeParse({ target: 'C:/secret' }).success);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test('layout reset conserves every open tab while removing splits', () => {
+  let layout = addDockTab(initialDock(), { id: 'terminal', kind: 'terminal' });
+  layout = dockTab(layout, 'terminal', 0, 'right');
+  const reset = resetDockLayout(layout);
+  assert.equal(reset.panes.length, 1);
+  assert.deepEqual(reset.tabs, layout.tabs);
+  assert.deepEqual(reset.closed, layout.closed);
+  assert(reset.panes[0].tabs.includes('terminal'));
+  assert(
+    schemas['preferences.update'].safeParse({
+      dockLayouts: { test: reset },
+      layoutResetRevision: 1,
+    }).success,
+  );
+});

@@ -108,6 +108,18 @@ export function DockWorkspace({
       .join('|'),
   ]);
   const visitedEditors = useRef(new Set<string>());
+  const resetRevision = useRef(data.preferences.layoutResetRevision || 0);
+  useEffect(() => {
+    if (resetRevision.current === (data.preferences.layoutResetRevision || 0)) return;
+    resetRevision.current = data.preferences.layoutResetRevision || 0;
+    prefs.current = data.preferences.dockLayouts || {};
+    if (loaded.current === key) {
+      update(data.preferences.dockLayouts?.[key] || current.current, false);
+      setFocus(null);
+      setActivePane(0);
+      setUndo([]);
+    }
+  }, [data.preferences.layoutResetRevision]);
   function update(next: DockLayout, persist = true) {
     next = {
       ...next,

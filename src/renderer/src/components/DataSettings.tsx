@@ -1,0 +1,199 @@
+import { useEffect, useState } from 'react';
+import { request, useMilo } from '../state';
+import { useAgent } from '../agentState';
+import { SettingsGroup, SettingsRow } from './SettingsControls';
+import { Button } from './ui';
+export function DataPrivacySettings() {
+  const { info, attempt, notify } = useMilo();
+  return (
+    <>
+      <SettingsGroup
+        title="Local data"
+        description="Chats, projects, drafts and preferences live in Milo's local SQLite database."
+      >
+        <SettingsRow
+          title="Application data location"
+          description="This folder belongs to the current Milo application profile."
+        >
+          <code className="data-directory">{info?.dataDirectory || 'Loading…'}</code>
+        </SettingsRow>
+        <SettingsRow title="Open data folder" description="Inspect the folder in Windows Explorer.">
+          <Button
+            disabled={!info}
+            onClick={() =>
+              void attempt(async () => {
+                await request('app.openFolder', { target: 'data' });
+              })
+            }
+          >
+            Open data folder
+          </Button>
+          <Button
+            disabled={!info}
+            onClick={() =>
+              void attempt(async () => {
+                await request('clipboard.write', { text: info!.dataDirectory });
+                notify('Data path copied.');
+              })
+            }
+          >
+            Copy path
+          </Button>
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup title="Privacy and export">
+        <SettingsRow
+          title="Local-first conversations"
+          description="Local notes stay on this device. Explicitly submitted OpenCode prompts use the selected provider; attached content is sent only through that workflow."
+        >
+          <span className="settings-status">Your choice</span>
+        </SettingsRow>
+        <SettingsRow
+          title="Conversation export"
+          description="Use a conversation's Export action to save Markdown or JSON through the existing export workflow."
+        >
+          <span className="settings-status">Available in chats</span>
+        </SettingsRow>
+        <SettingsRow
+          title="Provider credentials"
+          description="OpenCode manages authentication. Milo does not copy raw credentials into its database."
+        >
+          <span className="settings-status">Managed by OpenCode</span>
+        </SettingsRow>
+      </SettingsGroup>
+    </>
+  );
+}
+export function AdvancedSettings({ active }: { active: boolean }) {
+  const { info, attempt, notify } = useMilo();
+  const { state } = useAgent();
+  const [report, setReport] = useState<Awaited<ReturnType<typeof readDiagnostics>> | null>(null),
+    [error, setError] = useState('');
+  async function readDiagnostics() {
+    return request('app.diagnostics', undefined);
+  }
+  async function load() {
+    try {
+      setReport(await readDiagnostics());
+      setError('');
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  useEffect(() => {
+    if (active) void load();
+  }, [active]);
+  return (
+    <>
+      <SettingsGroup
+        title="Diagnostics"
+        description="Structured application events only. Prompts, credentials, raw provider responses and file contents are not logged."
+        id="application-diagnostics"
+      >
+        <SettingsRow
+          title="Application logs"
+          description="The latest 100 startup and failed-operation events are retained locally."
+        >
+          <Button onClick={() => void load()}>Refresh diagnostics</Button>
+          <Button
+            disabled={!info}
+            onClick={() =>
+              void attempt(async () => {
+                await request('app.openFolder', { target: 'logs' });
+              })
+            }
+          >
+            Open logs folder
+          </Button>
+        </SettingsRow>
+        <SettingsRow
+          title="Diagnostic information"
+          description="Copies build versions, security flags and structured events. Review before sharing."
+        >
+          <Button
+            disabled={!report || !info}
+            onClick={() =>
+              void attempt(async () => {
+                await request('clipboard.write', {
+                  text: JSON.stringify(
+                    {
+                      version: info!.version,
+                      electron: info!.electron,
+                      chromium: info!.chromium,
+                      node: info!.node,
+                      packaged: info!.packaged,
+                      runtime: {
+                        name: 'OpenCode',
+                        version: state?.version || 'Unknown',
+                        phase: state?.phase || 'disconnected',
+                      },
+                      ...report,
+                    },
+                    null,
+                    2,
+                  ),
+                });
+                notify('Diagnostic information copied.');
+              })
+            }
+          >
+            Copy diagnostic information
+          </Button>
+        </SettingsRow>
+        {error && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        )}
+        <details className="application-events">
+          <summary>View sanitized application logs ({report?.events.length || 0})</summary>
+          {report?.events.length ? (
+            <ol>
+              {report.events.map((e, i) => (
+                <li key={i}>
+                  <time>{new Date(e.at).toLocaleString()}</time>
+                  <code>{e.code}</code>
+                  <span>{e.operation}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>No events available.</p>
+          )}
+        </details>
+      </SettingsGroup>
+      <SettingsGroup title="Application information">
+        <div className="build-facts">
+          {[
+            ['Milo', info?.version],
+            ['Electron', info?.electron],
+            ['Chromium', info?.chromium],
+            ['Node.js', info?.node],
+          ].map(([label, value]) => (
+            <span key={label}>
+              {label}
+              <strong>{value || 'Loading…'}</strong>
+            </span>
+          ))}
+        </div>
+        <SettingsRow
+          title="Build"
+          description={
+            info?.packaged ? 'Packaged Windows desktop application' : 'Development build'
+          }
+        >
+          <span className="settings-status">{info?.packaged ? 'Packaged' : 'Development'}</span>
+        </SettingsRow>
+        <SettingsRow title="Log location">
+          <code>{info?.logsDirectory || 'Loading…'}</code>
+        </SettingsRow>
+        <SettingsRow
+          title="Updates"
+          description="Automatic updates are not configured in this release. Installers are reviewed and installed manually."
+        >
+          <span className="settings-status">Manual distribution</span>
+        </SettingsRow>
+      </SettingsGroup>
+    </>
+  );
+}

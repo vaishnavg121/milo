@@ -1,6 +1,11 @@
 import { test } from '@playwright/test';
 import { launch } from './helpers';
-import { settingsShellJourney, settingsEverydayJourney } from '../support/settingsJourney';
+import {
+  settingsShellJourney,
+  settingsEverydayJourney,
+  settingsDataJourney,
+  settingsLiveResetJourney,
+} from '../support/settingsJourney';
 test('Settings control center navigation, search and persistence', async () => {
   test.setTimeout(60000);
   await settingsShellJourney(launch, 'evidence/v0.6.3/settings-desktop');
@@ -8,4 +13,12 @@ test('Settings control center navigation, search and persistence', async () => {
 
 test('Settings everyday preferences, theme reset scope and persistence', async () => {
   await settingsEverydayJourney(launch, 'evidence/v0.6.3/settings-desktop');
+});
+
+test('Settings workspace data folders diagnostics and existing data remain safe', async () => {
+  await settingsDataJourney(launch, 'evidence/v0.6.3/settings-desktop');
+});
+
+test('Settings layout reset keeps a real terminal and dirty editor alive', async () => {
+  await settingsLiveResetJourney(launch);
 });

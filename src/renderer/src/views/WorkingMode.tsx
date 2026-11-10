@@ -63,6 +63,14 @@ export function WorkingMode({
     ...data.preferences.workspaceLayout,
   }));
   const dockLayout = useRef<WorkspaceLayout | null>(null);
+  const resetRevision = useRef(data.preferences.layoutResetRevision || 0);
+  useEffect(() => {
+    if (resetRevision.current !== (data.preferences.layoutResetRevision || 0)) {
+      resetRevision.current = data.preferences.layoutResetRevision || 0;
+      dockLayout.current = null;
+      setLayout({ ...defaultLayout, ...data.preferences.workspaceLayout });
+    }
+  }, [data.preferences.layoutResetRevision]);
   useEffect(() => {
     if (contextTool) {
       if (!dockLayout.current) dockLayout.current = { ...current.current };

@@ -11,7 +11,7 @@ export function SettingsGroup({
   id?: string;
 }) {
   return (
-    <section className="control-group" id={id}>
+    <section className="control-group" id={id} tabIndex={-1}>
       <h2>{title}</h2>
       {description && <p className="group-description">{description}</p>}
       <div className="control-card">{children}</div>

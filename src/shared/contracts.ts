@@ -37,6 +37,7 @@ export type Message = {
   createdAt: string;
 };
 export type Preferences = {
+  layoutResetRevision?: number;
   settingsSection?: 'general' | 'appearance' | 'models' | 'workspace' | 'privacy' | 'advanced';
   zoomFactor?: number;
   fontFamily?: 'system' | 'segoe' | 'arial';
@@ -80,6 +81,7 @@ export type SearchResult = {
   projectId?: string;
 };
 export type AppInfo = {
+  logsDirectory?: string;
   version: string;
   electron: string;
   chromium: string;
@@ -125,6 +127,14 @@ export interface Operations
   search: { input: { query: string }; output: SearchResult[] };
   'preferences.update': { input: Partial<Preferences>; output: Preferences };
   'app.info': { input: undefined; output: AppInfo };
+  'app.openFolder': { input: { target: 'data' | 'logs' }; output: boolean };
+  'app.diagnostics': {
+    input: undefined;
+    output: {
+      events: { at: string; code: 'startup' | 'operation-failed'; operation: string }[];
+      security: { sandbox: true; contextIsolation: true; nodeIntegration: false };
+    };
+  };
   'app.zoom': { input: { action: 'in' | 'out' | 'reset' }; output: number };
   'window.control': { input: { action: 'minimize' | 'maximize' | 'close' }; output: boolean };
   'window.state': {

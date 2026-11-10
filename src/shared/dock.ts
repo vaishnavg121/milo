@@ -21,6 +21,17 @@ export type DockLayout = {
   tree?: DockNode;
 };
 export type DockEdge = 'center' | 'left' | 'right' | 'top' | 'bottom';
+export function resetDockLayout(layout: DockLayout): DockLayout {
+  const ids = layout.panes.flatMap((p) => p.tabs);
+  const active = layout.panes[0]?.active || ids[0] || null;
+  return {
+    ...layout,
+    direction: 'horizontal',
+    ratio: 50,
+    tree: ids.length ? { type: 'pane', id: 'pane-main' } : undefined,
+    panes: ids.length ? [{ id: 'pane-main', tabs: ids, active }] : [],
+  };
+}
 export type DockRect = { id: string; x: number; y: number; width: number; height: number };
 export type DockSplit = DockRect & { direction: 'horizontal' | 'vertical'; ratio: number };
 export const initialDock = (): DockLayout => ({

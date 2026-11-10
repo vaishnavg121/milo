@@ -161,3 +161,208 @@ export async function settingsEverydayJourney(
     await rm(data, { recursive: true, force: true });
   }
 }
+
+export async function settingsDataJourney(
+  launch: (data: string) => Promise<ElectronApplication>,
+  evidence: string,
+) {
+  const data = await mkdtemp(path.join(tmpdir(), 'milo063-data-'));
+  await mkdir(evidence, { recursive: true });
+  let app = await launch(data);
+  try {
+    let page = await app.firstWindow();
+    await app.evaluate(({ shell }) => {
+      (globalThis as any).openedSettingsFolders = [];
+      shell.openPath = async (p) => {
+        (globalThis as any).openedSettingsFolders.push(p);
+        return '';
+      };
+    });
+    const initial = await page.evaluate(async () => {
+      const r = await window.milo.invoke('snapshot', undefined);
+      if (!r.ok) throw Error(r.error);
+      const p = await window.milo.invoke('project.create', {
+        name: 'Existing project',
+        description: 'Retain this metadata',
+      });
+      const c = await window.milo.invoke('chat.create', { title: 'Existing conversation' });
+      await window.milo.invoke('preferences.update', {
+        dockLayouts: {
+          fixture: {
+            version: 1,
+            direction: 'horizontal',
+            ratio: 50,
+            tabs: [
+              { id: 'files', kind: 'files' },
+              { id: 'terminal', kind: 'terminal' },
+            ],
+            closed: [],
+            panes: [
+              { id: 'a', tabs: ['files'], active: 'files' },
+              { id: 'b', tabs: ['terminal'], active: 'terminal' },
+            ],
+          },
+        },
+        fontFamily: 'arial',
+      });
+      return { project: p.ok ? p.value : null, chat: c.ok ? c.value : null };
+    });
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await page.getByLabel('Editor font size', { exact: true }).fill('18');
+    await page.getByLabel('Editor font size', { exact: true }).press('Tab');
+    await page.getByLabel('Terminal font size', { exact: true }).fill('16');
+    await page.getByLabel('Terminal font size', { exact: true }).press('Tab');
+    await page.getByRole('switch', { name: 'Wrap editor lines', exact: true }).check();
+    await page.getByLabel('Editor font size', { exact: true }).fill('99');
+    await page.getByLabel('Editor font size', { exact: true }).press('Tab');
+    await expect(page.getByRole('alert').filter({ hasText: 'Enter a whole number' })).toBeVisible();
+    await page.getByRole('button', { name: 'General', exact: true }).click();
+    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await expect(page.getByLabel('Editor font size', { exact: true })).toHaveValue('99');
+    await page.getByLabel('Editor font size', { exact: true }).fill('18');
+    await page.getByLabel('Editor font size', { exact: true }).press('Tab');
+    await page.getByRole('button', { name: 'Reset saved workspace layout', exact: true }).click();
+    await page.getByRole('button', { name: 'Keep layout', exact: true }).click();
+    await page.getByRole('button', { name: 'Reset saved workspace layout', exact: true }).click();
+    await page.getByRole('button', { name: 'Reset layout', exact: true }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const r = await window.milo.invoke('snapshot', undefined);
+          return r.ok ? r.value.preferences.dockLayouts?.fixture.panes.length : 0;
+        }),
+      )
+      .toBe(1);
+    await page.screenshot({ path: `${evidence}/workspace.png` });
+    await page.getByRole('button', { name: 'Data & Privacy', exact: true }).click();
+    await expect(page.locator('.data-directory')).toHaveText(data);
+    await page.getByRole('button', { name: 'Copy path', exact: true }).click();
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(data);
+    await page.getByRole('button', { name: 'Open data folder', exact: true }).click();
+    await page.screenshot({ path: `${evidence}/privacy.png` });
+    const unsafe = await page.evaluate(() =>
+      window.milo.invoke('app.openFolder', { target: 'C:/secrets' } as any),
+    );
+    expect(unsafe.ok).toBe(false);
+    await page.getByRole('button', { name: 'Advanced', exact: true }).click();
+    await page.getByRole('button', { name: 'Open logs folder', exact: true }).click();
+    await page.getByRole('button', { name: 'Copy diagnostic information', exact: true }).click();
+    const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
+    expect(JSON.parse(copied).security.sandbox).toBe(true);
+    expect(copied).not.toContain('Existing conversation');
+    expect(copied).not.toContain('Existing project');
+    expect(copied).not.toMatch(/password|Bearer|api_key/i);
+    const opened = await app.evaluate(() => (globalThis as any).openedSettingsFolders);
+    expect(opened).toEqual([data, path.join(data, 'logs')]);
+    await page.locator('.application-events summary').click();
+    await page.screenshot({ path: `${evidence}/advanced.png` });
+    await app.close();
+    app = await launch(data);
+    page = await app.firstWindow();
+    const snapshot = await page.evaluate(async () => {
+      const r = await window.milo.invoke('snapshot', undefined);
+      return r.ok ? r.value : null;
+    });
+    expect(snapshot?.chats.some((c) => c.id === initial.chat?.id)).toBe(true);
+    expect(snapshot?.projects.some((p) => p.id === initial.project?.id)).toBe(true);
+    expect(snapshot?.preferences.fontFamily).toBe('arial');
+    expect(snapshot?.preferences.workspaceTools).toEqual({
+      editorFontSize: 18,
+      terminalFontSize: 16,
+      wordWrap: true,
+    });
+    expect(snapshot?.preferences.dockLayouts?.fixture.tabs).toHaveLength(2);
+    await writeFile(
+      `${evidence}/data-workspace.json`,
+      JSON.stringify(
+        {
+          workspacePreferencesPersisted: true,
+          invalidInputRetained: true,
+          layoutResetConservesTabs: true,
+          foldersValidated: true,
+          copiedDiagnosticsExcludeConversations: true,
+          existingChatsProjectsPreserved: true,
+        },
+        null,
+        2,
+      ),
+    );
+  } finally {
+    await app.close();
+    await rm(data, { recursive: true, force: true });
+  }
+}
+
+export async function settingsLiveResetJourney(
+  launch: (data: string) => Promise<ElectronApplication>,
+) {
+  const root = await mkdtemp(path.join(tmpdir(), 'milo063-reset-live-'));
+  await writeFile(path.join(root, 'test.ts'), 'let keep = 1;');
+  const app = await launch(path.join(root, 'data'));
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ dialog, ipcMain }, root) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
+      dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+      const old = (ipcMain as any)._invokeHandlers.get('milo:invoke');
+      ipcMain.removeHandler('milo:invoke');
+      ipcMain.handle('milo:invoke', async (e, op, input) => {
+        const r = await old(e, op, input);
+        if (op === 'terminal.start' && r.ok) (globalThis as any).resetTerminal = r.value;
+        return r;
+      });
+    }, root);
+    await page.getByRole('button', { name: 'Work', exact: true }).click();
+    await page.getByRole('button', { name: 'Tools', exact: true }).click();
+    await page.getByRole('button', { name: 'Open Folder', exact: true }).click();
+    await page.getByRole('treeitem', { name: 'test.ts', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Source code editor', exact: true }).focus();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type('let keep = "unsaved";');
+    const uri = await page
+      .locator('.dock-pane-content .monaco-editor:visible')
+      .getAttribute('data-uri');
+    await page
+      .getByRole('navigation', { name: 'Work tools', exact: true })
+      .getByRole('button', { name: 'Terminal', exact: true })
+      .click();
+    await page.getByRole('button', { name: 'Start PowerShell', exact: true }).click();
+    const terminal = await app.evaluate(() => (globalThis as any).resetTerminal);
+    await page.getByRole('button', { name: 'Actions for Terminal', exact: true }).click();
+    await page.getByRole('button', { name: 'Split Right', exact: true }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await page.getByRole('button', { name: 'Reset saved workspace layout', exact: true }).click();
+    await page.getByRole('button', { name: 'Reset layout', exact: true }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const r = await window.milo.invoke('snapshot', undefined);
+          return r.ok ? Object.values(r.value.preferences.dockLayouts || {})[0]?.panes.length : 0;
+        }),
+      )
+      .toBe(1);
+    process.kill(terminal.pid, 0);
+    await page.getByRole('button', { name: 'Milo home', exact: true }).click();
+    await page.getByRole('button', { name: 'Work', exact: true }).click();
+    await page.getByRole('button', { name: 'Tools', exact: true }).click();
+    await page.getByRole('tab', { name: /test.ts/ }).click();
+    await expect(page.locator('.dock-pane-content .monaco-editor:visible')).toContainText(
+      'unsaved',
+    );
+    await expect(page.locator('.dock-pane-content .monaco-editor:visible')).toHaveAttribute(
+      'data-uri',
+      uri!,
+    );
+    process.kill(terminal.pid, 0);
+  } finally {
+    await app
+      .evaluate(({ dialog }) => {
+        dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+      })
+      .catch(() => {});
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}

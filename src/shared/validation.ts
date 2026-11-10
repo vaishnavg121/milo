@@ -286,6 +286,7 @@ export const schemas = {
   }),
   search: z.strictObject({ query: z.string().trim().max(200) }),
   'preferences.update': z.strictObject({
+    layoutResetRevision: z.number().int().min(0).max(2147483647).optional(),
     settingsSection: z
       .enum(['general', 'appearance', 'models', 'workspace', 'privacy', 'advanced'])
       .optional(),
@@ -378,6 +379,8 @@ export const schemas = {
       .optional(),
   }),
   'app.info': empty,
+  'app.openFolder': z.strictObject({ target: z.enum(['data', 'logs']) }),
+  'app.diagnostics': empty,
   'app.zoom': z.strictObject({ action: z.enum(['in', 'out', 'reset']) }),
   'window.control': z.strictObject({ action: z.enum(['minimize', 'maximize', 'close']) }),
   'window.state': empty,

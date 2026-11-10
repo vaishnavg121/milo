@@ -32,6 +32,7 @@ import { loadModelSeed } from './modelCatalogue';
 import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
 import { AgentService } from './agentService';
+import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -48,6 +49,7 @@ let mainWindow: BrowserWindow | null = null;
 let repository: Repository;
 let workspace: WorkspaceService;
 let agents: AgentService;
+let applicationLogs: ApplicationLogs;
 let attachments: AttachmentService;
 const terminals = new TerminalService();
 const preview = new BrowserPreview(() => mainWindow);
@@ -435,7 +437,19 @@ async function dispatch(operation: Operation, input: any) {
         chromium: process.versions.chrome,
         node: process.versions.node,
         dataDirectory: app.getPath('userData'),
+        logsDirectory: applicationLogs.directory,
         packaged: app.isPackaged,
+      };
+    case 'app.openFolder': {
+      const target = input.target === 'data' ? app.getPath('userData') : applicationLogs.directory;
+      const error = await shell.openPath(target);
+      if (error) throw Error('The folder could not be opened. Copy its path instead.');
+      return true;
+    }
+    case 'app.diagnostics':
+      return {
+        events: applicationLogs.snapshot(),
+        security: { sandbox: true, contextIsolation: true, nodeIntegration: false },
       };
     case 'window.state':
       return {
@@ -593,6 +607,7 @@ if (ownInstance)
     .whenReady()
     .then(() => {
       mkdirSync(app.getPath('userData'), { recursive: true });
+      applicationLogs = new ApplicationLogs(app.getPath('userData'), new Set(Object.keys(schemas)));
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
@@ -662,6 +677,7 @@ if (ownInstance)
         try {
           return { ok: true, value: await dispatch(operation as Operation, parsed.data) };
         } catch (error) {
+          applicationLogs.record('operation-failed', operation as string);
           return {
             ok: false,
             error:

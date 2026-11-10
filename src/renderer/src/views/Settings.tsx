@@ -3,10 +3,14 @@ import { ModelDiagnostics } from '../components/ModelDiagnostics';
 import { ThemeStudioView } from '../components/ThemeStudio';
 import { HardDrive, Keyboard, ShieldCheck, Sparkles } from 'lucide-react';
 import type { Preferences } from '../../../shared/contracts';
-import { Button, PageHeader, SectionHeading } from '../components/ui';
+import { Button, PageHeader, SectionHeading, Dialog } from '../components/ui';
 import { request, useMilo } from '../state';
 import { SettingsGroup, SettingsRow } from '../components/SettingsControls';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
+import { defaultLayout } from '../../../shared/appearance';
+import { resetDockLayout } from '../../../shared/dock';
+import { NumberSetting } from '../components/NumberSetting';
+import { AdvancedSettings, DataPrivacySettings } from '../components/DataSettings';
 import { settingsSections, findSettings, type SettingsSection } from '../settingsRegistry';
 export function SettingsView({
   openWorkspace,
@@ -22,6 +26,7 @@ export function SettingsView({
     () => (initialSection || data.preferences.settingsSection || 'general') as SettingsSection,
   );
   const [query, setQuery] = useState('');
+  const [resetLayout, setResetLayout] = useState(false);
   const results = findSettings(query);
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -134,61 +139,121 @@ export function SettingsView({
           <div hidden={section !== 'models'}>
             <ModelDiagnostics />
           </div>
-          {
-            <section className="settings-section" hidden={section !== 'workspace'}>
-              <h2>Workspace & permissions</h2>
-              <div className="workspace-preferences">
-                <label>
-                  Editor font size
-                  <input
-                    aria-label="Editor font size"
-                    type="number"
-                    min={11}
-                    max={22}
-                    value={tools.editorFontSize}
-                    onChange={(e) =>
-                      save({ workspaceTools: { ...tools, editorFontSize: Number(e.target.value) } })
-                    }
-                  />
-                </label>
-                <label>
-                  Terminal font size
-                  <input
-                    aria-label="Terminal font size"
-                    type="number"
-                    min={10}
-                    max={22}
-                    value={tools.terminalFontSize}
-                    onChange={(e) =>
-                      save({
-                        workspaceTools: { ...tools, terminalFontSize: Number(e.target.value) },
-                      })
-                    }
-                  />
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={tools.wordWrap}
-                    onChange={(e) =>
-                      save({ workspaceTools: { ...tools, wordWrap: e.target.checked } })
-                    }
-                  />{' '}
-                  Wrap editor lines
-                </label>
-              </div>
-              <p>
-                Chat denies agent tools. Work uses native OpenCode rules and explicit approvals.
-                Build/Plan remains an independent agent selection.
-              </p>
-              <p>
-                Monaco retains unsaved buffers and conflict detection. PowerShell terminals keep
-                their sessions when hidden. Git status and diffs are read-only. Browser preview uses
-                isolated, sandboxed web content with no Milo bridge.
-              </p>
-              <Button onClick={openWorkspace}>Open work tools</Button>
-            </section>
-          }
+          <div hidden={section !== 'workspace'}>
+            <SettingsGroup
+              title="Editor"
+              description="Preferences apply to the existing Monaco editor."
+            >
+              <SettingsRow title="Editor font size" description="11–22 pixels.">
+                <NumberSetting
+                  label="Editor font size"
+                  min={11}
+                  max={22}
+                  value={tools.editorFontSize}
+                  change={(n) => save({ workspaceTools: { ...tools, editorFontSize: n } })}
+                />
+              </SettingsRow>
+              <SettingsRow
+                title="Wrap editor lines"
+                description="Wrap long lines to the width of the editor."
+              >
+                <input
+                  role="switch"
+                  aria-label="Wrap editor lines"
+                  type="checkbox"
+                  checked={tools.wordWrap}
+                  onChange={(e) =>
+                    save({ workspaceTools: { ...tools, wordWrap: e.target.checked } })
+                  }
+                />
+              </SettingsRow>
+              <SettingsRow
+                title="Restore editor defaults"
+                description="14px text with word wrap off."
+              >
+                <Button
+                  onClick={() =>
+                    save({ workspaceTools: { ...tools, editorFontSize: 14, wordWrap: false } })
+                  }
+                >
+                  Restore editor defaults
+                </Button>
+              </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="Terminal">
+              <SettingsRow
+                title="Terminal font size"
+                description="10–22 pixels. Uses the installed PowerShell shell."
+              >
+                <NumberSetting
+                  label="Terminal font size"
+                  min={10}
+                  max={22}
+                  value={tools.terminalFontSize}
+                  change={(n) => save({ workspaceTools: { ...tools, terminalFontSize: n } })}
+                />
+              </SettingsRow>
+              <SettingsRow
+                title="Session behavior"
+                description="Hiding or moving a terminal keeps it running. Closing a running terminal asks for confirmation."
+              >
+                <span className="settings-status">Protected close</span>
+              </SettingsRow>
+              <SettingsRow
+                title="Restore terminal default"
+                description="Restore terminal text to 14px."
+              >
+                <Button
+                  onClick={() => save({ workspaceTools: { ...tools, terminalFontSize: 14 } })}
+                >
+                  Restore terminal default
+                </Button>
+              </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="Panels and layout" id="workspace-layout">
+              <SettingsRow
+                title="Saved workspace layout"
+                description="Resize dividers, move tabs and split panes in Work. Layouts are saved per workspace."
+              >
+                <Button onClick={() => setResetLayout(true)}>Reset saved workspace layout</Button>
+              </SettingsRow>
+              <SettingsRow title="Open work tools" description="Return to your active workspace.">
+                <Button onClick={openWorkspace}>Open work tools</Button>
+              </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="Browser and Git" id="workspace-browser">
+              <SettingsRow
+                title="Browser preview"
+                description="One isolated, sandboxed browser surface. Open addresses and control its page from the Browser tool."
+              >
+                <span className="settings-status">Sandbox enabled</span>
+              </SettingsRow>
+              <SettingsRow
+                title="Git awareness"
+                description="View status and diffs. Milo does not stage, commit or push from the Git pane."
+              >
+                <span className="settings-status">Read-only</span>
+              </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="Permissions">
+              <SettingsRow
+                title="Chat and Work"
+                description="Chat denies agent tools. Work follows native OpenCode rules and asks for approvals. Build and Plan are separate primary-agent choices."
+              >
+                <span className="settings-status">Provider-enforced</span>
+              </SettingsRow>
+              <details className="permission-reference" id="permission-rules">
+                <summary>View Permission Rules</summary>
+                <ul>
+                  <li>Only the explicitly opened workspace is attached.</li>
+                  <li>Existing OpenCode denies remain enforced.</li>
+                  <li>External directories and subagent execution are denied.</li>
+                  <li>Approve or deny provider requests in the conversation.</li>
+                  <li>Build/Plan choice does not bypass Chat/Work permissions.</li>
+                </ul>
+              </details>
+            </SettingsGroup>
+          </div>
           <div hidden={section !== 'appearance'}>
             <ThemeStudioView />
           </div>
@@ -261,52 +326,47 @@ export function SettingsView({
             </SettingsGroup>
             <KeyboardShortcuts />
           </div>
-          <section
-            className="settings-section"
-            hidden={section !== 'privacy' && section !== 'advanced'}
-          >
-            <SectionHeading title="Local data & application" />
-            <div className="settings-card">
-              <div className="setting-description">
-                <HardDrive size={19} />
-                <div>
-                  <h3>Everything has a local home</h3>
-                  <p>SQLite database and desktop preferences are stored here.</p>
-                  <code className="data-directory">{info?.dataDirectory || 'Loading…'}</code>
-                  <Button
-                    variant="ghost"
-                    disabled={!info}
-                    onClick={() =>
-                      void attempt(async () => {
-                        await request('clipboard.write', { text: info!.dataDirectory });
-                        notify('Data directory copied.');
-                      })
-                    }
-                  >
-                    Copy path
-                  </Button>
-                </div>
+          <div hidden={section !== 'privacy'}>
+            <DataPrivacySettings />
+          </div>
+          <div hidden={section !== 'advanced'}>
+            <AdvancedSettings active={section === 'advanced'} />
+          </div>
+          {resetLayout && (
+            <Dialog title="Reset workspace layout?" close={() => setResetLayout(false)}>
+              <p>
+                Return saved panels to their default sizes and group open tool tabs together. Open
+                files, unsaved edits, terminal processes, browser sessions and conversations are
+                kept.
+              </p>
+              <div className="dialog-actions">
+                <Button onClick={() => setResetLayout(false)}>Keep layout</Button>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    const layouts = Object.fromEntries(
+                      Object.entries(data.preferences.dockLayouts || {}).map(([id, l]) => [
+                        id,
+                        resetDockLayout(l),
+                      ]),
+                    );
+                    save({
+                      dockLayouts: layouts,
+                      dockSize: 50,
+                      workspaceLayout: {
+                        ...defaultLayout,
+                        projectId: data.preferences.workspaceLayout?.projectId || null,
+                      },
+                      layoutResetRevision: (data.preferences.layoutResetRevision || 0) + 1,
+                    });
+                    setResetLayout(false);
+                  }}
+                >
+                  Reset layout
+                </Button>
               </div>
-              <div className="build-facts">
-                <span>
-                  Milo
-                  <strong>
-                    {info?.version || '0.5.0'}{' '}
-                    <small>{info?.packaged ? 'Packaged desktop' : 'Development build'}</small>
-                  </strong>
-                </span>
-                <span>
-                  Electron<strong>{info?.electron}</strong>
-                </span>
-                <span>
-                  Chromium<strong>{info?.chromium}</strong>
-                </span>
-                <span>
-                  Node.js<strong>{info?.node}</strong>
-                </span>
-              </div>
-            </div>
-          </section>
+            </Dialog>
+          )}
         </div>
       </div>
     </div>
