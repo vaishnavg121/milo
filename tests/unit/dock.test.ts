@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { initialDock, addDockTab, moveDockTab, closeDockTab, dockTab } from '../../src/shared/dock';
+import {
+  initialDock,
+  addDockTab,
+  moveDockTab,
+  closeDockTab,
+  dockTab,
+  dockGeometry,
+} from '../../src/shared/dock';
 import { schemas } from '../../src/shared/validation';
 test('moving, reordering, splitting and closing dock tabs conserve unique identities', () => {
   let layout = addDockTab(initialDock(), { id: 'file:a.py', kind: 'editor', path: 'a.py' });
@@ -40,7 +47,7 @@ test('layout and typography preferences are bounded and cannot smuggle paths or 
   ])
     assert(!schemas['preferences.update'].safeParse(patch).success);
 });
-test('all docking edges conserve identities, collapse empty groups and enforce two leaves', () => {
+test('all docking edges conserve identities, collapse empty groups and bound nested groups', () => {
   const base = addDockTab(initialDock(), { id: 'terminal:1', kind: 'terminal' });
   for (const edge of ['left', 'right', 'top', 'bottom'] as const) {
     const split = dockTab(base, 'terminal:1', 0, edge);
@@ -62,6 +69,49 @@ test('all docking edges conserve identities, collapse empty groups and enforce t
       { id: 'browser', kind: 'browser' },
       split.panes.findIndex((p) => p.tabs.includes('terminal:1')),
     );
-    assert.equal(dockTab(third, 'browser', 0, edge), third);
+    assert(dockTab(third, 'browser', 0, edge).panes.length <= 3);
   }
+});
+
+test('Terminal right and Browser below Editor form the same persistent nested arrangement', () => {
+  let l = addDockTab(
+    addDockTab(addDockTab(initialDock(), { id: 'editor', kind: 'editor' }), {
+      id: 'terminal',
+      kind: 'terminal',
+    }),
+    { id: 'browser', kind: 'browser' },
+  );
+  l = dockTab(l, 'terminal', 0, 'right');
+  l = dockTab(l, 'browser', 0, 'bottom');
+  assert.equal(l.panes.length, 3);
+  const g = dockGeometry(l);
+  assert.equal(g.splits.length, 2);
+  const r = (id: string) =>
+    g.panes.find((r) => r.id === l.panes.find((p) => p.tabs.includes(id))!.id)!;
+  assert(r('terminal').x > r('editor').x);
+  assert(r('browser').y > r('editor').y);
+  assert.equal(r('browser').x, r('editor').x);
+  assert(schemas['preferences.update'].safeParse({ dockLayouts: { fixture: l } }).success);
+  const remaining = closeDockTab(l, 'browser');
+  assert.equal(remaining.panes.length, 2);
+  assert.equal(dockGeometry(remaining).splits.length, 1);
+});
+test('dock trees reject orphan and duplicate groups and refuse a fifth pane', () => {
+  let l = initialDock();
+  for (const id of ['a', 'b', 'c', 'd']) l = addDockTab(l, { id, kind: 'editor' });
+  l = dockTab(l, 'a', 0, 'right');
+  l = dockTab(l, 'b', 0, 'bottom');
+  l = dockTab(l, 'c', 0, 'left');
+  assert.equal(l.panes.length, 4);
+  assert.equal(dockTab(l, 'd', 0, 'bottom'), l);
+  assert(
+    !schemas['preferences.update'].safeParse({
+      dockLayouts: { fixture: { ...l, tree: { type: 'pane', id: 'orphan' } } },
+    }).success,
+  );
+  assert(
+    !schemas['preferences.update'].safeParse({
+      dockLayouts: { fixture: { ...l, panes: l.panes.map((p) => ({ ...p, id: l.panes[0].id })) } },
+    }).success,
+  );
 });

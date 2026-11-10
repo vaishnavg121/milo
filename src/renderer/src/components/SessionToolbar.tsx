@@ -11,7 +11,7 @@ export type SessionChoice = {
   agentId: string;
   variantId: string | null;
 };
-type Step = 'runtime' | 'provider' | 'model' | 'agent' | 'effort';
+type Step = 'runtime' | 'provider' | 'model' | 'agent' | 'effort' | 'setup';
 const allowed = (m?: AgentModel) =>
   Boolean(
     m?.inProject &&
@@ -37,12 +37,24 @@ export function SessionToolbar({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null),
     [step, setStep] = useState<Step>('model'),
     [draft, setDraft] = useState(value);
+  const [history, setHistory] = useState<Step[]>([]);
+  function go(next: Step) {
+    setHistory((old) => [...old, step]);
+    setStep(next);
+  }
+  function back() {
+    const previous = history.at(-1);
+    if (previous) {
+      setStep(previous);
+      setHistory((old) => old.slice(0, -1));
+    }
+  }
   const [details, setDetails] = useState(false),
     [notice, setNotice] = useState(''),
     [auth, setAuth] = useState(false);
+  const [providerQuery, setProviderQuery] = useState('');
   const [query, setQuery] = useState(''),
-    [provider, setProvider] = useState(''),
-    [filter, setFilter] = useState<'project' | 'favorites' | 'recent' | 'all'>('project');
+    [provider, setProvider] = useState('');
   const [items, setItems] = useState<AgentModel[]>([]),
     [total, setTotal] = useState(0),
     [loading, setLoading] = useState(false),
@@ -63,14 +75,16 @@ export function SessionToolbar({
   const providerName = (id: string) =>
     state?.catalogue.providers.find((p) => p.id === id)?.name || id;
   const close = () => setAnchor(null);
-  function show(e: React.MouseEvent<HTMLButtonElement>, target: Step) {
+  function show(e: React.MouseEvent<HTMLButtonElement>) {
     setDraft(value);
     setChosen(current || null);
     setNotice('');
     setAuth(false);
     setQuery('');
+    setProviderQuery('');
     setProvider('');
-    setStep(state?.phase === 'ready' || state?.phase === 'setup-required' ? target : 'runtime');
+    setHistory([]);
+    setStep(state?.phase === 'ready' || state?.phase === 'setup-required' ? 'provider' : 'runtime');
     setAnchor(e.currentTarget);
   }
   const priorWorkspace = useRef(workspace?.id);
@@ -87,7 +101,7 @@ export function SessionToolbar({
         workspaceId: workspace.id,
         query,
         providerId: provider,
-        filter,
+        filter: 'all',
         offset,
       });
       if (token !== generation.current) return;
@@ -118,6 +132,7 @@ export function SessionToolbar({
     setTotal(0);
     setScroll(0);
     pending.current = false;
+    setLoading(Boolean(anchor && step === 'model' && workspace));
     if (!anchor || step !== 'model') return;
     if (list.current) list.current.scrollTop = 0;
     const timer = setTimeout(() => void load(0, token), 120);
@@ -125,14 +140,14 @@ export function SessionToolbar({
       clearTimeout(timer);
       generation.current++;
     };
-  }, [query, provider, filter, step, anchor, workspace?.id, state?.catalogue.revision]);
+  }, [query, provider, step, anchor, workspace?.id, state?.catalogue.revision]);
   function select(m: AgentModel) {
     setChosen(m);
     setAuth(false);
     const invalid = Boolean(draft.variantId && !m.variants.includes(draft.variantId));
     setNotice(
       invalid
-        ? `${variantLabel(draft.variantId!)} is unsupported. Default will be used on Apply.`
+        ? `${variantLabel(draft.variantId!)} is unsupported. Choose an available effort for this model.`
         : '',
     );
     setDraft({
@@ -141,7 +156,7 @@ export function SessionToolbar({
       modelId: m.id,
       variantId: invalid ? null : draft.variantId,
     });
-    if (allowed(m)) setStep('agent');
+    go(allowed(m) ? 'agent' : 'setup');
   }
   async function connect() {
     const r = await run(async () => {
@@ -150,7 +165,7 @@ export function SessionToolbar({
       return id ? request('agent.connect', { workspaceId: id }) : null;
     });
     if (r) {
-      setStep('model');
+      go('provider');
       setNotice('');
     }
   }
@@ -186,18 +201,20 @@ export function SessionToolbar({
     const exact = r?.items.find((m) => m.id === model.id && m.providerId === model.providerId);
     if (allowed(exact)) {
       select(exact!);
-      setNotice('Configuration available. Review and Apply.');
+      setNotice('Configuration available. Choose an agent and effort.');
     } else
       setNotice(
         'Still unavailable in this project. Complete OpenCode setup or cancel; current selection is unchanged.',
       );
   }
-  function apply() {
-    if (!allowed(model) || !state?.catalogue.agents.some((a) => a.id === draft.agentId)) return;
+  function apply(selection: SessionChoice) {
+    if (!allowed(model) || !state?.catalogue.agents.some((a) => a.id === selection.agentId)) return;
     const safe = {
-      ...draft,
+      ...selection,
       variantId:
-        draft.variantId && model!.variants.includes(draft.variantId) ? draft.variantId : null,
+        selection.variantId && model!.variants.includes(selection.variantId)
+          ? selection.variantId
+          : null,
     };
     if (
       value.variantId &&
@@ -238,8 +255,12 @@ export function SessionToolbar({
           aria-label="Choose OpenCode model"
           aria-haspopup="dialog"
           aria-expanded={Boolean(anchor)}
-          title={`OpenCode ${state?.phase || 'disconnected'} · ${providerName(value.providerId)} · ${current?.name || value.modelId || 'Choose model'}`}
-          onClick={(e) => show(e, 'model')}
+          title={`OpenCode ${state?.phase || 'disconnected'} · ${providerName(value.providerId)} · ${current?.name || value.modelId || 'Choose model'} · ${value.agentId} · ${value.variantId ? variantLabel(value.variantId) : 'Default'}`}
+          data-provider={value.providerId}
+          data-model={value.modelId}
+          data-agent={value.agentId}
+          data-variant={value.variantId || ''}
+          onClick={show}
         >
           <span
             className={`health-dot health-${current ? modelHealth(current).toLowerCase() : 'unknown'}`}
@@ -247,58 +268,40 @@ export function SessionToolbar({
             aria-label={`Model ${current ? modelHealth(current) : 'Unknown'}`}
             title={current ? modelHealth(current) : 'Unknown'}
           />
-          <span className="model-choice-label">
-            {current ? `${providerName(value.providerId)} · ${current.name}` : 'Choose model'}
-          </span>
+          <span className="model-choice-label">{current?.name || 'Choose model'}</span>
+          {current && (
+            <span className="configuration-summary">
+              {' '}
+              ·{' '}
+              {state?.catalogue.agents.find((a) => a.id === value.agentId)?.name ||
+                value.agentId ||
+                'Agent'}{' '}
+              · {value.variantId ? variantLabel(value.variantId) : 'Default'}
+            </span>
+          )}
           <span>⌄</span>
-        </button>
-        <button
-          type="button"
-          className="choice-select"
-          aria-label="OpenCode agent"
-          data-value={value.agentId}
-          disabled={disabled}
-          onClick={(e) => show(e, 'agent')}
-        >
-          {state?.catalogue.agents.find((a) => a.id === value.agentId)?.name || 'Agent'} ⌄
-        </button>
-        <button
-          type="button"
-          className="choice-select"
-          aria-label="OpenCode thinking effort"
-          data-value={value.variantId || ''}
-          disabled={disabled}
-          onClick={(e) => show(e, 'effort')}
-        >
-          {value.variantId ? variantLabel(value.variantId) : 'Default'} ⌄
         </button>
       </div>
       {anchor && (
-        <ComposerPopover anchor={anchor} close={close} title="OpenCode selection">
-          <nav className="selection-steps" aria-label="Selection steps">
-            {(['runtime', 'provider', 'model', 'agent', 'effort'] as Step[]).map((s) => (
-              <button
-                type="button"
-                key={s}
-                aria-current={step === s ? 'step' : undefined}
-                disabled={
-                  busy ||
-                  (s !== 'runtime' && !['ready', 'setup-required'].includes(state?.phase || ''))
-                }
-                onClick={() => setStep(s)}
-              >
-                {s === 'runtime'
-                  ? 'OpenCode'
-                  : s === 'effort'
-                    ? 'Effort'
-                    : s[0].toUpperCase() + s.slice(1)}
-              </button>
-            ))}
-          </nav>
+        <ComposerPopover
+          anchor={anchor}
+          close={close}
+          title="OpenCode selection"
+          heading={
+            {
+              runtime: 'Connect OpenCode',
+              provider: 'Choose provider',
+              model: 'Choose model',
+              agent: 'Choose agent',
+              effort: 'Choose reasoning effort',
+              setup: 'Configure provider',
+            }[step]
+          }
+          back={history.length ? back : undefined}
+        >
           <div className="selection-stage" key={step}>
             {step === 'runtime' ? (
               <>
-                <h3>OpenCode</h3>
                 <p role="status">
                   {state?.phase === 'ready' ? 'Connected' : state?.phase || 'Disconnected'}
                   {state?.version ? ` · ${state.version}` : ''}
@@ -320,28 +323,47 @@ export function SessionToolbar({
               </>
             ) : null}
             {step === 'provider' ? (
-              <div className="selection-options">
-                {state?.catalogue.providers.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setProvider(p.id);
-                      setFilter(p.inProject ? 'project' : 'all');
-                      setStep('model');
-                    }}
-                  >
-                    {p.name}
-                    <small>
-                      {p.auth === 'configured'
-                        ? 'Authentication configured'
-                        : p.auth === 'required'
-                          ? 'Setup required'
-                          : 'Authentication unknown'}
-                    </small>
-                  </button>
-                ))}
-              </div>
+              <>
+                <input
+                  aria-label="Search providers"
+                  placeholder="Search providers…"
+                  value={providerQuery}
+                  onChange={(e) => setProviderQuery(e.target.value)}
+                />
+                <div className="selection-options">
+                  {state?.catalogue.providers
+                    .filter((p) =>
+                      `${p.name} ${p.id}`.toLowerCase().includes(providerQuery.toLowerCase()),
+                    )
+                    .map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setProvider(p.id);
+                          if (p.id !== draft.providerId) {
+                            setChosen(null);
+                            setDraft({ ...draft, providerId: p.id, modelId: '', variantId: null });
+                          }
+                          setQuery('');
+                          go('model');
+                        }}
+                      >
+                        <span>{p.name}</span>
+                        {draft.providerId === p.id && (
+                          <span aria-label="Selected provider"> ✓</span>
+                        )}
+                        <small>
+                          {p.auth === 'configured'
+                            ? 'Authentication configured'
+                            : p.auth === 'required'
+                              ? 'Setup required'
+                              : 'Authentication unknown'}
+                        </small>
+                      </button>
+                    ))}
+                </div>
+              </>
             ) : null}
             {step === 'model' ? (
               <>
@@ -352,33 +374,7 @@ export function SessionToolbar({
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                   />
-                  <button
-                    type="button"
-                    aria-label="Choose provider"
-                    onClick={() => setStep('provider')}
-                  >
-                    {provider ? providerName(provider) : 'All providers'} ⌄
-                  </button>
                 </div>
-                <nav className="quick-model-tabs" aria-label="Model lists">
-                  {(
-                    [
-                      ['project', 'Configured'],
-                      ['favorites', 'Favorites'],
-                      ['recent', 'Recent'],
-                      ['all', 'All models'],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      type="button"
-                      key={id}
-                      aria-pressed={filter === id}
-                      onClick={() => setFilter(id)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </nav>
                 <div
                   className="selection-model-list"
                   role="listbox"
@@ -468,37 +464,36 @@ export function SessionToolbar({
                 <small role="status">
                   {loading ? 'Loading…' : `${items.length} of ${total} models`}
                 </small>
-                {model && !allowed(model) && (
-                  <div className="selection-setup">
-                    <strong>{model.name}</strong>
-                    <p>
-                      Authentication: {model.auth} · Project:{' '}
-                      {model.inProject ? 'eligible' : 'not enabled'} · Inference:{' '}
-                      {model.verification?.state || 'not verified'}
-                    </p>
-                    <button
-                      type="button"
-                      disabled={
-                        busy ||
-                        !state?.catalogue.providers.find((p) => p.id === model.providerId)
-                          ?.integrationId
-                      }
-                      onClick={() => void configure()}
-                    >
-                      Configure &amp; Select
-                    </button>
-                    {auth && (
-                      <button type="button" disabled={busy} onClick={() => void finishAuth()}>
-                        I've completed setup
-                      </button>
-                    )}
-                  </div>
-                )}
               </>
             ) : null}
+            {step === 'setup' && model && (
+              <div className="selection-setup">
+                <strong>{model.name}</strong>
+                <p>
+                  Authentication: {model.auth} · Project:{' '}
+                  {model.inProject ? 'eligible' : 'not enabled'} · Inference:{' '}
+                  {model.verification?.state || 'not verified'}
+                </p>
+                <button
+                  type="button"
+                  disabled={
+                    busy ||
+                    !state?.catalogue.providers.find((p) => p.id === model.providerId)
+                      ?.integrationId
+                  }
+                  onClick={() => void configure()}
+                >
+                  Configure &amp; Select
+                </button>
+                {auth && (
+                  <button type="button" disabled={busy} onClick={() => void finishAuth()}>
+                    I've completed setup
+                  </button>
+                )}
+              </div>
+            )}
             {(step === 'agent' || step === 'effort') && (
               <>
-                <h3>{step === 'agent' ? 'Primary agent' : 'Reasoning effort'}</h3>
                 <div
                   className="selection-options"
                   role="listbox"
@@ -531,8 +526,8 @@ export function SessionToolbar({
                       onClick={() => {
                         if (step === 'agent') {
                           setDraft({ ...draft, agentId: o.id });
-                          setStep('effort');
-                        } else setDraft({ ...draft, variantId: o.id || null });
+                          go('effort');
+                        } else apply({ ...draft, variantId: o.id || null });
                       }}
                     >
                       {o.label}
@@ -550,36 +545,6 @@ export function SessionToolbar({
               {notice || error || listError}
             </p>
           )}
-          <footer>
-            <button
-              type="button"
-              onClick={() =>
-                setStep(
-                  step === 'effort'
-                    ? 'agent'
-                    : step === 'agent'
-                      ? 'model'
-                      : step === 'model'
-                        ? 'provider'
-                        : 'runtime',
-                )
-              }
-            >
-              Back
-            </button>
-            <button type="button" className="arrow-link" onClick={() => setDetails(true)}>
-              Model details &amp; setup
-            </button>
-            <button
-              type="button"
-              disabled={
-                busy || !allowed(model) || !agentOptions.some((a) => a.id === draft.agentId)
-              }
-              onClick={apply}
-            >
-              Apply selection
-            </button>
-          </footer>
         </ComposerPopover>
       )}
       {details &&

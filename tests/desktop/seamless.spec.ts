@@ -3,5 +3,5 @@ import { launch } from './helpers';
 import { seamlessJourney } from '../support/seamlessJourney';
 test('seamless composer selection, connection, virtualized models and truthful context', async () => {
   test.setTimeout(120000);
-  await seamlessJourney(launch, 'evidence/v0.6.2/selection-desktop');
+  await seamlessJourney(launch, 'evidence/v0.6.2-correction/selection-desktop');
 });

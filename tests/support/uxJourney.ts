@@ -1,4 +1,4 @@
-import { choose, expectChoices } from './choices';
+import { choose, expectChoices, openConfiguration } from './choices';
 import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -119,6 +119,10 @@ export async function uxJourney(
     }, folder);
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     await page.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'OpenCode selection', exact: true })
+      .getByRole('button', { name: /Fixture provider/ })
+      .click();
     await expect(page.getByLabel('Search OpenCode models')).toBeVisible();
     let picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
     await picker.getByRole('option', { name: 'fixture/balanced', exact: true }).click();
@@ -128,11 +132,11 @@ export async function uxJourney(
     );
     await page.screenshot({ path: `${evidence}/quick-model-picker.png` });
     await picker.getByRole('option', { name: 'Build', exact: true }).click();
-    await picker.getByRole('button', { name: 'Apply selection', exact: true }).click();
+    await picker.locator('[role=option][data-value=""]').click();
     const conversation = page.locator('.conversation-agent');
     await choose(conversation, 'OpenCode agent', 'plan');
     await choose(conversation, 'OpenCode thinking effort', 'thinking');
-    await conversation.getByLabel('OpenCode thinking effort', { exact: true }).click();
+    await openConfiguration(conversation, 'effort');
     await expect(
       page.getByRole('listbox', { name: 'OpenCode thinking effort', exact: true }),
     ).toBeInViewport({ ratio: 1 });
@@ -140,11 +144,13 @@ export async function uxJourney(
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
+    await picker.getByRole('button', { name: /Fixture provider/ }).click();
     await picker.getByRole('option', { name: 'fixture/simple', exact: true }).click();
-    await picker.getByRole('button', { name: 'Apply selection', exact: true }).click();
+    await picker.locator('[role=option][data-value="plan"]').click();
+    await picker.locator('[role=option][data-value=""]').click();
     await expect(
-      conversation.getByLabel('OpenCode thinking effort', { exact: true }),
-    ).toHaveAttribute('data-value', '');
+      conversation.getByRole('button', { name: 'Choose OpenCode model', exact: true }),
+    ).toHaveAttribute('data-variant', '');
     await expectChoices(conversation, 'OpenCode thinking effort', ['Default']);
     await page.getByRole('button', { name: 'Local notes', exact: true }).click();
     await page.getByLabel('Write a local note').fill('UX context note');

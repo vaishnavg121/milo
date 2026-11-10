@@ -5,6 +5,10 @@ import {
   closeDockTab,
   moveDockTab,
   dockTab,
+  dockTree,
+  dockGeometry,
+  resizeDockSplit,
+  type DockSplit,
   type DockEdge,
   type DockLayout,
   type DockTab,
@@ -45,27 +49,32 @@ export function DockWorkspace({
   const [layout, setLayout] = useState<DockLayout>(initialDock),
     [activePane, setActivePane] = useState(0),
     [focus, setFocus] = useState<number | null>(null),
-    [narrow, setNarrow] = useState(false),
     [actions, setActions] = useState<string | null>(null),
     [confirm, setConfirm] = useState<string | null>(null),
     [error, setError] = useState('');
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
   const [dragged, setDragged] = useState<string | null>(null);
-  const [dropPreview, setDropPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<DockLayout | null>(null);
+  const [insertion, setInsertion] = useState<string | null>(null);
+  const previewRef = useRef<DockLayout | null>(null);
+  const pointer = useRef<{ id: string; x: number; y: number; pointerId: number } | null>(null);
+  const suppressClick = useRef(false);
   const [undo, setUndo] = useState<DockLayout[]>([]);
   function endDrag() {
     drag.current = null;
     setDragged(null);
-    setDropPreview(null);
+    setPreview(null);
+    previewRef.current = null;
+    setInsertion(null);
+    pointer.current = null;
   }
   function dockMove(next: DockLayout) {
     if (next === current.current) {
-      notify(
-        'Two panes are supported. Merge a group or move its last tab to create a different split.',
-      );
+      notify('This split would be too small. Group tabs here or widen the workspace.');
       return;
     }
-    setUndo((old) => [...old.slice(-9), current.current]);
+    const previous = current.current;
+    setUndo((old) => [...old.slice(-9), previous]);
     update(next);
     setFocus(null);
     setActivePane(
@@ -82,7 +91,7 @@ export function DockWorkspace({
     loaded = useRef<string | null>(null),
     terminals = useRef(new Map<string, { count: () => number; close: () => Promise<void> }>()),
     drag = useRef<string | null>(null),
-    resizing = useRef(false);
+    resizing = useRef<string | null>(null);
   const key = workspace?.id || 'no-workspace';
   useEffect(() => {
     document.body.toggleAttribute('data-docking', Boolean(dragged));
@@ -103,6 +112,7 @@ export function DockWorkspace({
     next = {
       ...next,
       panes: next.panes.map((p) => (p.id ? p : { ...p, id: `pane:${p.tabs[0] || 'main'}` })),
+      tree: dockTree(next),
     };
     current.current = next;
     setLayout(next);
@@ -155,15 +165,10 @@ export function DockWorkspace({
           ? old
           : { width: b.width, height: b.height },
       );
-      setNarrow(
-        layout.direction === 'horizontal'
-          ? b.width < 620 || b.height < 260
-          : b.width < 300 || b.height < 470,
-      );
     });
     observer.observe(canvas.current);
     return () => observer.disconnect();
-  }, [layout.direction]);
+  }, []);
   function open(kind: ToolKind) {
     const next = current.current;
     const existing =
@@ -205,37 +210,171 @@ export function DockWorkspace({
   }
   function split(id: string, direction: 'horizontal' | 'vertical') {
     let next = current.current;
-    if (next.panes.length === 1 && next.panes[0].tabs.length === 1) {
-      const kind = next.tabs.find((t) => t.id === id)?.kind === 'files' ? 'editor' : 'files';
-      next = addDockTab(next, { id: kind, kind });
-    }
-    update(moveDockTab({ ...next, direction }, id, 1));
-    setActivePane(1);
-    setFocus(null);
+    if (next.panes.length === 1 && next.panes[0].tabs.length === 1)
+      next = addDockTab(next, { id: 'files', kind: 'files' });
+    const source = next.panes.findIndex((p) => p.tabs.includes(id));
+    const other = next.panes.findIndex((_, i) => i !== source);
+    const target = other >= 0 ? other : source;
+    const candidate =
+      next.panes.length <= 2
+        ? moveDockTab({ ...next, tree: undefined, direction }, id, 1)
+        : dockTab(next, id, target, direction === 'horizontal' ? 'right' : 'bottom');
+    if (fits(candidate)) {
+      dockMove(candidate);
+      setActivePane(candidate.panes.findIndex((p) => p.tabs.includes(id)));
+    } else notify('Widen or maximize the tools before splitting.');
   }
+  const baseGeometry = dockGeometry(layout);
+  const needsFocus = baseGeometry.panes.some(
+    (p) => (p.width * canvasSize.width) / 100 < 250 || (p.height * canvasSize.height) / 100 < 210,
+  );
   const focused =
     focus !== null
       ? Math.min(focus, Math.max(0, layout.panes.length - 1))
-      : narrow
+      : needsFocus
         ? Math.min(activePane, Math.max(0, layout.panes.length - 1))
         : null;
-  const two = layout.panes.length === 2 && focused === null,
-    horizontal = layout.direction === 'horizontal';
-  const splitMin = Math.min(
-    45,
-    Math.max(
-      20,
-      (100 * (horizontal ? 260 : 180)) /
-        Math.max(1, horizontal ? canvasSize.width - 7 : canvasSize.height - 91),
-    ),
-  );
-  const displayRatio = Math.max(splitMin, Math.min(100 - splitMin, layout.ratio));
+  const shown = preview || layout;
+  const geometry = dockGeometry(shown);
+  const displayedFocus = preview && fits(preview) ? null : focused;
   function area(pane: number, header = false) {
-    return two
-      ? horizontal
-        ? { gridColumn: pane ? 3 : 1, gridRow: header ? 1 : 2 }
-        : { gridColumn: 1, gridRow: pane ? (header ? 4 : 5) : header ? 1 : 2 }
-      : { gridColumn: 1, gridRow: header ? 1 : 2 };
+    const group = shown.panes[pane];
+    const r =
+      displayedFocus !== null
+        ? { x: 0, y: 0, width: 100, height: 100 }
+        : geometry.panes.find((r) => r.id === group?.id) || { x: 0, y: 0, width: 100, height: 100 };
+    return {
+      position: 'absolute' as const,
+      left: `${r.x}%`,
+      width: `calc(${r.width}% - 3px)`,
+      top: header ? `${r.y}%` : `calc(${r.y}% + 42px)`,
+      height: header ? '42px' : `calc(${r.height}% - 45px)`,
+    };
+  }
+  function fits(next: DockLayout) {
+    return dockGeometry(next).panes.every(
+      (r) =>
+        (r.width * canvasSize.width) / 100 >= 250 && (r.height * canvasSize.height) / 100 >= 210,
+    );
+  }
+  function hover(x: number, y: number) {
+    if (!drag.current || !canvas.current) return;
+    const b = canvas.current.getBoundingClientRect();
+    if (x < b.left || x > b.right || y < b.top || y > b.bottom) {
+      previewRef.current = null;
+      setPreview(null);
+      setInsertion(null);
+      return;
+    }
+    const original = dockGeometry(current.current).panes;
+    const target =
+      focused !== null
+        ? original[focused]
+        : original.find(
+            (r) =>
+              x >= b.x + (r.x * b.width) / 100 &&
+              x <= b.x + ((r.x + r.width) * b.width) / 100 &&
+              y >= b.y + (r.y * b.height) / 100 &&
+              y <= b.y + ((r.y + r.height) * b.height) / 100,
+          );
+    if (!target) return;
+    const index = current.current.panes.findIndex((p) => p.id === target.id);
+    const r = focused !== null ? { ...target, x: 0, y: 0, width: 100, height: 100 } : target;
+    const left = b.x + (r.x * b.width) / 100,
+      top = b.y + (r.y * b.height) / 100,
+      w = (r.width * b.width) / 100,
+      h = (r.height * b.height) / 100;
+    const header = y - top < 42;
+    const dx = (x - left) / w,
+      dy = (y - top) / h;
+    const candidates: [DockEdge, number][] = [
+      ['left', dx],
+      ['right', 1 - dx],
+      ['top', dy],
+      ['bottom', 1 - dy],
+    ];
+    candidates.sort((a, b) => a[1] - b[1]);
+    const edge: DockEdge = header
+      ? 'center'
+      : candidates[0][1] < 0.22
+        ? candidates[0][0]
+        : 'center';
+    let next = dockTab(current.current, drag.current, index, edge);
+    let mark: string | null = null;
+    if (header) {
+      const header = [...document.querySelectorAll<HTMLElement>('.dock-tabs')].find(
+        (el) => el.dataset.paneId === target.id,
+      );
+      const tabs = [...(header?.querySelectorAll<HTMLElement>('.dock-tab') || [])].filter(
+        (el) => el.dataset.id !== drag.current,
+      );
+      const hit = tabs.find(
+        (el) => x < el.getBoundingClientRect().x + el.getBoundingClientRect().width / 2,
+      );
+      const order = current.current.panes[index].tabs.filter((id) => id !== drag.current);
+      const at = hit ? order.indexOf(hit.dataset.id!) : order.length;
+      next = moveDockTab(current.current, drag.current, index, at);
+      mark = hit ? hit.dataset.id! : 'end:' + target.id;
+    }
+    if (!fits(next)) next = moveDockTab(current.current, drag.current, index);
+    if (!fits(next) && focused !== null) next = current.current;
+    previewRef.current = next;
+    setPreview(next);
+    setInsertion(mark);
+  }
+  const dragHandlers = useRef({ move: (_e: PointerEvent) => {}, up: (_e: PointerEvent) => {} });
+  dragHandlers.current = {
+    move(e) {
+      const p = pointer.current;
+      if (!p) return;
+      if (!drag.current) {
+        if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 7) return;
+        drag.current = p.id;
+        setDragged(p.id);
+        canvas.current?.setPointerCapture(p.pointerId);
+      }
+      e.preventDefault();
+      hover(e.clientX, e.clientY);
+    },
+    up(e) {
+      if (!pointer.current) return;
+      if (drag.current) {
+        suppressClick.current = true;
+        e.preventDefault();
+        if (previewRef.current && previewRef.current !== current.current)
+          dockMove(previewRef.current);
+        requestAnimationFrame(() => {
+          suppressClick.current = false;
+        });
+      }
+      endDrag();
+    },
+  };
+  useEffect(() => {
+    const move = (e: PointerEvent) => dragHandlers.current.move(e),
+      up = (e: PointerEvent) => dragHandlers.current.up(e);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && pointer.current) {
+        e.preventDefault();
+        endDrag();
+      }
+    };
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', endDrag);
+    window.addEventListener('keydown', escape, true);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', endDrag);
+      window.removeEventListener('keydown', escape, true);
+    };
+  }, []);
+  function splitRatio(split: DockSplit, value: number) {
+    const axis = split.direction === 'horizontal' ? 'width' : 'height';
+    const available = (canvasSize[axis] * split[axis]) / 100;
+    const min = Math.min(45, (100 * (axis === 'width' ? 250 : 210)) / Math.max(1, available));
+    return Math.max(Math.max(20, min), Math.min(Math.min(80, 100 - min), value));
   }
   const tabName = (t: DockTab) =>
     t.path?.split('/').pop() ||
@@ -299,7 +438,7 @@ export function DockWorkspace({
           Undo docking
         </button>
       </div>
-      {(focus !== null || (narrow && layout.panes.length === 2)) && (
+      {(focus !== null || (needsFocus && layout.panes.length > 1)) && (
         <div className="dock-focus-controls">
           {layout.panes.map((p, i) => (
             <button
@@ -314,41 +453,23 @@ export function DockWorkspace({
             </button>
           ))}
           {focus !== null && <Button onClick={() => setFocus(null)}>Restore panes</Button>}
-          {narrow && focus === null && (
-            <span>Focused layout · widen the tools to see both panes</span>
+          {needsFocus && focus === null && (
+            <span>Focused layout · widen the tools to see all panes</span>
           )}
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      <div
-        className="dock-canvas"
-        ref={canvas}
-        style={{
-          gridTemplateColumns:
-            two && horizontal
-              ? `minmax(0,${displayRatio}fr) 7px minmax(0,${100 - displayRatio}fr)`
-              : 'minmax(0,1fr)',
-          gridTemplateRows:
-            two && !horizontal
-              ? `42px minmax(0,${displayRatio}fr) 7px 42px minmax(0,${100 - displayRatio}fr)`
-              : '42px minmax(0,1fr)',
-        }}
-      >
-        {layout.panes.map((pane, i) => (
+      <div className="dock-canvas" ref={canvas} data-dragging={dragged || undefined}>
+        {shown.panes.map((pane, i) => (
           <div
             key={pane.id || `header-${i}`}
             className="dock-tabs"
+            data-pane-id={pane.id}
             role="tablist"
             aria-label={`Tool pane ${i + 1}`}
             style={{
               ...area(i, true),
-              display: focused !== null && focused !== i ? 'none' : undefined,
-            }}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              if (drag.current) dockMove(moveDockTab(current.current, drag.current, i));
-              endDrag();
+              display: displayedFocus !== null && displayedFocus !== i ? 'none' : undefined,
             }}
           >
             {pane.tabs.map((id) => {
@@ -358,34 +479,24 @@ export function DockWorkspace({
                 <div
                   key={id}
                   className={`dock-tab ${pane.active === id ? 'active' : ''}`}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('application/x-milo-tab', id);
-                    e.dataTransfer.effectAllowed = 'move';
-                    drag.current = id;
-                    setDragged(id);
+                  data-id={id}
+                  draggable={false}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0 || !(e.target as HTMLElement).closest('[role=tab]')) return;
+                    pointer.current = { id, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
                   }}
-                  onDragEnd={endDrag}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDropPreview(`insert:${id}`);
-                  }}
-                  data-insertion={dropPreview === `insert:${id}` || undefined}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (drag.current)
-                      dockMove(
-                        moveDockTab(current.current, drag.current, i, pane.tabs.indexOf(id)),
-                      );
-                    endDrag();
-                  }}
+                  data-insertion={
+                    insertion === id ||
+                    (insertion === `end:${pane.id}` && id === dragged) ||
+                    undefined
+                  }
                 >
                   <button
                     role="tab"
                     aria-selected={pane.active === id}
                     title={tab.path || tabName(tab)}
                     onClick={() => {
+                      if (suppressClick.current) return;
                       setActivePane(i);
                       update({
                         ...current.current,
@@ -424,108 +535,101 @@ export function DockWorkspace({
             </button>
           </div>
         ))}
-        {dragged &&
-          layout.panes.map((pane, i) => (
-            <div
-              key={`drop-${pane.id || i}`}
-              className="dock-drop-layer"
-              style={{
-                ...area(i),
-                display: focused !== null && focused !== i ? 'none' : undefined,
-              }}
-              aria-label={`Dock targets pane ${i + 1}`}
-            >
-              {(['center', 'left', 'right', 'top', 'bottom'] as DockEdge[]).map((edge) => (
-                <div
-                  key={edge}
-                  className={`dock-drop-zone drop-${edge}`}
-                  data-preview={dropPreview === `${i}:${edge}` || undefined}
-                  role="group"
-                  aria-label={`Dock ${edge} in pane ${i + 1}`}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    e.dataTransfer.dropEffect = 'move';
-                    setDropPreview(`${i}:${edge}`);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (drag.current) dockMove(dockTab(current.current, drag.current, i, edge));
-                    endDrag();
-                  }}
-                >
-                  {edge === 'center' ? 'Group tabs' : `Split ${edge}`}
-                </div>
-              ))}
-            </div>
-          ))}
-        {two && (
+        {dragged && preview && (
           <div
-            role="separator"
-            aria-label="Resize tool split"
-            aria-orientation={horizontal ? 'vertical' : 'horizontal'}
-            aria-valuenow={Math.round(displayRatio)}
-            aria-valuemin={Math.ceil(splitMin)}
-            aria-valuemax={Math.floor(100 - splitMin)}
-            tabIndex={0}
-            className={`dock-divider ${horizontal ? 'vertical' : 'horizontal'}`}
-            style={
-              horizontal ? { gridColumn: 2, gridRow: '1 / span 2' } : { gridColumn: 1, gridRow: 3 }
-            }
-            onPointerDown={(e) => {
-              resizing.current = true;
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerMove={(e) => {
-              if (!resizing.current || !canvas.current) return;
-              const b = canvas.current.getBoundingClientRect();
-              update(
-                {
-                  ...current.current,
-                  ratio: Math.max(
-                    splitMin,
-                    Math.min(
-                      100 - splitMin,
-                      (100 * (horizontal ? e.clientX - b.x : e.clientY - b.y)) /
-                        (horizontal ? b.width : b.height),
-                    ),
-                  ),
-                },
-                false,
-              );
-            }}
-            onPointerUp={() => {
-              resizing.current = false;
-              update(current.current);
-            }}
-            onPointerCancel={() => {
-              resizing.current = false;
-              update(current.current);
-            }}
-            onKeyDown={(e) => {
-              if (['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(e.key)) {
-                e.preventDefault();
-                update({
-                  ...current.current,
-                  ratio: Math.max(
-                    splitMin,
-                    Math.min(
-                      100 - splitMin,
-                      displayRatio + (['ArrowLeft', 'ArrowUp'].includes(e.key) ? -2 : 2),
-                    ),
-                  ),
-                });
-              }
-            }}
+            className="dock-live-preview"
+            aria-hidden
+            data-preview-tab={dragged}
+            style={(() => {
+              const i = shown.panes.findIndex((p) => p.tabs.includes(dragged));
+              const r = geometry.panes.find((r) => r.id === shown.panes[i]?.id)!;
+              return displayedFocus !== null
+                ? { left: '0%', top: '0%', width: '100%', height: '100%' }
+                : r
+                  ? {
+                      left: `${r.x}%`,
+                      top: `${r.y}%`,
+                      width: `${r.width}%`,
+                      height: `${r.height}%`,
+                    }
+                  : {};
+            })()}
           />
         )}
+        {displayedFocus === null &&
+          geometry.splits.map((split, i) => {
+            const horizontal = split.direction === 'horizontal',
+              ratio = split.ratio;
+            return (
+              <div
+                key={split.id}
+                role="separator"
+                aria-label={i === 0 ? 'Resize tool split' : `Resize tool split ${i + 1}`}
+                aria-orientation={horizontal ? 'vertical' : 'horizontal'}
+                aria-valuenow={Math.round(ratio)}
+                aria-valuemin={20}
+                aria-valuemax={80}
+                tabIndex={0}
+                className={`dock-divider ${horizontal ? 'vertical' : 'horizontal'}`}
+                style={{
+                  position: 'absolute',
+                  left: horizontal
+                    ? `calc(${split.x + (split.width * ratio) / 100}% - 3px)`
+                    : `${split.x}%`,
+                  top: horizontal
+                    ? `${split.y}%`
+                    : `calc(${split.y + (split.height * ratio) / 100}% - 3px)`,
+                  width: horizontal ? '7px' : `${split.width}%`,
+                  height: horizontal ? `${split.height}%` : '7px',
+                  zIndex: 4,
+                }}
+                onPointerDown={(e) => {
+                  resizing.current = split.id;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={(e) => {
+                  if (resizing.current !== split.id || !canvas.current) return;
+                  const b = canvas.current.getBoundingClientRect();
+                  const p = horizontal
+                    ? ((e.clientX - b.x) / b.width) * 100
+                    : ((e.clientY - b.y) / b.height) * 100;
+                  const value =
+                    (100 * (p - (horizontal ? split.x : split.y))) /
+                    (horizontal ? split.width : split.height);
+                  const next = resizeDockSplit(current.current, split.id, splitRatio(split, value));
+                  if (fits(next)) update(next, false);
+                }}
+                onPointerUp={() => {
+                  resizing.current = null;
+                  update(current.current);
+                }}
+                onPointerCancel={() => {
+                  resizing.current = null;
+                  update(current.current);
+                }}
+                onKeyDown={(e) => {
+                  if (['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(e.key)) {
+                    e.preventDefault();
+                    const next = resizeDockSplit(
+                      current.current,
+                      split.id,
+                      splitRatio(
+                        split,
+                        ratio + (['ArrowLeft', 'ArrowUp'].includes(e.key) ? -2 : 2),
+                      ),
+                    );
+                    if (fits(next)) update(next);
+                  }
+                }}
+              />
+            );
+          })}
         {layout.tabs.map((tab) => {
-          const pane = layout.panes.findIndex((p) => p.tabs.includes(tab.id));
+          const pane = shown.panes.findIndex((p) => p.tabs.includes(tab.id));
           const active =
             pane >= 0 &&
-            layout.panes[pane].active === tab.id &&
-            (focused === null || focused === pane);
+            shown.panes[pane].active === tab.id &&
+            (displayedFocus === null || displayedFocus === pane);
           const file = work.files.find((f) => f.path === tab.path);
           if (active && visible && file) visitedEditors.current.add(tab.id);
           return (
@@ -535,6 +639,7 @@ export function DockWorkspace({
               data-tab-id={tab.id}
               style={{ ...area(Math.max(0, pane)), display: active ? 'flex' : 'none' }}
               onFocusCapture={() => {
+                if (drag.current) return;
                 setActivePane(Math.max(0, pane));
                 if (tab.path) work.setActive(tab.path);
               }}

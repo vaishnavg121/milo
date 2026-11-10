@@ -90,10 +90,7 @@ export async function dailyJourney(
     await page.keyboard.press('ArrowRight');
     await expect(split).toHaveAttribute('aria-valuenow', String(before + 2));
     await dragDivider(page, split, 28);
-    await page
-      .getByRole('tablist', { name: 'Tool pane 1', exact: true })
-      .getByRole('tab', { name: /a.py/ })
-      .click();
+    await page.getByRole('tab', { name: /a.py/ }).click();
     await expect(
       page
         .locator('.dock-pane-content .monaco-editor:visible')
@@ -133,10 +130,7 @@ export async function dailyJourney(
 
     await nav.getByRole('button', { name: 'Terminal', exact: true }).click();
     await tabAction(page, 'Terminal', 'Split Down');
-    await page
-      .getByRole('tablist', { name: 'Tool pane 1', exact: true })
-      .getByRole('tab', { name: /a.py/ })
-      .click();
+    await page.getByRole('tab', { name: /a.py/ }).click();
     await page
       .getByRole('button', { name: 'Start PowerShell', exact: true })
       .and(page.locator(':not(:disabled)'))
@@ -232,10 +226,7 @@ export async function dailyJourney(
       .toBe(false);
     await page.getByRole('button', { name: 'Reopen closed tab', exact: true }).click();
     expect(await app.evaluate(() => (globalThis as any).dailyTerminals.length)).toBe(2);
-    await page
-      .getByRole('tablist', { name: 'Tool pane 1', exact: true })
-      .getByRole('tab', { name: /a.py/ })
-      .click();
+    await page.getByRole('tab', { name: /a.py/ }).click();
     await tabAction(page, 'a.py', 'Split Right');
     await page.getByRole('tab', { name: /a.py/ }).click();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -463,7 +454,7 @@ async function dragDivider(page: Page, divider: import('@playwright/test').Locat
   await page.mouse.up();
   await expect.poll(() => divider.getAttribute('aria-valuenow')).not.toBe(before);
 }
-async function captureWindow(app: ElectronApplication, file: string) {
+export async function captureWindow(app: ElectronApplication, file: string) {
   const owned = await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];
     w.focus();
@@ -497,17 +488,52 @@ async function dragDock(
 ) {
   const box = await source.boundingBox();
   if (!box) throw Error('Missing draggable tab');
+  const match = targetName.match(/Dock (center|left|right|top|bottom) in pane (\d+)/)!;
+  const edge = match[1],
+    pane = Number(match[2]) - 1;
+  const canvas = await page.locator('.dock-canvas').boundingBox();
+  const header = await page
+    .getByRole('tablist', { name: `Tool pane ${pane + 1}`, exact: true })
+    .boundingBox();
+  if (!canvas || !header) throw Error('Missing dock geometry');
+  // Use the original group geometry; the preview itself intentionally moves it.
+  const r = await page.evaluate(async (pane) => {
+    const s = await window.milo.invoke('snapshot', undefined);
+    if (!s.ok) throw Error(s.error);
+    const layout = Object.values(s.value.preferences.dockLayouts || {})[0];
+    return layout.panes[pane].id;
+  }, pane);
+  // Current pane's visible active content supplies its bottom edge.
+  const content = await page.locator('.dock-pane-content:visible').evaluateAll((els, id) => {
+    const el = els.find((e) => {
+      const rect = e.getBoundingClientRect();
+      return (
+        rect.width > 0 &&
+        Math.abs(rect.x - (id as any).x) < 5 &&
+        Math.abs(rect.y - ((id as any).y + 42)) < 5
+      );
+    });
+    return el?.getBoundingClientRect().toJSON();
+  }, header);
+  const height = content ? content.y + content.height - header.y : canvas.height;
+  const x =
+    edge === 'left'
+      ? header.x + 15
+      : edge === 'right'
+        ? header.x + header.width - 15
+        : header.x + header.width / 2;
+  const y =
+    edge === 'top'
+      ? header.y + 50
+      : edge === 'bottom'
+        ? header.y + height - 15
+        : header.y + 42 + (height - 42) / 2;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 8, box.y + box.height / 2 + 8, { steps: 4 });
-  const target = page.getByRole('group', { name: targetName, exact: true });
-  await expect(target).toBeVisible();
-  const b = await target.boundingBox();
-  if (!b) throw Error('Missing docking zone');
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 });
-  await page.mouse.move(b.x + b.width / 2 + 1, b.y + b.height / 2 + 1);
-  await expect(target).toHaveAttribute('data-preview', 'true');
+  await page.mouse.move(x, y, { steps: 12 });
+  await expect(page.locator('.dock-live-preview')).toHaveCount(1);
+  await expect(page.locator('.dock-drop-layer,.dock-drop-zone')).toHaveCount(0);
   if (screenshot) await page.screenshot({ path: screenshot });
   await page.mouse.up();
-  await expect(target).toHaveCount(0);
+  await expect(page.locator('.dock-live-preview')).toHaveCount(0);
 }

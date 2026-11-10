@@ -5,11 +5,15 @@ export function ComposerPopover({
   close,
   title,
   children,
+  heading,
+  back,
 }: {
   anchor: HTMLElement;
   close: () => void;
   title: string;
   children: ReactNode;
+  heading?: string;
+  back?: () => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{
@@ -84,7 +88,12 @@ export function ComposerPopover({
       }}
     >
       <header>
-        <strong>{title}</strong>
+        {back && (
+          <button type="button" className="popover-back" aria-label="Back" onClick={back}>
+            ←
+          </button>
+        )}
+        <strong>{heading || title}</strong>
         <button type="button" aria-label={`Close ${title}`} onClick={close}>
           ×
         </button>

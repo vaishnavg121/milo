@@ -47,13 +47,18 @@ export async function agentConnectionJourney(
   ).toBeLessThan(2);
   await expect(picker).toBeInViewport({ ratio: 1 });
 
+  await picker
+    .locator('.selection-options button')
+    .filter({ hasText: state.catalogue.providers.find((p) => p.id === model.providerId)!.name })
+    .click();
   await picker.getByLabel('Search OpenCode models').fill(model.id);
   await picker
     .getByRole('option', { name: `${model.providerId}/${model.id}`, exact: true })
     .click();
   await mkdir(evidence, { recursive: true });
   await page.screenshot({ path: `${evidence}/model-selector.png`, animations: 'disabled' });
-  await picker.getByRole('button', { name: 'Apply selection', exact: true }).click();
+  await picker.locator('[role=option][data-value="build"]').click();
+  await picker.locator('[role=option][data-value=""]').click();
   await choose(panel, 'OpenCode agent', 'build');
   await panel.getByRole('button', { name: 'Create OpenCode session', exact: true }).click();
   await expect(panel.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled();

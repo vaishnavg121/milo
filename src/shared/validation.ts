@@ -1,3 +1,4 @@
+import type { DockNode } from './dock';
 import { z } from 'zod';
 const id = z.uuid();
 const name = z
@@ -114,6 +115,19 @@ export const workspaceSchemas = {
   'terminal.resize': z.strictObject({ id, ...terminalSize }),
   'terminal.close': z.strictObject({ id }),
 } as const;
+const dockLeaf = z.strictObject({ type: z.literal('pane'), id: z.string().min(1).max(1200) });
+const dockBranch = <T extends z.ZodType>(child: T) =>
+  z.strictObject({
+    type: z.literal('split'),
+    id: z.string().min(1).max(1300),
+    direction: z.enum(['horizontal', 'vertical']),
+    ratio: z.number().min(20).max(80),
+    first: child,
+    second: child,
+  });
+const dockLevel1 = z.union([dockLeaf, dockBranch(dockLeaf)]);
+const dockLevel2 = z.union([dockLeaf, dockBranch(dockLevel1)]);
+const dockNodeSchema = z.union([dockLeaf, dockBranch(dockLevel2)]);
 export const schemas = {
   'agent.detect': empty,
   'agent.connect': z.strictObject({ workspaceId: id }),
@@ -288,38 +302,60 @@ export const schemas = {
     dockLayouts: z
       .record(
         z.string().max(100),
-        z.strictObject({
-          version: z.literal(1),
-          direction: z.enum(['horizontal', 'vertical']),
-          ratio: z.number().min(20).max(80),
-          tabs: z
-            .array(
-              z.strictObject({
-                id: z.string().min(1).max(1100),
-                kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
-                path: relativePath.optional(),
-              }),
-            )
-            .max(30),
-          panes: z
-            .array(
-              z.strictObject({
-                id: z.string().min(1).max(1200).optional(),
-                tabs: z.array(z.string().max(1100)).max(30),
-                active: z.string().max(1100).nullable(),
-              }),
-            )
-            .max(2),
-          closed: z
-            .array(
-              z.strictObject({
-                id: z.string().min(1).max(1100),
-                kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
-                path: relativePath.optional(),
-              }),
-            )
-            .max(10),
-        }),
+        z
+          .strictObject({
+            version: z.literal(1),
+            tree: dockNodeSchema.optional(),
+            direction: z.enum(['horizontal', 'vertical']),
+            ratio: z.number().min(20).max(80),
+            tabs: z
+              .array(
+                z.strictObject({
+                  id: z.string().min(1).max(1100),
+                  kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
+                  path: relativePath.optional(),
+                }),
+              )
+              .max(30),
+            panes: z
+              .array(
+                z.strictObject({
+                  id: z.string().min(1).max(1200).optional(),
+                  tabs: z.array(z.string().max(1100)).max(30),
+                  active: z.string().max(1100).nullable(),
+                }),
+              )
+              .max(4),
+            closed: z
+              .array(
+                z.strictObject({
+                  id: z.string().min(1).max(1100),
+                  kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
+                  path: relativePath.optional(),
+                }),
+              )
+              .max(10),
+          })
+          .refine((v) => {
+            if (!v.tree) return true;
+            const nodes: string[] = [],
+              leaves: string[] = [];
+            function visit(n: DockNode) {
+              nodes.push(n.id);
+              if (n.type === 'pane') leaves.push(n.id);
+              else {
+                visit(n.first);
+                visit(n.second);
+              }
+            }
+            visit(v.tree);
+            return (
+              new Set(nodes).size === nodes.length &&
+              leaves.length === v.panes.length &&
+              new Set(v.panes.map((p) => p.id)).size === v.panes.length &&
+              v.panes.every((p) => p.id && leaves.includes(p.id))
+            );
+          }, 'Invalid dock tree.'),
       )
       .refine((v) => Object.keys(v).length <= 50)
       .optional(),

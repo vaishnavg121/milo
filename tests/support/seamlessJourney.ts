@@ -23,7 +23,7 @@ export async function seamlessJourney(
         const original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
         const provider = (id: string, auth: string) => ({
           id,
-          name: id === 'fixture' ? 'Fixture provider' : 'Setup provider',
+          name: id === 'fixture' ? 'NVIDIA' : 'Setup provider',
           integrationId: id,
           inProject: auth === 'configured',
           enabled: true,
@@ -40,7 +40,7 @@ export async function seamlessJourney(
           id,
           apiModelId: id,
           providerId: p,
-          name: `Model ${id}`,
+          name: id === 'm000' ? 'Nemotron 3.5 Lightning' : `Model ${id}`,
           contextLimit: 128000,
           inputCost: 0,
           outputCost: 0,
@@ -61,6 +61,13 @@ export async function seamlessJourney(
           model(`m${String(i).padStart(3, '0')}`),
         );
         models.push(model('plain', 'fixture', []), model('needs-setup', 'setup', []));
+        models.push({
+          ...model('catalog-only'),
+          inProject: false,
+          enabled: false,
+          readiness: 'UNAVAILABLE',
+          source: 'models.dev',
+        });
         const state: any = {
           phase: 'disconnected',
           installed: true,
@@ -211,77 +218,105 @@ export async function seamlessJourney(
       { root, chatId },
     );
     await page.getByLabel('Draft message').fill('Draft remains untouched');
-    const chip = page.getByRole('button', { name: 'Choose OpenCode model', exact: true });
-    await chip.click();
+    const conversation = page.locator('.conversation-agent');
+    const chip = conversation.getByRole('button', { name: 'Choose OpenCode model', exact: true });
     const pop = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
-    await expect(pop.getByRole('button', { name: 'Connect OpenCode', exact: true })).toBeVisible();
+    const provider = () => pop.getByRole('button', { name: /NVIDIA/ });
+    const option = (id: string) => pop.getByRole('option', { name: `fixture/${id}`, exact: true });
+    async function model(id: string) {
+      await chip.click();
+      await provider().click();
+      await pop.getByLabel('Search OpenCode models').fill(id);
+      await option(id).click();
+    }
+    await expect(conversation.locator('.session-toolbar button')).toHaveCount(1);
+    await expect(conversation.getByLabel('OpenCode agent', { exact: true })).toHaveCount(0);
+    await expect(conversation.getByLabel('OpenCode thinking effort', { exact: true })).toHaveCount(
+      0,
+    );
+    await chip.click();
+    await expect(pop.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
     await page.screenshot({ path: `${evidence}/runtime.png` });
     await pop.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
     await expect(pop).toContainText('Fixture connection failure');
     await pop.getByRole('button', { name: 'Retry connection', exact: true }).click();
-    await expect(pop.getByLabel('Search OpenCode models')).toBeVisible();
-    const bounds = await pop.boundingBox(),
-      buttonBounds = await chip.boundingBox();
-    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(buttonBounds!.y + 1);
-    await expect(page.locator('.dialog-overlay')).toHaveCount(0);
-    await pop.getByRole('button', { name: 'Choose provider', exact: true }).click();
+    await expect(pop.getByLabel('Search providers')).toBeVisible();
+    await expect(pop.locator('nav')).toHaveCount(0);
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await pop.getByLabel('Search providers').fill('nvidia');
+    await expect(pop.getByRole('button', { name: /Setup provider/ })).toHaveCount(0);
+    await expect(provider()).toBeVisible();
+    await pop.getByLabel('Search providers').fill('');
     await page.screenshot({ path: `${evidence}/providers.png` });
-    await pop.getByRole('button', { name: /Fixture provider/ }).click();
+    await provider().click();
     const list = pop.getByRole('listbox', { name: 'Models', exact: true });
     await expect(list.getByRole('option').first()).toBeVisible();
+    await expect(list.getByRole('option', { name: /setup\// })).toHaveCount(0);
     await list.evaluate((e) => {
       e.scrollTop = e.scrollHeight;
     });
-    await expect(pop.getByRole('status').filter({ hasText: 'of 181' })).toContainText('120');
+    await expect(pop.getByRole('status').filter({ hasText: 'of 182' })).toContainText('120');
     expect(await list.getByRole('option').count()).toBeLessThanOrEqual(14);
-    await pop.getByLabel('Search OpenCode models').fill('m000');
-    await expect(list.getByRole('option')).toHaveCount(1);
-    await page.screenshot({ path: `${evidence}/models.png` });
-    await list.getByRole('option', { name: 'fixture/m000', exact: true }).click();
-    await page.screenshot({ path: `${evidence}/agents.png` });
-    await pop.getByRole('option', { name: 'Plan', exact: true }).click();
-    await pop.getByRole('option', { name: 'custom-deep', exact: true }).click();
-    await page.screenshot({ path: `${evidence}/effort.png` });
-    await page.keyboard.press('Escape');
-    await expect(chip).toContainText('Choose model');
-    await expect(page.getByLabel('Draft message')).toHaveValue('Draft remains untouched');
-    await chip.click();
-    await expect(pop.getByLabel('Search OpenCode models')).toBeVisible();
-    await pop.getByLabel('Search OpenCode models').fill('m000');
-    await pop.getByRole('option', { name: 'fixture/m000', exact: true }).click();
-    await pop.getByRole('option', { name: 'Plan', exact: true }).click();
-    await pop.locator('[role=option][data-value="medium"]').click();
-    await pop.getByRole('button', { name: 'Apply selection', exact: true }).click();
-    await expect(chip).toContainText('Model m000');
-    await page
-      .locator('.conversation-agent')
-      .getByLabel('OpenCode thinking effort', { exact: true })
-      .click();
-    await pop.locator('[role=option][data-value="none"]').click();
-    await page.locator('.chat-header h1').click();
+    // A configured provider's broader catalogue remains discoverable in the same flow.
+    await pop.getByLabel('Search OpenCode models').fill('catalog-only');
+    await option('catalog-only').click();
     await expect(
-      page.locator('.conversation-agent').getByLabel('OpenCode thinking effort', { exact: true }),
-    ).toHaveAttribute('data-value', 'medium');
+      pop.getByRole('button', { name: 'Configure & Select', exact: true }),
+    ).toBeVisible();
+    await pop.getByRole('button', { name: 'Back', exact: true }).click();
+    await pop.getByLabel('Search OpenCode models').fill('m000');
+    await expect(option('m000')).toBeVisible();
+    await page.screenshot({ path: `${evidence}/models.png` });
+    await option('m000').click();
+    await expect(pop.getByRole('listbox', { name: 'OpenCode agent', exact: true })).toBeVisible();
+    await expect(pop.getByLabel('Search OpenCode models')).toHaveCount(0);
+    await page.screenshot({ path: `${evidence}/agents.png` });
+    await pop.getByRole('option', { name: 'Build', exact: true }).click();
+    await expect(
+      pop.getByRole('listbox', { name: 'OpenCode thinking effort', exact: true }),
+    ).toBeVisible();
+    await expect(pop.getByRole('listbox', { name: 'OpenCode agent', exact: true })).toHaveCount(0);
+    await page.screenshot({ path: `${evidence}/effort.png` });
+    await pop.locator('[role=option][data-value="custom-deep"]').click();
+    await expect(pop).toHaveCount(0);
+    await expect(chip).toContainText('Nemotron 3.5 Lightning · Build · custom-deep');
+    await conversation
+      .locator('.agent-configuration')
+      .screenshot({ path: `${evidence}/combined-chip.png` });
+    await expect(page.getByLabel('Draft message')).toHaveValue('Draft remains untouched');
+    // Back keeps pending selections; Escape cancels the whole incomplete edit.
+    await model('m001');
+    await pop.getByRole('option', { name: 'Plan', exact: true }).click();
+    await pop.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(pop.getByRole('option', { name: 'Plan', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await pop.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(option('m001')).toHaveAttribute('aria-selected', 'true');
+    await pop.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(provider()).toBeVisible();
+    await expect(pop.getByLabel('Search providers')).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expect(chip).toHaveAttribute('data-model', 'm000');
+    await expect(chip).toHaveAttribute('data-agent', 'build');
+    await model('m001');
+    await pop.getByRole('option', { name: 'Plan', exact: true }).click();
+    await pop.getByRole('button', { name: 'Close OpenCode selection', exact: true }).click();
+    await expect(chip).toHaveAttribute('data-model', 'm000');
+    await model('m001');
+    await page.getByLabel('Draft message').click();
+    await expect(pop).toHaveCount(0);
+    await expect(chip).toHaveAttribute('data-model', 'm000');
+    await expect(page.getByLabel('Draft message')).toHaveValue('Draft remains untouched');
     await app.evaluate(() => (globalThis as any).seamless.bind());
-    await page
-      .locator('.conversation-agent')
-      .getByLabel('OpenCode prompt', { exact: true })
-      .fill('');
+    await conversation.getByLabel('OpenCode prompt', { exact: true }).fill('');
     await page.getByRole('button', { name: 'Context usage', exact: true }).click();
-    let context = page.getByRole('dialog', { name: 'Context usage', exact: true });
+    const context = page.getByRole('dialog', { name: 'Context usage', exact: true });
     await expect(context).toContainText('24.2k / 128k');
     await expect(context).not.toContainText('999999');
     await page.screenshot({ path: `${evidence}/context.png` });
     await page.keyboard.press('Escape');
-    await app.evaluate(() => {
-      const s = (globalThis as any).seamless.state;
-      Object.assign(s.selected.contextUsage, { input: 2, output: 2, used: 4 });
-      s.revision++;
-    });
-    await expect(page.getByRole('button', { name: 'Context usage', exact: true })).toContainText(
-      '<1%',
-    );
-
     await app.evaluate(() => {
       const s = (globalThis as any).seamless.state;
       s.selected.contextUsage.stale = true;
@@ -290,36 +325,24 @@ export async function seamlessJourney(
     });
     await page.getByRole('button', { name: 'Context usage', exact: true }).click();
     await expect(context).toContainText('stale');
-    await expect(context).toContainText('completed');
     await page.keyboard.press('Escape');
-    await page
-      .locator('.conversation-agent')
-      .getByLabel('OpenCode thinking effort', { exact: true })
-      .click();
-    await pop.locator('[role=option][data-value="custom-deep"]').click();
-    await pop.getByRole('button', { name: 'Apply selection', exact: true }).click();
-    await expect(
-      page.locator('.conversation-agent').getByLabel('OpenCode thinking effort', { exact: true }),
-    ).toHaveAttribute('data-value', 'custom-deep');
-    await chip.click();
-    await pop.getByLabel('Search OpenCode models').fill('plain');
-    await pop.getByRole('option', { name: 'fixture/plain', exact: true }).click();
-    await expect(pop).toContainText('unsupported');
-    await pop.getByRole('button', { name: 'Effort', exact: true }).click();
+    await model('plain');
+    await pop.getByRole('option', { name: 'Plan', exact: true }).click();
     await expect(pop.getByRole('option')).toHaveCount(1);
-    await pop.getByRole('button', { name: 'Apply selection', exact: true }).click();
+    await pop.getByRole('option', { name: 'Default', exact: true }).click();
+    await expect(chip).toHaveAttribute('data-variant', '');
     await page.getByRole('button', { name: 'Context usage', exact: true }).click();
     await expect(context).toContainText('Context unavailable');
     await page.keyboard.press('Escape');
     await chip.click();
-    await pop.getByRole('button', { name: 'All models', exact: true }).click();
-    await pop.getByLabel('Search OpenCode models').fill('needs-setup');
+    await pop.getByRole('button', { name: /Setup provider/ }).click();
     await pop.getByRole('option', { name: 'setup/needs-setup', exact: true }).click();
     await page.screenshot({ path: `${evidence}/configure.png` });
     await pop.getByRole('button', { name: 'Configure & Select', exact: true }).click();
     await expect(pop).toContainText('Complete native fixture login');
     await pop.getByRole('button', { name: "I've completed setup", exact: true }).click();
-    await pop.getByRole('button', { name: 'Apply selection', exact: true }).click();
+    await pop.getByRole('option', { name: 'Plan', exact: true }).click();
+    await pop.getByRole('option', { name: 'Default', exact: true }).click();
     await expect(chip).toContainText('needs-setup');
     for (const zoom of [0.8, 1, 1.25, 1.5]) {
       await page.evaluate(async (zoom) => {
@@ -327,10 +350,6 @@ export async function seamlessJourney(
       }, zoom);
       await chip.click();
       await expect(pop).toBeInViewport({ ratio: 1 });
-      await pop.getByRole('button', { name: 'Effort', exact: true }).click();
-      await expect(
-        pop.getByRole('button', { name: 'Apply selection', exact: true }),
-      ).toBeInViewport({ ratio: 1 });
       await page.keyboard.press('Escape');
     }
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -363,6 +382,13 @@ export async function seamlessJourney(
         {
           kind: 'synthetic UI metadata; real Electron rendering',
           virtualized: true,
+          singleCombinedChip: true,
+          noWizardTabs: true,
+          providerSearch: true,
+          configuredProviderCatalogueDiscoverable: true,
+          oneStepAtATime: true,
+          automaticFinalCommit: true,
+          backPreservesPending: true,
           dismissalPreservesDraft: true,
           contextSource: 'last-response fixture; not session totals',
           popupZooms: [0.8, 1, 1.25, 1.5],

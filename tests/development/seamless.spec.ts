@@ -10,6 +10,6 @@ test('development seamless selection and context', async ({ devUrl }) => {
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/v0.6.2/selection-development',
+    'evidence/v0.6.2-correction/selection-development',
   );
 });

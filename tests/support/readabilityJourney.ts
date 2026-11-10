@@ -51,10 +51,7 @@ export async function readabilityJourney(
         });
         const form = page.locator('.conversation-agent .agent-configuration');
         const controls = page.locator('.conversation-agent .composer-bottom');
-        expect(await controls.getByLabel('OpenCode agent', { exact: true }).count()).toBe(1);
-        expect(await controls.getByLabel('OpenCode thinking effort', { exact: true }).count()).toBe(
-          1,
-        );
+        expect(await controls.locator('.session-toolbar button').count()).toBe(1);
         await expect(page.locator('.conversation-agent>.session-toolbar')).toHaveCount(0);
         const metrics = await page.evaluate(() => ({
           width: innerWidth,

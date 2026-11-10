@@ -17,7 +17,11 @@ test('functional workspace: real explorer, Monaco, conflicts, PowerShell, Git, a
   execFileSync('git', ['-C', root, 'init', '-b', 'milo-workspace-test'], { windowsHide: true });
   let app = await launch(data);
   try {
-    const { shutdownPid } = await workspaceJourney(app, root, 'evidence/v0.6.2');
+    const { shutdownPid } = await workspaceJourney(
+      app,
+      root,
+      'evidence/v0.6.2-correction/workspace-desktop',
+    );
     await app.close();
     await expect
       .poll(() => {
@@ -50,7 +54,7 @@ test('functional workspace: real explorer, Monaco, conflicts, PowerShell, Git, a
       true,
     );
     await page.screenshot({
-      path: 'evidence/v0.6.2/workspace-compact.png',
+      path: 'evidence/v0.6.2-correction/workspace-compact.png',
       animations: 'disabled',
     });
   } finally {
@@ -124,6 +128,8 @@ test('workspace errors and unsaved context remain safe across missing files, per
     await expect
       .poll(() => readFile(path.join(root, 'recovered.txt'), 'utf8'))
       .toBe('on disk retained');
+    // Disk writes finish before Save As has replaced the dirty editor buffer.
+    await expect(page.getByRole('tab', { name: 'recovered.txt', exact: true })).toBeVisible();
     const state = await page.evaluate(() => window.milo.invoke('workspace.state', undefined));
     if (!state.ok) throw new Error(state.error);
     await page.getByLabel('Recent workspaces').selectOption(state.value.activeId!);
