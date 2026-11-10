@@ -1,0 +1,151 @@
+export const settingsSections = [
+  ['general', 'General'],
+  ['appearance', 'Appearance'],
+  ['models', 'AI & Agents'],
+  ['workspace', 'Workspace'],
+  ['privacy', 'Data & Privacy'],
+  ['advanced', 'Advanced'],
+] as const;
+export type SettingsSection = (typeof settingsSections)[number][0];
+export const settingsRegistry = [
+  {
+    section: 'general',
+    label: 'Interface font',
+    keywords: 'font family system segoe arial',
+    selector: '[aria-label="Interface font"]',
+  },
+  {
+    section: 'general',
+    label: 'Application zoom',
+    keywords: 'scale size percent',
+    selector: '[aria-label="Application zoom"]',
+  },
+  {
+    section: 'general',
+    label: 'Send with Enter',
+    keywords: 'keyboard conversation notes shift enter',
+    selector: '[aria-label="Send with Enter"]',
+  },
+  {
+    section: 'general',
+    label: 'Compact sidebar',
+    keywords: 'navigation collapse',
+    selector: '[aria-label="Compact sidebar"]',
+  },
+  {
+    section: 'general',
+    label: 'Keyboard shortcuts',
+    keywords: 'commands key combinations reference',
+    selector: '#keyboard-shortcuts',
+  },
+  {
+    section: 'appearance',
+    label: 'Appearance mode',
+    keywords: 'dark light black system',
+    selector: '.base-options button',
+  },
+  {
+    section: 'appearance',
+    label: 'Theme presets',
+    keywords: 'palette forest aurora oceanic sunset cosmic arctic obsidian custom',
+    selector: '.palette-options button',
+  },
+  {
+    section: 'appearance',
+    label: 'Accent colors',
+    keywords: 'single dual triple primary secondary tertiary',
+    selector: '[aria-label="Primary accent color"]',
+  },
+  {
+    section: 'appearance',
+    label: 'Advanced Appearance',
+    keywords: 'background effects glass ambient motion gradient animation speed',
+    selector: '.advanced-appearance summary',
+  },
+  {
+    section: 'models',
+    label: 'OpenCode runtime',
+    keywords: 'connect reconnect service version manage',
+    selector: '#runtime-management',
+  },
+  {
+    section: 'models',
+    label: 'Inference providers',
+    keywords: 'nvidia google authentication configure login',
+    selector: '#provider-management',
+  },
+  {
+    section: 'models',
+    label: 'Model catalog',
+    keywords: 'models metadata reasoning variants health configured verified',
+    selector: '[aria-label="Search model audit"]',
+  },
+  {
+    section: 'models',
+    label: 'Model diagnostics',
+    keywords: 'errors exact id verification tokens limits',
+    selector: '#model-diagnostic-details',
+  },
+  {
+    section: 'workspace',
+    label: 'Editor font size',
+    keywords: 'monaco text',
+    selector: '[aria-label="Editor font size"]',
+  },
+  {
+    section: 'workspace',
+    label: 'Terminal font size',
+    keywords: 'powershell shell text',
+    selector: '[aria-label="Terminal font size"]',
+  },
+  {
+    section: 'workspace',
+    label: 'Wrap editor lines',
+    keywords: 'word wrap',
+    selector: '[aria-label="Wrap editor lines"]',
+  },
+  {
+    section: 'workspace',
+    label: 'Reset workspace layout',
+    keywords: 'panels dock split defaults',
+    selector: '#workspace-layout',
+  },
+  {
+    section: 'workspace',
+    label: 'Browser and Git',
+    keywords: 'sandbox preview read only status diff',
+    selector: '#workspace-browser',
+  },
+  {
+    section: 'workspace',
+    label: 'Permission rules',
+    keywords: 'chat work approvals build plan',
+    selector: '#permission-rules',
+  },
+  {
+    section: 'privacy',
+    label: 'Application data location',
+    keywords: 'local sqlite folder copy path export privacy',
+    selector: '.data-directory',
+  },
+  {
+    section: 'advanced',
+    label: 'Application information',
+    keywords: 'about version electron chromium node build',
+    selector: '.build-facts',
+  },
+  {
+    section: 'advanced',
+    label: 'Diagnostics',
+    keywords: 'logs sanitized troubleshooting report',
+    selector: '#application-diagnostics',
+  },
+] satisfies { section: SettingsSection; label: string; keywords: string; selector: string }[];
+export function findSettings(query: string) {
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return words.length
+    ? settingsRegistry.filter((s) =>
+        words.every((w) => `${s.label} ${s.keywords} ${s.section}`.toLowerCase().includes(w)),
+      )
+    : [];
+}

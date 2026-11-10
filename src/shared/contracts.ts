@@ -37,6 +37,7 @@ export type Message = {
   createdAt: string;
 };
 export type Preferences = {
+  settingsSection?: 'general' | 'appearance' | 'models' | 'workspace' | 'privacy' | 'advanced';
   zoomFactor?: number;
   fontFamily?: 'system' | 'segoe' | 'arial';
   sidebarWidth?: number;

@@ -286,6 +286,9 @@ export const schemas = {
   }),
   search: z.strictObject({ query: z.string().trim().max(200) }),
   'preferences.update': z.strictObject({
+    settingsSection: z
+      .enum(['general', 'appearance', 'models', 'workspace', 'privacy', 'advanced'])
+      .optional(),
     zoomFactor: z
       .union([
         z.literal(0.8),

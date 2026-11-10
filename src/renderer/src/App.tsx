@@ -73,7 +73,7 @@ function Desktop() {
       window.removeEventListener('wheel', wheel);
     };
   }, []);
-  const [settingsSection, setSettingsSection] = useState('general');
+  const [settingsSection, setSettingsSection] = useState<string | undefined>();
   useEffect(() => {
     if (!tool) setDockMax(false);
   }, [tool]);
@@ -286,6 +286,7 @@ function Desktop() {
           {route.page === 'settings' && (
             <SettingsView
               initialSection={settingsSection}
+              sectionConsumed={() => setSettingsSection(undefined)}
               openWorkspace={() => setRoute({ page: 'workspace' })}
             />
           )}
