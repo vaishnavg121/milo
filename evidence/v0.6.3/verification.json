@@ -1,0 +1,1645 @@
+{
+  "version": "0.6.3",
+  "baseCommit": "c71abad",
+  "recordedAt": "2026-11-10T15:24:19.034Z",
+  "typecheck": "passed",
+  "unit": {
+    "tests": 73,
+    "pass": 73,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "installedOpenCode": {
+    "tests": 2,
+    "pass": 2,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "suites": {
+    "desktop": {
+      "startTime": "2026-11-10T15:13:49.720Z",
+      "duration": 120446.766,
+      "expected": 28,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "development": {
+      "startTime": "2026-11-10T15:16:58.075Z",
+      "duration": 113291.779,
+      "expected": 16,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "packaged": {
+      "startTime": "2026-11-10T15:20:46.039Z",
+      "duration": 83391.301,
+      "expected": 17,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    }
+  },
+  "totalAutomatedChecks": 136,
+  "matchedNativeTestedBuildFiles": 106,
+  "packagedTestAfterArtifactBuild": true,
+  "packagedIdentity": {
+    "name": "Milo",
+    "version": "0.6.3",
+    "packaged": true,
+    "webPreferences": {
+      "sandbox": true,
+      "nodeIntegration": false,
+      "contextIsolation": true
+    }
+  },
+  "artifacts": [
+    {
+      "path": "release/Milo-Setup-0.6.3-x64.exe",
+      "bytes": 153436722,
+      "sha256": "9dd0008aa2f9acf52de490b97b2cf43eb88fde7bb2075ac70b1fb99200c1a80b"
+    },
+    {
+      "path": "release/win-unpacked/Milo.exe",
+      "bytes": 249832448,
+      "sha256": "98d826dc4183d515f315a62091f95c5060f6b6c7c36be6db942398af3a6477ae"
+    },
+    {
+      "path": "release/win-unpacked/resources/app.asar",
+      "bytes": 216386320,
+      "sha256": "82659e8e36baa752a4359773e77f9f8b21843afd1be5dfcb05ed5d675e12b6bb"
+    },
+    {
+      "path": "release/win-unpacked/resources/opencode-catalog.json",
+      "bytes": 1798762,
+      "sha256": "2bc06971ab9f7ab6fffffcfb217c01f962248d1189d1492be24bdc47b2f0c92b"
+    }
+  ],
+  "settings": {
+    "desktop": {
+      "shell": {
+        "verticalNavigation": true,
+        "registeredSearch": true,
+        "lastSectionRestored": true,
+        "narrowNavigation": true
+      },
+      "everyday": {
+        "fontPersisted": true,
+        "zoomPersisted": true,
+        "keyboardPreferencePersisted": true,
+        "themeResetConfirmed": true,
+        "resetOnlyTheme": true,
+        "customAccents": true
+      },
+      "data": {
+        "workspacePreferencesPersisted": true,
+        "invalidInputRetained": true,
+        "layoutResetConservesTabs": true,
+        "foldersValidated": true,
+        "copiedDiagnosticsExcludeConversations": true,
+        "existingChatsProjectsPreserved": true
+      },
+      "visual": {
+        "facts": [
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "general",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "appearance",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "models",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "workspace",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "privacy",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "advanced",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "general",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "appearance",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "models",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "workspace",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "privacy",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "advanced",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "general",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "appearance",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "models",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "workspace",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "privacy",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "advanced",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "general",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "appearance",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "models",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "workspace",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "privacy",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "advanced",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "general",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "appearance",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "models",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "workspace",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "privacy",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "advanced",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "general",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "appearance",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "models",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "workspace",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "privacy",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "advanced",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "general",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "appearance",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "models",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "workspace",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "privacy",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "advanced",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "general",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "appearance",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "models",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "workspace",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "privacy",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "advanced",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          }
+        ],
+        "registeredSettings": 22,
+        "rendererErrors": [],
+        "reducedMotion": true,
+        "lightTheme": true
+      }
+    },
+    "development": {
+      "shell": {
+        "verticalNavigation": true,
+        "registeredSearch": true,
+        "lastSectionRestored": true,
+        "narrowNavigation": true
+      },
+      "everyday": {
+        "fontPersisted": true,
+        "zoomPersisted": true,
+        "keyboardPreferencePersisted": true,
+        "themeResetConfirmed": true,
+        "resetOnlyTheme": true,
+        "customAccents": true
+      },
+      "data": {
+        "workspacePreferencesPersisted": true,
+        "invalidInputRetained": true,
+        "layoutResetConservesTabs": true,
+        "foldersValidated": true,
+        "copiedDiagnosticsExcludeConversations": true,
+        "existingChatsProjectsPreserved": true
+      },
+      "visual": {
+        "facts": [
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "general",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "appearance",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "models",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "workspace",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "privacy",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "advanced",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "general",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "appearance",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "models",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "workspace",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "privacy",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "advanced",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "general",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "appearance",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "models",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "workspace",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "privacy",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "advanced",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "general",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "appearance",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "models",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "workspace",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "privacy",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "advanced",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "general",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "appearance",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "models",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "workspace",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "privacy",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "advanced",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "general",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "appearance",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "models",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "workspace",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "privacy",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "advanced",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "general",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "appearance",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "models",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "workspace",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "privacy",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "advanced",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "general",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "appearance",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "models",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "workspace",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "privacy",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "advanced",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          }
+        ],
+        "registeredSettings": 22,
+        "rendererErrors": [],
+        "reducedMotion": true,
+        "lightTheme": true
+      }
+    },
+    "packaged": {
+      "shell": {
+        "verticalNavigation": true,
+        "registeredSearch": true,
+        "lastSectionRestored": true,
+        "narrowNavigation": true
+      },
+      "everyday": {
+        "fontPersisted": true,
+        "zoomPersisted": true,
+        "keyboardPreferencePersisted": true,
+        "themeResetConfirmed": true,
+        "resetOnlyTheme": true,
+        "customAccents": true
+      },
+      "data": {
+        "workspacePreferencesPersisted": true,
+        "invalidInputRetained": true,
+        "layoutResetConservesTabs": true,
+        "foldersValidated": true,
+        "copiedDiagnosticsExcludeConversations": true,
+        "existingChatsProjectsPreserved": true
+      },
+      "visual": {
+        "facts": [
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "general",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "appearance",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "models",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "workspace",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "privacy",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 0.8,
+            "section": "advanced",
+            "width": 1875,
+            "height": 1062,
+            "root": 1875,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "general",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "appearance",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "models",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "workspace",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "privacy",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1,
+            "section": "advanced",
+            "width": 1500,
+            "height": 850,
+            "root": 1500,
+            "contentWidth": 810,
+            "contentScrollWidth": 810
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "general",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "appearance",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "models",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "workspace",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "privacy",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.25,
+            "section": "advanced",
+            "width": 1200,
+            "height": 680,
+            "root": 1200,
+            "contentWidth": 680,
+            "contentScrollWidth": 680
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "general",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "appearance",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "models",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "workspace",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "privacy",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 1500,
+            "zoom": 1.5,
+            "section": "advanced",
+            "width": 1000,
+            "height": 566,
+            "root": 1000,
+            "contentWidth": 516,
+            "contentScrollWidth": 516
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "general",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "appearance",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "models",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "workspace",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "privacy",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 0.8,
+            "section": "advanced",
+            "width": 1125,
+            "height": 1062,
+            "root": 1125,
+            "contentWidth": 605,
+            "contentScrollWidth": 605
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "general",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "appearance",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "models",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "workspace",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "privacy",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1,
+            "section": "advanced",
+            "width": 900,
+            "height": 850,
+            "root": 900,
+            "contentWidth": 416,
+            "contentScrollWidth": 416
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "general",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "appearance",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "models",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "workspace",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "privacy",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.25,
+            "section": "advanced",
+            "width": 720,
+            "height": 680,
+            "root": 720,
+            "contentWidth": 456,
+            "contentScrollWidth": 456
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "general",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "appearance",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "models",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "workspace",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "privacy",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          },
+          {
+            "windowWidth": 900,
+            "zoom": 1.5,
+            "section": "advanced",
+            "width": 600,
+            "height": 566,
+            "root": 600,
+            "contentWidth": 336,
+            "contentScrollWidth": 336
+          }
+        ],
+        "registeredSettings": 22,
+        "rendererErrors": [],
+        "reducedMotion": true,
+        "lightTheme": true
+      }
+    }
+  },
+  "liveResetConservesTerminalAndDirtyEditor": true,
+  "installedFontRegistry": {
+    "Arial": "arial.ttf",
+    "SegoeUI": "segoeui.ttf",
+    "SegoeUIVariable": "SegUIVar.ttf"
+  },
+  "externalProviderInferenceRequests": 0,
+  "normalUserDataUsedAsFixture": false,
+  "physicalInstallAttempted": false,
+  "tlsBypass": false,
+  "schemaVersion": 3,
+  "gates": {
+    "A": "1b4087d",
+    "B": "9d33388",
+    "C": "b087bc1",
+    "D": "7b87107",
+    "E": "bd5840f521526b5bd209467e779c57d1fbfcfe8e"
+  },
+  "git": {
+    "branch": "master",
+    "author": "Venkatanaga Vaishnav Gadamsetty",
+    "email": "gvnagavaishnav@gmail.com",
+    "remoteConfigured": false,
+    "pushed": false
+  },
+  "sourceCommit": "bd5840f521526b5bd209467e779c57d1fbfcfe8e"
+}
