@@ -5,6 +5,7 @@ import {
   settingsEverydayJourney,
   settingsDataJourney,
   settingsLiveResetJourney,
+  settingsVisualJourney,
 } from '../support/settingsJourney';
 test('Settings control center navigation, search and persistence', async () => {
   test.setTimeout(60000);
@@ -21,4 +22,9 @@ test('Settings workspace data folders diagnostics and existing data remain safe'
 
 test('Settings layout reset keeps a real terminal and dirty editor alive', async () => {
   await settingsLiveResetJourney(launch);
+});
+
+test('Settings all sections at laptop sizes and supported zoom levels', async () => {
+  test.setTimeout(120000);
+  await settingsVisualJourney(launch, 'evidence/v0.6.3/settings-desktop');
 });

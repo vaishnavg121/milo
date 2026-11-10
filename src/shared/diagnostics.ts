@@ -1,5 +1,10 @@
 export function safeDetail(value: unknown, max = 2000) {
   return String(value ?? '')
+    .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[redacted]@')
+    .replace(
+      /((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret|authorization)["']?\s*[=:]\s*)["'][^"']*["']/gi,
+      '$1[redacted]',
+    )
     .replace(/Bearer\s+[^\s"'<>]+/gi, 'Bearer [redacted]')
     .replace(
       /((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret|authorization)\s*[=:]\s*)[^\s,;]+/gi,

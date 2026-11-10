@@ -166,7 +166,7 @@ test('Settings runtime management separates metadata, authentication and inferen
       page.getByRole('button', { name: 'Reconnect OpenCode', exact: true }),
     ).toBeVisible();
     await mkdir('evidence/v0.6.3/settings-desktop', { recursive: true });
-    await page.screenshot({ path: 'evidence/v0.6.3/settings-desktop/models.png' });
+    await page.screenshot({ path: 'evidence/v0.6.3/settings-desktop/models-management.png' });
     const facts = await app.evaluate(() => (globalThis as any).settingsFixture);
     expect(facts.inference).toBe(0);
     expect(facts.auth).toBe(1);

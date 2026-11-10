@@ -366,3 +366,124 @@ export async function settingsLiveResetJourney(
     await rm(root, { recursive: true, force: true });
   }
 }
+
+export async function settingsVisualJourney(
+  launch: (data: string) => Promise<ElectronApplication>,
+  evidence: string,
+) {
+  const data = await mkdtemp(path.join(tmpdir(), 'milo063-visual-'));
+  await mkdir(evidence, { recursive: true });
+  const app = await launch(data);
+  try {
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => {
+      if (!e.message.includes('ResizeObserver loop')) errors.push(e.message);
+    });
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const sections = [
+      ['general', 'General'],
+      ['appearance', 'Appearance'],
+      ['models', 'AI & Agents'],
+      ['workspace', 'Workspace'],
+      ['privacy', 'Data & Privacy'],
+      ['advanced', 'Advanced'],
+    ];
+    const facts = [];
+    for (const width of [1500, 900]) {
+      await app.evaluate(({ BrowserWindow }, width) => {
+        const w = BrowserWindow.getAllWindows()[0];
+        w.unmaximize();
+        w.setContentSize(width, 850);
+      }, width);
+      for (const zoom of [0.8, 1, 1.25, 1.5]) {
+        await page.evaluate(async (zoom) => {
+          const r = await window.milo.invoke('preferences.update', { zoomFactor: zoom });
+          if (!r.ok) throw Error(r.error);
+        }, zoom);
+        for (const [id, label] of sections) {
+          const mobile = page.getByLabel('Settings section', { exact: true });
+          if (await mobile.isVisible()) await mobile.selectOption(id);
+          else
+            await page
+              .getByRole('navigation', { name: 'Settings sections' })
+              .getByRole('button', { name: label, exact: true })
+              .click();
+          await page.locator('.settings-content').evaluate((e) => {
+            e.scrollTop = 0;
+          });
+          await expect(page.locator('.settings-content')).toBeVisible();
+          const metrics = await page.evaluate(() => {
+            const content = document.querySelector('.settings-content')!;
+            return {
+              width: innerWidth,
+              height: innerHeight,
+              root: document.documentElement.scrollWidth,
+              contentWidth: content.clientWidth,
+              contentScrollWidth: content.scrollWidth,
+            };
+          });
+          expect(metrics.root).toBeLessThanOrEqual(metrics.width + 1);
+          expect(metrics.contentScrollWidth).toBeLessThanOrEqual(metrics.contentWidth + 2);
+          facts.push({ windowWidth: width, zoom, section: id, ...metrics });
+          if ((width === 1500 && zoom === 1) || (width === 900 && zoom === 1.5)) {
+            const shot = await app.evaluate(async ({ BrowserWindow }) =>
+              (await BrowserWindow.getAllWindows()[0].webContents.capturePage())
+                .toPNG()
+                .toString('base64'),
+            );
+            await writeFile(
+              `${evidence}/${id}${width === 900 ? '-narrow' : ''}.png`,
+              Buffer.from(shot, 'base64'),
+            );
+          }
+        }
+      }
+    }
+    await page.evaluate(async () => {
+      await window.milo.invoke('preferences.update', { zoomFactor: 1, motion: 'reduced' });
+    });
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(1500, 850),
+    );
+    const mobile = page.getByLabel('Settings section', { exact: true });
+    if (await mobile.isVisible()) await mobile.selectOption('appearance');
+    else await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await page.getByRole('button', { name: 'Light', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.locator('.settings-content').evaluate((e) => (e.scrollTop = 0));
+    const shot = await app.evaluate(async ({ BrowserWindow }) =>
+      (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'),
+    );
+    await writeFile(`${evidence}/appearance-light.png`, Buffer.from(shot, 'base64'));
+    // Every registered result resolves to a visible control or a focusable group.
+    const registry = await import('../../src/renderer/src/settingsRegistry');
+    for (const entry of registry.settingsRegistry) {
+      await page.getByLabel('Find a Setting', { exact: true }).fill(entry.label);
+      await page
+        .getByLabel('Settings search results')
+        .getByRole('button')
+        .filter({ has: page.getByText(entry.label, { exact: true }) })
+        .click();
+      await expect(page.locator('.settings-content').locator(entry.selector).first()).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+    await writeFile(
+      `${evidence}/visual-matrix.json`,
+      JSON.stringify(
+        {
+          facts,
+          registeredSettings: registry.settingsRegistry.length,
+          rendererErrors: errors,
+          reducedMotion: true,
+          lightTheme: true,
+        },
+        null,
+        2,
+      ),
+    );
+  } finally {
+    await app.close();
+    await rm(data, { recursive: true, force: true });
+  }
+}

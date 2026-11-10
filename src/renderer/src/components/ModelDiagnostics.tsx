@@ -69,6 +69,9 @@ export function ModelDiagnostics() {
       `${m.name} ${m.id} ${m.providerId}`.toLowerCase().includes(query.toLowerCase()) &&
       (filter === 'all' || (filter === 'configured' && m.inProject) || filter === modelHealth(m)),
   );
+  useEffect(() => {
+    if (offset >= filtered.length && offset) setOffset(0);
+  }, [filtered.length, offset]);
   async function verify() {
     if (!workspace || !ack || !selected.length) return;
     const choices = models.filter((m) => selected.includes(key(m)));

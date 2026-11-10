@@ -84,7 +84,7 @@ export const settingsRegistry = [
     section: 'models',
     label: 'Model diagnostics',
     keywords: 'errors exact id verification tokens limits',
-    selector: '#model-diagnostic-details',
+    selector: '#model-diagnostic-details>summary',
   },
   {
     section: 'workspace',
@@ -126,7 +126,7 @@ export const settingsRegistry = [
     section: 'privacy',
     label: 'Application data location',
     keywords: 'local sqlite folder copy path export privacy',
-    selector: '.data-directory',
+    selector: '#data-location',
   },
   {
     section: 'advanced',

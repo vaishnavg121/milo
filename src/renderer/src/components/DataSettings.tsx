@@ -12,6 +12,7 @@ export function DataPrivacySettings() {
         description="Chats, projects, drafts and preferences live in Milo's local SQLite database."
       >
         <SettingsRow
+          id="data-location"
           title="Application data location"
           description="This folder belongs to the current Milo application profile."
         >
@@ -163,7 +164,7 @@ export function AdvancedSettings({ active }: { active: boolean }) {
         </details>
       </SettingsGroup>
       <SettingsGroup title="Application information">
-        <div className="build-facts">
+        <div className="build-facts" tabIndex={-1}>
           {[
             ['Milo', info?.version],
             ['Electron', info?.electron],

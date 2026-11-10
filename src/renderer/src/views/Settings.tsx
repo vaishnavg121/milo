@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { ModelDiagnostics } from '../components/ModelDiagnostics';
 import { ThemeStudioView } from '../components/ThemeStudio';
-import { HardDrive, Keyboard, ShieldCheck, Sparkles } from 'lucide-react';
 import type { Preferences } from '../../../shared/contracts';
-import { Button, PageHeader, SectionHeading, Dialog } from '../components/ui';
+import { Button, PageHeader, Dialog } from '../components/ui';
 import { request, useMilo } from '../state';
 import { SettingsGroup, SettingsRow } from '../components/SettingsControls';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
