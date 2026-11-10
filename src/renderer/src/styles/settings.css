@@ -258,3 +258,219 @@
     font-size: 18px;
   }
 }
+
+.settings-page .settings-section {
+  padding: 0;
+  margin: 0 0 24px;
+}
+.settings-page .studio-layout {
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 20px;
+  align-items: start;
+}
+.settings-page .studio-group {
+  padding: 16px;
+  border-radius: 13px;
+  margin: 0 0 16px;
+  background: var(--surface);
+}
+.settings-page .studio-group legend {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0 6px;
+}
+.settings-page .studio-intro {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0 0 18px;
+}
+.settings-page .base-options {
+  gap: 6px;
+}
+.settings-page .base-options button {
+  min-height: 38px;
+  font-size: 13px;
+  padding: 8px;
+}
+.settings-page .palette-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.settings-page .palette-option {
+  min-height: 66px;
+  padding: 10px;
+  gap: 8px;
+  border-radius: 10px;
+}
+.settings-page .palette-option strong {
+  font-size: 13px;
+}
+.settings-page .palette-option small {
+  font-size: 12px;
+}
+.settings-page .palette-swatches {
+  min-width: 32px;
+}
+.settings-page .palette-swatches i {
+  width: 12px;
+  height: 26px;
+}
+.settings-page .custom-color-controls {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.settings-page .custom-color-controls label {
+  min-width: 100px;
+}
+.settings-page .custom-color-controls span {
+  font-size: 13px;
+}
+.settings-page .custom-color-controls code {
+  font-size: 12px;
+}
+.settings-page .studio-preview-column {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+}
+.settings-page .theme-live-preview {
+  padding: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  background: var(--surface);
+}
+.settings-page .theme-live-preview h3 {
+  font-size: 15px;
+  margin: 0 0 12px;
+}
+.settings-page .theme-live-preview p {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.settings-page .theme-live-preview pre {
+  font-size: 12px;
+  padding: 12px;
+  background: var(--code-bg);
+  border-radius: 8px;
+  overflow: auto;
+}
+.theme-sample-accent {
+  color: var(--accent-text);
+  padding: 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: 8px;
+  background: var(--selected);
+  font-size: 13px;
+}
+.theme-sample-accent span {
+  display: block;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.settings-page .contrast-note {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 12px 0;
+}
+.settings-page .contrast-note p {
+  margin: 0;
+}
+.settings-page .advanced-appearance {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.advanced-appearance > summary {
+  padding: 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.settings-page .advanced-appearance .studio-group {
+  border: 0;
+  margin: 0;
+}
+.settings-page .effects-controls label {
+  font-size: 13px;
+}
+.settings-page .effects-controls select {
+  min-height: 38px;
+  font-size: 13px;
+}
+.shortcut-search {
+  display: block;
+  padding: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.shortcut-search input {
+  width: 100%;
+  min-height: 38px;
+  font-size: 14px;
+}
+.shortcuts-list {
+  margin: 0;
+}
+.shortcuts-list > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 18px;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+.shortcuts-list > div:last-child {
+  border: 0;
+}
+.shortcuts-list dd {
+  margin: 0;
+}
+.shortcuts-list kbd {
+  font-size: 13px;
+  padding: 5px 8px;
+  white-space: nowrap;
+}
+.settings-empty {
+  padding: 16px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.settings-status {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+@media (max-width: 1250px) {
+  .settings-page .studio-layout {
+    display: flex;
+    flex-direction: column;
+  }
+  .settings-page .studio-controls {
+    width: 100%;
+  }
+  .settings-page .studio-preview-column {
+    width: 100%;
+    position: static;
+  }
+  .settings-page .theme-live-preview {
+    max-width: none;
+  }
+}
+@media (max-width: 780px) {
+  .settings-page .palette-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .settings-page .palette-option small {
+    display: none;
+  }
+  .settings-page .palette-swatches {
+    display: none;
+  }
+  .shortcuts-list > div {
+    font-size: 13px;
+    padding: 12px;
+  }
+  .shortcuts-list kbd {
+    font-size: 12px;
+  }
+}

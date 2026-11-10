@@ -244,9 +244,9 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
     await picker.getByRole('button', { name: 'Test Connection', exact: true }).click();
     await expect(picker).toContainText('SELF_SIGNED_CERT_IN_CHAIN');
     await expect(picker.getByLabel('Selected model details')).toContainText('configured');
-    await mkdir('evidence/v0.6.2-correction/mock-ui', { recursive: true });
+    await mkdir('evidence/v0.6.3/mock-ui', { recursive: true });
     await page.screenshot({
-      path: 'evidence/v0.6.2-correction/mock-ui/model-picker.png',
+      path: 'evidence/v0.6.3/mock-ui/model-picker.png',
       animations: 'disabled',
     });
     await picker.getByRole('button', { name: 'Cancel · keep previous model', exact: true }).click();
@@ -274,7 +274,7 @@ test('Settings exposes complete actual model diagnostics without automatic infer
     await expect(page.locator('.diagnostic-table tbody tr').first()).toBeVisible();
     await page.locator('.verification-batch summary').click();
     await expect(page.getByRole('button', { name: 'Run approved batch' })).toBeDisabled();
-    await page.screenshot({ path: 'evidence/v0.6.2-correction/ux/diagnostics.png' });
+    await page.screenshot({ path: 'evidence/v0.6.3/ux/diagnostics.png' });
   } finally {
     await app.close();
     await rm(root, { recursive: true, force: true });

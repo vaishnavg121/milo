@@ -45,9 +45,9 @@ test('secure native desktop boot', async () => {
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setBounds({ width: 900, height: 640 }),
     );
-    await mkdir('evidence/v0.6.2-correction/regression', { recursive: true });
+    await mkdir('evidence/v0.6.3/regression', { recursive: true });
     await page.screenshot({
-      path: 'evidence/v0.6.2-correction/regression/compact.png',
+      path: 'evidence/v0.6.3/regression/compact.png',
       animations: 'disabled',
     });
   } finally {

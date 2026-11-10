@@ -13,8 +13,8 @@ test('projects, local notes, search, preferences, window state, and restart', as
   try {
     let page = await app.firstWindow();
     await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
-    await mkdir('evidence/v0.6.2-correction/regression', { recursive: true });
-    await page.screenshot({ path: 'evidence/v0.6.2-correction/regression/home.png', animations: 'disabled' });
+    await mkdir('evidence/v0.6.3/regression', { recursive: true });
+    await page.screenshot({ path: 'evidence/v0.6.3/regression/home.png', animations: 'disabled' });
     // Mock the native picker result, exercising the real directory-grant validation path.
     await app.evaluate(({ dialog }, directory) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] });
@@ -56,7 +56,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
       page.getByRole('heading', { name: 'Architecture notebook', exact: true }),
     ).toBeVisible();
     await page.screenshot({
-      path: 'evidence/v0.6.2-correction/regression/conversation.png',
+      path: 'evidence/v0.6.3/regression/conversation.png',
       animations: 'disabled',
     });
     await page.keyboard.press('Control+k');
@@ -72,9 +72,10 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Sunset palette' }).click();
+    await page.locator('.advanced-appearance').evaluate((el)=>{(el as HTMLDetailsElement).open=true;});
     await page.getByLabel('Motion preference').selectOption('reduced');
     await page.getByRole('button', { name: 'General', exact: true }).click();
-    await page.getByLabel('Save notes with Enter').uncheck();
+    await page.getByLabel('Send with Enter').uncheck();
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0];
       w.setBounds({ x: 85, y: 95, width: 1110, height: 730 });
@@ -101,7 +102,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     );
     await expect(page.getByLabel('Motion preference')).toHaveValue('reduced');
     await page.getByRole('button', { name: 'General', exact: true }).click();
-    await expect(page.getByLabel('Save notes with Enter')).not.toBeChecked();
+    await expect(page.getByLabel('Send with Enter')).not.toBeChecked();
     expect(
       await page.evaluate(() =>
         getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
@@ -130,7 +131,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await page.getByRole('button', { name: 'Save project' }).click();
     await expect(page.getByRole('heading', { name: 'Lighthouse studio' })).toBeVisible();
     await page.screenshot({
-      path: 'evidence/v0.6.2-correction/regression/project.png',
+      path: 'evidence/v0.6.3/regression/project.png',
       animations: 'disabled',
     });
     await page.getByRole('button', { name: 'Remove project from Milo' }).click();

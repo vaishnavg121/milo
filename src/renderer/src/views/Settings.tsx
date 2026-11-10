@@ -5,6 +5,8 @@ import { HardDrive, Keyboard, ShieldCheck, Sparkles } from 'lucide-react';
 import type { Preferences } from '../../../shared/contracts';
 import { Button, PageHeader, SectionHeading } from '../components/ui';
 import { request, useMilo } from '../state';
+import { SettingsGroup, SettingsRow } from '../components/SettingsControls';
+import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
 import { settingsSections, findSettings, type SettingsSection } from '../settingsRegistry';
 export function SettingsView({
   openWorkspace,
@@ -190,14 +192,12 @@ export function SettingsView({
           <div hidden={section !== 'appearance'}>
             <ThemeStudioView />
           </div>
-          <section className="settings-section" hidden={section !== 'general'}>
-            <SectionHeading title="Everyday preferences" />
-            <div className="settings-card">
-              <label className="setting-row">
-                <div>
-                  <h3>Interface font</h3>
-                  <p>System fonts already installed on Windows.</p>
-                </div>
+          <div hidden={section !== 'general'}>
+            <SettingsGroup title="Interface" description="Make Milo comfortable on your display.">
+              <SettingsRow
+                title="Interface font"
+                description="Use system fonts available on Windows."
+              >
                 <select
                   aria-label="Interface font"
                   value={preferences.fontFamily || 'system'}
@@ -209,33 +209,58 @@ export function SettingsView({
                   <option value="segoe">Segoe UI</option>
                   <option value="arial">Arial</option>
                 </select>
-              </label>
-              <label className="setting-row">
-                <div>
-                  <h3>Save notes with Enter</h3>
-                  <p>Use Shift+Enter for a new line. Ctrl+Enter always saves.</p>
-                </div>
+              </SettingsRow>
+              <SettingsRow
+                title="Application zoom"
+                description="Ctrl+Plus and Ctrl+Minus adjust zoom; Ctrl+0 resets it."
+              >
+                <select
+                  aria-label="Application zoom"
+                  value={preferences.zoomFactor || 1}
+                  onChange={(e) => save({ zoomFactor: Number(e.target.value) })}
+                >
+                  {[0.8, 0.9, 1, 1.1, 1.25, 1.5].map((z) => (
+                    <option key={z} value={z}>
+                      {z * 100}%
+                    </option>
+                  ))}
+                </select>
+              </SettingsRow>
+              <SettingsRow
+                title="Compact sidebar"
+                description="Collapse the main sidebar to leave more space for work."
+              >
                 <input
                   type="checkbox"
-                  className="switch"
-                  checked={preferences.sendWithEnter}
-                  onChange={(e) => save({ sendWithEnter: e.target.checked })}
-                />
-              </label>
-              <label className="setting-row">
-                <div>
-                  <h3>Compact sidebar</h3>
-                  <p>More room for the work in front of you.</p>
-                </div>
-                <input
-                  type="checkbox"
-                  className="switch"
+                  role="switch"
+                  aria-label="Compact sidebar"
                   checked={preferences.sidebarCollapsed}
                   onChange={(e) => save({ sidebarCollapsed: e.target.checked })}
                 />
-              </label>
-            </div>
-          </section>
+              </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="Conversation behavior">
+              <SettingsRow
+                title="Send with Enter"
+                description="Enter sends an AI message or saves a local note. Shift+Enter adds a line. Ctrl+Enter always submits."
+              >
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Send with Enter"
+                  checked={preferences.sendWithEnter}
+                  onChange={(e) => save({ sendWithEnter: e.target.checked })}
+                />
+              </SettingsRow>
+              <SettingsRow
+                title="Draft retention"
+                description="Unsent conversation drafts are saved locally as you type, including when switching views."
+              >
+                <span className="settings-status">Always enabled</span>
+              </SettingsRow>
+            </SettingsGroup>
+            <KeyboardShortcuts />
+          </div>
           <section
             className="settings-section"
             hidden={section !== 'privacy' && section !== 'advanced'}
@@ -282,27 +307,6 @@ export function SettingsView({
               </div>
             </div>
           </section>
-          <div className="keyboard-reference" hidden={section !== 'general'}>
-            <span>
-              <kbd>Ctrl Shift W</kbd> work tools
-            </span>
-            <span>
-              <kbd>Ctrl Shift L</kbd> all conversations
-            </span>
-            <Keyboard size={16} />
-            <span>
-              <kbd>Ctrl K</kbd> search
-            </span>
-            <span>
-              <kbd>Ctrl N</kbd> new chat
-            </span>
-            <span>
-              <kbd>Ctrl ,</kbd> settings
-            </span>
-            <span>
-              <kbd>Ctrl Shift H</kbd> home
-            </span>
-          </div>
         </div>
       </div>
     </div>

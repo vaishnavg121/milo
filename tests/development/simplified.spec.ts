@@ -10,7 +10,7 @@ test('development attachments, modes, local export and restored drafts', async (
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/v0.6.2-correction/development-ux',
+    'evidence/v0.6.3/development-ux',
   );
 });
 test('development browser isolation and navigation', async ({ devUrl }) => {
@@ -20,6 +20,6 @@ test('development browser isolation and navigation', async ({ devUrl }) => {
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/v0.6.2-correction/development-ux',
+    'evidence/v0.6.3/development-ux',
   );
 });

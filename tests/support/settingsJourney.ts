@@ -76,3 +76,88 @@ export async function settingsShellJourney(
     await rm(data, { recursive: true, force: true });
   }
 }
+
+export async function settingsEverydayJourney(
+  launch: (data: string) => Promise<ElectronApplication>,
+  evidence: string,
+) {
+  const data = await mkdtemp(path.join(tmpdir(), 'milo063-everyday-'));
+  await mkdir(evidence, { recursive: true });
+  let app = await launch(data);
+  try {
+    let page = await app.firstWindow();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByLabel('Interface font', { exact: true }).selectOption('arial');
+    await page.getByRole('switch', { name: 'Send with Enter', exact: true }).uncheck();
+    await page.getByLabel('Application zoom', { exact: true }).selectOption('1.25');
+    await expect
+      .poll(() =>
+        app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].webContents.getZoomFactor(),
+        ),
+      )
+      .toBe(1.25);
+    await page.getByLabel('Search keyboard shortcuts').fill('zoom');
+    await expect(page.locator('.shortcuts-list>div')).toHaveCount(3);
+    await page.screenshot({ path: `${evidence}/general.png` });
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await page.getByRole('button', { name: 'Forest palette', exact: true }).click();
+    await page.getByRole('button', { name: 'Triple', exact: true }).click();
+    await page.getByLabel('Primary accent color').fill('#ccbbef');
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'custom');
+    await page.getByText('Advanced Appearance', { exact: true }).click();
+    await page.getByLabel('Background style').selectOption('mesh');
+    await page.getByLabel('Ambient motion').selectOption('subtle');
+    await page.getByLabel('Motion preference').selectOption('reduced');
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Saved on this device' }),
+    ).toBeVisible();
+    await page.screenshot({ path: `${evidence}/appearance.png` });
+    await page.getByRole('button', { name: 'Reset theme', exact: true }).click();
+    await page.getByRole('button', { name: 'Keep theme', exact: true }).click();
+    await expect(page.getByLabel('Background style')).toHaveValue('mesh');
+    await page.getByRole('button', { name: 'Reset theme', exact: true }).click();
+    await page.getByRole('button', { name: 'Restore default theme', exact: true }).click();
+    await expect(page.getByLabel('Background style')).toHaveValue('solid');
+    const prefs = await page.evaluate(async () => {
+      const r = await window.milo.invoke('snapshot', undefined);
+      return r.ok ? r.value.preferences : null;
+    });
+    expect(prefs?.fontFamily).toBe('arial');
+    expect(prefs?.sendWithEnter).toBe(false);
+    expect(prefs?.zoomFactor).toBe(1.25);
+    expect(prefs?.motion).toBe('reduced');
+    await app.close();
+    app = await launch(data);
+    page = await app.firstWindow();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Appearance', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByRole('button', { name: 'General', exact: true }).click();
+    await expect(page.getByLabel('Interface font', { exact: true })).toHaveValue('arial');
+    await expect(
+      page.getByRole('switch', { name: 'Send with Enter', exact: true }),
+    ).not.toBeChecked();
+    await expect(page.getByLabel('Application zoom')).toHaveValue('1.25');
+    await writeFile(
+      `${evidence}/everyday.json`,
+      JSON.stringify(
+        {
+          fontPersisted: true,
+          zoomPersisted: true,
+          keyboardPreferencePersisted: true,
+          themeResetConfirmed: true,
+          resetOnlyTheme: true,
+          customAccents: true,
+        },
+        null,
+        2,
+      ),
+    );
+  } finally {
+    await app.close();
+    await rm(data, { recursive: true, force: true });
+  }
+}

@@ -1,10 +1,12 @@
+import { useState } from 'react';
 import { Check, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
 import { defaultStudio, palettes, type ThemeStudio } from '../../../shared/appearance';
 import { request, useMilo } from '../state';
-import { Button, SectionHeading } from './ui';
+import { Button, SectionHeading, Dialog } from './ui';
 
 export function ThemeStudioView() {
   const { data, studio, updateStudio, themeSaving, themeError, attempt, refresh } = useMilo();
+  const [reset, setReset] = useState(false);
   const count = studio.accentMode === 'single' ? 1 : studio.accentMode === 'dual' ? 2 : 3;
   const update = <K extends keyof ThemeStudio>(key: K, value: ThemeStudio[K]) =>
     updateStudio({ [key]: value });
@@ -16,12 +18,12 @@ export function ThemeStudioView() {
         </span>
       </SectionHeading>
       <p className="studio-intro">
-        A little atmosphere. A lot more you. Every change previews across your workspace.
+        Choose your appearance, palette and accents. Changes apply immediately.
       </p>
       <div className="studio-layout">
         <div className="studio-controls">
           <fieldset className="studio-group">
-            <legend>Base appearance</legend>
+            <legend>Appearance mode</legend>
             <div className="base-options">
               {(
                 [
@@ -44,7 +46,7 @@ export function ThemeStudioView() {
             </div>
           </fieldset>
           <fieldset className="studio-group">
-            <legend>Palette</legend>
+            <legend>Theme presets</legend>
             <div className="palette-options">
               {palettes.map((palette) => (
                 <button
@@ -120,124 +122,110 @@ export function ThemeStudioView() {
               Foreground and button text adapt to keep custom accents readable.
             </p>
           </fieldset>
-          <fieldset className="studio-group effects-controls">
-            <legend>Atmosphere & effects</legend>
-            <label>
-              Background
-              <select
-                aria-label="Background style"
-                value={studio.background}
-                onChange={(e) => update('background', e.target.value as ThemeStudio['background'])}
-              >
-                {[
-                  ['solid', 'Solid'],
-                  ['waves', 'Flowing Waves'],
-                  ['aurora', 'Aurora'],
-                  ['mesh', 'Mesh'],
-                  ['radial', 'Radial'],
-                ].map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Glass intensity
-              <select
-                aria-label="Glass intensity"
-                value={studio.glass}
-                onChange={(e) => update('glass', e.target.value as ThemeStudio['glass'])}
-              >
-                <option value="off">Off</option>
-                <option value="subtle">Subtle</option>
-                <option value="frosted">Frosted</option>
-              </select>
-            </label>
-            <label>
-              Ambient motion
-              <select
-                aria-label="Ambient motion"
-                value={studio.motion}
-                onChange={(e) => update('motion', e.target.value as ThemeStudio['motion'])}
-              >
-                <option value="off">Off</option>
-                <option value="subtle">Subtle</option>
-                <option value="normal">Normal</option>
-              </select>
-            </label>
-            <label>
-              Motion preference
-              <select
-                aria-label="Motion preference"
-                value={data.preferences.motion}
-                onChange={(e) =>
-                  void attempt(async () => {
-                    await request('preferences.update', {
-                      motion: e.target.value as 'system' | 'reduced',
-                    });
-                    await refresh();
-                  })
-                }
-              >
-                <option value="system">Follow Windows</option>
-                <option value="reduced">Always reduce motion</option>
-              </select>
-            </label>
-            <label className="range-label">
-              Gradient intensity<output>{studio.gradientIntensity}%</output>
-              <input
-                type="range"
-                aria-label="Gradient intensity"
-                min={0}
-                max={100}
-                value={studio.gradientIntensity}
-                onChange={(e) => update('gradientIntensity', Number(e.target.value))}
-              />
-            </label>
-            <label className="range-label">
-              Animation speed<output>{studio.animationSpeed}%</output>
-              <input
-                type="range"
-                aria-label="Animation speed"
-                min={10}
-                max={100}
-                value={studio.animationSpeed}
-                onChange={(e) => update('animationSpeed', Number(e.target.value))}
-              />
-            </label>
-          </fieldset>
+          <details className="advanced-appearance">
+            <summary>Advanced Appearance</summary>
+            <fieldset className="studio-group effects-controls">
+              <legend>Atmosphere & effects</legend>
+              <label>
+                Background
+                <select
+                  aria-label="Background style"
+                  value={studio.background}
+                  onChange={(e) =>
+                    update('background', e.target.value as ThemeStudio['background'])
+                  }
+                >
+                  {[
+                    ['solid', 'Solid'],
+                    ['waves', 'Flowing Waves'],
+                    ['aurora', 'Aurora'],
+                    ['mesh', 'Mesh'],
+                    ['radial', 'Radial'],
+                  ].map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Glass intensity
+                <select
+                  aria-label="Glass intensity"
+                  value={studio.glass}
+                  onChange={(e) => update('glass', e.target.value as ThemeStudio['glass'])}
+                >
+                  <option value="off">Off</option>
+                  <option value="subtle">Subtle</option>
+                  <option value="frosted">Frosted</option>
+                </select>
+              </label>
+              <label>
+                Ambient motion
+                <select
+                  aria-label="Ambient motion"
+                  value={studio.motion}
+                  onChange={(e) => update('motion', e.target.value as ThemeStudio['motion'])}
+                >
+                  <option value="off">Off</option>
+                  <option value="subtle">Subtle</option>
+                  <option value="normal">Normal</option>
+                </select>
+              </label>
+              <label>
+                Motion preference
+                <select
+                  aria-label="Motion preference"
+                  value={data.preferences.motion}
+                  onChange={(e) =>
+                    void attempt(async () => {
+                      await request('preferences.update', {
+                        motion: e.target.value as 'system' | 'reduced',
+                      });
+                      await refresh();
+                    })
+                  }
+                >
+                  <option value="system">Follow Windows</option>
+                  <option value="reduced">Always reduce motion</option>
+                </select>
+              </label>
+              <label className="range-label">
+                Gradient intensity<output>{studio.gradientIntensity}%</output>
+                <input
+                  type="range"
+                  aria-label="Gradient intensity"
+                  min={0}
+                  max={100}
+                  value={studio.gradientIntensity}
+                  onChange={(e) => update('gradientIntensity', Number(e.target.value))}
+                />
+              </label>
+              <label className="range-label">
+                Animation speed<output>{studio.animationSpeed}%</output>
+                <input
+                  type="range"
+                  aria-label="Animation speed"
+                  min={10}
+                  max={100}
+                  value={studio.animationSpeed}
+                  onChange={(e) => update('animationSpeed', Number(e.target.value))}
+                />
+              </label>
+            </fieldset>
+          </details>
         </div>
         <aside className="studio-preview-column">
-          <div className="theme-live-preview">
-            <div className="preview-title">
-              <span />
-              <span />
-              <span />
-              <small>YOUR WORKSPACE</small>
+          <div className="theme-live-preview" aria-label="Live theme preview">
+            <h3>Live preview</h3>
+            <p>Readable text on your selected surface.</p>
+            <div className="theme-sample-accent">
+              <strong>Accent</strong>
+              <span>Selected state</span>
             </div>
-            <div className="preview-content">
-              <div className="preview-nav">
-                <i />
-                <i />
-                <i />
-              </div>
-              <div>
-                <span className="eyebrow">MADE FOR YOUR FOCUS</span>
-                <h3>A space that feels right.</h3>
-                <p>
-                  Readable surfaces. Quiet accents.
-                  <br />
-                  Room for the work that matters.
-                </p>
-                <span className="preview-button">
-                  Your next idea <Sparkles size={12} />
-                </span>
-                <div className="preview-code">
-                  <span>const</span> possibilities = <b>true</b>;
-                </div>
-              </div>
-            </div>
+            <pre>
+              <code>const theme = "{studio.palette}";</code>
+            </pre>
           </div>
           <div className="contrast-note">
             <ShieldCheck size={16} />
@@ -246,14 +234,32 @@ export function ThemeStudioView() {
               window is inactive or hidden.
             </p>
           </div>
-          <Button
-            onClick={() => updateStudio({ ...defaultStudio, colors: [...defaultStudio.colors] })}
-          >
+          <Button onClick={() => setReset(true)}>
             <RotateCcw size={13} />
             Reset theme
           </Button>
         </aside>
       </div>
+      {reset && (
+        <Dialog title="Reset theme?" close={() => setReset(false)}>
+          <p>
+            Restore the default appearance, palette, accents and effects. Fonts, zoom, workspace
+            preferences and data stay unchanged.
+          </p>
+          <div className="dialog-actions">
+            <Button onClick={() => setReset(false)}>Keep theme</Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                updateStudio({ ...defaultStudio, colors: [...defaultStudio.colors] });
+                setReset(false);
+              }}
+            >
+              Restore default theme
+            </Button>
+          </div>
+        </Dialog>
+      )}
       {themeError && (
         <div className="inline-error" role="alert">
           Theme preview is active, but saving failed: {themeError}{' '}
