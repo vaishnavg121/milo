@@ -1166,3 +1166,10 @@ html[data-motion='reduced'] .composer-popover button {
 .dock-canvas[data-dragging] .dock-tab [role='tab'] {
   cursor: grabbing;
 }
+
+/* Model names wrap in natural rows; pagination remains bounded by discovery. */
+.selection-model-list { height: auto; overflow-x: hidden; scrollbar-gutter: stable; padding: 3px; }
+.selection-model-list [role='option'] { min-height: 60px; padding: 10px; border-radius: 9px; }
+.selection-model-list strong { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; font-size: 13px; }
+.selection-model-list [role='option'] > small { flex: 0 0 auto; }
+.composer-popover > header { flex-shrink: 0; }

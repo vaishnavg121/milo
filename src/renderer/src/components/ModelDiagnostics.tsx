@@ -1,3 +1,4 @@
+import { compareProviders } from '../../../shared/modelOrder';
 import { useState, useEffect } from 'react';
 import { modelHealth, type AgentModel, type ModelVerification } from '../../../shared/agent';
 import { useAgent } from '../agentState';
@@ -177,7 +178,7 @@ export function ModelDiagnostics() {
         id="provider-management"
       >
         {state?.catalogue.providers.length ? (
-          state.catalogue.providers.map((p) => (
+          state.catalogue.providers.slice().sort(compareProviders).map((p) => (
             <SettingsRow
               key={p.id}
               title={p.name}

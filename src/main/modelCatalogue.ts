@@ -1,3 +1,4 @@
+import { compareModels, compareProviders } from '../shared/modelOrder';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AgentInfo, IntegrationInfo, ModelInfo, ProviderInfo } from '@opencode/client';
@@ -268,7 +269,7 @@ export class ModelCatalogue {
           profiles,
         } as AgentProviderInfo;
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort(compareProviders);
     const favorite = this.repo.setting<string[]>('agent.favorites', []),
       recent = this.repo.setting<Record<string, string>>('agent.recentModels', {});
     this.all.clear();
@@ -418,11 +419,7 @@ export class ModelCatalogue {
     if (input.filter === 'favorites') items = items.filter((m) => m.favorite);
     if (input.filter === 'recent') items = items.filter((m) => m.recentAt);
     if (input.filter === 'project') items = items.filter((m) => m.inProject);
-    items.sort(
-      input.filter === 'recent'
-        ? (a, b) => (b.recentAt || '').localeCompare(a.recentAt || '')
-        : (a, b) => a.providerId.localeCompare(b.providerId) || a.name.localeCompare(b.name),
-    );
+    items.sort(compareModels);
     return {
       items: structuredClone(items.slice(input.offset, input.offset + 60)),
       total: items.length,

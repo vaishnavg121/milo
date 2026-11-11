@@ -1,3 +1,4 @@
+import { compareProviders } from '../../../shared/modelOrder';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { modelHealth, variantLabel, type AgentModel } from '../../../shared/agent';
@@ -169,7 +170,7 @@ export function ModelPicker({
             onChange={(e) => setProvider(e.target.value)}
           >
             <option value="">All providers</option>
-            {state?.catalogue.providers.map((p) => (
+            {state?.catalogue.providers.slice().sort(compareProviders).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

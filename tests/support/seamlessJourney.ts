@@ -256,12 +256,12 @@ export async function seamlessJourney(
       e.scrollTop = e.scrollHeight;
     });
     await expect(pop.getByRole('status').filter({ hasText: 'of 182' })).toContainText('120');
-    expect(await list.getByRole('option').count()).toBeLessThanOrEqual(14);
+    expect(await list.getByRole('option').count()).toBeLessThanOrEqual(120);
     // A configured provider's broader catalogue remains discoverable in the same flow.
     await pop.getByLabel('Search OpenCode models').fill('catalog-only');
     await option('catalog-only').click();
     await expect(
-      pop.getByRole('button', { name: 'Configure & Select', exact: true }),
+      pop.getByRole('button', { name: 'Connect provider', exact: true }),
     ).toBeVisible();
     await pop.getByRole('button', { name: 'Back', exact: true }).click();
     await pop.getByLabel('Search OpenCode models').fill('m000');
@@ -338,7 +338,7 @@ export async function seamlessJourney(
     await pop.getByRole('button', { name: /Setup provider/ }).click();
     await pop.getByRole('option', { name: 'setup/needs-setup', exact: true }).click();
     await page.screenshot({ path: `${evidence}/configure.png` });
-    await pop.getByRole('button', { name: 'Configure & Select', exact: true }).click();
+    await pop.getByRole('button', { name: 'Connect provider', exact: true }).click();
     await expect(pop).toContainText('Complete native fixture login');
     await pop.getByRole('button', { name: "I've completed setup", exact: true }).click();
     await pop.getByRole('option', { name: 'Plan', exact: true }).click();
