@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 export function ChoiceSelect({
@@ -78,7 +79,7 @@ export function ChoiceSelect({
         }}
       >
         {options.find((o) => o.id === value)?.label || label}
-        <span aria-hidden>⌄</span>
+        <ChevronDown size={14} aria-hidden="true" />
       </button>
       {open &&
         createPortal(

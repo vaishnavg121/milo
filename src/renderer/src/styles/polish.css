@@ -1,0 +1,24 @@
+/* Shared geometry uses the existing live Theme Studio palette. */
+.button, .icon-button, .nav-item, .recent-item, .dock-tab, .choice-select {
+  border-radius: var(--radius-sm);
+}
+.button { font-size: 13px; min-height: 36px; }
+.icon-button { min-width: 32px; min-height: 32px; }
+.button-primary { background: var(--accent); }
+.dialog, .composer-popover, .dropdown-menu, .choice-menu { border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.toast { border-radius: var(--radius); background: var(--raised); border: 1px solid var(--border-strong); font-size: 13px; }
+.project-card, .search-dialog { border-radius: var(--radius); }
+.sidebar .eyebrow, .sidebar-section-label { font-size: var(--text-sm); }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+button:disabled { cursor: default; }
+.composer-popover { overflow: hidden; }
+.selection-stage { overflow-y: auto; overflow-x: hidden; min-height: 0; overscroll-behavior: contain; }
+.selection-model-list { max-height: min(260px, 40vh) !important; }
+.selection-model-list [role='option'] { margin-bottom: 3px; }
+.model-chip > svg { flex-shrink: 0; }
+.dialog { max-width: calc(100vw - 24px); }
+.zoom-controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.zoom-controls select { max-width:100px; }
+@media(max-width:780px) { .button { white-space: normal; } .chat-header { flex-wrap:wrap; } }
