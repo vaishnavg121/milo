@@ -33,7 +33,7 @@ function Desktop() {
       setRouteReady(true);
       return;
     }
-    void request('chat.create', {})
+    void request('chat.create', {draft:true})
       .then(async (chat) => {
         await refresh();
         setRoute({ page: 'chat', id: chat.id });
@@ -91,7 +91,7 @@ function Desktop() {
       creatingChat.current = true;
       void attempt(async () => {
         try {
-          const chat = await request('chat.create', { projectId });
+          const chat = await request('chat.create', { projectId, draft:true });
           await refresh();
           setRoute({ page: 'chat', id: chat.id });
         } finally {
@@ -106,7 +106,8 @@ function Desktop() {
     const chat =
       data.chats.find((c) => c.id === id) ||
       [...data.chats].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-    if (chat) setRoute({ page: 'chat', id: chat.id });
+    if (lastConversation.current && !data.chats.some(c=>c.id===lastConversation.current)) setRoute({page:'chat',id:lastConversation.current});
+    else if (chat) setRoute({ page: 'chat', id: chat.id });
     else newChat();
   };
   const openProject = () =>

@@ -269,6 +269,7 @@ export interface AgentOperations {
       variantId?: string | null;
       interfaceMode?: 'chat' | 'work';
       chatId?: string;
+      firstPrompt?: string;
     };
     output: AgentSession;
   };

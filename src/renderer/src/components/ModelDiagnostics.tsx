@@ -1,4 +1,4 @@
-import { compareProviders } from '../../../shared/modelOrder';
+import { compareProviders, compareModels } from '../../../shared/modelOrder';
 import { useState, useEffect } from 'react';
 import { modelHealth, type AgentModel, type ModelVerification } from '../../../shared/agent';
 import { useAgent } from '../agentState';
@@ -57,7 +57,7 @@ export function ModelDiagnostics() {
       return request('agent.audit', { workspaceId: workspace.id });
     });
     if (result) {
-      setModels(result.models);
+      setModels(result.models.slice().sort(compareModels));
       setCheckedAt(new Date().toISOString());
       setMessage(
         `${result.models.length} model entries. Metadata only; no inference was submitted.`,

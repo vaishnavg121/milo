@@ -10,6 +10,6 @@ test('development live docking and cancellation', async ({ devUrl }) => {
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/v0.6.3/docking-development',
+    'evidence/v0.6.4/docking-development',
   );
 });

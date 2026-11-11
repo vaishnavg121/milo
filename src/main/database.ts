@@ -1,3 +1,4 @@
+import { conversationTitle } from '../shared/conversationTitle';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -40,6 +41,43 @@ export const migration3 = `
 `;
 export class Repository {
   readonly db: DatabaseSync;
+  // One temporary composer per project, outside the chats table and history.
+  private drafts = new Map<string, Chat>();
+  beginChat(projectId: string | null = null): Chat {
+    if (!this.drafts.size) for (const c of this.setting<Chat[]>('chat.unsent',[]).slice(0,32)) {
+      if (!this.get('SELECT id FROM chats WHERE id=?',c.id)) this.drafts.set(c.id,c);
+    }
+    if (projectId) this.project(projectId);
+    const existing = [...this.drafts.values()].find(c => c.projectId === projectId);
+    if (existing) return existing;
+    if (this.drafts.size >= 32) throw Error('Submit an existing draft before opening another project draft.');
+    const at = new Date().toISOString();
+    const chat = {id:randomUUID(),title:'Untitled chat',projectId,pinned:false,createdAt:at,updatedAt:at,messageCount:0};
+    this.drafts.set(chat.id, chat);
+    this.saveSetting("chat.unsent",[...this.drafts.values()]);
+    return chat;
+  }
+  submitDraft(id: string, text: string, agent = false) {
+    if (!text.trim()) throw Error('Write a message first.');
+    const draft = this.drafts.get(id);
+    if (!draft) return;
+    this.transaction(() => {
+      if (draft.projectId) this.project(draft.projectId);
+      this.run('INSERT INTO chats VALUES(?,?,?,?,?,?)',id,conversationTitle(text),draft.projectId,0,draft.createdAt,new Date().toISOString());
+      const messageId = randomUUID();
+      this.run('INSERT INTO messages(id,chatId,content,role,createdAt) VALUES(?,?,?,?,?)',messageId,id,text,'user',new Date().toISOString());
+      if (agent) this.saveSetting(`chat.pendingFirst/${id}`,messageId);
+      this.activity('chat.created',id,`Created ${conversationTitle(text)}`,draft.projectId);
+    });
+    this.drafts.delete(id);
+    this.saveSetting("chat.unsent",[...this.drafts.values()]);
+  }
+  pendingFirst(id: string) { return this.setting<string | null>(`chat.pendingFirst/${id}`,null); }
+  autoTitle(id: string, text: string) {
+    if (!this.setting(`chat.autoTitle/${id}`,false)) return;
+    this.run('UPDATE chats SET title=? WHERE id=?',conversationTitle(text),id);
+    this.saveSetting(`chat.autoTitle/${id}`,false);
+  }
   constructor(filename: string) {
     this.db = new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
@@ -147,6 +185,7 @@ export class Repository {
     });
   }
   private chatRow(id: string): Chat {
+    if (this.drafts.has(id)) return this.drafts.get(id)!;
     const chat = this.get<Chat>(
       'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount, (SELECT id FROM agent_sessions a WHERE a.chatId=c.id) AS agentSessionId FROM chats c WHERE id=?',
       id,
@@ -154,12 +193,14 @@ export class Repository {
     if (!chat) throw new Error('Chat no longer exists.');
     return { ...chat, pinned: Boolean(chat.pinned) };
   }
-  createChat(title = 'Untitled chat', projectId: string | null = null): Chat {
+  createChat(initialTitle?: string, projectId: string | null = null): Chat {
+    const title = initialTitle ?? 'Untitled chat';
     return this.transaction(() => {
       if (projectId) this.project(projectId);
       const id = randomUUID(),
         at = new Date().toISOString();
       this.run('INSERT INTO chats VALUES(?,?,?,?,?,?)', id, title, projectId, 0, at, at);
+      if (initialTitle === undefined) this.saveSetting(`chat.autoTitle/${id}`,true);
       this.activity('chat.created', id, `Created ${title}`, projectId);
       return this.chatRow(id);
     });
@@ -172,6 +213,11 @@ export class Repository {
   }): Chat {
     return this.transaction(() => {
       const old = this.chatRow(input.id);
+      if (input.title !== undefined) this.saveSetting(`chat.autoTitle/${input.id}`,false);
+      if (this.drafts.has(input.id)) {
+        if (input.projectId) this.project(input.projectId);
+        const next = {...old,...input}; this.drafts.set(input.id,next); this.saveSetting("chat.unsent",[...this.drafts.values()]); return next;
+      }
       if (old.agentSessionId && input.projectId !== undefined && input.projectId !== old.projectId)
         throw new Error(
           'An OpenCode chat retains its original project mapping. Create a new session to change projects.',
@@ -216,6 +262,7 @@ export class Repository {
     return {
       chat,
       messages,
+      pendingAgent: Boolean(this.pendingFirst(id)),
       draft: this.setting<string>(`chat.draft/${id}`, ''),
       interfaceMode: this.setting<'chat' | 'work'>(
         `chat.mode/${id}`,
@@ -240,15 +287,8 @@ export class Repository {
         'user',
         at,
       );
-      const title =
-        chat.title === 'Untitled chat'
-          ? content
-              .split(/\r?\n/)
-              .find((line) => line.trim())!
-              .replace(/[#*`]/g, '')
-              .trim()
-              .slice(0, 80) || 'Untitled chat'
-          : chat.title;
+      if (!chat.messageCount) this.autoTitle(chatId, content);
+      const title = this.chatRow(chatId).title;
       this.run('UPDATE chats SET title=?,updatedAt=? WHERE id=?', title, at, chatId);
       if (chat.projectId)
         this.run('UPDATE projects SET updatedAt=? WHERE id=?', at, chat.projectId);

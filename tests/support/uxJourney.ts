@@ -23,7 +23,7 @@ export async function uxJourney(
       if (!r.ok) throw Error(r.error);
       return r.value;
     });
-    expect(initial.chats).toHaveLength(1); // React strict effects must not duplicate startup chats.
+    expect(initial.chats).toHaveLength(0); // React strict effects must not duplicate startup chats.
     await app.evaluate(({ ipcMain, dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
       dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
@@ -189,7 +189,7 @@ export async function uxJourney(
       const r = await window.milo.invoke('snapshot', undefined);
       return r.ok ? r.value.chats.length : 0;
     });
-    expect(count).toBe(2);
+    expect(count).toBe(1);
     await page.getByRole('button', { name: 'Local notes', exact: true }).click();
     await page.getByLabel('Write a local note').fill('A newer conversation');
     await page.getByRole('button', { name: 'Save local note', exact: true }).click();

@@ -90,6 +90,7 @@ export type AppInfo = {
   packaged: boolean;
 };
 export type ChatDetail = {
+  pendingAgent?: boolean;
   chat: Chat;
   messages: Message[];
   draft?: string;
@@ -113,7 +114,7 @@ export interface Operations
   'chat.mode': { input: { id: string; mode: 'chat' | 'work' }; output: boolean };
   'chat.draft': { input: { id: string; text: string }; output: boolean };
   'chat.export': { input: { id: string; format: 'markdown' | 'json' }; output: boolean };
-  'chat.create': { input: { title?: string; projectId?: string | null }; output: Chat };
+  'chat.create': { input: { title?: string; projectId?: string | null; draft?: boolean }; output: Chat };
   'chat.update': {
     input: { id: string; title?: string; pinned?: boolean; projectId?: string | null };
     output: Chat;

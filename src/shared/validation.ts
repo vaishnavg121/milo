@@ -204,6 +204,7 @@ export const schemas = {
     variantId: z.string().min(1).max(100).nullable().optional(),
     interfaceMode: z.enum(['chat', 'work']).optional(),
     chatId: id.optional(),
+    firstPrompt: z.string().trim().min(1).max(30000).optional(),
   }),
   'agent.resume': z.strictObject({ workspaceId: id, id }),
   'agent.prompt': z.strictObject({
@@ -270,7 +271,7 @@ export const schemas = {
   'chat.mode': z.strictObject({ id, mode: z.enum(['chat', 'work']) }),
   'chat.draft': z.strictObject({ id, text: z.string().max(100000) }),
   'chat.export': z.strictObject({ id, format: z.enum(['markdown', 'json']) }),
-  'chat.create': z.strictObject({ title: name.optional(), projectId: projectId.optional() }),
+  'chat.create': z.strictObject({ title: name.optional(), projectId: projectId.optional(), draft: z.boolean().optional() }),
   'chat.update': z.strictObject({
     id,
     title: name.optional(),

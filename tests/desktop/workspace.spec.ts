@@ -20,7 +20,7 @@ test('functional workspace: real explorer, Monaco, conflicts, PowerShell, Git, a
     const { shutdownPid } = await workspaceJourney(
       app,
       root,
-      'evidence/v0.6.3/workspace-desktop',
+      'evidence/v0.6.4/workspace-desktop',
     );
     await app.close();
     await expect
@@ -54,7 +54,7 @@ test('functional workspace: real explorer, Monaco, conflicts, PowerShell, Git, a
       true,
     );
     await page.screenshot({
-      path: 'evidence/v0.6.3/workspace-compact.png',
+      path: 'evidence/v0.6.4/workspace-compact.png',
       animations: 'disabled',
     });
   } finally {

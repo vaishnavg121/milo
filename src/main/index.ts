@@ -89,6 +89,7 @@ async function agentDispatch(operation: Operation, input: any) {
       workspace.root(input.workspaceId);
       return input.afterRevision === agents.version ? null : agents.snapshot(input.workspaceId);
     case 'agent.create':
+      if (input.chatId && input.firstPrompt) repository.submitDraft(input.chatId,input.firstPrompt,true);
       return agents.create(input);
     case 'agent.resume':
       return agents.resume(input.workspaceId, input.id);
@@ -384,7 +385,7 @@ async function dispatch(operation: Operation, input: any) {
       return true;
     }
     case 'chat.create':
-      return repository.createChat(input.title, input.projectId);
+      return input.draft ? repository.beginChat(input.projectId) : repository.createChat(input.title, input.projectId);
     case 'chat.update':
       return repository.updateChat(input);
     case 'chat.remove': {
@@ -411,7 +412,10 @@ async function dispatch(operation: Operation, input: any) {
         'image',
         'pdf',
       ]);
-      const message = repository.saveMessage(input.chatId, input.content);
+      const before = repository.chat(input.chatId).chat.messageCount;
+      repository.submitDraft(input.chatId,input.content);
+      const message = before === 0 && repository.chat(input.chatId).messages.length === 1
+        ? repository.chat(input.chatId).messages[0] : repository.saveMessage(input.chatId, input.content);
       repository.saveSetting(`chat.draft/${input.chatId}`, '');
       if (attached.refs.length) {
         repository.db

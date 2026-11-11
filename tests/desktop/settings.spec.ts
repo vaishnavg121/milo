@@ -9,15 +9,15 @@ import {
 } from '../support/settingsJourney';
 test('Settings control center navigation, search and persistence', async () => {
   test.setTimeout(60000);
-  await settingsShellJourney(launch, 'evidence/v0.6.3/settings-desktop');
+  await settingsShellJourney(launch, 'evidence/v0.6.4/settings-desktop');
 });
 
 test('Settings everyday preferences, theme reset scope and persistence', async () => {
-  await settingsEverydayJourney(launch, 'evidence/v0.6.3/settings-desktop');
+  await settingsEverydayJourney(launch, 'evidence/v0.6.4/settings-desktop');
 });
 
 test('Settings workspace data folders diagnostics and existing data remain safe', async () => {
-  await settingsDataJourney(launch, 'evidence/v0.6.3/settings-desktop');
+  await settingsDataJourney(launch, 'evidence/v0.6.4/settings-desktop');
 });
 
 test('Settings layout reset keeps a real terminal and dirty editor alive', async () => {
@@ -26,5 +26,5 @@ test('Settings layout reset keeps a real terminal and dirty editor alive', async
 
 test('Settings all sections at laptop sizes and supported zoom levels', async () => {
   test.setTimeout(120000);
-  await settingsVisualJourney(launch, 'evidence/v0.6.3/settings-desktop');
+  await settingsVisualJourney(launch, 'evidence/v0.6.4/settings-desktop');
 });

@@ -9,6 +9,7 @@ import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
+const draftChoices = new Map<string, {providerId:string;modelId:string;agentId:string;variantId:string|null}>();
 export function AgentPanel({
   chatId,
   openChat,
@@ -31,12 +32,13 @@ export function AgentPanel({
   archivedMessages?: Message[];
 }) {
   const { state, workspace, error, busy, run } = useAgent();
-  const { data } = useMilo();
-  const [providerId, setProvider] = useState(''),
-    [modelId, setModel] = useState(''),
-    [agentId, setAgent] = useState(''),
+  const { data, refresh } = useMilo();
+  const submitting = useRef(false);
+  const [providerId, setProvider] = useState(chatId ? draftChoices.get(chatId)?.providerId || '' : ''),
+    [modelId, setModel] = useState(chatId ? draftChoices.get(chatId)?.modelId || '' : ''),
+    [agentId, setAgent] = useState(chatId ? draftChoices.get(chatId)?.agentId || '' : ''),
     [projectId, setProject] = useState('');
-  const [variantId, setVariant] = useState<string | null>(null);
+  const [variantId, setVariant] = useState<string | null>(chatId ? draftChoices.get(chatId)?.variantId || null : null);
   const [localPrompt, setLocalPrompt] = useState(''),
     [newSession, setNewSession] = useState(false),
     [detection, setDetection] = useState('');
@@ -62,7 +64,10 @@ export function AgentPanel({
     state?.catalogue.agents.some((a) => a.id === session.agentId) &&
     (!session.variantId || selectedModel.variants.includes(session.variantId)),
   );
+  const priorWorkspace = useRef(workspace?.id);
   useEffect(() => {
+    if (priorWorkspace.current === workspace?.id) return;
+    priorWorkspace.current = workspace?.id;
     setProvider('');
     setModel('');
     setAgent('');
@@ -70,6 +75,11 @@ export function AgentPanel({
     setNewSession(false);
     if (!onDraft) setPrompt('');
   }, [workspace?.id]);
+  useEffect(() => {
+    if (!chatId) return;
+    draftChoices.set(chatId,{providerId,modelId,agentId,variantId});
+    if(draftChoices.size>64) draftChoices.delete(draftChoices.keys().next().value!);
+  },[chatId,providerId,modelId,agentId,variantId]);
   useEffect(() => {
     if (showSetup && !agentId && state?.catalogue.agents.some((a) => a.id === 'build'))
       setAgent('build');
@@ -89,6 +99,8 @@ export function AgentPanel({
       (chatId && !prompt.trim())
     )
       return;
+    if (submitting.current) return;
+    submitting.current = true;
     const result = await run(() =>
       request('agent.create', {
         workspaceId: workspace.id,
@@ -100,8 +112,11 @@ export function AgentPanel({
         interfaceMode,
         ...(chatId ? { chatId } : {}),
         title: `OpenCode · ${workspace.name}`,
+        ...(chatId ? {firstPrompt:prompt} : {}),
       }),
     );
+    submitting.current = false;
+    await refresh();
     if (result) {
       setNewSession(false);
       if (chatId && prompt.trim()) {
@@ -385,7 +400,7 @@ export function AgentPanel({
           </Button>
         </div>
       )}
-      {mapped && !matches && archivedMessages.length > 0 && (
+      {((mapped && !matches) || showSetup) && archivedMessages.length > 0 && (
         <div className="agent-message-scroll">
           {archivedMessages
             .filter((m) => m.chatId === chatId)

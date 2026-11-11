@@ -46,6 +46,7 @@ export function ChatView({
     [mode, setMode] = useState<'chat' | 'work'>('chat');
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
   const draftInitialized = useRef(false);
+  const submitting = useRef(false);
   const updatedAt = data.chats.find((c) => c.id === id)?.updatedAt;
   const mapping = data.chats.find((c) => c.id === id)?.agentSessionId;
   useEffect(() => {
@@ -57,7 +58,7 @@ export function ChatView({
           if (!draftInitialized.current) {
             draftInitialized.current = true;
             setText(d.draft || '');
-            setAI(Boolean(d.chat.agentSessionId) || d.messages.length === 0);
+            setAI(Boolean(d.chat.agentSessionId) || Boolean(d.pendingAgent) || d.messages.length === 0);
             setMode(d.interfaceMode || 'chat');
           } else if (d.chat.agentSessionId) setAI(true);
         }
@@ -91,7 +92,8 @@ export function ChatView({
     }
   }
   async function save() {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     try {
       await request('message.save', { chatId: id, content: text, attachments: attachmentIds });
@@ -102,6 +104,7 @@ export function ChatView({
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }

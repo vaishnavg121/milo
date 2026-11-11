@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { zipFixture } from './zipFixture';
 export async function simplifiedJourney(
   launch: (data: string) => Promise<ElectronApplication>,
-  evidence = 'evidence/v0.6.3/ux',
+  evidence = 'evidence/v0.6.4/ux',
 ) {
   const root = await mkdtemp(path.join(tmpdir(), 'milo050-ux-')),
     textFile = path.join(root, 'note.md'),
@@ -100,9 +100,9 @@ export async function simplifiedJourney(
     await expect(page.locator('.attachment-chip')).toHaveCount(3);
     await page.getByRole('button', { name: 'Remove Pasted image.png', exact: true }).click();
     const rejected = await page.evaluate(async () => {
-      const snapshot = await window.milo.invoke('snapshot', undefined);
+      const snapshot = await window.milo.invoke('chat.create', {draft:true});
       if (!snapshot.ok) throw Error(snapshot.error);
-      return window.milo.dropAttachments(snapshot.value.chats[0].id, [
+      return window.milo.dropAttachments(snapshot.value.id, [
         new File(['fake'], 'win.ini'),
       ]);
     });

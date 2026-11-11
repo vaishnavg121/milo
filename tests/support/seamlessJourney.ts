@@ -13,9 +13,9 @@ export async function seamlessJourney(
     const page = await app.firstWindow();
     await expect(page.getByLabel('Draft message')).toBeVisible();
     const chatId = await page.evaluate(async () => {
-      const r = await window.milo.invoke('snapshot', undefined);
+      const r = await window.milo.invoke('chat.create', {draft:true});
       if (!r.ok) throw Error(r.error);
-      return r.value.chats[0].id;
+      return r.value.id;
     });
     await app.evaluate(
       ({ ipcMain, dialog }, { root, chatId }) => {

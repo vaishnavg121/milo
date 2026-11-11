@@ -17,7 +17,7 @@ test('packaged Settings navigation and search', async () => {
           process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/v0.6.3/settings-packaged',
+    'evidence/v0.6.4/settings-packaged',
   );
 });
 test('packaged Settings everyday appearance preferences', async () => {
@@ -29,7 +29,7 @@ test('packaged Settings everyday appearance preferences', async () => {
           process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/v0.6.3/settings-packaged',
+    'evidence/v0.6.4/settings-packaged',
   );
 });
 test('packaged Settings data diagnostics and preservation', async () => {
@@ -41,7 +41,7 @@ test('packaged Settings data diagnostics and preservation', async () => {
           process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/v0.6.3/settings-packaged',
+    'evidence/v0.6.4/settings-packaged',
   );
 });
 test('packaged Settings live layout reset', async () => {
@@ -63,6 +63,6 @@ test('packaged Settings responsive sections and zoom', async () => {
           process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/v0.6.3/settings-packaged',
+    'evidence/v0.6.4/settings-packaged',
   );
 });

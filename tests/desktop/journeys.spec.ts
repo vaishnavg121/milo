@@ -13,8 +13,8 @@ test('projects, local notes, search, preferences, window state, and restart', as
   try {
     let page = await app.firstWindow();
     await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
-    await mkdir('evidence/v0.6.3/regression', { recursive: true });
-    await page.screenshot({ path: 'evidence/v0.6.3/regression/home.png', animations: 'disabled' });
+    await mkdir('evidence/v0.6.4/regression', { recursive: true });
+    await page.screenshot({ path: 'evidence/v0.6.4/regression/home.png', animations: 'disabled' });
     // Mock the native picker result, exercising the real directory-grant validation path.
     await app.evaluate(({ dialog }, directory) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] });
@@ -56,7 +56,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
       page.getByRole('heading', { name: 'Architecture notebook', exact: true }),
     ).toBeVisible();
     await page.screenshot({
-      path: 'evidence/v0.6.3/regression/conversation.png',
+      path: 'evidence/v0.6.4/regression/conversation.png',
       animations: 'disabled',
     });
     await page.keyboard.press('Control+k');
@@ -131,7 +131,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await page.getByRole('button', { name: 'Save project' }).click();
     await expect(page.getByRole('heading', { name: 'Lighthouse studio' })).toBeVisible();
     await page.screenshot({
-      path: 'evidence/v0.6.3/regression/project.png',
+      path: 'evidence/v0.6.4/regression/project.png',
       animations: 'disabled',
     });
     await page.getByRole('button', { name: 'Remove project from Milo' }).click();
@@ -146,8 +146,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await expect(page.getByLabel('Project', { exact: true })).toHaveValue('');
     await page.getByRole('button', { name: 'Chat actions' }).click();
     await page.getByRole('menuitem', { name: 'Delete chat' }).click();
-    await expect(page.locator('.chat-library-row')).toHaveCount(1);
-    await expect(page.locator('.chat-library-row')).toContainText('Untitled chat');
+    await expect(page.locator('.chat-library-row')).toHaveCount(0);
   } finally {
     await app.close();
     await rm(data, { recursive: true, force: true });
