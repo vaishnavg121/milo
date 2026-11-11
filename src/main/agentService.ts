@@ -422,7 +422,11 @@ export class AgentService {
     if (this.workspaceId !== input.workspaceId)
       throw new Error('Connect the selected workspace first.');
     const original = input.chatId ? this.repo.chat(input.chatId) : null;
-    if (original && (original.chat.agentSessionId || original.messages.some(m => m.id !== this.repo.pendingFirst(original.chat.id))))
+    if (
+      original &&
+      (original.chat.agentSessionId ||
+        original.messages.some((m) => m.id !== this.repo.pendingFirst(original.chat.id)))
+    )
       throw Error(
         'Only a new empty conversation can be connected. Existing history was preserved.',
       );

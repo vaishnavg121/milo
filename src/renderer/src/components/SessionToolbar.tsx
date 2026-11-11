@@ -229,7 +229,8 @@ export function SessionToolbar({
     change(safe);
     close();
   }
-  const start = 0, visible = items;
+  const start = 0,
+    visible = items;
   const agentOptions = state?.catalogue.agents.map((a) => ({ id: a.id, label: a.name })) || [];
   const efforts = [
     { id: '', label: 'Default' },
@@ -333,7 +334,9 @@ export function SessionToolbar({
                   onChange={(e) => setProviderQuery(e.target.value)}
                 />
                 <div className="selection-options">
-                  {state?.catalogue.providers.slice().sort(compareProviders)
+                  {state?.catalogue.providers
+                    .slice()
+                    .sort(compareProviders)
                     .filter((p) =>
                       `${p.name} ${p.id}`.toLowerCase().includes(providerQuery.toLowerCase()),
                     )
@@ -414,7 +417,9 @@ export function SessionToolbar({
                     );
                     const host = e.currentTarget;
                     host.querySelector<HTMLElement>(`[data-model-index="${next}"]`)?.focus();
-                    host.querySelector<HTMLElement>(`[data-model-index="${next}"]`)?.scrollIntoView({block:'nearest'});
+                    host
+                      .querySelector<HTMLElement>(`[data-model-index="${next}"]`)
+                      ?.scrollIntoView({ block: 'nearest' });
                   }}
                 >
                   <div>

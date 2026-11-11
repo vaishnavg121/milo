@@ -40,7 +40,11 @@ export class AgentRepository {
     > & { chatId?: string },
   ) {
     const existing = input.chatId ? this.repo.chat(input.chatId) : null;
-    if (existing && (existing.chat.agentSessionId || existing.messages.some(m => m.id !== this.repo.pendingFirst(existing.chat.id))))
+    if (
+      existing &&
+      (existing.chat.agentSessionId ||
+        existing.messages.some((m) => m.id !== this.repo.pendingFirst(existing.chat.id)))
+    )
       throw Error(
         'Only a new empty chat can be connected. Existing history is preserved; start a new OpenCode conversation.',
       );
@@ -129,13 +133,13 @@ export class AgentRepository {
         .run(session.updatedAt, session.chatId);
       const first = messages.find((m) => m.role === 'user' && m.content.trim());
       if (first) {
-        this.repo.autoTitle(session.chatId,first.content);
+        this.repo.autoTitle(session.chatId, first.content);
         const pending = this.repo.pendingFirst(session.chatId);
         if (pending) {
-          const local = this.repo.chat(session.chatId).messages.find(m => m.id === pending);
+          const local = this.repo.chat(session.chatId).messages.find((m) => m.id === pending);
           if (local?.content === first.content) {
             this.repo.db.prepare('DELETE FROM messages WHERE id=?').run(pending);
-            this.repo.saveSetting(`chat.pendingFirst/${session.chatId}`,null);
+            this.repo.saveSetting(`chat.pendingFirst/${session.chatId}`, null);
           }
         }
       }

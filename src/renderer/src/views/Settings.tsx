@@ -1,3 +1,4 @@
+import { zoomSteps } from '../../../shared/zoom';
 import { useState, useEffect, useRef } from 'react';
 import { ModelDiagnostics } from '../components/ModelDiagnostics';
 import { ThemeStudioView } from '../components/ThemeStudio';
@@ -278,17 +279,57 @@ export function SettingsView({
                 title="Application zoom"
                 description="Ctrl+Plus and Ctrl+Minus adjust zoom; Ctrl+0 resets it."
               >
-                <select
-                  aria-label="Application zoom"
-                  value={preferences.zoomFactor || 1}
-                  onChange={(e) => save({ zoomFactor: Number(e.target.value) })}
-                >
-                  {[0.8, 0.9, 1, 1.1, 1.25, 1.5].map((z) => (
-                    <option key={z} value={z}>
-                      {z * 100}%
-                    </option>
-                  ))}
-                </select>
+                <div className="zoom-controls">
+                  <Button
+                    type="button"
+                    aria-label="Zoom out"
+                    disabled={(preferences.zoomFactor || 1) <= 0.8}
+                    onClick={() =>
+                      void attempt(async () => {
+                        await request('app.zoom', { action: 'out' });
+                        await refresh();
+                      })
+                    }
+                  >
+                    −
+                  </Button>
+                  <select
+                    aria-label="Application zoom"
+                    value={preferences.zoomFactor || 1}
+                    onChange={(e) => save({ zoomFactor: Number(e.target.value) })}
+                  >
+                    {zoomSteps.map((z) => (
+                      <option key={z} value={z}>
+                        {z * 100}%
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    aria-label="Zoom in"
+                    disabled={(preferences.zoomFactor || 1) >= 2}
+                    onClick={() =>
+                      void attempt(async () => {
+                        await request('app.zoom', { action: 'in' });
+                        await refresh();
+                      })
+                    }
+                  >
+                    +
+                  </Button>
+                  <Button
+                    type="button"
+                    aria-label="Reset application zoom"
+                    onClick={() =>
+                      void attempt(async () => {
+                        await request('app.zoom', { action: 'reset' });
+                        await refresh();
+                      })
+                    }
+                  >
+                    Reset
+                  </Button>
+                </div>
               </SettingsRow>
               <SettingsRow
                 title="Compact sidebar"

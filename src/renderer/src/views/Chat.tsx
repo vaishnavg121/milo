@@ -58,7 +58,9 @@ export function ChatView({
           if (!draftInitialized.current) {
             draftInitialized.current = true;
             setText(d.draft || '');
-            setAI(Boolean(d.chat.agentSessionId) || Boolean(d.pendingAgent) || d.messages.length === 0);
+            setAI(
+              Boolean(d.chat.agentSessionId) || Boolean(d.pendingAgent) || d.messages.length === 0,
+            );
             setMode(d.interfaceMode || 'chat');
           } else if (d.chat.agentSessionId) setAI(true);
         }

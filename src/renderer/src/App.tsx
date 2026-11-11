@@ -33,7 +33,7 @@ function Desktop() {
       setRouteReady(true);
       return;
     }
-    void request('chat.create', {draft:true})
+    void request('chat.create', { draft: true })
       .then(async (chat) => {
         await refresh();
         setRoute({ page: 'chat', id: chat.id });
@@ -91,7 +91,7 @@ function Desktop() {
       creatingChat.current = true;
       void attempt(async () => {
         try {
-          const chat = await request('chat.create', { projectId, draft:true });
+          const chat = await request('chat.create', { projectId, draft: true });
           await refresh();
           setRoute({ page: 'chat', id: chat.id });
         } finally {
@@ -106,7 +106,8 @@ function Desktop() {
     const chat =
       data.chats.find((c) => c.id === id) ||
       [...data.chats].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-    if (lastConversation.current && !data.chats.some(c=>c.id===lastConversation.current)) setRoute({page:'chat',id:lastConversation.current});
+    if (lastConversation.current && !data.chats.some((c) => c.id === lastConversation.current))
+      setRoute({ page: 'chat', id: lastConversation.current });
     else if (chat) setRoute({ page: 'chat', id: chat.id });
     else newChat();
   };
@@ -124,6 +125,10 @@ function Desktop() {
   useEffect(
     () =>
       window.milo?.onShortcut((action) => {
+        if (action === 'preferences') {
+          void refresh();
+          return;
+        }
         if (action === 'search') setSearch(true);
         else if (action === 'new-chat') newChat();
         else if (action === 'home') openConversation();
@@ -135,13 +140,14 @@ function Desktop() {
     const key = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return;
       const letter = event.key.toLowerCase();
-      if (['+', '=', '-', '0'].includes(letter)) {
+      // Native input is consumed in before-input-event. This fallback covers
+      // renderer-dispatched keys (including CDP) that bypass that Electron hook.
+      if (!event.defaultPrevented && ['+', '=', '-', '0'].includes(letter)) {
         event.preventDefault();
-        void request('app.zoom', {
-          action: letter === '0' ? 'reset' : letter === '-' ? 'out' : 'in',
-        });
+        void request('app.zoom', {action:letter==='0'?'reset':letter==='-'?'out':'in'});
         return;
       }
+
       if (event.shiftKey && letter === 'w') {
         event.preventDefault();
         setRoute({ page: 'workspace' });

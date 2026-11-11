@@ -1,3 +1,4 @@
+import { zoomSteps } from '../shared/zoom';
 import {
   app,
   BrowserWindow,
@@ -89,7 +90,8 @@ async function agentDispatch(operation: Operation, input: any) {
       workspace.root(input.workspaceId);
       return input.afterRevision === agents.version ? null : agents.snapshot(input.workspaceId);
     case 'agent.create':
-      if (input.chatId && input.firstPrompt) repository.submitDraft(input.chatId,input.firstPrompt,true);
+      if (input.chatId && input.firstPrompt)
+        repository.submitDraft(input.chatId, input.firstPrompt, true);
       return agents.create(input);
     case 'agent.resume':
       return agents.resume(input.workspaceId, input.id);
@@ -232,7 +234,7 @@ function shortcut(action: 'search' | 'new-chat' | 'home' | 'settings') {
   mainWindow?.webContents.send('milo:shortcut', action);
 }
 function changeZoom(action: 'in' | 'out' | 'reset') {
-  const steps = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
+  const steps: readonly number[] = zoomSteps;
   const current = repository.preferences().zoomFactor || 1;
   const index = Math.max(0, steps.indexOf(current));
   const value =
@@ -241,6 +243,7 @@ function changeZoom(action: 'in' | 'out' | 'reset') {
       : steps[Math.max(0, Math.min(steps.length - 1, index + (action === 'in' ? 1 : -1)))];
   repository.updatePreferences({ zoomFactor: value });
   mainWindow?.webContents.setZoomFactor(value);
+  mainWindow?.webContents.send('milo:shortcut', 'preferences');
   return value;
 }
 function saveWindow() {
@@ -385,7 +388,9 @@ async function dispatch(operation: Operation, input: any) {
       return true;
     }
     case 'chat.create':
-      return input.draft ? repository.beginChat(input.projectId) : repository.createChat(input.title, input.projectId);
+      return input.draft
+        ? repository.beginChat(input.projectId)
+        : repository.createChat(input.title, input.projectId);
     case 'chat.update':
       return repository.updateChat(input);
     case 'chat.remove': {
@@ -413,9 +418,11 @@ async function dispatch(operation: Operation, input: any) {
         'pdf',
       ]);
       const before = repository.chat(input.chatId).chat.messageCount;
-      repository.submitDraft(input.chatId,input.content);
-      const message = before === 0 && repository.chat(input.chatId).messages.length === 1
-        ? repository.chat(input.chatId).messages[0] : repository.saveMessage(input.chatId, input.content);
+      repository.submitDraft(input.chatId, input.content);
+      const message =
+        before === 0 && repository.chat(input.chatId).messages.length === 1
+          ? repository.chat(input.chatId).messages[0]
+          : repository.saveMessage(input.chatId, input.content);
       repository.saveSetting(`chat.draft/${input.chatId}`, '');
       if (attached.refs.length) {
         repository.db

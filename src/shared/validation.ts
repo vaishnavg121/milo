@@ -271,7 +271,11 @@ export const schemas = {
   'chat.mode': z.strictObject({ id, mode: z.enum(['chat', 'work']) }),
   'chat.draft': z.strictObject({ id, text: z.string().max(100000) }),
   'chat.export': z.strictObject({ id, format: z.enum(['markdown', 'json']) }),
-  'chat.create': z.strictObject({ title: name.optional(), projectId: projectId.optional(), draft: z.boolean().optional() }),
+  'chat.create': z.strictObject({
+    title: name.optional(),
+    projectId: projectId.optional(),
+    draft: z.boolean().optional(),
+  }),
   'chat.update': z.strictObject({
     id,
     title: name.optional(),
@@ -299,6 +303,8 @@ export const schemas = {
         z.literal(1.1),
         z.literal(1.25),
         z.literal(1.5),
+        z.literal(1.75),
+        z.literal(2),
       ])
       .optional(),
     fontFamily: z.enum(['system', 'segoe', 'arial']).optional(),

@@ -44,17 +44,27 @@ export class Repository {
   // One temporary composer per project, outside the chats table and history.
   private drafts = new Map<string, Chat>();
   beginChat(projectId: string | null = null): Chat {
-    if (!this.drafts.size) for (const c of this.setting<Chat[]>('chat.unsent',[]).slice(0,32)) {
-      if (!this.get('SELECT id FROM chats WHERE id=?',c.id)) this.drafts.set(c.id,c);
-    }
+    if (!this.drafts.size)
+      for (const c of this.setting<Chat[]>('chat.unsent', []).slice(0, 32)) {
+        if (!this.get('SELECT id FROM chats WHERE id=?', c.id)) this.drafts.set(c.id, c);
+      }
     if (projectId) this.project(projectId);
-    const existing = [...this.drafts.values()].find(c => c.projectId === projectId);
+    const existing = [...this.drafts.values()].find((c) => c.projectId === projectId);
     if (existing) return existing;
-    if (this.drafts.size >= 32) throw Error('Submit an existing draft before opening another project draft.');
+    if (this.drafts.size >= 32)
+      throw Error('Submit an existing draft before opening another project draft.');
     const at = new Date().toISOString();
-    const chat = {id:randomUUID(),title:'Untitled chat',projectId,pinned:false,createdAt:at,updatedAt:at,messageCount:0};
+    const chat = {
+      id: randomUUID(),
+      title: 'Untitled chat',
+      projectId,
+      pinned: false,
+      createdAt: at,
+      updatedAt: at,
+      messageCount: 0,
+    };
     this.drafts.set(chat.id, chat);
-    this.saveSetting("chat.unsent",[...this.drafts.values()]);
+    this.saveSetting('chat.unsent', [...this.drafts.values()]);
     return chat;
   }
   submitDraft(id: string, text: string, agent = false) {
@@ -63,20 +73,37 @@ export class Repository {
     if (!draft) return;
     this.transaction(() => {
       if (draft.projectId) this.project(draft.projectId);
-      this.run('INSERT INTO chats VALUES(?,?,?,?,?,?)',id,conversationTitle(text),draft.projectId,0,draft.createdAt,new Date().toISOString());
+      this.run(
+        'INSERT INTO chats VALUES(?,?,?,?,?,?)',
+        id,
+        conversationTitle(text),
+        draft.projectId,
+        0,
+        draft.createdAt,
+        new Date().toISOString(),
+      );
       const messageId = randomUUID();
-      this.run('INSERT INTO messages(id,chatId,content,role,createdAt) VALUES(?,?,?,?,?)',messageId,id,text,'user',new Date().toISOString());
-      if (agent) this.saveSetting(`chat.pendingFirst/${id}`,messageId);
-      this.activity('chat.created',id,`Created ${conversationTitle(text)}`,draft.projectId);
+      this.run(
+        'INSERT INTO messages(id,chatId,content,role,createdAt) VALUES(?,?,?,?,?)',
+        messageId,
+        id,
+        text,
+        'user',
+        new Date().toISOString(),
+      );
+      if (agent) this.saveSetting(`chat.pendingFirst/${id}`, messageId);
+      this.activity('chat.created', id, `Created ${conversationTitle(text)}`, draft.projectId);
     });
     this.drafts.delete(id);
-    this.saveSetting("chat.unsent",[...this.drafts.values()]);
+    this.saveSetting('chat.unsent', [...this.drafts.values()]);
   }
-  pendingFirst(id: string) { return this.setting<string | null>(`chat.pendingFirst/${id}`,null); }
+  pendingFirst(id: string) {
+    return this.setting<string | null>(`chat.pendingFirst/${id}`, null);
+  }
   autoTitle(id: string, text: string) {
-    if (!this.setting(`chat.autoTitle/${id}`,false)) return;
-    this.run('UPDATE chats SET title=? WHERE id=?',conversationTitle(text),id);
-    this.saveSetting(`chat.autoTitle/${id}`,false);
+    if (!this.setting(`chat.autoTitle/${id}`, false)) return;
+    this.run('UPDATE chats SET title=? WHERE id=?', conversationTitle(text), id);
+    this.saveSetting(`chat.autoTitle/${id}`, false);
   }
   constructor(filename: string) {
     this.db = new DatabaseSync(filename);
@@ -200,7 +227,7 @@ export class Repository {
       const id = randomUUID(),
         at = new Date().toISOString();
       this.run('INSERT INTO chats VALUES(?,?,?,?,?,?)', id, title, projectId, 0, at, at);
-      if (initialTitle === undefined) this.saveSetting(`chat.autoTitle/${id}`,true);
+      if (initialTitle === undefined) this.saveSetting(`chat.autoTitle/${id}`, true);
       this.activity('chat.created', id, `Created ${title}`, projectId);
       return this.chatRow(id);
     });
@@ -213,10 +240,13 @@ export class Repository {
   }): Chat {
     return this.transaction(() => {
       const old = this.chatRow(input.id);
-      if (input.title !== undefined) this.saveSetting(`chat.autoTitle/${input.id}`,false);
+      if (input.title !== undefined) this.saveSetting(`chat.autoTitle/${input.id}`, false);
       if (this.drafts.has(input.id)) {
         if (input.projectId) this.project(input.projectId);
-        const next = {...old,...input}; this.drafts.set(input.id,next); this.saveSetting("chat.unsent",[...this.drafts.values()]); return next;
+        const next = { ...old, ...input };
+        this.drafts.set(input.id, next);
+        this.saveSetting('chat.unsent', [...this.drafts.values()]);
+        return next;
       }
       if (old.agentSessionId && input.projectId !== undefined && input.projectId !== old.projectId)
         throw new Error(

@@ -114,7 +114,10 @@ export interface Operations
   'chat.mode': { input: { id: string; mode: 'chat' | 'work' }; output: boolean };
   'chat.draft': { input: { id: string; text: string }; output: boolean };
   'chat.export': { input: { id: string; format: 'markdown' | 'json' }; output: boolean };
-  'chat.create': { input: { title?: string; projectId?: string | null; draft?: boolean }; output: Chat };
+  'chat.create': {
+    input: { title?: string; projectId?: string | null; draft?: boolean };
+    output: Chat;
+  };
   'chat.update': {
     input: { id: string; title?: string; pinned?: boolean; projectId?: string | null };
     output: Chat;
@@ -153,7 +156,9 @@ export interface MiloBridge {
     input: Operations[K]['input'],
   ): Promise<Result<Operations[K]['output']>>;
   dropAttachments(chatId: string, files: File[]): Promise<Result<Attachment[]>>;
-  onShortcut(listener: (action: 'search' | 'new-chat' | 'home' | 'settings') => void): () => void;
+  onShortcut(
+    listener: (action: 'search' | 'new-chat' | 'home' | 'settings' | 'preferences') => void,
+  ): () => void;
 }
 declare global {
   interface Window {

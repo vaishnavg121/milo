@@ -9,7 +9,10 @@ import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
-const draftChoices = new Map<string, {providerId:string;modelId:string;agentId:string;variantId:string|null}>();
+const draftChoices = new Map<
+  string,
+  { providerId: string; modelId: string; agentId: string; variantId: string | null }
+>();
 export function AgentPanel({
   chatId,
   openChat,
@@ -34,11 +37,15 @@ export function AgentPanel({
   const { state, workspace, error, busy, run } = useAgent();
   const { data, refresh } = useMilo();
   const submitting = useRef(false);
-  const [providerId, setProvider] = useState(chatId ? draftChoices.get(chatId)?.providerId || '' : ''),
+  const [providerId, setProvider] = useState(
+      chatId ? draftChoices.get(chatId)?.providerId || '' : '',
+    ),
     [modelId, setModel] = useState(chatId ? draftChoices.get(chatId)?.modelId || '' : ''),
     [agentId, setAgent] = useState(chatId ? draftChoices.get(chatId)?.agentId || '' : ''),
     [projectId, setProject] = useState('');
-  const [variantId, setVariant] = useState<string | null>(chatId ? draftChoices.get(chatId)?.variantId || null : null);
+  const [variantId, setVariant] = useState<string | null>(
+    chatId ? draftChoices.get(chatId)?.variantId || null : null,
+  );
   const [localPrompt, setLocalPrompt] = useState(''),
     [newSession, setNewSession] = useState(false),
     [detection, setDetection] = useState('');
@@ -77,9 +84,9 @@ export function AgentPanel({
   }, [workspace?.id]);
   useEffect(() => {
     if (!chatId) return;
-    draftChoices.set(chatId,{providerId,modelId,agentId,variantId});
-    if(draftChoices.size>64) draftChoices.delete(draftChoices.keys().next().value!);
-  },[chatId,providerId,modelId,agentId,variantId]);
+    draftChoices.set(chatId, { providerId, modelId, agentId, variantId });
+    if (draftChoices.size > 64) draftChoices.delete(draftChoices.keys().next().value!);
+  }, [chatId, providerId, modelId, agentId, variantId]);
   useEffect(() => {
     if (showSetup && !agentId && state?.catalogue.agents.some((a) => a.id === 'build'))
       setAgent('build');
@@ -112,7 +119,7 @@ export function AgentPanel({
         interfaceMode,
         ...(chatId ? { chatId } : {}),
         title: `OpenCode · ${workspace.name}`,
-        ...(chatId ? {firstPrompt:prompt} : {}),
+        ...(chatId ? { firstPrompt: prompt } : {}),
       }),
     );
     submitting.current = false;

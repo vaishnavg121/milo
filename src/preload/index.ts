@@ -95,7 +95,7 @@ const bridge: MiloBridge = {
   onShortcut(listener) {
     const handler = (
       _event: Electron.IpcRendererEvent,
-      action: 'search' | 'new-chat' | 'home' | 'settings',
+      action: 'search' | 'new-chat' | 'home' | 'settings' | 'preferences',
     ) => listener(action);
     ipcRenderer.on('milo:shortcut', handler);
     return () => ipcRenderer.removeListener('milo:shortcut', handler);
