@@ -446,8 +446,16 @@ export function SessionToolbar({
                           {allowed(m)
                             ? modelHealth(m) === 'VERIFIED'
                               ? 'Verified'
-                              : 'Configured'
-                            : 'Setup'}
+                              : modelHealth(m) === 'ERROR'
+                                ? 'Error'
+                                : 'Configured'
+                            : !chatCapable(m)
+                              ? 'Not for chat'
+                              : modelHealth(m) === 'UNAVAILABLE'
+                                ? 'Unavailable'
+                                : modelHealth(m) === 'UNKNOWN'
+                                  ? 'Unknown'
+                                  : 'Setup'}
                         </small>
                       </button>
                     ))}
@@ -462,11 +470,16 @@ export function SessionToolbar({
             {step === 'setup' && model && (
               <div className="selection-setup">
                 <strong>{model.name}</strong>
-                <p>Setup required · {providerName(model.providerId)}</p>
+                <p>
+                  {chatCapable(model)
+                    ? `Setup required · ${providerName(model.providerId)}`
+                    : 'This model does not report text output. Choose a chat model.'}
+                </p>
                 <button
                   type="button"
                   disabled={
                     busy ||
+                    !chatCapable(model) ||
                     !state?.catalogue.providers.find((p) => p.id === model.providerId)
                       ?.integrationId
                   }

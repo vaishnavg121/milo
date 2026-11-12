@@ -11,13 +11,23 @@ export async function zoomJourney(
   try {
     let page = await app.firstWindow();
     const zoom = () =>
-      app.evaluate(({ BrowserWindow }) =>
-        Math.round(BrowserWindow.getAllWindows()[0].webContents.getZoomFactor()*100)/100,
+      app.evaluate(
+        ({ BrowserWindow }) =>
+          Math.round(BrowserWindow.getAllWindows()[0].webContents.getZoomFactor() * 100) / 100,
       );
     await page.getByLabel('Draft message').click();
-    await app.evaluate(({BrowserWindow})=>{const c=BrowserWindow.getAllWindows()[0].webContents;c.focus();c.sendInputEvent({type:'keyDown',keyCode:'=',modifiers:['control']});c.sendInputEvent({type:'keyUp',keyCode:'=',modifiers:['control']});});
+    await app.evaluate(({ BrowserWindow }) => {
+      const c = BrowserWindow.getAllWindows()[0].webContents;
+      c.focus();
+      c.sendInputEvent({ type: 'keyDown', keyCode: '=', modifiers: ['control'] });
+      c.sendInputEvent({ type: 'keyUp', keyCode: '=', modifiers: ['control'] });
+    });
     await expect.poll(zoom).toBe(1.1);
-    await app.evaluate(({BrowserWindow})=>{const c=BrowserWindow.getAllWindows()[0].webContents;c.sendInputEvent({type:'keyDown',keyCode:'0',modifiers:['control']});c.sendInputEvent({type:'keyUp',keyCode:'0',modifiers:['control']});});
+    await app.evaluate(({ BrowserWindow }) => {
+      const c = BrowserWindow.getAllWindows()[0].webContents;
+      c.sendInputEvent({ type: 'keyDown', keyCode: '0', modifiers: ['control'] });
+      c.sendInputEvent({ type: 'keyUp', keyCode: '0', modifiers: ['control'] });
+    });
     await expect.poll(zoom).toBe(1);
 
     await page.keyboard.press('Control+=');
@@ -68,6 +78,7 @@ export async function zoomJourney(
     app = await launch(data);
     page = await app.firstWindow();
     await expect.poll(zoom).toBe(2);
+    await page.getByLabel('Draft message').click();
     await page.keyboard.press('Control+0');
     await expect.poll(zoom).toBe(1);
     await writeFile(

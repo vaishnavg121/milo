@@ -1,12 +1,12 @@
-# Milo · 0.6.3
+# Milo · 0.6.4
 
 Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Real NVIDIA inference and coding are verified in packaged v0.5.1 using `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`. The earlier Gemma-specific timeout remains unresolved. TLS validation remains enabled; no paid-model tests were run.**
 
-![Milo Settings](evidence/v0.6.3/settings-packaged/general.png)
+![Milo Settings](evidence/v0.6.4/settings-packaged/general.png)
 
 ## Run the desktop app
 
-The current installer is `release/Milo-Setup-0.6.3-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
+The current installer is `release/Milo-Setup-0.6.4-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
@@ -71,7 +71,7 @@ The unit tests exercise real SQLite and filesystem sentinels. Desktop tests laun
 
 `scripts/installer-smoke.ps1` provides guarded **Install** and **Uninstall** stages for an isolated per-user installation. See [PACKAGING.md](PACKAGING.md) before running it; it intentionally refuses to overwrite an existing Milo installation.
 
-See [MILO_V0.6.3_SETTINGS_REPORT.md](MILO_V0.6.3_SETTINGS_REPORT.md) for the current Settings release and verification, [MILO_PRE_MANUAL_QA_REPORT.md](MILO_PRE_MANUAL_QA_REPORT.md) for the preceding hardening pass, [MILO_V0.5.1_DEBUG_REPORT.md](MILO_V0.5.1_DEBUG_REPORT.md) for the previous live coding evidence, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
+See [MILO_V0.6.4_UI_REPORT.md](MILO_V0.6.4_UI_REPORT.md) for the current Settings release and verification, [MILO_PRE_MANUAL_QA_REPORT.md](MILO_PRE_MANUAL_QA_REPORT.md) for the preceding hardening pass, [MILO_V0.5.1_DEBUG_REPORT.md](MILO_V0.5.1_DEBUG_REPORT.md) for the previous live coding evidence, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, and [SECURITY.md](SECURITY.md) for guarantees and limits.
 
 ## OpenCode
 
@@ -115,4 +115,6 @@ The v0.6.1 composer contains provider/model, primary agent and exact supported e
 
 The corrected v0.6.2 composer has one combined model/agent/effort chip. Its popup shows one screen at a time, with a top back arrow, and commits on the final effort choice. Tool dragging shows the actual final layout while hovering, without a split-selector overlay. See [the correction report](MILO_V0.6.2_CORRECTION_REPORT.md) for current screenshots, verification and package hashes.
 
-Settings v0.6.3 has internal vertical navigation, real registered search, remembered sections, responsive Theme Studio, OpenCode management, workspace preferences, validated data/log folder actions and structured private diagnostics. See [the Settings report](MILO_V0.6.3_SETTINGS_REPORT.md).
+Settings v0.6.3 introduced internal vertical navigation, real registered search, remembered sections, responsive Theme Studio, OpenCode management, workspace preferences, validated data/log folder actions and structured private diagnostics. See [the Settings report](MILO_V0.6.4_UI_REPORT.md).
+
+Milo v0.6.4 adds configured-first model discovery, natural-height picker rows, local first-prompt titles and lazy chat creation. Unsent drafts stay outside history; first submission saves exactly one conversation. Settings and Ctrl+Plus/Equal/Minus/0 share native persisted app zoom through 200%.

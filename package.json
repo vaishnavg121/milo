@@ -1,6 +1,6 @@
 {
   "name": "milo-desktop",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "private": true,
   "description": "Milo — a local home for your development ideas",
   "author": "Venkatanaga Vaishnav Gadamsetty <gvnagavaishnav@gmail.com>",
@@ -17,7 +17,7 @@
     "brand": "node scripts/brand.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/unit/*.test.ts",
-    "test:opencode": "node --import tsx --test tests/live/opencode.test.ts tests/live/variantWire.test.ts",
+    "test:opencode": "node --import tsx --test --test-concurrency=1 tests/live/opencode.test.ts tests/live/variantWire.test.ts",
     "test:live-zero": "node --import tsx --test tests/live/controls.test.ts",
     "test:desktop": "playwright test",
     "test:development": "playwright test -c playwright.dev.config.ts",

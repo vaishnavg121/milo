@@ -41,16 +41,25 @@ export const migration3 = `
 `;
 export class Repository {
   readonly db: DatabaseSync;
-  // One temporary composer per project, outside the chats table and history.
+  // Bounded temporary composers, outside the chats table and history.
   private drafts = new Map<string, Chat>();
-  beginChat(projectId: string | null = null): Chat {
+  beginChat(projectId: string | null = null, fresh = false): Chat {
     if (!this.drafts.size)
       for (const c of this.setting<Chat[]>('chat.unsent', []).slice(0, 32)) {
         if (!this.get('SELECT id FROM chats WHERE id=?', c.id)) this.drafts.set(c.id, c);
       }
     if (projectId) this.project(projectId);
-    const existing = [...this.drafts.values()].find((c) => c.projectId === projectId);
-    if (existing) return existing;
+    const existing = [...this.drafts.values()].reverse().find((c) => c.projectId === projectId);
+    if (
+      existing &&
+      !(
+        fresh &&
+        (this.setting<string>(`chat.draft/${existing.id}`, '').trim() ||
+          this.setting<unknown[]>(`attachments.draft/${existing.id}`, []).length ||
+          this.setting<string>(`chat.mode/${existing.id}`, 'chat') === 'work')
+      )
+    )
+      return existing;
     if (this.drafts.size >= 32)
       throw Error('Submit an existing draft before opening another project draft.');
     const at = new Date().toISOString();
@@ -67,7 +76,12 @@ export class Repository {
     this.saveSetting('chat.unsent', [...this.drafts.values()]);
     return chat;
   }
-  submitDraft(id: string, text: string, agent = false) {
+  submitDraft(
+    id: string,
+    text: string,
+    agent = false,
+    configuration?: NonNullable<ChatDetail['pendingConfiguration']>,
+  ) {
     if (!text.trim()) throw Error('Write a message first.');
     const draft = this.drafts.get(id);
     if (!draft) return;
@@ -76,9 +90,9 @@ export class Repository {
       this.run(
         'INSERT INTO chats VALUES(?,?,?,?,?,?)',
         id,
-        conversationTitle(text),
+        this.setting(`chat.autoTitle/${id}`, true) ? conversationTitle(text) : draft.title,
         draft.projectId,
-        0,
+        Number(draft.pinned),
         draft.createdAt,
         new Date().toISOString(),
       );
@@ -91,7 +105,10 @@ export class Repository {
         'user',
         new Date().toISOString(),
       );
-      if (agent) this.saveSetting(`chat.pendingFirst/${id}`, messageId);
+      if (agent) {
+        this.saveSetting(`chat.pendingFirst/${id}`, messageId);
+        if (configuration) this.saveSetting(`chat.pendingChoice/${id}`, configuration);
+      }
       this.activity('chat.created', id, `Created ${conversationTitle(text)}`, draft.projectId);
     });
     this.drafts.delete(id);
@@ -293,6 +310,10 @@ export class Repository {
       chat,
       messages,
       pendingAgent: Boolean(this.pendingFirst(id)),
+      pendingConfiguration: this.setting<ChatDetail['pendingConfiguration']>(
+        `chat.pendingChoice/${id}`,
+        null,
+      ),
       draft: this.setting<string>(`chat.draft/${id}`, ''),
       interfaceMode: this.setting<'chat' | 'work'>(
         `chat.mode/${id}`,

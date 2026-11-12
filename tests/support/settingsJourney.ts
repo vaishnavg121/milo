@@ -140,7 +140,7 @@ export async function settingsEverydayJourney(
     await expect(
       page.getByRole('switch', { name: 'Send with Enter', exact: true }),
     ).not.toBeChecked();
-    await expect(page.getByLabel('Application zoom')).toHaveValue('1.25');
+    await expect(page.getByLabel('Application zoom', { exact: true })).toHaveValue('1.25');
     await writeFile(
       `${evidence}/everyday.json`,
       JSON.stringify(
@@ -401,6 +401,13 @@ export async function settingsVisualJourney(
           const r = await window.milo.invoke('preferences.update', { zoomFactor: zoom });
           if (!r.ok) throw Error(r.error);
         }, zoom);
+        await expect.poll(() => page.evaluate(() => innerWidth)).toBe(Math.round(width / zoom));
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            ),
+        );
         for (const [id, label] of sections) {
           const mobile = page.getByLabel('Settings section', { exact: true });
           if (await mobile.isVisible()) await mobile.selectOption(id);
@@ -446,6 +453,7 @@ export async function settingsVisualJourney(
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setContentSize(1500, 850),
     );
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1500);
     const mobile = page.getByLabel('Settings section', { exact: true });
     if (await mobile.isVisible()) await mobile.selectOption('appearance');
     else await page.getByRole('button', { name: 'Appearance', exact: true }).click();

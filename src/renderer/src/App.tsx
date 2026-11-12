@@ -91,7 +91,7 @@ function Desktop() {
       creatingChat.current = true;
       void attempt(async () => {
         try {
-          const chat = await request('chat.create', { projectId, draft: true });
+          const chat = await request('chat.create', { projectId, draft: true, fresh: true });
           await refresh();
           setRoute({ page: 'chat', id: chat.id });
         } finally {
@@ -144,7 +144,9 @@ function Desktop() {
       // renderer-dispatched keys (including CDP) that bypass that Electron hook.
       if (!event.defaultPrevented && ['+', '=', '-', '0'].includes(letter)) {
         event.preventDefault();
-        void request('app.zoom', {action:letter==='0'?'reset':letter==='-'?'out':'in'});
+        void request('app.zoom', {
+          action: letter === '0' ? 'reset' : letter === '-' ? 'out' : 'in',
+        });
         return;
       }
 

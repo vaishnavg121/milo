@@ -14,13 +14,19 @@ test('unsent drafts stay outside history, promote atomically, preserve projects 
     assert.equal(r.search('hello').length, 0);
     assert.throws(() => r.submitDraft(d.id, '  '));
     assert.equal(r.snapshot().chats.length, 0);
-    r.submitDraft(d.id, 'hello', true);
+    r.submitDraft(d.id, 'hello', true, {
+      providerId: 'fixture',
+      modelId: 'fixture',
+      agentId: 'build',
+      variantId: 'deep-review',
+    });
     r.submitDraft(d.id, 'hello', true);
     const saved = r.chat(d.id);
     assert.equal(saved.chat.title, 'Hello');
     assert.equal(saved.chat.projectId, p.id);
     assert.equal(saved.messages.length, 1);
     assert(r.pendingFirst(d.id));
+    assert.equal(saved.pendingConfiguration?.variantId, 'deep-review');
     r.updateChat({ id: d.id, title: 'Untitled chat' });
     r.autoTitle(d.id, 'different title');
     assert.equal(r.chat(d.id).chat.title, 'Untitled chat');

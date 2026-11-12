@@ -309,6 +309,7 @@ export function ChatView({
         )}
         {chat.agentSessionId || useAI ? (
           <AgentPanel
+            initialChoice={detail.pendingConfiguration || undefined}
             chatId={id}
             interfaceMode={mode}
             draft={text}

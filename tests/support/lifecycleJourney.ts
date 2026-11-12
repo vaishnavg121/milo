@@ -24,6 +24,8 @@ export async function lifecycleJourney(
     await page.getByRole('button', { name: 'Milo home', exact: true }).click();
     await expect(page.getByLabel('Draft message')).toHaveValue('Unsent first draft');
     expect((await snapshot()).chats).toHaveLength(0);
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await expect(page.getByLabel('Draft message')).toHaveValue('');
     await page.getByRole('button', { name: 'Local notes', exact: true }).click();
     await page.getByLabel('Write a local note').fill('hello');
     await page.getByRole('button', { name: 'Save local note', exact: true }).dblclick();
@@ -64,6 +66,7 @@ export async function lifecycleJourney(
         agentId: 'build',
         title: 'Fixture',
       };
+      await window.milo.invoke('chat.draft', { id: d.value.id, text: request.firstPrompt });
       const error = await window.milo.invoke('agent.create', request);
       const retry = await window.milo.invoke('agent.create', request);
       const saved = await window.milo.invoke('chat.get', { id: d.value.id });
@@ -80,8 +83,29 @@ export async function lifecycleJourney(
     expect(failure.failed && failure.retryFailed).toBe(true);
     expect(failure.detail.messages).toHaveLength(1);
     expect(failure.detail.pendingAgent).toBe(true);
+    expect(failure.detail.pendingConfiguration).toEqual({
+      providerId: 'fixture',
+      modelId: 'fixture',
+      agentId: 'build',
+      variantId: null,
+    });
     expect(failure.detail.chat.projectId).toBe(failure.projectId);
     expect(failure.detail.chat.title).toBe('Create a Python calculator with tests');
+    await app.close();
+    app = await launch(data);
+    page = await app.firstWindow();
+    await page
+      .locator('.recent-item')
+      .filter({ hasText: 'Create a Python calculator with tests' })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Choose OpenCode model', exact: true }),
+    ).toHaveAttribute('data-provider', 'fixture');
+    await expect(page.getByLabel('Draft message')).toHaveValue(
+      'Create a Python calculator with tests.',
+    );
+    await expect(page.locator('.message')).toHaveCount(1);
+
     await writeFile(
       `${evidence}/facts.json`,
       JSON.stringify(

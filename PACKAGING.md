@@ -1,6 +1,6 @@
 # Windows packaging and verification
 
-Current milestone: **0.6.3**. See [MILO_V0.6.3_SETTINGS_REPORT.md](MILO_V0.6.3_SETTINGS_REPORT.md) for the Settings control center, data-preservation checks and current artifact digests. The installer is `release/Milo-Setup-0.6.3-x64.exe`. Identity, schema v3, normal data path, installer guards and uninstall preservation remain unchanged. The older milestone sections below are historical records.
+Current milestone: **0.6.4**. See [MILO_V0.6.4_UI_REPORT.md](MILO_V0.6.4_UI_REPORT.md) for the Settings control center, data-preservation checks and current artifact digests. The installer is `release/Milo-Setup-0.6.4-x64.exe`. Identity, schema v3, normal data path, installer guards and uninstall preservation remain unchanged. The older milestone sections below are historical records.
 
 ## Build
 
@@ -15,9 +15,9 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/Milo-Setup-0.6.3-x64.exe` — per-user assisted installer.
+- `release/Milo-Setup-0.6.4-x64.exe` — per-user assisted installer.
 - `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
-- `release/Milo-Setup-0.6.3-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+- `release/Milo-Setup-0.6.4-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
@@ -90,3 +90,7 @@ Normal selection uses a composer-anchored popover; detailed diagnostics remain a
 ## v0.6.3 Settings verification
 
 All six Settings sections are checked in native, development and packaged builds across laptop/desktop widths and 80–150% app zoom. Data/log folder operations accept fixed enum targets only. Structured logs exclude prompts, credentials and raw provider output. Preference additions preserve schema v3 and existing user data. Installer generation and all UI tests use disposable data roots; the installed Milo is not modified.
+
+## v0.6.4 UI and lifecycle verification
+
+The sequential picker orders configured providers/models first. New Chat uses separate bounded drafts; first submission atomically persists the titled conversation and message. Native zoom and Settings share 80–200% persisted application zoom. See MILO_V0.6.4_UI_REPORT.md for final screenshots, regression results and package hashes.

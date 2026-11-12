@@ -91,6 +91,10 @@ export type AppInfo = {
 };
 export type ChatDetail = {
   pendingAgent?: boolean;
+  pendingConfiguration?: Pick<
+    RunConfiguration,
+    'providerId' | 'modelId' | 'agentId' | 'variantId'
+  > | null;
   chat: Chat;
   messages: Message[];
   draft?: string;
@@ -115,7 +119,7 @@ export interface Operations
   'chat.draft': { input: { id: string; text: string }; output: boolean };
   'chat.export': { input: { id: string; format: 'markdown' | 'json' }; output: boolean };
   'chat.create': {
-    input: { title?: string; projectId?: string | null; draft?: boolean };
+    input: { title?: string; projectId?: string | null; draft?: boolean; fresh?: boolean };
     output: Chat;
   };
   'chat.update': {

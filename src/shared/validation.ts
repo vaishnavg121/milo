@@ -275,6 +275,7 @@ export const schemas = {
     title: name.optional(),
     projectId: projectId.optional(),
     draft: z.boolean().optional(),
+    fresh: z.boolean().optional(),
   }),
   'chat.update': z.strictObject({
     id,

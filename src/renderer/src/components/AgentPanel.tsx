@@ -15,6 +15,7 @@ const draftChoices = new Map<
 >();
 export function AgentPanel({
   chatId,
+  initialChoice,
   openChat,
   openFile,
   compact = false,
@@ -25,6 +26,12 @@ export function AgentPanel({
   openSettings,
 }: {
   chatId?: string;
+  initialChoice?: {
+    providerId: string;
+    modelId: string;
+    agentId: string;
+    variantId: string | null;
+  };
   interfaceMode?: 'chat' | 'work';
   draft?: string;
   onDraft?: (text: string) => void;
@@ -38,13 +45,17 @@ export function AgentPanel({
   const { data, refresh } = useMilo();
   const submitting = useRef(false);
   const [providerId, setProvider] = useState(
-      chatId ? draftChoices.get(chatId)?.providerId || '' : '',
+      chatId ? draftChoices.get(chatId)?.providerId || initialChoice?.providerId || '' : '',
     ),
-    [modelId, setModel] = useState(chatId ? draftChoices.get(chatId)?.modelId || '' : ''),
-    [agentId, setAgent] = useState(chatId ? draftChoices.get(chatId)?.agentId || '' : ''),
+    [modelId, setModel] = useState(
+      chatId ? draftChoices.get(chatId)?.modelId || initialChoice?.modelId || '' : '',
+    ),
+    [agentId, setAgent] = useState(
+      chatId ? draftChoices.get(chatId)?.agentId || initialChoice?.agentId || '' : '',
+    ),
     [projectId, setProject] = useState('');
   const [variantId, setVariant] = useState<string | null>(
-    chatId ? draftChoices.get(chatId)?.variantId || null : null,
+    chatId ? draftChoices.get(chatId)?.variantId || initialChoice?.variantId || null : null,
   );
   const [localPrompt, setLocalPrompt] = useState(''),
     [newSession, setNewSession] = useState(false),

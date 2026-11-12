@@ -91,7 +91,12 @@ async function agentDispatch(operation: Operation, input: any) {
       return input.afterRevision === agents.version ? null : agents.snapshot(input.workspaceId);
     case 'agent.create':
       if (input.chatId && input.firstPrompt)
-        repository.submitDraft(input.chatId, input.firstPrompt, true);
+        repository.submitDraft(input.chatId, input.firstPrompt, true, {
+          providerId: input.providerId,
+          modelId: input.modelId,
+          agentId: input.agentId,
+          variantId: input.variantId || null,
+        });
       return agents.create(input);
     case 'agent.resume':
       return agents.resume(input.workspaceId, input.id);
@@ -389,7 +394,7 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'chat.create':
       return input.draft
-        ? repository.beginChat(input.projectId)
+        ? repository.beginChat(input.projectId, input.fresh)
         : repository.createChat(input.title, input.projectId);
     case 'chat.update':
       return repository.updateChat(input);

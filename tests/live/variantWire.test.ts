@@ -159,7 +159,7 @@ test(
         providerId: 'milo-fixture',
         modelId: 'effort-model',
       });
-      assert.equal(state.phase, 'ready');
+      assert.equal(state.phase, 'ready', state.error || 'OpenCode discovery did not become ready');
       const model = state.catalogue.models.find(
         (m) => m.providerId === 'milo-fixture' && m.id === 'effort-model',
       )!;
