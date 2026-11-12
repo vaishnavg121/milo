@@ -374,6 +374,7 @@ export const schemas = {
     theme: z.enum(['obsidian', 'warm']).optional(),
     motion: z.enum(['system', 'reduced']).optional(),
     sidebarCollapsed: z.boolean().optional(),
+    sidebarMode: z.enum(['expanded', 'collapsed', 'hover']).optional(),
     sendWithEnter: z.boolean().optional(),
     chatHistoryCollapsed: z.boolean().optional(),
     themeStudio: themeStudioSchema.optional(),

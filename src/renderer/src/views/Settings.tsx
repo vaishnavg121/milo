@@ -30,8 +30,9 @@ export function SettingsView({
   const results = findSettings(query);
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if(initialSection) navigate(initialSection as SettingsSection);
     sectionConsumed?.();
-  }, []);
+  }, [initialSection]);
   function navigate(next: SettingsSection, selector?: string) {
     setSection(next);
     setQuery('');
@@ -332,16 +333,23 @@ export function SettingsView({
                 </div>
               </SettingsRow>
               <SettingsRow
-                title="Compact sidebar"
-                description="Collapse the main sidebar to leave more space for work."
+                title="Sidebar behavior"
+                description="Pin it open, use an icon rail, or expand temporarily on hover."
               >
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-label="Compact sidebar"
-                  checked={preferences.sidebarCollapsed}
-                  onChange={(e) => save({ sidebarCollapsed: e.target.checked })}
-                />
+                <select
+                  aria-label="Sidebar mode"
+                  value={
+                    preferences.sidebarMode ||
+                    (preferences.sidebarCollapsed ? 'collapsed' : 'expanded')
+                  }
+                  onChange={(e) =>
+                    save({ sidebarMode: e.target.value as 'expanded' | 'collapsed' | 'hover' })
+                  }
+                >
+                  <option value="expanded">Expanded</option>
+                  <option value="collapsed">Collapsed</option>
+                  <option value="hover">Expand on Hover</option>
+                </select>
               </SettingsRow>
             </SettingsGroup>
             <SettingsGroup title="Conversation behavior">

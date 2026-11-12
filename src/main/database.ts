@@ -369,6 +369,9 @@ export class Repository {
   updatePreferences(value: Partial<Preferences>): Preferences {
     return this.transaction(() => {
       const next = { ...this.preferences(), ...value };
+      if (value.sidebarMode !== undefined) next.sidebarCollapsed = value.sidebarMode !== 'expanded';
+      else if (value.sidebarCollapsed !== undefined && next.sidebarMode !== undefined)
+        next.sidebarMode = value.sidebarCollapsed ? 'collapsed' : 'expanded';
       this.saveSetting('preferences', next);
       return next;
     });

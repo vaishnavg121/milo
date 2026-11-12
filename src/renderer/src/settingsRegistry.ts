@@ -28,9 +28,9 @@ export const settingsRegistry = [
   },
   {
     section: 'general',
-    label: 'Compact sidebar',
+    label: 'Sidebar behavior',
     keywords: 'navigation collapse',
-    selector: '[aria-label="Compact sidebar"]',
+    selector: '[aria-label="Sidebar mode"]',
   },
   {
     section: 'general',

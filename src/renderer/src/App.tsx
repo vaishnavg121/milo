@@ -215,6 +215,7 @@ function Desktop() {
         <i />
       </div>
       <Shell
+        openSidebarSettings={()=>{setSettingsSection('general');setRoute({page:'settings'});}}
         route={route}
         navigate={(next) => (next.page === 'home' ? openConversation() : setRoute(next))}
         newChat={() => newChat()}

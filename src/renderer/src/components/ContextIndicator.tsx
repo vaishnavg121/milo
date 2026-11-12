@@ -1,4 +1,4 @@
-import {contextView} from '../../../shared/contextView';
+import { contextView } from '../../../shared/contextView';
 import { useState } from 'react';
 import type { AgentModel, AgentSession } from '../../../shared/agent';
 import { ComposerPopover } from './ComposerPopover';
@@ -15,10 +15,17 @@ export function ContextIndicator({
   draft?: boolean;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const {usage,limit,stale,percent,remaining,tone}=contextView(session,model,connected,draft);
-  const known=Boolean(usage);
-  const percentLabel=percent===null?'—':`${Number(percent.toFixed(2))}%`;
-  const label=known?`Last known ${count(usage!.used)}${limit?` / ${count(limit)}`:''}${stale?' · stale':''}`:'Context unavailable';
+  const { usage, limit, stale, percent, remaining, tone } = contextView(
+    session,
+    model,
+    connected,
+    draft,
+  );
+  const known = Boolean(usage);
+  const percentLabel = percent === null ? '—' : `${Number(percent.toFixed(2))}%`;
+  const label = known
+    ? `Last known ${count(usage!.used)}${limit ? ` / ${count(limit)}` : ''}${stale ? ' · stale' : ''}`
+    : 'Context unavailable';
   return (
     <>
       <button
@@ -31,20 +38,41 @@ export function ContextIndicator({
         aria-expanded={Boolean(anchor)}
       >
         <svg className="context-ring" data-tone={tone} viewBox="0 0 28 28" aria-hidden="true">
-          <circle cx="14" cy="14" r="11" className="context-track"/>
-          {percent!==null&&<circle cx="14" cy="14" r="11" className="context-fill" strokeDasharray={`${Math.min(100,percent)*0.69115} 69.115`} transform="rotate(-90 14 14)"/>}
+          <circle cx="14" cy="14" r="11" className="context-track" />
+          {percent !== null && (
+            <circle
+              cx="14"
+              cy="14"
+              r="11"
+              className="context-fill"
+              strokeDasharray={`${Math.min(100, percent) * 0.69115} 69.115`}
+              transform="rotate(-90 14 14)"
+            />
+          )}
         </svg>
-        <span>{percent===null?'—':percentLabel}</span>
+        <span>{percent === null ? '—' : percentLabel}</span>
       </button>
       {anchor && (
         <ComposerPopover anchor={anchor} close={() => setAnchor(null)} title="Context usage">
           <h3>Context window</h3>
-          <p>{known?'Last known response footprint':'Context unavailable'}{stale&&known?' · stale':''}</p>
-          {percent!==null&&<progress aria-label="Last known context usage" value={Math.min(100,percent)} max={100}/>}
+          <p>
+            {known ? 'Last known response footprint' : 'Context unavailable'}
+            {stale && known ? ' · stale' : ''}
+          </p>
+          {percent !== null && (
+            <progress
+              aria-label="Last known context usage"
+              value={Math.min(100, percent)}
+              max={100}
+            />
+          )}
           <dl className="context-details">
-            <dt>Last known usage</dt><dd>{known?`${usage!.used.toLocaleString()} tokens`:'Unavailable'}</dd>
-            <dt>Remaining at last measurement</dt><dd>{remaining===null?'Unavailable':`${remaining.toLocaleString()} tokens`}</dd>
-            <dt>Usage</dt><dd>{percentLabel}</dd>
+            <dt>Last known usage</dt>
+            <dd>{known ? `${usage!.used.toLocaleString()} tokens` : 'Unavailable'}</dd>
+            <dt>Remaining at last measurement</dt>
+            <dd>{remaining === null ? 'Unavailable' : `${remaining.toLocaleString()} tokens`}</dd>
+            <dt>Usage</dt>
+            <dd>{percentLabel}</dd>
             <dt>Selected model</dt>
             <dd>{model?.name || 'Unknown'}</dd>
             <dt>Context-window limit</dt>
@@ -73,14 +101,19 @@ export function ContextIndicator({
               </>
             )}
             <dt>Compaction</dt>
-            <dd>{matchesCompaction(session,model)}</dd>
+            <dd>{matchesCompaction(session, model)}</dd>
             <dt>Source</dt>
             <dd>
               Last completed OpenCode response: input + cached input + output. Approximate; drafts
               and compaction can change the active context.
             </dd>
           </dl>
-          {tone!=='normal'&&<p role="status">{tone==='danger'?'Near capacity':'Approaching the context limit'} at the last measurement.</p>}
+          {tone !== 'normal' && (
+            <p role="status">
+              {tone === 'danger' ? 'Near capacity' : 'Approaching the context limit'} at the last
+              measurement.
+            </p>
+          )}
           <p>Historical totals, billing, subscription quota and rate limits are separate.</p>
         </ComposerPopover>
       )}
@@ -88,4 +121,12 @@ export function ContextIndicator({
   );
 }
 
-function matchesCompaction(session:AgentSession|null|undefined,model:AgentModel|undefined){return session?.contextUsage?.providerId===model?.providerId&&session?.contextUsage?.modelId===model?.id?session?.contextUsage?.compaction||'Unknown':'Unknown';}
+function matchesCompaction(
+  session: AgentSession | null | undefined,
+  model: AgentModel | undefined,
+) {
+  return session?.contextUsage?.providerId === model?.providerId &&
+    session?.contextUsage?.modelId === model?.id
+    ? session?.contextUsage?.compaction || 'Unknown'
+    : 'Unknown';
+}

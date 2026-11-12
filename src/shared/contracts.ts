@@ -37,6 +37,7 @@ export type Message = {
   createdAt: string;
 };
 export type Preferences = {
+  sidebarMode?: 'expanded' | 'collapsed' | 'hover';
   layoutResetRevision?: number;
   settingsSection?: 'general' | 'appearance' | 'models' | 'workspace' | 'privacy' | 'advanced';
   zoomFactor?: number;

@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { SidebarMenu } from './SidebarMenu';
+import { useRef, useState, useEffect } from 'react';
 import {
   Blocks,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Pin,
+  MoreHorizontal,
   Search,
   Settings2,
   ShieldCheck,
@@ -26,10 +28,60 @@ type Props = {
   navigate: (route: Route) => void;
   newChat: () => void;
   search: () => void;
+  openSidebarSettings?:()=>void;
 };
-export function Shell({ route, navigate, newChat, search }: Props) {
+export function Shell({ route, navigate, newChat, search, openSidebarSettings }: Props) {
   const { data, info, refresh, attempt } = useMilo(),
-    collapsed = data.preferences.sidebarCollapsed;
+    mode =
+      data.preferences.sidebarMode ||
+      (data.preferences.sidebarCollapsed ? 'collapsed' : 'expanded');
+  const [peek, setPeek] = useState(false),
+    [layoutMenu, setLayoutMenu] = useState<{ x: number; y: number; project?: string } | null>(null);
+  const collapsed = mode !== 'expanded' && !peek;
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null),
+    dragging = useRef(false),
+    aside = useRef<HTMLElement>(null);
+  const clearTimer = () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+  };
+  function hover(open: boolean) {
+    clearTimer();
+    if (mode !== 'hover' || dragging.current || document.querySelector('.dock-canvas[data-dragging]')) return;
+    hoverTimer.current = setTimeout(() => {if(!dragging.current&&!document.querySelector('.dock-canvas[data-dragging]'))setPeek(open);}, open ? 160 : 280);
+  }
+  const setMode = (next: 'expanded' | 'collapsed' | 'hover') =>
+    void attempt(async () => {
+      setPeek(false);
+      await request('preferences.update', { sidebarMode: next });
+      await refresh();
+    });
+  useEffect(() => {
+    setPeek(false);
+    clearTimer();
+  }, [mode]);
+  useEffect(() => {
+    const start = () => {
+        dragging.current = true;
+        clearTimer();
+        setPeek(false);
+      },
+      end = () => {
+        dragging.current = false;
+      };
+    document.addEventListener('dragstart', start);
+    document.addEventListener('dragend', end);
+    document.addEventListener('drop', end);
+    return () => {
+      clearTimer();
+      document.removeEventListener('dragstart', start);
+      document.removeEventListener('dragend', end);
+      document.removeEventListener('drop', end);
+    };
+  }, []);
+  useEffect(() => {
+    if (peek)
+      aside.current?.querySelector('.recent-item.selected')?.scrollIntoView({ block: 'nearest' });
+  }, [peek]);
   const [menu, setMenu] = useState<string | null>(null),
     [menuAbove, setMenuAbove] = useState(false),
     [rename, setRename] = useState<{ id: string; title: string } | null>(null);
@@ -74,8 +126,11 @@ export function Shell({ route, navigate, newChat, search }: Props) {
     <div
       className="sidebar-chat-row"
       key={chat.id}
+      data-chat-id={chat.id}
       onContextMenu={(e) => {
         e.preventDefault();
+        e.stopPropagation();
+        setLayoutMenu(null);
         openMenu(chat.id, e.currentTarget);
       }}
     >
@@ -120,6 +175,17 @@ export function Shell({ route, navigate, newChat, search }: Props) {
             >
               {chat.pinned ? 'Unpin' : 'Pin'}
             </button>
+            {chat.projectId && (
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setMenu(null);
+                  navigate({ page: 'project', id: chat.projectId! });
+                }}
+              >
+                Open in Project
+              </button>
+            )}
             <button
               role="menuitem"
               className="danger-text"
@@ -141,7 +207,109 @@ export function Shell({ route, navigate, newChat, search }: Props) {
     </div>
   );
   return (
-    <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
+    <aside
+      ref={aside}
+      data-sidebar-mode={mode}
+      data-peek={peek}
+      className={`sidebar ${collapsed ? 'collapsed' : ''}`}
+      onMouseEnter={(e) => {
+        if (!e.buttons) hover(true);
+      }}
+      onMouseLeave={() => {
+        if (!layoutMenu && !menu) hover(false);
+      }}
+      onFocusCapture={() => {
+        if (mode === 'hover') {
+          clearTimer();
+          setPeek(true);
+        }
+      }}
+      onBlurCapture={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node) && !layoutMenu && !menu)
+          hover(false);
+      }}
+      onDragEnter={() => {
+        clearTimer();
+        setPeek(false);
+      }}
+      onContextMenu={(e) => {
+        if ((e.target as Element).closest('input,textarea,[contenteditable=true]')) return;
+        e.preventDefault();
+        setMenu(null);
+        setLayoutMenu({ x: e.clientX, y: e.clientY });
+      }}
+      onKeyDown={(e) => {
+        if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
+          e.preventDefault();
+          const target = e.target as HTMLElement;
+          const row = target.closest<HTMLElement>('.sidebar-chat-row');
+          if (row?.dataset.chatId) {
+            openMenu(row.dataset.chatId, row);
+            return;
+          }
+          const r = target.getBoundingClientRect();
+          setLayoutMenu({
+            x: r.left,
+            y: r.bottom,
+            ...(row?.dataset.projectId ? { project: row.dataset.projectId } : {}),
+          });
+        }
+      }}
+    >
+      {layoutMenu && (
+        <SidebarMenu
+          {...layoutMenu}
+          close={() => {
+            setLayoutMenu(null);
+            hover(false);
+          }}
+          items={
+            layoutMenu.project
+              ? [
+                  {
+                    label: 'Open project',
+                    action: () => navigate({ page: 'project', id: layoutMenu.project! }),
+                  },
+                  {
+                    label: 'Unpin project',
+                    action: () =>
+                      void attempt(async () => {
+                        await request('project.pin', { id: layoutMenu.project!, pinned: false });
+                        await refresh();
+                      }),
+                  },
+                ]
+              : [
+                  {
+                    label: 'Keep Expanded',
+                    checked: mode === 'expanded',
+                    action: () => setMode('expanded'),
+                  },
+                  {
+                    label: 'Collapse Sidebar',
+                    checked: mode === 'collapsed',
+                    action: () => setMode('collapsed'),
+                  },
+                  {
+                    label: 'Expand on Hover',
+                    checked: mode === 'hover',
+                    action: () => setMode('hover'),
+                  },
+                  {
+                    label: mode === 'expanded' ? 'Unpin Sidebar' : 'Pin Sidebar',
+                    action: () => setMode(mode === 'expanded' ? 'hover' : 'expanded'),
+                  },
+                  {
+                    label: 'Sidebar Settings',
+                    action: () => {
+                      if(openSidebarSettings)openSidebarSettings();
+                      else navigate({page:'settings'});
+                    },
+                  },
+                ]
+          }
+        />
+      )}
       <div className="sidebar-brand">
         <button
           className="brand-home"
@@ -153,16 +321,24 @@ export function Shell({ route, navigate, newChat, search }: Props) {
           <span className="wordmark">Milo</span>
         </button>
         <IconButton
-          label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          onClick={() =>
-            void attempt(async () => {
-              await request('preferences.update', { sidebarCollapsed: !collapsed });
-              await refresh();
-            })
+          label={
+            mode === 'hover' ? 'Pin sidebar' : collapsed ? 'Expand sidebar' : 'Collapse sidebar'
           }
+          onClick={() => setMode(mode === 'hover' || collapsed ? 'expanded' : 'collapsed')}
         >
           {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
         </IconButton>
+        {!collapsed && (
+          <IconButton
+            label="Sidebar options"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setLayoutMenu({ x: r.left, y: r.bottom });
+            }}
+          >
+            <MoreHorizontal size={16} />
+          </IconButton>
+        )}
       </div>
       <nav className="primary-nav" aria-label="Main navigation">
         <button
@@ -197,7 +373,17 @@ export function Shell({ route, navigate, newChat, search }: Props) {
           {data.projects
             .filter((p) => p.pinned)
             .map((p) => (
-              <div className="sidebar-chat-row" key={p.id}>
+              <div
+                className="sidebar-chat-row"
+                key={p.id}
+                data-project-id={p.id}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMenu(null);
+                  setLayoutMenu({ x: e.clientX, y: e.clientY, project: p.id });
+                }}
+              >
                 <button
                   className="recent-item"
                   onClick={() => navigate({ page: 'project', id: p.id })}

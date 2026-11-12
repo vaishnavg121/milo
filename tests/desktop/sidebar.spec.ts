@@ -1,0 +1,2 @@
+import {test} from '@playwright/test';import {launch} from './helpers';import {sidebarJourney} from '../support/sidebarJourney';
+test('sidebar overlay pin context menus and persistence',async()=>{await sidebarJourney(launch,'evidence/v0.6.5/sidebar-desktop');});
