@@ -106,7 +106,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
           getComputedStyle(document.documentElement).getPropertyValue('--ambient-duration'),
         )
       ).trim(),
-    ).toBe('40s');
+    ).toBe('6s');
     await page.getByLabel('Gradient intensity', { exact: true }).focus();
     await page.keyboard.press('Home');
     for (let step = 0; step < 4; step++) await page.keyboard.press('PageUp');

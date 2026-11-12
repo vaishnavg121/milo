@@ -179,7 +179,7 @@ button:disabled {
 .preview-atmosphere i:nth-child(2) {
   background: radial-gradient(ellipse, var(--accent-2), transparent 65%);
   left: 25%;
-  animation-delay: -20s;
+  animation-delay: calc(var(--ambient-duration) * -0.33);
 }
 :root[data-background='solid'] .preview-atmosphere {
   display: none;
@@ -261,3 +261,6 @@ button:disabled {
 .model-chip {cursor:pointer;}
 .model-chip:hover {background:var(--hover);}
 .model-chip:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+
+:root[data-background='solid'] .ambient-background i,
+:root[data-background='solid'] .preview-atmosphere i { animation: none; will-change: auto; }

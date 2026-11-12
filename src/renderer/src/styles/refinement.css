@@ -26,13 +26,13 @@
   background: radial-gradient(ellipse, var(--accent-2), transparent 68%);
   left: 48%;
   top: 32%;
-  animation-delay: -35s;
+  animation-delay: calc(var(--ambient-duration) * -0.33);
 }
 .ambient-background i:nth-child(3) {
   background: radial-gradient(ellipse, var(--accent-3), transparent 68%);
   left: -32%;
   top: 68%;
-  animation-delay: -65s;
+  animation-delay: calc(var(--ambient-duration) * -0.67);
 }
 :root[data-background='solid'] .ambient-background {
   display: none;

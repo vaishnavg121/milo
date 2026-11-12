@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { readableAccent, resolveTheme, type ThemeStudio } from '../../shared/appearance';
+import { ambientDuration, readableAccent, resolveTheme, type ThemeStudio } from '../../shared/appearance';
 export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
   const [systemLight, setSystemLight] = useState(
     () => matchMedia('(prefers-color-scheme: light)').matches,
@@ -61,8 +61,8 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
     root.style.setProperty('--on-accent', resolved.onAccent);
     root.style.setProperty(
       '--gradient-opacity',
-      String((studio.gradientIntensity / 100) * (resolved.base === 'light' ? 0.46 : 0.64)),
+      String((studio.gradientIntensity / 100) * (resolved.base === 'light' ? 0.54 : 0.82)),
     );
-    root.style.setProperty('--ambient-duration', `${140 - studio.animationSpeed}s`);
+    root.style.setProperty('--ambient-duration', `${ambientDuration(studio.animationSpeed)}s`);
   }, [studio, systemLight, systemReduced, legacyReduced]);
 }

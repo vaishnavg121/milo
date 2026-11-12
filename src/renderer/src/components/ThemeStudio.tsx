@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
-import { defaultStudio, palettes, type ThemeStudio } from '../../../shared/appearance';
+import { ambientDuration, defaultStudio, palettes, type ThemeStudio } from '../../../shared/appearance';
 import { request, useMilo } from '../state';
 import { Button, SectionHeading, Dialog } from './ui';
 
@@ -211,7 +211,7 @@ export function ThemeStudioView() {
                 />
               </label>
               <label className="range-label">
-                Animation speed<output>{studio.animationSpeed}%</output>
+                Animation speed<output>{ambientDuration(studio.animationSpeed)}s movement</output>
                 <input
                   type="range"
                   aria-label="Animation speed"
