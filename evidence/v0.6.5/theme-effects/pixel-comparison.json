@@ -1,0 +1,14 @@
+{
+  "format": "raw",
+  "width": 1920,
+  "height": 1260,
+  "channels": 3,
+  "depth": "uchar",
+  "premultiplied": false,
+  "hasAlpha": false,
+  "size": 7257600,
+  "thresholdPerChannel": 5,
+  "changedPixels": 407949,
+  "comparison": "Controlled real CSS animation at start and midpoint; native Electron captures",
+  "externalInference": 0
+}

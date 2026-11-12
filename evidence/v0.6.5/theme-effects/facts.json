@@ -1,0 +1,10 @@
+{
+  "sidebarChangesWithPalette": true,
+  "effectVisible": true,
+  "controlledTransforms": [
+    "matrix(0.990268, -0.139173, 0.139173, 0.990268, -40.96, 0)",
+    "matrix(0.999962, 0.00872654, -0.00872654, 0.999962, 20.48, 26.46)"
+  ],
+  "reducedMotion": true,
+  "externalInference": 0
+}
