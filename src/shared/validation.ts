@@ -128,7 +128,20 @@ const dockBranch = <T extends z.ZodType>(child: T) =>
 const dockLevel1 = z.union([dockLeaf, dockBranch(dockLeaf)]);
 const dockLevel2 = z.union([dockLeaf, dockBranch(dockLevel1)]);
 const dockNodeSchema = z.union([dockLeaf, dockBranch(dockLevel2)]);
+const acpSession = { workspaceId: id, chatId: id };
+const acpValue = z.string().min(1).max(300).refine(s => !/[\x00-\x1f]/.test(s));
 export const schemas = {
+  'runtime.get': z.strictObject({ chatId: id }),
+  'runtime.select': z.strictObject({ chatId: id, runtime: z.enum(['opencode', 'antigravity']) }),
+  'antigravity.detect': empty,
+  'antigravity.state': z.strictObject(acpSession),
+  'antigravity.connect': z.strictObject(acpSession),
+  'antigravity.authenticate': z.strictObject({ ...acpSession, methodId: acpValue }),
+  'antigravity.configure': z.strictObject({ ...acpSession, values: z.record(acpValue, acpValue).refine(v => Object.keys(v).length > 0 && Object.keys(v).length <= 8) }),
+  'antigravity.prompt': z.strictObject({ ...acpSession, text: z.string().trim().min(1).max(60000) }),
+  'antigravity.cancel': z.strictObject(acpSession),
+  'antigravity.permission': z.strictObject({ ...acpSession, requestId: id, optionId: acpValue.nullable() }),
+  'antigravity.disconnect': z.strictObject(acpSession),
   'agent.detect': empty,
   'agent.connect': z.strictObject({ workspaceId: id }),
   'agent.disconnect': empty,

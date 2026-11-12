@@ -32,6 +32,7 @@ import { TerminalService } from './terminal';
 import { loadModelSeed } from './modelCatalogue';
 import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
+import { AntigravityService } from './antigravityService';
 import { AgentService } from './agentService';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
@@ -50,6 +51,7 @@ let mainWindow: BrowserWindow | null = null;
 let repository: Repository;
 let workspace: WorkspaceService;
 let agents: AgentService;
+let antigravity: AntigravityService;
 let applicationLogs: ApplicationLogs;
 let attachments: AttachmentService;
 const terminals = new TerminalService();
@@ -90,6 +92,7 @@ async function agentDispatch(operation: Operation, input: any) {
       workspace.root(input.workspaceId);
       return input.afterRevision === agents.version ? null : agents.snapshot(input.workspaceId);
     case 'agent.create':
+      if (input.chatId && antigravity.runtime(input.chatId) !== 'opencode') throw Error('This conversation belongs to Antigravity. Start a new OpenCode chat.');
       if (input.chatId && input.firstPrompt)
         repository.submitDraft(input.chatId, input.firstPrompt, true, {
           providerId: input.providerId,
@@ -268,6 +271,21 @@ function takeDirectory(token?: string): string | undefined {
   return selectedDirectory(grant.path);
 }
 async function dispatch(operation: Operation, input: any) {
+  if (operation.startsWith('antigravity.') || operation.startsWith('runtime.')) {
+    switch (operation) {
+      case 'runtime.get': return antigravity.runtime(input.chatId);
+      case 'runtime.select': return antigravity.select(input.chatId, input.runtime);
+      case 'antigravity.detect': return antigravity.detect();
+      case 'antigravity.state': return antigravity.state(input.workspaceId, input.chatId);
+      case 'antigravity.connect': return antigravity.connect(input.workspaceId, input.chatId);
+      case 'antigravity.authenticate': return antigravity.authenticate(input.workspaceId, input.chatId, input.methodId);
+      case 'antigravity.configure': return antigravity.configure(input.workspaceId, input.chatId, input.values);
+      case 'antigravity.prompt': return antigravity.prompt(input.workspaceId, input.chatId, input.text);
+      case 'antigravity.cancel': return antigravity.cancel(input.workspaceId, input.chatId);
+      case 'antigravity.permission': return antigravity.permission(input.workspaceId, input.chatId, input.requestId, input.optionId);
+      case 'antigravity.disconnect': workspace.root(input.workspaceId); repository.chat(input.chatId); return antigravity.disconnect(input.chatId);
+    }
+  }
   if (operation.startsWith('agent.')) return agentDispatch(operation, input);
   if (operation.startsWith('workspace.') || operation.startsWith('terminal.')) {
     try {
@@ -412,11 +430,16 @@ async function dispatch(operation: Operation, input: any) {
       });
       if (result.response !== 1) return false;
       await agents.forgetChat(input.id);
+      antigravity.forget(input.id);
       return repository.removeChat(input.id);
     }
     case 'chat.get':
       return repository.chat(input.id);
     case 'message.save': {
+      if (antigravity.runtime(input.chatId) === 'antigravity') {
+        if (repository.chat(input.chatId).antigravitySessionId) throw Error('This conversation belongs to its native Antigravity session. Start a new chat for local notes.');
+        antigravity.select(input.chatId, 'opencode');
+      }
       const attached = await attachments.promptFiles(input.chatId, input.attachments || [], [
         'text',
         'image',
@@ -626,6 +649,7 @@ if (ownInstance)
       applicationLogs = new ApplicationLogs(app.getPath('userData'), new Set(Object.keys(schemas)));
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
+      antigravity = new AntigravityService(repository, workspace);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
       agents = new AgentService(
         repository,
@@ -769,6 +793,7 @@ app.on('before-quit', (event) => {
     });
 });
 app.on('will-quit', () => {
+  antigravity?.close();
   preview.close();
   terminals.closeAll();
   repository?.close();

@@ -309,6 +309,8 @@ export class Repository {
     return {
       chat,
       messages,
+      runtime: chat.agentSessionId ? 'opencode' : this.setting(`chat.runtime/${id}`, 'opencode'),
+      antigravitySessionId: this.setting<{remoteId: string} | null>(`antigravity.session/${id}`, null)?.remoteId || null,
       pendingAgent: Boolean(this.pendingFirst(id)),
       pendingConfiguration: this.setting<ChatDetail['pendingConfiguration']>(
         `chat.pendingChoice/${id}`,
@@ -322,7 +324,7 @@ export class Repository {
     };
   }
   saveMessage(chatId: string, content: string): Message {
-    if (this.chatRow(chatId).agentSessionId)
+    if (this.chatRow(chatId).agentSessionId || this.setting(`antigravity.session/${chatId}`, null))
       throw new Error(
         'Send this message through the connected OpenCode session. Local notes cannot impersonate provider history.',
       );

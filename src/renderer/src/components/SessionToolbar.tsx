@@ -1,3 +1,4 @@
+import { AntigravityPicker, type RuntimeControl } from './AntigravityPicker';
 import { chatCapable, compareProviders } from '../../../shared/modelOrder';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,7 +13,7 @@ export type SessionChoice = {
   agentId: string;
   variantId: string | null;
 };
-type Step = 'runtime' | 'provider' | 'model' | 'agent' | 'effort' | 'setup';
+type Step = 'runtime' | 'provider' | 'model' | 'agent' | 'effort' | 'setup' | 'runtimes' | 'antigravity';
 const allowed = (m?: AgentModel) =>
   Boolean(
     m?.inProject &&
@@ -27,15 +28,22 @@ export function SessionToolbar({
   disabled = false,
   detailed = false,
   openSettings,
+  runtimeControl,
 }: {
   value: SessionChoice;
   change: (v: SessionChoice) => void;
   disabled?: boolean;
   detailed?: boolean;
   openSettings?: () => void;
+  runtimeControl?: RuntimeControl;
 }) {
   const { state, workspace, run, busy, error } = useAgent();
   const { notify } = useMilo();
+  const [acpOption, setAcpOption] = useState<string | null>(null);
+  const [acpHeading, setAcpHeading] = useState('Antigravity');
+  const antigravity = runtimeControl?.runtime === 'antigravity';
+  const nativeOptions = runtimeControl?.state?.options || [];
+  const acpLabel = nativeOptions.filter(o => o.category === 'model' || o.category === 'thought_level').map(o => o.values.find(v => v.value === o.currentValue)?.name).filter(Boolean).join(' · ');
   const [anchor, setAnchor] = useState<HTMLElement | null>(null),
     [step, setStep] = useState<Step>('model'),
     [draft, setDraft] = useState(value);
@@ -102,7 +110,8 @@ export function SessionToolbar({
     setProvider('');
     setScope('ready');
     setHistory([]);
-    setStep(state?.phase === 'ready' || state?.phase === 'setup-required' ? 'model' : 'runtime');
+    setAcpOption(null);
+    setStep(antigravity ? 'antigravity' : state?.phase === 'ready' || state?.phase === 'setup-required' ? 'model' : 'runtime');
     setAnchor(e.currentTarget);
   }
   const priorWorkspace = useRef(workspace?.id);
@@ -285,7 +294,7 @@ export function SessionToolbar({
           type="button"
           disabled={disabled}
           className="model-chip"
-          aria-label="Choose OpenCode model"
+          aria-label={antigravity ? 'Choose Antigravity model' : 'Choose OpenCode model'}
           aria-haspopup="dialog"
           aria-expanded={Boolean(anchor)}
           title={`OpenCode ${state?.phase || 'disconnected'} · ${providerName(value.providerId)} · ${current?.name || value.modelId || 'Choose model'} · ${value.agentId} · ${value.variantId ? variantLabel(value.variantId) : 'Default'}`}
@@ -301,8 +310,8 @@ export function SessionToolbar({
             aria-label={`Model ${current ? modelHealth(current) : 'Unknown'}`}
             title={current ? modelHealth(current) : 'Unknown'}
           />
-          <span className="model-choice-label">{current?.name || 'Choose model'}</span>
-          {current && (
+          <span className="model-choice-label">{antigravity ? `Antigravity${acpLabel ? ' · ' + acpLabel : ''}` : current?.name || 'Choose model'}</span>
+          {!antigravity && current && (
             <span className="configuration-summary">
               {' '}
               ·{' '}
@@ -318,10 +327,12 @@ export function SessionToolbar({
         <ComposerPopover
           anchor={anchor}
           close={close}
-          title="OpenCode selection"
+          title={antigravity || step === 'antigravity' ? 'Antigravity selection' : 'OpenCode selection'}
           heading={
             {
               runtime: 'Connect OpenCode',
+              runtimes: 'Choose runtime',
+              antigravity: acpOption ? acpHeading : 'Antigravity',
               provider: 'Choose provider',
               model: 'Choose model',
               agent: 'Choose agent',
@@ -329,11 +340,19 @@ export function SessionToolbar({
               setup: 'Configure provider',
             }[step]
           }
-          back={history.length ? back : undefined}
+          back={acpOption ? () => setAcpOption(null) : history.length ? back : step === 'antigravity' ? () => go('runtimes') : undefined}
         >
           <div className="selection-stage" key={step}>
+            {step === 'runtimes' && runtimeControl && <div className="selection-options provider-options" onKeyDown={listKeys}>
+              <button type="button" onClick={() => { if (antigravity) void runtimeControl.select('opencode').then(close).catch(e => notify(e.message)); else go(state?.phase === 'ready' ? 'model' : 'runtime'); }}><span className="provider-title">OpenCode</span><small>{state?.phase === 'ready' ? 'Connected' : 'Not connected'}</small></button>
+              <button type="button" onClick={() => go('antigravity')}><span className="provider-title">Google Antigravity</span><small>Official CLI · ACP</small></button>
+            </div>}
+            {step === 'antigravity' && runtimeControl && <>
+              <AntigravityPicker control={runtimeControl} option={acpOption} openOption={(id, name) => { setAcpOption(id); if(name) setAcpHeading(name); }} close={close} />
+            </>}
             {step === 'runtime' ? (
               <>
+                {runtimeControl && <button type="button" onClick={() => go('runtimes')}>Change runtime</button>}
                 <p role="status">
                   {state?.phase === 'ready' ? 'Connected' : state?.phase || 'Disconnected'}
                   {state?.version ? ` · ${state.version}` : ''}
@@ -401,6 +420,7 @@ export function SessionToolbar({
             {step === 'model' ? (
               <>
                 <div className="picker-actions">
+                  {runtimeControl && <button type="button" onClick={() => go('runtimes')}>Change runtime</button>}
                   <button type="button" onClick={() => go('provider')}>
                     Browse providers
                   </button>

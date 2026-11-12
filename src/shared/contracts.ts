@@ -1,3 +1,4 @@
+import type { AntigravityOperations } from './antigravity';
 import type { ThemeStudio, WorkspaceLayout } from './appearance';
 import type { AttachmentOperations, Attachment } from './attachments';
 import type { PreviewOperations } from './browser';
@@ -91,6 +92,8 @@ export type AppInfo = {
   packaged: boolean;
 };
 export type ChatDetail = {
+  runtime?: import('./antigravity').CodingRuntime;
+  antigravitySessionId?: string | null;
   pendingAgent?: boolean;
   pendingConfiguration?: Pick<
     RunConfiguration,
@@ -102,7 +105,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends WorkspaceOperations, AgentOperations, AttachmentOperations, PreviewOperations {
+  extends WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };

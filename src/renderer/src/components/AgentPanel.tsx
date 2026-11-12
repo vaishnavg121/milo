@@ -1,3 +1,7 @@
+import type { ComponentProps } from 'react';
+import type { CodingRuntime } from '../../../shared/antigravity';
+import { AntigravityPanel } from './AntigravityPanel';
+import type { RuntimeControl } from './AntigravityPicker';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ExternalLink, Square, RefreshCw } from 'lucide-react';
 import { useAgent } from '../agentState';
@@ -13,7 +17,7 @@ const draftChoices = new Map<
   string,
   { providerId: string; modelId: string; agentId: string; variantId: string | null }
 >();
-export function AgentPanel({
+function OpenCodePanel({
   chatId,
   initialChoice,
   openChat,
@@ -24,6 +28,7 @@ export function AgentPanel({
   draft,
   onDraft,
   openSettings,
+  runtimeControl,
 }: {
   chatId?: string;
   initialChoice?: {
@@ -36,6 +41,7 @@ export function AgentPanel({
   draft?: string;
   onDraft?: (text: string) => void;
   openSettings?: () => void;
+  runtimeControl?: RuntimeControl;
   openChat?: (id: string) => void;
   openFile?: (path: string) => void;
   compact?: boolean;
@@ -273,6 +279,7 @@ export function AgentPanel({
   );
   const controls = (
     <SessionToolbar
+      runtimeControl={runtimeControl}
       value={
         showSetup
           ? { providerId, modelId, agentId, variantId }
@@ -445,6 +452,7 @@ export function AgentPanel({
         >
           {!chatId && (
             <SessionToolbar
+      runtimeControl={runtimeControl}
               value={{ providerId, modelId, agentId, variantId }}
               disabled={
                 !state?.installed ||
@@ -540,6 +548,7 @@ export function AgentPanel({
         <>
           {!chatId && (
             <SessionToolbar
+      runtimeControl={runtimeControl}
               value={{
                 providerId: session.providerId,
                 modelId: session.modelId,
@@ -700,4 +709,22 @@ export function AgentPanel({
       )}
     </div>
   );
+}
+
+export function AgentPanel(props: ComponentProps<typeof OpenCodePanel>) {
+  const [runtime, setRuntime] = useState<CodingRuntime>('opencode');
+  const [runtimeError, setRuntimeError] = useState('');
+  useEffect(() => {
+    let live = true;
+    setRuntime('opencode'); setRuntimeError('');
+    if (props.chatId) void request('runtime.get', { chatId: props.chatId }).then(value => { if(live) setRuntime(value); }).catch(e => { if(live) setRuntimeError(e.message); });
+    return () => { live = false; };
+  }, [props.chatId]);
+  const control: RuntimeControl | undefined = props.chatId ? {
+    runtime, chatId: props.chatId,
+    select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); },
+  } : undefined;
+  return <>{runtimeError && <p role="alert">{runtimeError}</p>}{runtime === 'antigravity' && control
+    ? <AntigravityPanel control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} />
+    : <OpenCodePanel {...props} runtimeControl={control} />}</>;
 }

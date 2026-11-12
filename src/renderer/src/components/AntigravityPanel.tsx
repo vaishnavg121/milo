@@ -1,0 +1,53 @@
+import { useEffect, useState } from 'react';
+import type { AntigravityDetection, AntigravityState } from '../../../shared/antigravity';
+import type { RuntimeControl } from './AntigravityPicker';
+import type { Message } from '../../../shared/contracts';
+import { useAgent } from '../agentState';
+import { request } from '../state';
+import { AutoTextarea } from './AutoTextarea';
+import { SessionToolbar } from './SessionToolbar';
+import { ContextIndicator } from './ContextIndicator';
+import { ConversationMessage } from './ConversationMessage';
+import { Brand, Button } from './ui';
+export function AntigravityPanel({ control, draft, onDraft, archivedMessages = [] }: {
+  control: RuntimeControl; draft?: string; onDraft?: (text: string) => void; archivedMessages?: Message[];
+}) {
+  const { workspace } = useAgent();
+  const [state, setState] = useState<AntigravityState | null>(null);
+  const [detection, setDetection] = useState<AntigravityDetection | null>(null);
+  const [localText, setLocalText] = useState(''), [error, setError] = useState('');
+  const text = draft ?? localText, setText = onDraft || setLocalText;
+  useEffect(() => {
+    let live = true, pending = false;
+    setState(null);
+    void request('antigravity.detect', undefined).then(d => { if (live) setDetection(d); }).catch(e => { if(live) setError(e.message); });
+    const poll = async () => {
+      if (!workspace || pending || !live) return;
+      pending = true;
+      try { const value = await request('antigravity.state', { workspaceId: workspace.id, chatId: control.chatId }); if (live) { setState(value); setError(''); } }
+      catch(e) { if(live) setError((e as Error).message); }
+      finally { pending = false; }
+    };
+    void poll(); const timer = setInterval(poll, 600);
+    return () => { live = false; clearInterval(timer); };
+  }, [control.chatId, workspace?.id]);
+  return <div className="opencode-panel conversation-agent" aria-label="Antigravity coding agent">
+    {error && <p role="alert" className="agent-error">{error}</p>}
+    <div className="agent-message-scroll">
+      {archivedMessages.map(m => <ConversationMessage key={m.id} message={m} />)}
+      {state?.text && <article className="message"><strong>Antigravity</strong><p>{state.text}</p></article>}
+      {state?.activity.map(item => <details key={item.id} className="agent-activity"><summary>{item.text || item.type} · {item.status || 'Activity'}</summary>{item.file && <><p>{item.file}</p><pre>{item.oldText}</pre><pre>{item.newText}</pre></>}</details>)}
+    </div>
+    {!archivedMessages.length && !state?.text && <div className="conversation-welcome"><Brand size={42} /><h2>Build with Antigravity</h2><p>{detection && !detection.installed ? 'Install the official Antigravity CLI to connect.' : 'Connect the CLI to discover your account’s models and thinking levels.'}</p><span>OpenCode remains available from the model picker.</span></div>}
+    {state?.permissions.map(permission => <section key={permission.id} className="permission-content" aria-label="Antigravity permission request"><h3>{permission.title}</h3><pre>{permission.resources.join('\n')}</pre>{permission.choices.map(choice => <Button key={choice.id} onClick={() => { if(workspace) void request('antigravity.permission', { workspaceId: workspace.id, chatId: control.chatId, requestId: permission.id, optionId: choice.id }).catch(e => setError(e.message)); }}>{choice.name}</Button>)}</section>)}
+    <form className="agent-configuration" onSubmit={e => { e.preventDefault(); if(workspace) void request('antigravity.prompt', { workspaceId: workspace.id, chatId: control.chatId, text }).catch(e => setError(e.message)); }}>
+      <label className="setup-draft">Message<AutoTextarea aria-label="Antigravity draft message" value={text} onChange={e => setText(e.target.value)} placeholder="Draft a message…" /></label>
+      <div className="composer-bottom">
+        <SessionToolbar value={{ providerId: '', modelId: '', agentId: '', variantId: null }} change={() => {}} runtimeControl={{ ...control, state }} />
+        <ContextIndicator session={null} connected={false} />
+        <Button variant="primary" disabled={!state?.executionSupported || !text.trim()}>Send</Button>
+      </div>
+      <p className="muted antigravity-execution-status">Agent execution isn’t available yet. Use OpenCode for coding.</p>
+    </form>
+  </div>;
+}
