@@ -139,13 +139,21 @@ export function readableAccent(color: string, background: string, ratio = 4.5) {
   }
   return end;
 }
+function tintSurface(base:string,accent:string,amount:number){
+ const a=channels(base),b=channels(accent);
+ return '#'+a.map((v,i)=>Math.round((v+(b[i]-v)*amount)*255).toString(16).padStart(2,'0')).join('');
+}
 export function resolveTheme(studio: ThemeStudio, systemLight = false) {
   const base = studio.base === 'system' ? (systemLight ? 'light' : 'dark') : studio.base;
-  const surface = base === 'light' ? '#ffffff' : base === 'black' ? '#111116' : '#20212b';
+  const surface = tintSurface(base === 'light' ? '#ffffff' : base === 'black' ? '#111116' : '#20212b',studio.colors[0],studio.palette==='obsidian'?0:0.035);
   const [primary, secondary, tertiary] = studio.colors;
   return {
     base,
     surface,
+    background: base==='black'?'#000000':tintSurface(base==='light'?'#f2f3f8':'#17181e',primary,studio.palette==='obsidian'?0:0.035),
+    sidebar: tintSurface(base==='light'?'#ebedf5':base==='black'?'#08090c':'#1b1c23',primary,studio.palette==='obsidian'?0:0.1),
+    raised: tintSurface(base==='light'?'#e6e8f1':base==='black'?'#1b1c24':'#292b36',primary,studio.palette==='obsidian'?0:0.05),
+    code: base==='light'?'#f0f2f8':base==='black'?'#050609':'#13151b',
     primary,
     secondary: studio.accentMode === 'single' ? primary : secondary,
     tertiary: studio.accentMode === 'triple' ? tertiary : primary,

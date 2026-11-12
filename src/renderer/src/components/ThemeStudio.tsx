@@ -132,7 +132,7 @@ export function ThemeStudioView() {
                   aria-label="Background style"
                   value={studio.background}
                   onChange={(e) =>
-                    update('background', e.target.value as ThemeStudio['background'])
+                    updateStudio({background:e.target.value as ThemeStudio['background'],...(studio.background==='solid'&&e.target.value!=='solid'&&studio.gradientIntensity===0?{gradientIntensity:35}:{})})
                   }
                 >
                   {[
@@ -164,6 +164,7 @@ export function ThemeStudioView() {
                 Ambient motion
                 <select
                   aria-label="Ambient motion"
+                  disabled={studio.background==='solid'}
                   value={studio.motion}
                   onChange={(e) => update('motion', e.target.value as ThemeStudio['motion'])}
                 >
@@ -195,6 +196,7 @@ export function ThemeStudioView() {
                 <input
                   type="range"
                   aria-label="Gradient intensity"
+                  disabled={studio.background==='solid'}
                   min={0}
                   max={100}
                   value={studio.gradientIntensity}
@@ -206,6 +208,7 @@ export function ThemeStudioView() {
                 <input
                   type="range"
                   aria-label="Animation speed"
+                  disabled={studio.background==='solid'||studio.motion==='off'}
                   min={10}
                   max={100}
                   value={studio.animationSpeed}
@@ -217,7 +220,10 @@ export function ThemeStudioView() {
         </div>
         <aside className="studio-preview-column">
           <div className="theme-live-preview" aria-label="Live theme preview">
+            <div className="preview-atmosphere" aria-hidden="true"><i/><i/></div>
             <h3>Live preview</h3>
+            <div className="preview-sidebar">Sidebar · {studio.palette}</div>
+            <div className="preview-composer">Message Milo… <button type="button" className="button button-primary" tabIndex={-1}>Send</button></div>
             <p>Readable text on your selected surface.</p>
             <div className="theme-sample-accent">
               <strong>Accent</strong>
@@ -231,7 +237,7 @@ export function ThemeStudioView() {
             <ShieldCheck size={16} />
             <p>
               Windows reduced-motion preferences always take priority. Backgrounds pause while the
-              window is inactive or hidden.
+              window is inactive or hidden. Solid disables background-only controls; motion Off keeps gradients static.
             </p>
           </div>
           <Button onClick={() => setReset(true)}>

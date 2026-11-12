@@ -45,6 +45,7 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
     root.dataset.background = studio.background;
     root.dataset.glass = studio.glass;
     root.dataset.motion = legacyReduced || systemReduced ? 'off' : studio.motion;
+    for(const [key,value] of Object.entries({bg:resolved.background,sidebar:resolved.sidebar,surface:resolved.surface,raised:resolved.raised,'code-bg':resolved.code})) root.style.setProperty(`--${key}`,value);
     root.style.setProperty('--accent', resolved.primary);
     root.style.setProperty('--accent-2', resolved.secondary);
     root.style.setProperty('--accent-3', resolved.tertiary);
