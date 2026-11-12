@@ -1,0 +1,62 @@
+export type CodingRuntime = 'opencode' | 'antigravity';
+export type AcpOption = {
+  id: string;
+  name: string;
+  category: string;
+  currentValue: string;
+  values: { value: string; name: string }[];
+};
+export type AntigravityDetection = {
+  installed: boolean;
+  path: string | null;
+  version: string;
+  compatible: boolean;
+  error: string;
+  checks: { command: string; success: boolean }[];
+};
+export type AcpActivity = {
+  id: string;
+  type: string;
+  text: string;
+  status?: string;
+  file?: string;
+  oldText?: string;
+  newText?: string;
+};
+export type AcpPermission = {
+  id: string;
+  sessionId: string;
+  title: string;
+  resources: string[];
+  choices: { id: string; name: string; kind: string }[];
+};
+export type AntigravityState = {
+  detection: AntigravityDetection;
+  phase: 'missing' | 'disconnected' | 'connecting' | 'setup-required' | 'connected' | 'error';
+  error: string;
+  protocolVersion: number | null;
+  server: string;
+  authMethods: { id: string; name: string }[];
+  options: AcpOption[];
+  sessionId: string | null;
+  text: string;
+  activity: AcpActivity[];
+  permissions: AcpPermission[];
+  turn: 'idle' | 'running' | 'complete' | 'cancelled' | 'error';
+  executionSupported: boolean;
+  executionReason: string;
+  usage: null;
+};
+export interface AntigravityOperations {
+  'runtime.get': { input: { chatId: string }; output: CodingRuntime };
+  'runtime.select': { input: { chatId: string; runtime: CodingRuntime }; output: CodingRuntime };
+  'antigravity.detect': { input: undefined; output: AntigravityDetection };
+  'antigravity.state': { input: { workspaceId: string; chatId: string }; output: AntigravityState };
+  'antigravity.connect': { input: { workspaceId: string; chatId: string }; output: AntigravityState };
+  'antigravity.authenticate': { input: { workspaceId: string; chatId: string; methodId: string }; output: AntigravityState };
+  'antigravity.configure': { input: { workspaceId: string; chatId: string; values: Record<string, string> }; output: AntigravityState };
+  'antigravity.prompt': { input: { workspaceId: string; chatId: string; text: string }; output: boolean };
+  'antigravity.cancel': { input: { workspaceId: string; chatId: string }; output: boolean };
+  'antigravity.permission': { input: { workspaceId: string; chatId: string; requestId: string; optionId: string | null }; output: boolean };
+  'antigravity.disconnect': { input: { workspaceId: string; chatId: string }; output: boolean };
+}

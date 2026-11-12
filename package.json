@@ -29,6 +29,7 @@
     "postinstall": "node scripts/verify-native.cjs --if-present"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.6.0",
     "@opencode/client": "2.0.32",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
