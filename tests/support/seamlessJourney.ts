@@ -143,6 +143,7 @@ export async function seamlessJourney(
                 (!input.providerId || m.providerId === input.providerId) &&
                 m.id.includes(input.query) &&
                 (input.filter === 'all' ||
+                  (input.filter === 'ready' && m.inProject && m.enabled && m.auth === 'configured') ||
                   (input.filter === 'project' && m.inProject) ||
                   (input.filter === 'favorites' && m.favorite) ||
                   (input.filter === 'recent' && m.recentAt)),
@@ -301,6 +302,15 @@ export async function seamlessJourney(
       .locator('.agent-configuration')
       .screenshot({ path: `${evidence}/combined-chip.png` });
     await expect(page.getByLabel('Draft message')).toHaveValue('Draft remains untouched');
+    await chip.click();
+    await expect(pop.getByRole('button', { name: 'Use current model', exact: true })).toBeVisible();
+    const loadedOptions = pop.locator('.selection-model-list [role=option]');
+    await expect(loadedOptions.first()).toBeVisible();
+    const lastLoaded = await loadedOptions.last().getAttribute('aria-label');
+    await loadedOptions.first().focus(); await page.keyboard.press('End');
+    await expect(pop.getByRole('option', { name: lastLoaded!, exact: true })).toBeFocused();
+    await page.keyboard.press('Home'); await expect(loadedOptions.first()).toBeFocused();
+    await page.keyboard.press('Escape');
     // Back keeps pending selections; Escape cancels the whole incomplete edit.
     await model('m001');
     await pop.getByRole('option', { name: 'Plan', exact: true }).click();

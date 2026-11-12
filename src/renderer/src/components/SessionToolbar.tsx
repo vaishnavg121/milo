@@ -13,7 +13,15 @@ export type SessionChoice = {
   agentId: string;
   variantId: string | null;
 };
-type Step = 'runtime' | 'provider' | 'model' | 'agent' | 'effort' | 'setup' | 'runtimes' | 'antigravity';
+type Step =
+  | 'runtime'
+  | 'provider'
+  | 'model'
+  | 'agent'
+  | 'effort'
+  | 'setup'
+  | 'runtimes'
+  | 'antigravity';
 const allowed = (m?: AgentModel) =>
   Boolean(
     m?.inProject &&
@@ -43,7 +51,11 @@ export function SessionToolbar({
   const [acpHeading, setAcpHeading] = useState('Antigravity');
   const antigravity = runtimeControl?.runtime === 'antigravity';
   const nativeOptions = runtimeControl?.state?.options || [];
-  const acpLabel = nativeOptions.filter(o => o.category === 'model' || o.category === 'thought_level').map(o => o.values.find(v => v.value === o.currentValue)?.name).filter(Boolean).join(' · ');
+  const acpLabel = nativeOptions
+    .filter((o) => o.category === 'model' || o.category === 'thought_level')
+    .map((o) => o.values.find((v) => v.value === o.currentValue)?.name)
+    .filter(Boolean)
+    .join(' · ');
   const [anchor, setAnchor] = useState<HTMLElement | null>(null),
     [step, setStep] = useState<Step>('model'),
     [draft, setDraft] = useState(value);
@@ -85,18 +97,38 @@ export function SessionToolbar({
     );
   const providerName = (id: string) =>
     state?.catalogue.providers.find((p) => p.id === id)?.name || id;
-  function listKeys(e:React.KeyboardEvent<HTMLElement>){
-    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
-    const nodes=[...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-    if(!nodes.length)return;e.preventDefault();
-    const index=nodes.indexOf(document.activeElement as HTMLButtonElement);
-    nodes[e.key==='Home'?0:e.key==='End'?nodes.length-1:(index+(e.key==='ArrowUp'?nodes.length-1:1))%nodes.length]?.focus();
+  function listKeys(e: React.KeyboardEvent<HTMLElement>) {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const nodes = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+    if (!nodes.length) return;
+    e.preventDefault();
+    const index = nodes.indexOf(document.activeElement as HTMLButtonElement);
+    nodes[
+      e.key === 'Home'
+        ? 0
+        : e.key === 'End'
+          ? nodes.length - 1
+          : (index + (e.key === 'ArrowUp' ? nodes.length - 1 : 1)) % nodes.length
+    ]?.focus();
   }
-  function searchKeys(e:React.KeyboardEvent<HTMLInputElement>,text:string,clear:()=>void){
-    if(e.key==='Escape'&&text){e.preventDefault();e.stopPropagation();clear();return;}
-    if(['ArrowDown','Enter'].includes(e.key)){
-      const next=e.currentTarget.closest('.selection-stage')?.querySelector<HTMLButtonElement>('.provider-options button,.selection-model-list [role=option]');
-      if(next){e.preventDefault();e.key==='Enter'?next.click():next.focus();}
+  function searchKeys(e: React.KeyboardEvent<HTMLInputElement>, text: string, clear: () => void) {
+    if (e.key === 'Escape' && text) {
+      e.preventDefault();
+      e.stopPropagation();
+      clear();
+      return;
+    }
+    if (['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) {
+      const nodes = e.currentTarget
+        .closest('.selection-stage')
+        ?.querySelectorAll<HTMLButtonElement>(
+          '.provider-options button,.selection-model-list [role=option]',
+        );
+      const next = e.key === 'ArrowUp' ? nodes?.[nodes.length - 1] : nodes?.[0];
+      if (next) {
+        e.preventDefault();
+        e.key === 'Enter' ? next.click() : next.focus();
+      }
     }
   }
   const close = () => setAnchor(null);
@@ -111,7 +143,13 @@ export function SessionToolbar({
     setScope('ready');
     setHistory([]);
     setAcpOption(null);
-    setStep(antigravity ? 'antigravity' : state?.phase === 'ready' || state?.phase === 'setup-required' ? 'model' : 'runtime');
+    setStep(
+      antigravity
+        ? 'antigravity'
+        : state?.phase === 'ready' || state?.phase === 'setup-required'
+          ? 'model'
+          : 'runtime',
+    );
     setAnchor(e.currentTarget);
   }
   const priorWorkspace = useRef(workspace?.id);
@@ -269,7 +307,18 @@ export function SessionToolbar({
     close();
   }
   const start = 0,
-    visible = items.filter(m=>!(scope==='ready'&&!query&&current&&allowed(current)&&(!provider||provider===current.providerId)&&m.id===current.id&&m.providerId===current.providerId));
+    visible = items.filter(
+      (m) =>
+        !(
+          scope === 'ready' &&
+          !query &&
+          current &&
+          allowed(current) &&
+          (!provider || provider === current.providerId) &&
+          m.id === current.id &&
+          m.providerId === current.providerId
+        ),
+    );
   const agentOptions = state?.catalogue.agents.map((a) => ({ id: a.id, label: a.name })) || [];
   const efforts = [
     { id: '', label: 'Default' },
@@ -286,10 +335,15 @@ export function SessionToolbar({
         ?.focus(),
     );
     return () => cancelAnimationFrame(frame);
-  }, [step, anchor]);
+  }, [step, anchor, acpOption]);
   return (
     <>
-      <div className="session-toolbar" aria-label="OpenCode session configuration">
+      <div
+        className="session-toolbar"
+        aria-label={
+          antigravity ? 'Antigravity session configuration' : 'OpenCode session configuration'
+        }
+      >
         <button
           type="button"
           disabled={disabled}
@@ -297,7 +351,11 @@ export function SessionToolbar({
           aria-label={antigravity ? 'Choose Antigravity model' : 'Choose OpenCode model'}
           aria-haspopup="dialog"
           aria-expanded={Boolean(anchor)}
-          title={`OpenCode ${state?.phase || 'disconnected'} · ${providerName(value.providerId)} · ${current?.name || value.modelId || 'Choose model'} · ${value.agentId} · ${value.variantId ? variantLabel(value.variantId) : 'Default'}`}
+          title={
+            antigravity
+              ? `Antigravity · ${runtimeControl?.state?.phase || 'disconnected'}${acpLabel ? ' · ' + acpLabel : ''}`
+              : `OpenCode ${state?.phase || 'disconnected'} · ${providerName(value.providerId)} · ${current?.name || value.modelId || 'Choose model'} · ${value.agentId} · ${value.variantId ? variantLabel(value.variantId) : 'Default'}`
+          }
           data-provider={value.providerId}
           data-model={value.modelId}
           data-agent={value.agentId}
@@ -310,7 +368,11 @@ export function SessionToolbar({
             aria-label={`Model ${current ? modelHealth(current) : 'Unknown'}`}
             title={current ? modelHealth(current) : 'Unknown'}
           />
-          <span className="model-choice-label">{antigravity ? `Antigravity${acpLabel ? ' · ' + acpLabel : ''}` : current?.name || 'Choose model'}</span>
+          <span className="model-choice-label">
+            {antigravity
+              ? `Antigravity${acpLabel ? ' · ' + acpLabel : ''}`
+              : current?.name || 'Choose model'}
+          </span>
           {!antigravity && current && (
             <span className="configuration-summary">
               {' '}
@@ -327,7 +389,9 @@ export function SessionToolbar({
         <ComposerPopover
           anchor={anchor}
           close={close}
-          title={antigravity || step === 'antigravity' ? 'Antigravity selection' : 'OpenCode selection'}
+          title={
+            antigravity || step === 'antigravity' ? 'Antigravity selection' : 'OpenCode selection'
+          }
           heading={
             {
               runtime: 'Connect OpenCode',
@@ -340,19 +404,59 @@ export function SessionToolbar({
               setup: 'Configure provider',
             }[step]
           }
-          back={acpOption ? () => setAcpOption(null) : history.length ? back : step === 'antigravity' ? () => go('runtimes') : undefined}
+          back={
+            acpOption
+              ? () => setAcpOption(null)
+              : history.length
+                ? back
+                : step === 'antigravity'
+                  ? () => go('runtimes')
+                  : undefined
+          }
         >
           <div className="selection-stage" key={step}>
-            {step === 'runtimes' && runtimeControl && <div className="selection-options provider-options" onKeyDown={listKeys}>
-              <button type="button" onClick={() => { if (antigravity) void runtimeControl.select('opencode').then(close).catch(e => notify(e.message)); else go(state?.phase === 'ready' ? 'model' : 'runtime'); }}><span className="provider-title">OpenCode</span><small>{state?.phase === 'ready' ? 'Connected' : 'Not connected'}</small></button>
-              <button type="button" onClick={() => go('antigravity')}><span className="provider-title">Google Antigravity</span><small>Official CLI · ACP</small></button>
-            </div>}
-            {step === 'antigravity' && runtimeControl && <>
-              <AntigravityPicker control={runtimeControl} option={acpOption} openOption={(id, name) => { setAcpOption(id); if(name) setAcpHeading(name); }} close={close} />
-            </>}
+            {step === 'runtimes' && runtimeControl && (
+              <div className="selection-options provider-options" onKeyDown={listKeys}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (antigravity)
+                      void runtimeControl
+                        .select('opencode')
+                        .then(close)
+                        .catch((e) => notify(e.message));
+                    else go(state?.phase === 'ready' ? 'model' : 'runtime');
+                  }}
+                >
+                  <span className="provider-title">OpenCode</span>
+                  <small>{state?.phase === 'ready' ? 'Connected' : 'Not connected'}</small>
+                </button>
+                <button type="button" onClick={() => go('antigravity')}>
+                  <span className="provider-title">Google Antigravity</span>
+                  <small>Official CLI · ACP</small>
+                </button>
+              </div>
+            )}
+            {step === 'antigravity' && runtimeControl && (
+              <>
+                <AntigravityPicker
+                  control={runtimeControl}
+                  option={acpOption}
+                  openOption={(id, name) => {
+                    setAcpOption(id);
+                    if (name) setAcpHeading(name);
+                  }}
+                  close={close}
+                />
+              </>
+            )}
             {step === 'runtime' ? (
               <>
-                {runtimeControl && <button type="button" onClick={() => go('runtimes')}>Change runtime</button>}
+                {runtimeControl && (
+                  <button type="button" onClick={() => go('runtimes')}>
+                    Change runtime
+                  </button>
+                )}
                 <p role="status">
                   {state?.phase === 'ready' ? 'Connected' : state?.phase || 'Disconnected'}
                   {state?.version ? ` · ${state.version}` : ''}
@@ -378,7 +482,7 @@ export function SessionToolbar({
                 <input
                   className="picker-search-input"
                   aria-label="Search providers"
-                  onKeyDown={e=>searchKeys(e,providerQuery,()=>setProviderQuery(''))}
+                  onKeyDown={(e) => searchKeys(e, providerQuery, () => setProviderQuery(''))}
                   placeholder="Search providers…"
                   value={providerQuery}
                   onChange={(e) => setProviderQuery(e.target.value)}
@@ -404,10 +508,17 @@ export function SessionToolbar({
                           go('model');
                         }}
                       >
-                        <span className="provider-title">{p.name}{draft.providerId === p.id && <span aria-label="Selected provider"> ✓</span>}</span>
+                        <span className="provider-title">
+                          {p.name}
+                          {draft.providerId === p.id && (
+                            <span aria-label="Selected provider"> ✓</span>
+                          )}
+                        </span>
                         <small>
                           {p.auth === 'configured'
-                            ? p.connected===true?'Connected':'Configured'
+                            ? p.connected === true
+                              ? 'Connected'
+                              : 'Configured'
                             : p.auth === 'required'
                               ? 'Setup required'
                               : 'Authentication unknown'}
@@ -420,7 +531,11 @@ export function SessionToolbar({
             {step === 'model' ? (
               <>
                 <div className="picker-actions">
-                  {runtimeControl && <button type="button" onClick={() => go('runtimes')}>Change runtime</button>}
+                  {runtimeControl && (
+                    <button type="button" onClick={() => go('runtimes')}>
+                      Change runtime
+                    </button>
+                  )}
                   <button type="button" onClick={() => go('provider')}>
                     Browse providers
                   </button>
@@ -477,7 +592,7 @@ export function SessionToolbar({
                   <input
                     className="picker-search-input"
                     aria-label="Search OpenCode models"
-                    onKeyDown={e=>searchKeys(e,query,()=>setQuery(''))}
+                    onKeyDown={(e) => searchKeys(e, query, () => setQuery(''))}
                     placeholder="Search models…"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
@@ -510,11 +625,11 @@ export function SessionToolbar({
                     const next = Math.max(
                       0,
                       Math.min(
-                        items.length - 1,
+                        visible.length - 1,
                         e.key === 'Home'
                           ? 0
                           : e.key === 'End'
-                            ? items.length - 1
+                            ? visible.length - 1
                             : i + (e.key === 'ArrowDown' ? 1 : -1),
                       ),
                     );

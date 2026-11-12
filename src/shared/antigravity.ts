@@ -52,11 +52,26 @@ export interface AntigravityOperations {
   'runtime.select': { input: { chatId: string; runtime: CodingRuntime }; output: CodingRuntime };
   'antigravity.detect': { input: undefined; output: AntigravityDetection };
   'antigravity.state': { input: { workspaceId: string; chatId: string }; output: AntigravityState };
-  'antigravity.connect': { input: { workspaceId: string; chatId: string }; output: AntigravityState };
-  'antigravity.authenticate': { input: { workspaceId: string; chatId: string; methodId: string }; output: AntigravityState };
-  'antigravity.configure': { input: { workspaceId: string; chatId: string; values: Record<string, string> }; output: AntigravityState };
-  'antigravity.prompt': { input: { workspaceId: string; chatId: string; text: string }; output: boolean };
+  'antigravity.connect': {
+    input: { workspaceId: string; chatId: string };
+    output: AntigravityState;
+  };
+  'antigravity.authenticate': {
+    input: { workspaceId: string; chatId: string; methodId: string };
+    output: AntigravityState;
+  };
+  'antigravity.configure': {
+    input: { workspaceId: string; chatId: string; values: Record<string, string> };
+    output: AntigravityState;
+  };
+  'antigravity.prompt': {
+    input: { workspaceId: string; chatId: string; text: string };
+    output: boolean;
+  };
   'antigravity.cancel': { input: { workspaceId: string; chatId: string }; output: boolean };
-  'antigravity.permission': { input: { workspaceId: string; chatId: string; requestId: string; optionId: string | null }; output: boolean };
+  'antigravity.permission': {
+    input: { workspaceId: string; chatId: string; requestId: string; optionId: string | null };
+    output: boolean;
+  };
   'antigravity.disconnect': { input: { workspaceId: string; chatId: string }; output: boolean };
 }

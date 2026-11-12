@@ -9,14 +9,14 @@ export function modelRank(m: AgentModel) {
     m.auth !== 'required' &&
     chatCapable(m) &&
     ['VERIFIED', 'CONFIGURED'].includes(health);
-  if (ready) return m.favorite ? 0 : m.recentAt ? 1 : health === 'VERIFIED' ? 2 : 3;
+  if (ready) return (health === 'VERIFIED' ? 0 : 3) + (m.favorite ? 0 : m.recentAt ? 1 : 2);
   return health === 'UNAVAILABLE' || !chatCapable(m)
-    ? 7
+    ? 9
     : health === 'ERROR'
-      ? 6
+      ? 8
       : health === 'UNKNOWN'
-        ? 5
-        : 4;
+        ? 7
+        : 6;
 }
 export function compareModels(a: AgentModel, b: AgentModel) {
   return (

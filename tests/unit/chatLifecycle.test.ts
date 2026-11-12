@@ -77,6 +77,8 @@ test('configured discovery ordering uses metadata and rejects non-text output re
     [setup, base, favorite].sort(compareModels).map((m) => m.id),
     ['favorite', 'a', 'a'],
   );
+  const verified = { ...base, id: 'verified', readiness: 'VERIFIED', verification: { state: 'VERIFIED', at: new Date().toISOString() } };
+  assert(compareModels(verified, favorite) < 0, 'verified readiness precedes configured favorites');
   const unavailable = {
     ...base,
     id: 'image',
