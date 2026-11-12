@@ -155,8 +155,7 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
     await panel.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
     await panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
-    await picker.locator('.selection-options button').first().click();
-    await picker.getByRole('option', { name: 'mock/free', exact: true }).click();
+    await picker.getByRole('option', { name: 'mock/free', exact: true }).click({modifiers:['Shift']});
     await picker.locator('[role=option][data-value="build"]').click();
     await picker.locator('[role=option][data-value=""]').click();
     await choose(panel, 'OpenCode agent', 'build');

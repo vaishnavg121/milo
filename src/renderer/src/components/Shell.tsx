@@ -239,6 +239,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings }:
         setLayoutMenu({ x: e.clientX, y: e.clientY });
       }}
       onKeyDown={(e) => {
+        if((e.target as Element).closest('input,textarea,[contenteditable=true]'))return;
         if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
           e.preventDefault();
           const target = e.target as HTMLElement;

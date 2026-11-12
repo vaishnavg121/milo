@@ -399,6 +399,22 @@ export function SessionToolbar({
                     </button>
                   )}
                 </div>
+                {!query &&
+                  scope === 'ready' &&
+                  current &&
+                  allowed(current) &&
+                  (!provider || provider === current.providerId) && (
+                    <div className="picker-current">
+                      <small>Current model · {providerName(current.providerId)}</small>
+                      <button
+                        type="button"
+                        aria-label="Use current model"
+                        onClick={() => select(current)}
+                      >
+                        {current.name}
+                      </button>
+                    </div>
+                  )}
                 <div className="picker-filters">
                   <select
                     aria-label="Model list"

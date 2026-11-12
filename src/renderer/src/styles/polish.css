@@ -237,3 +237,16 @@ button:disabled {
 .sidebar-layout-menu button[aria-checked='true'] {
   background: var(--selected);
 }
+
+/* Context details remain scrollable while their header stays visible. */
+.composer-popover:has(.context-details) {overflow-y:auto;}
+.composer-popover:has(.context-details) > header {position:sticky;top:0;background:var(--surface);z-index:1;}
+.composer-popover:has(.context-details) > :not(header) {flex-shrink:0;}
+
+.context-details {display:grid;grid-template-columns:minmax(100px,0.85fr) minmax(0,1.15fr);gap:7px 12px;align-items:start;margin:4px 0;}
+.context-details dt {font-size:12px;margin:0;line-height:1.45;}
+.context-details dd {font-size:12px;margin:0;line-height:1.45;overflow-wrap:anywhere;}
+.composer-popover:has(.context-details) > p {font-size:12px;}
+.composer-popover progress {appearance:none;border:0;border-radius:4px;overflow:hidden;}
+.composer-popover progress::-webkit-progress-bar {background:var(--border-strong);}
+.composer-popover progress::-webkit-progress-value {background:var(--accent);}

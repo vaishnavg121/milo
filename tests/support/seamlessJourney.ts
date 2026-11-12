@@ -320,6 +320,12 @@ export async function seamlessJourney(
     await expect(context).toContainText('24.2k / 128k');
     await expect(context).not.toContainText('999999');
     await page.screenshot({ path: `${evidence}/context.png` });
+    const bounds = await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getBounds());
+    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(900,640));
+    const provenance=context.getByText('Historical totals, billing, subscription quota and rate limits are separate.');
+    await provenance.scrollIntoViewIfNeeded();await expect(provenance).toBeInViewport({ratio:1});
+    await app.evaluate(({BrowserWindow},bounds)=>BrowserWindow.getAllWindows()[0].setBounds(bounds),bounds);
+
     await page.keyboard.press('Escape');
     await app.evaluate(() => {
       const s = (globalThis as any).seamless.state;

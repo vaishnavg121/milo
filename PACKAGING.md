@@ -1,6 +1,6 @@
 # Windows packaging and verification
 
-Current milestone: **0.6.4**. See [MILO_V0.6.4_UI_REPORT.md](MILO_V0.6.4_UI_REPORT.md) for the Settings control center, data-preservation checks and current artifact digests. The installer is `release/Milo-Setup-0.6.4-x64.exe`. Identity, schema v3, normal data path, installer guards and uninstall preservation remain unchanged. The older milestone sections below are historical records.
+Current milestone: **0.6.5**. See [MILO_V0.6.5_REFINEMENT_REPORT.md](MILO_V0.6.5_REFINEMENT_REPORT.md) for the Settings control center, data-preservation checks and current artifact digests. The installer is `release/Milo-Setup-0.6.5-x64.exe`. Identity, schema v3, normal data path, installer guards and uninstall preservation remain unchanged. The older milestone sections below are historical records.
 
 ## Build
 
@@ -15,9 +15,9 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/Milo-Setup-0.6.4-x64.exe` — per-user assisted installer.
+- `release/Milo-Setup-0.6.5-x64.exe` — per-user assisted installer.
 - `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
-- `release/Milo-Setup-0.6.4-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+- `release/Milo-Setup-0.6.5-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
@@ -93,4 +93,6 @@ All six Settings sections are checked in native, development and packaged builds
 
 ## v0.6.4 UI and lifecycle verification
 
-The sequential picker orders configured providers/models first. New Chat uses separate bounded drafts; first submission atomically persists the titled conversation and message. Native zoom and Settings share 80–200% persisted application zoom. See MILO_V0.6.4_UI_REPORT.md for final screenshots, regression results and package hashes.
+The sequential picker orders configured providers/models first. New Chat uses separate bounded drafts; first submission atomically persists the titled conversation and message. Native zoom and Settings share 80–200% persisted application zoom. See MILO_V0.6.5_REFINEMENT_REPORT.md for final screenshots, regression results and package hashes.
+
+Milo v0.6.5 opens configured model choices directly, visualizes last-known context, coordinates palette surfaces and effects, and adds persistent expanded/collapsed/hover sidebar modes. See the refinement report for verification and limits.

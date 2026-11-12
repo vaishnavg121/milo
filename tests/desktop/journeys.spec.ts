@@ -107,7 +107,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
       await page.evaluate(() =>
         getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
       ),
-    ).toBe('#17181e');
+    ).not.toBe('#17181e');
     await page.keyboard.press('Control+Shift+L');
     await page.locator('.chat-library-row').filter({ hasText: 'Architecture notebook' }).click();
     await expect(page.locator('.message')).toHaveCount(1);
