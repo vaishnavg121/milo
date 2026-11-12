@@ -58,6 +58,7 @@ export function SessionToolbar({
   const [providerQuery, setProviderQuery] = useState('');
   const [query, setQuery] = useState(''),
     [provider, setProvider] = useState('');
+  const [scope,setScope] = useState<'ready'|'all'|'favorites'|'recent'>('ready');
   const [items, setItems] = useState<AgentModel[]>([]),
     [total, setTotal] = useState(0),
     [loading, setLoading] = useState(false),
@@ -86,8 +87,9 @@ export function SessionToolbar({
     setQuery('');
     setProviderQuery('');
     setProvider('');
+    setScope('ready');
     setHistory([]);
-    setStep(state?.phase === 'ready' || state?.phase === 'setup-required' ? 'provider' : 'runtime');
+    setStep(state?.phase === 'ready' || state?.phase === 'setup-required' ? 'model' : 'runtime');
     setAnchor(e.currentTarget);
   }
   const priorWorkspace = useRef(workspace?.id);
@@ -104,7 +106,7 @@ export function SessionToolbar({
         workspaceId: workspace.id,
         query,
         providerId: provider,
-        filter: 'all',
+        filter: scope,
         offset,
       });
       if (token !== generation.current) return;
@@ -143,8 +145,8 @@ export function SessionToolbar({
       clearTimeout(timer);
       generation.current++;
     };
-  }, [query, provider, step, anchor, workspace?.id, state?.catalogue.revision]);
-  function select(m: AgentModel) {
+  }, [query, provider, scope, step, anchor, workspace?.id, state?.catalogue.revision]);
+  function select(m: AgentModel, customize = false) {
     setChosen(m);
     setAuth(false);
     const invalid = Boolean(draft.variantId && !m.variants.includes(draft.variantId));
@@ -159,7 +161,9 @@ export function SessionToolbar({
       modelId: m.id,
       variantId: invalid ? null : draft.variantId,
     });
-    go(allowed(m) ? 'agent' : 'setup');
+    if (!customize && allowed(m) && !invalid && state?.catalogue.agents.some(a=>a.id===draft.agentId)) {
+      apply({...draft,providerId:m.providerId,modelId:m.id},m);
+    } else go(allowed(m) ? 'agent' : 'setup');
   }
   async function connect() {
     const r = await run(async () => {
@@ -168,7 +172,7 @@ export function SessionToolbar({
       return id ? request('agent.connect', { workspaceId: id }) : null;
     });
     if (r) {
-      go('provider');
+      go('model');
       setNotice('');
     }
   }
@@ -210,7 +214,13 @@ export function SessionToolbar({
         'Still unavailable in this project. Complete OpenCode setup or cancel; current selection is unchanged.',
       );
   }
-  function apply(selection: SessionChoice) {
+  useEffect(()=>{
+    if (!auth || step!=='setup' || !model) return;
+    const updated=state?.catalogue.models.find(m=>m.id===model.id&&m.providerId===model.providerId);
+    if(allowed(updated)) select(updated!);
+  },[auth,step,state?.catalogue.revision]);
+  function apply(selection: SessionChoice, selectedModel = model) {
+    const model = selectedModel;
     if (!allowed(model) || !state?.catalogue.agents.some((a) => a.id === selection.agentId)) return;
     const safe = {
       ...selection,
@@ -372,6 +382,18 @@ export function SessionToolbar({
             ) : null}
             {step === 'model' ? (
               <>
+                <div className="picker-actions">
+                  <button type="button" onClick={()=>go('provider')}>Browse providers</button>
+                  {allowed(model) && <button type="button" onClick={()=>go('agent')}>Agent &amp; effort</button>}
+                </div>
+                <div className="picker-filters">
+                  <select aria-label="Model list" value={scope} onChange={e=>setScope(e.target.value as typeof scope)}>
+                    <option value="ready">Ready models</option><option value="favorites">Favorites</option><option value="recent">Recent</option><option value="all">All models</option>
+                  </select>
+                  <select aria-label="Model provider" value={provider} onChange={e=>setProvider(e.target.value)}>
+                    <option value="">All providers</option>{state?.catalogue.providers.slice().sort(compareProviders).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </div>
                 <div className="selection-search">
                   <input
                     aria-label="Search OpenCode models"
@@ -431,7 +453,8 @@ export function SessionToolbar({
                         data-model-index={start + i}
                         aria-label={`${m.providerId}/${m.id}`}
                         aria-selected={draft.providerId === m.providerId && draft.modelId === m.id}
-                        onClick={() => select(m)}
+                        onClick={(e) => select(m,e.shiftKey)}
+                        title="Use current settings. Shift-click to choose agent and effort."
                       >
                         <span
                           className={`health-dot health-${modelHealth(m).toLowerCase()}`}
@@ -439,7 +462,7 @@ export function SessionToolbar({
                           aria-label={modelHealth(m)}
                         />
                         <span>
-                          <strong title={m.name}>{m.name}</strong>
+                          <strong title={m.name}>{m.name}{value.providerId===m.providerId && value.modelId===m.id ? ' · Current' : ''}</strong>
                           <small>{providerName(m.providerId)}</small>
                         </span>
                         <small>
@@ -460,7 +483,7 @@ export function SessionToolbar({
                       </button>
                     ))}
                   </div>
-                  {!loading && !items.length && <p>No matching models.</p>}
+                  {!loading && !items.length && <p>No matching models. Try All models or configure a provider.</p>}
                 </div>
                 <small role="status">
                   {loading ? 'Loading…' : `${items.length} of ${total} models`}

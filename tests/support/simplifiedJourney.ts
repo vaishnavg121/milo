@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { zipFixture } from './zipFixture';
 export async function simplifiedJourney(
   launch: (data: string) => Promise<ElectronApplication>,
-  evidence = 'evidence/v0.6.4/ux',
+  evidence = 'evidence/v0.6.5/ux',
 ) {
   const root = await mkdtemp(path.join(tmpdir(), 'milo050-ux-')),
     textFile = path.join(root, 'note.md'),

@@ -119,13 +119,9 @@ export async function uxJourney(
     }, folder);
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     await page.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
-    await page
-      .getByRole('dialog', { name: 'OpenCode selection', exact: true })
-      .getByRole('button', { name: /Fixture provider/ })
-      .click();
     await expect(page.getByLabel('Search OpenCode models')).toBeVisible();
     let picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
-    await picker.getByRole('option', { name: 'fixture/balanced', exact: true }).click();
+    await picker.getByRole('option', { name: 'fixture/balanced', exact: true }).click({modifiers:['Shift']});
     await expect(picker.locator('code')).toHaveCount(0);
     await expect(picker.getByRole('button', { name: 'Test Connection', exact: true })).toHaveCount(
       0,
@@ -134,6 +130,13 @@ export async function uxJourney(
     await picker.getByRole('option', { name: 'Build', exact: true }).click();
     await picker.locator('[role=option][data-value=""]').click();
     const conversation = page.locator('.conversation-agent');
+    await conversation.getByRole('button',{name:'Choose OpenCode model',exact:true}).click();
+    await picker.getByRole('option',{name:'fixture/simple',exact:true}).click();
+    await expect(picker).toHaveCount(0);
+    await expect(conversation.getByRole('button',{name:'Choose OpenCode model',exact:true})).toHaveAttribute('data-model','simple');
+    await conversation.getByRole('button',{name:'Choose OpenCode model',exact:true}).click();
+    await picker.getByRole('option',{name:'fixture/balanced',exact:true}).click();
+    await expect(picker).toHaveCount(0);
     await choose(conversation, 'OpenCode agent', 'plan');
     await choose(conversation, 'OpenCode thinking effort', 'thinking');
     await openConfiguration(conversation, 'effort');
@@ -144,7 +147,6 @@ export async function uxJourney(
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
-    await picker.getByRole('button', { name: /Fixture provider/ }).click();
     await picker.getByRole('option', { name: 'fixture/simple', exact: true }).click();
     await picker.locator('[role=option][data-value="plan"]').click();
     await picker.locator('[role=option][data-value=""]').click();

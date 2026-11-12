@@ -225,9 +225,11 @@ export async function seamlessJourney(
     const option = (id: string) => pop.getByRole('option', { name: `fixture/${id}`, exact: true });
     async function model(id: string) {
       await chip.click();
+      await pop.getByRole('button',{name:'Browse providers',exact:true}).click();
       await provider().click();
+      await pop.getByLabel('Model list',{exact:true}).selectOption('all');
       await pop.getByLabel('Search OpenCode models').fill(id);
-      await option(id).click();
+      await option(id).click({modifiers:['Shift']});
     }
     await expect(conversation.locator('.session-toolbar button')).toHaveCount(1);
     await expect(conversation.getByLabel('OpenCode agent', { exact: true })).toHaveCount(0);
@@ -240,7 +242,8 @@ export async function seamlessJourney(
     await pop.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
     await expect(pop).toContainText('Fixture connection failure');
     await pop.getByRole('button', { name: 'Retry connection', exact: true }).click();
-    await expect(pop.getByLabel('Search providers')).toBeVisible();
+    await expect(pop.getByLabel('Search OpenCode models')).toBeVisible();
+    await pop.getByRole('button',{name:'Browse providers',exact:true}).click();
     await expect(pop.locator('nav')).toHaveCount(0);
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     await pop.getByLabel('Search providers').fill('nvidia');
@@ -249,6 +252,7 @@ export async function seamlessJourney(
     await pop.getByLabel('Search providers').fill('');
     await page.screenshot({ path: `${evidence}/providers.png` });
     await provider().click();
+    await pop.getByLabel('Model list',{exact:true}).selectOption('all');
     const list = pop.getByRole('listbox', { name: 'Models', exact: true });
     await expect(list.getByRole('option').first()).toBeVisible();
     await expect(list.getByRole('option', { name: /setup\// })).toHaveCount(0);
@@ -267,7 +271,7 @@ export async function seamlessJourney(
     await pop.getByLabel('Search OpenCode models').fill('m000');
     await expect(option('m000')).toBeVisible();
     await page.screenshot({ path: `${evidence}/models.png` });
-    await option('m000').click();
+    await option('m000').click({modifiers:['Shift']});
     await expect(pop.getByRole('listbox', { name: 'OpenCode agent', exact: true })).toBeVisible();
     await expect(pop.getByLabel('Search OpenCode models')).toHaveCount(0);
     await page.screenshot({ path: `${evidence}/agents.png` });
@@ -335,14 +339,16 @@ export async function seamlessJourney(
     await expect(context).toContainText('Context unavailable');
     await page.keyboard.press('Escape');
     await chip.click();
+    await pop.getByRole('button',{name:'Browse providers',exact:true}).click();
     await pop.getByRole('button', { name: /Setup provider/ }).click();
+    await pop.getByLabel('Model list',{exact:true}).selectOption('all');
     await pop.getByRole('option', { name: 'setup/needs-setup', exact: true }).click();
     await page.screenshot({ path: `${evidence}/configure.png` });
     await pop.getByRole('button', { name: 'Connect provider', exact: true }).click();
     await expect(pop).toContainText('Complete native fixture login');
     await pop.getByRole('button', { name: "I've completed setup", exact: true }).click();
-    await pop.getByRole('option', { name: 'Plan', exact: true }).click();
-    await pop.getByRole('option', { name: 'Default', exact: true }).click();
+    await expect(pop).toHaveCount(0);
+    await expect(chip).toHaveAttribute('data-agent','plan');
     await expect(chip).toContainText('needs-setup');
     for (const zoom of [0.8, 1, 1.25, 1.5]) {
       await page.evaluate(async (zoom) => {

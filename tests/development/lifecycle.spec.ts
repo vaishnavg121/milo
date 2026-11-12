@@ -9,6 +9,6 @@ test('development lazy conversations and titles', async ({ devUrl }) => {
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/v0.6.4/lifecycle-development',
+    'evidence/v0.6.5/lifecycle-development',
   );
 });

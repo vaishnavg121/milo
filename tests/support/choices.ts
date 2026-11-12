@@ -7,12 +7,7 @@ export async function openConfiguration(scope: Locator, step: 'agent' | 'effort'
     agent = await chip.getAttribute('data-agent');
   await chip.click();
   const pop = scope.page().getByRole('dialog', { name: 'OpenCode selection', exact: true });
-  await pop
-    .locator('.selection-options button')
-    .filter({ has: pop.page().locator('[aria-label="Selected provider"]') })
-    .click();
-  await pop.getByLabel('Search OpenCode models').fill(model || '');
-  await pop.getByRole('option', { name: `${provider}/${model}`, exact: true }).click();
+  await pop.getByRole('button',{name:'Agent & effort',exact:true}).click();
   if (step === 'effort') await pop.locator(`[role=option][data-value="${agent}"]`).click();
   return pop;
 }

@@ -10,6 +10,6 @@ test('packaged native application zoom', async () => {
           process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/v0.6.4/zoom-packaged',
+    'evidence/v0.6.5/zoom-packaged',
   );
 });

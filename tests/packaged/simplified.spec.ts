@@ -9,8 +9,8 @@ const launch = (data: string) =>
     env: environment(data),
   });
 test('packaged attachments, modes, export and restored drafts', async () => {
-  await simplifiedJourney(launch, 'evidence/v0.6.4/packaged-ux');
+  await simplifiedJourney(launch, 'evidence/v0.6.5/packaged-ux');
 });
 test('packaged browser isolation and navigation', async () => {
-  await browserJourney(launch, 'evidence/v0.6.4/packaged-ux');
+  await browserJourney(launch, 'evidence/v0.6.5/packaged-ux');
 });

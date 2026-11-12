@@ -87,3 +87,15 @@ button:disabled {
     flex-wrap: wrap;
   }
 }
+
+.picker-actions, .picker-filters {display:flex;gap:6px;align-items:center;margin-bottom:8px;}
+.picker-filters select {min-width:0;flex:1;max-width:50%;height:34px;background:var(--bg);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--radius-sm);}
+.selection-stage {padding:3px;}
+
+.context-chip {font-size:12px;gap:6px;min-height:34px;}
+.context-ring {width:26px;height:26px;flex-shrink:0;fill:none;stroke-width:2.5;}
+.context-track {stroke:var(--border-strong);}
+.context-fill {stroke:var(--accent);stroke-linecap:round;}
+.context-ring[data-tone='warning'] .context-fill {stroke:var(--context-warning,#cda55f);}
+.context-ring[data-tone='danger'] .context-fill {stroke:var(--danger);}
+.composer-popover progress {width:100%;height:8px;accent-color:var(--accent);}
