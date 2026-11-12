@@ -7,6 +7,8 @@ export async function antigravitySelectionJourney(launch: (data: string) => Prom
   await mkdir(out, { recursive: true });
   const app = await launch(path.join(root, 'data'));
   try {
+    const page = await app.firstWindow();
+    await expect(page.getByLabel('Draft message')).toBeVisible();
     await app.evaluate(({ ipcMain, dialog }, root) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       const original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
@@ -30,8 +32,6 @@ export async function antigravitySelectionJourney(launch: (data: string) => Prom
         }
       });
     }, root);
-    const page = await app.firstWindow();
-    await expect(page.getByLabel('Draft message')).toBeVisible();
     await page.evaluate(async () => { const r = await window.milo.invoke('workspace.open', {}); if(!r.ok) throw Error(r.error); });
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     await page.getByRole('button', { name: 'Change runtime', exact: true }).click();

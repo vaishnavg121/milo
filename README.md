@@ -1,12 +1,20 @@
-# Milo · 0.6.5
+# Milo · 0.7.0
 
 Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Real NVIDIA inference and coding are verified in packaged v0.5.1 using `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`. The earlier Gemma-specific timeout remains unresolved. TLS validation remains enabled; no paid-model tests were run.**
 
-![Milo Settings](evidence/v0.6.5/settings-packaged/appearance.png)
+![Milo Settings](evidence/v0.7.0/settings-packaged/appearance.png)
+
+## v0.7.0 runtime status
+
+The single model chip now opens a full-width, keyboard-accessible picker with properly separated provider rows and no trailing glyph. Animated backgrounds use 30-second Slow, 12-second Normal and 6-second Fast movement, while Solid runs no ambient animation. Existing theme preferences remain compatible.
+
+Google Antigravity is available from **Change runtime** in that same popover. Milo detects the separate official `agy` CLI, negotiates ACP v1, forwards native sign-in, and discovers exact session model/thinking selectors. Its native session IDs are stored separately from OpenCode. The CLI was **not installed** on the verification machine; the desktop IDE does not substitute for it. Use the [official CLI setup guide](https://antigravity.google/docs/install?tab=cli), then Check installation again.
+
+**Antigravity prompting and coding are disabled in this release, in Electron’s main process.** ACP permission requests alone cannot establish that inherited native rules deny outside-directory access, automatic tools, or subagents. The adapter’s streaming, resume, approval and subprocess behavior has deterministic fixture coverage; real account sign-in, models, responses and coding remain unverified. No paid or unknown-cost inference was attempted. OpenCode remains the working coding runtime. Existing conversations retain their original runtime; start a new chat when changing a bound conversation’s runtime. See [the v0.7.0 integration report](MILO_V0.7.0_INTEGRATION_REPORT.md) for evidence and limitations.
 
 ## Run the desktop app
 
-The current installer is `release/Milo-Setup-0.6.5-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
+The current installer is `release/Milo-Setup-0.7.0-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
