@@ -11,6 +11,6 @@ test('packaged live docking and cancellation', async () => {
           process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/v0.6.5/docking-packaged',
+    'evidence/v0.7.0/docking-packaged',
   );
 });

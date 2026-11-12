@@ -10,6 +10,6 @@ test('packaged conversation-first UX and retained work context', async () => {
           process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/v0.6.5/packaged-ux',
+    'evidence/v0.7.0/packaged-ux',
   );
 });

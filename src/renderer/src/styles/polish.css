@@ -250,3 +250,14 @@ button:disabled {
 .composer-popover progress {appearance:none;border:0;border-radius:4px;overflow:hidden;}
 .composer-popover progress::-webkit-progress-bar {background:var(--border-strong);}
 .composer-popover progress::-webkit-progress-value {background:var(--accent);}
+
+/* Picker rows own their geometry; flex items must never collapse into each other. */
+.picker-search-input {display:block;width:100%;min-width:0;box-sizing:border-box;padding:10px 12px;min-height:40px;margin-bottom:8px;}
+.provider-options {gap:6px;padding:3px;scrollbar-gutter:stable;overscroll-behavior:contain;}
+.composer-popover .provider-options button {display:flex;flex-direction:column;align-items:stretch;justify-content:center;flex:0 0 auto;min-height:58px;width:100%;padding:10px 12px;gap:4px;white-space:normal;line-height:1.4;}
+.provider-title {display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere;}
+.provider-options small {font-size:12px;line-height:1.4;}
+.selection-options > button {flex-shrink:0;}
+.model-chip {cursor:pointer;}
+.model-chip:hover {background:var(--hover);}
+.model-chip:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}

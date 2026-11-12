@@ -6,7 +6,7 @@ import { launch } from './helpers';
 test('theme surfaces and controlled ambient animation are visible and reduced motion suppresses them', async () => {
   const data = await mkdtemp(path.join(tmpdir(), 'milo065-effects-'));
   const app = await launch(data);
-  const out = 'evidence/v0.6.5/theme-effects';
+  const out = 'evidence/v0.7.0/theme-effects';
   await mkdir(out, { recursive: true });
   try {
     const page = await app.firstWindow();

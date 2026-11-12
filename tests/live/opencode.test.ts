@@ -88,7 +88,7 @@ test(
       assert.equal(service.snapshot(id).reconciled, true);
       await mkdir('evidence/v0.6.2', { recursive: true });
       await writeFile(
-        'evidence/v0.6.5/real-protocol.json',
+        'evidence/v0.7.0/real-protocol.json',
         JSON.stringify(
           {
             cli: detected.version,

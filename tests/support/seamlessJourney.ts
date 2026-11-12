@@ -251,6 +251,19 @@ export async function seamlessJourney(
     await expect(provider()).toBeVisible();
     await pop.getByLabel('Search providers').fill('');
     await page.screenshot({ path: `${evidence}/providers.png` });
+    const geometry=[];
+    for(const font of ['Arial','Segoe UI'])for(const zoom of [.8,1,1.25,1.5,2]){
+      await page.evaluate(async({font,zoom})=>{document.documentElement.style.fontFamily=font;const r=await window.milo.invoke('preferences.update',{zoomFactor:zoom});if(!r.ok)throw Error(r.error);},{font,zoom});
+      await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+      await expect(pop).toBeInViewport({ratio:1});
+      const metrics=await pop.evaluate(e=>{const input=e.querySelector<HTMLInputElement>('[aria-label="Search providers"]')!,body=e.querySelector<HTMLElement>('.selection-stage')!;const rows=[...e.querySelectorAll<HTMLElement>('.provider-options button')];return {input:input.clientWidth,body:body.clientWidth,rows:rows.map(row=>{const title=row.querySelector('.provider-title')!.getBoundingClientRect(),subtitle=row.querySelector('small')!.getBoundingClientRect();return {height:row.getBoundingClientRect().height,titleBottom:title.bottom,subtitleTop:subtitle.top};})};});
+      expect(metrics.input).toBeGreaterThan(metrics.body-16);for(const row of metrics.rows){expect(row.height).toBeGreaterThanOrEqual(54);expect(row.subtitleTop).toBeGreaterThanOrEqual(row.titleBottom);}
+      geometry.push({font,zoom,...metrics});
+    }
+    await page.evaluate(async()=>{document.documentElement.style.fontFamily='';await window.milo.invoke('preferences.update',{zoomFactor:1});});
+    await expect(chip).not.toContainText('⌄');await expect(chip.locator('svg')).toHaveCount(0);
+    await writeFile(`${evidence}/provider-geometry.json`,JSON.stringify(geometry,null,2));
+
     await provider().click();
     await pop.getByLabel('Model list',{exact:true}).selectOption('all');
     const list = pop.getByRole('listbox', { name: 'Models', exact: true });

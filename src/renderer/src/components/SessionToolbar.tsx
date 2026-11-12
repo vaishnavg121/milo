@@ -1,4 +1,3 @@
-import { ChevronDown } from 'lucide-react';
 import { chatCapable, compareProviders } from '../../../shared/modelOrder';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -78,6 +77,20 @@ export function SessionToolbar({
     );
   const providerName = (id: string) =>
     state?.catalogue.providers.find((p) => p.id === id)?.name || id;
+  function listKeys(e:React.KeyboardEvent<HTMLElement>){
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+    const nodes=[...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+    if(!nodes.length)return;e.preventDefault();
+    const index=nodes.indexOf(document.activeElement as HTMLButtonElement);
+    nodes[e.key==='Home'?0:e.key==='End'?nodes.length-1:(index+(e.key==='ArrowUp'?nodes.length-1:1))%nodes.length]?.focus();
+  }
+  function searchKeys(e:React.KeyboardEvent<HTMLInputElement>,text:string,clear:()=>void){
+    if(e.key==='Escape'&&text){e.preventDefault();e.stopPropagation();clear();return;}
+    if(['ArrowDown','Enter'].includes(e.key)){
+      const next=e.currentTarget.closest('.selection-stage')?.querySelector<HTMLButtonElement>('.provider-options button,.selection-model-list [role=option]');
+      if(next){e.preventDefault();e.key==='Enter'?next.click():next.focus();}
+    }
+  }
   const close = () => setAnchor(null);
   function show(e: React.MouseEvent<HTMLButtonElement>) {
     setDraft(value);
@@ -247,7 +260,7 @@ export function SessionToolbar({
     close();
   }
   const start = 0,
-    visible = items;
+    visible = items.filter(m=>!(scope==='ready'&&!query&&current&&allowed(current)&&(!provider||provider===current.providerId)&&m.id===current.id&&m.providerId===current.providerId));
   const agentOptions = state?.catalogue.agents.map((a) => ({ id: a.id, label: a.name })) || [];
   const efforts = [
     { id: '', label: 'Default' },
@@ -299,7 +312,6 @@ export function SessionToolbar({
               · {value.variantId ? variantLabel(value.variantId) : 'Default'}
             </span>
           )}
-          <span>⌄</span>
         </button>
       </div>
       {anchor && (
@@ -345,12 +357,14 @@ export function SessionToolbar({
             {step === 'provider' ? (
               <>
                 <input
+                  className="picker-search-input"
                   aria-label="Search providers"
+                  onKeyDown={e=>searchKeys(e,providerQuery,()=>setProviderQuery(''))}
                   placeholder="Search providers…"
                   value={providerQuery}
                   onChange={(e) => setProviderQuery(e.target.value)}
                 />
-                <div className="selection-options">
+                <div className="selection-options provider-options" onKeyDown={listKeys}>
                   {state?.catalogue.providers
                     .slice()
                     .sort(compareProviders)
@@ -371,13 +385,10 @@ export function SessionToolbar({
                           go('model');
                         }}
                       >
-                        <span>{p.name}</span>
-                        {draft.providerId === p.id && (
-                          <span aria-label="Selected provider"> ✓</span>
-                        )}
+                        <span className="provider-title">{p.name}{draft.providerId === p.id && <span aria-label="Selected provider"> ✓</span>}</span>
                         <small>
                           {p.auth === 'configured'
-                            ? 'Authentication configured'
+                            ? p.connected===true?'Connected':'Configured'
                             : p.auth === 'required'
                               ? 'Setup required'
                               : 'Authentication unknown'}
@@ -444,7 +455,9 @@ export function SessionToolbar({
                 </div>
                 <div className="selection-search">
                   <input
+                    className="picker-search-input"
                     aria-label="Search OpenCode models"
+                    onKeyDown={e=>searchKeys(e,query,()=>setQuery(''))}
                     placeholder="Search models…"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
