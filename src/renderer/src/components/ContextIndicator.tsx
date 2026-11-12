@@ -1,3 +1,4 @@
+import {contextView} from '../../../shared/contextView';
 import { useState } from 'react';
 import type { AgentModel, AgentSession } from '../../../shared/agent';
 import { ComposerPopover } from './ComposerPopover';
@@ -14,22 +15,10 @@ export function ContextIndicator({
   draft?: boolean;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const usage = session?.contextUsage;
-  const matches = usage && usage.providerId === model?.providerId && usage.modelId === model.id;
-  const limit = model?.contextLimit;
-  const stale =
-    !connected ||
-    draft ||
-    usage?.stale ||
-    session?.state === 'running' ||
-    session?.state === 'permission' ||
-    session?.state === 'disconnected';
-  const known = Boolean(matches && usage && usage.used > 0);
-  const percent = known && limit ? Math.round((usage!.used / limit) * 100) : null;
-  const percentLabel = percent === 0 ? '<1' : percent;
-  const label = known
-    ? `Last ${count(usage!.used)}${limit ? ` / ${count(limit)}` : ''}${stale ? ' · stale' : ''}`
-    : 'Context unavailable';
+  const {usage,limit,stale,percent,remaining,tone}=contextView(session,model,connected,draft);
+  const known=Boolean(usage);
+  const percentLabel=percent===null?'—':`${Number(percent.toFixed(2))}%`;
+  const label=known?`Last known ${count(usage!.used)}${limit?` / ${count(limit)}`:''}${stale?' · stale':''}`:'Context unavailable';
   return (
     <>
       <button
@@ -41,18 +30,21 @@ export function ContextIndicator({
         aria-haspopup="dialog"
         aria-expanded={Boolean(anchor)}
       >
-        <span className="context-meter" aria-hidden>
-          <span
-            style={{ width: `${percent === null ? 0 : Math.max(0, Math.min(100, percent))}%` }}
-          />
-        </span>
-        <span>
-          {known && percent !== null ? `${stale ? 'Last ' : '~'}${percentLabel}%` : 'Context'}
-        </span>
+        <svg className="context-ring" data-tone={tone} viewBox="0 0 28 28" aria-hidden="true">
+          <circle cx="14" cy="14" r="11" className="context-track"/>
+          {percent!==null&&<circle cx="14" cy="14" r="11" className="context-fill" strokeDasharray={`${Math.min(100,percent)*0.69115} 69.115`} transform="rotate(-90 14 14)"/>}
+        </svg>
+        <span>{percent===null?'—':percentLabel}</span>
       </button>
       {anchor && (
         <ComposerPopover anchor={anchor} close={() => setAnchor(null)} title="Context usage">
+          <h3>Context window</h3>
+          <p>{known?'Last known response footprint':'Context unavailable'}{stale&&known?' · stale':''}</p>
+          {percent!==null&&<progress aria-label="Last known context usage" value={Math.min(100,percent)} max={100}/>}
           <dl className="context-details">
+            <dt>Last known usage</dt><dd>{known?`${usage!.used.toLocaleString()} tokens`:'Unavailable'}</dd>
+            <dt>Remaining at last measurement</dt><dd>{remaining===null?'Unavailable':`${remaining.toLocaleString()} tokens`}</dd>
+            <dt>Usage</dt><dd>{percentLabel}</dd>
             <dt>Selected model</dt>
             <dd>{model?.name || 'Unknown'}</dd>
             <dt>Context-window limit</dt>
@@ -62,7 +54,7 @@ export function ContextIndicator({
             <dt>Last-response footprint</dt>
             <dd>
               {label}
-              {percent !== null ? ` (approximately ${percentLabel}%)` : ''}
+              {percent !== null ? ` (approximately ${percentLabel})` : ''}
             </dd>
             {known && (
               <>
@@ -81,16 +73,19 @@ export function ContextIndicator({
               </>
             )}
             <dt>Compaction</dt>
-            <dd>{usage?.compaction || 'Unknown'}</dd>
+            <dd>{matchesCompaction(session,model)}</dd>
             <dt>Source</dt>
             <dd>
               Last completed OpenCode response: input + cached input + output. Approximate; drafts
               and compaction can change the active context.
             </dd>
           </dl>
+          {tone!=='normal'&&<p role="status">{tone==='danger'?'Near capacity':'Approaching the context limit'} at the last measurement.</p>}
           <p>Historical totals, billing, subscription quota and rate limits are separate.</p>
         </ComposerPopover>
       )}
     </>
   );
 }
+
+function matchesCompaction(session:AgentSession|null|undefined,model:AgentModel|undefined){return session?.contextUsage?.providerId===model?.providerId&&session?.contextUsage?.modelId===model?.id?session?.contextUsage?.compaction||'Unknown':'Unknown';}
