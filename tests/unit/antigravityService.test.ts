@@ -309,3 +309,16 @@ test('resume restores selected model before dynamic thinking and fails closed on
     f.close();
   }
 });
+
+
+test('Settings inspection reads native metadata without rebinding a conversation', async () => {
+ const f=setup();try{
+  const before=f.repo.chat(f.chatId);
+  const result=await f.service.inspect(f.workspaceId);
+  assert.equal(result.authentication,'acknowledged');assert.equal(result.protocolVersion,1);
+  assert.equal(result.options[0].currentValue,'native-model');
+  assert.equal(f.service.runtime(f.chatId),'opencode');
+  assert.deepEqual(f.repo.chat(f.chatId),before);
+  assert.equal(result.executionSupported,false);
+ }finally{f.close();}
+});

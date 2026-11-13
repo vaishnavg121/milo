@@ -131,6 +131,10 @@ const dockNodeSchema = z.union([dockLeaf, dockBranch(dockLevel2)]);
 const acpSession = { workspaceId: id, chatId: id };
 const acpValue = z.string().min(1).max(300).refine(s => !/[\x00-\x1f]/.test(s));
 export const schemas = {
+  'tools.take': empty,
+  'antigravity.credentials': empty,
+  'antigravity.inspect': z.strictObject({ workspaceId: id }),
+  'antigravity.setup': z.strictObject({ workspaceId: id, action: z.enum(['terminal', 'key']) }),
   'runtime.get': z.strictObject({ chatId: id }),
   'runtime.select': z.strictObject({ chatId: id, runtime: z.enum(['opencode', 'antigravity']) }),
   'antigravity.detect': empty,
@@ -339,6 +343,7 @@ export const schemas = {
                 z.strictObject({
                   id: z.string().min(1).max(1100),
                   kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
+                  title: z.string().max(100).optional(),
                   path: relativePath.optional(),
                 }),
               )
@@ -357,6 +362,7 @@ export const schemas = {
                 z.strictObject({
                   id: z.string().min(1).max(1100),
                   kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
+                  title: z.string().max(100).optional(),
                   path: relativePath.optional(),
                 }),
               )

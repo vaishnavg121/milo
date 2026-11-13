@@ -391,3 +391,7 @@
     font-size: 12px;
   }
 }
+
+.setup-terminal-guide { padding: 10px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 13px; }
+.setup-terminal-guide p { margin: 5px 0; }
+.setup-terminal-guide code { display: block; overflow-wrap: anywhere; margin-bottom: 5px; }

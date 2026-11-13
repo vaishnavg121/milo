@@ -33,6 +33,8 @@ import { loadModelSeed } from './modelCatalogue';
 import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
 import { AntigravityService } from './antigravityService';
+import { AntigravityCredentials, powershellLiteral } from './antigravityCredentials';
+import { ToolLaunches } from './toolLaunches';
 import { AgentService } from './agentService';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
@@ -52,6 +54,8 @@ let repository: Repository;
 let workspace: WorkspaceService;
 let agents: AgentService;
 let antigravity: AntigravityService;
+let antigravityCredentials: AntigravityCredentials;
+const toolLaunches = new ToolLaunches();
 let applicationLogs: ApplicationLogs;
 let attachments: AttachmentService;
 const terminals = new TerminalService();
@@ -276,6 +280,20 @@ async function dispatch(operation: Operation, input: any) {
       case 'runtime.get': return antigravity.runtime(input.chatId);
       case 'runtime.select': return antigravity.select(input.chatId, input.runtime);
       case 'antigravity.detect': return antigravity.detect();
+      case 'antigravity.credentials': return antigravityCredentials.state();
+      case 'antigravity.inspect': return antigravity.inspect(input.workspaceId);
+      case 'antigravity.setup': {
+        const cwd = workspace.root(input.workspaceId);
+        const detection = await antigravity.detect();
+        const terminal = terminals.start(cwd, 100, 28, antigravityCredentials.environment());
+        try {
+          const command = detection.path ? `& ${powershellLiteral(detection.path)} --version` : undefined;
+          const prompt = input.action === 'key' ? await antigravityCredentials.prompt() : null;
+          toolLaunches.add({ id: randomUUID(), kind: 'terminal', title: 'Antigravity setup', workspaceId: input.workspaceId, terminal, command });
+          if (prompt) terminals.input(terminal.id, prompt);
+          return true;
+        } catch (error) { terminals.close(terminal.id); throw error; }
+      }
       case 'antigravity.executable': {
         if (input.action === 'automatic') return antigravity.setExecutable(null);
         const chosen = await dialog.showOpenDialog(mainWindow!, {
@@ -364,6 +382,7 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'attachment.paste':
       return attachments.pasteImage(input.chatId, input.mime, input.base64);
+    case 'tools.take': return toolLaunches.take();
     case 'preview.action':
       return preview.action(input.action, input.url);
     case 'preview.bounds':
@@ -653,12 +672,17 @@ function createWindow() {
 if (ownInstance)
   app
     .whenReady()
-    .then(() => {
+    .then(async () => {
       mkdirSync(app.getPath('userData'), { recursive: true });
       applicationLogs = new ApplicationLogs(app.getPath('userData'), new Set(Object.keys(schemas)));
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
-      antigravity = new AntigravityService(repository, workspace, undefined, undefined, { profileRoot: join(app.getPath('userData'), 'antigravity-gemini') });
+      antigravityCredentials = new AntigravityCredentials(join(app.getPath('userData'), 'credentials'));
+      await antigravityCredentials.load();
+      antigravity = new AntigravityService(repository, workspace, undefined, undefined, {
+        profileRoot: join(app.getPath('userData'), 'antigravity-gemini'),
+        get environment() { return antigravityCredentials.environment(); },
+      });
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
       agents = new AgentService(
         repository,
@@ -803,6 +827,7 @@ app.on('before-quit', (event) => {
 });
 app.on('will-quit', () => {
   antigravity?.close();
+  antigravityCredentials?.close();
   preview.close();
   terminals.closeAll();
   repository?.close();

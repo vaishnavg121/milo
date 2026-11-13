@@ -24,7 +24,7 @@ test('Vite development renderer supports the complete native workspace journey',
   });
   try {
     expect((await app.firstWindow()).url()).toBe(url);
-    const { shutdownPid } = await workspaceJourney(app, root, 'evidence/v0.7.1/development');
+    const { shutdownPid } = await workspaceJourney(app, root, 'evidence/local/071-complete/development');
     await app.close();
     await expect
       .poll(() => {

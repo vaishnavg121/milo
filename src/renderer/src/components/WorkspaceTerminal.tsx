@@ -170,11 +170,15 @@ export function WorkspaceTerminal({
   visible,
   single = false,
   ref,
+  initialSession,
+  setupCommand,
 }: {
   workspaceId: string | null;
   visible: boolean;
   single?: boolean;
   ref?: Ref<{ count: () => number; close: () => Promise<void> }>;
+  initialSession?: TerminalInfo;
+  setupCommand?: string;
 }) {
   const [sessions, setSessions] = useState<TerminalInfo[]>([]),
     [active, setActive] = useState(''),
@@ -195,11 +199,11 @@ export function WorkspaceTerminal({
     [sessions],
   );
   useEffect(() => {
-    setSessions([]);
-    setActive('');
+    setSessions(initialSession ? [initialSession] : []);
+    setActive(initialSession?.id || '');
     setCwd('');
     setError('');
-  }, [workspaceId]);
+  }, [workspaceId, initialSession?.id]);
   async function start(replace = false) {
     if (!workspaceId) return;
     setBusy(true);
@@ -229,6 +233,11 @@ export function WorkspaceTerminal({
   }
   return (
     <>
+      {initialSession && <div className="setup-terminal-guide" role="status">
+        <strong>Antigravity setup · local PowerShell</strong>
+        <p>Use the hidden API-key prompt if requested. Consumer sign-in is disabled. Return to AI & Agents and refresh when finished.</p>
+        {setupCommand && <><code>{setupCommand}</code><Button onClick={() => void request('terminal.input', { id: initialSession.id, data: setupCommand + '\r' })}>Run CLI check</Button></>}
+      </div>}
       <div className="terminal-toolbar">
         <label>
           Start in

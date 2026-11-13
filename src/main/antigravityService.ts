@@ -32,17 +32,18 @@ export class AntigravityService {
     private repo: Repository,
     private workspace: WorkspaceService,
     private discover = (configuredPath?: string | null) =>
-      detectAntigravity(() => findAgy(process.env, configuredPath)),
+      detectAntigravity(() => findAgy(process.env, configuredPath, undefined, this.repo.setting<string | null>('antigravity.discoveredExecutable', null))),
     private makeAdapter = (
       cwd: string,
       hooks: ConstructorParameters<typeof AntigravityAdapter>[1],
       geminiDir?: string,
+      environment?: NodeJS.ProcessEnv,
     ) =>
       new AntigravityAdapter(
         cwd,
         hooks,
         undefined,
-        geminiDir ? { geminiDir, authentication: 'gemini-api-key' } : undefined,
+        geminiDir ? { geminiDir, authentication: 'gemini-api-key', environment } : undefined,
       ),
     private native?: { profileRoot: string; environment?: NodeJS.ProcessEnv },
   ) {}
@@ -74,6 +75,8 @@ export class AntigravityService {
     if (configuredPath && !this.detection.installed)
       this.detection.error =
         'The configured Antigravity executable is unavailable. Choose it again or use automatic discovery; another binary was not substituted.';
+    if (this.detection.path && this.repo.setting('antigravity.discoveredExecutable', '') !== this.detection.path)
+      this.repo.saveSetting('antigravity.discoveredExecutable', this.detection.path);
     return this.detection;
   }
   async setExecutable(file: string | null) {
@@ -88,6 +91,28 @@ export class AntigravityService {
     this.states.clear();
     this.repo.saveSetting('antigravity.executable', file);
     return this.detect();
+  }
+  async inspect(workspaceId: string) {
+    const root = this.workspace.root(workspaceId);
+    const detection = await this.detect();
+    const result: import('../shared/antigravity').AntigravityOperations['antigravity.inspect']['output'] = {
+      detection, protocolVersion: null, server: '', options: [], authentication: 'missing', error: '', executionSupported: false,
+    };
+    if (!detection.path || !detection.compatible || !detection.isolationSupported) { result.error = detection.error || 'An isolated-profile compatible CLI is required.'; return result; }
+    if (!detection.apiKeyPresent || !this.native?.profileRoot) { result.error = 'Configure an approved Gemini API key first. Consumer sign-in is disabled.'; return result; }
+    const profile = await prepareGeminiProfile(this.native.profileRoot);
+    const adapter = this.makeAdapter(root, { update: () => {}, permission: () => {}, closed: () => {} }, profile, this.native.environment);
+    try {
+      await adapter.start(detection.path);
+      await adapter.authenticate('gemini-api-key');
+      await adapter.session();
+      result.protocolVersion = adapter.initialized!.protocolVersion;
+      result.server = adapter.initialized!.agentInfo?.name || 'ACP server';
+      result.authentication = 'acknowledged';
+      result.options = structuredClone(adapter.options);
+    } catch { result.error = 'The native API-key connection could not be established. Check the CLI and approved key.'; }
+    finally { adapter.close(); }
+    return result;
   }
   private saved(chatId: string) {
     return this.repo.setting<SavedSession | null>(`antigravity.session/${chatId}`, null);
@@ -200,6 +225,7 @@ export class AntigravityService {
           },
         },
         geminiDir,
+        this.native?.environment,
       );
       this.clients.set(chatId, adapter);
       try {

@@ -32,6 +32,7 @@ import { WorkspaceTerminal } from '../components/WorkspaceTerminal';
 import { DockWorkspace } from '../components/DockWorkspace';
 import { useWorkspaceBuffers } from '../workspaceState';
 import { request, useMilo, type Route } from '../state';
+import type { ToolLaunch } from '../../../shared/tools';
 const CodeEditor = lazy(() => import('../components/CodeEditor'));
 const CompareEditor = lazy(() =>
   import('../components/CodeEditor').then((m) => ({ default: m.CompareEditor })),
@@ -44,12 +45,14 @@ export function WorkingMode({
   visible,
   contextTool,
   selectTool,
+  toolLaunch,
 }: {
   navigate: (route: Route) => void;
   newChat: (projectId?: string) => void;
   visible: boolean;
   contextTool?: string | null;
   selectTool?: (tool: string) => void;
+  toolLaunch?: ToolLaunch | null;
 }) {
   const { data, refresh } = useMilo();
   const agent = useAgent();
@@ -253,6 +256,7 @@ export function WorkingMode({
       style={{ display: visible ? 'flex' : 'none' }}
     >
       <DockWorkspace
+        launch={toolLaunch}
         work={work}
         workspace={workspace}
         tool={contextTool}

@@ -22,6 +22,7 @@ import { FileExplorer } from './FileExplorer';
 import { WorkspaceTerminal } from './WorkspaceTerminal';
 import { BrowserPreview } from './BrowserPreview';
 import { Button, Dialog } from './ui';
+import type { ToolLaunch } from '../../../shared/tools';
 const CodeEditor = lazy(() => import('./CodeEditor'));
 type Work = ReturnType<typeof useWorkspaceBuffers>;
 const names: Record<ToolKind, string> = {
@@ -37,12 +38,14 @@ export function DockWorkspace({
   tool,
   visible,
   mutate,
+  launch,
 }: {
   work: Work;
   workspace?: Workspace;
   tool: string | null | undefined;
   visible: boolean;
   mutate: (path: string, action: () => Promise<string | boolean>) => Promise<void>;
+  launch?: ToolLaunch | null;
 }) {
   const { data, refresh, notify } = useMilo(),
     agent = useAgent();
@@ -93,6 +96,9 @@ export function DockWorkspace({
     drag = useRef<string | null>(null),
     resizing = useRef<string | null>(null);
   const key = workspace?.id || 'no-workspace';
+  const consumedLaunch = useRef('');
+  const terminalSeeds = useRef(new Map<string, ToolLaunch>());
+
   useEffect(() => {
     document.body.toggleAttribute('data-docking', Boolean(dragged));
     return () => document.body.removeAttribute('data-docking');
@@ -149,6 +155,12 @@ export function DockWorkspace({
     setActivePane(0);
     setFocus(null);
   }, [key, work.ready]);
+  useEffect(() => {
+    if (!launch || consumedLaunch.current === launch.id || !work.ready || (launch.workspaceId && launch.workspaceId !== workspace?.id)) return;
+    consumedLaunch.current = launch.id;
+    if (launch.terminal) terminalSeeds.current.set(launch.id, launch);
+    update(addDockTab(current.current, { id: launch.id, kind: launch.kind, title: launch.title }, activePane));
+  }, [launch, work.ready, key]);
   useEffect(() => {
     if (!tool || !visible || !(tool in names)) return;
     open(tool as ToolKind);
@@ -389,7 +401,7 @@ export function DockWorkspace({
     return Math.max(Math.max(20, min), Math.min(Math.min(80, 100 - min), value));
   }
   const tabName = (t: DockTab) =>
-    t.path?.split('/').pop() ||
+    t.title || t.path?.split('/').pop() ||
     (t.kind === 'terminal' && t.id !== 'terminal'
       ? `Terminal ${layout.tabs.filter((x) => x.kind === 'terminal').findIndex((x) => x.id === t.id) + 1}`
       : names[t.kind]);
@@ -719,6 +731,8 @@ export function DockWorkspace({
                 ))}
               {tab.kind === 'terminal' && (
                 <WorkspaceTerminal
+                  initialSession={terminalSeeds.current.get(tab.id)?.terminal}
+                  setupCommand={terminalSeeds.current.get(tab.id)?.command}
                   ref={(handle) => {
                     if (handle) terminals.current.set(tab.id, handle);
                     else terminals.current.delete(tab.id);

@@ -21,6 +21,7 @@ export async function findAgy(
   env: NodeJS.ProcessEnv = process.env,
   configuredPath?: string | null,
   home = os.homedir(),
+  cachedPath?: string | null,
 ): Promise<string | null> {
   if (configuredPath) {
     // An explicit path must never silently fall back to another installation.
@@ -31,9 +32,9 @@ export async function findAgy(
     }
   }
   const dirs = [
+    ...(env.PATH || env.Path || '').split(path.delimiter),
     ...(env.LOCALAPPDATA ? [path.join(env.LOCALAPPDATA, 'agy', 'bin')] : []),
     path.join(home, '.local', 'bin'),
-    ...(env.PATH || env.Path || '').split(path.delimiter),
   ];
   for (const dir of [...new Set(dirs)]) {
     // Never resolve a relative PATH entry against an opened source repository.
@@ -47,6 +48,7 @@ export async function findAgy(
       /* Not installed in this public command location. */
     }
   }
+  if (cachedPath) { try { return await validateAgyExecutable(cachedPath); } catch {} }
   return null;
 }
 export async function detectAntigravity(

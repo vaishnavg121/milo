@@ -51,7 +51,7 @@ export async function acpResourceAllowed(root: string, resource: string): Promis
   }
   return false;
 }
-export type AcpLaunchOptions = { geminiDir: string; authentication: 'gemini-api-key' };
+export type AcpLaunchOptions = { geminiDir: string; authentication: 'gemini-api-key'; environment?: NodeJS.ProcessEnv };
 export function acpLaunchArguments(options?: AcpLaunchOptions): string[] {
   if (!options) return ['acp'];
   if (!path.isAbsolute(options.geminiDir))
@@ -69,7 +69,7 @@ const launchAcp = (
   cwd: string,
   options?: AcpLaunchOptions,
 ): ChildProcessWithoutNullStreams => {
-  const env = { ...process.env };
+  const env = { ...(options?.environment || process.env) };
   if (options) {
     delete env.AGY_ADC_AUTH;
     delete env.GOOGLE_GENAI_USE_VERTEXAI;

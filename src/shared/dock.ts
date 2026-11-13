@@ -1,5 +1,5 @@
 export type ToolKind = 'files' | 'editor' | 'terminal' | 'browser' | 'git';
-export type DockTab = { id: string; kind: ToolKind; path?: string };
+export type DockTab = { id: string; kind: ToolKind; path?: string; title?: string };
 export type DockPane = { id?: string; tabs: string[]; active: string | null };
 export type DockNode =
   | { type: 'pane'; id: string }

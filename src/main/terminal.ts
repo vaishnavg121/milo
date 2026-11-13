@@ -17,7 +17,7 @@ export class TerminalService {
   get count() {
     return [...this.sessions.values()].filter((s) => !s.exited).length;
   }
-  start(cwd: string, cols: number, rows: number): TerminalInfo {
+  start(cwd: string, cols: number, rows: number, environment: NodeJS.ProcessEnv = process.env): TerminalInfo {
     if (this.sessions.size >= 4)
       throw new Error('Close a terminal tab before opening another (maximum four).');
     const systemRoot = process.env.SystemRoot || 'C:\\Windows';
@@ -25,7 +25,7 @@ export class TerminalService {
     if (process.platform !== 'win32' || !existsSync(shell))
       throw new Error('Windows PowerShell is unavailable.');
     const env = Object.fromEntries(
-      Object.entries(process.env).filter(
+      Object.entries(environment).filter(
         (entry): entry is [string, string] => typeof entry[1] === 'string',
       ),
     );

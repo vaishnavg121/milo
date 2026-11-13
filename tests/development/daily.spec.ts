@@ -10,6 +10,6 @@ test('development daily dock, tabs and zoom', async ({ devUrl }) => {
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/v0.7.1/daily-development',
+    'evidence/local/071-complete/daily-development',
   );
 });

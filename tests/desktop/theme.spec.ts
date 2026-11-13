@@ -9,10 +9,10 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
   let app = await launch(data);
   try {
     let page = await app.firstWindow();
-    await mkdir('evidence/v0.7.1/themes', { recursive: true });
+    await mkdir('evidence/local/071-complete/themes', { recursive: true });
     await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
     await page.screenshot({
-      path: 'evidence/v0.7.1/themes/home-aurora.png',
+      path: 'evidence/local/071-complete/themes/home-aurora.png',
       animations: 'disabled',
     });
     await page.getByRole('button', { name: 'Local notes', exact: true }).click();
@@ -26,7 +26,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
     await page.getByRole('button', { name: 'Expand sidebar' }).click();
     await page.screenshot({
-      path: 'evidence/v0.7.1/themes/chat-aurora.png',
+      path: 'evidence/local/071-complete/themes/chat-aurora.png',
       animations: 'disabled',
     });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -114,7 +114,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       page.getByRole('status').filter({ hasText: 'Saved on this device' }),
     ).toBeVisible();
     await page.screenshot({
-      path: 'evidence/v0.7.1/themes/theme-studio.png',
+      path: 'evidence/local/071-complete/themes/theme-studio.png',
       animations: 'disabled',
     });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -153,7 +153,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       page.getByRole('textbox', { name: 'Browser preview address', exact: true }),
     ).toBeEnabled();
     await page.screenshot({
-      path: 'evidence/v0.7.1/themes/working-mode.png',
+      path: 'evidence/local/071-complete/themes/working-mode.png',
       animations: 'disabled',
     });
     await page.getByRole('button', { name: 'Focus Mode', exact: true }).click();
@@ -181,7 +181,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Light', exact: true }).click();
     await page.screenshot({
-      path: 'evidence/v0.7.1/themes/light-theme.png',
+      path: 'evidence/local/071-complete/themes/light-theme.png',
       animations: 'disabled',
     });
     await app.evaluate(({ BrowserWindow }) =>
@@ -192,7 +192,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       true,
     );
     await page.screenshot({
-      path: 'evidence/v0.7.1/themes/compact-light.png',
+      path: 'evidence/local/071-complete/themes/compact-light.png',
       animations: 'disabled',
     });
     await page.keyboard.press('Control+Shift+W');
@@ -200,7 +200,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       true,
     );
     await page.screenshot({
-      path: 'evidence/v0.7.1/themes/compact-workspace.png',
+      path: 'evidence/local/071-complete/themes/compact-workspace.png',
       animations: 'disabled',
     });
     await page.keyboard.press('Control+Shift+L');

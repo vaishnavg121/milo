@@ -1,6 +1,7 @@
 import { zoomSteps } from '../../../shared/zoom';
 import { useState, useEffect, useRef } from 'react';
 import { ModelDiagnostics } from '../components/ModelDiagnostics';
+import { AntigravitySettings } from '../components/AntigravitySettings';
 import { ThemeStudioView } from '../components/ThemeStudio';
 import type { Preferences } from '../../../shared/contracts';
 import { Button, PageHeader, Dialog } from '../components/ui';
@@ -139,6 +140,7 @@ export function SettingsView({
         <div className="settings-content" ref={scroll}>
           <div hidden={section !== 'models'}>
             <ModelDiagnostics />
+            <AntigravitySettings />
           </div>
           <div hidden={section !== 'workspace'}>
             <SettingsGroup

@@ -53,6 +53,9 @@ export type AntigravityState = {
   authentication?: 'gemini-api-key';
 };
 export interface AntigravityOperations {
+  'antigravity.inspect': { input: { workspaceId: string }; output: { detection: AntigravityDetection; protocolVersion: number | null; server: string; options: AcpOption[]; authentication: 'missing' | 'acknowledged'; error: string; executionSupported: false } };
+  'antigravity.credentials': { input: undefined; output: { phase: 'idle' | 'waiting' | 'saved' | 'error'; keyPresent: boolean; encryptedStorageAvailable: boolean } };
+  'antigravity.setup': { input: { workspaceId: string; action: 'terminal' | 'key' }; output: boolean };
   'runtime.get': { input: { chatId: string }; output: CodingRuntime };
   'runtime.select': { input: { chatId: string; runtime: CodingRuntime }; output: CodingRuntime };
   'antigravity.detect': { input: undefined; output: AntigravityDetection };

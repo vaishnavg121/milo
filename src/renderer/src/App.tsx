@@ -13,6 +13,7 @@ import { AgentProvider } from './agentState';
 import { AgentPanel } from './components/AgentPanel';
 import { WorkingMode } from './views/WorkingMode';
 import { ResizeHandle } from './components/ResizeHandle';
+import type { ToolLaunch } from '../../shared/tools';
 function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
@@ -45,6 +46,7 @@ function Desktop() {
     if (routeReady) void request('ui.route', route).catch(() => {});
   }, [route, routeReady]);
   const [tool, setTool] = useState<string | null>(null);
+  const [toolLaunch, setToolLaunch] = useState<ToolLaunch | null>(null);
   const [dockMax, setDockMax] = useState(false),
     [dockSize, setDockSize] = useState<number | null>(null),
     [sidebarSize, setSidebarSize] = useState<number | null>(null),
@@ -82,6 +84,23 @@ function Desktop() {
     if (!tool) setDockMax(false);
   }, [tool]);
   useEffect(() => setTool(null), [route.page, route.page === 'chat' ? route.id : null]);
+  useEffect(() => {
+    let live = true, reading = false;
+    const timer = setInterval(async () => {
+      if (reading) return;
+      reading = true;
+      try {
+        const launch = await request('tools.take', undefined);
+        if (launch && live) {
+          setToolLaunch(launch);
+          if (lastConversation.current) setRoute({ page: 'chat', id: lastConversation.current });
+          else setRoute({ page: 'workspace' });
+        }
+      } catch {} finally { reading = false; }
+    }, 250);
+    return () => { live = false; clearInterval(timer); };
+  }, []);
+  useEffect(() => { if (toolLaunch) setTool(toolLaunch.kind); }, [toolLaunch]);
   const [projectDraft, setProjectDraft] = useState<ProjectDraft | null>(null),
     [search, setSearch] = useState(false);
   const creatingChat = useRef(false);
@@ -348,6 +367,7 @@ function Desktop() {
               newChat={newChat}
               visible={route.page === 'workspace' || Boolean(tool && route.page === 'chat')}
               contextTool={route.page === 'chat' ? tool : null}
+              toolLaunch={toolLaunch}
               selectTool={setTool}
             />
           </div>
