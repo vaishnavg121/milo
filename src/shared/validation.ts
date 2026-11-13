@@ -9,6 +9,7 @@ const name = z
   .refine((s) => !/[\x00-\x1f]/.test(s), 'Control characters are not allowed.');
 const description = z.string().trim().max(4000);
 const empty = z.undefined();
+const previewId = z.string().max(60).regex(/^browser(?::[a-f0-9-]{36})?$/);
 const projectId = id.nullable();
 export const themeStudioSchema = z.strictObject({
   version: z.literal(1),
@@ -258,10 +259,12 @@ export const schemas = {
   'project.remove': z.strictObject({ id }),
   'directory.choose': empty,
   'preview.action': z.strictObject({
-    action: z.enum(['open', 'back', 'forward', 'reload', 'hide', 'state']),
+    action: z.enum(['open', 'back', 'forward', 'reload', 'stop', 'hide', 'state', 'popup', 'zoom-in', 'zoom-out', 'zoom-reset']),
+    id: previewId.optional(),
     url: z.string().max(2048).optional(),
   }),
   'preview.bounds': z.strictObject({
+    id: previewId.optional(),
     x: z.number().finite().min(-10000).max(10000),
     y: z.number().finite().min(-10000).max(10000),
     width: z.number().finite().min(0).max(10000),
@@ -310,6 +313,9 @@ export const schemas = {
   }),
   search: z.strictObject({ query: z.string().trim().max(200) }),
   'preferences.update': z.strictObject({
+    browserLinks: z.enum(['internal', 'external']).optional(),
+    browserRestore: z.boolean().optional(),
+    browserZoom: z.number().min(.5).max(2.5).optional(),
     layoutResetRevision: z.number().int().min(0).max(2147483647).optional(),
     settingsSection: z
       .enum(['general', 'appearance', 'models', 'workspace', 'privacy', 'advanced'])
@@ -413,6 +419,9 @@ export const schemas = {
   'app.zoom': z.strictObject({ action: z.enum(['in', 'out', 'reset']) }),
   'window.control': z.strictObject({ action: z.enum(['minimize', 'maximize', 'close']) }),
   'window.state': empty,
-  'link.open': z.strictObject({ url: z.string().max(2048).url() }),
+  'link.open': z.strictObject({ url: z.string().max(2048).url(), external: z.boolean().optional() }),
+  'preview.new': empty,
+  'preview.tabs': empty,
+  'preview.close': z.strictObject({ id: previewId }),
   'clipboard.write': z.strictObject({ text: z.string().max(100000) }),
 } as const;

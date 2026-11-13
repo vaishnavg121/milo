@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PreviewState } from '../../../shared/browser';
+import type { PreviewState, PreviewOperations } from '../../../shared/browser';
 import { request } from '../state';
 import { Button } from './ui';
-export function BrowserPreview({ visible }: { visible: boolean }) {
+export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: boolean; id?: string; onTitle?: (title:string)=>void }) {
   const surface = useRef<HTMLDivElement>(null),
     [url, setURL] = useState('http://localhost:3000'),
     [state, setState] = useState<PreviewState | null>(null),
     [error, setError] = useState('');
   const addressEdited = useRef(false);
-  async function act(action: 'open' | 'back' | 'forward' | 'reload') {
+  const titleCallback = useRef(onTitle);titleCallback.current=onTitle;
+  async function act(action: PreviewOperations['preview.action']['input']['action']) {
     try {
       setError('');
-      setState(await request('preview.action', { action, ...(action === 'open' ? { url } : {}) }));
+      setState(await request('preview.action', { id, action, ...(action === 'open' ? { url } : {}) }));
       addressEdited.current = false;
     } catch (e) {
       setError((e as Error).message);
@@ -19,7 +20,7 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
   }
   useEffect(() => {
     if (!visible) {
-      void request('preview.action', { action: 'hide' });
+      void request('preview.action', { id, action: 'hide' });
       return;
     }
     let live = true;
@@ -27,6 +28,7 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
       if (!surface.current) return;
       const b = surface.current.getBoundingClientRect();
       void request('preview.bounds', {
+        id,
         x: b.x,
         y: b.y,
         width: b.width,
@@ -46,10 +48,11 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
       attributeFilter: ['open', 'data-docking'],
     });
     const timer = setInterval(() => {
-      void request('preview.action', { action: 'state' })
+      void request('preview.action', { id, action: 'state' })
         .then((s) => {
           if (live) {
             setState(s);
+            if(s.title)titleCallback.current?.(s.title);
             if (s.url && !addressEdited.current) setURL(s.url);
             update();
           }
@@ -66,9 +69,9 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
       modal.disconnect();
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
-      void request('preview.action', { action: 'hide' });
+      void request('preview.action', { id, action: 'hide' });
     };
-  }, [visible]);
+  }, [visible,id]);
   return (
     <section className="browser-panel">
       <form
@@ -94,8 +97,8 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
         >
           →
         </Button>
-        <Button type="button" title="Reload preview" onClick={() => void act('reload')}>
-          ↻
+        <Button type="button" title={state?.loading?'Stop loading':'Reload preview'} onClick={() => void act(state?.loading?'stop':'reload')}>
+          {state?.loading?'✕':'↻'}
         </Button>
         <input
           aria-label="Browser preview address"
@@ -111,11 +114,18 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
           type="button"
           title="Open preview externally"
           disabled={!state?.url}
-          onClick={() => void request('link.open', { url: state!.url })}
+          onClick={() => void request('link.open', { url: state!.url, external:true })}
         >
           ↗
         </Button>
       </form>
+      <div className="browser-page-tools">
+        <span className="browser-page-title" title={state?.title}>{state?.title || 'New browser tab'}</span>
+        <Button title="Copy URL" disabled={!state?.url} onClick={()=>void request('clipboard.write',{text:state!.url})}>Copy URL</Button>
+        <Button title="Zoom browser out" onClick={()=>void act('zoom-out')}>−</Button>
+        <Button title="Reset browser zoom" onClick={()=>void act('zoom-reset')}>{Math.round((state?.zoom||1)*100)}%</Button>
+        <Button title="Zoom browser in" onClick={()=>void act('zoom-in')}>+</Button>
+      </div>
       <div className="preview-location" title={state?.url}>
         {state?.loading
           ? 'Loading…'
@@ -126,6 +136,7 @@ export function BrowserPreview({ visible }: { visible: boolean }) {
           {error || state?.error}
         </p>
       )}
+      {state?.popupURL && <div className="browser-popup-notice"><span>Page requested a new tab.</span><Button onClick={()=>void act('popup')}>Open requested tab</Button></div>}
       <div className="browser-surface" ref={surface} aria-label="Isolated browser content" />
     </section>
   );

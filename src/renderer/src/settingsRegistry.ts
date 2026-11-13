@@ -8,6 +8,10 @@ export const settingsSections = [
 ] as const;
 export type SettingsSection = (typeof settingsSections)[number][0];
 export const settingsRegistry = [
+  {section:'models',label:'Antigravity setup',keywords:'agy executable API key authentication terminal models',selector:'#antigravity-management'},
+  {section:'workspace',label:'Open ordinary links',keywords:'browser default internal external oauth',selector:'[aria-label="Open ordinary links"]'},
+  {section:'workspace',label:'Restore browser pages',keywords:'browser restore session tabs history',selector:'[aria-label="Restore browser pages"]'},
+  {section:'workspace',label:'Default browser zoom',keywords:'browser page zoom',selector:'[aria-label="Default browser zoom"]'},
   {
     section: 'general',
     label: 'Interface font',

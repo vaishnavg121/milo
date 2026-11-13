@@ -1,111 +1,139 @@
-import { BrowserWindow, WebContentsView, session } from 'electron';
+import { BrowserWindow, WebContentsView, session, Menu } from 'electron';
+import { randomUUID } from 'node:crypto';
 import { previewURL } from './policy';
-import type { PreviewState } from '../shared/browser';
+import { applicationURL, restorableBrowserURL, browserAddress } from './urlRouting';
+import type { PreviewState, PreviewOperations } from '../shared/browser';
+type SavedTab = { id: string; url: string; title: string; zoom: number; closed?: boolean };
+type Tab = { view: WebContentsView; error: string; attached: boolean; popupURL: string | null; httpOrigins: Set<string> };
+type Options = {
+  open?: (url: string, id?: string) => Promise<boolean>;
+  openTab?: (url: string) => Promise<boolean>;
+  read?: () => SavedTab[];
+  save?: (tabs: SavedTab[]) => void;
+  restore?: () => boolean;
+  initialZoom?: () => number;
+};
 export class BrowserPreview {
-  private view: WebContentsView | null = null;
-  private error = '';
-  private attached = false;
-  constructor(private host: () => BrowserWindow | null) {}
-  private ensure() {
-    if (this.view && !this.view.webContents.isDestroyed()) return this.view;
-    const isolated = session.fromPartition('milo-preview');
-    isolated.setPermissionRequestHandler((_wc, _p, callback) => callback(false));
-    isolated.setPermissionCheckHandler(() => false);
-    isolated.on('will-download', (event) => event.preventDefault());
-    const view = new WebContentsView({
-      webPreferences: {
-        session: isolated,
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        webSecurity: true,
-        allowRunningInsecureContent: false,
-        navigateOnDragDrop: false,
-      },
+  private tabs = new Map<string, Tab>();
+  private stored: SavedTab[] | null = null;
+  private isolated: Electron.Session | null = null;
+  constructor(private host: () => BrowserWindow | null, private options: Options = {}) {}
+  private records() { return this.stored ||= (this.options.read?.() || []).slice(0,24); }
+  private remember(id: string, closed = false) {
+    const tab = this.tabs.get(id), wc = tab?.view.webContents;
+    if (!wc || wc.isDestroyed()) return;
+    const url = restorableBrowserURL(wc.getURL());
+    const rest = this.records().filter(t => t.id !== id);
+    this.stored = url ? [...rest, {id,url,title:wc.getTitle().slice(0,100),zoom:wc.getZoomFactor(),closed}].slice(-24) : rest;
+    this.options.save?.(this.stored);
+  }
+  private ensure(id: string) {
+    const existing = this.tabs.get(id);
+    if (existing && !existing.view.webContents.isDestroyed()) return existing;
+    if(existing)this.tabs.delete(id);
+    if (this.tabs.size >= 8) throw Error('Close a browser tab before opening another (maximum eight).');
+    if (!this.isolated) {
+      const isolated = session.fromPartition('milo-preview');
+      isolated.setPermissionRequestHandler((_wc,_p,callback)=>callback(false));
+      isolated.setPermissionCheckHandler(()=>false);
+      isolated.setDevicePermissionHandler(()=>false);
+      isolated.setDisplayMediaRequestHandler((_request,callback)=>callback({}));
+      isolated.on('will-download', event=>event.preventDefault());
+      this.isolated = isolated;
+    }
+    const view = new WebContentsView({ webPreferences: { session:this.isolated,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,allowRunningInsecureContent:false,navigateOnDragDrop:false,backgroundThrottling:true } });
+    const tab: Tab = {view,error:'',attached:false,popupURL:null,httpOrigins:new Set()};
+    this.tabs.set(id,tab);
+    const wc = view.webContents;
+    wc.setZoomFactor(this.options.initialZoom?.() || 1);
+    wc.setWindowOpenHandler(({url})=>{
+      try { tab.popupURL = applicationURL(url).url; } catch { tab.error='Blocked unsupported popup.'; }
+      return {action:'deny'};
     });
-    view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    const guard = (event: Electron.Event, url: string) => {
+    const guard=(event: Electron.Event,url:string)=>{
       try {
-        previewURL(url);
-      } catch {
-        event.preventDefault();
-        this.error = 'Blocked unsupported preview navigation.';
-      }
+        const route=applicationURL(previewURL(url));
+        if (route.kind==='authentication' || (route.kind==='insecure'&&!tab.httpOrigins.has(new URL(url).origin))) {
+          event.preventDefault();
+          tab.error = route.kind==='authentication' ? 'Authentication requires the system browser.' : 'This HTTP page needs confirmation.';
+          void this.options.open?.(route.url,id).catch(()=>{tab.error='Navigation could not be completed.';});
+        }
+      } catch { event.preventDefault();tab.error='Blocked unsupported browser navigation.'; }
     };
-    view.webContents.on('will-navigate', guard);
-    view.webContents.on('will-redirect', guard);
-    view.webContents.on('did-fail-load', (_event, code, _desc, _url, main) => {
-      if (main && code !== -3)
-        this.error = `Navigation failed (${code}). Check the address or server.`;
+    wc.on('will-navigate',guard);wc.on('will-redirect',guard);
+    wc.on('will-frame-navigate',event=>{
+      if (event.isMainFrame || event.url==='about:blank') return;
+      try { if(applicationURL(previewURL(event.url)).kind==='authentication') event.preventDefault(); }
+      catch { event.preventDefault(); }
     });
-    view.webContents.on('render-process-gone', () => {
-      this.error = 'Preview renderer stopped. Reload to retry.';
+    wc.on('context-menu',(_event,params)=>{
+      if (!params.linkURL) return;
+      try { const url=applicationURL(params.linkURL).url;Menu.buildFromTemplate([{label:'Open link in new Milo tab',click:()=>{void this.options.openTab?.(url);}}]).popup({window:this.host()||undefined}); } catch {}
+    });
+    wc.on('did-fail-load',(_event,code,_desc,_url,main)=>{if(main&&code!==-3)tab.error=`Navigation failed (${code}). Check the address or server, then reload.`;});
+    wc.on('render-process-gone',()=>{tab.error='Browser renderer stopped. Reload to retry.';});
+    wc.on('did-navigate',()=>this.remember(id));
+    wc.on('did-navigate-in-page',()=>this.remember(id));
+    wc.on('page-title-updated',()=>this.remember(id));
+    wc.on('login',(event,_details,_authInfo,callback)=>{event.preventDefault();callback();tab.error='This page requires authentication. Use Open in External Browser.';});
+    wc.on('before-input-event',(event,input)=>{
+      if(input.type!=='keyDown'||!(input.control||input.meta)||!['+','=','-','0'].includes(input.key))return;
+      event.preventDefault();void this.action(input.key==='0'?'zoom-reset':input.key==='-'?'zoom-out':'zoom-in',undefined,id);
     });
     view.setVisible(false);
-    this.view = view;
-    return view;
-  }
-  state(): PreviewState {
-    const wc = this.view?.webContents;
-    return {
-      url: wc && !wc.isDestroyed() ? wc.getURL() : '',
-      title: wc && !wc.isDestroyed() ? wc.getTitle() : '',
-      loading: wc && !wc.isDestroyed() ? wc.isLoading() : false,
-      error: this.error,
-      canBack: wc && !wc.isDestroyed() ? wc.navigationHistory.canGoBack() : false,
-      canForward: wc && !wc.isDestroyed() ? wc.navigationHistory.canGoForward() : false,
-    };
-  }
-  async action(action: 'open' | 'back' | 'forward' | 'reload' | 'hide' | 'state', url?: string) {
-    if (action === 'hide') {
-      const focused = this.view?.webContents.isFocused();
-      this.view?.setVisible(false);
-      if (focused) this.host()?.webContents.focus();
-      return this.state();
+    const saved=this.options.restore?.()!==false ? this.records().find(t=>t.id===id) : undefined;
+    if(saved) {
+      try { const safe=restorableBrowserURL(saved.url);if(safe){wc.setZoomFactor(Math.max(.5,Math.min(2.5,saved.zoom||1)));void wc.loadURL(safe).catch(()=>{});} } catch {}
     }
-    if (action === 'state') return this.state();
-    const view = this.ensure(),
-      wc = view.webContents;
-    this.error = '';
-    if (action === 'open') {
-      const target = previewURL(url || '');
-      void wc.loadURL(target).catch(() => {});
-    } else if (action === 'reload') wc.reload();
-    else if (action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
-    else if (action === 'forward' && wc.navigationHistory.canGoForward())
-      wc.navigationHistory.goForward();
-    return this.state();
+    return tab;
   }
-  bounds(rect: { x: number; y: number; width: number; height: number; visible: boolean }) {
-    const host = this.host();
-    if (!host || !this.view) return false;
-    if (!this.attached) {
-      host.contentView.addChildView(this.view);
-      this.attached = true;
-    }
-    // Renderer rectangles are CSS pixels; native views use window DIPs. OS
-    // display scaling is already handled by Electron and must not be reapplied.
-    const zoom = host.webContents.getZoomFactor();
-    const [w, h] = host.getContentSize(),
-      x = Math.max(0, Math.min(w, Math.round(rect.x * zoom))),
-      y = Math.max(Math.round(48 * zoom), Math.min(h, Math.round(rect.y * zoom))),
-      width = Math.max(0, Math.min(w - x, Math.round(rect.width * zoom))),
-      height = Math.max(0, Math.min(h - y, Math.round(rect.height * zoom)));
-    this.view.setBounds({ x, y, width, height });
-    if (!rect.visible && this.view.webContents.isFocused()) host.webContents.focus();
-    this.view.setVisible(
-      rect.visible && width >= 50 && height >= 40 && host.isVisible() && !host.isMinimized(),
-    );
+  create() { const id=`browser:${randomUUID()}`;this.ensure(id);return this.state(id); }
+  list() { return [...this.tabs.keys()].map(id=>this.state(id)); }
+  httpApproved(id: string | undefined,url:string) {return !!id&&!!this.tabs.get(id)?.httpOrigins.has(new URL(url).origin);}
+  navigate(id:string,url:string) {
+    const route=applicationURL(previewURL(url));
+    if(route.kind==='authentication')throw Error('Authentication must use the system browser.');
+    const tab=this.ensure(id);tab.error='';
+    if(route.kind==='insecure')tab.httpOrigins.add(new URL(route.url).origin);
+    void tab.view.webContents.loadURL(route.url).catch(()=>{});
+    return this.state(id);
+  }
+  state(id='browser'): PreviewState {
+    const tab=this.tabs.get(id),wc=tab?.view.webContents;
+    const live=wc&&!wc.isDestroyed()?wc:null;
+    return {id,url:live?.getURL()||'',title:live?.getTitle()||'',zoom:live?.getZoomFactor()||1,popupURL:tab?.popupURL||null,loading:live?.isLoading()||false,error:tab?.error||'',canBack:live?.navigationHistory.canGoBack()||false,canForward:live?.navigationHistory.canGoForward()||false};
+  }
+  async action(action: PreviewOperations['preview.action']['input']['action'],url?:string,id='browser') {
+    if(action==='hide'){const t=this.tabs.get(id);if(t?.view.webContents.isFocused())this.host()?.webContents.focus();t?.view.setVisible(false);return this.state(id);}
+    const tab=this.ensure(id),wc=tab.view.webContents;
+    if(action==='state')return this.state(id);
+    tab.error='';
+    if(action==='open') { const target=browserAddress(url||'');if(this.options.open)await this.options.open(target,id);else this.navigate(id,target); }
+    else if(action==='reload')wc.reload();
+    else if(action==='stop')wc.stop();
+    else if(action==='back'&&wc.navigationHistory.canGoBack())wc.navigationHistory.goBack();
+    else if(action==='forward'&&wc.navigationHistory.canGoForward())wc.navigationHistory.goForward();
+    else if(action==='popup'&&tab.popupURL){const popup=tab.popupURL;tab.popupURL=null;await this.options.openTab?.(popup);}
+    else if(action.startsWith('zoom-')) {const levels=[.5,.75,.9,1,1.1,1.25,1.5,1.75,2,2.5],current=wc.getZoomFactor();const next=action==='zoom-reset'?1:action==='zoom-in'?(levels.find(v=>v>current+.01)||2.5):([...levels].reverse().find(v=>v<current-.01)||.5);wc.setZoomFactor(next);this.remember(id);}
+    return this.state(id);
+  }
+  bounds(rect: PreviewOperations['preview.bounds']['input']) {
+    const host=this.host(),tab=this.tabs.get(rect.id||'browser');if(!host||!tab)return false;
+    if(!tab.attached){host.contentView.addChildView(tab.view);tab.attached=true;}
+    const zoom=host.webContents.getZoomFactor(),[w,h]=host.getContentSize();
+    const x=Math.max(0,Math.min(w,Math.round(rect.x*zoom))),y=Math.max(Math.round(48*zoom),Math.min(h,Math.round(rect.y*zoom)));
+    const width=Math.max(0,Math.min(w-x,Math.round(rect.width*zoom))),height=Math.max(0,Math.min(h-y,Math.round(rect.height*zoom)));
+    tab.view.setBounds({x,y,width,height});
+    if(!rect.visible&&tab.view.webContents.isFocused())host.webContents.focus();
+    tab.view.setVisible(rect.visible&&width>=50&&height>=40&&host.isVisible()&&!host.isMinimized());
     return true;
   }
-  close() {
-    const view = this.view;
-    this.view = null;
-    const host = this.host();
-    if (view) {
-      if (host && !host.isDestroyed() && this.attached) host.contentView.removeChildView(view);
-      if (!view.webContents.isDestroyed()) view.webContents.close();
-    }
-    this.attached = false;
+  closeTab(id:string,closed=true) {
+    const tab=this.tabs.get(id);if(!tab)return true;
+    this.remember(id,closed);
+    if(tab.attached&&this.host()&&!this.host()!.isDestroyed())this.host()!.contentView.removeChildView(tab.view);
+    if(!tab.view.webContents.isDestroyed())tab.view.webContents.close({waitForBeforeUnload:false});
+    this.tabs.delete(id);return true;
   }
+  close() {for(const id of [...this.tabs.keys()])this.closeTab(id,false);}
 }

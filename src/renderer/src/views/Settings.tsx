@@ -227,9 +227,18 @@ export function SettingsView({
             <SettingsGroup title="Browser and Git" id="workspace-browser">
               <SettingsRow
                 title="Browser preview"
-                description="One isolated, sandboxed browser surface. Open addresses and control its page from the Browser tool."
+                description="Sandboxed browser tabs share the dock with Editor and Terminal. Remote pages have no Milo privileges."
               >
                 <span className="settings-status">Sandbox enabled</span>
+              </SettingsRow>
+              <SettingsRow title="Open ordinary links" description="Applies only to links opened by Milo. OAuth uses the system browser.">
+                <select aria-label="Open ordinary links" value={preferences.browserLinks||'internal'} onChange={e=>save({browserLinks:e.target.value as 'internal'|'external'})}><option value="internal">In Milo</option><option value="external">System browser</option></select>
+              </SettingsRow>
+              <SettingsRow title="Restore browser pages" description="Restore safe page addresses and zoom. Authentication pages, query strings and fragments are not saved.">
+                <input aria-label="Restore browser pages" role="switch" type="checkbox" checked={preferences.browserRestore!==false} onChange={e=>save({browserRestore:e.target.checked})}/>
+              </SettingsRow>
+              <SettingsRow title="Default browser zoom" description="Page zoom is separate from Milo’s application zoom.">
+                <select aria-label="Default browser zoom" value={preferences.browserZoom||1} onChange={e=>save({browserZoom:Number(e.target.value)})}>{[.75,1,1.25,1.5,2].map(n=><option key={n} value={n}>{n*100}%</option>)}</select>
               </SettingsRow>
               <SettingsRow
                 title="Git awareness"

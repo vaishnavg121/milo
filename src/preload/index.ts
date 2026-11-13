@@ -9,6 +9,7 @@ const operations: Operation[] = [
   'ui.route',
   'workspace.gitDiff',
   'preview.action',
+  'preview.new', 'preview.close', 'preview.tabs',
   'preview.bounds',
   'attachment.paste',
   'attachment.pick',

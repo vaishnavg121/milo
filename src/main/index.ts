@@ -35,6 +35,7 @@ import { AttachmentService } from './attachments';
 import { AntigravityService } from './antigravityService';
 import { AntigravityCredentials, powershellLiteral } from './antigravityCredentials';
 import { ToolLaunches } from './toolLaunches';
+import { applicationURL } from './urlRouting';
 import { AgentService } from './agentService';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
@@ -59,7 +60,34 @@ const toolLaunches = new ToolLaunches();
 let applicationLogs: ApplicationLogs;
 let attachments: AttachmentService;
 const terminals = new TerminalService();
-const preview = new BrowserPreview(() => mainWindow);
+const preview = new BrowserPreview(() => mainWindow, {
+  open: (url,id) => openApplicationUrl(url,{id,fromBrowser:true}),
+  openTab: url => openApplicationUrl(url,{fromBrowser:true}),
+  read: () => repository.setting('browser.tabs', []),
+  save: tabs => repository.saveSetting('browser.tabs',tabs),
+  restore: () => repository.preferences().browserRestore !== false,
+  initialZoom: () => repository.preferences().browserZoom || 1,
+});
+async function openApplicationUrl(value: string, options: {id?:string;fromBrowser?:boolean;external?:boolean} = {}) {
+  const route = applicationURL(value);
+  const external = options.external || route.kind==='authentication' || (!options.fromBrowser && repository.preferences().browserLinks==='external');
+  const insecure = route.kind==='insecure' && !preview.httpApproved(options.id,route.url);
+  if (route.kind==='authentication' || insecure) {
+    const choice = await dialog.showMessageBox(mainWindow!, {
+      type:'question',title:route.kind==='authentication'?'Continue authentication?':'Open unencrypted page?',
+      message:route.kind==='authentication'?'This provider requires your system browser for sign-in.':'This HTTP connection is not encrypted.',
+      detail:route.url,buttons:['Cancel',external?'Open system browser':'Open in Milo'],defaultId:0,cancelId:0,
+    });
+    if(choice.response!==1)return false;
+  }
+  if (external) { await shell.openExternal(externalURL(route.url)); return true; }
+  const id = options.id || preview.create().id;
+  try {
+    preview.navigate(id,route.url);
+    if(!options.id)toolLaunches.add({id,kind:'browser',title:'Browser'});
+    return true;
+  } catch(error) {if(!options.id)preview.closeTab(id);throw error;}
+}
 let dirtyFiles = 0;
 let approvedClose = false;
 let shutdownFinished = false;
@@ -384,7 +412,10 @@ async function dispatch(operation: Operation, input: any) {
       return attachments.pasteImage(input.chatId, input.mime, input.base64);
     case 'tools.take': return toolLaunches.take();
     case 'preview.action':
-      return preview.action(input.action, input.url);
+      return preview.action(input.action, input.url, input.id);
+    case 'preview.new': return preview.create();
+    case 'preview.tabs': return preview.list();
+    case 'preview.close': return preview.closeTab(input.id);
     case 'preview.bounds':
       return preview.bounds(input);
     case 'attachment.list':
@@ -532,22 +563,9 @@ async function dispatch(operation: Operation, input: any) {
       else mainWindow!.close();
       return true;
     case 'clipboard.write':
-      clipboard.writeText(input.text);
+      await clipboard.writeText(input.text);
       return true;
-    case 'link.open': {
-      const url = externalURL(input.url);
-      const choice = await dialog.showMessageBox(mainWindow!, {
-        type: 'question',
-        title: 'Open external link?',
-        message: 'Open this link in your default browser?',
-        detail: url,
-        buttons: ['Cancel', 'Open browser'],
-        defaultId: 0,
-        cancelId: 0,
-      });
-      if (choice.response === 1) await shell.openExternal(url);
-      return choice.response === 1;
-    }
+    case 'link.open': return openApplicationUrl(input.url,{external:input.external});
   }
 }
 

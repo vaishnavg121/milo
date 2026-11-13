@@ -98,6 +98,25 @@ export function DockWorkspace({
   const key = workspace?.id || 'no-workspace';
   const consumedLaunch = useRef('');
   const terminalSeeds = useRef(new Map<string, ToolLaunch>());
+  useEffect(() => {
+    let live=true,reading=false;
+    const timer=setInterval(async()=>{
+      if(reading||!current.current.tabs.some(t=>t.kind==='browser'))return;
+      reading=true;
+      try {
+        const pages=await request('preview.tabs',undefined);
+        if(!live)return;
+        let changed=false;
+        const tabs=current.current.tabs.map(t=>{
+          const page=t.kind==='browser'&&t.id!=='browser'?pages.find(p=>p.id===t.id):undefined;
+          const title=page?.title.slice(0,100);
+          if(title&&title!==t.title){changed=true;return {...t,title};}return t;
+        });
+        if(changed)update({...current.current,tabs});
+      } catch {} finally {reading=false;}
+    },700);
+    return()=>{live=false;clearInterval(timer);};
+  },[]);
 
   useEffect(() => {
     document.body.toggleAttribute('data-docking', Boolean(dragged));
@@ -134,7 +153,7 @@ export function DockWorkspace({
     };
     current.current = next;
     setLayout(next);
-    if (persist && workspace) {
+    if (persist) {
       prefs.current = { ...prefs.current, [key]: next };
       queue.current = queue.current
         .catch(() => {})
@@ -151,7 +170,11 @@ export function DockWorkspace({
   useEffect(() => {
     if (!work.ready || loaded.current === key) return;
     loaded.current = key;
-    update(data.preferences.dockLayouts?.[key] || initialDock(), false);
+    let next = data.preferences.dockLayouts?.[key] || initialDock();
+    // Browser pages belong to the app session, even when a folder is opened later.
+    for (const tab of current.current.tabs.filter(t=>t.kind==='browser'))
+      if(!next.tabs.some(t=>t.id===tab.id)) next=addDockTab(next,tab,0);
+    update(next, false);
     setActivePane(0);
     setFocus(null);
   }, [key, work.ready]);
@@ -217,7 +240,9 @@ export function DockWorkspace({
         return;
       }
       await terminal?.close();
+      terminalSeeds.current.delete(id);
     }
+    if (tab.kind === 'browser') await request('preview.close', {id:tab.id});
     if (tab.path && !(await work.closeFiles([tab.path]))) return;
     update(closeDockTab(current.current, id));
     setFocus(null);
@@ -440,6 +465,7 @@ export function DockWorkspace({
         >
           + Terminal
         </Button>
+        <Button disabled={layout.tabs.length >= 30} onClick={()=>void work.operation(async()=>{const tab=await request('preview.new',undefined);update(addDockTab(current.current,{id:tab.id,kind:'browser',title:'Browser'},activePane));})}>+ Browser</Button>
       </div>
       <div className="dock-workspace-context">
         <span title={workspace?.path}>{workspace?.name || 'Choose a workspace'}</span>
@@ -742,7 +768,7 @@ export function DockWorkspace({
                   single
                 />
               )}
-              {tab.kind === 'browser' && <BrowserPreview visible={visible && active} />}
+              {tab.kind === 'browser' && <BrowserPreview id={tab.id} visible={visible && active} onTitle={tab.id==='browser'?undefined:(title)=>{const label=title.slice(0,100);if(current.current.tabs.find(t=>t.id===tab.id)?.title!==label)update({...current.current,tabs:current.current.tabs.map(t=>t.id===tab.id?{...t,title:label}:t)});}} />}
               {tab.kind === 'git' && (
                 <DockGit workspace={workspace} revision={agent.state?.filesRevision || 0} />
               )}

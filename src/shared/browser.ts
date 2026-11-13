@@ -1,4 +1,7 @@
 export type PreviewState = {
+  id: string;
+  zoom: number;
+  popupURL: string | null;
   url: string;
   title: string;
   loading: boolean;
@@ -7,12 +10,15 @@ export type PreviewState = {
   canForward: boolean;
 };
 export interface PreviewOperations {
+  'preview.tabs': { input: undefined; output: PreviewState[] };
+  'preview.new': { input: undefined; output: PreviewState };
+  'preview.close': { input: { id: string }; output: boolean };
   'preview.action': {
-    input: { action: 'open' | 'back' | 'forward' | 'reload' | 'hide' | 'state'; url?: string };
+    input: { action: 'open' | 'back' | 'forward' | 'reload' | 'stop' | 'hide' | 'state' | 'popup' | 'zoom-in' | 'zoom-out' | 'zoom-reset'; url?: string; id?: string };
     output: PreviewState;
   };
   'preview.bounds': {
-    input: { x: number; y: number; width: number; height: number; visible: boolean };
+    input: { x: number; y: number; width: number; height: number; visible: boolean; id?: string };
     output: boolean;
   };
 }

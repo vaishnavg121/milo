@@ -90,13 +90,10 @@ export function previewURL(value: string) {
     value.length > 2048 ||
     url.username ||
     url.password ||
-    !(
-      url.protocol === 'https:' ||
-      (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
-    )
+    !['https:', 'http:'].includes(url.protocol) || /[\u0000-\u001f\u007f]/.test(value)
   )
     throw Error(
-      'Preview supports HTTPS sites and HTTP localhost only. Credentials and file/application URLs are blocked.',
+      'Browser supports HTTP and HTTPS only. Credentials and file/application URLs are blocked.',
     );
   return url.href;
 }

@@ -395,3 +395,9 @@
 .setup-terminal-guide { padding: 10px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 13px; }
 .setup-terminal-guide p { margin: 5px 0; }
 .setup-terminal-guide code { display: block; overflow-wrap: anywhere; margin-bottom: 5px; }
+
+.browser-page-tools,.browser-popup-notice { display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:5px 8px; border-bottom:1px solid var(--border); }
+.browser-page-tools .button { padding:4px 8px; min-width:30px; }
+.browser-page-title { flex:1; min-width:80px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:12px; }
+.browser-controls { flex-wrap:wrap; }
+.browser-controls input { min-width:100px; }

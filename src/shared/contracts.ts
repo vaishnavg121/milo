@@ -39,6 +39,9 @@ export type Message = {
   createdAt: string;
 };
 export type Preferences = {
+  browserLinks?: 'internal' | 'external';
+  browserRestore?: boolean;
+  browserZoom?: number;
   sidebarMode?: 'expanded' | 'collapsed' | 'hover';
   layoutResetRevision?: number;
   settingsSection?: 'general' | 'appearance' | 'models' | 'workspace' | 'privacy' | 'advanced';
@@ -154,7 +157,7 @@ export interface Operations
     input: undefined;
     output: { maximized: boolean; minimized: boolean; visible: boolean; focused: boolean };
   };
-  'link.open': { input: { url: string }; output: boolean };
+  'link.open': { input: { url: string; external?: boolean }; output: boolean };
   'clipboard.write': { input: { text: string }; output: boolean };
 }
 export type Operation = keyof Operations;

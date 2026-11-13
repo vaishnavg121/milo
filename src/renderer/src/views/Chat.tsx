@@ -197,6 +197,7 @@ export function ChatView({
             </Button>
           </div>
           <div className="chat-header-actions">
+            {mode === 'chat' && <IconButton label="Open browser" onClick={()=>openTool?.('browser')}><Globe size={16}/></IconButton>}
             {mode === 'work' && (
               <Button
                 className="tools-trigger"
