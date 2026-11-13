@@ -371,7 +371,7 @@ test(
       assert.equal(await readFile(path.join(root, 'fixture.txt'), 'utf8'), 'before');
       await mkdir('evidence/v0.6.2', { recursive: true });
       await writeFile(
-        'evidence/v0.7.0/mock-provider-wire.json',
+        'evidence/v0.7.1/mock-provider-wire.json',
         JSON.stringify(
           {
             runtime: 'real installed OpenCode 2.0.32',

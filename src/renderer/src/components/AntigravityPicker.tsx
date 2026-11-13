@@ -141,10 +141,22 @@ export function AntigravityPicker({
                   : state?.phase === 'connected'
                     ? 'Connected'
                     : state?.phase === 'setup-required'
-                      ? 'Sign-in required'
+                      ? 'Setup required'
                       : 'Not connected'}
             {detection?.version ? ` · ${detection.version}` : ''}
           </p>
+          {detection?.path && (
+            <small style={{ display: 'block', overflowWrap: 'anywhere' }}>
+              CLI: {detection.path}
+            </small>
+          )}
+          <p>Gemini API-key access only. Consumer Google sign-in is disabled in Milo.</p>
+          {detection?.apiKeyPresent === false && (
+            <p>
+              Start Milo with GEMINI_API_KEY available in its environment. Keep the key out of chats
+              and project files.
+            </p>
+          )}
           {detection && (!detection.installed || !detection.compatible) && <p>{detection.error}</p>}
           {state?.error && <p role="alert">{state.error}</p>}
           {active && state?.phase === 'connected' && (
@@ -181,7 +193,11 @@ export function AntigravityPicker({
             {active && detection?.compatible && (
               <button
                 type="button"
-                disabled={busy}
+                disabled={
+                  busy ||
+                  detection.apiKeyPresent === false ||
+                  detection.isolationSupported === false
+                }
                 onClick={() =>
                   void run(async () => {
                     let workspaceId = workspace?.id;
@@ -202,31 +218,69 @@ export function AntigravityPicker({
             )}
             {active &&
               state?.phase === 'setup-required' &&
-              state.authMethods.map((m) => (
-                <button
-                  type="button"
-                  key={m.id}
-                  disabled={busy || !workspace}
-                  onClick={() =>
-                    void run(async () => {
-                      setState(
-                        await request('antigravity.authenticate', {
-                          workspaceId: workspace!.id,
-                          chatId: control.chatId,
-                          methodId: m.id,
-                        }),
-                      );
-                    })
-                  }
-                >
-                  {m.name}
-                </button>
-              ))}
+              state.authMethods
+                .filter((m) => m.id === 'gemini-api-key')
+                .map((m) => (
+                  <button
+                    type="button"
+                    key={m.id}
+                    disabled={busy || !workspace}
+                    onClick={() =>
+                      void run(async () => {
+                        setState(
+                          await request('antigravity.authenticate', {
+                            workspaceId: workspace!.id,
+                            chatId: control.chatId,
+                            methodId: m.id,
+                          }),
+                        );
+                      })
+                    }
+                  >
+                    {m.name}
+                  </button>
+                ))}
             <button type="button" disabled={busy} onClick={() => void run(check)}>
               Check installation again
             </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  setDetection(await request('antigravity.executable', { action: 'choose' }));
+                  setState(null);
+                  setValues({});
+                })
+              }
+            >
+              Choose CLI executable…
+            </button>
+            {detection?.configuredPath && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    setDetection(await request('antigravity.executable', { action: 'automatic' }));
+                    setState(null);
+                    setValues({});
+                  })
+                }
+              >
+                Use automatic CLI discovery
+              </button>
+            )}
             <button type="button" onClick={setup}>
               Official setup guide
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void request('link.open', { url: 'https://antigravity.google/docs/faq' })
+              }
+            >
+              Account compatibility guidance
             </button>
             {Object.keys(values).length > 0 && (
               <button

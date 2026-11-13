@@ -1,10 +1,19 @@
 import type { Repository } from './database';
 import type { WorkspaceService } from './workspace';
 import { AntigravityAdapter, activityUpdate } from './antigravityAdapter';
-import { detectAntigravity } from './antigravityDiscovery';
+import { detectAntigravity, findAgy, validateAgyExecutable } from './antigravityDiscovery';
+import { prepareGeminiProfile } from './antigravityProfile';
 import type { AntigravityDetection, AntigravityState, CodingRuntime } from '../shared/antigravity';
 
-type SavedSession = { workspaceId: string; directory: string; remoteId: string };
+type SavedSession = {
+  workspaceId: string;
+  directory: string;
+  remoteId: string;
+  authentication?: 'gemini-api-key';
+  profileVersion?: 1;
+  values?: Record<string, string>;
+};
+class SavedConfigurationError extends Error {}
 const executionReason =
   'Antigravity execution is unavailable in this release: its installed workspace and tool restrictions have not been verified. Connect to discover account models and session options. Use OpenCode for coding.';
 export class AntigravityService {
@@ -22,11 +31,20 @@ export class AntigravityService {
   constructor(
     private repo: Repository,
     private workspace: WorkspaceService,
-    private discover = detectAntigravity,
+    private discover = (configuredPath?: string | null) =>
+      detectAntigravity(() => findAgy(process.env, configuredPath)),
     private makeAdapter = (
       cwd: string,
       hooks: ConstructorParameters<typeof AntigravityAdapter>[1],
-    ) => new AntigravityAdapter(cwd, hooks),
+      geminiDir?: string,
+    ) =>
+      new AntigravityAdapter(
+        cwd,
+        hooks,
+        undefined,
+        geminiDir ? { geminiDir, authentication: 'gemini-api-key' } : undefined,
+      ),
+    private native?: { profileRoot: string; environment?: NodeJS.ProcessEnv },
   ) {}
   runtime(chatId: string): CodingRuntime {
     const chat = this.repo.chat(chatId).chat;
@@ -46,8 +64,30 @@ export class AntigravityService {
     return runtime;
   }
   async detect() {
-    this.detection = await this.discover();
+    const configuredPath = this.repo.setting<string | null>('antigravity.executable', null);
+    this.detection = {
+      ...(await this.discover(configuredPath)),
+      configuredPath,
+      apiKeyPresent: Boolean((this.native?.environment || process.env).GEMINI_API_KEY?.trim()),
+      consumerSignInEnabled: false,
+    };
+    if (configuredPath && !this.detection.installed)
+      this.detection.error =
+        'The configured Antigravity executable is unavailable. Choose it again or use automatic discovery; another binary was not substituted.';
     return this.detection;
+  }
+  async setExecutable(file: string | null) {
+    if (this.busy.size)
+      throw Error('Wait for the current Antigravity operation before changing its executable.');
+    if (file) {
+      file = await validateAgyExecutable(file);
+      const result = await this.discover(file);
+      if (!result.compatible) throw Error(result.error);
+    }
+    this.close();
+    this.states.clear();
+    this.repo.saveSetting('antigravity.executable', file);
+    return this.detect();
   }
   private saved(chatId: string) {
     return this.repo.setting<SavedSession | null>(`antigravity.session/${chatId}`, null);
@@ -89,6 +129,7 @@ export class AntigravityService {
             executionSupported: false,
             executionReason,
             usage: null,
+            authentication: 'gemini-api-key',
           },
     );
   }
@@ -103,45 +144,72 @@ export class AntigravityService {
       await this.detect();
       const state = this.state(workspaceId, chatId);
       this.states.set(chatId, state);
-      if (!this.detection.installed || !this.detection.compatible || !this.detection.path)
+      if (!this.detection.installed || !this.detection.compatible || !this.detection.path) {
+        state.phase = this.detection.installed ? 'setup-required' : 'missing';
+        state.error = this.detection.error;
         return this.state(workspaceId, chatId);
+      }
+      if (
+        !this.detection.apiKeyPresent ||
+        !this.detection.isolationSupported ||
+        !this.native?.profileRoot
+      ) {
+        state.phase = 'setup-required';
+        state.error = !this.detection.apiKeyPresent
+          ? 'Start Milo with GEMINI_API_KEY in its environment. Consumer Google sign-in is disabled.'
+          : 'This installation cannot use Milo’s isolated API-key profile. Agent connection remains disabled.';
+        return this.state(workspaceId, chatId);
+      }
+      const saved = this.saved(chatId);
+      if (saved && (saved.authentication !== 'gemini-api-key' || saved.profileVersion !== 1)) {
+        state.phase = 'setup-required';
+        state.error =
+          'This older session has no verified API-key authentication route. Its history is preserved; start a new API-key conversation.';
+        return this.state(workspaceId, chatId);
+      }
+      const geminiDir = await prepareGeminiProfile(this.native.profileRoot);
       state.phase = 'connecting';
       state.error = '';
-      const adapter = this.makeAdapter(root, {
-        update: ({ update }) => {
-          // Native metadata is rendered as data; tool updates never execute renderer commands.
-          const item = activityUpdate(update);
-          if (item?.type === 'agent_message_chunk')
-            state.text = (state.text + item.text).slice(-100000);
-          else if (item) {
-            const index = state.activity.findIndex((i) => i.id === item.id);
-            if (index >= 0)
-              state.activity[index] = {
-                ...state.activity[index],
-                ...item,
-                text: item.text || state.activity[index].text,
-              };
-            else state.activity.push(item);
-            state.activity = state.activity.slice(-100);
-          }
-          state.options = adapter.options;
+      const adapter = this.makeAdapter(
+        root,
+        {
+          update: ({ update }) => {
+            // Native metadata is rendered as data; tool updates never execute renderer commands.
+            const item = activityUpdate(update);
+            if (item?.type === 'agent_message_chunk')
+              state.text = (state.text + item.text).slice(-100000);
+            else if (item) {
+              const index = state.activity.findIndex((i) => i.id === item.id);
+              if (index >= 0)
+                state.activity[index] = {
+                  ...state.activity[index],
+                  ...item,
+                  text: item.text || state.activity[index].text,
+                };
+              else state.activity.push(item);
+              state.activity = state.activity.slice(-100);
+            }
+            state.options = adapter.options;
+          },
+          permission: (request) => {
+            state.permissions.push(request);
+          },
+          closed: () => {
+            state.phase = 'disconnected';
+            state.permissions = [];
+          },
         },
-        permission: (request) => {
-          state.permissions.push(request);
-        },
-        closed: () => {
-          state.phase = 'disconnected';
-          state.permissions = [];
-        },
-      });
+        geminiDir,
+      );
       this.clients.set(chatId, adapter);
       try {
         await adapter.start(this.detection.path);
         state.protocolVersion = adapter.initialized!.protocolVersion;
         state.server = adapter.initialized!.agentInfo?.name || 'ACP server';
         state.authMethods = (adapter.initialized!.authMethods || [])
-          .filter((m) => !('type' in m && m.type === 'terminal'))
+          .filter((m) => m.id === 'gemini-api-key' && !('type' in m && m.type === 'terminal'))
           .map((m) => ({ id: m.id, name: m.name }));
+        await adapter.authenticate('gemini-api-key');
         await this.openSession(workspaceId, chatId, root, adapter, state);
       } catch (e) {
         if ((e as { code?: number }).code !== -32000) adapter.close();
@@ -159,21 +227,64 @@ export class AntigravityService {
     adapter: AntigravityAdapter,
     state: AntigravityState,
   ) {
-    const remoteId = await adapter.session(this.saved(chatId)?.remoteId);
-    this.repo.saveSetting(`antigravity.session/${chatId}`, { workspaceId, directory, remoteId });
+    const saved = this.saved(chatId);
+    const remoteId = await adapter.session(saved?.remoteId);
+    if (saved?.values) {
+      // Native resume can reset the model. Restore it before model-dependent thinking options.
+      const modelIds = new Set(
+        adapter.options.filter((o) => o.category === 'model').map((o) => o.id),
+      );
+      const entries = Object.entries(saved.values).sort(
+        ([a], [b]) => Number(modelIds.has(b)) - Number(modelIds.has(a)),
+      );
+      try {
+        for (const [id, value] of entries) {
+          if (
+            adapter.options.some(
+              (o) =>
+                o.id === id && o.currentValue === value && o.values.some((v) => v.value === value),
+            )
+          )
+            continue;
+          await adapter.configure({ [id]: value });
+        }
+      } catch {
+        throw new SavedConfigurationError();
+      }
+    }
+    this.repo.saveSetting(`antigravity.session/${chatId}`, {
+      workspaceId,
+      directory,
+      remoteId,
+      authentication: 'gemini-api-key',
+      profileVersion: 1,
+      ...(saved?.values
+        ? { values: Object.fromEntries(adapter.options.map((o) => [o.id, o.currentValue])) }
+        : {}),
+    });
     state.sessionId = remoteId;
     state.options = adapter.options;
     state.phase = 'connected';
     state.error = '';
   }
   private failure(error: unknown, state: AntigravityState) {
+    if (error instanceof SavedConfigurationError) {
+      state.phase = 'error';
+      state.error =
+        'The saved model or session options could not be restored. No default was accepted. The original session and choices are preserved; check CLI compatibility or start a new conversation.';
+      return;
+    }
     const auth = (error as { code?: number }).code === -32000;
     state.phase = auth ? 'setup-required' : 'error';
     state.error = auth
-      ? 'Connect Antigravity using a native sign-in method.'
+      ? 'The API-key route requires attention. Consumer Google sign-in is disabled; check GEMINI_API_KEY and the official API-key setup guide.'
       : 'Antigravity could not complete this operation. Check the CLI compatibility and original session; no replacement session or model was substituted.';
   }
   async authenticate(workspaceId: string, chatId: string, methodId: string) {
+    if (methodId !== 'gemini-api-key')
+      throw Error(
+        'Consumer sign-in and unapproved authentication routes are disabled in Milo. Use the configured Gemini API key.',
+      );
     const root = this.validate(workspaceId, chatId);
     const adapter = this.clients.get(chatId),
       state = this.states.get(chatId);
@@ -199,6 +310,12 @@ export class AntigravityService {
     try {
       await adapter.configure(values);
       state.options = adapter.options;
+      const saved = this.saved(chatId);
+      if (saved)
+        this.repo.saveSetting(`antigravity.session/${chatId}`, {
+          ...saved,
+          values: Object.fromEntries(adapter.options.map((o) => [o.id, o.currentValue])),
+        });
       state.error = '';
     } finally {
       this.busy.delete(chatId);

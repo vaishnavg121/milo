@@ -276,6 +276,15 @@ async function dispatch(operation: Operation, input: any) {
       case 'runtime.get': return antigravity.runtime(input.chatId);
       case 'runtime.select': return antigravity.select(input.chatId, input.runtime);
       case 'antigravity.detect': return antigravity.detect();
+      case 'antigravity.executable': {
+        if (input.action === 'automatic') return antigravity.setExecutable(null);
+        const chosen = await dialog.showOpenDialog(mainWindow!, {
+          title: 'Choose the official Antigravity CLI executable',
+          filters: [{ name: 'Antigravity CLI', extensions: ['exe'] }],
+          properties: ['openFile', 'dontAddToRecent'],
+        });
+        return chosen.canceled || !chosen.filePaths[0] ? antigravity.detect() : antigravity.setExecutable(chosen.filePaths[0]);
+      }
       case 'antigravity.state': return antigravity.state(input.workspaceId, input.chatId);
       case 'antigravity.connect': return antigravity.connect(input.workspaceId, input.chatId);
       case 'antigravity.authenticate': return antigravity.authenticate(input.workspaceId, input.chatId, input.methodId);
@@ -649,7 +658,7 @@ if (ownInstance)
       applicationLogs = new ApplicationLogs(app.getPath('userData'), new Set(Object.keys(schemas)));
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
-      antigravity = new AntigravityService(repository, workspace);
+      antigravity = new AntigravityService(repository, workspace, undefined, undefined, { profileRoot: join(app.getPath('userData'), 'antigravity-gemini') });
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
       agents = new AgentService(
         repository,

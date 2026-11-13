@@ -13,6 +13,10 @@ export type AntigravityDetection = {
   compatible: boolean;
   error: string;
   checks: { command: string; success: boolean }[];
+  configuredPath?: string | null;
+  isolationSupported?: boolean;
+  apiKeyPresent?: boolean;
+  consumerSignInEnabled?: false;
 };
 export type AcpActivity = {
   id: string;
@@ -46,11 +50,16 @@ export type AntigravityState = {
   executionSupported: boolean;
   executionReason: string;
   usage: null;
+  authentication?: 'gemini-api-key';
 };
 export interface AntigravityOperations {
   'runtime.get': { input: { chatId: string }; output: CodingRuntime };
   'runtime.select': { input: { chatId: string; runtime: CodingRuntime }; output: CodingRuntime };
   'antigravity.detect': { input: undefined; output: AntigravityDetection };
+  'antigravity.executable': {
+    input: { action: 'choose' | 'automatic' };
+    output: AntigravityDetection;
+  };
   'antigravity.state': { input: { workspaceId: string; chatId: string }; output: AntigravityState };
   'antigravity.connect': {
     input: { workspaceId: string; chatId: string };

@@ -51,8 +51,37 @@ export async function acpResourceAllowed(root: string, resource: string): Promis
   }
   return false;
 }
-const launchAcp = (file: string, cwd: string): ChildProcessWithoutNullStreams =>
-  spawn(file, ['acp'], { cwd, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+export type AcpLaunchOptions = { geminiDir: string; authentication: 'gemini-api-key' };
+export function acpLaunchArguments(options?: AcpLaunchOptions): string[] {
+  if (!options) return ['acp'];
+  if (!path.isAbsolute(options.geminiDir))
+    throw Error('An absolute Milo-owned CLI profile is required.');
+  return [
+    'acp',
+    '--gemini-dir',
+    options.geminiDir,
+    '--include-default-customizations=false',
+    '--disable-telemetry',
+  ];
+}
+const launchAcp = (
+  file: string,
+  cwd: string,
+  options?: AcpLaunchOptions,
+): ChildProcessWithoutNullStreams => {
+  const env = { ...process.env };
+  if (options) {
+    delete env.AGY_ADC_AUTH;
+    delete env.GOOGLE_GENAI_USE_VERTEXAI;
+  }
+  return spawn(file, acpLaunchArguments(options), {
+    cwd,
+    env,
+    shell: false,
+    windowsHide: true,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+};
 export class AntigravityAdapter {
   connection: acp.ClientConnection | null = null;
   initialized: acp.InitializeResponse | null = null;
@@ -72,10 +101,11 @@ export class AntigravityAdapter {
     private cwd: string,
     private hooks: AcpHooks,
     private launchProcess = launchAcp,
+    private launchOptions?: AcpLaunchOptions,
   ) {}
   async start(file: string) {
     if (!path.isAbsolute(file)) throw Error('An absolute native CLI path is required.');
-    this.child = this.launchProcess(file, this.cwd);
+    this.child = this.launchProcess(file, this.cwd, this.launchOptions);
     // Drain stderr without persisting credentials, auth URLs, prompts, or protocol payloads.
     this.child.stderr.on('data', () => {});
     this.child.stdin.on('error', () => this.close());
@@ -126,6 +156,14 @@ export class AntigravityAdapter {
     }
   }
   async authenticate(methodId: string) {
+    if (
+      methodId === 'oauth-personal' ||
+      methodId === 'terminal-login' ||
+      (this.launchOptions && methodId !== this.launchOptions.authentication)
+    )
+      throw Error(
+        'Milo permits only the explicitly configured API-key authentication route. Consumer sign-in is disabled.',
+      );
     if (
       !this.initialized?.authMethods?.some(
         (m) => m.id === methodId && !('type' in m && m.type === 'terminal'),

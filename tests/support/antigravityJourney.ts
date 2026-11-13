@@ -12,6 +12,29 @@ export async function antigravityJourney(
   try {
     let page = await app.firstWindow();
     await expect(page.getByLabel('Draft message')).toBeVisible();
+    const missingInstallation = async () =>
+      app.evaluate(({ ipcMain }) => {
+        const original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
+        ipcMain.removeHandler('milo:invoke');
+        ipcMain.handle('milo:invoke', (e, op, input) =>
+          op === 'antigravity.detect'
+            ? {
+                ok: true,
+                value: {
+                  installed: false,
+                  path: null,
+                  version: '',
+                  compatible: false,
+                  apiKeyPresent: false,
+                  consumerSignInEnabled: false,
+                  error: 'Synthetic missing-CLI fixture',
+                  checks: [],
+                },
+              }
+            : original(e, op, input),
+        );
+      });
+    await missingInstallation();
     await page.getByLabel('Draft message').fill('Preserve this draft while switching runtimes.');
     const getChatId = () =>
       page.evaluate(async () => {
@@ -47,6 +70,14 @@ export async function antigravityJourney(
     await expect(
       page.getByRole('button', { name: 'Official setup guide', exact: true }),
     ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Choose CLI executable…', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Gemini API-key access only. Consumer Google sign-in is disabled in Milo.', {
+        exact: true,
+      }),
+    ).toBeVisible();
     await page.screenshot({ path: `${out}/antigravity-not-installed.png`, caret: 'hide' });
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Context usage', exact: true }).click();
@@ -76,7 +107,7 @@ export async function antigravityJourney(
       `${out}/facts.json`,
       JSON.stringify(
         {
-          source: 'real packaged/native app; actual missing CLI',
+          source: 'synthetic missing-CLI native-IPC fixture; not an installed-runtime test',
           cancelledPreviewPreservesRuntime: true,
           runtimeSwitch: true,
           noFabricatedModels: true,

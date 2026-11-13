@@ -13,7 +13,7 @@ export async function antigravitySelectionJourney(launch: (data: string) => Prom
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       const original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
       const detection = { installed: true, compatible: true, path: 'synthetic-fixture-only', version: 'fixture', error: '', checks: [] };
-      const state: any = { detection, phase: 'disconnected', error: '', protocolVersion: 1, server: 'Synthetic ACP fixture', authMethods: [{ id: 'native-fixture-auth', name: 'Fixture sign-in' }], options: [], sessionId: null, text: '', activity: [], permissions: [], turn: 'idle', executionSupported: false, executionReason: 'Synthetic UI fixture; execution is blocked.', usage: null };
+      const state: any = { detection, phase: 'disconnected', error: '', protocolVersion: 1, server: 'Synthetic ACP fixture', authMethods: [{ id: 'gemini-api-key', name: 'Gemini API key' }], options: [], sessionId: null, text: '', activity: [], permissions: [], turn: 'idle', executionSupported: false, executionReason: 'Synthetic UI fixture; execution is blocked.', usage: null };
       const options = [
         { id: 'native-model-id', name: 'Model', category: 'model', currentValue: 'fixture/model-a', values: [{ value: 'fixture/model-a', name: 'Synthetic Model A' }, { value: 'fixture/model-b', name: 'Synthetic Model B' }] },
         { id: 'native-thinking-id', name: 'Thinking level', category: 'thought_level', currentValue: 'native-extra', values: [{ value: 'native-extra', name: 'Extra native' }, { value: 'native-lower', name: 'Lower native' }] },
@@ -41,7 +41,7 @@ export async function antigravitySelectionJourney(launch: (data: string) => Prom
     await chip.click();
     const pop = page.getByRole('dialog', { name: 'Antigravity selection', exact: true });
     await pop.getByRole('button', { name: 'Connect Antigravity', exact: true }).click();
-    await pop.getByRole('button', { name: 'Fixture sign-in', exact: true }).click();
+    await pop.getByRole('button', { name: 'Gemini API key', exact: true }).click();
     await pop.getByRole('button', { name: 'Model Synthetic Model A', exact: true }).click();
     await expect(pop.getByRole('button', { name: 'Back', exact: true })).toHaveCount(1);
     await pop.getByLabel('Search Model', { exact: true }).fill('Model B');
@@ -59,7 +59,7 @@ export async function antigravitySelectionJourney(launch: (data: string) => Prom
     await expect(pop.getByText('Build', { exact: true })).toHaveCount(0);
     await pop.getByRole('button', { name: 'Apply selection', exact: true }).click();
     await expect(chip).toContainText('Synthetic Model B · Lower native');
-    expect(await app.evaluate(() => (globalThis as any).acpPickerFixture.calls)).toEqual([{ auth: 'native-fixture-auth' }, { values: { 'native-model-id': 'fixture/model-b', 'native-thinking-id': 'native-lower' } }]);
+    expect(await app.evaluate(() => (globalThis as any).acpPickerFixture.calls)).toEqual([{ auth: 'gemini-api-key' }, { values: { 'native-model-id': 'fixture/model-b', 'native-thinking-id': 'native-lower' } }]);
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
     await writeFile(`${out}/facts.json`, JSON.stringify({ source: 'synthetic native-IPC UI fixture, not real Antigravity account or inference', exactOptionIds: true, exactAuthMethod: true, stagedCancellation: true, onePopover: true, executionBlocked: true, externalInference: 0 }, null, 2));
   } finally { await app.close(); await rm(root, { recursive: true, force: true }); }

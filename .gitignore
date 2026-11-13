@@ -19,3 +19,11 @@ next-env.d.ts
 *.log
 test-results/
 evidence/local/
+# Full regression captures remain local; retain only curated v0.7.1 audit evidence.
+evidence/v0.7.1/*
+!evidence/v0.7.1/verification.json
+!evidence/v0.7.1/tested-build.json
+!evidence/v0.7.1/antigravity-live-protocol.json
+!evidence/v0.7.1/*-test-results.json
+!evidence/v0.7.1/packaged-identity.json
+!evidence/v0.7.1/antigravity-real-packaged/

@@ -5,16 +5,34 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { AntigravityDetection } from '../shared/antigravity';
 const execute = promisify(execFile);
-export const acpCommands = [
-  ['--version'],
-  ['--help'],
-  ['acp', '--help'],
-  ['models'],
-  ['agents'],
-] as const;
-export async function findAgy(env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+export const acpCommands = [['--version'], ['--help'], ['acp', '--help']] as const;
+export async function validateAgyExecutable(file: string): Promise<string> {
+  if (!path.isAbsolute(file) || file.includes('\0') || file.startsWith('\\\\'))
+    throw Error('Choose an absolute local Antigravity executable path.');
+  const resolved = await realpath(file);
+  if (
+    !(await stat(resolved)).isFile() ||
+    (process.platform === 'win32' && path.extname(resolved).toLowerCase() !== '.exe')
+  )
+    throw Error('Choose the native Antigravity CLI executable, not a folder or shell script.');
+  return resolved;
+}
+export async function findAgy(
+  env: NodeJS.ProcessEnv = process.env,
+  configuredPath?: string | null,
+  home = os.homedir(),
+): Promise<string | null> {
+  if (configuredPath) {
+    // An explicit path must never silently fall back to another installation.
+    try {
+      return await validateAgyExecutable(configuredPath);
+    } catch {
+      return null;
+    }
+  }
   const dirs = [
-    path.join(os.homedir(), '.local', 'bin'),
+    ...(env.LOCALAPPDATA ? [path.join(env.LOCALAPPDATA, 'agy', 'bin')] : []),
+    path.join(home, '.local', 'bin'),
     ...(env.PATH || env.Path || '').split(path.delimiter),
   ];
   for (const dir of [...new Set(dirs)]) {
@@ -22,8 +40,9 @@ export async function findAgy(env: NodeJS.ProcessEnv = process.env): Promise<str
     if (!path.isAbsolute(dir) || path.resolve(dir).toLowerCase() === process.cwd().toLowerCase())
       continue;
     try {
-      const file = await realpath(path.join(dir, process.platform === 'win32' ? 'agy.exe' : 'agy'));
-      if ((await stat(file)).isFile()) return file;
+      return await validateAgyExecutable(
+        path.join(dir, process.platform === 'win32' ? 'agy.exe' : 'agy'),
+      );
     } catch {
       /* Not installed in this public command location. */
     }
@@ -40,7 +59,8 @@ export async function detectAntigravity(
       maxBuffer: 256 * 1024,
       cwd: os.tmpdir(),
     });
-    return r.stdout;
+    // agy 1.5.7 writes successful help text to stderr on Windows.
+    return `${r.stdout}\n${r.stderr}`;
   },
 ): Promise<AntigravityDetection> {
   const file = await find();
@@ -51,7 +71,7 @@ export async function detectAntigravity(
       version: '',
       compatible: false,
       error:
-        'Install the official Antigravity CLI and put agy on PATH. The desktop IDE is a separate installation.',
+        'Install the official Antigravity CLI, or choose its executable if it is already installed. The desktop IDE is a separate installation.',
       checks: [],
     };
   const outputs: string[] = [],
@@ -65,12 +85,23 @@ export async function detectAntigravity(
       checks.push({ command: `agy ${args.join(' ')}`, success: false });
     }
   }
-  const compatible = checks[2].success && /acp|agent client protocol/i.test(outputs[2]);
+  const version = outputs[0].match(/\b\d+\.\d+\.\d+(?:[-+][\w.-]+)?\b/)?.[0] || '';
+  const compatible = Boolean(
+    version &&
+    checks[0].success &&
+    checks[2].success &&
+    /acp|agent client protocol/i.test(outputs[2]),
+  );
   return {
     installed: true,
     path: file,
-    version: outputs[0].trim().slice(0, 120),
+    version,
     compatible,
+    isolationSupported:
+      compatible &&
+      ['--gemini-dir', '--include-default-customizations', '--disable-telemetry'].every((flag) =>
+        outputs[2].includes(flag),
+      ),
     checks,
     error: compatible
       ? ''

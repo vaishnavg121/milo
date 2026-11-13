@@ -12,6 +12,6 @@ test('packaged laptop readability and device scaling', async () => {
         args: [`--force-device-scale-factor=${scale}`],
         env: environment(data),
       }),
-    'evidence/v0.7.0/readability-packaged',
+    'evidence/v0.7.1/readability-packaged',
   );
 });

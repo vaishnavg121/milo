@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as acp from '@agentclientprotocol/sdk';
@@ -9,39 +9,72 @@ import { WorkspaceService } from '../../src/main/workspace';
 import { AntigravityService } from '../../src/main/antigravityService';
 import { AntigravityAdapter } from '../../src/main/antigravityAdapter';
 import { schemas } from '../../src/shared/validation';
-function setup(installed = true) {
+function setup(installed = true, keyPresent = true, isolationSupported = true) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'milo070-acp-'));
   const repo = new Repository(path.join(root, 'milo.sqlite3'));
   const work = new WorkspaceService(repo),
     workspaceId = work.select(root).activeId!;
   const chatId = repo.beginChat().id;
   const calls: string[] = [];
+  let selectedModel = 'native-model',
+    selectedThinking = 'low';
+  const options = (): acp.SessionConfigOption[] => [
+    {
+      id: 'model-runtime',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: selectedModel,
+      options: [
+        { value: 'native-model', name: 'Native fixture' },
+        { value: 'native-model-b', name: 'Native fixture B' },
+      ],
+    },
+    {
+      id: 'thinking-runtime',
+      name: 'Thinking',
+      category: 'thought_level',
+      type: 'select',
+      currentValue: selectedThinking,
+      options: (selectedModel === 'native-model-b'
+        ? ['low', 'medium', 'high']
+        : ['low', 'high']
+      ).map((value) => ({ value, name: value })),
+    },
+  ];
   const server = acp
     .agent({ name: 'metadata-fixture' })
     .onRequest('initialize', () => ({
       protocolVersion: 1,
       agentInfo: { name: 'Metadata fixture', version: '1' },
+      authMethods: [
+        { id: 'gemini-api-key', name: 'Gemini API key' },
+        { id: 'oauth-personal', name: 'Consumer login' },
+      ],
       agentCapabilities: { sessionCapabilities: { resume: {} } },
     }))
+    .onRequest('authenticate', ({ params }) => {
+      assert.equal(params.methodId, 'gemini-api-key');
+      return {};
+    })
     .onRequest('session/new', () => {
       calls.push('new');
       return {
         sessionId: 'native-agy-only',
-        configOptions: [
-          {
-            id: 'model-runtime',
-            name: 'Model',
-            category: 'model',
-            type: 'select',
-            currentValue: 'native-model',
-            options: [{ value: 'native-model', name: 'Native fixture' }],
-          },
-        ],
+        configOptions: options(),
       };
     })
     .onRequest('session/resume', ({ params }) => {
       calls.push(`resume:${params.sessionId}`);
-      return {};
+      selectedModel = 'native-model';
+      selectedThinking = 'low';
+      return { configOptions: options() };
+    })
+    .onRequest('session/set_config_option', ({ params }) => {
+      calls.push(`configure:${params.configId}:${params.value}`);
+      if (params.configId === 'model-runtime' && typeof params.value === 'string') selectedModel = params.value;
+      if (params.configId === 'thinking-runtime' && typeof params.value === 'string') selectedThinking = params.value;
+      return { configOptions: options() };
     });
   class FixtureAdapter extends AntigravityAdapter {
     override async start() {
@@ -53,6 +86,7 @@ function setup(installed = true) {
     work,
     async () => ({
       installed,
+      isolationSupported,
       compatible: installed,
       path: installed ? path.join(root, 'agy.exe') : null,
       version: installed ? 'fixture' : '',
@@ -60,6 +94,10 @@ function setup(installed = true) {
       checks: [],
     }),
     (cwd, hooks) => new FixtureAdapter(cwd, hooks),
+    {
+      profileRoot: path.join(root, 'profile'),
+      environment: keyPresent ? { GEMINI_API_KEY: 'synthetic-fixture-key' } : {},
+    },
   );
   return {
     root,
@@ -97,6 +135,27 @@ test('Antigravity metadata session and runtime persist separately without fabric
     assert.equal(second.state(f.workspaceId, f.chatId).sessionId, 'native-agy-only');
   } finally {
     f.close();
+  }
+});
+
+test('missing API key or isolated-profile support blocks native connection without consumer fallback', async () => {
+  for (const [key, isolation] of [
+    [false, true],
+    [true, false],
+  ]) {
+    const f = setup(true, key, isolation);
+    try {
+      f.service.select(f.chatId, 'antigravity');
+      const state = await f.service.connect(f.workspaceId, f.chatId);
+      assert.equal(state.phase, 'setup-required');
+      assert.match(state.error, key ? /isolated API-key profile/ : /GEMINI_API_KEY/);
+      assert.equal(state.executionSupported, false);
+      assert.equal(state.detection.consumerSignInEnabled, false);
+      assert.equal(f.calls.length, 0);
+      assert.equal(f.repo.chat(f.chatId).antigravitySessionId, null);
+    } finally {
+      f.close();
+    }
   }
 });
 test('missing CLI is truthful and Chat and Work cannot bypass the native execution gate', async () => {
@@ -169,4 +228,84 @@ test('ACP IPC rejects executable, token, raw JSON-RPC, arbitrary session and per
     schemas['runtime.select'].safeParse({ chatId: base.chatId, runtime: 'jev' }).success,
     false,
   );
+  assert.equal(
+    schemas['antigravity.executable'].safeParse({ action: 'choose', path: 'untrusted.exe' })
+      .success,
+    false,
+  );
+});
+
+test('consumer authentication is rejected in main and an untagged legacy session is not rebound', async () => {
+  const f = setup();
+  try {
+    await assert.rejects(
+      f.service.authenticate(f.workspaceId, f.chatId, 'oauth-personal'),
+      /Consumer sign-in/,
+    );
+    f.service.select(f.chatId, 'antigravity');
+    f.repo.saveSetting(`antigravity.session/${f.chatId}`, {
+      workspaceId: f.workspaceId,
+      directory: f.root,
+      remoteId: 'legacy-native-id',
+    });
+    const state = await f.service.connect(f.workspaceId, f.chatId);
+    assert.equal(state.phase, 'setup-required');
+    assert.match(state.error, /older session/);
+    assert.equal(f.calls.length, 0);
+    assert.equal(f.repo.chat(f.chatId).antigravitySessionId, 'legacy-native-id');
+  } finally {
+    f.close();
+  }
+});
+
+test('configured executable persists in native settings and invalid choices do not replace it', async () => {
+  const f = setup();
+  try {
+    const file = path.join(f.root, process.platform === 'win32' ? 'agy.exe' : 'agy');
+    writeFileSync(file, 'Synthetic path fixture; never executed');
+    const detected = await f.service.setExecutable(file);
+    assert.equal(detected.configuredPath, file);
+    assert.equal(f.repo.setting('antigravity.executable', null), file);
+    await assert.rejects(f.service.setExecutable(path.join(f.root, 'missing.exe')));
+    assert.equal(f.repo.setting('antigravity.executable', null), file);
+    await f.service.setExecutable(null);
+    assert.equal(f.repo.setting('antigravity.executable', 'not-cleared'), null);
+  } finally {
+    f.close();
+  }
+});
+
+test('resume restores selected model before dynamic thinking and fails closed on unavailable saved choices', async () => {
+  const f = setup();
+  try {
+    f.service.select(f.chatId, 'antigravity');
+    const first = await f.service.connect(f.workspaceId, f.chatId);
+    await f.service.configure(f.workspaceId, f.chatId, { 'model-runtime': 'native-model-b' });
+    await f.service.configure(f.workspaceId, f.chatId, { 'thinking-runtime': 'medium' });
+    f.service.disconnect(f.chatId);
+    const resumed = await f.service.connect(f.workspaceId, f.chatId);
+    assert.equal(resumed.phase, 'connected');
+    assert.equal(resumed.sessionId, first.sessionId);
+    assert.equal(
+      resumed.options.find((o) => o.category === 'model')?.currentValue,
+      'native-model-b',
+    );
+    assert.equal(
+      resumed.options.find((o) => o.category === 'thought_level')?.currentValue,
+      'medium',
+    );
+    const key = `antigravity.session/${f.chatId}`;
+    const saved = f.repo.setting<any>(key, null);
+    saved.values['model-runtime'] = 'no-longer-offered';
+    f.repo.saveSetting(key, saved);
+    f.service.disconnect(f.chatId);
+    const failed = await f.service.connect(f.workspaceId, f.chatId);
+    assert.equal(failed.phase, 'error');
+    assert.match(failed.error, /No default was accepted/);
+    assert.equal(f.repo.setting<any>(key, null).values['model-runtime'], 'no-longer-offered');
+    assert.equal(f.repo.chat(f.chatId).antigravitySessionId, first.sessionId);
+    assert.equal(failed.executionSupported, false);
+  } finally {
+    f.close();
+  }
 });

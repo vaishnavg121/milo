@@ -4,13 +4,15 @@ Milo is a local-first Windows development workspace with local conversations, pr
 
 ![Milo Settings](evidence/v0.7.0/settings-packaged/appearance.png)
 
-## v0.7.0 runtime status
+## Runtime status after the v0.7.1 audit
 
 The single model chip now opens a full-width, keyboard-accessible picker with properly separated provider rows and no trailing glyph. Animated backgrounds use 30-second Slow, 12-second Normal and 6-second Fast movement, while Solid runs no ambient animation. Existing theme preferences remain compatible.
 
-Google Antigravity is available from **Change runtime** in that same popover. Milo detects the separate official `agy` CLI, negotiates ACP v1, forwards native sign-in, and discovers exact session model/thinking selectors. Its native session IDs are stored separately from OpenCode. The CLI was **not installed** on the verification machine; the desktop IDE does not substitute for it. Use the [official CLI setup guide](https://antigravity.google/docs/install?tab=cli), then Check installation again.
+Google Antigravity is available from **Change runtime** in that same popover. The source now discovers the official CLI in `%LOCALAPPDATA%\agy\bin` and supports choosing an absolute executable through a native dialog. Installed `agy` **1.5.7** was verified with ACP v1, API-key authentication acknowledgment, exact native model/thinking options and same-session recovery. The desktop IDE does not substitute for the CLI. Use the [official CLI setup guide](https://antigravity.google/docs/install?tab=cli), then Check installation again.
 
-**Antigravity prompting and coding are disabled in this release, in Electron’s main process.** ACP permission requests alone cannot establish that inherited native rules deny outside-directory access, automatic tools, or subagents. The adapter’s streaming, resume, approval and subprocess behavior has deterministic fixture coverage; real account sign-in, models, responses and coding remain unverified. No paid or unknown-cost inference was attempted. OpenCode remains the working coding runtime. Existing conversations retain their original runtime; start a new chat when changing a bound conversation’s runtime. See [the v0.7.0 integration report](MILO_V0.7.0_INTEGRATION_REPORT.md) for evidence and limitations.
+Consumer Google sign-in is disabled in Milo. The implemented route uses an approved `GEMINI_API_KEY` in the main/native environment and a separate Milo-owned Gemini-provider profile. Keep keys out of chats and workspace files. The user's approved free-tier-only `gemini-3.8-flash` returned native **503 / UNAVAILABLE** errors during minimal response verification; no successful answer or real coding result is claimed. No paid or unknown-cost model was requested.
+
+**Antigravity prompting and coding remain disabled in Electron’s main process.** Native workspace/tool/subagent containment and real Allow/Deny coding still require verification. OpenCode remains the working coding runtime. Existing conversations retain their original runtime and native IDs; start a new chat when changing a bound conversation's runtime. See the [v0.7.1 completion audit](MILO_V0.7.1_ANTIGRAVITY_COMPLETION_REPORT.md) for actual protocol evidence and blockers. No v0.7.1 release was produced; the existing v0.7.0 installer is unchanged.
 
 ## Run the desktop app
 

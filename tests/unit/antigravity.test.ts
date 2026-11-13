@@ -123,11 +123,11 @@ test('Antigravity discovery distinguishes missing, incompatible and supported CL
     async () => path.resolve('agy.exe'),
     async (_file, args) => {
       commands.push(args.join(' '));
-      return args[0] === '--version' ? '1.fixture' : 'Antigravity ACP help';
+      return args[0] === '--version' ? '1.5.7' : 'Antigravity ACP help';
     },
   );
   assert.equal(r.compatible, true);
-  assert.equal(r.version, '1.fixture');
+  assert.equal(r.version, '1.5.7');
   assert.deepEqual(
     commands,
     acpCommands.map((a) => a.join(' ')),

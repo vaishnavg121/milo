@@ -134,6 +134,7 @@ export const schemas = {
   'runtime.get': z.strictObject({ chatId: id }),
   'runtime.select': z.strictObject({ chatId: id, runtime: z.enum(['opencode', 'antigravity']) }),
   'antigravity.detect': empty,
+  'antigravity.executable': z.strictObject({ action: z.enum(['choose', 'automatic']) }),
   'antigravity.state': z.strictObject(acpSession),
   'antigravity.connect': z.strictObject(acpSession),
   'antigravity.authenticate': z.strictObject({ ...acpSession, methodId: acpValue }),

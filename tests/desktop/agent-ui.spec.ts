@@ -166,9 +166,9 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('test.ts');
     await expect(dialog.getByRole('checkbox')).toHaveCount(0);
-    await mkdir('evidence/v0.7.0/mock-ui', { recursive: true });
+    await mkdir('evidence/v0.7.1/mock-ui', { recursive: true });
     await page.screenshot({
-      path: 'evidence/v0.7.0/mock-ui/permission.png',
+      path: 'evidence/v0.7.1/mock-ui/permission.png',
       animations: 'disabled',
     });
     await dialog.getByRole('button', { name: 'Deny', exact: true }).click();

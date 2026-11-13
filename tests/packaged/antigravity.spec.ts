@@ -5,10 +5,10 @@ import { environment } from '../desktop/helpers';
 import { antigravityJourney } from '../support/antigravityJourney';
 test('packaged Antigravity missing CLI, runtime picker, draft and restart', async () => {
   test.setTimeout(120000);
-  await antigravityJourney(data => electron.launch({ executablePath: process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'), env: environment(data) }), 'evidence/v0.7.0/antigravity-packaged');
+  await antigravityJourney(data => electron.launch({ executablePath: process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'), env: environment(data) }), 'evidence/v0.7.1/antigravity-packaged');
 });
 
 test('packaged Antigravity exact native options and staged cancellation (synthetic)', async () => {
  test.setTimeout(120000);
- await antigravitySelectionJourney(data => electron.launch({ executablePath: process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'), env: environment(data) }), 'evidence/v0.7.0/antigravity-fixture-packaged');
+ await antigravitySelectionJourney(data => electron.launch({ executablePath: process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'), env: environment(data) }), 'evidence/v0.7.1/antigravity-fixture-packaged');
 });
