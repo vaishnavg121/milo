@@ -34,6 +34,8 @@ import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
 import { AntigravityService } from './antigravityService';
 import { AntigravityCredentials, powershellLiteral } from './antigravityCredentials';
+import { prepareGeminiProfile } from './antigravityProfile';
+import { terminalModel } from './antigravityCli';
 import { ToolLaunches } from './toolLaunches';
 import { applicationURL } from './urlRouting';
 import { AgentService } from './agentService';
@@ -309,15 +311,23 @@ async function dispatch(operation: Operation, input: any) {
       case 'runtime.select': return antigravity.select(input.chatId, input.runtime);
       case 'antigravity.detect': return antigravity.detect();
       case 'antigravity.credentials': return antigravityCredentials.state();
+      case 'antigravity.setupCancel': return antigravityCredentials.cancel();
       case 'antigravity.inspect': return antigravity.inspect(input.workspaceId);
       case 'antigravity.setup': {
         const cwd = workspace.root(input.workspaceId);
         const detection = await antigravity.detect();
-        const terminal = terminals.start(cwd, 100, 28, antigravityCredentials.environment());
+        const cliHome = join(app.getPath('userData'),'antigravity-cli-home');
+        const geminiDirectory = await prepareGeminiProfile(join(cliHome,'.gemini'));
+        const environment = {...antigravityCredentials.environment(),HOME:cliHome,USERPROFILE:cliHome};
+        const selectedModel = antigravity.manualModel(input.workspaceId);
+        const model = input.action==='terminal' && detection.path && detection.apiKeyPresent && detection.modelListingSupported && selectedModel
+          ? await terminalModel(detection.path,cwd,environment,selectedModel,antigravity.manualEffort(input.workspaceId)||undefined) : null;
+        const terminal = terminals.start(cwd, 100, 28, environment);
         try {
           const command = detection.path ? `& ${powershellLiteral(detection.path)} --version` : undefined;
+          const interactiveCommand = detection.path && model ? `& ${powershellLiteral(detection.path)} --settings ${powershellLiteral(join(geminiDirectory,'antigravity-cli','settings.json'))} --model ${powershellLiteral(model)} --mode plan` : undefined;
           const prompt = input.action === 'key' ? await antigravityCredentials.prompt() : null;
-          toolLaunches.add({ id: randomUUID(), kind: 'terminal', title: 'Antigravity setup', workspaceId: input.workspaceId, terminal, command });
+          toolLaunches.add({ id: randomUUID(), kind: 'terminal', title: 'Antigravity setup', workspaceId: input.workspaceId, terminal, command, interactiveCommand });
           if (prompt) terminals.input(terminal.id, prompt);
           return true;
         } catch (error) { terminals.close(terminal.id); throw error; }

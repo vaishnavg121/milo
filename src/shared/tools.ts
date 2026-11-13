@@ -6,6 +6,7 @@ export type ToolLaunch = {
   title: string;
   terminal?: TerminalInfo;
   command?: string;
+  interactiveCommand?: string;
 };
 export interface ToolOperations {
   'tools.take': { input: undefined; output: ToolLaunch | null };

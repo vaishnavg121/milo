@@ -25,6 +25,7 @@ export function AntigravitySettings() {
     <div className="settings-actions">
       <Button disabled={busy} onClick={()=>void connect()}>Connect Antigravity</Button>
       <Button disabled={busy} onClick={()=>void setup('key')}>Configure API key in Terminal</Button>
+      {credentials?.phase==='waiting' && <Button onClick={()=>void run(async()=>{await request('antigravity.setupCancel',undefined);await refresh();})}>Cancel key setup</Button>}
       <Button disabled={busy} onClick={()=>void setup('terminal')}>Open Setup Terminal</Button>
       <Button disabled={busy} onClick={()=>void connect()}>Test Connection</Button>
       <Button disabled={busy} onClick={()=>void connect()}>Refresh Models</Button>
@@ -33,6 +34,7 @@ export function AntigravitySettings() {
     </div>
     {error && <p role="alert" className="inline-error">{error}</p>}
     {inspection?.error && <p role="alert">{inspection.error}</p>}
+    {credentials?.phase==='error' && <p role="alert">The secure prompt did not complete. Start it again to retry; the previous credential is preserved.</p>}
     {inspection?.options.map(o=><details key={o.id}><summary>{o.name} · {o.values.length} choices</summary><ul>{o.values.map(v=><li key={v.value}>{v.name} <code>{v.value}</code></li>)}</ul></details>)}
     <details><summary>Troubleshooting details</summary><p>Use the composer’s single model button to choose the native model, mode and thinking level. Model discovery does not verify access or price for every entry. Google OAuth requires the system browser; consumer Antigravity login is not offered in Milo.</p><pre>{detection?.checks.map(c=>`${c.success?'OK':'Failed'} ${c.command}`).join('\n')}</pre><Button onClick={()=>void request('link.open',{url:'https://antigravity.google/docs/install?tab=cli'})}>Antigravity setup documentation</Button></details>
   </SettingsGroup>;

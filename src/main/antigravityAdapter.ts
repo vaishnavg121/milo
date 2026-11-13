@@ -70,6 +70,7 @@ const launchAcp = (
   options?: AcpLaunchOptions,
 ): ChildProcessWithoutNullStreams => {
   const env = { ...(options?.environment || process.env) };
+  env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true';
   if (options) {
     delete env.AGY_ADC_AUTH;
     delete env.GOOGLE_GENAI_USE_VERTEXAI;

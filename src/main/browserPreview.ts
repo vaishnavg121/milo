@@ -39,6 +39,12 @@ export class BrowserPreview {
       isolated.setDevicePermissionHandler(()=>false);
       isolated.setDisplayMediaRequestHandler((_request,callback)=>callback({}));
       isolated.on('will-download', event=>event.preventDefault());
+      isolated.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(details,callback)=>{
+        let blocked=false;
+        try {blocked=applicationURL(details.url).kind==='authentication';}catch{blocked=true;}
+        if(blocked){const tab=[...this.tabs.values()].find(t=>t.view.webContents.id===details.webContentsId);if(tab)tab.error='Authentication requires the system browser. Use Open in External Browser.';}
+        callback({cancel:blocked});
+      });
       this.isolated = isolated;
     }
     const view = new WebContentsView({ webPreferences: { session:this.isolated,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,allowRunningInsecureContent:false,navigateOnDragDrop:false,backgroundThrottling:true } });

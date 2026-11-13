@@ -285,6 +285,7 @@ test('resume restores selected model before dynamic thinking and fails closed on
     f.service.disconnect(f.chatId);
     const resumed = await f.service.connect(f.workspaceId, f.chatId);
     assert.equal(resumed.phase, 'connected');
+    assert.equal(f.service.manualModel(f.workspaceId), 'native-model-b');
     assert.equal(resumed.sessionId, first.sessionId);
     assert.equal(
       resumed.options.find((o) => o.category === 'model')?.currentValue,

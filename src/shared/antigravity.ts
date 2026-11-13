@@ -17,6 +17,8 @@ export type AntigravityDetection = {
   isolationSupported?: boolean;
   apiKeyPresent?: boolean;
   consumerSignInEnabled?: false;
+  modelListingSupported?: boolean;
+  agentListingSupported?: boolean;
 };
 export type AcpActivity = {
   id: string;
@@ -53,6 +55,7 @@ export type AntigravityState = {
   authentication?: 'gemini-api-key';
 };
 export interface AntigravityOperations {
+  'antigravity.setupCancel': { input: undefined; output: boolean };
   'antigravity.inspect': { input: { workspaceId: string }; output: { detection: AntigravityDetection; protocolVersion: number | null; server: string; options: AcpOption[]; authentication: 'missing' | 'acknowledged'; error: string; executionSupported: false } };
   'antigravity.credentials': { input: undefined; output: { phase: 'idle' | 'waiting' | 'saved' | 'error'; keyPresent: boolean; encryptedStorageAvailable: boolean } };
   'antigravity.setup': { input: { workspaceId: string; action: 'terminal' | 'key' }; output: boolean };

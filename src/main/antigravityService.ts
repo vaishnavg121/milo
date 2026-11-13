@@ -114,6 +114,14 @@ export class AntigravityService {
     finally { adapter.close(); }
     return result;
   }
+  manualModel(workspaceId: string) {
+    this.workspace.root(workspaceId);
+    return this.repo.setting<string | null>(`antigravity.manualModel/${workspaceId}`,null);
+  }
+  manualEffort(workspaceId: string) {
+    this.workspace.root(workspaceId);
+    return this.repo.setting<string | null>(`antigravity.manualEffort/${workspaceId}`,null);
+  }
   private saved(chatId: string) {
     return this.repo.setting<SavedSession | null>(`antigravity.session/${chatId}`, null);
   }
@@ -336,6 +344,10 @@ export class AntigravityService {
     try {
       await adapter.configure(values);
       state.options = adapter.options;
+      const model = adapter.options.find(o=>o.category==='model');
+      if(model && model.values.some(v=>v.value===model.currentValue))this.repo.saveSetting(`antigravity.manualModel/${workspaceId}`,model.currentValue);
+      const effort = adapter.options.find(o=>o.category==='thought_level');
+      if(effort)this.repo.saveSetting(`antigravity.manualEffort/${workspaceId}`,effort.currentValue);
       const saved = this.saved(chatId);
       if (saved)
         this.repo.saveSetting(`antigravity.session/${chatId}`, {

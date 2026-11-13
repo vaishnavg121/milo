@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { MiloBridge, Operation } from '../shared/contracts';
 const operations: Operation[] = [
-  'tools.take', 'antigravity.setup', 'antigravity.credentials', 'antigravity.inspect',
+  'tools.take', 'antigravity.setup', 'antigravity.setupCancel', 'antigravity.credentials', 'antigravity.inspect',
   'runtime.get', 'runtime.select', 'antigravity.detect', 'antigravity.state',
   'antigravity.executable',
   'antigravity.connect', 'antigravity.authenticate', 'antigravity.configure',

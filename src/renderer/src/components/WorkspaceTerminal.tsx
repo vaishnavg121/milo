@@ -172,6 +172,7 @@ export function WorkspaceTerminal({
   ref,
   initialSession,
   setupCommand,
+  interactiveCommand,
 }: {
   workspaceId: string | null;
   visible: boolean;
@@ -179,6 +180,7 @@ export function WorkspaceTerminal({
   ref?: Ref<{ count: () => number; close: () => Promise<void> }>;
   initialSession?: TerminalInfo;
   setupCommand?: string;
+  interactiveCommand?: string;
 }) {
   const [sessions, setSessions] = useState<TerminalInfo[]>([]),
     [active, setActive] = useState(''),
@@ -237,6 +239,7 @@ export function WorkspaceTerminal({
         <strong>Antigravity setup · local PowerShell</strong>
         <p>Use the hidden API-key prompt if requested. Consumer sign-in is disabled. Return to AI & Agents and refresh when finished.</p>
         {setupCommand && <><code>{setupCommand}</code><Button onClick={() => void request('terminal.input', { id: initialSession.id, data: setupCommand + '\r' })}>Run CLI check</Button></>}
+        {interactiveCommand ? <><p>The native CLI uses your selected model. Review the prepared command, then press Enter. Model requests start when you submit a prompt in the CLI.</p><Button onClick={()=>void request('terminal.input',{id:initialSession.id,data:interactiveCommand})}>Prepare native CLI</Button></> : <p>Choose an Antigravity model in the composer to prepare the interactive CLI. Checks and API-key setup do not send model prompts.</p>}
       </div>}
       <div className="terminal-toolbar">
         <label>

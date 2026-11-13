@@ -134,6 +134,7 @@ const acpValue = z.string().min(1).max(300).refine(s => !/[\x00-\x1f]/.test(s));
 export const schemas = {
   'tools.take': empty,
   'antigravity.credentials': empty,
+  'antigravity.setupCancel': empty,
   'antigravity.inspect': z.strictObject({ workspaceId: id }),
   'antigravity.setup': z.strictObject({ workspaceId: id, action: z.enum(['terminal', 'key']) }),
   'runtime.get': z.strictObject({ chatId: id }),

@@ -759,6 +759,7 @@ export function DockWorkspace({
                 <WorkspaceTerminal
                   initialSession={terminalSeeds.current.get(tab.id)?.terminal}
                   setupCommand={terminalSeeds.current.get(tab.id)?.command}
+                  interactiveCommand={terminalSeeds.current.get(tab.id)?.interactiveCommand}
                   ref={(handle) => {
                     if (handle) terminals.current.set(tab.id, handle);
                     else terminals.current.delete(tab.id);

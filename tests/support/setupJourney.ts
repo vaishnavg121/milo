@@ -36,9 +36,19 @@ export async function setupJourney(launch: (data:string)=>Promise<ElectronApplic
     const encrypted=await readFile(path.join(data,'credentials','gemini-key.bin'));
     expect(encrypted.includes(Buffer.from(fixture))).toBe(false);
     await page.screenshot({path:out+'/secure-prompt-complete.png',caret:'hide'});
+    const work=await page.evaluate(async()=>{const r=await window.milo.invoke('workspace.state',undefined);if(!r.ok)throw Error(r.error);return r.value.activeId!;});
+    await page.evaluate(async workspaceId=>window.milo.invoke('antigravity.setup',{workspaceId,action:'key'}),work);
+    await expect.poll(async()=>app.evaluate(()=>(globalThis as any).setupInputs.length)).toBe(2);
+    const emptyTerminal=await app.evaluate(()=>(globalThis as any).setupInputs[1]);
+    const emptyText=async()=>page.evaluate(async id=>{const r=await window.milo.invoke('terminal.read',{id,cursor:0});return r.ok?r.value.data:'';},emptyTerminal.id);
+    await expect.poll(emptyText).toContain('Approved Gemini API key (hidden):');
+    await page.evaluate(async id=>window.milo.invoke('terminal.input',{id,data:'\r'}),emptyTerminal.id);
+    await expect.poll(async()=>page.evaluate(async()=>{const r=await window.milo.invoke('antigravity.credentials',undefined);return r.ok?r.value.phase:'';})).toBe('error');
+    expect((await readFile(path.join(data,'credentials','gemini-key.bin'))).equals(encrypted)).toBe(true);
+
     await close();app=await launch(data);page=await app.firstWindow();
     const status=await page.evaluate(async()=>window.milo.invoke('antigravity.credentials',undefined));
     expect(status.ok&&status.value.keyPresent).toBe(true);expect(JSON.stringify(status)).not.toContain(fixture);
-    await writeFile(out+'/facts.json',JSON.stringify({nativePowerShell:true,cliVersionCommand:true,setupTab:true,draftPreserved:true,securePromptHidden:true,windowsEncryption:true,credentialReload:true,modelRequests:0,syntheticCredentialOnly:true},null,2));
+    await writeFile(out+'/facts.json',JSON.stringify({nativePowerShell:true,cliVersionCommand:true,setupTab:true,draftPreserved:true,securePromptHidden:true,windowsEncryption:true,credentialReload:true,emptyInputPreservesKey:true,modelRequests:0,syntheticCredentialOnly:true},null,2));
   } finally {await close();await rm(root,{recursive:true,force:true});}
 }

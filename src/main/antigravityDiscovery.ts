@@ -60,6 +60,7 @@ export async function detectAntigravity(
       timeout: 8000,
       maxBuffer: 256 * 1024,
       cwd: os.tmpdir(),
+      env: { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
     });
     // agy 1.5.7 writes successful help text to stderr on Windows.
     return `${r.stdout}\n${r.stderr}`;
@@ -99,6 +100,8 @@ export async function detectAntigravity(
     path: file,
     version,
     compatible,
+    modelListingSupported: /^\s+models\s/m.test(outputs[1]),
+    agentListingSupported: /^\s+agents\s/m.test(outputs[1]),
     isolationSupported:
       compatible &&
       ['--gemini-dir', '--include-default-customizations', '--disable-telemetry'].every((flag) =>
