@@ -1,0 +1,10 @@
+{
+  "hoverOverlayPreservesGeometry": true,
+  "leaveCollapses": true,
+  "keyboardMenu": true,
+  "chatContextIndependent": true,
+  "pinExpanded": true,
+  "restartMode": "hover",
+  "preservedMessages": 1,
+  "externalInference": 0
+}

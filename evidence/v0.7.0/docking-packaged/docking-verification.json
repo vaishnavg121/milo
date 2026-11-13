@@ -1,0 +1,17 @@
+{
+  "liveFinalGeometryIdentical": true,
+  "terminalRight": true,
+  "browserBelowEditor": true,
+  "gitGroupedWithTerminal": true,
+  "escapeRestored": true,
+  "pointerOutsideCancelled": true,
+  "dragThreshold": 7,
+  "terminalPidPreserved": true,
+  "editorUriPreserved": true,
+  "browserWebContentsPreserved": true,
+  "splitDividersResized": 2,
+  "minimumSizeFallback": true,
+  "layoutRestored": true,
+  "inferenceRequests": 0,
+  "rendererErrors": []
+}

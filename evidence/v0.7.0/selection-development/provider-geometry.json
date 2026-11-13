@@ -1,0 +1,182 @@
+[
+  {
+    "font": "Arial",
+    "zoom": 0.8,
+    "input": 347,
+    "body": 354,
+    "rows": [
+      {
+        "height": 62.057289123535156,
+        "titleBottom": 866.6926670074463,
+        "subtitleTop": 870.6900634765625
+      },
+      {
+        "height": 62.057289123535156,
+        "titleBottom": 934.7395420074463,
+        "subtitleTop": 938.7369384765625
+      }
+    ]
+  },
+  {
+    "font": "Arial",
+    "zoom": 1,
+    "input": 347,
+    "body": 355,
+    "rows": [
+      {
+        "height": 61.71875,
+        "titleBottom": 657.5,
+        "subtitleTop": 661.5
+      },
+      {
+        "height": 61.71875,
+        "titleBottom": 725.21875,
+        "subtitleTop": 729.21875
+      }
+    ]
+  },
+  {
+    "font": "Arial",
+    "zoom": 1.25,
+    "input": 348,
+    "body": 355,
+    "rows": [
+      {
+        "height": 61.466670989990234,
+        "titleBottom": 490.1416873931885,
+        "subtitleTop": 494.1416931152344
+      },
+      {
+        "height": 61.466670989990234,
+        "titleBottom": 557.608362197876,
+        "subtitleTop": 561.6083374023438
+      }
+    ]
+  },
+  {
+    "font": "Arial",
+    "zoom": 1.5,
+    "input": 346,
+    "body": 354,
+    "rows": [
+      {
+        "height": 62.17361068725586,
+        "titleBottom": 376.3680667877197,
+        "subtitleTop": 380.3680725097656
+      },
+      {
+        "height": 62.17361068725586,
+        "titleBottom": 444.54168128967285,
+        "subtitleTop": 448.5416564941406
+      }
+    ]
+  },
+  {
+    "font": "Arial",
+    "zoom": 2,
+    "input": 346,
+    "body": 354,
+    "rows": [
+      {
+        "height": 62.395835876464844,
+        "titleBottom": 197.8073024749756,
+        "subtitleTop": 201.8072967529297
+      },
+      {
+        "height": 62.395835876464844,
+        "titleBottom": 266.2031307220459,
+        "subtitleTop": 270.203125
+      }
+    ]
+  },
+  {
+    "font": "Segoe UI",
+    "zoom": 0.8,
+    "input": 347,
+    "body": 354,
+    "rows": [
+      {
+        "height": 62.057289123535156,
+        "titleBottom": 866.6926670074463,
+        "subtitleTop": 870.6900634765625
+      },
+      {
+        "height": 62.057289123535156,
+        "titleBottom": 934.7395420074463,
+        "subtitleTop": 938.7369384765625
+      }
+    ]
+  },
+  {
+    "font": "Segoe UI",
+    "zoom": 1,
+    "input": 347,
+    "body": 355,
+    "rows": [
+      {
+        "height": 61.71875,
+        "titleBottom": 657.5,
+        "subtitleTop": 661.5
+      },
+      {
+        "height": 61.71875,
+        "titleBottom": 725.21875,
+        "subtitleTop": 729.21875
+      }
+    ]
+  },
+  {
+    "font": "Segoe UI",
+    "zoom": 1.25,
+    "input": 348,
+    "body": 355,
+    "rows": [
+      {
+        "height": 61.466670989990234,
+        "titleBottom": 490.1416873931885,
+        "subtitleTop": 494.1416931152344
+      },
+      {
+        "height": 61.466670989990234,
+        "titleBottom": 557.608362197876,
+        "subtitleTop": 561.6083374023438
+      }
+    ]
+  },
+  {
+    "font": "Segoe UI",
+    "zoom": 1.5,
+    "input": 346,
+    "body": 354,
+    "rows": [
+      {
+        "height": 62.17361068725586,
+        "titleBottom": 376.3680667877197,
+        "subtitleTop": 380.3680725097656
+      },
+      {
+        "height": 62.17361068725586,
+        "titleBottom": 444.54168128967285,
+        "subtitleTop": 448.5416564941406
+      }
+    ]
+  },
+  {
+    "font": "Segoe UI",
+    "zoom": 2,
+    "input": 346,
+    "body": 354,
+    "rows": [
+      {
+        "height": 62.395835876464844,
+        "titleBottom": 197.8073024749756,
+        "subtitleTop": 201.8072967529297
+      },
+      {
+        "height": 62.395835876464844,
+        "titleBottom": 266.2031307220459,
+        "subtitleTop": 270.203125
+      }
+    ]
+  }
+]
