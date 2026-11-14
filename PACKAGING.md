@@ -9,7 +9,7 @@ pnpm.cmd install --frozen-lockfile
 pnpm.cmd exec install-electron --no
 pnpm.cmd brand
 pnpm.cmd build
-pnpm.cmd exec electron-builder --win nsis --x64 -c.directories.output=release/v0.7.1
+pnpm.cmd exec electron-builder --win nsis --x64 '--config.directories.output=release/v0.7.1'
 $env:MILO_PACKAGED_EXE = Join-Path (Get-Location) "release/v0.7.1/win-unpacked/Milo.exe"
 pnpm.cmd test:packaged
 ```

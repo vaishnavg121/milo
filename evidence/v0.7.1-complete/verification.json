@@ -1,0 +1,1249 @@
+{
+  "appVersion": "0.7.1",
+  "status": "local validation build; Antigravity agent execution incomplete and disabled",
+  "recordedAt": "2026-11-14T19:45:38.741Z",
+  "testedSourceCommit": "fdf276b406de6eabbde5043a0721621035aa70b9",
+  "typecheck": "passed",
+  "productionBuild": "passed",
+  "unit": {
+    "tests": 106,
+    "pass": 106,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "installedOpenCode": {
+    "tests": 2,
+    "pass": 2,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "installedOpenCodeBefore": {
+    "tests": 2,
+    "pass": 2,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "suites": {
+    "desktop": {
+      "startTime": "2026-11-14T19:30:28.484Z",
+      "duration": 225373.234,
+      "expected": 37,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "development": {
+      "startTime": "2026-11-14T19:34:14.979Z",
+      "duration": 209130.666,
+      "expected": 24,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "packaged": {
+      "startTime": "2026-11-14T19:39:16.437Z",
+      "duration": 176621.419,
+      "expected": 25,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    }
+  },
+  "totalUniqueRegressionChecks": 194,
+  "additionalRealPackagedMetadataJourney": {
+    "source": "real installed agy via packaged Milo main/preload/renderer; native dialog choices automated",
+    "inferenceRequests": 0,
+    "consumerSignInEnabled": false,
+    "absoluteExecutableSelection": true,
+    "detectedVersion": "1.5.8",
+    "protocolVersion": 1,
+    "server": "Antigravity ACP Server",
+    "nativeOptions": [
+      {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "currentValue": "gemini-3.8-flash",
+        "values": [
+          {
+            "value": "gemini-4-carbon",
+            "name": "Gemini 4 Carbon"
+          },
+          {
+            "value": "gemini-4-hydrogen",
+            "name": "Gemini 4 Hydrogen"
+          },
+          {
+            "value": "gemini-4-argon",
+            "name": "Gemini 4 Argon"
+          },
+          {
+            "value": "gemini-3.8-flash",
+            "name": "Gemini 3.8 Flash"
+          },
+          {
+            "value": "gemini-3.7-flash",
+            "name": "Gemini 3.7 Flash"
+          },
+          {
+            "value": "gemini-3.6-flash",
+            "name": "Gemini 3.6 Flash"
+          },
+          {
+            "value": "gemini-3.1-pro",
+            "name": "Gemini 3.1 Pro"
+          }
+        ]
+      },
+      {
+        "id": "thought_level",
+        "name": "Thinking Level",
+        "category": "thought_level",
+        "currentValue": "medium",
+        "values": [
+          {
+            "value": "low",
+            "name": "Low"
+          },
+          {
+            "value": "medium",
+            "name": "Medium"
+          },
+          {
+            "value": "high",
+            "name": "High"
+          }
+        ]
+      },
+      {
+        "id": "mode",
+        "name": "Mode",
+        "category": "mode",
+        "currentValue": "plan",
+        "values": [
+          {
+            "value": "default",
+            "name": "Default"
+          },
+          {
+            "value": "accept-edits",
+            "name": "Accept edits"
+          },
+          {
+            "value": "plan",
+            "name": "Plan"
+          }
+        ]
+      }
+    ],
+    "dynamicThinking": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "authenticationMethods": [
+      {
+        "id": "gemini-api-key",
+        "name": "Gemini API key"
+      }
+    ],
+    "executionSupported": false,
+    "restartSameSession": true,
+    "sessionIdHash": "01b7db55da1be34a6ad8a77ffbd197335115b96c3f1acfcc33cc0776998fc1a5",
+    "modelAfterRestart": "gemini-3.8-flash",
+    "thinkingAfterRestart": "medium",
+    "modeAfterRestart": "plan",
+    "cliVersion": "1.5.8",
+    "beforeFixObservation": {
+      "sameSession": true,
+      "modelResetTo": "gemini-3.1-pro"
+    },
+    "passed": true
+  },
+  "additionalRealPackagedHttps": {
+    "url": "https://www.electronjs.org/docs/latest/tutorial/security",
+    "modelRequests": 0,
+    "usesRealRemotePage": true,
+    "title": "Security | Electron",
+    "bodyContainsSecurity": true,
+    "documentHeight": 21268,
+    "interactiveScroll": true,
+    "remotePrivileges": {
+      "node": "undefined",
+      "milo": "undefined",
+      "process": "undefined"
+    },
+    "draftPreserved": true,
+    "identity": {
+      "version": "0.7.1",
+      "packaged": true,
+      "name": "Milo",
+      "userDataIsFixture": true,
+      "webPreferences": {
+        "sandbox": true,
+        "contextIsolation": true,
+        "nodeIntegration": false,
+        "webSecurity": true
+      }
+    },
+    "passed": true
+  },
+  "matchedProductionFiles": 106,
+  "artifacts": [
+    {
+      "path": "release/v0.7.1/Milo-Setup-0.7.1-x64.exe",
+      "bytes": 153648688,
+      "sha256": "3664360b51d99764281848ba5ddf3795d092cc9e01bca60265cdea27e1fdf1ee"
+    },
+    {
+      "path": "release/v0.7.1/win-unpacked/Milo.exe",
+      "bytes": 249832448,
+      "sha256": "0a664424388cf869851a5a1936e2242540522b187329a22786f83e32d8254ebc"
+    },
+    {
+      "path": "release/v0.7.1/win-unpacked/resources/app.asar",
+      "bytes": 219906291,
+      "sha256": "7df37096f91528168db36a04aaccc29b81dd74d1aa224b9f5f8b406c567340f5"
+    }
+  ],
+  "unchangedRelease": [
+    {
+      "path": "release/Milo-Setup-0.7.0-x64.exe",
+      "bytes": 153637104,
+      "sha256": "f319418bf4a84ed558de132af6708dc5193fa3694b8019042a8e18e6f817f786",
+      "unchanged": true
+    },
+    {
+      "path": "release/win-unpacked/Milo.exe",
+      "bytes": 249832448,
+      "sha256": "32c5e32c03b3325328c05a50a97f46a014dbb781c707833e2e6bfc9df651461b",
+      "unchanged": true
+    },
+    {
+      "path": "release/win-unpacked/resources/app.asar",
+      "bytes": 219866316,
+      "sha256": "d9dc8794efba2d7dbf6def33bef1eb4175fff8411f7bf48fb8c025241f57d5cd",
+      "unchanged": true
+    },
+    {
+      "path": "release/win-unpacked/resources/opencode-catalog.json",
+      "bytes": 1798762,
+      "sha256": "2bc06971ab9f7ab6fffffcfb217c01f962248d1189d1492be24bdc47b2f0c92b",
+      "unchanged": true
+    }
+  ],
+  "packagedIdentity": {
+    "name": "Milo",
+    "version": "0.7.1",
+    "packaged": true,
+    "webPreferences": {
+      "sandbox": true,
+      "nodeIntegration": false,
+      "contextIsolation": true
+    }
+  },
+  "terminal": {
+    "desktop": {
+      "nativePowerShell": true,
+      "cliVersionCommand": true,
+      "outputWhileHidden": true,
+      "nativeResize": true,
+      "clipboardPaste": true,
+      "commandCancellation": true,
+      "ansiColours": true,
+      "setupTab": true,
+      "draftPreserved": true,
+      "securePromptHidden": true,
+      "windowsEncryption": true,
+      "credentialReload": true,
+      "emptyInputPreservesKey": true,
+      "modelRequests": 0,
+      "syntheticCredentialOnly": true
+    },
+    "development": {
+      "nativePowerShell": true,
+      "cliVersionCommand": true,
+      "outputWhileHidden": true,
+      "nativeResize": true,
+      "clipboardPaste": true,
+      "commandCancellation": true,
+      "ansiColours": true,
+      "setupTab": true,
+      "draftPreserved": true,
+      "securePromptHidden": true,
+      "windowsEncryption": true,
+      "credentialReload": true,
+      "emptyInputPreservesKey": true,
+      "modelRequests": 0,
+      "syntheticCredentialOnly": true
+    },
+    "packaged": {
+      "nativePowerShell": true,
+      "cliVersionCommand": true,
+      "outputWhileHidden": true,
+      "nativeResize": true,
+      "clipboardPaste": true,
+      "commandCancellation": true,
+      "ansiColours": true,
+      "setupTab": true,
+      "draftPreserved": true,
+      "securePromptHidden": true,
+      "windowsEncryption": true,
+      "credentialReload": true,
+      "emptyInputPreservesKey": true,
+      "modelRequests": 0,
+      "syntheticCredentialOnly": true
+    }
+  },
+  "browser": {
+    "desktop": {
+      "defaultInternal": true,
+      "multipleTabs": true,
+      "popupRequiresClick": true,
+      "closeReopen": true,
+      "history": true,
+      "reload": true,
+      "stop": true,
+      "privilegedSchemesBlocked": true,
+      "remoteIpcDenied": true,
+      "cameraMicrophoneDenied": true,
+      "notificationsDenied": true,
+      "oauthSystemRouting": true,
+      "liveOAuth": false,
+      "pageZoom": true,
+      "copyUrl": true,
+      "downloadsDenied": true,
+      "networkFailure": true,
+      "editorSplit": true,
+      "nativeTerminal": true,
+      "restoration": true,
+      "queryNotPersisted": true,
+      "modelRequests": 0
+    },
+    "development": {
+      "defaultInternal": true,
+      "multipleTabs": true,
+      "popupRequiresClick": true,
+      "closeReopen": true,
+      "history": true,
+      "reload": true,
+      "stop": true,
+      "privilegedSchemesBlocked": true,
+      "remoteIpcDenied": true,
+      "cameraMicrophoneDenied": true,
+      "notificationsDenied": true,
+      "oauthSystemRouting": true,
+      "liveOAuth": false,
+      "pageZoom": true,
+      "copyUrl": true,
+      "downloadsDenied": true,
+      "networkFailure": true,
+      "editorSplit": true,
+      "nativeTerminal": true,
+      "restoration": true,
+      "queryNotPersisted": true,
+      "modelRequests": 0
+    },
+    "packaged": {
+      "defaultInternal": true,
+      "multipleTabs": true,
+      "popupRequiresClick": true,
+      "closeReopen": true,
+      "history": true,
+      "reload": true,
+      "stop": true,
+      "privilegedSchemesBlocked": true,
+      "remoteIpcDenied": true,
+      "cameraMicrophoneDenied": true,
+      "notificationsDenied": true,
+      "oauthSystemRouting": true,
+      "liveOAuth": false,
+      "pageZoom": true,
+      "copyUrl": true,
+      "downloadsDenied": true,
+      "networkFailure": true,
+      "editorSplit": true,
+      "nativeTerminal": true,
+      "restoration": true,
+      "queryNotPersisted": true,
+      "modelRequests": 0
+    }
+  },
+  "motion": {
+    "desktop": {
+      "runs": [
+        {
+          "label": "slow",
+          "pixels": {
+            "changedFraction": 0.7127751541733721,
+            "meanChannelDifference": 3.9440780324947564,
+            "pixels": 1194921
+          },
+          "first": {
+            "wallTime": 1794684645814,
+            "time": 7.649999999999935,
+            "duration": 18000,
+            "transform": "matrix(0.845911, -0.24256, 0.24256, 0.845911, -218.879, -57.9597)",
+            "playState": "running"
+          },
+          "second": {
+            "wallTime": 1794684647801,
+            "time": 1995.5500000000002,
+            "duration": 18000,
+            "transform": "matrix(0.882563, -0.196753, 0.196753, 0.882563, -169.777, -38.4561)",
+            "playState": "running"
+          },
+          "progress": 0.1104388888888889
+        },
+        {
+          "label": "normal",
+          "pixels": {
+            "changedFraction": 0.9291325535328276,
+            "meanChannelDifference": 11.78464936175697,
+            "pixels": 1194921
+          },
+          "first": {
+            "wallTime": 1794684648925,
+            "time": 11.900000000000688,
+            "duration": 8000,
+            "transform": "matrix(0.845917, -0.242554, 0.242554, 0.845917, -218.872, -57.9568)",
+            "playState": "running"
+          },
+          "second": {
+            "wallTime": 1794684650973,
+            "time": 2060.4000000000005,
+            "duration": 8000,
+            "transform": "matrix(1.0057, 0.0330929, -0.0330929, 1.0057, 36.9758, 43.6669)",
+            "playState": "running"
+          },
+          "progress": 0.2560625
+        },
+        {
+          "label": "fast",
+          "pixels": {
+            "changedFraction": 0.9580039182506626,
+            "meanChannelDifference": 20.678605531244326,
+            "pixels": 1194921
+          },
+          "first": {
+            "wallTime": 1794684651775,
+            "time": 6.099999999999994,
+            "duration": 3500,
+            "transform": "matrix(0.845919, -0.242551, 0.242551, 0.845919, -218.869, -57.9556)",
+            "playState": "running"
+          },
+          "second": {
+            "wallTime": 1794684653813,
+            "time": 2042.7,
+            "duration": 3500,
+            "transform": "matrix(1.06315, 0.306414, -0.306414, 1.06315, 240.019, 124.316)",
+            "playState": "running"
+          },
+          "progress": 0.5818857142857143
+        }
+      ],
+      "intensityPixels": {
+        "changedFraction": 0.6012020878367691,
+        "meanChannelDifference": 8.667042702683553,
+        "pixels": 1194921
+      },
+      "presets": [
+        {
+          "background": "waves",
+          "palette": "Sunset",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": null
+        },
+        {
+          "background": "aurora",
+          "palette": "Forest",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": {
+            "changedFraction": 0.9202382416912918,
+            "meanChannelDifference": 20.754014421594956,
+            "pixels": 1194921
+          }
+        },
+        {
+          "background": "mesh",
+          "palette": "Oceanic",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": {
+            "changedFraction": 0.829418011734667,
+            "meanChannelDifference": 7.850405452187495,
+            "pixels": 1194921
+          }
+        },
+        {
+          "background": "radial",
+          "palette": "Cosmic",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": {
+            "changedFraction": 0.9867966166800985,
+            "meanChannelDifference": 33.87840535064661,
+            "pixels": 1194921
+          }
+        }
+      ],
+      "performance": {
+        "frames": 60,
+        "meanFrameMs": 5.99333333328365,
+        "maxFrameMs": 6.200000000000728
+      },
+      "hiddenWindowPaused": true,
+      "fastProgressRatio": 2.2724362774155304,
+      "normalToSlowProgressRatio": 2.3185899693143517,
+      "solidPixelIdentical": true,
+      "solidAnimations": 0,
+      "reducedMotion": true,
+      "restart": true,
+      "externalInference": 0
+    },
+    "development": {
+      "runs": [
+        {
+          "label": "slow",
+          "pixels": {
+            "changedFraction": 0.7190902160059117,
+            "meanChannelDifference": 4.079560629252199,
+            "pixels": 1194921
+          },
+          "first": {
+            "wallTime": 1794684870912,
+            "time": 12.1,
+            "duration": 18000,
+            "transform": "matrix(0.845912, -0.242559, 0.242559, 0.845912, -218.878, -57.9593)",
+            "playState": "running"
+          },
+          "second": {
+            "wallTime": 1794684872969,
+            "time": 2072.5999999999995,
+            "duration": 18000,
+            "transform": "matrix(0.885424, -0.192887, 0.192887, 0.885424, -165.801, -36.877)",
+            "playState": "running"
+          },
+          "progress": 0.1144722222222222
+        },
+        {
+          "label": "normal",
+          "pixels": {
+            "changedFraction": 0.9131925876271318,
+            "meanChannelDifference": 12.240998637845793,
+            "pixels": 1194921
+          },
+          "first": {
+            "wallTime": 1794684874850,
+            "time": 18.200000000000216,
+            "duration": 8000,
+            "transform": "matrix(0.845925, -0.242544, 0.242544, 0.845925, -218.861, -57.9524)",
+            "playState": "running"
+          },
+          "second": {
+            "wallTime": 1794684876989,
+            "time": 2157.5000000000005,
+            "duration": 8000,
+            "transform": "matrix(1.01454, 0.0584822, -0.0584822, 1.01454, 57.2106, 51.7043)",
+            "playState": "running"
+          },
+          "progress": 0.2674125
+        },
+        {
+          "label": "fast",
+          "pixels": {
+            "changedFraction": 0.9596684634381687,
+            "meanChannelDifference": 20.66940938633879,
+            "pixels": 1194921
+          },
+          "first": {
+            "wallTime": 1794684878038,
+            "time": 12.199999999999989,
+            "duration": 3500,
+            "transform": "matrix(0.845945, -0.242521, 0.242521, 0.845945, -218.835, -57.9422)",
+            "playState": "running"
+          },
+          "second": {
+            "wallTime": 1794684880097,
+            "time": 2072.700000000001,
+            "duration": 3500,
+            "transform": "matrix(1.06251, 0.29767, -0.29767, 1.06251, 233.91, 121.89)",
+            "playState": "running"
+          },
+          "progress": 0.5887142857142861
+        }
+      ],
+      "intensityPixels": {
+        "changedFraction": 0.6012020878367691,
+        "meanChannelDifference": 8.66704353955896,
+        "pixels": 1194921
+      },
+      "presets": [
+        {
+          "background": "waves",
+          "palette": "Sunset",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": null
+        },
+        {
+          "background": "aurora",
+          "palette": "Forest",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": {
+            "changedFraction": 0.9202382416912918,
+            "meanChannelDifference": 20.754015816387305,
+            "pixels": 1194921
+          }
+        },
+        {
+          "background": "mesh",
+          "palette": "Oceanic",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": {
+            "changedFraction": 0.8294171748592585,
+            "meanChannelDifference": 7.850406010104433,
+            "pixels": 1194921
+          }
+        },
+        {
+          "background": "radial",
+          "palette": "Cosmic",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": {
+            "changedFraction": 0.9863873846053421,
+            "meanChannelDifference": 33.850148531437085,
+            "pixels": 1194921
+          }
+        }
+      ],
+      "performance": {
+        "frames": 60,
+        "meanFrameMs": 6.001666666815678,
+        "maxFrameMs": 6.700000000000728
+      },
+      "hiddenWindowPaused": true,
+      "fastProgressRatio": 2.201521191845131,
+      "normalToSlowProgressRatio": 2.336047075952439,
+      "solidPixelIdentical": true,
+      "solidAnimations": 0,
+      "reducedMotion": true,
+      "restart": true,
+      "externalInference": 0
+    },
+    "packaged": {
+      "runs": [
+        {
+          "label": "slow",
+          "pixels": {
+            "changedFraction": 0.7192375060778077,
+            "meanChannelDifference": 4.0813230888625,
+            "pixels": 1194921
+          },
+          "first": {
+            "wallTime": 1794685171166,
+            "time": 15.08400000000032,
+            "duration": 18000,
+            "transform": "matrix(0.845912, -0.242559, 0.242559, 0.845912, -218.877, -57.959)",
+            "playState": "running"
+          },
+          "second": {
+            "wallTime": 1794685173209,
+            "time": 2057.584,
+            "duration": 18000,
+            "transform": "matrix(0.884859, -0.193655, 0.193655, 0.884859, -166.588, -37.1896)",
+            "playState": "running"
+          },
+          "progress": 0.1134722222222222
+        },
+        {
+          "label": "normal",
+          "pixels": {
+            "changedFraction": 0.9237966359282329,
+            "meanChannelDifference": 11.830228107130095,
+            "pixels": 1194921
+          },
+          "first": {
+            "wallTime": 1794685174223,
+            "time": 12.000000000000455,
+            "duration": 8000,
+            "transform": "matrix(0.845917, -0.242553, 0.242553, 0.845917, -218.872, -57.9567)",
+            "playState": "running"
+          },
+          "second": {
+            "wallTime": 1794685176282,
+            "time": 2072.6000000000004,
+            "duration": 8000,
+            "transform": "matrix(1.00685, 0.0362698, -0.0362698, 1.00685, 39.5282, 44.6808)",
+            "playState": "running"
+          },
+          "progress": 0.257575
+        },
+        {
+          "label": "fast",
+          "pixels": {
+            "changedFraction": 0.9600818798899676,
+            "meanChannelDifference": 20.668296342045487,
+            "pixels": 1194921
+          },
+          "first": {
+            "wallTime": 1794685177104,
+            "time": 12.100000000000222,
+            "duration": 3500,
+            "transform": "matrix(0.845944, -0.242521, 0.242521, 0.845944, -218.836, -57.9425)",
+            "playState": "running"
+          },
+          "second": {
+            "wallTime": 1794685179150,
+            "time": 2054.499999999999,
+            "duration": 3500,
+            "transform": "matrix(1.06292, 0.30308, -0.30308, 1.06292, 237.692, 123.392)",
+            "playState": "running"
+          },
+          "progress": 0.5835428571428568
+        }
+      ],
+      "intensityPixels": {
+        "changedFraction": 0.6012020878367691,
+        "meanChannelDifference": 8.667041865808145,
+        "pixels": 1194921
+      },
+      "presets": [
+        {
+          "background": "waves",
+          "palette": "Sunset",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": null
+        },
+        {
+          "background": "aurora",
+          "palette": "Forest",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": {
+            "changedFraction": 0.9202382416912918,
+            "meanChannelDifference": 20.754015258470364,
+            "pixels": 1194921
+          }
+        },
+        {
+          "background": "mesh",
+          "palette": "Oceanic",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": {
+            "changedFraction": 0.8294171748592585,
+            "meanChannelDifference": 7.850405452187495,
+            "pixels": 1194921
+          }
+        },
+        {
+          "background": "radial",
+          "palette": "Cosmic",
+          "preview": {
+            "sameGradient": true,
+            "sameAnimation": true,
+            "sameDuration": true
+          },
+          "pixels": {
+            "changedFraction": 0.9867966166800985,
+            "meanChannelDifference": 33.87840507168814,
+            "pixels": 1194921
+          }
+        }
+      ],
+      "performance": {
+        "frames": 60,
+        "meanFrameMs": 5.993333333333339,
+        "maxFrameMs": 6.299999999999272
+      },
+      "hiddenWindowPaused": true,
+      "fastProgressRatio": 2.2655259910428294,
+      "normalToSlowProgressRatio": 2.2699388004895966,
+      "solidPixelIdentical": true,
+      "solidAnimations": 0,
+      "reducedMotion": true,
+      "restart": true,
+      "externalInference": 0
+    }
+  },
+  "regressionHistory": {
+    "firstDesktopRun": {
+      "startTime": "2026-11-14T19:21:53.937Z",
+      "duration": 205826.57,
+      "expected": 34,
+      "skipped": 0,
+      "unexpected": 3,
+      "flaky": 0
+    },
+    "failures": [
+      {
+        "test": "Settings diagnostics",
+        "cause": "ambiguous status query after adding a second runtime",
+        "resolution": "scoped to Model catalog region"
+      },
+      {
+        "test": "Theme Studio",
+        "cause": "old six-second Fast expectation",
+        "resolution": "assert new 3.5-second requirement"
+      },
+      {
+        "test": "Natural docking",
+        "cause": "traced buttonless native pointermove changed held drag preview",
+        "resolution": "only held primary pointer can retarget; targeted regression added"
+      }
+    ],
+    "olderSaveAfterDocking": {
+      "report": "MILO_V0.7.1_ANTIGRAVITY_COMPLETION_REPORT.md",
+      "rootCause": "not established",
+      "manualRecheckRequired": true
+    }
+  },
+  "normalUserDataUsed": false,
+  "newSchemaMigration": false,
+  "antigravity": {
+    "consumerSignInEnabled": false,
+    "approvedModel": "gemini-3.8-flash",
+    "newPromptCalls": 1,
+    "newSuccessfulAnswers": 0,
+    "probe": {
+      "startedAt": "2026-11-13T18:38:45.783Z",
+      "authentication": "gemini-api-key",
+      "consumerAuthRequests": 0,
+      "userConfirmedFreeTierOnlyModel": "gemini-3.8-flash",
+      "promptRequests": 1,
+      "events": [
+        "config_option_update",
+        "current_mode_update",
+        "config_option_update",
+        "config_option_update",
+        "config_option_update",
+        "available_commands_update",
+        "usage_update",
+        "config_option_update",
+        "available_commands_update",
+        "available_commands_update",
+        "available_commands_update",
+        "available_commands_update",
+        "available_commands_update",
+        "user_message_chunk",
+        "session_info_update"
+      ],
+      "configurations": [
+        [
+          {
+            "id": "model",
+            "name": "Model",
+            "category": "model",
+            "currentValue": "gemini-3.8-flash",
+            "values": [
+              {
+                "value": "gemini-4-carbon",
+                "name": "Gemini 4 Carbon"
+              },
+              {
+                "value": "gemini-4-hydrogen",
+                "name": "Gemini 4 Hydrogen"
+              },
+              {
+                "value": "gemini-4-argon",
+                "name": "Gemini 4 Argon"
+              },
+              {
+                "value": "gemini-3.8-flash",
+                "name": "Gemini 3.8 Flash"
+              },
+              {
+                "value": "gemini-3.7-flash",
+                "name": "Gemini 3.7 Flash"
+              },
+              {
+                "value": "gemini-3.6-flash",
+                "name": "Gemini 3.6 Flash"
+              },
+              {
+                "value": "gemini-3.1-pro",
+                "name": "Gemini 3.1 Pro"
+              }
+            ]
+          },
+          {
+            "id": "thought_level",
+            "name": "Thinking Level",
+            "category": "thought_level",
+            "currentValue": "low",
+            "values": [
+              {
+                "value": "low",
+                "name": "Low"
+              },
+              {
+                "value": "medium",
+                "name": "Medium"
+              },
+              {
+                "value": "high",
+                "name": "High"
+              }
+            ]
+          },
+          {
+            "id": "mode",
+            "name": "Mode",
+            "category": "mode",
+            "currentValue": "plan",
+            "values": [
+              {
+                "value": "default",
+                "name": "Default"
+              },
+              {
+                "value": "accept-edits",
+                "name": "Accept edits"
+              },
+              {
+                "value": "plan",
+                "name": "Plan"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "id": "model",
+            "name": "Model",
+            "category": "model",
+            "currentValue": "gemini-3.8-flash",
+            "values": [
+              {
+                "value": "gemini-4-carbon",
+                "name": "Gemini 4 Carbon"
+              },
+              {
+                "value": "gemini-4-hydrogen",
+                "name": "Gemini 4 Hydrogen"
+              },
+              {
+                "value": "gemini-4-argon",
+                "name": "Gemini 4 Argon"
+              },
+              {
+                "value": "gemini-3.8-flash",
+                "name": "Gemini 3.8 Flash"
+              },
+              {
+                "value": "gemini-3.7-flash",
+                "name": "Gemini 3.7 Flash"
+              },
+              {
+                "value": "gemini-3.6-flash",
+                "name": "Gemini 3.6 Flash"
+              },
+              {
+                "value": "gemini-3.1-pro",
+                "name": "Gemini 3.1 Pro"
+              }
+            ]
+          },
+          {
+            "id": "thought_level",
+            "name": "Thinking Level",
+            "category": "thought_level",
+            "currentValue": "medium",
+            "values": [
+              {
+                "value": "low",
+                "name": "Low"
+              },
+              {
+                "value": "medium",
+                "name": "Medium"
+              },
+              {
+                "value": "high",
+                "name": "High"
+              }
+            ]
+          },
+          {
+            "id": "mode",
+            "name": "Mode",
+            "category": "mode",
+            "currentValue": "plan",
+            "values": [
+              {
+                "value": "default",
+                "name": "Default"
+              },
+              {
+                "value": "accept-edits",
+                "name": "Accept edits"
+              },
+              {
+                "value": "plan",
+                "name": "Plan"
+              }
+            ]
+          }
+        ]
+      ],
+      "productionExecutionEnabled": false,
+      "initialized": {
+        "protocolVersion": 1,
+        "server": {
+          "name": "Antigravity ACP Server",
+          "version": "1.5.8"
+        },
+        "capabilities": {
+          "loadSession": true,
+          "load_session": true,
+          "promptCapabilities": {
+            "image": true,
+            "audio": false,
+            "embeddedContext": true
+          },
+          "sessionCapabilities": {
+            "resume": {},
+            "close": {},
+            "load": {},
+            "list": {},
+            "additionalDirectories": {}
+          },
+          "session_capabilities": {
+            "resume": {},
+            "close": {},
+            "load": {},
+            "list": {},
+            "additionalDirectories": {}
+          },
+          "auth": {
+            "logout": {}
+          },
+          "_meta": {
+            "antigravity": {
+              "tier": true,
+              "systemPrompt": {
+                "append": true
+              }
+            }
+          }
+        }
+      },
+      "authenticationAcknowledged": true,
+      "nativeOptions": [
+        {
+          "id": "model",
+          "name": "Model",
+          "category": "model",
+          "currentValue": "gemini-3.1-pro",
+          "values": [
+            {
+              "value": "gemini-4-carbon",
+              "name": "Gemini 4 Carbon"
+            },
+            {
+              "value": "gemini-4-hydrogen",
+              "name": "Gemini 4 Hydrogen"
+            },
+            {
+              "value": "gemini-4-argon",
+              "name": "Gemini 4 Argon"
+            },
+            {
+              "value": "gemini-3.8-flash",
+              "name": "Gemini 3.8 Flash"
+            },
+            {
+              "value": "gemini-3.7-flash",
+              "name": "Gemini 3.7 Flash"
+            },
+            {
+              "value": "gemini-3.6-flash",
+              "name": "Gemini 3.6 Flash"
+            },
+            {
+              "value": "gemini-3.1-pro",
+              "name": "Gemini 3.1 Pro"
+            }
+          ]
+        },
+        {
+          "id": "thought_level",
+          "name": "Thinking Level",
+          "category": "thought_level",
+          "currentValue": "low",
+          "values": [
+            {
+              "value": "low",
+              "name": "Low"
+            },
+            {
+              "value": "high",
+              "name": "High"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "name": "Mode",
+          "category": "mode",
+          "currentValue": "default",
+          "values": [
+            {
+              "value": "default",
+              "name": "Default"
+            },
+            {
+              "value": "accept-edits",
+              "name": "Accept edits"
+            },
+            {
+              "value": "plan",
+              "name": "Plan"
+            }
+          ]
+        }
+      ],
+      "selectionAtPrompt": [
+        {
+          "id": "model",
+          "name": "Model",
+          "category": "model",
+          "currentValue": "gemini-3.8-flash",
+          "values": [
+            {
+              "value": "gemini-4-carbon",
+              "name": "Gemini 4 Carbon"
+            },
+            {
+              "value": "gemini-4-hydrogen",
+              "name": "Gemini 4 Hydrogen"
+            },
+            {
+              "value": "gemini-4-argon",
+              "name": "Gemini 4 Argon"
+            },
+            {
+              "value": "gemini-3.8-flash",
+              "name": "Gemini 3.8 Flash"
+            },
+            {
+              "value": "gemini-3.7-flash",
+              "name": "Gemini 3.7 Flash"
+            },
+            {
+              "value": "gemini-3.6-flash",
+              "name": "Gemini 3.6 Flash"
+            },
+            {
+              "value": "gemini-3.1-pro",
+              "name": "Gemini 3.1 Pro"
+            }
+          ]
+        },
+        {
+          "id": "thought_level",
+          "name": "Thinking Level",
+          "category": "thought_level",
+          "currentValue": "low",
+          "values": [
+            {
+              "value": "low",
+              "name": "Low"
+            },
+            {
+              "value": "medium",
+              "name": "Medium"
+            },
+            {
+              "value": "high",
+              "name": "High"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "name": "Mode",
+          "category": "mode",
+          "currentValue": "plan",
+          "values": [
+            {
+              "value": "default",
+              "name": "Default"
+            },
+            {
+              "value": "accept-edits",
+              "name": "Accept edits"
+            },
+            {
+              "value": "plan",
+              "name": "Plan"
+            }
+          ]
+        }
+      ],
+      "cancelRequested": true,
+      "result": {
+        "stopReason": "cancelled"
+      },
+      "elapsedMs": 30009,
+      "answer": "",
+      "success": false,
+      "resumeAcknowledged": true,
+      "finishedAt": "2026-11-13T18:39:17.153Z"
+    },
+    "liveCoding": false,
+    "nativeAllowDenyVerified": false,
+    "productionExecutionEnabled": false
+  },
+  "git": {
+    "branch": "master",
+    "author": "Venkatanaga Vaishnav Gadamsetty",
+    "email": "gvnagavaishnav@gmail.com",
+    "remoteConfigured": false,
+    "pushed": false
+  },
+  "installerExecuted": false
+}
