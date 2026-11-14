@@ -375,7 +375,9 @@ export function DockWorkspace({
   dragHandlers.current = {
     move(e) {
       const p = pointer.current;
-      if (!p) return;
+      // Native focus/capture changes can send a hover from the OS cursor during
+      // a drag. Only the held primary pointer may change the proposed layout.
+      if (!p || e.pointerId !== p.pointerId || !(e.buttons & 1)) return;
       if (!drag.current) {
         if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 7) return;
         drag.current = p.id;
@@ -386,7 +388,7 @@ export function DockWorkspace({
       hover(e.clientX, e.clientY);
     },
     up(e) {
-      if (!pointer.current) return;
+      if (!pointer.current || e.pointerId !== pointer.current.pointerId) return;
       if (drag.current) {
         suppressClick.current = true;
         e.preventDefault();

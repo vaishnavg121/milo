@@ -121,6 +121,9 @@ export async function dockingJourney(
     expect(term1.x).toBeGreaterThan(ed1.x);
     expect(term1.y).toBeCloseTo(ed1.y, 0);
     process.kill(pid, 0);
+    // A hover from the native OS cursor must not replace a held drag's preview.
+    await page.evaluate(({x,y})=>window.dispatchEvent(new PointerEvent('pointermove',{pointerId:1,buttons:0,clientX:x,clientY:y})),{x:ed1.x+ed1.width/2,y:ed1.y+ed1.height/2});
+    expect(await frames(page)).toEqual(live1);
     await page.screenshot({ path: `${evidence}/terminal-right-preview.png` });
     await page.mouse.up();
     await expect(page.locator('.dock-live-preview')).toHaveCount(0);
