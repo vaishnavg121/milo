@@ -1,13 +1,16 @@
 # Windows packaging and verification
 
-Current milestone: **0.6.5**. See [MILO_V0.6.5_REFINEMENT_REPORT.md](MILO_V0.6.5_REFINEMENT_REPORT.md) for the Settings control center, data-preservation checks and current artifact digests. The installer is `release/Milo-Setup-0.6.5-x64.exe`. Identity, schema v3, normal data path, installer guards and uninstall preservation remain unchanged. The older milestone sections below are historical records.
+Current local validation milestone: **0.7.1**. See [MILO_V0.7.1_COMPLETE_INTEGRATION_REPORT.md](MILO_V0.7.1_COMPLETE_INTEGRATION_REPORT.md) for actual results and the incomplete Antigravity execution gate. The installer is `release/v0.7.1/Milo-Setup-0.7.1-x64.exe`. Identity, schema v3, normal data path, installer guards and uninstall preservation remain unchanged. The older milestone sections below are historical records.
 
 ## Build
 
 ```powershell
 pnpm.cmd install --frozen-lockfile
 pnpm.cmd exec install-electron --no
-pnpm.cmd package
+pnpm.cmd brand
+pnpm.cmd build
+pnpm.cmd exec electron-builder --win nsis --x64 -c.directories.output=release/v0.7.1
+$env:MILO_PACKAGED_EXE = Join-Path (Get-Location) "release/v0.7.1/win-unpacked/Milo.exe"
 pnpm.cmd test:packaged
 ```
 
@@ -15,9 +18,11 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/Milo-Setup-0.6.5-x64.exe` — per-user assisted installer.
-- `release/win-unpacked/Milo.exe` — runnable packaged application; retain the rest of that directory.
-- `release/Milo-Setup-0.6.5-x64.exe.blockmap` — generated packaging metadata, not an enabled update service.
+- `release/v0.7.1/Milo-Setup-0.7.1-x64.exe` — local validation installer; Antigravity coding remains disabled.
+- `release/v0.7.1/win-unpacked/Milo.exe` — runnable packaged application; retain its complete directory.
+- `release/v0.7.1/Milo-Setup-0.7.1-x64.exe.blockmap` — packaging metadata, not an enabled update service.
+
+This output override preserves the existing v0.7.0 release. Do not run the historical installer-smoke procedure below against an existing personal installation; upgrade/uninstall was not tested for this candidate.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 

@@ -1,4 +1,4 @@
-# Milo · 0.7.0
+# Milo · 0.7.1
 
 Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Real NVIDIA inference and coding are verified in packaged v0.5.1 using `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`. The earlier Gemma-specific timeout remains unresolved. TLS validation remains enabled; no paid-model tests were run.**
 
@@ -6,17 +6,17 @@ Milo is a local-first Windows development workspace with local conversations, pr
 
 ## Runtime status after the v0.7.1 audit
 
-The single model chip now opens a full-width, keyboard-accessible picker with properly separated provider rows and no trailing glyph. Animated backgrounds use 30-second Slow, 12-second Normal and 6-second Fast movement, while Solid runs no ambient animation. Existing theme preferences remain compatible.
+The single model chip now opens a full-width, keyboard-accessible picker with properly separated provider rows and no trailing glyph. Animated backgrounds use 18-second Slow, 8-second Normal and 3.5-second Fast cycles, while Solid runs no ambient animation. Existing theme preferences remain compatible.
 
 Google Antigravity is available from **Change runtime** in that same popover. The source now discovers the official CLI in `%LOCALAPPDATA%\agy\bin` and supports choosing an absolute executable through a native dialog. Installed `agy` **1.5.7** was verified with ACP v1, API-key authentication acknowledgment, exact native model/thinking options and same-session recovery. The desktop IDE does not substitute for the CLI. Use the [official CLI setup guide](https://antigravity.google/docs/install?tab=cli), then Check installation again.
 
 Consumer Google sign-in is disabled in Milo. The implemented route uses an approved `GEMINI_API_KEY` in the main/native environment and a separate Milo-owned Gemini-provider profile. Keep keys out of chats and workspace files. The user's approved free-tier-only `gemini-3.8-flash` returned native **503 / UNAVAILABLE** errors during minimal response verification; no successful answer or real coding result is claimed. No paid or unknown-cost model was requested.
 
-**Antigravity prompting and coding remain disabled in Electron’s main process.** Native workspace/tool/subagent containment and real Allow/Deny coding still require verification. OpenCode remains the working coding runtime. Existing conversations retain their original runtime and native IDs; start a new chat when changing a bound conversation's runtime. See the [v0.7.1 completion audit](MILO_V0.7.1_ANTIGRAVITY_COMPLETION_REPORT.md) for actual protocol evidence and blockers. No v0.7.1 release was produced; the existing v0.7.0 installer is unchanged.
+**Antigravity prompting and coding remain disabled in Electron’s main process.** Native workspace/tool/subagent containment and real Allow/Deny coding still require verification. OpenCode remains the working coding runtime. Existing conversations retain their original runtime and native IDs; start a new chat when changing a bound conversation's runtime. See the [v0.7.1 completion audit](MILO_V0.7.1_ANTIGRAVITY_COMPLETION_REPORT.md) for actual protocol evidence and blockers. The local v0.7.1 validation build includes terminal setup, browser tabs and visible theme motion; Antigravity agent execution remains incomplete. See the [current integration report](MILO_V0.7.1_COMPLETE_INTEGRATION_REPORT.md). The existing v0.7.0 installer is preserved.
 
 ## Run the desktop app
 
-The current installer is `release/Milo-Setup-0.7.0-x64.exe`. The standalone application folder is `release/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
+The current local validation installer is `release/v0.7.1/Milo-Setup-0.7.1-x64.exe`. The standalone application folder is `release/v0.7.1/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
@@ -42,7 +42,7 @@ pnpm.cmd start
 
 - Conversation-first launch, collapsed/expanded navigation, recent conversations and projects.
 - Local chats: create, rename, pin/unpin, delete with native confirmation, attach to a project, and retain saved notes.
-- Markdown, fenced code, syntax highlighting, and code copy. External links require native confirmation. Remote images and raw HTML execution are not enabled.
+- Markdown, fenced code, syntax highlighting, and code copy. Ordinary web links open in Milo’s browser; OAuth uses the system browser. Remote images and raw HTML execution are not enabled.
 - Projects: name/description, optional native-picked local directory, rename/edit, overview/activity, project chats, and metadata removal with native confirmation. Removing a project preserves the actual directory **and its conversations**, which move to personal space.
 - SQLite-backed global search across titles, notes, project names, and descriptions. Arrow keys and Enter navigate results.
 - Theme Studio in Settings: Dark, Light, True Black, and System bases; seven palettes and Custom; single/dual/triple accents; five backgrounds; glass, motion, gradient intensity, and speed controls. All changes preview immediately and persist.
@@ -50,8 +50,8 @@ pnpm.cmd start
 - Monaco editor with syntax highlighting, line numbers, find/replace, undo/redo, multiple independent buffers, dirty indicators, Ctrl+S, and Save As for a new copy inside the workspace. UTF-8 and BOM-marked UTF-16 are supported up to 2 MiB. External changes require reload/compare/explicit overwrite, and unsaved edits have discard/close confirmation.
 - Up to four real Windows PowerShell/ConPTY terminals with xterm.js, ANSI output, working-directory choice, resize, clear, restart, close, copy/paste, and process cleanup. Shells start only when requested; commands and shell output are not persisted by Milo.
 - Read-only Git branch/status, including new repositories and detached HEAD. Milo never automatically stages, commits, resets, merges, or pushes workspace changes.
-- Resizable Working Mode with explorer/assistant/terminal visibility toggles, optional disabled browser preview, Focus Mode, and saved proportions. Recent context and existing file tabs restore after restart; shells do not restart.
-- Collapsible chat history, note keyboard preferences, and persistent sidebar/window state. Ambient animation pauses while the window is inactive/hidden and respects Windows reduced motion.
+- Resizable Working Mode with explorer/assistant/terminal visibility toggles, dockable browser tabs, Focus Mode, and saved proportions. Recent context and existing file tabs restore after restart; shells do not restart.
+- Collapsible chat history, note keyboard preferences, and persistent sidebar/window state. Ambient animation pauses while the window is hidden/minimized and respects Windows reduced motion.
 - Native minimize/maximize/restore/close, app menu, single-instance behavior, startup errors, and renderer error boundaries.
 
 Shortcuts: **Ctrl+N** new chat, **Ctrl+K** search, **Ctrl+,** settings, **Ctrl+Shift+H** last conversation, **Ctrl+Enter** save note. Enter also saves when that preference is enabled; Shift+Enter inserts a line break. Use Tab/Shift+Tab to navigate controls and Escape to dismiss dialogs.
@@ -60,7 +60,7 @@ Workspace → Open Folder explicitly authorizes filesystem editing in that works
 
 ## Data and updates
 
-Normal application data is `%APPDATA%\Milo\milo.sqlite3`, with SQLite WAL sidecars and Electron's standard local state. Settings shows the exact runtime path. Close the app before copying its user-data directory for backup. The app records no provider credentials. Uninstall is configured to preserve user data and never touches linked projects. There is no active update service or release publishing.
+Normal application data is `%APPDATA%\Milo\milo.sqlite3`, with SQLite WAL sidecars and Electron's standard local state. Settings shows the exact runtime path. Close the app before copying its user-data directory for backup. OpenCode credentials remain OpenCode-managed. Antigravity’s optional API-key setup encrypts its key with Windows safeStorage under the owned user-data credentials folder and injects it only into native Antigravity processes. Raw keys never enter SQLite, workspace files or command arguments. Uninstall is configured to preserve user data and never touches linked projects. There is no active update service or release publishing.
 
 This repository replaces the earlier Jev Forge web prototype; that implementation remains in Git history. Legacy ignored `.jev-forge` data is preserved and is not imported into Milo. Its historical report is under `docs/history/`.
 
@@ -77,7 +77,7 @@ pnpm.cmd package
 pnpm.cmd test:packaged
 ```
 
-The unit tests exercise real SQLite and filesystem sentinels. Desktop tests launch real Electron windows; they use disposable repositories and mock only native picker/confirmation results where deterministic automation is needed. Packaged tests execute `release/win-unpacked/Milo.exe`, exercise Monaco and native PowerShell with no development server, save files/data, restart, and verify security and local workers. See [PACKAGING.md](PACKAGING.md) for Node-API verification and the optional source rebuild path.
+The unit tests exercise real SQLite and filesystem sentinels. Desktop tests launch real Electron windows; they use disposable repositories and mock only native picker/confirmation results where deterministic automation is needed. Set `MILO_PACKAGED_EXE` to `release/v0.7.1/win-unpacked/Milo.exe` for this candidate. Packaged tests execute that packaged application, exercise Monaco and native PowerShell with no development server, save files/data, restart, and verify security and local workers. See [PACKAGING.md](PACKAGING.md) for Node-API verification and the optional source rebuild path.
 
 `scripts/installer-smoke.ps1` provides guarded **Install** and **Uninstall** stages for an isolated per-user installation. See [PACKAGING.md](PACKAGING.md) before running it; it intentionally refuses to overwrite an existing Milo installation.
 
@@ -113,7 +113,7 @@ Chat and Work are Milo interface modes, independent of OpenCode Build/Plan/custo
 
 Use + to select files, images, PDFs, DOCX, ZIP contents or a folder reference. Review/remove chips before sending. Files are snapshotted into deduplicated local storage; provider transmission starts only when you submit. Text/code is UTF-8; DOCX converts its main document text; ZIP requires explicit selection of supported entries and has traversal/link/expansion limits. Folder references contain names only, without recursively attaching contents. Images/PDFs require the selected model to report that input modality. Native file drop and PNG paste are supported. Original files are never changed by attaching or removing them.
 
-Browser preview uses a separate sandboxed WebContentsView with no Node or Milo bridge. It supports HTTPS and HTTP localhost, history, reload, errors and confirmed external opening. Downloads/popups/permissions and privileged URL schemes are blocked. Git diffs are read-only and bounded; no staging, committing or pushing of linked repositories is automatic.
+Browser tabs use separate sandboxed WebContentsViews with no Node or Milo bridge. Ordinary app links open internally by default, with an external-link preference. Tabs support address entry, HTTPS and HTTP localhost, history, reload/stop, errors, zoom, copy URL, close/reopen, docking and safe address restoration. Downloads and sensitive permissions are blocked; popups require an explicit new-tab action. OAuth uses the system browser. Privileged URL schemes and embedded authentication are blocked. Git diffs are read-only and bounded; no staging, committing or pushing of linked repositories is automatic.
 
 Settings groups General, Appearance/Theme Studio, AI & Agents, Workspace and Advanced. The quick model picker shows provider, friendly model name and configured/verified state; Model details & setup and Settings expose exact IDs, authentication, capabilities, variants, pricing and diagnostics. The audit covers the complete public/project catalogue and distinguishes metadata from actual inference, with last success, latency and classified errors. Batch verification is explicit and sequential, with a request deadline and total time budget; paid/unknown-price or unconfigured choices are refused. Reported $0 pricing is not a subscription quota guarantee.
 
@@ -130,3 +130,5 @@ Settings v0.6.3 introduced internal vertical navigation, real registered search,
 Milo v0.6.4 adds configured-first model discovery, natural-height picker rows, local first-prompt titles and lazy chat creation. Unsent drafts stay outside history; first submission saves exactly one conversation. Settings and Ctrl+Plus/Equal/Minus/0 share native persisted app zoom through 200%.
 
 Milo v0.6.5 opens configured model choices directly, visualizes last-known context, coordinates palette surfaces and effects, and adds persistent expanded/collapsed/hover sidebar modes. See the refinement report for verification and limits.
+
+Antigravity setup is available in Settings → AI & Agents. Open Setup Terminal creates a genuine named PowerShell tab without losing the conversation draft. Configure API key uses hidden native input and Windows encryption. Test Connection and Refresh Models inspect ACP metadata without sending a model prompt. Prepare native CLI uses an acknowledged model/thinking choice and leaves its command unsubmitted for review. The CLI’s own first-run setup may still require interaction. Manual native CLI operation uses normal Windows permissions and is distinct from the disabled supervised Milo ACP execution.
