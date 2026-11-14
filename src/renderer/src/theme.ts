@@ -1,5 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ambientDuration, readableAccent, resolveTheme, type ThemeStudio } from '../../shared/appearance';
+import {
+  ambientDuration,
+  readableAccent,
+  resolveTheme,
+  type ThemeStudio,
+} from '../../shared/appearance';
 export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
   const [systemLight, setSystemLight] = useState(
     () => matchMedia('(prefers-color-scheme: light)').matches,
@@ -12,14 +17,35 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
       reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const updateLight = () => setSystemLight(light.matches),
       updateReduced = () => setSystemReduced(reduced.matches);
+    const suspended = new Map<Animation, number>();
     const visibility = async () => {
       const state = await window.milo?.invoke('window.state', undefined).catch(() => null);
-      document.documentElement.dataset.paused = String(
-        document.hidden ||
-          (state?.ok
-            ? state.value.minimized || !state.value.visible || !state.value.focused
-            : !document.hasFocus()),
-      );
+      const paused =
+        document.hidden || (state?.ok ? state.value.minimized || !state.value.visible : false);
+      const root = document.documentElement;
+      root.dataset.paused = String(paused);
+      if (paused) {
+        for (const layer of document.querySelectorAll('.ambient-background i'))
+          for (const animation of layer.getAnimations()) {
+            if (suspended.has(animation)) continue;
+            suspended.set(animation, animation.playbackRate);
+            animation.pause();
+            // A hidden Chromium view may not deliver the frame that commits a
+            // pending CSS pause. A zero rate also freezes its timeline immediately.
+            animation.playbackRate = 0;
+          }
+      } else {
+        for (const [animation, rate] of suspended) {
+          animation.playbackRate = rate;
+          if (
+            root.dataset.motion !== 'off' &&
+            root.dataset.background !== 'solid' &&
+            animation.playState !== 'idle'
+          )
+            animation.play();
+        }
+        suspended.clear();
+      }
     };
     const nativeVisibility = setInterval(visibility, 1500);
     light.addEventListener('change', updateLight);
@@ -61,7 +87,7 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
     root.style.setProperty('--on-accent', resolved.onAccent);
     root.style.setProperty(
       '--gradient-opacity',
-      String((studio.gradientIntensity / 100) * (resolved.base === 'light' ? 0.54 : 0.82)),
+      String(Math.sqrt(studio.gradientIntensity / 100) * (resolved.base === 'light' ? 0.26 : 0.44)),
     );
     root.style.setProperty('--ambient-duration', `${ambientDuration(studio.animationSpeed)}s`);
   }, [studio, systemLight, systemReduced, legacyReduced]);

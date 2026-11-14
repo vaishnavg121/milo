@@ -94,7 +94,7 @@ export const defaultStudio: ThemeStudio = {
 // Keep the persisted slider compatible while giving each setting a useful movement period.
 export function ambientDuration(speed: number): number {
   const value = Math.min(100, Math.max(10, speed));
-  return Math.round((value <= 35 ? 30 - (value - 10) * 18 / 25 : 12 - (value - 35) * 6 / 65) * 100) / 100;
+  return Math.round((value <= 35 ? 18 - (value - 10) * 10 / 25 : 8 - (value - 35) * 4.5 / 65) * 100) / 100;
 }
 export const defaultLayout: WorkspaceLayout = {
   explorer: 21,

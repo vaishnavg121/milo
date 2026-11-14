@@ -25,7 +25,7 @@ export class BrowserPreview {
     const url = restorableBrowserURL(wc.getURL());
     const rest = this.records().filter(t => t.id !== id);
     this.stored = url ? [...rest, {id,url,title:wc.getTitle().slice(0,100),zoom:wc.getZoomFactor(),closed}].slice(-24) : rest;
-    this.options.save?.(this.stored);
+    try { this.options.save?.(this.stored); } catch { tab!.error='This browser address could not be saved. Reloading the page is still available.'; }
   }
   private ensure(id: string) {
     const existing = this.tabs.get(id);
@@ -74,7 +74,7 @@ export class BrowserPreview {
     });
     wc.on('context-menu',(_event,params)=>{
       if (!params.linkURL) return;
-      try { const url=applicationURL(params.linkURL).url;Menu.buildFromTemplate([{label:'Open link in new Milo tab',click:()=>{void this.options.openTab?.(url);}}]).popup({window:this.host()||undefined}); } catch {}
+      try { const url=applicationURL(params.linkURL).url;Menu.buildFromTemplate([{label:'Open link in new Milo tab',click:()=>{void this.options.openTab?.(url).catch(()=>{tab.error='The new browser tab could not be opened. Close a tab and try again.';});}}]).popup({window:this.host()||undefined}); } catch {}
     });
     wc.on('did-fail-load',(_event,code,_desc,_url,main)=>{if(main&&code!==-3)tab.error=`Navigation failed (${code}). Check the address or server, then reload.`;});
     wc.on('render-process-gone',()=>{tab.error='Browser renderer stopped. Reload to retry.';});
@@ -84,7 +84,7 @@ export class BrowserPreview {
     wc.on('login',(event,_details,_authInfo,callback)=>{event.preventDefault();callback();tab.error='This page requires authentication. Use Open in External Browser.';});
     wc.on('before-input-event',(event,input)=>{
       if(input.type!=='keyDown'||!(input.control||input.meta)||!['+','=','-','0'].includes(input.key))return;
-      event.preventDefault();void this.action(input.key==='0'?'zoom-reset':input.key==='-'?'zoom-out':'zoom-in',undefined,id);
+      event.preventDefault();void this.action(input.key==='0'?'zoom-reset':input.key==='-'?'zoom-out':'zoom-in',undefined,id).catch(()=>{tab.error='Page zoom could not be changed.';});
     });
     view.setVisible(false);
     const saved=this.options.restore?.()!==false ? this.records().find(t=>t.id===id) : undefined;

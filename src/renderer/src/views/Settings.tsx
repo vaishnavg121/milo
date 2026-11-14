@@ -140,7 +140,7 @@ export function SettingsView({
         <div className="settings-content" ref={scroll}>
           <div hidden={section !== 'models'}>
             <ModelDiagnostics />
-            <AntigravitySettings />
+            {section === 'models' && <AntigravitySettings />}
           </div>
           <div hidden={section !== 'workspace'}>
             <SettingsGroup

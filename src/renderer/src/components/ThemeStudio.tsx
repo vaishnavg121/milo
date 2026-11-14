@@ -1,12 +1,26 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Check, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
-import { ambientDuration, defaultStudio, palettes, type ThemeStudio } from '../../../shared/appearance';
+import {
+  ambientDuration,
+  defaultStudio,
+  palettes,
+  type ThemeStudio,
+} from '../../../shared/appearance';
 import { request, useMilo } from '../state';
 import { Button, SectionHeading, Dialog } from './ui';
 
 export function ThemeStudioView() {
   const { data, studio, updateStudio, themeSaving, themeError, attempt, refresh } = useMilo();
   const [reset, setReset] = useState(false);
+  const [systemReduced, setSystemReduced] = useState(
+    () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  useEffect(() => {
+    const query = matchMedia('(prefers-reduced-motion: reduce)');
+    const change = () => setSystemReduced(query.matches);
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
   const count = studio.accentMode === 'single' ? 1 : studio.accentMode === 'dual' ? 2 : 3;
   const update = <K extends keyof ThemeStudio>(key: K, value: ThemeStudio[K]) =>
     updateStudio({ [key]: value });
@@ -211,7 +225,7 @@ export function ThemeStudioView() {
                 />
               </label>
               <label className="range-label">
-                Animation speed<output>{ambientDuration(studio.animationSpeed)}s movement</output>
+                Animation speed<output>{ambientDuration(studio.animationSpeed)}s cycle</output>
                 <input
                   type="range"
                   aria-label="Animation speed"
@@ -227,7 +241,8 @@ export function ThemeStudioView() {
         </div>
         <aside className="studio-preview-column">
           <div className="theme-live-preview" aria-label="Live theme preview">
-            <div className="preview-atmosphere" aria-hidden="true">
+            <div className="preview-atmosphere ambient-background" aria-hidden="true">
+              <i />
               <i />
               <i />
             </div>
@@ -240,6 +255,15 @@ export function ThemeStudioView() {
               </button>
             </div>
             <p>Readable text on your selected surface.</p>
+            <p role="status" className="studio-help">
+              {systemReduced || data.preferences.motion === 'reduced'
+                ? 'Reduced motion is active. The preview stays static for accessibility.'
+                : studio.background === 'solid'
+                  ? 'Solid stays static.'
+                  : studio.motion === 'off'
+                    ? 'Ambient motion is off.'
+                    : `Live ${ambientDuration(studio.animationSpeed)}s cycle · intensity ${studio.gradientIntensity}%.`}
+            </p>
             <div className="theme-sample-accent">
               <strong>Accent</strong>
               <span>Selected state</span>
