@@ -65,8 +65,16 @@ export async function connectionsJourney(
     const selected = profiles.find((p) => p.name === 'Calculator API')!;
     expect(selected.keyPresent).toBe(false);
     expect(selected.isDefault).toBe(true);
+    // Configuring a nondefault profile must keep its identity throughout onboarding.
+    await page.evaluate(async () => {
+      const r = await window.milo.invoke('connections.list', undefined);
+      if (!r.ok) throw Error(r.error);
+      const legacy = r.value.find((p) => p.id !== r.value.find((p) => p.isDefault)?.id)!;
+      await window.milo.invoke('connections.update', { id: legacy.id, makeDefault: true });
+    });
     await page.getByRole('button', { name: 'Manage Calculator API', exact: true }).click();
     await page.getByRole('button', { name: 'Configure this key', exact: true }).click();
+    await expect(page.getByLabel('Setup connection')).toHaveValue(selected.id);
     await page.screenshot({ path: out + '/onboarding.png', caret: 'hide' });
     await page.getByRole('button', { name: 'Open hidden key prompt', exact: true }).click();
     await expect.poll(() => app.evaluate(() => (globalThis as any).setupSessions.length)).toBe(1);

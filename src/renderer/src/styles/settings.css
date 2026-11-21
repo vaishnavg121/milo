@@ -709,6 +709,13 @@
 .connection-heading {display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:12px 0;}
 .connection-heading h3 {flex:1;min-width:140px;}
 .connection-default {display:flex;justify-content:space-between;align-items:center;gap:16px;margin:14px 0;}
+.connection-summary {display:grid;gap:8px;margin:0;width:100%;font-size:13px;}
+.connection-summary>div {display:flex;justify-content:space-between;gap:16px;}
+.connection-summary dt {color:var(--muted);}
+.connection-summary dd {margin:0;text-align:right;overflow-wrap:anywhere;}
+.connection-onboarding>p {line-height:1.65;margin:16px 0;}
+.connection-onboarding>label {display:grid;gap:10px;margin:18px 0;}
+.connection-onboarding>.button {margin:6px 10px 6px 0;}
 .onboarding-steps {display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);margin-bottom:24px;line-height:1.8;}
 .onboarding-steps [aria-current='step'] {color:var(--accent-text);font-weight:700;}
 .recovery-review {width:100%;min-height:250px;max-height:50vh;font-family:var(--font-mono);font-size:13px;line-height:1.6;resize:vertical;}

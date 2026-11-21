@@ -126,6 +126,24 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
               {p.options.find((o) => o.category === 'model')?.values.length || 0} discovered models
               · Quota unknown
             </p>
+            <dl className="connection-summary">
+              {(['model', 'thought_level'] as const).map((category) => {
+                const option = p.options.find((o) => o.category === category);
+                const value = option && p.defaults[option.id];
+                return (
+                  <div key={category}>
+                    <dt>{category === 'model' ? 'Default model' : 'Default thinking'}</dt>
+                    <dd>
+                      {value
+                        ? option?.values.find((v) => v.value === value)?.name || value
+                        : option
+                          ? 'Native default'
+                          : 'Verify models first'}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
             <small>
               {p.verifiedAt
                 ? `Metadata checked ${new Date(p.verifiedAt).toLocaleString()}`
@@ -246,7 +264,6 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
             </Button>
             <Button
               onClick={() => {
-                setManage(null);
                 setOnboarding(true);
                 setStep(2);
               }}
@@ -301,192 +318,199 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
       )}
       {onboarding && (
         <Dialog title="Set up Antigravity" close={() => setOnboarding(false)}>
-          <nav className="onboarding-steps" aria-label="Setup progress">
-            {['Welcome', 'Install', 'Authenticate', 'Verify', 'Select model'].map((label, i) => (
-              <span key={label} aria-current={i === step ? 'step' : undefined}>
-                {i + 1}. {label}
-              </span>
-            ))}
-          </nav>
-          {step === 0 && (
-            <>
-              <h3>Connect an approved runtime</h3>
-              <p>
-                Use Google’s official CLI and an authorized Gemini API key. Consumer subscription
-                login is unavailable. OpenCode remains ready for coding while Antigravity execution
-                is being verified.
-              </p>
-              <Button
-                onClick={() =>
-                  void run(async () => {
-                    const d = await request('antigravity.detect', undefined);
-                    setStep(d.installed && d.compatible ? 2 : 1);
-                  })
-                }
-              >
-                Check installation
-              </Button>
-            </>
-          )}
-          {step === 1 && (
-            <>
-              <h3>Install the official CLI</h3>
-              <p>
-                Milo checks the official release manifest, SHA-512 and any Windows signature.
-                Existing installations are never overwritten. Review the native approval before
-                installing.
-              </p>
-              <Button
-                disabled={
-                  busy ||
-                  (!!install &&
-                    ['checking', 'downloading', 'verifying', 'installing'].includes(install.phase))
-                }
-                onClick={() =>
-                  void run(async () => {
-                    setInstall(await request('antigravity.install', { action: 'start' }));
-                  })
-                }
-              >
-                Install Antigravity CLI
-              </Button>
-              <Button
-                onClick={() =>
-                  void run(async () => {
-                    const d = await request('antigravity.detect', undefined);
-                    if (!d.compatible)
-                      throw Error(
-                        d.error || 'This version is not compatible. Use the official update guide.',
-                      );
-                    setStep(2);
-                  })
-                }
-              >
-                Check again
-              </Button>
-              {install && (
-                <p role="status">
-                  {install.phase} · {install.bytes.toLocaleString()} bytes{' '}
-                  {install.version && `· ${install.version}`}
+          <div className="connection-onboarding">
+            <nav className="onboarding-steps" aria-label="Setup progress">
+              {['Welcome', 'Install', 'Authenticate', 'Verify', 'Select model'].map((label, i) => (
+                <span key={label} aria-current={i === step ? 'step' : undefined}>
+                  {i + 1}. {label}
+                </span>
+              ))}
+            </nav>
+            {step === 0 && (
+              <>
+                <h3>Connect an approved runtime</h3>
+                <p>
+                  Use Google’s official CLI and an authorized Gemini API key. Consumer subscription
+                  login is unavailable. OpenCode remains ready for coding while Antigravity
+                  execution is being verified.
                 </p>
-              )}
-              {install?.error && <p role="alert">{install.error}</p>}
-              {install &&
-                ['checking', 'downloading', 'verifying', 'installing'].includes(install.phase) && (
-                  <Button onClick={() => void request('antigravity.install', { action: 'cancel' })}>
-                    Cancel installation
-                  </Button>
+                <Button
+                  onClick={() =>
+                    void run(async () => {
+                      const d = await request('antigravity.detect', undefined);
+                      setStep(d.installed && d.compatible ? 2 : 1);
+                    })
+                  }
+                >
+                  Check installation
+                </Button>
+              </>
+            )}
+            {step === 1 && (
+              <>
+                <h3>Install the official CLI</h3>
+                <p>
+                  Milo checks the official release manifest, SHA-512 and any Windows signature.
+                  Existing installations are never overwritten. Review the native approval before
+                  installing.
+                </p>
+                <Button
+                  disabled={
+                    busy ||
+                    (!!install &&
+                      ['checking', 'downloading', 'verifying', 'installing'].includes(
+                        install.phase,
+                      ))
+                  }
+                  onClick={() =>
+                    void run(async () => {
+                      setInstall(await request('antigravity.install', { action: 'start' }));
+                    })
+                  }
+                >
+                  Install Antigravity CLI
+                </Button>
+                <Button
+                  onClick={() =>
+                    void run(async () => {
+                      const d = await request('antigravity.detect', undefined);
+                      if (!d.compatible)
+                        throw Error(
+                          d.error ||
+                            'This version is not compatible. Use the official update guide.',
+                        );
+                      setStep(2);
+                    })
+                  }
+                >
+                  Check again
+                </Button>
+                {install && (
+                  <p role="status">
+                    {install.phase} · {install.bytes.toLocaleString()} bytes{' '}
+                    {install.version && `· ${install.version}`}
+                  </p>
                 )}
-              <Button
-                onClick={() =>
-                  void request('link.open', {
-                    url: 'https://antigravity.google/docs/getting-started/',
-                  })
-                }
-              >
-                Official installation guide
-              </Button>
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <h3>Configure an API key</h3>
-              <p>
-                The key is entered into a hidden native PowerShell prompt in a dedicated Milo
-                terminal. The trusted terminal renderer handles keystrokes; the saved key is
-                encrypted with Windows storage and is never returned through status APIs.
-              </p>
-              <label>
-                Connection
-                <select
-                  aria-label="Setup connection"
-                  value={manage || profiles.find((p) => p.isDefault)?.id || ''}
-                  onChange={(e) => {
-                    setManage(e.target.value);
-                    onSelect(e.target.value);
+                {install?.error && <p role="alert">{install.error}</p>}
+                {install &&
+                  ['checking', 'downloading', 'verifying', 'installing'].includes(
+                    install.phase,
+                  ) && (
+                    <Button
+                      onClick={() => void request('antigravity.install', { action: 'cancel' })}
+                    >
+                      Cancel installation
+                    </Button>
+                  )}
+                <Button
+                  onClick={() =>
+                    void request('link.open', {
+                      url: 'https://antigravity.google/docs/getting-started/',
+                    })
+                  }
+                >
+                  Official installation guide
+                </Button>
+              </>
+            )}
+            {step === 2 && (
+              <>
+                <h3>Configure an API key</h3>
+                <p>
+                  Enter an approved Gemini API key in the hidden setup prompt. Milo encrypts the
+                  saved key on this Windows account. Keep keys out of conversations.
+                </p>
+                <label>
+                  Connection
+                  <select
+                    aria-label="Setup connection"
+                    value={manage || profiles.find((p) => p.isDefault)?.id || ''}
+                    onChange={(e) => {
+                      setManage(e.target.value);
+                      onSelect(e.target.value);
+                    }}
+                  >
+                    {profiles.map((p) => (
+                      <option value={p.id} key={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button
+                  onClick={() =>
+                    void run(async () => {
+                      const p =
+                        profiles.find((p) => p.id === manage) || profiles.find((p) => p.isDefault);
+                      if (!p) throw Error('Add a connection first.');
+                      const workspaceId =
+                        workspace?.id || (await request('workspace.open', {}))?.activeId;
+                      if (workspaceId) {
+                        await request('antigravity.setup', {
+                          workspaceId,
+                          action: 'key',
+                          profileId: p.id,
+                        });
+                        setOnboarding(false);
+                        setManage(null);
+                      }
+                    })
+                  }
+                >
+                  Open hidden key prompt
+                </Button>
+                <Button
+                  onClick={() => {
+                    setStep(3);
                   }}
                 >
-                  {profiles.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button
-                onClick={() =>
-                  void run(async () => {
-                    const p =
-                      profiles.find((p) => p.id === manage) || profiles.find((p) => p.isDefault);
-                    if (!p) throw Error('Add a connection first.');
-                    const workspaceId =
-                      workspace?.id || (await request('workspace.open', {}))?.activeId;
-                    if (workspaceId) {
-                      await request('antigravity.setup', {
-                        workspaceId,
-                        action: 'key',
-                        profileId: p.id,
-                      });
-                      setOnboarding(false);
-                      setManage(null);
-                    }
-                  })
-                }
-              >
-                Open hidden key prompt
-              </Button>
-              <Button
-                onClick={() => {
-                  setManage(null);
-                  setStep(3);
-                }}
-              >
-                Key already configured
-              </Button>
-            </>
-          )}
-          {step === 3 && (
-            <>
-              <h3>Verify connection metadata</h3>
-              <p>
-                This initializes ACP and discovers actual model and thinking options. It does not
-                consume a model response request.
-              </p>
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    const p =
-                      profiles.find((p) => p.id === manage) || profiles.find((p) => p.isDefault);
-                    if (!p) throw Error('Add a connection first.');
-                    await verify(p);
-                  })
-                }
-              >
-                Verify authorized connection
-              </Button>
-            </>
-          )}
-          {step === 4 && (
-            <>
-              <h3>Choose your model in the composer</h3>
-              <p>
-                Metadata is verified. Open the model button → Change runtime → Antigravity, connect
-                the conversation and choose the actual model, thinking and native mode. Coding is
-                not marked ready until execution and permissions are verified.
-              </p>
-              <Button
-                onClick={() => {
-                  setOnboarding(false);
-                  setManage(null);
-                }}
-              >
-                Done
-              </Button>
-            </>
-          )}
-          {step > 0 && <Button onClick={() => setStep(step - 1)}>Back</Button>}
-          {error && <p role="alert">{error}</p>}
+                  Key already configured
+                </Button>
+              </>
+            )}
+            {step === 3 && (
+              <>
+                <h3>Verify connection metadata</h3>
+                <p>
+                  This initializes ACP and discovers actual model and thinking options. It does not
+                  consume a model response request.
+                </p>
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      const p =
+                        profiles.find((p) => p.id === manage) || profiles.find((p) => p.isDefault);
+                      if (!p) throw Error('Add a connection first.');
+                      await verify(p);
+                    })
+                  }
+                >
+                  Verify authorized connection
+                </Button>
+              </>
+            )}
+            {step === 4 && (
+              <>
+                <h3>Choose your model in the composer</h3>
+                <p>
+                  Metadata is verified. Open the model button → Change runtime → Antigravity,
+                  connect the conversation and choose the actual model, thinking and native mode.
+                  Coding is not marked ready until execution and permissions are verified.
+                </p>
+                <Button
+                  onClick={() => {
+                    setOnboarding(false);
+                    setManage(null);
+                  }}
+                >
+                  Done
+                </Button>
+              </>
+            )}
+            {step > 0 && <Button onClick={() => setStep(step - 1)}>Back</Button>}
+            {error && <p role="alert">{error}</p>}
+          </div>
         </Dialog>
       )}
     </SettingsGroup>
