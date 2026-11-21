@@ -1,3 +1,4 @@
+import type { ConnectionView } from '../../../shared/connections';
 import { useEffect, useState } from 'react';
 import type {
   AcpOption,
@@ -10,6 +11,7 @@ import { useAgent } from '../agentState';
 export type RuntimeControl = {
   runtime: CodingRuntime;
   chatId: string;
+  setup?:()=>void;
   select: (runtime: CodingRuntime) => Promise<void>;
   state?: AntigravityState | null;
 };
@@ -25,6 +27,7 @@ export function AntigravityPicker({
   close: () => void;
 }) {
   const { workspace } = useAgent();
+  const [profiles,setProfiles]=useState<ConnectionView[]>([]),[profileId,setProfileId]=useState(''),[chooseConnection,setChooseConnection]=useState(false);
   const [detection, setDetection] = useState<AntigravityDetection | null>(
     control.state?.detection || null,
   );
@@ -46,7 +49,7 @@ export function AntigravityPicker({
     }
   };
   async function check() {
-    const detected = await request('antigravity.detect', undefined);
+    const [detected,connections,currentId]=await Promise.all([request('antigravity.detect',undefined),request('connections.list',undefined),request('connections.current',{chatId:control.chatId})]);setProfiles(connections);setProfileId(currentId);
     setDetection(detected);
     if (active && workspace)
       setState(
@@ -86,7 +89,7 @@ export function AntigravityPicker({
           {error}
         </p>
       )}
-      {selected ? (
+      {chooseConnection ? <><p>This conversation keeps its connection once a native session is bound. Use a new chat or reviewed handoff to change identity.</p><div className="selection-options provider-options">{profiles.map(p=><button type="button" key={p.id} aria-pressed={p.id===profileId} onClick={()=>void run(async()=>{await request('connections.bind',{chatId:control.chatId,profileId:p.id});setProfileId(p.id);setState(null);setChooseConnection(false);await check();})}><span className="provider-title">{p.name}</span><small>{p.keyPresent?'API key available':'Key required'} · {p.verifiedAt?'Metadata checked':'Not verified'}</small></button>)}</div><button type="button" onClick={()=>setChooseConnection(false)}>Back to Antigravity</button></> : selected ? (
         <>
           <input
             className="picker-search-input"
@@ -150,6 +153,8 @@ export function AntigravityPicker({
               CLI: {detection.path}
             </small>
           )}
+          <button type="button" onClick={()=>setChooseConnection(true)}>Connection · {profiles.find(p=>p.id===profileId)?.name||'Existing Gemini API connection'}</button>
+          {control.setup&&<button type="button" onClick={()=>{close();control.setup?.();}}>Set up or manage connections</button>}
           <p>Gemini API-key access only. Consumer Google sign-in is disabled in Milo.</p>
           {detection?.apiKeyPresent === false && (
             <p>
@@ -195,7 +200,7 @@ export function AntigravityPicker({
                 type="button"
                 disabled={
                   busy ||
-                  detection.apiKeyPresent === false ||
+                  (!profiles.find(p=>p.id===profileId)?.keyPresent && detection.apiKeyPresent===false) ||
                   detection.isolationSupported === false
                 }
                 onClick={() =>

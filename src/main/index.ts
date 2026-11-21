@@ -1,3 +1,5 @@
+import { AntigravityInstaller } from './antigravityInstaller';
+import { RecoveryService } from './recoveryService';
 import { zoomSteps } from '../shared/zoom';
 import {
   app,
@@ -32,6 +34,8 @@ import { TerminalService } from './terminal';
 import { loadModelSeed } from './modelCatalogue';
 import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
+import { ConnectionProfiles } from './connectionProfiles';
+import { LEGACY_CONNECTION } from '../shared/connections';
 import { AntigravityService } from './antigravityService';
 import { AntigravityCredentials, powershellLiteral } from './antigravityCredentials';
 import { prepareGeminiProfile } from './antigravityProfile';
@@ -57,8 +61,14 @@ let repository: Repository;
 let workspace: WorkspaceService;
 let agents: AgentService;
 let antigravity: AntigravityService;
+let connectionProfiles: ConnectionProfiles;
+let nativeInstaller:AntigravityInstaller;
+let recovery:RecoveryService;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
+const setupTerminals=new Map<string,Set<string>>();
+const keyTerminals=new Map<string,string>();
+function closeProfileTerminals(profileId:string,except?:string){for(const id of setupTerminals.get(profileId)||[]){if(id===except)continue;try{terminals.close(id);}catch{}setupTerminals.get(profileId)?.delete(id);}}
 let applicationLogs: ApplicationLogs;
 let attachments: AttachmentService;
 const terminals = new TerminalService();
@@ -305,28 +315,56 @@ function takeDirectory(token?: string): string | undefined {
   return selectedDirectory(grant.path);
 }
 async function dispatch(operation: Operation, input: any) {
+  if(operation==='recovery.prepare')return recovery.prepare(input.workspaceId,input.chatId);
+  if(operation==='recovery.accept')return recovery.accept(input.id,input.runtime,input.profileId,input.approved);
+  if(operation==='antigravity.install') {
+    if(input.action==='cancel'){nativeInstaller.cancel();return nativeInstaller.snapshot();}
+    if(input.action==='state')return nativeInstaller.snapshot();
+    const detected=await antigravity.detect();
+    if(detected.installed)throw Error('Antigravity is already installed. This missing-CLI installer will not overwrite it. Use the official update guide for an incompatible installation.');
+    const choice=await dialog.showMessageBox(mainWindow!,{type:'question',title:'Install Antigravity CLI?',message:'Download and install Google’s official CLI for this Windows user?',detail:'Milo will verify the published SHA-512 and check any Windows signature before execution. No remote script is executed. Existing installations are not replaced. No administrator access is requested.',buttons:['Cancel','Install official CLI'],defaultId:0,cancelId:0});
+    if(choice.response!==1)return nativeInstaller.snapshot();
+    return nativeInstaller.start();
+  }
+  if(operation.startsWith('connections.')) {
+    switch(operation) {
+      case 'connections.list': return connectionProfiles.list();
+      case 'connections.add': return connectionProfiles.add(input.name);
+      case 'connections.update': return connectionProfiles.update(input.id,input);
+      case 'connections.current': return antigravity.profileId(input.chatId);
+      case 'connections.bind': return antigravity.bind(input.chatId,input.profileId);
+      case 'connections.remove': {
+        connectionProfiles.get(input.id);
+        const answer=await dialog.showMessageBox(mainWindow!,{type:'question',title:'Remove connection?',message:'Remove this connection and its Milo-managed key?',detail:'Existing chats, native session references and project files are preserved. Bound sessions will require this connection; use a reviewed handoff to continue elsewhere.',buttons:['Keep connection','Remove connection'],defaultId:0,cancelId:0});
+        if(answer.response!==1)return false;
+        antigravity.disconnectProfile(input.id);closeProfileTerminals(input.id);await antigravityCredentials.remove(input.id);return connectionProfiles.remove(input.id);
+      }
+    }
+  }
   if (operation.startsWith('antigravity.') || operation.startsWith('runtime.')) {
     switch (operation) {
       case 'runtime.get': return antigravity.runtime(input.chatId);
       case 'runtime.select': return antigravity.select(input.chatId, input.runtime);
       case 'antigravity.detect': return antigravity.detect();
-      case 'antigravity.credentials': return antigravityCredentials.state();
+      case 'antigravity.credentials': return antigravityCredentials.state(input?.profileId);
       case 'antigravity.setupCancel': return antigravityCredentials.cancel();
-      case 'antigravity.inspect': return antigravity.inspect(input.workspaceId);
+      case 'antigravity.inspect': return antigravity.inspect(input.workspaceId,input.profileId);
       case 'antigravity.setup': {
         const cwd = workspace.root(input.workspaceId);
         const detection = await antigravity.detect();
-        const cliHome = join(app.getPath('userData'),'antigravity-cli-home');
+        const profileId=input.profileId||connectionProfiles.defaultId()||LEGACY_CONNECTION;connectionProfiles.get(profileId);
+        const cliHome = profileId===LEGACY_CONNECTION?join(app.getPath('userData'),'antigravity-cli-home'):join(app.getPath('userData'),'antigravity-cli-home',profileId);
         const geminiDirectory = await prepareGeminiProfile(join(cliHome,'.gemini'));
-        const environment = {...antigravityCredentials.environment(),HOME:cliHome,USERPROFILE:cliHome};
+        const environment = {...antigravityCredentials.environment(profileId),HOME:cliHome,USERPROFILE:cliHome};
         const selectedModel = antigravity.manualModel(input.workspaceId);
-        const model = input.action==='terminal' && detection.path && detection.apiKeyPresent && detection.modelListingSupported && selectedModel
+        const model = input.action==='terminal' && detection.path && antigravityCredentials.state(profileId).keyPresent && detection.modelListingSupported && selectedModel
           ? await terminalModel(detection.path,cwd,environment,selectedModel,antigravity.manualEffort(input.workspaceId)||undefined) : null;
         const terminal = terminals.start(cwd, 100, 28, environment);
+        if(!setupTerminals.has(profileId))setupTerminals.set(profileId,new Set());setupTerminals.get(profileId)!.add(terminal.id);if(input.action==='key')keyTerminals.set(profileId,terminal.id);
         try {
           const command = detection.path ? `& ${powershellLiteral(detection.path)} --version` : undefined;
           const interactiveCommand = detection.path && model ? `& ${powershellLiteral(detection.path)} --settings ${powershellLiteral(join(geminiDirectory,'antigravity-cli','settings.json'))} --model ${powershellLiteral(model)} --mode plan` : undefined;
-          const prompt = input.action === 'key' ? await antigravityCredentials.prompt() : null;
+          const prompt = input.action === 'key' ? await antigravityCredentials.prompt(profileId) : null;
           toolLaunches.add({ id: randomUUID(), kind: 'terminal', title: 'Antigravity setup', workspaceId: input.workspaceId, terminal, command, interactiveCommand });
           if (prompt) terminals.input(terminal.id, prompt);
           return true;
@@ -705,12 +743,16 @@ if (ownInstance)
       applicationLogs = new ApplicationLogs(app.getPath('userData'), new Set(Object.keys(schemas)));
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
-      antigravityCredentials = new AntigravityCredentials(join(app.getPath('userData'), 'credentials'));
+      antigravityCredentials = new AntigravityCredentials(join(app.getPath('userData'), 'credentials'),id=>{connectionProfiles.credentialsChanged(id);antigravity.disconnectProfile(id);closeProfileTerminals(id,keyTerminals.get(id));});
       await antigravityCredentials.load();
+      connectionProfiles=new ConnectionProfiles(repository,id=>antigravityCredentials.state(id).keyPresent);
       antigravity = new AntigravityService(repository, workspace, undefined, undefined, {
         profileRoot: join(app.getPath('userData'), 'antigravity-gemini'),
+        profiles:connectionProfiles,environmentFor:id=>antigravityCredentials.environment(id),redact:text=>antigravityCredentials.redact(text),
         get environment() { return antigravityCredentials.environment(); },
       });
+      nativeInstaller=new AntigravityInstaller(join(app.getPath('userData'),'cli-install-staging'),join(process.env.LOCALAPPDATA||app.getPath('userData'),'agy','bin','agy.exe'));
+      recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
       agents = new AgentService(
         repository,
@@ -854,6 +896,7 @@ app.on('before-quit', (event) => {
     });
 });
 app.on('will-quit', () => {
+  nativeInstaller?.cancel();
   antigravity?.close();
   antigravityCredentials?.close();
   preview.close();

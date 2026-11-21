@@ -6,7 +6,7 @@ import { detectAntigravity, acpCommands } from '../../src/main/antigravityDiscov
 import { AntigravityAdapter, activityUpdate } from '../../src/main/antigravityAdapter';
 
 function fixture(
-  config: { auth?: boolean; version?: number; resume?: boolean; load?: boolean } = {},
+  config: { auth?: boolean; version?: number; resume?: boolean; load?: boolean; list?: boolean } = {},
 ) {
   let authorized = !config.auth;
   const calls: string[] = [];
@@ -45,10 +45,11 @@ function fixture(
         authMethods: [{ id: 'fixture-auth', name: 'Fixture sign-in' }],
         agentCapabilities: {
           loadSession: config.load ?? true,
-          sessionCapabilities: config.resume === false ? {} : { resume: {}, close: {} },
+          sessionCapabilities: {...(config.resume === false ? {} : { resume: {}, close: {} }),...(config.list?{list:{}}:{})},
         },
       };
     })
+    .onRequest('session/list', () => {calls.push('list');return {sessions:[{sessionId:'agy-fixture-session',cwd:process.cwd(),title:'Fixture'}]};})
     .onRequest('authenticate', ({ params }) => {
       assert.equal(params.methodId, 'fixture-auth');
       authorized = true;
@@ -248,3 +249,5 @@ test('ACP tool content keeps exact diffs and ignores non-text content', () => {
     null,
   );
 });
+
+test('ACP session listing requires advertised capability and uses the scoped native request',async()=>{const no=fixture();try{await no.adapter.connect(no.agent);await assert.rejects(no.adapter.listSessions(),/advertise/);assert(!no.calls.includes('list'));}finally{no.adapter.close();}const yes=fixture({list:true});try{await yes.adapter.connect(yes.agent);assert.equal((await yes.adapter.listSessions()).sessions[0].sessionId,'agy-fixture-session');assert(yes.calls.includes('list'));}finally{yes.adapter.close();}});

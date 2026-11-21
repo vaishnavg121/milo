@@ -1,3 +1,7 @@
+import path from 'node:path';
+import { LEGACY_CONNECTION } from '../shared/connections';
+import { connectionIssue } from './connectionErrors';
+import type { ConnectionProfiles } from './connectionProfiles';
 import type { Repository } from './database';
 import type { WorkspaceService } from './workspace';
 import { AntigravityAdapter, activityUpdate } from './antigravityAdapter';
@@ -6,6 +10,8 @@ import { prepareGeminiProfile } from './antigravityProfile';
 import type { AntigravityDetection, AntigravityState, CodingRuntime } from '../shared/antigravity';
 
 type SavedSession = {
+  profileId?: string;
+  credentialVersion?:number;
   workspaceId: string;
   directory: string;
   remoteId: string;
@@ -45,8 +51,24 @@ export class AntigravityService {
         undefined,
         geminiDir ? { geminiDir, authentication: 'gemini-api-key', environment } : undefined,
       ),
-    private native?: { profileRoot: string; environment?: NodeJS.ProcessEnv },
+    private native?: { profileRoot: string; environment?: NodeJS.ProcessEnv;
+      environmentFor?: (id:string)=>NodeJS.ProcessEnv; profiles?:ConnectionProfiles; redact?:(text:string)=>string },
   ) {}
+  profileId(chatId:string) {
+    this.repo.chat(chatId);
+    return this.saved(chatId)?.profileId || (this.saved(chatId)?LEGACY_CONNECTION:this.repo.setting<string>('chat.connection/'+chatId,'') || this.native?.profiles?.defaultId() || LEGACY_CONNECTION);
+  }
+  bind(chatId:string,profileId:string) {
+    const detail=this.repo.chat(chatId);this.native?.profiles?.get(profileId);
+    if(this.saved(chatId)||detail.messages.length||detail.chat.agentSessionId)throw Error('This conversation keeps its connection and native session. Start a new chat or review a context handoff.');
+    this.repo.saveSetting('chat.connection/'+chatId,profileId);return true;
+  }
+  disconnectProfile(profileId:string) {for(const id of this.clients.keys())if(this.profileId(id)===profileId)this.disconnect(id);}
+  private environment(profileId:string) {return this.native?.environmentFor?.(profileId)||this.native?.environment||process.env;}
+  private profileRoot(profileId:string) {
+    if(!this.native)throw Error('An owned native profile is required.');
+    return profileId===LEGACY_CONNECTION?this.native.profileRoot:path.join(this.native.profileRoot,'profiles',profileId);
+  }
   runtime(chatId: string): CodingRuntime {
     const chat = this.repo.chat(chatId).chat;
     if (chat.agentSessionId) return 'opencode';
@@ -62,6 +84,7 @@ export class AntigravityService {
         'This conversation keeps its original runtime and native session. Start a new chat to use another runtime; history will not be transferred.',
       );
     this.repo.saveSetting(`chat.runtime/${chatId}`, runtime);
+    if(runtime==='antigravity'&&!this.repo.setting('chat.connection/'+chatId,null)&&!this.saved(chatId))this.repo.saveSetting('chat.connection/'+chatId,this.native?.profiles?.defaultId()||LEGACY_CONNECTION);
     return runtime;
   }
   async detect() {
@@ -92,16 +115,17 @@ export class AntigravityService {
     this.repo.saveSetting('antigravity.executable', file);
     return this.detect();
   }
-  async inspect(workspaceId: string) {
+  async inspect(workspaceId: string, profileId= this.native?.profiles?.defaultId() || LEGACY_CONNECTION) {
+    this.native?.profiles?.get(profileId);
     const root = this.workspace.root(workspaceId);
-    const detection = await this.detect();
+    const detection = {...await this.detect(),apiKeyPresent:Boolean(this.environment(profileId).GEMINI_API_KEY?.trim())};
     const result: import('../shared/antigravity').AntigravityOperations['antigravity.inspect']['output'] = {
       detection, protocolVersion: null, server: '', options: [], authentication: 'missing', error: '', executionSupported: false,
     };
     if (!detection.path || !detection.compatible || !detection.isolationSupported) { result.error = detection.error || 'An isolated-profile compatible CLI is required.'; return result; }
     if (!detection.apiKeyPresent || !this.native?.profileRoot) { result.error = 'Configure an approved Gemini API key first. Consumer sign-in is disabled.'; return result; }
-    const profile = await prepareGeminiProfile(this.native.profileRoot);
-    const adapter = this.makeAdapter(root, { update: () => {}, permission: () => {}, closed: () => {} }, profile, this.native.environment);
+    const profile = await prepareGeminiProfile(this.profileRoot(profileId));
+    const adapter = this.makeAdapter(root, { update: () => {}, permission: () => {}, closed: () => {} }, profile, this.environment(profileId));
     try {
       await adapter.start(detection.path);
       await adapter.authenticate('gemini-api-key');
@@ -110,7 +134,8 @@ export class AntigravityService {
       result.server = adapter.initialized!.agentInfo?.name || 'ACP server';
       result.authentication = 'acknowledged';
       result.options = structuredClone(adapter.options);
-    } catch { result.error = 'The native API-key connection could not be established. Check the CLI and approved key.'; }
+      this.native?.profiles?.verified(profileId,result.options);
+    } catch (error) { result.issue=connectionIssue(error,this.native?.redact);result.error=result.issue.message;this.native?.profiles?.verified(profileId,[],result.issue); }
     finally { adapter.close(); }
     return result;
   }
@@ -131,6 +156,7 @@ export class AntigravityService {
     if (this.runtime(chatId) !== 'antigravity')
       throw Error('Choose Antigravity for this conversation first.');
     const saved = this.saved(chatId);
+    this.native?.profiles?.get(this.profileId(chatId));
     if (saved && (saved.workspaceId !== workspaceId || saved.directory !== root))
       throw Error('Open this Antigravity session’s original workspace.');
     if (detail.chat.projectId) {
@@ -143,11 +169,13 @@ export class AntigravityService {
   state(workspaceId: string, chatId: string): AntigravityState {
     this.validate(workspaceId, chatId);
     const existing = this.states.get(chatId);
+    const profileId=this.profileId(chatId);
     return structuredClone(
       existing
-        ? { ...existing, detection: this.detection }
+        ? { ...existing, detection: {...this.detection,apiKeyPresent:Boolean(this.environment(profileId).GEMINI_API_KEY)}, connectionId:profileId,connectionName:this.native?.profiles?.get(profileId).name }
         : {
-            detection: this.detection,
+            connectionId:profileId,connectionName:this.native?.profiles?.get(profileId).name,
+            detection: {...this.detection,apiKeyPresent:Boolean(this.environment(profileId).GEMINI_API_KEY)},
             phase: this.detection.installed ? 'disconnected' : 'missing',
             error: '',
             protocolVersion: null,
@@ -175,6 +203,7 @@ export class AntigravityService {
     try {
       this.disconnect(chatId);
       await this.detect();
+      const profileId=this.profileId(chatId);
       const state = this.state(workspaceId, chatId);
       this.states.set(chatId, state);
       if (!this.detection.installed || !this.detection.compatible || !this.detection.path) {
@@ -183,24 +212,25 @@ export class AntigravityService {
         return this.state(workspaceId, chatId);
       }
       if (
-        !this.detection.apiKeyPresent ||
+        !state.detection.apiKeyPresent ||
         !this.detection.isolationSupported ||
         !this.native?.profileRoot
       ) {
         state.phase = 'setup-required';
-        state.error = !this.detection.apiKeyPresent
+        state.error = !state.detection.apiKeyPresent
           ? 'Start Milo with GEMINI_API_KEY in its environment. Consumer Google sign-in is disabled.'
           : 'This installation cannot use Milo’s isolated API-key profile. Agent connection remains disabled.';
         return this.state(workspaceId, chatId);
       }
       const saved = this.saved(chatId);
+      if(saved&&this.native?.profiles&&(saved.credentialVersion||0)!==(this.native.profiles.get(profileId).credentialVersion||0)) {state.phase='setup-required';state.error='This connection’s credential was replaced. The original native session is preserved and will not be rebound to another identity. Start a new conversation or review a context handoff.';return this.state(workspaceId,chatId);}
       if (saved && (saved.authentication !== 'gemini-api-key' || saved.profileVersion !== 1)) {
         state.phase = 'setup-required';
         state.error =
           'This older session has no verified API-key authentication route. Its history is preserved; start a new API-key conversation.';
         return this.state(workspaceId, chatId);
       }
-      const geminiDir = await prepareGeminiProfile(this.native.profileRoot);
+      const geminiDir = await prepareGeminiProfile(this.profileRoot(profileId));
       state.phase = 'connecting';
       state.error = '';
       const adapter = this.makeAdapter(
@@ -228,12 +258,13 @@ export class AntigravityService {
             state.permissions.push(request);
           },
           closed: () => {
+            if(state.phase==='connected')state.issue=connectionIssue(Error('Native runtime connection closed. Reconnect the original session; no prompt was replayed.'));
             state.phase = 'disconnected';
             state.permissions = [];
           },
         },
         geminiDir,
-        this.native?.environment,
+        this.environment(profileId),
       );
       this.clients.set(chatId, adapter);
       try {
@@ -263,12 +294,13 @@ export class AntigravityService {
   ) {
     const saved = this.saved(chatId);
     const remoteId = await adapter.session(saved?.remoteId);
-    if (saved?.values) {
+    const configured=saved?.values || this.native?.profiles?.get(this.profileId(chatId)).defaults;
+    if (configured && Object.keys(configured).length) {
       // Native resume can reset the model. Restore it before model-dependent thinking options.
       const modelIds = new Set(
         adapter.options.filter((o) => o.category === 'model').map((o) => o.id),
       );
-      const entries = Object.entries(saved.values).sort(
+      const entries = Object.entries(configured).sort(
         ([a], [b]) => Number(modelIds.has(b)) - Number(modelIds.has(a)),
       );
       try {
@@ -287,21 +319,26 @@ export class AntigravityService {
       }
     }
     this.repo.saveSetting(`antigravity.session/${chatId}`, {
+      profileId:this.profileId(chatId),
+      credentialVersion:this.native?.profiles?.get(this.profileId(chatId)).credentialVersion||0,
       workspaceId,
       directory,
       remoteId,
       authentication: 'gemini-api-key',
       profileVersion: 1,
-      ...(saved?.values
+      ...(configured
         ? { values: Object.fromEntries(adapter.options.map((o) => [o.id, o.currentValue])) }
         : {}),
     });
     state.sessionId = remoteId;
     state.options = adapter.options;
     state.phase = 'connected';
-    state.error = '';
+    state.error = '';state.issue=null;
+    this.native?.profiles?.verified(this.profileId(chatId),adapter.options);
   }
   private failure(error: unknown, state: AntigravityState) {
+    state.issue=connectionIssue(error,this.native?.redact);
+    if(state.connectionId)this.native?.profiles?.verified(state.connectionId,[],state.issue);
     if (error instanceof SavedConfigurationError) {
       state.phase = 'error';
       state.error =
@@ -386,11 +423,13 @@ export class AntigravityService {
     return true;
   }
   disconnect(chatId: string) {
+    const state=this.states.get(chatId);if(state){state.phase='disconnected';state.issue=null;}
     this.clients.get(chatId)?.close();
     this.clients.delete(chatId);
     return true;
   }
   forget(chatId: string) {
+    this.repo.saveSetting('chat.connection/'+chatId,null);
     this.disconnect(chatId);
     this.states.delete(chatId);
     this.repo.saveSetting(`antigravity.session/${chatId}`, null);

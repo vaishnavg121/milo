@@ -370,7 +370,7 @@ export function SessionToolbar({
           />
           <span className="model-choice-label">
             {antigravity
-              ? `Antigravity${acpLabel ? ' · ' + acpLabel : ''}`
+              ? `Antigravity${runtimeControl?.state?.connectionName ? ' · '+runtimeControl.state.connectionName : ''}${acpLabel ? ' · ' + acpLabel : ''}`
               : current?.name || 'Choose model'}
           </span>
           {!antigravity && current && (

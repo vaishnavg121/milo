@@ -132,11 +132,20 @@ const dockNodeSchema = z.union([dockLeaf, dockBranch(dockLevel2)]);
 const acpSession = { workspaceId: id, chatId: id };
 const acpValue = z.string().min(1).max(300).refine(s => !/[\x00-\x1f]/.test(s));
 export const schemas = {
+  'recovery.prepare':z.strictObject({workspaceId:id,chatId:id}),
+  'recovery.accept':z.strictObject({id,runtime:z.enum(['opencode','antigravity']),profileId:id.optional(),approved:z.boolean()}),
+  'antigravity.install':z.strictObject({action:z.enum(['start','cancel','state'])}),
+  'connections.list': empty,
+  'connections.add': z.strictObject({name}),
+  'connections.update': z.strictObject({id,name:name.optional(),makeDefault:z.boolean().optional(),defaults:z.record(acpValue,acpValue).refine(v=>Object.keys(v).length<=8).optional()}),
+  'connections.remove': z.strictObject({id}),
+  'connections.bind': z.strictObject({chatId:id,profileId:id}),
+  'connections.current': z.strictObject({chatId:id}),
   'tools.take': empty,
-  'antigravity.credentials': empty,
+  'antigravity.credentials': z.strictObject({profileId:id}).optional(),
   'antigravity.setupCancel': empty,
-  'antigravity.inspect': z.strictObject({ workspaceId: id }),
-  'antigravity.setup': z.strictObject({ workspaceId: id, action: z.enum(['terminal', 'key']) }),
+  'antigravity.inspect': z.strictObject({ workspaceId: id, profileId:id.optional() }),
+  'antigravity.setup': z.strictObject({ workspaceId: id, action: z.enum(['terminal', 'key']), profileId:id.optional() }),
   'runtime.get': z.strictObject({ chatId: id }),
   'runtime.select': z.strictObject({ chatId: id, runtime: z.enum(['opencode', 'antigravity']) }),
   'antigravity.detect': empty,

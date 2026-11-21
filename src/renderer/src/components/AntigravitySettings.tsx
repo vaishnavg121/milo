@@ -1,3 +1,4 @@
+import { ConnectionManager } from './ConnectionManager';
 import { useEffect, useState } from 'react';
 import type { AntigravityDetection, AntigravityOperations } from '../../../shared/antigravity';
 import { request } from '../state';
@@ -6,18 +7,19 @@ import { Button } from './ui';
 import { SettingsGroup } from './SettingsControls';
 export function AntigravitySettings() {
   const { workspace } = useAgent();
+  const [profileId,setProfileId]=useState<string|undefined>();
   const [detection, setDetection] = useState<AntigravityDetection | null>(null);
   const [inspection, setInspection] = useState<AntigravityOperations['antigravity.inspect']['output'] | null>(null);
   const [credentials, setCredentials] = useState<AntigravityOperations['antigravity.credentials']['output'] | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  async function refresh() { const [d,c] = await Promise.all([request('antigravity.detect', undefined), request('antigravity.credentials', undefined)]); setDetection(d); setCredentials(c); }
+  async function refresh() { const [d,c] = await Promise.all([request('antigravity.detect', undefined), request('antigravity.credentials', profileId?{profileId}:undefined)]); setDetection({...d,apiKeyPresent:c.keyPresent}); setCredentials(c); }
   async function run(work: () => Promise<void>) { setBusy(true); setError(''); try { await work(); } catch(e) { setError((e as Error).message); } finally { setBusy(false); } }
-  useEffect(() => { void run(refresh); }, []);
+  useEffect(() => { void run(refresh); }, [profileId]);
   async function workspaceId() { return workspace?.id || (await request('workspace.open', {}))?.activeId; }
-  const connect = () => run(async () => { const id = await workspaceId(); if (id) { setInspection(await request('antigravity.inspect', {workspaceId:id})); await refresh(); } });
-  const setup = (action: 'terminal' | 'key') => run(async () => { const id = await workspaceId(); if (id) await request('antigravity.setup', {workspaceId:id,action}); });
+  const connect = () => run(async () => { const id = await workspaceId(); if (id) { setInspection(await request('antigravity.inspect', {workspaceId:id,profileId})); await refresh(); } });
+  const setup = (action: 'terminal' | 'key') => run(async () => { const id = await workspaceId(); if (id) await request('antigravity.setup', {workspaceId:id,action,profileId}); });
   const status = !detection ? 'Checking…' : !detection.installed ? 'Not installed' : !detection.compatible ? 'Unsupported version' : inspection?.error ? 'Error' : inspection?.authentication === 'acknowledged' ? 'Ready for model discovery' : !detection.apiKeyPresent ? 'Authentication required' : 'Installed';
-  return <SettingsGroup title="Antigravity" id="antigravity-management" description="Official ACP connection with an approved Gemini API key. Consumer subscription sign-in is disabled.">
+  return <><ConnectionManager onSelect={setProfileId}/><SettingsGroup title="Antigravity" id="antigravity-management" description="Official ACP connection with an approved Gemini API key. Consumer subscription sign-in is disabled.">
     <p role="status">{status}{detection?.version ? ` · ${detection.version}` : ''}</p>
     {detection?.path && <p style={{overflowWrap:'anywhere'}}>Executable: {detection.path}</p>}
     <p>{credentials?.keyPresent ? 'API key available to the native CLI.' : 'Configure an approved API key using the hidden prompt in Milo’s terminal.'} {credentials?.phase==='waiting' ? 'A secure terminal prompt is waiting.' : ''}</p>
@@ -37,5 +39,5 @@ export function AntigravitySettings() {
     {credentials?.phase==='error' && <p role="alert">The secure prompt did not complete. Start it again to retry; the previous credential is preserved.</p>}
     {inspection?.options.map(o=><details key={o.id}><summary>{o.name} · {o.values.length} choices</summary><ul>{o.values.map(v=><li key={v.value}>{v.name} <code>{v.value}</code></li>)}</ul></details>)}
     <details><summary>Troubleshooting details</summary><p>Use the composer’s single model button to choose the native model, mode and thinking level. Model discovery does not verify access or price for every entry. Google OAuth requires the system browser; consumer Antigravity login is not offered in Milo.</p><pre>{detection?.checks.map(c=>`${c.success?'OK':'Failed'} ${c.command}`).join('\n')}</pre><Button onClick={()=>void request('link.open',{url:'https://antigravity.google/docs/install?tab=cli'})}>Antigravity setup documentation</Button></details>
-  </SettingsGroup>;
+  </SettingsGroup></>;
 }

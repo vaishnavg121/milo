@@ -1,3 +1,4 @@
+import { ConnectionRecovery } from './ConnectionRecovery';
 import { useEffect, useState } from 'react';
 import type { AntigravityDetection, AntigravityState } from '../../../shared/antigravity';
 import type { RuntimeControl } from './AntigravityPicker';
@@ -14,11 +15,13 @@ export function AntigravityPanel({
   draft,
   onDraft,
   archivedMessages = [],
+  continued,
 }: {
   control: RuntimeControl;
   draft?: string;
   onDraft?: (text: string) => void;
   archivedMessages?: Message[];
+  continued?:(id:string)=>void;
 }) {
   const { workspace } = useAgent();
   const [state, setState] = useState<AntigravityState | null>(null);
@@ -70,6 +73,7 @@ export function AntigravityPanel({
           {error}
         </p>
       )}
+      <ConnectionRecovery chatId={control.chatId} workspaceId={workspace?.id} issue={state?.issue} continued={continued}/>
       <div className="agent-message-scroll">
         {archivedMessages.map((m) => (
           <ConversationMessage key={m.id} message={m} />

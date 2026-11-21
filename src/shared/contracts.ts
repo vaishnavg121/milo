@@ -1,3 +1,5 @@
+import type { RecoveryOperations } from './recovery';
+import type { ConnectionOperations } from './connections';
 import type { AntigravityOperations } from './antigravity';
 import type { ToolOperations } from './tools';
 import type { ThemeStudio, WorkspaceLayout } from './appearance';
@@ -109,7 +111,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations {
+  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };

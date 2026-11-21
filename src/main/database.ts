@@ -76,6 +76,11 @@ export class Repository {
     this.saveSetting('chat.unsent', [...this.drafts.values()]);
     return chat;
   }
+  retainDraft(id:string) {
+    const draft=this.drafts.get(id);if(!draft)return;
+    this.run('INSERT INTO chats VALUES(?,?,?,?,?,?)',draft.id,draft.title,draft.projectId,Number(draft.pinned),draft.createdAt,new Date().toISOString());
+    this.drafts.delete(id);this.saveSetting('chat.unsent',[...this.drafts.values()]);
+  }
   submitDraft(
     id: string,
     text: string,

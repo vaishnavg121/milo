@@ -1,37 +1,98 @@
 import { safeStorage } from 'electron';
 import { createServer, type Server } from 'node:net';
 import { randomUUID, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rename, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
+import { LEGACY_CONNECTION } from '../shared/connections';
+import { redactConnectionText } from './connectionErrors';
 
-export function powershellLiteral(value: string) { return `'${value.replaceAll("'", "''")}'`; }
+export function powershellLiteral(value: string) {
+  return `'${value.replaceAll("'", "''")}'`;
+}
 // The password is entered through PowerShell's secure prompt. Only an authenticated,
-// one-use local pipe carries it to main; neither the renderer nor a command argument gets it.
+// one-use local pipe carries it to main. Stored keys are never returned to the renderer.
+// Typed input still passes through the trusted xterm renderer and terminal IPC.
 export class AntigravityCredentials {
-  private key = '';
+  private saving: Promise<void> | null = null;
+  private keys = new Map<string, string>();
+  private activeProfile = LEGACY_CONNECTION;
   private server: Server | null = null;
   private timer: NodeJS.Timeout | null = null;
   private phase: 'idle' | 'waiting' | 'saved' | 'error' = 'idle';
-  constructor(private directory: string) {}
-  async load() {
-    try {
-      if (safeStorage.isEncryptionAvailable()) this.key = safeStorage.decryptString(await readFile(path.join(this.directory, 'gemini-key.bin')));
-    } catch { /* Missing or undecryptable storage never replaces an inherited CLI key. */ }
+  constructor(
+    private directory: string,
+    private onSaved?: (id: string) => void,
+  ) {}
+  private file(id: string) {
+    if (id !== LEGACY_CONNECTION && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))
+      throw Error('Invalid credential reference.');
+    return path.join(this.directory, id === LEGACY_CONNECTION ? 'gemini-key.bin' : id + '.bin');
   }
-  environment() { return { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true', ...(this.key ? { GEMINI_API_KEY: this.key } : {}) }; }
-  state() { return { phase: this.phase, keyPresent: Boolean(this.key || process.env.GEMINI_API_KEY?.trim()), encryptedStorageAvailable: safeStorage.isEncryptionAvailable() }; }
-  async prompt(): Promise<string> {
-    if (!safeStorage.isEncryptionAvailable()) throw Error('Windows encrypted credential storage is unavailable. Use an approved CLI environment instead.');
+  async load() {
+    if (!safeStorage.isEncryptionAvailable()) return;
+    const names = await readdir(this.directory).catch(() => []);
+    for (const name of names) {
+      const id = name === 'gemini-key.bin' ? LEGACY_CONNECTION : name.replace(/\.bin$/, '');
+      if (name !== 'gemini-key.bin' && !/^[a-f0-9-]{36}\.bin$/i.test(name)) continue;
+      try {
+        this.keys.set(id, safeStorage.decryptString(await readFile(this.file(id))));
+      } catch {}
+    }
+  }
+  environment(id = LEGACY_CONNECTION) {
+    const env: NodeJS.ProcessEnv = { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' };
+    delete env.GEMINI_API_KEY;
+    delete env.GOOGLE_API_KEY;
+    delete env.AGY_ADC_AUTH;
+    delete env.GOOGLE_GENAI_USE_VERTEXAI;
+    const key = this.keys.get(id) || (id === LEGACY_CONNECTION ? process.env.GEMINI_API_KEY : '');
+    if (key) env.GEMINI_API_KEY = key;
+    return env;
+  }
+  state(id = LEGACY_CONNECTION) {
+    return {
+      phase: this.activeProfile === id ? this.phase : ('idle' as const),
+      keyPresent: Boolean(
+        this.keys.get(id) || (id === LEGACY_CONNECTION && process.env.GEMINI_API_KEY?.trim()),
+      ),
+      encryptedStorageAvailable: safeStorage.isEncryptionAvailable(),
+    };
+  }
+  redact(value: string) {
+    let result = value;
+    for (const key of [...this.keys.values(), process.env.GEMINI_API_KEY || ''])
+      if (key) result = result.split(key).join('[redacted]');
+    return redactConnectionText(result);
+  }
+  async remove(id: string) {
+    if (this.server && this.activeProfile === id) this.cancel();
+    await this.saving?.catch(() => {});
+    await unlink(this.file(id)).catch((e) => {
+      if (e.code !== 'ENOENT') throw e;
+    });
+    this.keys.delete(id);
+  }
+  async prompt(profileId = LEGACY_CONNECTION): Promise<string> {
+    if (!safeStorage.isEncryptionAvailable())
+      throw Error(
+        'Windows encrypted credential storage is unavailable. Use an approved CLI environment instead.',
+      );
     if (this.server) throw Error('Finish the API-key prompt already open in the setup terminal.');
-    const pipe = `milo-gemini-${randomUUID()}`, token = randomBytes(32).toString('hex');
+    this.file(profileId);
+    this.activeProfile = profileId;
+    const pipe = `milo-gemini-${randomUUID()}`,
+      token = randomBytes(32).toString('hex');
     this.phase = 'waiting';
-    this.server = createServer(socket => {
+    this.server = createServer((socket) => {
       let data = '';
       socket.setTimeout(10000, () => socket.destroy());
       socket.on('error', () => {});
-      socket.on('data', async chunk => {
+      socket.on('data', async (chunk) => {
         data += chunk.toString('utf8');
-        if (Buffer.byteLength(data) > 8192) { socket.destroy(); return; }
+        if (Buffer.byteLength(data) > 8192) {
+          socket.destroy();
+          return;
+        }
         if (!data.includes('\n')) return;
         socket.pause();
         let authenticated = false;
@@ -39,23 +100,53 @@ export class AntigravityCredentials {
           const value = JSON.parse(data.slice(0, data.indexOf('\n')));
           const received = Buffer.from(typeof value.token === 'string' ? value.token : '');
           const expected = Buffer.from(token);
-          if (received.length !== expected.length || !timingSafeEqual(received, expected)) throw Error();
+          if (received.length !== expected.length || !timingSafeEqual(received, expected))
+            throw Error();
           if (this.phase !== 'waiting') throw Error();
           authenticated = true;
-          if (typeof value.key !== 'string' || !value.key.trim() || value.key.length > 4096 || /[\r\n\0]/.test(value.key)) {
-            this.phase='error';this.close();throw Error();
+          if (
+            typeof value.key !== 'string' ||
+            !value.key.trim() ||
+            value.key.length > 4096 ||
+            /[\r\n\0]/.test(value.key)
+          ) {
+            this.phase = 'error';
+            this.close();
+            throw Error();
           }
-          await mkdir(this.directory, { recursive: true });
-          const file = path.join(this.directory, 'gemini-key.bin'), temporary = file + '.new';
-          await writeFile(temporary, safeStorage.encryptString(value.key.trim()), { mode: 0o600 });
-          await rename(temporary, file);
-          this.key = value.key.trim();
+          const save = async () => {
+            const file = this.file(profileId),
+              temporary = file + '.' + randomUUID() + '.new';
+            try {
+              await mkdir(this.directory, { recursive: true });
+              if (this.phase !== 'waiting') throw Error('Setup cancelled');
+              await writeFile(temporary, safeStorage.encryptString(value.key.trim()), {
+                mode: 0o600,
+                flag: 'wx',
+              });
+              if (this.phase !== 'waiting') throw Error('Setup cancelled');
+              await rename(temporary, file);
+              this.keys.set(profileId, value.key.trim());
+              this.onSaved?.(profileId);
+            } finally {
+              await unlink(temporary).catch(() => {});
+            }
+          };
+          this.saving = save();
+          try {
+            await this.saving;
+          } finally {
+            this.saving = null;
+          }
           this.phase = 'saved';
           socket.end('OK\n');
           data = '';
           this.close();
         } catch {
-          if(authenticated) { this.phase='error';this.close(); }
+          if (authenticated) {
+            this.phase = 'error';
+            this.close();
+          }
           data = '';
           socket.end('ERROR\n');
         }
@@ -65,7 +156,10 @@ export class AntigravityCredentials {
       this.server!.once('error', reject);
       this.server!.listen(`\\\\.\\pipe\\${pipe}`, resolve);
     });
-    this.timer = setTimeout(() => { this.phase = 'error'; this.close(); }, 180000);
+    this.timer = setTimeout(() => {
+      this.phase = 'error';
+      this.close();
+    }, 180000);
     this.timer.unref();
     return `$miloSecret = Read-Host 'Approved Gemini API key (hidden)' -AsSecureString; $miloPointer = [IntPtr]::Zero; $miloPipe = $null; try { $miloPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($miloSecret); $miloPipe = [IO.Pipes.NamedPipeClientStream]::new('.', ${powershellLiteral(pipe)}, [IO.Pipes.PipeDirection]::InOut); $miloPipe.Connect(10000); $miloWriter = [IO.StreamWriter]::new($miloPipe, [Text.UTF8Encoding]::new($false), 1024, $true); $miloWriter.AutoFlush = $true; $miloWriter.WriteLine((@{token=${powershellLiteral(token)};key=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($miloPointer)} | ConvertTo-Json -Compress)); $miloReader = [IO.StreamReader]::new($miloPipe); if ($miloReader.ReadLine() -eq 'OK') { $env:GEMINI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($miloPointer); Write-Host 'API key saved with Windows encryption. The native CLI environment is ready. Return to Milo and refresh.' } else { Write-Host 'API key was not saved. Return to Milo and try again.' } } catch { Write-Host 'Secure setup did not complete. Return to Milo and try again.' } finally { if ($miloPointer -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($miloPointer) }; if ($miloPipe) { $miloPipe.Dispose() }; if ($miloSecret) { $miloSecret.Dispose() }; Remove-Variable miloSecret,miloPointer,miloPipe,miloWriter,miloReader -ErrorAction SilentlyContinue }\r`;
   }
@@ -75,5 +169,9 @@ export class AntigravityCredentials {
     this.server?.close();
     this.server = null;
   }
-  cancel() { if(this.phase==='waiting')this.phase='idle';this.close();return true; }
+  cancel() {
+    if (this.phase === 'waiting') this.phase = 'idle';
+    this.close();
+    return true;
+  }
 }

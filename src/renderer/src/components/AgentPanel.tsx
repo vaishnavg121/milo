@@ -721,10 +721,10 @@ export function AgentPanel(props: ComponentProps<typeof OpenCodePanel>) {
     return () => { live = false; };
   }, [props.chatId]);
   const control: RuntimeControl | undefined = props.chatId ? {
-    runtime, chatId: props.chatId,
+    runtime, chatId: props.chatId, setup:props.openSettings,
     select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); },
   } : undefined;
   return <>{runtimeError && <p role="alert">{runtimeError}</p>}{runtime === 'antigravity' && control
-    ? <AntigravityPanel control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} />
+    ? <AntigravityPanel continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} />
     : <OpenCodePanel {...props} runtimeControl={control} />}</>;
 }

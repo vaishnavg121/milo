@@ -214,6 +214,12 @@ export class AntigravityAdapter {
       this.loading = false;
     }
   }
+  async listSessions() {
+    if (!this.initialized?.agentCapabilities?.sessionCapabilities?.list)
+      throw Error('The installed ACP server does not advertise session listing.');
+    return this.peer().request(acp.methods.agent.session.list, { cwd: this.cwd },
+      { stopWaitingOnCancel:true,cancellationSignal:AbortSignal.timeout(15000) });
+  }
   async configure(values: Record<string, string>) {
     if (this.running || !this.sessionId) throw Error('Connect an idle session first.');
     for (const [id, value] of Object.entries(values))

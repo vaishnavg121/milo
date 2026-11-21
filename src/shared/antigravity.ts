@@ -1,3 +1,4 @@
+import type { ConnectionIssue } from './connections';
 export type CodingRuntime = 'opencode' | 'antigravity';
 export type AcpOption = {
   id: string;
@@ -37,6 +38,9 @@ export type AcpPermission = {
   choices: { id: string; name: string; kind: string }[];
 };
 export type AntigravityState = {
+  connectionId?: string;
+  connectionName?: string;
+  issue?: ConnectionIssue | null;
   detection: AntigravityDetection;
   phase: 'missing' | 'disconnected' | 'connecting' | 'setup-required' | 'connected' | 'error';
   error: string;
@@ -54,11 +58,13 @@ export type AntigravityState = {
   usage: null;
   authentication?: 'gemini-api-key';
 };
+export type AntigravityInstallState={phase:'idle'|'checking'|'downloading'|'verifying'|'installing'|'complete'|'cancelled'|'error';bytes:number;version:string;error:string;sha512:string;signature:string};
 export interface AntigravityOperations {
+  'antigravity.install': {input:{action:'start'|'cancel'|'state'};output:AntigravityInstallState};
   'antigravity.setupCancel': { input: undefined; output: boolean };
-  'antigravity.inspect': { input: { workspaceId: string }; output: { detection: AntigravityDetection; protocolVersion: number | null; server: string; options: AcpOption[]; authentication: 'missing' | 'acknowledged'; error: string; executionSupported: false } };
-  'antigravity.credentials': { input: undefined; output: { phase: 'idle' | 'waiting' | 'saved' | 'error'; keyPresent: boolean; encryptedStorageAvailable: boolean } };
-  'antigravity.setup': { input: { workspaceId: string; action: 'terminal' | 'key' }; output: boolean };
+  'antigravity.inspect': { input: { workspaceId: string; profileId?: string }; output: { detection: AntigravityDetection; protocolVersion: number | null; server: string; options: AcpOption[]; authentication: 'missing' | 'acknowledged'; error: string; issue?: ConnectionIssue | null; executionSupported: false } };
+  'antigravity.credentials': { input: { profileId: string } | undefined; output: { phase: 'idle' | 'waiting' | 'saved' | 'error'; keyPresent: boolean; encryptedStorageAvailable: boolean } };
+  'antigravity.setup': { input: { workspaceId: string; action: 'terminal' | 'key'; profileId?: string }; output: boolean };
   'runtime.get': { input: { chatId: string }; output: CodingRuntime };
   'runtime.select': { input: { chatId: string; runtime: CodingRuntime }; output: CodingRuntime };
   'antigravity.detect': { input: undefined; output: AntigravityDetection };
