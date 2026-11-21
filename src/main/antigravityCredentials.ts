@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile, rename, readdir, unlink } from 'node:fs/pro
 import path from 'node:path';
 import { LEGACY_CONNECTION } from '../shared/connections';
 import { redactConnectionText } from './connectionErrors';
+import { decryptWindowsSecret, encryptWindowsSecret, isWindowsSecret } from './windowsSecrets';
 
 export function powershellLiteral(value: string) {
   return `'${value.replaceAll("'", "''")}'`;
@@ -15,6 +16,8 @@ export function powershellLiteral(value: string) {
 export class AntigravityCredentials {
   private saving: Promise<void> | null = null;
   private keys = new Map<string, string>();
+  private loadFailures = new Set<string>();
+  private storageAvailable = false;
   private activeProfile = LEGACY_CONNECTION;
   private server: Server | null = null;
   private timer: NodeJS.Timeout | null = null;
@@ -29,14 +32,23 @@ export class AntigravityCredentials {
     return path.join(this.directory, id === LEGACY_CONNECTION ? 'gemini-key.bin' : id + '.bin');
   }
   async load() {
-    if (!safeStorage.isEncryptionAvailable()) return;
+    this.storageAvailable = process.platform === 'win32';
+    if (!this.storageAvailable) return;
     const names = await readdir(this.directory).catch(() => []);
     for (const name of names) {
       const id = name === 'gemini-key.bin' ? LEGACY_CONNECTION : name.replace(/\.bin$/, '');
       if (name !== 'gemini-key.bin' && !/^[a-f0-9-]{36}\.bin$/i.test(name)) continue;
       try {
-        this.keys.set(id, safeStorage.decryptString(await readFile(this.file(id))));
-      } catch {}
+        const bytes = await readFile(this.file(id));
+        if (isWindowsSecret(bytes)) this.keys.set(id, await decryptWindowsSecret(bytes));
+        else {
+          if (!(await safeStorage.isAsyncEncryptionAvailable()))
+            throw Error('Legacy storage unavailable.');
+          this.keys.set(id, (await safeStorage.decryptStringAsync(bytes)).result);
+        }
+      } catch {
+        this.loadFailures.add(id);
+      }
     }
   }
   environment(id = LEGACY_CONNECTION) {
@@ -45,17 +57,28 @@ export class AntigravityCredentials {
     delete env.GOOGLE_API_KEY;
     delete env.AGY_ADC_AUTH;
     delete env.GOOGLE_GENAI_USE_VERTEXAI;
-    const key = this.keys.get(id) || (id === LEGACY_CONNECTION ? process.env.GEMINI_API_KEY : '');
+    const key =
+      this.keys.get(id) ||
+      (id === LEGACY_CONNECTION && !this.loadFailures.has(id) ? process.env.GEMINI_API_KEY : '');
     if (key) env.GEMINI_API_KEY = key;
     return env;
   }
   state(id = LEGACY_CONNECTION) {
     return {
-      phase: this.activeProfile === id ? this.phase : ('idle' as const),
+      phase:
+        this.loadFailures.has(id) && this.phase !== 'waiting'
+          ? ('error' as const)
+          : this.activeProfile === id
+            ? this.phase
+            : ('idle' as const),
+      storageError: this.loadFailures.has(id),
       keyPresent: Boolean(
-        this.keys.get(id) || (id === LEGACY_CONNECTION && process.env.GEMINI_API_KEY?.trim()),
+        this.keys.get(id) ||
+        (id === LEGACY_CONNECTION &&
+          !this.loadFailures.has(id) &&
+          process.env.GEMINI_API_KEY?.trim()),
       ),
-      encryptedStorageAvailable: safeStorage.isEncryptionAvailable(),
+      encryptedStorageAvailable: this.storageAvailable,
     };
   }
   redact(value: string) {
@@ -71,13 +94,16 @@ export class AntigravityCredentials {
       if (e.code !== 'ENOENT') throw e;
     });
     this.keys.delete(id);
+    this.loadFailures.delete(id);
   }
   async prompt(profileId = LEGACY_CONNECTION): Promise<string> {
-    if (!safeStorage.isEncryptionAvailable())
+    this.storageAvailable = process.platform === 'win32';
+    if (!this.storageAvailable)
       throw Error(
         'Windows encrypted credential storage is unavailable. Use an approved CLI environment instead.',
       );
-    if (this.server) throw Error('Finish the API-key prompt already open in the setup terminal.');
+    if (this.server || this.saving)
+      throw Error('Finish the API-key prompt already open in the setup terminal.');
     this.file(profileId);
     this.activeProfile = profileId;
     const pipe = `milo-gemini-${randomUUID()}`,
@@ -120,13 +146,14 @@ export class AntigravityCredentials {
             try {
               await mkdir(this.directory, { recursive: true });
               if (this.phase !== 'waiting') throw Error('Setup cancelled');
-              await writeFile(temporary, safeStorage.encryptString(value.key.trim()), {
+              await writeFile(temporary, await encryptWindowsSecret(value.key.trim()), {
                 mode: 0o600,
                 flag: 'wx',
               });
               if (this.phase !== 'waiting') throw Error('Setup cancelled');
               await rename(temporary, file);
               this.keys.set(profileId, value.key.trim());
+              this.loadFailures.delete(profileId);
               this.onSaved?.(profileId);
             } finally {
               await unlink(temporary).catch(() => {});

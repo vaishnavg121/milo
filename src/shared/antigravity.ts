@@ -63,7 +63,7 @@ export interface AntigravityOperations {
   'antigravity.install': {input:{action:'start'|'cancel'|'state'};output:AntigravityInstallState};
   'antigravity.setupCancel': { input: undefined; output: boolean };
   'antigravity.inspect': { input: { workspaceId: string; profileId?: string }; output: { detection: AntigravityDetection; protocolVersion: number | null; server: string; options: AcpOption[]; authentication: 'missing' | 'acknowledged'; error: string; issue?: ConnectionIssue | null; executionSupported: false } };
-  'antigravity.credentials': { input: { profileId: string } | undefined; output: { phase: 'idle' | 'waiting' | 'saved' | 'error'; keyPresent: boolean; encryptedStorageAvailable: boolean } };
+  'antigravity.credentials': { input: { profileId: string } | undefined; output: { phase: 'idle' | 'waiting' | 'saved' | 'error'; storageError?: boolean; keyPresent: boolean; encryptedStorageAvailable: boolean } };
   'antigravity.setup': { input: { workspaceId: string; action: 'terminal' | 'key'; profileId?: string }; output: boolean };
   'runtime.get': { input: { chatId: string }; output: CodingRuntime };
   'runtime.select': { input: { chatId: string; runtime: CodingRuntime }; output: CodingRuntime };

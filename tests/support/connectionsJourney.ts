@@ -170,6 +170,9 @@ export async function connectionsJourney(
     ).toContainText('Verification required');
     await page.locator('#connection-management').scrollIntoViewIfNeeded();
     await page.screenshot({ path: out + '/connections.png', caret: 'hide' });
+    // A failed stored legacy key must not silently fall back to an inherited key.
+    const damaged = Buffer.from('MILO-SYNTHETIC-DAMAGED-CIPHERTEXT');
+    await writeFile(path.join(data, 'credentials', 'gemini-key.bin'), damaged);
     await close();
     app = await launch(data);
     page = await app.firstWindow();
@@ -182,6 +185,17 @@ export async function connectionsJourney(
       window.milo.invoke('connections.list', undefined),
     );
     expect(stored.ok && stored.value.find((p) => p.id === selected.id)?.keyPresent).toBe(true);
+    expect(
+      stored.ok &&
+        stored.value.find((p) => p.name === 'Existing Gemini API connection')?.keyPresent,
+    ).toBe(false);
+    const failed = await page.evaluate(async () =>
+      window.milo.invoke('antigravity.credentials', undefined),
+    );
+    expect(failed.ok && failed.value.storageError).toBe(true);
+    expect((await readFile(path.join(data, 'credentials', 'gemini-key.bin'))).equals(damaged)).toBe(
+      true,
+    );
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
     });
@@ -205,6 +219,8 @@ export async function connectionsJourney(
           realPowerShell: true,
           syntheticKeyOnly: true,
           encryptedProfileCredential: true,
+          userBoundDpapi: true,
+          corruptedStoredKeyPreservedWithoutFallback: true,
           profileRenameDefaultRemovalRestart: true,
           reviewedHandoff: true,
           syntheticQuotaRecoveryOnly: true,
