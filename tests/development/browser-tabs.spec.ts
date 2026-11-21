@@ -11,6 +11,6 @@ test('development dockable browser routing and restoration', async ({ devUrl }) 
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/071-complete/browser-tabs-development',
+    'evidence/local/072/browser-tabs-development',
   );
 });

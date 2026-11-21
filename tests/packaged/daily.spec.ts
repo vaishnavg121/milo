@@ -11,6 +11,6 @@ test('packaged daily dock, tabs and zoom', async () => {
           process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/local/071-complete/daily-packaged',
+    'evidence/local/072/daily-packaged',
   );
 });

@@ -11,6 +11,6 @@ test('development native setup terminal and encrypted prompt', async ({ devUrl }
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/071-complete/setup-development',
+    'evidence/local/072/setup-development',
   );
 });

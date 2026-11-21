@@ -1,6 +1,6 @@
 # Windows packaging and verification
 
-Current local validation milestone: **0.7.1**. See [MILO_V0.7.1_COMPLETE_INTEGRATION_REPORT.md](MILO_V0.7.1_COMPLETE_INTEGRATION_REPORT.md) for actual results and the incomplete Antigravity execution gate. The installer is `release/v0.7.1/Milo-Setup-0.7.1-x64.exe`. Identity, schema v3, normal data path, installer guards and uninstall preservation remain unchanged. The older milestone sections below are historical records.
+Current local validation milestone: **0.7.2**. See [the completion report](MILO_V0.7.2_ANTIGRAVITY_ACCOUNTS_CONTINUATION_REPORT.md) for actual results and the Antigravity execution blockers. Installer: `release/v0.7.2/Milo-Setup-0.7.2-x64.exe`. This is a partial-integration validation build, not a claim of completed native coding. Identity, schema v3, normal data path and uninstall preservation remain unchanged. Older milestone sections below are historical records.
 
 ## Build
 
@@ -9,7 +9,7 @@ pnpm.cmd install --frozen-lockfile
 pnpm.cmd exec install-electron --no
 pnpm.cmd brand
 pnpm.cmd build
-pnpm.cmd exec electron-builder --win nsis --x64 '--config.directories.output=release/v0.7.1'
+pnpm.cmd exec electron-builder --win nsis --x64 '--config.directories.output=release/v0.7.2'
 $env:MILO_PACKAGED_EXE = Join-Path (Get-Location) "release/v0.7.1/win-unpacked/Milo.exe"
 pnpm.cmd test:packaged
 ```

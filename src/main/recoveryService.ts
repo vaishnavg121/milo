@@ -68,6 +68,12 @@ export class RecoveryService {
       .map((m) => `${m.role}: ${this.redact(m.content).slice(0, 4000)}`)
       .join('\n\n');
     const draft = this.redact(detail.draft || '').slice(0, 16000);
+    const originalRequest = this.redact(
+      detail.messages.find((m) => m.role === 'user')?.content || '',
+    ).slice(0, 4000);
+    const recordedTools = this.redact(
+      JSON.stringify(detail.messages.slice(-16).flatMap((m) => m.toolEvents)),
+    ).slice(0, 12000);
     const text = this.redact(
       `Context handoff from Milo ${this.native.runtime(chatId)} conversation. This is a new session, not native resume.\n\nWorkspace: ${root}\nOriginal conversation: ${detail.chat.title}\nPending user request:\n${draft || '(No pending draft)'}\n\nRecent recorded conversation:\n${recent || '(No executed message history recorded)'}\n\nObserved Git branch: ${git.branch || 'Unknown'}\nObserved changed files (SHA-256; null means not verified):\n${JSON.stringify(files, null, 2)}\n\nNative activity recorded in current process:\n${
         (nativeState?.activity || [])
@@ -76,13 +82,17 @@ export class RecoveryService {
           .join('\n') || '(None)'
       }\n\n${warnings.join('\n')}\n\nReinspect current files and test state. Continue only unfinished work; do not repeat edits or commands based solely on this handoff.`,
     );
+    const completeText = `${text}\n\nOriginal recorded user request:\n${originalRequest || '(None recorded)'}\n\nRecent recorded tool results (bounded):\n${recordedTools}`;
     return {
-      text,
+      text: completeText,
       files,
       warnings,
       fingerprint: digest(
         JSON.stringify({
           root,
+          title: detail.chat.title,
+          originalRequest,
+          recordedTools,
           draft,
           recent,
           files,

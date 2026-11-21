@@ -9,6 +9,6 @@ test('development native application zoom', async ({ devUrl }) => {
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/071-complete/zoom-development',
+    'evidence/local/072/zoom-development',
   );
 });

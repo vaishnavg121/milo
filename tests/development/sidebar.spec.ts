@@ -9,6 +9,6 @@ test('development sidebar overlay and context menus', async ({ devUrl }) => {
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/071-complete/sidebar-development',
+    'evidence/local/072/sidebar-development',
   );
 });

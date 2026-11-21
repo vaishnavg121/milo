@@ -67,6 +67,7 @@ export async function connectionsJourney(
     expect(selected.isDefault).toBe(true);
     await page.getByRole('button', { name: 'Manage Calculator API', exact: true }).click();
     await page.getByRole('button', { name: 'Configure this key', exact: true }).click();
+    await page.screenshot({ path: out + '/onboarding.png', caret: 'hide' });
     await page.getByRole('button', { name: 'Open hidden key prompt', exact: true }).click();
     await expect.poll(() => app.evaluate(() => (globalThis as any).setupSessions.length)).toBe(1);
     const terminal = await app.evaluate(() => (globalThis as any).setupSessions[0]);
@@ -159,6 +160,7 @@ export async function connectionsJourney(
     await expect(
       page.getByRole('article', { name: 'Connection Calculator API', exact: true }),
     ).toContainText('Verification required');
+    await page.locator('#connection-management').scrollIntoViewIfNeeded();
     await page.screenshot({ path: out + '/connections.png', caret: 'hide' });
     await close();
     app = await launch(data);

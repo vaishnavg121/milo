@@ -1,18 +1,18 @@
-# Milo · 0.7.1
+# Milo · 0.7.2
 
 Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Real NVIDIA inference and coding are verified in packaged v0.5.1 using `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`. The earlier Gemma-specific timeout remains unresolved. TLS validation remains enabled; no paid-model tests were run.**
 
 ![Milo Settings](evidence/v0.7.0/settings-packaged/appearance.png)
 
-## Runtime status after the v0.7.1 audit
+## Runtime status in v0.7.2
 
-The single model chip now opens a full-width, keyboard-accessible picker with properly separated provider rows and no trailing glyph. Animated backgrounds use 18-second Slow, 8-second Normal and 3.5-second Fast cycles, while Solid runs no ambient animation. Existing theme preferences remain compatible.
+OpenCode remains the working coding runtime. Antigravity uses Google's official CLI ACP interface with approved Gemini API keys. Consumer sign-in and unverified enterprise routes are disabled. **Antigravity prompting and coding remain blocked in main:** installed workspace/tool/subagent containment and real Allow/Deny execution are not verified. The one approved free-tier `gemini-3.8-flash` response attempt returned 503 / UNAVAILABLE; no successful response or coding result is claimed.
 
-Google Antigravity is available from **Change runtime** in that same popover. The source now discovers the official CLI in `%LOCALAPPDATA%\agy\bin` and supports choosing an absolute executable through a native dialog. Installed `agy` **1.5.8** was verified with ACP v1, API-key authentication acknowledgment, exact native model/thinking options and same-session recovery. The desktop IDE does not substitute for the CLI. Use the [official CLI setup guide](https://antigravity.google/docs/install?tab=cli), then Check installation again.
+Settings → AI & Agents → Connections offers optional guided setup, a consent-based official missing-CLI installer, independent encrypted API-key profiles, exact discovered model/thinking defaults, and manual profile selection for new conversations. Existing chats keep their original connection/session. Removing a connection preserves chats and project files. No automatic account rotation, paid fallback, or prompt replay is performed.
 
-Consumer Google sign-in is disabled in Milo. The implemented route uses an approved `GEMINI_API_KEY` in the main/native environment and a separate Milo-owned Gemini-provider profile. Keep keys out of chats and workspace files. The user's approved free-tier-only `gemini-3.8-flash` returned native **503 / UNAVAILABLE** errors during minimal response verification; no successful answer or real coding result is claimed. No paid or unknown-cost model was requested.
+A classified connection problem can open a reviewed continuation dialog. It inspects current Git state, preserves the source draft, and creates a separate OpenCode draft only after consent and a fresh file-state check. Select an authorized model and press Send yourself. This is a local context handoff, not native session transfer. Save unsaved buffers first. Review checkpoints expire after 15 minutes and are not persisted across app restart.
 
-**Antigravity prompting and coding remain disabled in Electron’s main process.** Native workspace/tool/subagent containment and real Allow/Deny coding still require verification. OpenCode remains the working coding runtime. Existing conversations retain their original runtime and native IDs; start a new chat when changing a bound conversation's runtime. See the [v0.7.1 completion audit](MILO_V0.7.1_ANTIGRAVITY_COMPLETION_REPORT.md) for actual protocol evidence and blockers. The local v0.7.1 validation build includes terminal setup, browser tabs and visible theme motion; Antigravity agent execution remains incomplete. See the [current integration report](MILO_V0.7.1_COMPLETE_INTEGRATION_REPORT.md). The existing v0.7.0 installer is preserved.
+The [v0.7.2 report](MILO_V0.7.2_ANTIGRAVITY_ACCOUNTS_CONTINUATION_REPORT.md) records live evidence, packaged tests and remaining blockers. The local installer is `release/v0.7.2/Milo-Setup-0.7.2-x64.exe`; older releases are retained. The existing single model picker, context indicator, browser, terminal, docking and theme motion remain in place.
 
 ## Run the desktop app
 

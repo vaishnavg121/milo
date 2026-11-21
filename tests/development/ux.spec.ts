@@ -9,6 +9,6 @@ test('development conversation-first UX and retained work context', async ({ dev
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/071-complete/development-ux',
+    'evidence/local/072/development-ux',
   );
 });

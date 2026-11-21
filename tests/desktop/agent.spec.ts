@@ -9,7 +9,7 @@ test('installed OpenCode connects, discovers, creates and resumes through native
   const root = await mkdtemp(path.join(tmpdir(), 'milo-agent-desktop-'));
   let app = await launch(path.join(root, 'data'));
   try {
-    const session = await agentConnectionJourney(app, root, 'evidence/local/071-complete/desktop-agent');
+    const session = await agentConnectionJourney(app, root, 'evidence/local/072/desktop-agent');
     await app.close();
     app = await launch(path.join(root, 'data'));
     await agentResumeJourney(app, session);

@@ -138,8 +138,8 @@ test('two conversations use isolated native sessions and one cancellation does n
     ]);
     assert.notEqual(sa.sessionId, sb.sessionId);
     await f.service.cancel(f.workspaceId, a.id);
-    assert(f.clients.find(v=>v.client.sessionId===sa.sessionId).client.cancelled);
-    assert.equal(f.clients.find(v=>v.client.sessionId===sb.sessionId).client.closed, false);
+    assert(f.clients.find((v) => v.client.sessionId === sa.sessionId).client.cancelled);
+    assert.equal(f.clients.find((v) => v.client.sessionId === sb.sessionId).client.closed, false);
     assert.equal(f.service.state(f.workspaceId, b.id).turn, 'idle');
     assert.equal(f.clients[0].env.GEMINI_API_KEY, f.clients[1].env.GEMINI_API_KEY);
     assert.throws(() => f.service.prompt(f.workspaceId, a.id, 'no'), /unavailable/);
@@ -147,6 +147,30 @@ test('two conversations use isolated native sessions and one cancellation does n
     f.close();
   }
 });
+test('native configuration failures are classified and redacted before crossing IPC', async () => {
+  const f = fixture();
+  try {
+    const chat = f.repo.createChat('Configuration error');
+    f.service.select(chat.id, 'antigravity');
+    await f.service.connect(f.workspaceId, chat.id);
+    f.clients[0].client.configure = async () => {
+      throw Error('HTTP 401 api_key=SYNTHETIC-PRIVATE-VALUE');
+    };
+    await assert.rejects(
+      f.service.configure(f.workspaceId, chat.id, { model: 'fixture' }),
+      (error) => {
+        assert(error instanceof Error);
+        assert(!error.message.includes('SYNTHETIC-PRIVATE-VALUE'));
+        assert(error.message.includes('[redacted]'));
+        return true;
+      },
+    );
+    assert.equal(f.service.state(f.workspaceId, chat.id).issue?.kind, 'authentication');
+  } finally {
+    f.close();
+  }
+});
+
 test('profile binding never falls back to another credential, and replacing a key cannot rebind a saved session', async () => {
   const f = fixture();
   try {

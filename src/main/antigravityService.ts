@@ -392,6 +392,10 @@ export class AntigravityService {
           values: Object.fromEntries(adapter.options.map((o) => [o.id, o.currentValue])),
         });
       state.error = '';
+      state.issue = null;
+    } catch (error) {
+      this.failure(error, state);
+      throw Error(state.issue?.message || state.error);
     } finally {
       this.busy.delete(chatId);
     }

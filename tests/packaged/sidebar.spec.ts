@@ -10,6 +10,6 @@ test('packaged sidebar overlay and context menus', async () => {
           process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/local/071-complete/sidebar-packaged',
+    'evidence/local/072/sidebar-packaged',
   );
 });

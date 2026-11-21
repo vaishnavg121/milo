@@ -11,6 +11,6 @@ test('development real-time ambient motion and accessibility', async ({ devUrl }
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/071-complete/ambient-development',
+    'evidence/local/072/ambient-development',
   );
 });

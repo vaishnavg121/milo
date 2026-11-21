@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createServer } from 'node:http';
 export async function browserJourney(
   launch: (data: string) => Promise<ElectronApplication>,
-  evidence = 'evidence/local/071-complete/ux',
+  evidence = 'evidence/local/072/ux',
 ) {
   const root = await mkdtemp(path.join(tmpdir(), 'milo-preview-'));
   const server = createServer((req, res) => {

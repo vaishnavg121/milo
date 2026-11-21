@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { launch } from './helpers';
 import { draftNavigationJourney, attachmentKeyboardJourney } from '../support/hardeningJourney';
 
-const evidence = 'evidence/local/071-complete/hardening';
+const evidence = 'evidence/local/072/hardening';
 test('new-chat OpenCode setup can scroll to its final action in a small window', async () => {
   const data = await mkdtemp(path.join(tmpdir(), 'milo-qa-setup-'));
   const app = await launch(data);

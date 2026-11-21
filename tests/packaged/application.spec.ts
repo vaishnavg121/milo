@@ -48,9 +48,9 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
       .click();
     await expect(page.locator('.message')).toContainText('Packaged milestone evidence');
     expect(externalRequests).toEqual([]);
-    await mkdir('evidence/local/071-complete/packaged', { recursive: true });
+    await mkdir('evidence/local/072/packaged', { recursive: true });
     await page.screenshot({
-      path: 'evidence/local/071-complete/packaged/packaged.png',
+      path: 'evidence/local/072/packaged/packaged.png',
       animations: 'disabled',
     });
     const identity = await app.evaluate(({ app, BrowserWindow }) => ({
@@ -67,7 +67,7 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
       })(),
     }));
     await writeFile(
-      'evidence/local/071-complete/packaged-identity.json',
+      'evidence/local/072/packaged-identity.json',
       JSON.stringify(identity, null, 2) + '\n',
     );
     const closing = app.waitForEvent('close');

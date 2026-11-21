@@ -323,7 +323,7 @@ async function dispatch(operation: Operation, input: any) {
     const detected=await antigravity.detect();
     if(detected.installed)throw Error('Antigravity is already installed. This missing-CLI installer will not overwrite it. Use the official update guide for an incompatible installation.');
     const choice=await dialog.showMessageBox(mainWindow!,{type:'question',title:'Install Antigravity CLI?',message:'Download and install Google’s official CLI for this Windows user?',detail:'Milo will verify the published SHA-512 and check any Windows signature before execution. No remote script is executed. Existing installations are not replaced. No administrator access is requested.',buttons:['Cancel','Install official CLI'],defaultId:0,cancelId:0});
-    if(choice.response!==1)return nativeInstaller.snapshot();
+    if(choice.response!==1){nativeInstaller.cancel();return nativeInstaller.snapshot();}
     return nativeInstaller.start();
   }
   if(operation.startsWith('connections.')) {

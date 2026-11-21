@@ -70,6 +70,7 @@ export class AntigravityInstaller {
   }
   cancel() {
     this.controller?.abort();
+    if (!this.controller && this.state.phase !== 'complete') this.state.phase = 'cancelled';
     return true;
   }
   start() {
@@ -122,7 +123,8 @@ export class AntigravityInstaller {
       this.state.sha512 = hash.digest('hex');
       if (this.state.sha512 !== m.sha512)
         throw Error('The published SHA-512 did not match. Nothing was installed or executed.');
-      const signatureEnvironment={...process.env};delete signatureEnvironment.PSModulePath;
+      const signatureEnvironment = { ...process.env };
+      delete signatureEnvironment.PSModulePath;
       const signature = await this.run(
         path.join(
           process.env.SystemRoot || 'C:\\Windows',
@@ -137,7 +139,13 @@ export class AntigravityInstaller {
           '-Command',
           `$ErrorActionPreference='Stop'; Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop; $s=Get-AuthenticodeSignature -LiteralPath ${powershellLiteral(file)}; [pscustomobject]@{status=[string]$s.Status;subject=[string]$s.SignerCertificate.Subject} | ConvertTo-Json -Compress`,
         ],
-        { windowsHide: true, shell: false, timeout: 15000, maxBuffer: 16384,env:signatureEnvironment },
+        {
+          windowsHide: true,
+          shell: false,
+          timeout: 15000,
+          maxBuffer: 16384,
+          env: signatureEnvironment,
+        },
       );
       const signed = JSON.parse(signature.stdout);
       this.state.signature = String(signed.status);

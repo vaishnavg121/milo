@@ -10,6 +10,6 @@ test('development laptop readability and device scaling', async ({ devUrl }) => 
         args: ['.', `--force-device-scale-factor=${scale}`],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/071-complete/readability-development',
+    'evidence/local/072/readability-development',
   );
 });
