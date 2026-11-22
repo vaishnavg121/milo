@@ -1,0 +1,14 @@
+{
+  "realPowerShell": true,
+  "syntheticKeyOnly": true,
+  "encryptedProfileCredential": true,
+  "userBoundDpapi": true,
+  "corruptedStoredKeyPreservedWithoutFallback": true,
+  "profileRenameDefaultRemovalRestart": true,
+  "reviewedHandoff": true,
+  "syntheticQuotaRecoveryOnly": true,
+  "changedFileRejected": true,
+  "originalDraftPreserved": true,
+  "noFileEditsByHandoff": true,
+  "automaticProviderRequests": 0
+}
