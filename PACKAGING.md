@@ -1,6 +1,6 @@
 # Windows packaging and verification
 
-Current local validation milestone: **0.7.2**. See [the completion report](MILO_V0.7.2_ANTIGRAVITY_ACCOUNTS_CONTINUATION_REPORT.md) for actual results and the Antigravity execution blockers. Installer: `release/v0.7.2/Milo-Setup-0.7.2-x64.exe`. This is a partial-integration validation build, not a claim of completed native coding. Identity, schema v3, normal data path and uninstall preservation remain unchanged. Older milestone sections below are historical records.
+The current local validation milestone is **0.7.3**. The installer is available at `release/Milo-Setup-0.7.3-x64.exe`. See [the completion report](MILO_V0.7.3_AUTHENTICATION_PICKER_REPORT.md) for results and Antigravity execution blockers. Antigravity supports setup and session metadata. Antigravity chat and coding remain disabled. Identity, schema v3, normal data path and uninstall preservation remain unchanged. Older milestone sections below are historical records.
 
 ## Build
 
@@ -9,8 +9,8 @@ pnpm.cmd install --frozen-lockfile
 pnpm.cmd exec install-electron --no
 pnpm.cmd brand
 pnpm.cmd build
-pnpm.cmd exec electron-builder --win nsis --x64 '--config.directories.output=release/v0.7.2'
-$env:MILO_PACKAGED_EXE = Join-Path (Get-Location) "release/v0.7.1/win-unpacked/Milo.exe"
+pnpm.cmd exec electron-builder --win nsis --x64 '--config.directories.output=release/v0.7.3'
+$env:MILO_PACKAGED_EXE = Join-Path (Get-Location) "release/v0.7.3/win-unpacked/Milo.exe"
 pnpm.cmd test:packaged
 ```
 
@@ -18,11 +18,11 @@ pnpm.cmd test:packaged
 
 Artifacts:
 
-- `release/v0.7.1/Milo-Setup-0.7.1-x64.exe` — local validation installer; Antigravity coding remains disabled.
-- `release/v0.7.1/win-unpacked/Milo.exe` — runnable packaged application; retain its complete directory.
-- `release/v0.7.1/Milo-Setup-0.7.1-x64.exe.blockmap` — packaging metadata, not an enabled update service.
+- `release/v0.7.3/Milo-Setup-0.7.3-x64.exe` — local validation installer; Antigravity coding remains disabled.
+- `release/v0.7.3/win-unpacked/Milo.exe` — runnable packaged application; retain its complete directory.
+- `release/v0.7.3/Milo-Setup-0.7.3-x64.exe.blockmap` — packaging metadata, not an enabled update service.
 
-This output override preserves the existing v0.7.0 release. Do not run the historical installer-smoke procedure below against an existing personal installation; upgrade/uninstall was not tested for this candidate.
+This output override preserves earlier release directories. The verified installer is also available directly in the release folder. Do not run the historical installer-smoke procedure below against an existing personal installation; upgrade/uninstall was not tested for this candidate.
 
 The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
