@@ -5,7 +5,7 @@ import { simplifiedJourney } from '../support/simplifiedJourney';
 import { browserJourney } from '../support/browserJourney';
 const launch = (data: string) =>
   electron.launch({
-    executablePath: path.resolve('release/win-unpacked/Milo.exe'),
+    executablePath: process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
     env: environment(data),
   });
 test('packaged attachments, modes, export and restored drafts', async () => {
