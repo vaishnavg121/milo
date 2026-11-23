@@ -1,7 +1,7 @@
 import { ConnectionRecovery } from './ConnectionRecovery';
 import { useEffect, useState } from 'react';
 import type { AntigravityDetection, AntigravityState } from '../../../shared/antigravity';
-import type { RuntimeControl } from './AntigravityPicker';
+import type { RuntimeControl } from './SessionToolbar';
 import type { Message } from '../../../shared/contracts';
 import { useAgent } from '../agentState';
 import { request } from '../state';

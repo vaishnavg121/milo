@@ -1,39 +1,35 @@
 import { expect, type Locator } from '@playwright/test';
-export async function openConfiguration(scope: Locator, step: 'agent' | 'effort') {
-  const chip = scope.getByRole('button', { name: 'Choose OpenCode model', exact: true });
-  await expect(chip).toBeEnabled();
-  const provider = await chip.getAttribute('data-provider'),
-    model = await chip.getAttribute('data-model'),
-    agent = await chip.getAttribute('data-agent');
-  await chip.click();
-  const pop = scope.page().getByRole('dialog', { name: 'OpenCode selection', exact: true });
-  await pop.getByRole('button',{name:'Agent & effort',exact:true}).click();
-  if (step === 'effort') await pop.locator(`[role=option][data-value="${agent}"]`).click();
+export async function openConfiguration(scope: Locator, _step: 'effort') {
+  await scope.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
+  const pop = scope.page().getByRole('dialog', { name: 'Choose model', exact: true });
+  await pop.getByRole('button', { name: /^Thinking ·/ }).click();
   return pop;
 }
 export async function choose(scope: Locator, label: string, value: string) {
-  const step = label === 'OpenCode agent' ? 'agent' : 'effort';
   const chip = scope.getByRole('button', { name: 'Choose OpenCode model', exact: true });
-  await expect(chip).toBeEnabled();
-  const variant = await chip.getAttribute('data-variant');
-  const pop = await openConfiguration(scope, step);
-  await pop
-    .getByRole('listbox', { name: label, exact: true })
-    .locator(`[role=option][data-value="${value}"]`)
-    .click();
-  if (step === 'agent') {
-    const previous = pop.locator(`[role=option][data-value="${variant || ''}"]`);
-    await (
-      (await previous.count()) ? previous : pop.locator('[role=option][data-value=""]')
-    ).click();
+  if (label === 'OpenCode agent') {
+    await scope.page().evaluate(async (value) => {
+      const ws = await window.milo.invoke('workspace.state', undefined);
+      if (!ws.ok || !ws.value.activeId) throw Error('Workspace missing');
+      const workspaceId = ws.value.activeId;
+      const result = await window.milo.invoke('agent.state', { workspaceId });
+      if (!result.ok || !result.value?.selected) throw Error('Connected session missing');
+      const { id, providerId, modelId, variantId } = result.value.selected;
+      const configured = await window.milo.invoke('agent.configure', {
+        workspaceId,
+        id,
+        providerId,
+        modelId,
+        agentId: value,
+        variantId,
+      });
+      if (!configured.ok) throw Error(configured.error);
+    }, value);
+    await expect(chip).toHaveAttribute('data-agent', value);
+    return;
   }
-  await expect(chip).toHaveAttribute(step === 'agent' ? 'data-agent' : 'data-variant', value);
-  await expect(chip).toBeEnabled();
-}
-export async function expectChoices(scope: Locator, label: string, values: string[]) {
-  const pop = await openConfiguration(scope, label === 'OpenCode agent' ? 'agent' : 'effort');
-  const options = pop.getByRole('listbox', { name: label, exact: true }).getByRole('option');
-  await expect(options).toHaveCount(values.length);
-  for (let i = 0; i < values.length; i++) await expect(options.nth(i)).toContainText(values[i]);
-  await scope.page().keyboard.press('Escape');
+  if (value === '' && (await chip.getAttribute('data-variant')) === '') return;
+  const pop = await openConfiguration(scope, 'effort');
+  await pop.locator(`[role=option][data-value="${value}"]`).click();
+  await expect(chip).toHaveAttribute('data-variant', value);
 }

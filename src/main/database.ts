@@ -49,6 +49,7 @@ export class Repository {
         if (!this.get('SELECT id FROM chats WHERE id=?', c.id)) this.drafts.set(c.id, c);
       }
     if (projectId) this.project(projectId);
+    const preferences = this.preferences();
     const existing = [...this.drafts.values()].reverse().find((c) => c.projectId === projectId);
     if (
       existing &&
@@ -56,7 +57,8 @@ export class Repository {
         fresh &&
         (this.setting<string>(`chat.draft/${existing.id}`, '').trim() ||
           this.setting<unknown[]>(`attachments.draft/${existing.id}`, []).length ||
-          this.setting<string>(`chat.mode/${existing.id}`, 'chat') === 'work')
+          this.setting<string>(`chat.mode/${existing.id}`, 'chat') !== (preferences.defaultChatMode || 'chat') ||
+          this.setting(`antigravity.session/${existing.id}`, null))
       )
     )
       return existing;
@@ -74,6 +76,8 @@ export class Repository {
     };
     this.drafts.set(chat.id, chat);
     this.saveSetting('chat.unsent', [...this.drafts.values()]);
+    if (preferences.defaultChatMode === 'work') this.saveSetting(`chat.mode/${chat.id}`, 'work');
+    if (preferences.automaticChatNames === false) this.saveSetting(`chat.autoTitle/${chat.id}`, false);
     return chat;
   }
   retainDraft(id:string) {

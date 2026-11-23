@@ -1,15 +1,21 @@
 import { compareProviders, compareModels } from '../../../shared/modelOrder';
 import { useState, useEffect } from 'react';
-import { modelHealth, type AgentModel, type ModelVerification } from '../../../shared/agent';
+import {
+  modelHealth,
+  variantLabel,
+  type AgentModel,
+  type ModelVerification,
+} from '../../../shared/agent';
 import { useAgent } from '../agentState';
-import { request } from '../state';
+import { request, useMilo } from '../state';
 import { SettingsGroup, SettingsRow } from './SettingsControls';
 import { safeDetail } from '../../../shared/diagnostics';
 import { Button, Dialog } from './ui';
-import { ModelPicker, SessionToolbar } from './ModelPicker';
-export function ModelDiagnostics() {
+import { ModelPicker } from './ModelPicker';
+export function ModelDiagnostics({ startConnecting = false }: { startConnecting?: boolean }) {
+  const { data, refresh } = useMilo();
   const [providerDetails, setProviderDetails] = useState(false);
-  const [manage, setManage] = useState(false),
+  const [manage, setManage] = useState(startConnecting),
     [inspected, setInspected] = useState<AgentModel | null>(null),
     [checkedAt, setCheckedAt] = useState<string | null>(null),
     [diagnostics, setDiagnostics] = useState(false);
@@ -134,10 +140,13 @@ export function ModelDiagnostics() {
             description={`${state?.phase || 'Disconnected'} · Last metadata check: ${checkedAt ? new Date(checkedAt).toLocaleString() : 'Not checked in this view'}`}
           >
             <Button
-              disabled={busy || !workspace}
+              disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  const r = await request('agent.connect', { workspaceId: workspace!.id });
+                  const workspaceId =
+                    workspace?.id || (await request('workspace.open', {}))?.activeId;
+                  if (!workspaceId) return;
+                  const r = await request('agent.connect', { workspaceId });
                   setCheckedAt(new Date().toISOString());
                   return r;
                 })
@@ -178,30 +187,33 @@ export function ModelDiagnostics() {
         id="provider-management"
       >
         {state?.catalogue.providers.length ? (
-          state.catalogue.providers.slice().sort(compareProviders).map((p) => (
-            <SettingsRow
-              key={p.id}
-              title={p.name}
-              description={`${p.auth === 'configured' ? 'Authentication configured' : p.auth === 'required' ? 'Setup required' : 'Authentication unknown'} · ${p.inProject ? 'available in this project' : 'not enabled in this project'}`}
-            >
-              <Button
-                disabled={busy || !workspace || !p.integrationId}
-                onClick={() =>
-                  void run(async () => {
-                    const r = await request('agent.auth', {
-                      workspaceId: workspace!.id,
-                      providerId: p.id,
-                      action: 'login',
-                    });
-                    setMessage(r.message);
-                    return r;
-                  })
-                }
+          state.catalogue.providers
+            .slice()
+            .sort(compareProviders)
+            .map((p) => (
+              <SettingsRow
+                key={p.id}
+                title={p.name}
+                description={`${p.auth === 'configured' ? 'Authentication configured' : p.auth === 'required' ? 'Setup required' : 'Authentication unknown'} · ${p.inProject ? 'available in this project' : 'not enabled in this project'}`}
               >
-                Configure {p.name}
-              </Button>
-            </SettingsRow>
-          ))
+                <Button
+                  disabled={busy || !workspace || !p.integrationId}
+                  onClick={() =>
+                    void run(async () => {
+                      const r = await request('agent.auth', {
+                        workspaceId: workspace!.id,
+                        providerId: p.id,
+                        action: 'login',
+                      });
+                      setMessage(r.message);
+                      return r;
+                    })
+                  }
+                >
+                  Configure {p.name}
+                </Button>
+              </SettingsRow>
+            ))
         ) : (
           <p className="settings-empty">
             Refresh Metadata to discover providers for this workspace.
@@ -233,6 +245,52 @@ export function ModelDiagnostics() {
             Build, Plan and configured primary agents appear after connecting OpenCode.
           </p>
         )}
+      </SettingsGroup>
+      <SettingsGroup
+        title="New OpenCode conversations"
+        id="opencode-defaults"
+        description="Save the currently selected session’s model, agent and thinking level as defaults."
+      >
+        <SettingsRow
+          title="Default configuration"
+          description={
+            data.preferences.openCodeDefaults
+              ? [
+                  data.preferences.openCodeDefaults.modelId,
+                  data.preferences.openCodeDefaults.agentId,
+                  data.preferences.openCodeDefaults.variantId || 'Default',
+                ].join(' · ')
+              : 'Choose a model in each conversation.'
+          }
+        >
+          <Button
+            disabled={!state?.selected || busy}
+            onClick={() =>
+              void run(async () => {
+                const { providerId, modelId, agentId, variantId } = state!.selected!;
+                await request('preferences.update', {
+                  openCodeDefaults: { providerId, modelId, agentId, variantId },
+                });
+                await refresh();
+              })
+            }
+          >
+            Use current selection for new chats
+          </Button>
+          {data.preferences.openCodeDefaults && (
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await request('preferences.update', { openCodeDefaults: null });
+                  await refresh();
+                })
+              }
+            >
+              Clear default
+            </Button>
+          )}
+        </SettingsRow>
       </SettingsGroup>
       <section className="model-catalog" aria-label="Model catalog">
         <div className="settings-section-actions">
@@ -413,31 +471,59 @@ export function ModelDiagnostics() {
         onToggle={(e) => setDiagnostics(e.currentTarget.open)}
       >
         <summary>Connection diagnostics &amp; verification</summary>
-        {state && !state.selected && (
-          <details>
-            <summary>Browse models & configure providers</summary>
-            <SessionToolbar detailed value={choice} disabled={busy} change={setChoice} />
-          </details>
-        )}
-        {state?.selected && (
-          <details>
-            <summary>Active session configuration and provider setup</summary>
-            <SessionToolbar
-              detailed
-              value={state.selected}
-              disabled={busy}
-              change={(v) =>
-                void run(() =>
-                  request('agent.configure', {
-                    workspaceId: workspace!.id,
-                    id: state.selected!.id,
-                    ...v,
-                  }),
-                )
-              }
-            />
-          </details>
-        )}
+        {state?.selected &&
+          workspace &&
+          (() => {
+            const { id, providerId, modelId, agentId, variantId } = state.selected;
+            const model = state.catalogue.models.find(
+              (m) => m.providerId === providerId && m.id === modelId,
+            );
+            const configure = (change: { agentId?: string; variantId?: string | null }) =>
+              void run(() =>
+                request('agent.configure', {
+                  workspaceId: workspace.id,
+                  id,
+                  providerId,
+                  modelId,
+                  agentId,
+                  variantId,
+                  ...change,
+                }),
+              );
+            return (
+              <SettingsGroup title="Active OpenCode session">
+                <SettingsRow title="Agent">
+                  <select
+                    aria-label="Active OpenCode agent"
+                    value={agentId}
+                    disabled={busy}
+                    onChange={(event) => configure({ agentId: event.target.value })}
+                  >
+                    {state.catalogue.agents.map((agent) => (
+                      <option key={agent.id} value={agent.id}>
+                        {agent.name}
+                      </option>
+                    ))}
+                  </select>
+                </SettingsRow>
+                <SettingsRow title="Thinking level">
+                  <select
+                    aria-label="Active OpenCode thinking"
+                    value={variantId || ''}
+                    disabled={busy}
+                    onChange={(event) => configure({ variantId: event.target.value || null })}
+                  >
+                    <option value="">Default</option>
+                    {model?.variants.map((value) => (
+                      <option key={value} value={value}>
+                        {variantLabel(value)}
+                      </option>
+                    ))}
+                  </select>
+                </SettingsRow>
+              </SettingsGroup>
+            );
+          })()}
         <SettingsRow
           title="Selected model"
           description={

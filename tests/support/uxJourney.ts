@@ -1,4 +1,4 @@
-import { choose, expectChoices, openConfiguration } from './choices';
+import { choose, openConfiguration } from './choices';
 import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -118,42 +118,27 @@ export async function uxJourney(
       });
     }, folder);
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
+    await picker.getByRole('button', {name:'Connect OpenCode', exact:true}).click();
     await page.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
-    await expect(page.getByLabel('Search OpenCode models')).toBeVisible();
-    let picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
-    await picker.getByRole('option', { name: 'fixture/balanced', exact: true }).click({modifiers:['Shift']});
-    await expect(picker.locator('code')).toHaveCount(0);
-    await expect(picker.getByRole('button', { name: 'Test Connection', exact: true })).toHaveCount(
-      0,
-    );
+    await page.getByRole('button', {name:'Return to model picker',exact:true}).click();
+    await expect(picker.getByLabel('Search models')).toBeVisible();
     await page.screenshot({ path: `${evidence}/quick-model-picker.png` });
-    await picker.getByRole('option', { name: 'Build', exact: true }).click();
-    await picker.locator('[role=option][data-value=""]').click();
+    await picker.getByRole('option', { name: 'fixture/balanced', exact: true }).click();
+    await expect(picker).toHaveCount(0);
     const conversation = page.locator('.conversation-agent');
-    await conversation.getByRole('button',{name:'Choose OpenCode model',exact:true}).click();
-    await picker.getByRole('option',{name:'fixture/simple',exact:true}).click();
-    await expect(picker).toHaveCount(0);
-    await expect(conversation.getByRole('button',{name:'Choose OpenCode model',exact:true})).toHaveAttribute('data-model','simple');
-    await conversation.getByRole('button',{name:'Choose OpenCode model',exact:true}).click();
-    await picker.getByRole('option',{name:'fixture/balanced',exact:true}).click();
-    await expect(picker).toHaveCount(0);
-    await choose(conversation, 'OpenCode agent', 'plan');
     await choose(conversation, 'OpenCode thinking effort', 'thinking');
     await openConfiguration(conversation, 'effort');
-    await expect(
-      page.getByRole('listbox', { name: 'OpenCode thinking effort', exact: true }),
-    ).toBeInViewport({ ratio: 1 });
+    await expect(picker.getByRole('listbox', {name:'Thinking level'})).toBeInViewport({ratio:1});
     await page.screenshot({ path: `${evidence}/effort-picker.png` });
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-    picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
-    await picker.getByRole('option', { name: 'fixture/simple', exact: true }).click();
-    await picker.locator('[role=option][data-value="plan"]').click();
-    await picker.locator('[role=option][data-value=""]').click();
-    await expect(
-      conversation.getByRole('button', { name: 'Choose OpenCode model', exact: true }),
-    ).toHaveAttribute('data-variant', '');
-    await expectChoices(conversation, 'OpenCode thinking effort', ['Default']);
+    const chip = conversation.getByRole('button', {name:'Choose OpenCode model'});
+    await chip.click();
+    await picker.getByRole('option', {name:'fixture/simple',exact:true}).click();
+    await expect(chip).toHaveAttribute('data-variant','');
+    await chip.click();
+    await expect(picker.getByRole('button', {name:/^Thinking ·/})).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Local notes', exact: true }).click();
     await page.getByLabel('Write a local note').fill('UX context note');
     await page.getByRole('button', { name: 'Save local note', exact: true }).click();

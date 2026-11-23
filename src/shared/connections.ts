@@ -34,6 +34,7 @@ export type ConnectionView = ConnectionProfile & { keyPresent: boolean; isDefaul
 export interface ConnectionOperations {
   'connections.list': { input: undefined; output: ConnectionView[] };
   'connections.add': { input: { name: string }; output: ConnectionView };
+  'connections.saveKey': { input: { id: string; key: string }; output: boolean };
   'connections.update': {
     input: { id: string; name?: string; makeDefault?: boolean; defaults?: Record<string, string> };
     output: ConnectionView;

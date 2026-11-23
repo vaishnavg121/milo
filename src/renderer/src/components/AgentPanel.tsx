@@ -1,7 +1,8 @@
+import { chatCapable } from '../../../shared/modelOrder';
 import type { ComponentProps } from 'react';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import { AntigravityPanel } from './AntigravityPanel';
-import type { RuntimeControl } from './AntigravityPicker';
+import type { RuntimeControl } from './SessionToolbar';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ExternalLink, Square, RefreshCw } from 'lucide-react';
 import { useAgent } from '../agentState';
@@ -40,7 +41,7 @@ function OpenCodePanel({
   interfaceMode?: 'chat' | 'work';
   draft?: string;
   onDraft?: (text: string) => void;
-  openSettings?: () => void;
+  openSettings?: RuntimeControl['setup'];
   runtimeControl?: RuntimeControl;
   openChat?: (id: string) => void;
   openFile?: (path: string) => void;
@@ -108,6 +109,18 @@ function OpenCodePanel({
     if (showSetup && !agentId && state?.catalogue.agents.some((a) => a.id === 'build'))
       setAgent('build');
   }, [showSetup, agentId, state?.catalogue.agents]);
+  const defaults = data.preferences.openCodeDefaults;
+  useEffect(() => {
+    if (!showSetup || modelId || !defaults || state?.phase !== 'ready') return;
+    const model = state.catalogue.models.find(model => model.providerId === defaults.providerId
+      && model.id === defaults.modelId && model.inProject && model.enabled
+      && ['CONFIGURED', 'VERIFIED'].includes(model.readiness) && chatCapable(model));
+    if (!model || !state.catalogue.agents.some(agent => agent.id === defaults.agentId)) return;
+    setProvider(model.providerId);
+    setModel(model.id);
+    setAgent(defaults.agentId);
+    setVariant(defaults.variantId && model.variants.includes(defaults.variantId) ? defaults.variantId : null);
+  }, [showSetup, modelId, defaults, state?.phase, state?.catalogue]);
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' });
   }, [state?.revision]);
@@ -270,7 +283,7 @@ function OpenCodePanel({
           className="connection-help"
           aria-label="Connections & setup"
           title="Connection settings"
-          onClick={openSettings}
+          onClick={() => openSettings('opencode', false)}
         >
           ⋯
         </button>
@@ -291,7 +304,7 @@ function OpenCodePanel({
             }
       }
       disabled={busy || Boolean(running)}
-      openSettings={openSettings}
+      openSettings={openSettings ? () => openSettings('opencode', false) : undefined}
       change={(v) => {
         if (showSetup) {
           setProvider(v.providerId);
@@ -711,18 +724,21 @@ function OpenCodePanel({
   );
 }
 
-export function AgentPanel(props: ComponentProps<typeof OpenCodePanel>) {
+export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reopenPicker?: () => void }) {
   const [runtime, setRuntime] = useState<CodingRuntime>('opencode');
   const [runtimeError, setRuntimeError] = useState('');
+  const [showPicker, setShowPicker] = useState(false);
+  const [loaded, setLoaded] = useState(!props.chatId);
   useEffect(() => {
     let live = true;
     setRuntime('opencode'); setRuntimeError('');
-    if (props.chatId) void request('runtime.get', { chatId: props.chatId }).then(value => { if(live) setRuntime(value); }).catch(e => { if(live) setRuntimeError(e.message); });
+    if (props.chatId) void request('runtime.get', { chatId: props.chatId }).then(value => { if(live) { setRuntime(value); setLoaded(true); } }).catch(e => { if(live) { setRuntimeError(e.message); setLoaded(true); } });
     return () => { live = false; };
   }, [props.chatId]);
   const control: RuntimeControl | undefined = props.chatId ? {
     runtime, chatId: props.chatId, setup:props.openSettings,
-    select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); },
+    select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); setShowPicker(true); },
+    reopen: (showPicker || (loaded && props.reopenPicker)) ? () => {setShowPicker(false); props.reopenPicker?.();} : undefined,
   } : undefined;
   return <>{runtimeError && <p role="alert">{runtimeError}</p>}{runtime === 'antigravity' && control
     ? <AntigravityPanel continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} />

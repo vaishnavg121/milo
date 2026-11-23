@@ -11,6 +11,6 @@ test('packaged connection profiles, encrypted setup and reviewed continuation', 
           process.env.MILO_PACKAGED_EXE || path.resolve('release/v0.7.2/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/local/072/connections-packaged',
+    'evidence/local/073/connections-packaged',
   );
 });

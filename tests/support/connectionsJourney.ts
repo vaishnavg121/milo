@@ -38,6 +38,7 @@ export async function connectionsJourney(
       ipcMain.handle('milo:invoke', async (e, op, input) => {
         if (op === 'antigravity.prompt' || op === 'agent.prompt')
           throw Error('Inference forbidden by UI journey');
+        if (op === 'antigravity.inspect') return { ok: true, value: { error: '', options: [], authentication: 'acknowledged' } };
         const r = await old(e, op, input);
         if (op === 'tools.take' && r.ok && r.value?.terminal)
           (globalThis as any).setupSessions.push(r.value.terminal);
@@ -45,7 +46,7 @@ export async function connectionsJourney(
       });
     }, project);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await page.getByRole('button', { name: 'Account Management', exact: true }).click();
     await page.getByRole('button', { name: 'Add Connection', exact: true }).click();
     await page.getByLabel('Connection name', { exact: true }).fill('Independent API');
     await page.getByRole('button', { name: 'Create connection', exact: true }).click();
@@ -76,29 +77,15 @@ export async function connectionsJourney(
     await page.getByRole('button', { name: 'Configure this key', exact: true }).click();
     await expect(page.getByLabel('Setup connection')).toHaveValue(selected.id);
     await page.screenshot({ path: out + '/onboarding.png', caret: 'hide' });
-    await page.getByRole('button', { name: 'Open hidden key prompt', exact: true }).click();
-    await expect.poll(() => app.evaluate(() => (globalThis as any).setupSessions.length)).toBe(1);
-    const terminal = await app.evaluate(() => (globalThis as any).setupSessions[0]);
-    const output = () =>
-      page.evaluate(async (id) => {
-        const r = await window.milo.invoke('terminal.read', { id, cursor: 0 });
-        return r.ok ? r.value.data : '';
-      }, terminal.id);
-    await expect.poll(output).toContain('Approved Gemini API key (hidden):');
-    const dummy = 'MILO-072-SYNTHETIC-KEY-NOT-REAL';
-    await page.evaluate(
-      async ({ id, dummy }) => window.milo.invoke('terminal.input', { id, data: dummy + '\r' }),
-      { id: terminal.id, dummy },
-    );
-    await expect
-      .poll(async () =>
-        page.evaluate(async (profileId) => {
-          const r = await window.milo.invoke('antigravity.credentials', { profileId });
-          return r.ok ? r.value.phase : '';
-        }, selected.id),
-      )
-      .toBe('saved');
-    expect(await output()).not.toContain(dummy);
+    const dummy = 'MILO-073-SYNTHETIC-KEY-NOT-REAL';
+    const key = page.getByLabel('Gemini API key', {exact:true});
+    await expect(key).toHaveAttribute('type','password');
+    await key.fill(dummy);
+    await page.getByRole('button', { name: 'Save key and verify', exact: true }).click();
+    await expect(page.getByRole('heading', {name:'Choose your model in the composer'})).toBeVisible();
+    await expect(page.getByLabel('Gemini API key',{exact:true})).toHaveCount(0);
+    await page.getByRole('button',{name:'Done',exact:true}).click();
+    expect(await app.evaluate(() => (globalThis as any).setupSessions.length)).toBe(0);
     expect(
       (await readFile(path.join(data, 'credentials', selected.id + '.bin'))).includes(
         Buffer.from(dummy),
@@ -114,8 +101,7 @@ export async function connectionsJourney(
       async (id) => window.milo.invoke('connections.remove', { id }),
       isolated.id,
     );
-    await expect.poll(output).toContain('PS ');
-    await page.getByRole('button', { name: 'Close tools', exact: true }).click();
+    await page.keyboard.press('Control+Shift+H');
     await expect(page.getByLabel('Draft message')).toHaveValue(
       'Finish my calculator after reviewing current files.',
     );
@@ -137,9 +123,7 @@ export async function connectionsJourney(
       });
     });
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-    await page.getByRole('button', { name: 'Change runtime', exact: true }).click();
-    await page.getByRole('button', { name: 'Google Antigravity', exact: false }).click();
-    await page.getByRole('button', { name: 'Use Antigravity', exact: true }).click();
+    await page.getByRole('button', { name: 'Antigravity', exact: true }).click();
     let recovery = page.getByRole('dialog', { name: 'Provider quota reached', exact: true });
     await expect(recovery).toBeVisible();
     await expect(recovery).toContainText('Provider retry time unknown');
@@ -164,7 +148,7 @@ export async function connectionsJourney(
       '# changed after review\n',
     );
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await page.getByRole('button', { name: 'Account Management', exact: true }).click();
     await expect(
       page.getByRole('article', { name: 'Connection Calculator API', exact: true }),
     ).toContainText('Verification required');
@@ -177,7 +161,7 @@ export async function connectionsJourney(
     app = await launch(data);
     page = await app.firstWindow();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await page.getByRole('button', { name: 'Account Management', exact: true }).click();
     await expect(
       page.getByRole('button', { name: 'Manage Calculator API', exact: true }),
     ).toBeVisible();
@@ -212,11 +196,38 @@ export async function connectionsJourney(
         ),
       )
       .toBe(true);
+    await page.getByRole('button', {name:'Manage Existing Gemini API connection',exact:true}).click();
+    await page.getByRole('button', {name:'Remove connection',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Manage Existing Gemini API connection',exact:true})).toHaveCount(0);
+    await app.evaluate(({ipcMain}) => {
+      const old = (ipcMain as any)._invokeHandlers.get('milo:invoke');
+      ipcMain.removeHandler('milo:invoke');
+      ipcMain.handle('milo:invoke',(event,op,input) => {
+        if (op === 'antigravity.detect') return {ok:true,value:{installed:true,compatible:true,version:'fixture',path:null,checks:[],error:''}};
+        if (op === 'link.open') {
+          (globalThis as any).legalLink = input.url;
+          return {ok:true,value:true};
+        }
+        return old(event,op,input);
+      });
+    });
+    await page.getByRole('button',{name:'Set up Antigravity',exact:true}).click();
+    const setup = page.getByRole('dialog',{name:'Set up Antigravity',exact:true});
+    await setup.getByRole('button',{name:'Check installation',exact:true}).click();
+    await expect(setup.getByRole('button',{name:'Add Connection',exact:true})).toBeVisible();
+    await expect(setup.getByLabel('Setup connection')).toHaveCount(0);
+    await expect(setup.getByRole('button',{name:'Continue with Google',exact:true})).toHaveCount(0);
+    await setup.getByRole('button',{name:'Close dialog',exact:true}).click();
+    await page.getByRole('button',{name:'About & Legal',exact:true}).click();
+    await page.getByRole('button',{name:'Antigravity terms',exact:true}).click();
+    expect(await app.evaluate(() => (globalThis as any).legalLink)).toBe('https://antigravity.google/terms');
+    await page.screenshot({path:out+'/about.png',caret:'hide'});
     await writeFile(
       out + '/facts.json',
       JSON.stringify(
         {
-          realPowerShell: true,
+          directPasswordEntry: true,
+          nativeMetadataFixture: true,
           syntheticKeyOnly: true,
           encryptedProfileCredential: true,
           userBoundDpapi: true,
@@ -228,6 +239,9 @@ export async function connectionsJourney(
           originalDraftPreserved: true,
           noFileEditsByHandoff: true,
           automaticProviderRequests: 0,
+          emptyConnectionAddAction: true,
+          unsupportedGoogleLoginAbsent: true,
+          officialTermsLinkRouted: true,
         },
         null,
         2,

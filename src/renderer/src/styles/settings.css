@@ -719,3 +719,8 @@
 .onboarding-steps {display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);margin-bottom:24px;line-height:1.8;}
 .onboarding-steps [aria-current='step'] {color:var(--accent-text);font-weight:700;}
 .recovery-review {width:100%;min-height:250px;max-height:50vh;font-family:var(--font-mono);font-size:13px;line-height:1.6;resize:vertical;}
+.connection-onboarding > .connection-card { margin: 12px 0; }
+.connection-key-form { display: grid; align-items: start; gap: 10px; width: 100%; }
+.connection-key-form label { display: grid; gap: 6px; }
+.connection-key-form input, .connection-key-form select { width: 100%; min-width: 0; }
+.connection-key-form .button { justify-self: start; }

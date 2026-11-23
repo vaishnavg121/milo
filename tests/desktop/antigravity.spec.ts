@@ -4,10 +4,10 @@ import { launch } from './helpers';
 import { antigravityJourney } from '../support/antigravityJourney';
 test('Antigravity missing CLI, runtime picker, draft and restart', async () => {
   test.setTimeout(120000);
-  await antigravityJourney(launch, 'evidence/local/072/antigravity-desktop');
+  await antigravityJourney(launch, 'evidence/local/073/antigravity-desktop');
 });
 
-test('desktop Antigravity exact native options and staged cancellation (synthetic)', async () => {
+test('desktop Antigravity exact native model and effort selection (synthetic)', async () => {
  test.setTimeout(120000);
- await antigravitySelectionJourney(launch, 'evidence/local/072/antigravity-fixture-desktop');
+ await antigravitySelectionJourney(launch, 'evidence/local/073/antigravity-fixture-desktop');
 });

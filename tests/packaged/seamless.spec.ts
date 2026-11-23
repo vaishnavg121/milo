@@ -11,6 +11,6 @@ test('packaged seamless selection and context', async () => {
           process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/local/072/selection-packaged',
+    'evidence/local/073/selection-packaged',
   );
 });

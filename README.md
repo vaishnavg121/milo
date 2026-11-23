@@ -1,22 +1,20 @@
-# Milo · 0.7.2
+# Milo · 0.7.3
 
 Milo is a local-first Windows development workspace with local conversations, projects, a bundled Monaco editor, real PowerShell/ConPTY terminals, read-only Git awareness, and persistent Theme Studio. OpenCode v2 is the first coding-agent integration. Local notes remain local; only explicitly submitted OpenCode prompts invoke the selected model. **Real NVIDIA inference and coding are verified in packaged v0.5.1 using `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`. The earlier Gemma-specific timeout remains unresolved. TLS validation remains enabled; no paid-model tests were run.**
 
 ![Milo Settings](evidence/v0.7.0/settings-packaged/appearance.png)
 
-## Runtime status in v0.7.2
+## Runtime setup in v0.7.3
 
-OpenCode remains the working coding runtime. Antigravity uses Google's official CLI ACP interface with approved Gemini API keys. Consumer sign-in and unverified enterprise routes are disabled. **Antigravity prompting and coding remain blocked in main:** installed workspace/tool/subagent containment and real Allow/Deny execution are not verified. The one approved free-tier `gemini-3.8-flash` response attempt returned 503 / UNAVAILABLE; no successful response or coding result is claimed.
+OpenCode is Milo’s coding runtime. Open the model chip for available models, favorites, recent choices, and supported thinking levels. Settings holds provider setup, the full model catalogue, session controls, and diagnostics.
 
-Settings → AI & Agents → Connections offers optional guided setup, a consent-based official missing-CLI installer, independent encrypted API-key profiles, exact discovered model/thinking defaults, and manual profile selection for new conversations. Existing chats keep their original connection/session. Removing a connection preserves chats and project files. No automatic account rotation, paid fallback, or prompt replay is performed.
+For Antigravity, choose **Antigravity → Connect Antigravity** from the picker. The setup flow checks the official CLI and offers installation with consent if needed. Enter an authorized Gemini API key in the password field under **Settings → Account Management**. After metadata verification, choose **Return to model picker** to reopen the original conversation. Antigravity chat and coding remain blocked pending verification of native workspace and tool restrictions. Personal Google sign-in and enterprise authentication are unavailable in Milo.
 
-A classified connection problem can open a reviewed continuation dialog. It inspects current Git state, preserves the source draft, and creates a separate OpenCode draft only after consent and a fresh file-state check. Select an authorized model and press Send yourself. This is a local context handoff, not native session transfer. Save unsaved buffers first. Review checkpoints expire after 15 minutes and are not persisted across app restart.
-
-The [v0.7.2 report](MILO_V0.7.2_ANTIGRAVITY_ACCOUNTS_CONTINUATION_REPORT.md) records live evidence, packaged tests and remaining blockers. The local installer is `release/v0.7.2/Milo-Setup-0.7.2-x64.exe`; older releases are retained. The existing single model picker, context indicator, browser, terminal, docking and theme motion remain in place.
+The [v0.7.3 verification report](MILO_V0.7.3_AUTHENTICATION_PICKER_REPORT.md) records the release and remaining limits. The local installer is `release/Milo-Setup-0.7.3-x64.exe`.
 
 ## Run the desktop app
 
-The current local validation installer is `release/v0.7.1/Milo-Setup-0.7.1-x64.exe`. The standalone application folder is `release/v0.7.1/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
+The current local validation installer is `release/Milo-Setup-0.7.3-x64.exe`. The standalone application folder is `release/v0.7.3/win-unpacked/`; run `Milo.exe` from that folder. Keep the entire folder together. The app bundles its editor, workers, and terminal native binaries and needs no development server. Tools you run manually (Git, Node, Python, pnpm) must be installed separately. Windows PowerShell is required. Installers remain unsigned development artifacts.
 
 For development, use Windows 11, Node.js 24.9+, and pnpm 10.32.1 (pinned in `package.json`):
 
@@ -131,4 +129,4 @@ Milo v0.6.4 adds configured-first model discovery, natural-height picker rows, l
 
 Milo v0.6.5 opens configured model choices directly, visualizes last-known context, coordinates palette surfaces and effects, and adds persistent expanded/collapsed/hover sidebar modes. See the refinement report for verification and limits.
 
-Antigravity setup is available in Settings → AI & Agents. Open Setup Terminal creates a genuine named PowerShell tab without losing the conversation draft. Configure API key uses hidden native input and Windows encryption. Test Connection and Refresh Models inspect ACP metadata without sending a model prompt. Prepare native CLI uses an acknowledged model/thinking choice and leaves its command unsubmitted for review. The CLI’s own first-run setup may still require interaction. Manual native CLI operation uses normal Windows permissions and is distinct from the disabled supervised Milo ACP execution.
+Antigravity setup is available in Settings → Account Management. The Settings password field uses Windows encryption. AI & Agents retains the advanced named PowerShell setup terminal. Test Connection and Refresh Models inspect ACP metadata without sending a model prompt. Prepare native CLI uses an acknowledged model/thinking choice and leaves its command unsubmitted for review. The CLI’s own first-run setup may still require interaction. Manual native CLI operation uses normal Windows permissions and is distinct from the disabled supervised Milo ACP execution.

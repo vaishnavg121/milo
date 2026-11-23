@@ -1,10 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ConnectionView } from '../../../shared/connections';
 import { request } from '../state';
 import { useAgent } from '../agentState';
 import { Button, Dialog } from './ui';
 import { SettingsGroup } from './SettingsControls';
-export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void }) {
+export function ConnectionManager({
+  onSelect,
+  startSetup,
+  onReady,
+  preferredProfile,
+}: {
+  onSelect: (id: string) => void;
+  startSetup?: boolean;
+  onReady?: (id: string, workspaceId: string) => Promise<void>;
+  preferredProfile?: string;
+}) {
   const { workspace } = useAgent();
   const [profiles, setProfiles] = useState<ConnectionView[]>([]),
     [manage, setManage] = useState<string | null>(null),
@@ -12,9 +22,11 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
     [name, setName] = useState('');
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
-    [onboarding, setOnboarding] = useState(false),
+    [onboarding, setOnboarding] = useState(Boolean(startSetup)),
     [step, setStep] = useState(0);
   const [install, setInstall] = useState<Awaited<ReturnType<typeof status>> | null>(null);
+  const [verified, setVerified] = useState<{ profileId: string; workspaceId: string } | null>(null);
+  const keyInput = useRef<HTMLInputElement>(null);
   function status() {
     return request('antigravity.install', { action: 'state' });
   }
@@ -52,21 +64,28 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
     };
   }, [onboarding]);
   useEffect(() => {
-    if (!onboarding || install?.phase !== 'complete') return;
+    if (!onboarding || step !== 1 || install?.phase !== 'complete') return;
     void run(async () => {
       const d = await request('antigravity.detect', undefined);
       if (!d.compatible)
         throw Error(d.error || 'The installed binary did not confirm ACP support.');
       setStep(2);
     });
-  }, [install?.phase, onboarding]);
+  }, [install?.phase, onboarding, step]);
   const current = profiles.find((p) => p.id === manage);
-  async function verify(profile: ConnectionView) {
-    const workspaceId = workspace?.id || (await request('workspace.open', {}))?.activeId;
-    if (!workspaceId) return;
+  const usable = profiles.filter((p) => p.keyPresent);
+  const selected =
+    current ||
+    profiles.find((p) => p.id === preferredProfile) ||
+    (usable.length === 1 ? usable[0] : profiles.find((p) => p.isDefault) || profiles[0]);
+  async function verify(profile: ConnectionView, workspaceId?: string) {
+    workspaceId ||= workspace?.id || (await request('workspace.open', {}))?.activeId || undefined;
+    if (!workspaceId) return false;
     const result = await request('antigravity.inspect', { workspaceId, profileId: profile.id });
     if (result.error) throw Error(result.error);
+    setVerified({ profileId: profile.id, workspaceId });
     setStep(4);
+    return true;
   }
   return (
     <SettingsGroup
@@ -91,6 +110,14 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
         >
           Set up Antigravity
         </Button>
+        {onReady && verified && !onboarding && (
+          <Button
+            variant="primary"
+            onClick={() => void run(() => onReady(verified.profileId, verified.workspaceId))}
+          >
+            Return to model picker
+          </Button>
+        )}
       </div>
       {error && (
         <p role="alert" className="inline-error">
@@ -199,6 +226,7 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
                 setManage(p.id);
                 setName(p.name);
                 onSelect(p.id);
+                if (onboarding) setStep(2);
               })
             }
           >
@@ -259,7 +287,14 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
             </div>
           )}
           <div className="connection-heading">
-            <Button disabled={busy} onClick={() => void run(async () => verify(current))}>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await verify(current);
+                })
+              }
+            >
               Verify metadata
             </Button>
             <Button
@@ -316,7 +351,7 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
           {error && <p role="alert">{error}</p>}
         </Dialog>
       )}
-      {onboarding && (
+      {onboarding && !adding && (
         <Dialog title="Set up Antigravity" close={() => setOnboarding(false)}>
           <div className="connection-onboarding">
             <nav className="onboarding-steps" aria-label="Setup progress">
@@ -415,57 +450,115 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
             )}
             {step === 2 && (
               <>
-                <h3>Configure an API key</h3>
-                <p>
-                  Enter an approved Gemini API key in the hidden setup prompt. Milo encrypts the
-                  saved key on this Windows account. Keep keys out of conversations.
-                </p>
-                <label>
-                  Connection
-                  <select
-                    aria-label="Setup connection"
-                    value={manage || profiles.find((p) => p.isDefault)?.id || ''}
-                    onChange={(e) => {
-                      setManage(e.target.value);
-                      onSelect(e.target.value);
-                    }}
+                <section className="connection-card">
+                  <h3>Continue with Google</h3>
+                  <p>
+                    Personal Antigravity sign-in is unavailable in Milo under Google’s third-party
+                    access rules.
+                  </p>
+                  <Button
+                    onClick={() =>
+                      void request('link.open', { url: 'https://antigravity.google/docs/faq' })
+                    }
                   >
-                    {profiles.map((p) => (
-                      <option value={p.id} key={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <Button
-                  onClick={() =>
-                    void run(async () => {
-                      const p =
-                        profiles.find((p) => p.id === manage) || profiles.find((p) => p.isDefault);
-                      if (!p) throw Error('Add a connection first.');
-                      const workspaceId =
-                        workspace?.id || (await request('workspace.open', {}))?.activeId;
-                      if (workspaceId) {
-                        await request('antigravity.setup', {
-                          workspaceId,
-                          action: 'key',
-                          profileId: p.id,
+                    Google’s account guidance
+                  </Button>
+                </section>
+                <section className="connection-card">
+                  <h3>Connect with Gemini API key</h3>
+                  <p>
+                    Use an authorized Gemini API key. Usage follows the API project’s terms, quota
+                    and billing.
+                  </p>
+                  {!selected ? (
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        setName('');
+                        setAdding(true);
+                      }}
+                    >
+                      Add Connection
+                    </Button>
+                  ) : (
+                    <form
+                      className="connection-key-form"
+                      autoComplete="off"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const field = keyInput.current;
+                        const key = field?.value || '';
+                        if (field) field.value = '';
+                        if (!key.trim() || busy) return;
+                        void run(async () => {
+                          const id =
+                            workspace?.id || (await request('workspace.open', {}))?.activeId;
+                          if (!id) return;
+                          await request('connections.saveKey', { id: selected.id, key });
+                          setManage(selected.id);
+                          onSelect(selected.id);
+                          setStep(3);
+                          await verify(selected, id);
                         });
-                        setOnboarding(false);
-                        setManage(null);
-                      }
-                    })
-                  }
-                >
-                  Open hidden key prompt
-                </Button>
-                <Button
-                  onClick={() => {
-                    setStep(3);
-                  }}
-                >
-                  Key already configured
-                </Button>
+                      }}
+                    >
+                      {profiles.length > 1 ? (
+                        <label>
+                          Connection
+                          <select
+                            aria-label="Setup connection"
+                            value={selected.id}
+                            disabled={busy}
+                            onChange={(event) => {
+                              setManage(event.target.value);
+                              onSelect(event.target.value);
+                              if (keyInput.current) keyInput.current.value = '';
+                            }}
+                          >
+                            {profiles.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : (
+                        <small>{selected.name}</small>
+                      )}
+                      {selected.keyPresent && (
+                        <Button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setManage(selected.id);
+                            setStep(3);
+                            void run(async () => {
+                              await verify(selected);
+                            });
+                          }}
+                        >
+                          Use saved key
+                        </Button>
+                      )}
+                      <label>
+                        {selected.keyPresent ? 'Replace Gemini API key' : 'Gemini API key'}
+                        <input
+                          ref={keyInput}
+                          type="password"
+                          aria-label="Gemini API key"
+                          autoComplete="off"
+                          spellCheck={false}
+                          required
+                          maxLength={4096}
+                          disabled={busy}
+                        />
+                      </label>
+                      <Button type="submit" variant="primary" disabled={busy}>
+                        {busy ? 'Connecting…' : 'Save key and verify'}
+                      </Button>
+                    </form>
+                  )}
+                </section>
               </>
             )}
             {step === 3 && (
@@ -479,10 +572,8 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
                   disabled={busy}
                   onClick={() =>
                     void run(async () => {
-                      const p =
-                        profiles.find((p) => p.id === manage) || profiles.find((p) => p.isDefault);
-                      if (!p) throw Error('Add a connection first.');
-                      await verify(p);
+                      if (!selected) throw Error('Add a connection first.');
+                      await verify(selected);
                     })
                   }
                 >
@@ -499,16 +590,25 @@ export function ConnectionManager({ onSelect }: { onSelect: (id: string) => void
                   Coding is not marked ready until execution and permissions are verified.
                 </p>
                 <Button
+                  disabled={busy}
                   onClick={() => {
+                    if (onReady && verified) {
+                      void run(() => onReady(verified.profileId, verified.workspaceId));
+                      return;
+                    }
                     setOnboarding(false);
                     setManage(null);
                   }}
                 >
-                  Done
+                  {onReady ? 'Return to model picker' : 'Done'}
                 </Button>
               </>
             )}
-            {step > 0 && <Button onClick={() => setStep(step - 1)}>Back</Button>}
+            {step > 0 && (
+              <Button disabled={busy} onClick={() => setStep(step - 1)}>
+                Back
+              </Button>
+            )}
             {error && <p role="alert">{error}</p>}
           </div>
         </Dialog>

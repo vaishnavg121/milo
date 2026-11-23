@@ -1,4 +1,3 @@
-import { choose, expectChoices } from '../support/choices';
 import { test, expect } from '@playwright/test';
 import { mkdtemp, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -154,11 +153,8 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
     const panel = page.locator('.compact-agent');
     await panel.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
     await panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-    const picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
-    await picker.getByRole('option', { name: 'mock/free', exact: true }).click({modifiers:['Shift']});
-    await picker.locator('[role=option][data-value="build"]').click();
-    await picker.locator('[role=option][data-value=""]').click();
-    await choose(panel, 'OpenCode agent', 'build');
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
+    await picker.getByRole('option', { name: 'mock/free', exact: true }).click();
     await panel.getByRole('button', { name: 'Create OpenCode session', exact: true }).click();
     await panel.getByLabel('OpenCode prompt', { exact: true }).fill('Mock task');
     await panel.getByLabel('OpenCode prompt', { exact: true }).press('Enter');
@@ -166,9 +162,9 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('test.ts');
     await expect(dialog.getByRole('checkbox')).toHaveCount(0);
-    await mkdir('evidence/local/072/mock-ui', { recursive: true });
+    await mkdir('evidence/local/073/mock-ui', { recursive: true });
     await page.screenshot({
-      path: 'evidence/local/072/mock-ui/permission.png',
+      path: 'evidence/local/073/mock-ui/permission.png',
       animations: 'disabled',
     });
     await dialog.getByRole('button', { name: 'Deny', exact: true }).click();

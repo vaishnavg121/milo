@@ -14,6 +14,7 @@ import { AgentPanel } from './components/AgentPanel';
 import { WorkingMode } from './views/WorkingMode';
 import { ResizeHandle } from './components/ResizeHandle';
 import type { ToolLaunch } from '../../shared/tools';
+import type { CodingRuntime } from '../../shared/antigravity';
 function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
@@ -29,12 +30,13 @@ function Desktop() {
     const chat =
       data.chats.find((c) => c.id === saved) ||
       [...data.chats].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-    if (chat) {
+    if (chat && data.preferences.startup !== 'new-chat') {
       setRoute({ page: 'chat', id: chat.id });
       setRouteReady(true);
       return;
     }
-    void request('chat.create', { draft: true })
+    const projectId = data.projects.find(project => project.id === data.preferences.defaultProjectId)?.id;
+    void request('chat.create', { draft: true, fresh: data.preferences.startup === 'new-chat', projectId })
       .then(async (chat) => {
         await refresh();
         setRoute({ page: 'chat', id: chat.id });
@@ -80,6 +82,23 @@ function Desktop() {
     };
   }, []);
   const [settingsSection, setSettingsSection] = useState<string | undefined>();
+  const [pickerSettings, setPickerSettings] = useState<{ id: string; runtime: CodingRuntime; connect: boolean } | null>(null);
+  const [reopenPicker, setReopenPicker] = useState<string | null>(null);
+  const returnToPicker = () => {
+    if (!pickerSettings) return;
+    setRoute({ page: 'chat', id: pickerSettings.id });
+    setReopenPicker(pickerSettings.id);
+    setPickerSettings(null);
+  };
+  async function finishAntigravity(profileId: string, workspaceId: string) {
+    if (!pickerSettings) return;
+    const chatId = pickerSettings.id;
+    if (await request('connections.current', { chatId }) !== profileId)
+      await request('connections.bind', { chatId, profileId });
+    const result = await request('antigravity.connect', { workspaceId, chatId });
+    if (result.phase !== 'connected') throw Error(result.error || 'The Antigravity session could not be opened.');
+    returnToPicker();
+  }
   useEffect(() => {
     if (!tool) setDockMax(false);
   }, [tool]);
@@ -110,7 +129,8 @@ function Desktop() {
       creatingChat.current = true;
       void attempt(async () => {
         try {
-          const chat = await request('chat.create', { projectId, draft: true, fresh: true });
+          const defaultProjectId = data.projects.find(project => project.id === data.preferences.defaultProjectId)?.id;
+          const chat = await request('chat.create', { projectId: projectId || defaultProjectId, draft: true, fresh: true });
           await refresh();
           setRoute({ page: 'chat', id: chat.id });
         } finally {
@@ -118,7 +138,7 @@ function Desktop() {
         }
       });
     },
-    [attempt, refresh],
+    [attempt, refresh, data.projects, data.preferences.defaultProjectId],
   );
   const openConversation = () => {
     const id = lastConversation.current || data.lastConversationId;
@@ -234,7 +254,7 @@ function Desktop() {
         <i />
       </div>
       <Shell
-        openSidebarSettings={()=>{setSettingsSection('general');setRoute({page:'settings'});}}
+        openSidebarSettings={()=>{setPickerSettings(null);setSettingsSection('general');setRoute({page:'settings'});}}
         route={route}
         navigate={(next) => (next.page === 'home' ? openConversation() : setRoute(next))}
         newChat={() => newChat()}
@@ -295,10 +315,12 @@ function Desktop() {
               opened={(id) => setRoute({ page: 'chat', id })}
               openTool={setTool}
               activeTool={tool}
-              openSettings={() => {
-                setSettingsSection('models');
+              openSettings={(runtime, connect = false) => {
+                setPickerSettings({ id: route.id, runtime, connect });
+                setSettingsSection(runtime === 'antigravity' ? 'accounts' : 'models');
                 setRoute({ page: 'settings' });
               }}
+              reopenPicker={reopenPicker === route.id ? () => setReopenPicker(null) : undefined}
             />
           )}
           {route.page === 'project' &&
@@ -321,6 +343,10 @@ function Desktop() {
               initialSection={settingsSection}
               sectionConsumed={() => setSettingsSection(undefined)}
               openWorkspace={() => setRoute({ page: 'workspace' })}
+              chatId={pickerSettings?.id || lastConversation.current || undefined}
+              connectRuntime={pickerSettings?.connect ? pickerSettings.runtime : undefined}
+              returnToPicker={pickerSettings ? returnToPicker : undefined}
+              finishAntigravity={pickerSettings?.runtime === 'antigravity' ? finishAntigravity : undefined}
             />
           )}
           {tool && route.page === 'chat' && !dockMax && (

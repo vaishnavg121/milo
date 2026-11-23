@@ -1,4 +1,3 @@
-import { expectChoices } from '../support/choices';
 import { test, expect } from '@playwright/test';
 import { mkdtemp, rm, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -245,9 +244,9 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
     await picker.getByRole('button', { name: 'Test Connection', exact: true }).click();
     await expect(picker).toContainText('SELF_SIGNED_CERT_IN_CHAIN');
     await expect(picker.getByLabel('Selected model details')).toContainText('configured');
-    await mkdir('evidence/local/072/mock-ui', { recursive: true });
+    await mkdir('evidence/local/073/mock-ui', { recursive: true });
     await page.screenshot({
-      path: 'evidence/local/072/mock-ui/model-picker.png',
+      path: 'evidence/local/073/mock-ui/model-picker.png',
       animations: 'disabled',
     });
     await picker.getByRole('button', { name: 'Cancel · keep previous model', exact: true }).click();
@@ -276,7 +275,7 @@ test('Settings exposes complete actual model diagnostics without automatic infer
     await page.locator('#model-diagnostic-details>summary').click();
     await page.locator('.verification-batch summary').click();
     await expect(page.getByRole('button', { name: 'Run approved batch' })).toBeDisabled();
-    await page.screenshot({ path: 'evidence/local/072/ux/diagnostics.png' });
+    await page.screenshot({ path: 'evidence/local/073/ux/diagnostics.png' });
   } finally {
     await app.close();
     await rm(root, { recursive: true, force: true });

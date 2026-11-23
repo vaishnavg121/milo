@@ -96,6 +96,42 @@ export class AntigravityCredentials {
     this.keys.delete(id);
     this.loadFailures.delete(id);
   }
+  async saveKey(profileId: string, input: string) {
+    if (!this.storageAvailable) throw Error('Windows credential storage is unavailable.');
+    if (this.server || this.saving) throw Error('Finish the current key setup first.');
+    const key = input.trim();
+    if (!key || key.length > 4096 || /[\r\n\0]/.test(key)) throw Error('Enter a valid API key.');
+    const previous = this.environment(profileId).GEMINI_API_KEY;
+    this.activeProfile = profileId;
+    this.phase = 'waiting';
+    this.saving = this.persist(profileId, key, previous);
+    try {
+      await this.saving;
+      this.phase = 'saved';
+    } catch {
+      this.phase = 'error';
+      throw Error('The key could not be saved. Try again.');
+    } finally {
+      this.saving = null;
+    }
+  }
+  private async persist(profileId: string, key: string, previous?: string) {
+    const file = this.file(profileId);
+    const temporary = file + '.' + randomUUID() + '.new';
+    try {
+      await mkdir(this.directory, { recursive: true });
+      const encrypted = await encryptWindowsSecret(key);
+      if (this.phase !== 'waiting') throw Error('Setup cancelled.');
+      await writeFile(temporary, encrypted, { mode: 0o600, flag: 'wx' });
+      if (this.phase !== 'waiting') throw Error('Setup cancelled.');
+      await rename(temporary, file);
+      this.keys.set(profileId, key);
+      this.loadFailures.delete(profileId);
+      if (previous !== key) this.onSaved?.(profileId);
+    } finally {
+      await unlink(temporary).catch(() => {});
+    }
+  }
   async prompt(profileId = LEGACY_CONNECTION): Promise<string> {
     this.storageAvailable = process.platform === 'win32';
     if (!this.storageAvailable)
@@ -140,26 +176,11 @@ export class AntigravityCredentials {
             this.close();
             throw Error();
           }
-          const save = async () => {
-            const file = this.file(profileId),
-              temporary = file + '.' + randomUUID() + '.new';
-            try {
-              await mkdir(this.directory, { recursive: true });
-              if (this.phase !== 'waiting') throw Error('Setup cancelled');
-              await writeFile(temporary, await encryptWindowsSecret(value.key.trim()), {
-                mode: 0o600,
-                flag: 'wx',
-              });
-              if (this.phase !== 'waiting') throw Error('Setup cancelled');
-              await rename(temporary, file);
-              this.keys.set(profileId, value.key.trim());
-              this.loadFailures.delete(profileId);
-              this.onSaved?.(profileId);
-            } finally {
-              await unlink(temporary).catch(() => {});
-            }
-          };
-          this.saving = save();
+          this.saving = this.persist(
+            profileId,
+            value.key.trim(),
+            this.environment(profileId).GEMINI_API_KEY,
+          );
           try {
             await this.saving;
           } finally {

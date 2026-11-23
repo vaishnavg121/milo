@@ -1,13 +1,11 @@
-import { ConnectionManager } from './ConnectionManager';
 import { useEffect, useState } from 'react';
 import type { AntigravityDetection, AntigravityOperations } from '../../../shared/antigravity';
 import { request } from '../state';
 import { useAgent } from '../agentState';
 import { Button } from './ui';
 import { SettingsGroup } from './SettingsControls';
-export function AntigravitySettings() {
+export function AntigravitySettings({ profileId }: { profileId?: string }) {
   const { workspace } = useAgent();
-  const [profileId,setProfileId]=useState<string|undefined>();
   const [detection, setDetection] = useState<AntigravityDetection | null>(null);
   const [inspection, setInspection] = useState<AntigravityOperations['antigravity.inspect']['output'] | null>(null);
   const [credentials, setCredentials] = useState<AntigravityOperations['antigravity.credentials']['output'] | null>(null);
@@ -19,7 +17,7 @@ export function AntigravitySettings() {
   const connect = () => run(async () => { const id = await workspaceId(); if (id) { setInspection(await request('antigravity.inspect', {workspaceId:id,profileId})); await refresh(); } });
   const setup = (action: 'terminal' | 'key') => run(async () => { const id = await workspaceId(); if (id) await request('antigravity.setup', {workspaceId:id,action,profileId}); });
   const status = !detection ? 'Checking…' : !detection.installed ? 'Not installed' : !detection.compatible ? 'Unsupported version' : inspection?.error ? 'Error' : inspection?.authentication === 'acknowledged' ? 'Ready for model discovery' : !detection.apiKeyPresent ? 'Authentication required' : 'Installed';
-  return <><ConnectionManager onSelect={setProfileId}/><SettingsGroup title="Antigravity" id="antigravity-management" description="Official ACP connection with an approved Gemini API key. Consumer subscription sign-in is disabled.">
+  return <SettingsGroup title="Antigravity runtime" id="antigravity-management" description="Installation, runtime availability, and advanced setup tools.">
     <p role="status">{status}{detection?.version ? ` · ${detection.version}` : ''}</p>
     {detection?.path && <p style={{overflowWrap:'anywhere'}}>Executable: {detection.path}</p>}
     <p>{credentials?.keyPresent ? 'API key available to the native CLI.' : 'Configure an approved API key using the hidden prompt in Milo’s terminal.'} {credentials?.phase==='waiting' ? 'A secure terminal prompt is waiting.' : ''}</p>
@@ -33,11 +31,14 @@ export function AntigravitySettings() {
       <Button disabled={busy} onClick={()=>void connect()}>Refresh Models</Button>
       <Button disabled={busy} onClick={()=>void run(refresh)}>Refresh Antigravity status</Button>
       <Button disabled={busy} onClick={()=>void run(async()=>{setDetection(await request('antigravity.executable',{action:'choose'}));setInspection(null);})}>Browse for Executable</Button>
+      {detection?.configuredPath && <Button disabled={busy} onClick={()=>void run(async()=>{
+        await request('antigravity.executable',{action:'automatic'});setInspection(null);await refresh();
+      })}>Use automatic CLI discovery</Button>}
     </div>
     {error && <p role="alert" className="inline-error">{error}</p>}
     {inspection?.error && <p role="alert">{inspection.error}</p>}
     {credentials?.phase==='error' && <p role="alert">{credentials.storageError ? 'The saved key could not be decrypted on this Windows account. Its encrypted file is preserved. Configure this connection again; no other key is substituted.' : 'The secure prompt did not complete. Start it again to retry; the previous credential is preserved.'}</p>}
     {inspection?.options.map(o=><details key={o.id}><summary>{o.name} · {o.values.length} choices</summary><ul>{o.values.map(v=><li key={v.value}>{v.name} <code>{v.value}</code></li>)}</ul></details>)}
     <details><summary>Troubleshooting details</summary><p>Use the composer’s single model button to choose the native model, mode and thinking level. Model discovery does not verify access or price for every entry. Google OAuth requires the system browser; consumer Antigravity login is not offered in Milo.</p><pre>{detection?.checks.map(c=>`${c.success?'OK':'Failed'} ${c.command}`).join('\n')}</pre><Button onClick={()=>void request('link.open',{url:'https://antigravity.google/docs/install?tab=cli'})}>Antigravity setup documentation</Button></details>
-  </SettingsGroup></>;
+  </SettingsGroup>;
 }

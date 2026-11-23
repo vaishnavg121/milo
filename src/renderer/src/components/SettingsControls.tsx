@@ -7,14 +7,14 @@ export function SettingsGroup({
 }: {
   title: string;
   description?: string;
-  children: ReactNode;
+  children?: ReactNode;
   id?: string;
 }) {
   return (
     <section className="control-group" id={id} tabIndex={-1}>
       <h2>{title}</h2>
       {description && <p className="group-description">{description}</p>}
-      <div className="control-card">{children}</div>
+      {children && <div className="control-card">{children}</div>}
     </section>
   );
 }
@@ -26,7 +26,7 @@ export function SettingsRow({
 }: {
   title: string;
   description?: string;
-  children: ReactNode;
+  children?: ReactNode;
   id?: string;
 }) {
   return (

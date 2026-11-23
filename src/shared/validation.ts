@@ -137,6 +137,10 @@ export const schemas = {
   'antigravity.install':z.strictObject({action:z.enum(['start','cancel','state'])}),
   'connections.list': empty,
   'connections.add': z.strictObject({name}),
+  'connections.saveKey': z.strictObject({
+    id,
+    key: z.string().trim().min(1).max(4096).refine(value => !/[\r\n\0]/.test(value)),
+  }),
   'connections.update': z.strictObject({id,name:name.optional(),makeDefault:z.boolean().optional(),defaults:z.record(acpValue,acpValue).refine(v=>Object.keys(v).length<=8).optional()}),
   'connections.remove': z.strictObject({id}),
   'connections.bind': z.strictObject({chatId:id,profileId:id}),
@@ -328,8 +332,16 @@ export const schemas = {
     browserZoom: z.number().min(.5).max(2.5).optional(),
     layoutResetRevision: z.number().int().min(0).max(2147483647).optional(),
     settingsSection: z
-      .enum(['general', 'appearance', 'models', 'workspace', 'privacy', 'advanced'])
+      .enum(['general', 'appearance', 'models', 'accounts', 'usage', 'workspace', 'privacy', 'advanced', 'about'])
       .optional(),
+    antigravityFavorites: z.array(acpValue).max(100).optional(),
+    startup: z.enum(['restore', 'new-chat']).optional(),
+    defaultProjectId: id.nullable().optional(),
+    defaultChatMode: z.enum(['chat', 'work']).optional(),
+    automaticChatNames: z.boolean().optional(),
+    openCodeDefaults: z.strictObject({
+      providerId: acpValue, modelId: acpValue, agentId: acpValue, variantId: acpValue.nullable(),
+    }).nullable().optional(),
     zoomFactor: z
       .union([
         z.literal(0.8),

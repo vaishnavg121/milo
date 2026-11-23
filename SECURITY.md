@@ -96,3 +96,8 @@ Stored keys are decrypted only in main and passed to the selected CLI process. T
 The optional missing-CLI installer uses a fixed official HTTPS manifest, bounded downloads, SHA-512 verification, Windows signature checks and a version probe before copying into the current user's CLI directory. It never evaluates a downloaded script, overwrites an existing binary, changes PATH, or requests elevation. A published hash alone is allowed for a genuinely unsigned binary; invalid signatures and signed non-Google binaries are refused. The actual tested release was validly signed by Google.
 
 Review checkpoints contain bounded redacted conversation/tool results and changed-file hashes, expire after 15 minutes, and exist only in main memory. Accept is single-use and rechecks files/draft/editor state. It creates a new local OpenCode draft; it does not execute edits, replay tools, submit a prompt or transfer native approvals. Git-less/unscoped workspaces explicitly warn that file verification is incomplete. This check is not a filesystem lock; review again before sending after later edits. Antigravity production execution remains denied pending native containment verification.
+
+
+## Direct Settings credential entry / 0.7.3
+
+The Antigravity password field sends the submitted key to main through a dedicated, validated write-only IPC operation. Input is cleared on submission. Main uses the existing Windows DPAPI store and returns a boolean rather than credentials. The app log records operation names and failure categories without request payloads. The trusted renderer transiently holds typed input before submission. Browser previews remain separate from the privileged renderer. The advanced PowerShell setup route remains available.

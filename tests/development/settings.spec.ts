@@ -16,7 +16,7 @@ test('development Settings navigation and search', async ({ devUrl }) => {
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/072/settings-development',
+    'evidence/local/073/settings-development',
   );
 });
 test('development Settings everyday appearance preferences', async ({ devUrl }) => {
@@ -27,7 +27,7 @@ test('development Settings everyday appearance preferences', async ({ devUrl }) 
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/072/settings-development',
+    'evidence/local/073/settings-development',
   );
 });
 test('development Settings data diagnostics and preservation', async ({ devUrl }) => {
@@ -38,7 +38,7 @@ test('development Settings data diagnostics and preservation', async ({ devUrl }
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/072/settings-development',
+    'evidence/local/073/settings-development',
   );
 });
 test('development Settings live layout reset', async ({ devUrl }) => {
@@ -55,6 +55,6 @@ test('development Settings responsive sections and zoom', async ({ devUrl }) => 
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/072/settings-development',
+    'evidence/local/073/settings-development',
   );
 });

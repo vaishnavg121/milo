@@ -46,7 +46,14 @@ export type Preferences = {
   browserZoom?: number;
   sidebarMode?: 'expanded' | 'collapsed' | 'hover';
   layoutResetRevision?: number;
-  settingsSection?: 'general' | 'appearance' | 'models' | 'workspace' | 'privacy' | 'advanced';
+  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'workspace' | 'privacy' | 'advanced' | 'about';
+  antigravityFavorites?: string[];
+  antigravityRecent?: { id: string; at: string }[];
+  startup?: 'restore' | 'new-chat';
+  defaultProjectId?: string | null;
+  defaultChatMode?: 'chat' | 'work';
+  automaticChatNames?: boolean;
+  openCodeDefaults?: { providerId: string; modelId: string; agentId: string; variantId: string | null } | null;
   zoomFactor?: number;
   fontFamily?: 'system' | 'segoe' | 'arial';
   sidebarWidth?: number;

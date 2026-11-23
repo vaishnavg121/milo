@@ -10,7 +10,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 test('registered Settings search maps real sections and rejects unknown preference sections', () => {
-  assert.equal(settingsSections.length, 6);
+  for (const section of ['accounts', 'usage', 'about']) {
+    assert(settingsSections.some(([id]) => id === section));
+    assert(schemas['preferences.update'].safeParse({settingsSection: section}).success);
+  }
   assert.equal(new Set(settingsRegistry.map((s) => s.label)).size, settingsRegistry.length);
   assert.equal(findSettings('accent')[0].section, 'appearance');
   assert.equal(findSettings('no-such-setting').length, 0);
@@ -28,6 +31,11 @@ test('Settings navigation merges into legacy data without resetting saved prefer
     assert.equal(repo.preferences().sendWithEnter, false);
     assert.equal(repo.preferences().settingsSection, 'workspace');
     assert.equal(repo.chat(chat.id)?.chat.title, 'Keep history');
+    repo.updatePreferences({defaultChatMode: 'work', automaticChatNames: false});
+    const draft = repo.beginChat();
+    assert.equal(repo.chat(draft.id).interfaceMode, 'work');
+    repo.submitDraft(draft.id, 'This text must stay out of the title');
+    assert.equal(repo.chat(draft.id).chat.title, 'Untitled chat');
   } finally {
     repo.close();
     rmSync(dir, { recursive: true, force: true });

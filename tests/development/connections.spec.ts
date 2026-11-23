@@ -12,6 +12,6 @@ test('development connection profiles, encrypted setup and reviewed continuation
         args: ['.'],
         env: { ...environment(data), ELECTRON_RENDERER_URL: devUrl },
       }),
-    'evidence/local/072/connections-development',
+    'evidence/local/073/connections-development',
   );
 });

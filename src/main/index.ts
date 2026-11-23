@@ -330,6 +330,10 @@ async function dispatch(operation: Operation, input: any) {
     switch(operation) {
       case 'connections.list': return connectionProfiles.list();
       case 'connections.add': return connectionProfiles.add(input.name);
+      case 'connections.saveKey':
+        connectionProfiles.get(input.id);
+        await antigravityCredentials.saveKey(input.id, input.key);
+        return true;
       case 'connections.update': return connectionProfiles.update(input.id,input);
       case 'connections.current': return antigravity.profileId(input.chatId);
       case 'connections.bind': return antigravity.bind(input.chatId,input.profileId);

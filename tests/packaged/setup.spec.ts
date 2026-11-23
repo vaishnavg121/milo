@@ -12,6 +12,6 @@ test('packaged native setup terminal and encrypted prompt', async () => {
           process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
-    'evidence/local/072/setup-packaged',
+    'evidence/local/073/setup-packaged',
   );
 });

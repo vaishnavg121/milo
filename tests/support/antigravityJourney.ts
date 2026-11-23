@@ -44,41 +44,18 @@ export async function antigravityJourney(
       });
     const chatId = await getChatId();
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-    await page.getByRole('button', { name: 'Change runtime', exact: true }).click();
-    await page.getByRole('button', { name: 'Google Antigravity', exact: false }).click();
-    await expect(page.getByText('Not installed', { exact: true })).toBeVisible();
-    const before = await page.evaluate(
-      async (chatId) => window.milo.invoke('runtime.get', { chatId }),
-      chatId,
-    );
-    expect(before).toEqual({ ok: true, value: 'opencode' });
-    await page.screenshot({ path: `${out}/setup-preview.png`, caret: 'hide' });
-    await page.keyboard.press('Escape');
-    await expect(
-      page.getByRole('button', { name: 'Choose OpenCode model', exact: true }),
-    ).toBeVisible();
-    await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-    await page.getByRole('button', { name: 'Change runtime', exact: true }).click();
-    await page.getByRole('button', { name: 'Google Antigravity', exact: false }).click();
-    await page.getByRole('button', { name: 'Use Antigravity', exact: true }).click();
-    await expect(page.getByLabel('Antigravity draft message')).toHaveValue(
-      'Preserve this draft while switching runtimes.',
-    );
-    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
-    await page.getByRole('button', { name: 'Choose Antigravity model', exact: true }).click();
-    await expect(page.getByText('Not installed', { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Official setup guide', exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Choose CLI executable…', exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText('Gemini API-key access only. Consumer Google sign-in is disabled in Milo.', {
-        exact: true,
-      }),
-    ).toBeVisible();
+    const pop = page.getByRole('dialog', {name:'Choose model',exact:true});
+    await pop.getByRole('button', {name:'Antigravity',exact:true}).click();
+    await expect(page.getByLabel('Antigravity draft message')).toHaveValue('Preserve this draft while switching runtimes.');
+    await expect(page.getByRole('button', {name:'Send',exact:true})).toBeDisabled();
+    await pop.getByRole('button', {name:'Connect Antigravity',exact:true}).click();
+    let setup = page.getByRole('dialog',{name:'Set up Antigravity',exact:true});
+    await setup.getByRole('button',{name:'Check installation',exact:true}).click();
+    await expect(setup.getByRole('button',{name:'Install Antigravity CLI',exact:true})).toBeVisible();
     await page.screenshot({ path: `${out}/antigravity-not-installed.png`, caret: 'hide' });
+    await setup.getByRole('button',{name:'Close dialog'}).click();
+    await page.getByRole('button',{name:'Back to conversation',exact:true}).click();
+    await expect(pop.getByRole('button',{name:'Connect Antigravity',exact:true})).toBeVisible();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Context usage', exact: true }).click();
     await expect(page.getByText('Context unavailable', { exact: true }).first()).toBeVisible();
@@ -95,8 +72,7 @@ export async function antigravityJourney(
       'Preserve this draft while switching runtimes.',
     );
     await page.getByRole('button', { name: 'Choose Antigravity model', exact: true }).click();
-    await page.getByRole('button', { name: 'Back', exact: true }).click();
-    await page.getByRole('button', { name: 'OpenCode Not connected', exact: true }).click();
+    await page.getByRole('dialog',{name:'Choose model'}).getByRole('button', { name: 'OpenCode', exact: true }).click();
     await expect(page.getByLabel('Draft message')).toHaveValue(
       'Preserve this draft while switching runtimes.',
     );
@@ -108,7 +84,7 @@ export async function antigravityJourney(
       JSON.stringify(
         {
           source: 'synthetic missing-CLI native-IPC fixture; not an installed-runtime test',
-          cancelledPreviewPreservesRuntime: true,
+          originalDraftRestoredAfterSettings: true,
           runtimeSwitch: true,
           noFabricatedModels: true,
           unknownUsage: true,

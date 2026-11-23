@@ -1,4 +1,4 @@
-import { choose, expectChoices } from './choices';
+import { choose } from './choices';
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 export async function agentConnectionJourney(
@@ -34,7 +34,7 @@ export async function agentConnectionJourney(
   )!;
   expect(model).toBeTruthy();
   await panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: 'OpenCode selection', exact: true });
+  const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
   const triggerBox = await panel
     .getByRole('button', { name: 'Choose OpenCode model', exact: true })
     .boundingBox();
@@ -47,15 +47,12 @@ export async function agentConnectionJourney(
   ).toBeLessThan(2);
   await expect(picker).toBeInViewport({ ratio: 1 });
 
-  await picker.getByLabel('Search OpenCode models').fill(model.id);
+  await picker.getByLabel('Search models').fill(model.id);
   await picker
     .getByRole('option', { name: `${model.providerId}/${model.id}`, exact: true })
-    .click({modifiers:['Shift']});
+    .click();
   await mkdir(evidence, { recursive: true });
   await page.screenshot({ path: `${evidence}/model-selector.png`, animations: 'disabled' });
-  await picker.locator('[role=option][data-value="build"]').click();
-  await picker.locator('[role=option][data-value=""]').click();
-  await choose(panel, 'OpenCode agent', 'build');
   await panel.getByRole('button', { name: 'Create OpenCode session', exact: true }).click();
   await expect(panel.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled();
   const session = await page.evaluate(async (workspaceId) => {
@@ -94,8 +91,8 @@ export async function agentConnectionJourney(
   await page.screenshot({ path: `${evidence}/opencode-connected.png`, animations: 'disabled' });
   await disconnect(page);
   await connected.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'OpenCode selection', exact: true })).toContainText(
-    'disconnected',
+  await expect(page.getByRole('dialog', { name: 'Choose model', exact: true })).toContainText(
+    'Connect OpenCode',
   );
   await page.keyboard.press('Escape');
   await connected.getByRole('button', { name: 'Resume saved session', exact: true }).click();

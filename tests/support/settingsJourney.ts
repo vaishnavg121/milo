@@ -13,7 +13,7 @@ export async function settingsShellJourney(
     let page = await app.firstWindow();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const nav = page.getByRole('navigation', { name: 'Settings sections', exact: true });
-    await expect(nav.getByRole('button')).toHaveCount(6);
+    await expect(nav.getByRole('button')).toHaveCount(9);
     await expect(
       page.getByRole('navigation', { name: 'Main navigation', exact: true }),
     ).toBeVisible();
@@ -385,9 +385,12 @@ export async function settingsVisualJourney(
       ['general', 'General'],
       ['appearance', 'Appearance'],
       ['models', 'AI & Agents'],
+      ['accounts', 'Account Management'],
+      ['usage', 'Usage & Limits'],
       ['workspace', 'Workspace'],
       ['privacy', 'Data & Privacy'],
       ['advanced', 'Advanced'],
+      ['about', 'About & Legal'],
     ];
     const facts = [];
     for (const width of [1500, 900]) {

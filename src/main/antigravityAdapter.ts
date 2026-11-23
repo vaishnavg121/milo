@@ -139,7 +139,7 @@ export class AntigravityAdapter {
         acp.methods.agent.initialize,
         {
           protocolVersion: 1,
-          clientInfo: { name: 'milo', title: 'Milo', version: '0.7.2' },
+          clientInfo: { name: 'milo', title: 'Milo', version: '0.7.3' },
           // Native file/terminal tools are not delegated to untrusted renderer content.
           clientCapabilities: {
             fs: { readTextFile: false, writeTextFile: false },

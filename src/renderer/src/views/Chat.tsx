@@ -15,6 +15,7 @@ import { Button, Dialog, IconButton } from '../components/ui';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from '../components/AttachmentTray';
 import { AutoTextarea } from '../components/AutoTextarea';
 import { AgentPanel } from '../components/AgentPanel';
+import type { RuntimeControl } from '../components/SessionToolbar';
 import { ConversationMessage } from '../components/ConversationMessage';
 import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
@@ -24,13 +25,15 @@ export function ChatView({
   opened,
   openTool,
   openSettings,
+  reopenPicker,
   activeTool,
 }: {
   id: string;
   removed: () => void;
   opened: (id: string) => void;
   openTool?: (tool: string | null) => void;
-  openSettings?: () => void;
+  openSettings?: RuntimeControl['setup'];
+  reopenPicker?: () => void;
   activeTool?: string | null;
 }) {
   const { data, attempt, refresh, notify } = useMilo();
@@ -316,6 +319,7 @@ export function ChatView({
             draft={text}
             onDraft={setText}
             openSettings={openSettings}
+            reopenPicker={reopenPicker}
             openChat={opened}
             archivedMessages={messages}
           />

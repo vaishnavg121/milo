@@ -382,7 +382,16 @@ export class AntigravityService {
       await adapter.configure(values);
       state.options = adapter.options;
       const model = adapter.options.find(o=>o.category==='model');
-      if(model && model.values.some(v=>v.value===model.currentValue))this.repo.saveSetting(`antigravity.manualModel/${workspaceId}`,model.currentValue);
+      if (model && model.values.some(v => v.value === model.currentValue)) {
+        this.repo.saveSetting(`antigravity.manualModel/${workspaceId}`, model.currentValue);
+        if (Object.hasOwn(values, model.id)) {
+          const prior = this.repo.preferences().antigravityRecent || [];
+          this.repo.updatePreferences({antigravityRecent: [
+            {id: model.currentValue, at: new Date().toISOString()},
+            ...prior.filter(item => item.id !== model.currentValue),
+          ].slice(0, 100)});
+        }
+      }
       const effort = adapter.options.find(o=>o.category==='thought_level');
       if(effort)this.repo.saveSetting(`antigravity.manualEffort/${workspaceId}`,effort.currentValue);
       const saved = this.saved(chatId);

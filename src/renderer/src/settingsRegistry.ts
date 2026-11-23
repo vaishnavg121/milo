@@ -2,13 +2,18 @@ export const settingsSections = [
   ['general', 'General'],
   ['appearance', 'Appearance'],
   ['models', 'AI & Agents'],
+  ['accounts', 'Account Management'],
+  ['usage', 'Usage & Limits'],
   ['workspace', 'Workspace'],
   ['privacy', 'Data & Privacy'],
   ['advanced', 'Advanced'],
+  ['about', 'About & Legal'],
 ] as const;
 export type SettingsSection = (typeof settingsSections)[number][0];
 export const settingsRegistry = [
-  {section:'models',label:'Connections',keywords:'accounts API key profiles quota recovery onboarding',selector:'#connection-management'},
+  {section:'accounts',label:'Connections',keywords:'accounts API key profiles authentication onboarding',selector:'#connection-management'},
+  {section:'usage',label:'Provider usage & limits',keywords:'quota context retry billing recovery fallback',selector:'#provider-usage'},
+  {section:'about',label:'About & Legal',keywords:'licenses privacy policy terms provider troubleshooting version updates',selector:'#provider-information'},
   {section:'models',label:'Antigravity setup',keywords:'agy executable API key authentication terminal models',selector:'#antigravity-management'},
   {section:'workspace',label:'Open ordinary links',keywords:'browser default internal external oauth',selector:'[aria-label="Open ordinary links"]'},
   {section:'workspace',label:'Restore browser pages',keywords:'browser restore session tabs history',selector:'[aria-label="Restore browser pages"]'},

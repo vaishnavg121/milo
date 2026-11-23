@@ -42,7 +42,7 @@ export async function zoomJourney(
     await page.keyboard.press('Control+=');
     await expect.poll(zoom).toBe(1.1);
     const box = await page
-      .getByRole('dialog', { name: 'OpenCode selection', exact: true })
+      .getByRole('dialog', { name: 'Choose model', exact: true })
       .boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.y).toBeGreaterThanOrEqual(0);

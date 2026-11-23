@@ -2,6 +2,13 @@ import { zoomSteps } from '../../../shared/zoom';
 import { useState, useEffect, useRef } from 'react';
 import { ModelDiagnostics } from '../components/ModelDiagnostics';
 import { AntigravitySettings } from '../components/AntigravitySettings';
+import { ConnectionManager } from '../components/ConnectionManager';
+import {
+  ActiveConnection,
+  ProviderInformation,
+  UsageSettings,
+} from '../components/RuntimeSettings';
+import type { CodingRuntime } from '../../../shared/antigravity';
 import { ThemeStudioView } from '../components/ThemeStudio';
 import type { Preferences } from '../../../shared/contracts';
 import { Button, PageHeader, Dialog } from '../components/ui';
@@ -17,21 +24,46 @@ export function SettingsView({
   openWorkspace,
   initialSection,
   sectionConsumed,
+  chatId,
+  connectRuntime,
+  returnToPicker,
+  finishAntigravity,
 }: {
   openWorkspace?: () => void;
   initialSection?: string;
   sectionConsumed?: () => void;
+  chatId?: string;
+  connectRuntime?: CodingRuntime;
+  returnToPicker?: () => void;
+  finishAntigravity?: (profileId: string, workspaceId: string) => Promise<void>;
 }) {
   const { data, info, refresh, attempt, notify } = useMilo();
   const [section, setSection] = useState<SettingsSection>(
     () => (initialSection || data.preferences.settingsSection || 'general') as SettingsSection,
   );
   const [query, setQuery] = useState('');
+  const [profileId, setProfileId] = useState<string>();
+  const [preferredProfile, setPreferredProfile] = useState<string>();
+  useEffect(() => {
+    if (!chatId) return;
+    let live = true;
+    void request('runtime.get', { chatId })
+      .then(async (runtime) =>
+        runtime === 'antigravity' ? request('connections.current', { chatId }) : undefined,
+      )
+      .then((id) => {
+        if (live) setPreferredProfile(id);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [chatId]);
   const [resetLayout, setResetLayout] = useState(false);
   const results = findSettings(query);
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if(initialSection) navigate(initialSection as SettingsSection);
+    if (initialSection) navigate(initialSection as SettingsSection);
     sectionConsumed?.();
   }, [initialSection]);
   function navigate(next: SettingsSection, selector?: string) {
@@ -87,6 +119,7 @@ export function SettingsView({
         eyebrow="MILO"
         title="Settings"
         description="Appearance, models, workspace tools and local data."
+        action={returnToPicker && <Button onClick={returnToPicker}>Back to conversation</Button>}
       />
       <div className="settings-control-center">
         <aside className="settings-navigation">
@@ -139,9 +172,37 @@ export function SettingsView({
         </aside>
         <div className="settings-content" ref={scroll}>
           <div hidden={section !== 'models'}>
-            <ModelDiagnostics />
-            {section === 'models' && <AntigravitySettings />}
+            <ModelDiagnostics startConnecting={connectRuntime === 'opencode'} />
+            {section === 'models' && <AntigravitySettings profileId={profileId} />}
+            {section === 'models' && returnToPicker && connectRuntime !== 'antigravity' && (
+              <Button onClick={returnToPicker}>Return to model picker</Button>
+            )}
           </div>
+          {section === 'accounts' && (
+            <div>
+              <ConnectionManager
+                onSelect={setProfileId}
+                startSetup={connectRuntime === 'antigravity'}
+                preferredProfile={preferredProfile}
+                onReady={finishAntigravity}
+              />
+              <ActiveConnection chatId={chatId} />
+              <Button onClick={() => navigate('models', '#antigravity-management')}>
+                Runtime and installation settings
+              </Button>
+              {returnToPicker && <Button onClick={returnToPicker}>Return to conversation</Button>}
+            </div>
+          )}
+          {section === 'usage' && (
+            <div>
+              <UsageSettings chatId={chatId} />
+            </div>
+          )}
+          {section === 'about' && (
+            <div>
+              <ProviderInformation />
+            </div>
+          )}
           <div hidden={section !== 'workspace'}>
             <SettingsGroup
               title="Editor"
@@ -231,14 +292,48 @@ export function SettingsView({
               >
                 <span className="settings-status">Sandbox enabled</span>
               </SettingsRow>
-              <SettingsRow title="Open ordinary links" description="Applies only to links opened by Milo. OAuth uses the system browser.">
-                <select aria-label="Open ordinary links" value={preferences.browserLinks||'internal'} onChange={e=>save({browserLinks:e.target.value as 'internal'|'external'})}><option value="internal">In Milo</option><option value="external">System browser</option></select>
+              <SettingsRow
+                title="Open ordinary links"
+                description="Applies only to links opened by Milo. OAuth uses the system browser."
+              >
+                <select
+                  aria-label="Open ordinary links"
+                  value={preferences.browserLinks || 'internal'}
+                  onChange={(e) =>
+                    save({ browserLinks: e.target.value as 'internal' | 'external' })
+                  }
+                >
+                  <option value="internal">In Milo</option>
+                  <option value="external">System browser</option>
+                </select>
               </SettingsRow>
-              <SettingsRow title="Restore browser pages" description="Restore safe page addresses and zoom. Authentication pages, query strings and fragments are not saved.">
-                <input aria-label="Restore browser pages" role="switch" type="checkbox" checked={preferences.browserRestore!==false} onChange={e=>save({browserRestore:e.target.checked})}/>
+              <SettingsRow
+                title="Restore browser pages"
+                description="Restore safe page addresses and zoom. Authentication pages, query strings and fragments are not saved."
+              >
+                <input
+                  aria-label="Restore browser pages"
+                  role="switch"
+                  type="checkbox"
+                  checked={preferences.browserRestore !== false}
+                  onChange={(e) => save({ browserRestore: e.target.checked })}
+                />
               </SettingsRow>
-              <SettingsRow title="Default browser zoom" description="Page zoom is separate from Milo’s application zoom.">
-                <select aria-label="Default browser zoom" value={preferences.browserZoom||1} onChange={e=>save({browserZoom:Number(e.target.value)})}>{[.75,1,1.25,1.5,2].map(n=><option key={n} value={n}>{n*100}%</option>)}</select>
+              <SettingsRow
+                title="Default browser zoom"
+                description="Page zoom is separate from Milo’s application zoom."
+              >
+                <select
+                  aria-label="Default browser zoom"
+                  value={preferences.browserZoom || 1}
+                  onChange={(e) => save({ browserZoom: Number(e.target.value) })}
+                >
+                  {[0.75, 1, 1.25, 1.5, 2].map((n) => (
+                    <option key={n} value={n}>
+                      {n * 100}%
+                    </option>
+                  ))}
+                </select>
               </SettingsRow>
               <SettingsRow
                 title="Git awareness"
@@ -270,6 +365,76 @@ export function SettingsView({
             <ThemeStudioView />
           </div>
           <div hidden={section !== 'general'}>
+            <SettingsGroup title="Startup and defaults">
+              <SettingsRow title="When Milo opens">
+                <select
+                  aria-label="Startup behavior"
+                  value={preferences.startup || 'restore'}
+                  onChange={(event) =>
+                    save({ startup: event.target.value as 'restore' | 'new-chat' })
+                  }
+                >
+                  <option value="restore">Restore last conversation</option>
+                  <option value="new-chat">Open a new conversation</option>
+                </select>
+              </SettingsRow>
+              <SettingsRow
+                title="Default project"
+                description="Use a linked project folder for new conversations."
+              >
+                <select
+                  aria-label="Default project"
+                  value={
+                    data.projects.some((p) => p.id === preferences.defaultProjectId)
+                      ? preferences.defaultProjectId!
+                      : ''
+                  }
+                  onChange={(event) => save({ defaultProjectId: event.target.value || null })}
+                >
+                  <option value="">No project</option>
+                  {data.projects
+                    .filter((p) => p.directory)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </SettingsRow>
+              <SettingsRow title="Default chat mode">
+                <select
+                  aria-label="Default chat mode"
+                  value={preferences.defaultChatMode || 'chat'}
+                  onChange={(event) =>
+                    save({ defaultChatMode: event.target.value as 'chat' | 'work' })
+                  }
+                >
+                  <option value="chat">Chat</option>
+                  <option value="work">Work</option>
+                </select>
+              </SettingsRow>
+              <SettingsRow title="Automatic chat naming">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Automatic chat naming"
+                  checked={preferences.automaticChatNames !== false}
+                  onChange={(event) => save({ automaticChatNames: event.target.checked })}
+                />
+              </SettingsRow>
+              <SettingsRow title="Default browser">
+                <select
+                  aria-label="Default browser"
+                  value={preferences.browserLinks || 'internal'}
+                  onChange={(event) =>
+                    save({ browserLinks: event.target.value as 'internal' | 'external' })
+                  }
+                >
+                  <option value="internal">Milo browser</option>
+                  <option value="external">System browser</option>
+                </select>
+              </SettingsRow>
+            </SettingsGroup>
             <SettingsGroup title="Interface" description="Make Milo comfortable on your display.">
               <SettingsRow
                 title="Interface font"
@@ -387,6 +552,18 @@ export function SettingsView({
           </div>
           <div hidden={section !== 'privacy'}>
             <DataPrivacySettings />
+            <SettingsGroup
+              title="Connection privacy"
+              description="Conversations and settings are stored locally. When you send a prompt, the selected runtime and provider receive its content and any selected context."
+            />
+            <SettingsGroup
+              title="API-key storage"
+              description="Milo protects saved Gemini API keys with Windows encryption tied to your Windows user. OpenCode manages its own credentials."
+            />
+            <SettingsGroup
+              title="Browser and agent access"
+              description="The preview browser runs in a separate session. OpenCode follows workspace access rules and requests approval for supported actions. Antigravity coding is disabled."
+            />
           </div>
           <div hidden={section !== 'advanced'}>
             <AdvancedSettings active={section === 'advanced'} />
