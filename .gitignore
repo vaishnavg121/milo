@@ -55,3 +55,6 @@ evidence/v0.7.1-complete/*
 !evidence/v0.7.1-complete/setup-terminal.png
 !evidence/v0.7.1-complete/tested-build.json
 !evidence/v0.7.1-complete/verification.json
+
+# PowerShell module-analysis cache written when a child shell has no LOCALAPPDATA.
+/Microsoft/

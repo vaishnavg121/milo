@@ -5,29 +5,45 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { AntigravityDetection } from '../shared/antigravity';
 const execute = promisify(execFile);
-export async function windowsUserPath(env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
+const registryPathKeys = {
+  user: 'HKCU\\Environment',
+  system: 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment',
+} as const;
+/**
+ * Read the live PATH from the registry. An installer that updates PATH does not
+ * update this already-running process, so the registry is the source of truth.
+ */
+export async function windowsRegistryPath(
+  scope: keyof typeof registryPathKeys,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string[]> {
   if (process.platform !== 'win32') return [];
   try {
     const result = await execute(
       path.join(env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'),
-      ['query', 'HKCU\\Environment', '/v', 'Path'],
+      ['query', registryPathKeys[scope], '/v', 'Path'],
       { shell: false, windowsHide: true, timeout: 3000, maxBuffer: 64 * 1024 },
     );
     const value = result.stdout.match(/^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.+)$/im)?.[1] || '';
     return value
       .split(';')
       .map((dir) =>
-        dir.replace(
+        dir.trim().replace(
           /%([^%]+)%/g,
           (whole, name) =>
             Object.entries(env).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1] ||
             whole,
         ),
-      );
+      )
+      .filter(Boolean);
   } catch {
     return [];
   }
 }
+export const windowsUserPath = (env: NodeJS.ProcessEnv = process.env) =>
+  windowsRegistryPath('user', env);
+export const windowsSystemPath = (env: NodeJS.ProcessEnv = process.env) =>
+  windowsRegistryPath('system', env);
 export const acpCommands = [['--version'], ['--help'], ['acp', '--help']] as const;
 export async function validateAgyExecutable(file: string): Promise<string> {
   if (!path.isAbsolute(file) || file.includes('\0') || file.startsWith('\\\\'))
@@ -46,6 +62,7 @@ export async function findAgy(
   home = os.homedir(),
   cachedPath?: string | null,
   userPath?: string[],
+  systemPath?: string[],
 ): Promise<string | null> {
   if (configuredPath) {
     // An explicit path must never silently fall back to another installation.
@@ -58,6 +75,8 @@ export async function findAgy(
   const dirs = [
     ...(env.PATH || env.Path || '').split(path.delimiter),
     ...(userPath || (await windowsUserPath(env))),
+    ...(systemPath || (await windowsSystemPath(env))),
+    // Google's documented default, %LOCALAPPDATA%/agy/bin, needs no PATH refresh.
     ...(env.LOCALAPPDATA ? [path.join(env.LOCALAPPDATA, 'agy', 'bin')] : []),
     path.join(home, '.local', 'bin'),
   ];
