@@ -59,6 +59,7 @@ export class AntigravityInstaller {
     signature: '',
   };
   private controller: AbortController | null = null;
+  private task: Promise<void> | null = null;
   constructor(
     private staging: string,
     private target: string,
@@ -69,15 +70,30 @@ export class AntigravityInstaller {
     return { ...this.state };
   }
   cancel() {
-    this.controller?.abort();
-    if (!this.controller && this.state.phase !== 'complete') this.state.phase = 'cancelled';
+    if (!this.controller || !this.canCancel) return false;
+    this.controller.abort();
     return true;
   }
+  get running() {
+    return this.task !== null;
+  }
+  get canCancel() {
+    return (
+      ['checking', 'downloading', 'verifying'].includes(this.state.phase) &&
+      !this.controller?.signal.aborted
+    );
+  }
+  async settled() {
+    await this.task;
+    return this.snapshot();
+  }
   start() {
-    if (this.controller) throw Error('Installation is already running.');
+    if (this.task) return this.snapshot();
     this.controller = new AbortController();
     this.state = { phase: 'checking', bytes: 0, version: '', error: '', sha512: '', signature: '' };
-    void this.install(this.controller).catch(() => {});
+    this.task = this.install(this.controller).finally(() => {
+      this.task = null;
+    });
     return this.snapshot();
   }
   private async install(controller: AbortController) {
@@ -145,6 +161,7 @@ export class AntigravityInstaller {
           timeout: 15000,
           maxBuffer: 16384,
           env: signatureEnvironment,
+          signal,
         },
       );
       const signed = JSON.parse(signature.stdout);
@@ -161,8 +178,12 @@ export class AntigravityInstaller {
         timeout: 10000,
         maxBuffer: 65536,
         env: { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+        signal,
       });
-      if (!`${checked.stdout}\n${checked.stderr}`.includes(m.version))
+      const version = `${checked.stdout}\n${checked.stderr}`.match(
+        /\b\d+\.\d+\.\d+(?:[-+][\w.-]+)?\b/,
+      )?.[0];
+      if (version !== m.version)
         throw Error('The downloaded CLI version did not match the release manifest.');
       signal.throwIfAborted();
       this.state.phase = 'installing';
@@ -173,10 +194,19 @@ export class AntigravityInstaller {
       this.state.phase = 'complete';
     } catch (error) {
       this.state.phase = controller.signal.aborted ? 'cancelled' : 'error';
+      const code = (error as NodeJS.ErrnoException).code;
       this.state.error =
-        (error as NodeJS.ErrnoException).code === 'EEXIST'
-          ? 'An installation already exists. Recheck discovery; it was not overwritten.'
-          : connectionIssue(error).message;
+        this.state.phase === 'cancelled'
+          ? ''
+          : signal.aborted
+            ? 'The official download timed out. Check your connection and retry.'
+            : code === 'EEXIST'
+              ? 'An installation already exists. Recheck discovery before retrying.'
+              : code === 'ENOSPC'
+                ? 'Windows ran out of disk space. Free space and retry.'
+                : code === 'EACCES' || code === 'EPERM'
+                  ? 'Windows denied access to the install folder. Check its permissions and retry.'
+                  : connectionIssue(error).message;
       if (placed) this.state.error += ' The downloaded binary is installed; refresh discovery.';
     } finally {
       await unlink(file).catch(() => {});

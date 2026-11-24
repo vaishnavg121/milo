@@ -60,11 +60,22 @@ export type AntigravityState = {
 };
 export type AntigravityInstallState={phase:'idle'|'checking'|'downloading'|'verifying'|'installing'|'complete'|'cancelled'|'error';bytes:number;version:string;error:string;sha512:string;signature:string};
 export type AntigravityCliAction = 'open' | 'sign-out' | 'switch-account';
+export type AntigravitySetupState = {
+  id: string | null;
+  action: AntigravityCliAction | null;
+  phase: 'idle' | 'checking' | 'approval' | 'installing' | 'rechecking' | 'confirmation' | 'opening' | 'console' | 'cancelled' | 'error';
+  busy: boolean;
+  canCancel: boolean;
+  install: AntigravityInstallState | null;
+  version: string;
+  reusedConsole: boolean;
+  error: string;
+};
 export interface AntigravityOperations {
   'antigravity.install': {input:{action:'start'|'cancel'|'state'};output:AntigravityInstallState};
   'antigravity.cliAccount': {
-    input: { action: AntigravityCliAction };
-    output: 'opened' | 'cancelled' | 'installation-required';
+    input: { action: AntigravityCliAction | 'state' } | { action: 'cancel'; id: string };
+    output: AntigravitySetupState;
   };
   'antigravity.setupCancel': { input: undefined; output: boolean };
   'antigravity.inspect': { input: { workspaceId: string; profileId?: string }; output: { detection: AntigravityDetection; protocolVersion: number | null; server: string; options: AcpOption[]; authentication: 'missing' | 'acknowledged'; error: string; issue?: ConnectionIssue | null; executionSupported: false } };

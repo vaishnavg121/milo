@@ -67,9 +67,11 @@ export function AntigravitySettings({
       : !detection.compatible
         ? 'Unsupported version'
         : inspection?.error
-          ? 'Error'
+          ? inspection.authentication === 'acknowledged'
+            ? 'API key acknowledged · model discovery needs attention'
+            : 'Connection needs attention'
           : inspection?.authentication === 'acknowledged'
-            ? 'Ready for model discovery'
+            ? 'Model metadata available'
             : !detection.apiKeyPresent
               ? 'API key required for Milo'
               : 'Installed';

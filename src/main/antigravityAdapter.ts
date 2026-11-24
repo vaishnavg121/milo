@@ -4,6 +4,7 @@ import { Readable, Writable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
+import { version } from '../../package.json';
 import type { AcpActivity, AcpOption, AcpPermission } from '../shared/antigravity';
 
 export function sessionOptions(options: acp.SessionConfigOption[] = []): AcpOption[] {
@@ -139,7 +140,7 @@ export class AntigravityAdapter {
         acp.methods.agent.initialize,
         {
           protocolVersion: 1,
-          clientInfo: { name: 'milo', title: 'Milo', version: '0.7.3' },
+          clientInfo: { name: 'milo', title: 'Milo', version },
           // Native file/terminal tools are not delegated to untrusted renderer content.
           clientCapabilities: {
             fs: { readTextFile: false, writeTextFile: false },

@@ -9,7 +9,17 @@ import { WorkspaceService } from '../../src/main/workspace';
 import { AntigravityService } from '../../src/main/antigravityService';
 import { AntigravityAdapter } from '../../src/main/antigravityAdapter';
 import { schemas } from '../../src/shared/validation';
-function setup(installed = true, keyPresent = true, isolationSupported = true) {
+import { ConnectionProfiles } from '../../src/main/connectionProfiles';
+import { LEGACY_CONNECTION } from '../../src/shared/connections';
+function setup(
+  installed = true,
+  keyPresent = true,
+  isolationSupported = true,
+  scenario?: {
+    noModels?: boolean;
+    beforeSession?: () => Promise<void>;
+  },
+) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'milo070-acp-'));
   const repo = new Repository(path.join(root, 'milo.sqlite3'));
   const work = new WorkspaceService(repo),
@@ -57,11 +67,12 @@ function setup(installed = true, keyPresent = true, isolationSupported = true) {
       assert.equal(params.methodId, 'gemini-api-key');
       return {};
     })
-    .onRequest('session/new', () => {
+    .onRequest('session/new', async () => {
       calls.push('new');
+      await scenario?.beforeSession?.();
       return {
         sessionId: 'native-agy-only',
-        configOptions: options(),
+        configOptions: scenario?.noModels ? [] : options(),
       };
     })
     .onRequest('session/resume', ({ params }) => {
@@ -72,8 +83,10 @@ function setup(installed = true, keyPresent = true, isolationSupported = true) {
     })
     .onRequest('session/set_config_option', ({ params }) => {
       calls.push(`configure:${params.configId}:${params.value}`);
-      if (params.configId === 'model-runtime' && typeof params.value === 'string') selectedModel = params.value;
-      if (params.configId === 'thinking-runtime' && typeof params.value === 'string') selectedThinking = params.value;
+      if (params.configId === 'model-runtime' && typeof params.value === 'string')
+        selectedModel = params.value;
+      if (params.configId === 'thinking-runtime' && typeof params.value === 'string')
+        selectedThinking = params.value;
       return { configOptions: options() };
     });
   class FixtureAdapter extends AntigravityAdapter {
@@ -81,6 +94,7 @@ function setup(installed = true, keyPresent = true, isolationSupported = true) {
       await this.connect(server);
     }
   }
+  const profiles = scenario ? new ConnectionProfiles(repo, () => keyPresent) : undefined;
   const service = new AntigravityService(
     repo,
     work,
@@ -97,6 +111,7 @@ function setup(installed = true, keyPresent = true, isolationSupported = true) {
     {
       profileRoot: path.join(root, 'profile'),
       environment: keyPresent ? { GEMINI_API_KEY: 'synthetic-fixture-key' } : {},
+      profiles,
     },
   );
   return {
@@ -107,6 +122,7 @@ function setup(installed = true, keyPresent = true, isolationSupported = true) {
     chatId,
     service,
     calls,
+    profiles,
     close() {
       service.close();
       repo.close();
@@ -114,6 +130,62 @@ function setup(installed = true, keyPresent = true, isolationSupported = true) {
     },
   };
 }
+
+test('an acknowledged API key with an empty model catalogue remains a discovery error', async () => {
+  const f = setup(true, true, true, { noModels: true });
+  try {
+    const result = await f.service.inspect(f.workspaceId);
+    assert.equal(result.protocolVersion, 1);
+    assert.equal(result.authentication, 'acknowledged');
+    assert.deepEqual(result.options, []);
+    assert.match(result.error, /no selectable models/);
+    assert.equal(f.profiles!.get(LEGACY_CONNECTION).verifiedAt, null);
+    f.service.select(f.chatId, 'antigravity');
+    const connection = await f.service.connect(f.workspaceId, f.chatId);
+    assert.equal(connection.phase, 'error');
+    assert.equal(connection.sessionId, null);
+    assert.equal(connection.executionSupported, false);
+  } finally {
+    f.close();
+  }
+});
+
+test(
+  'late model metadata is discarded after replacing the API key',
+  { timeout: 3000 },
+  async () => {
+    let resume!: () => void;
+    let entered!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const reachedSession = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const f = setup(true, true, true, {
+      beforeSession: () => {
+        entered();
+        return blocked;
+      },
+    });
+    try {
+      const verify = f.service.inspect(f.workspaceId);
+      await reachedSession;
+      assert.deepEqual(f.calls, ['new']);
+      f.profiles!.credentialsChanged(LEGACY_CONNECTION);
+      resume();
+      const response = await verify;
+      assert.equal(response.authentication, 'missing');
+      assert.deepEqual(response.options, []);
+      assert.match(response.error, /connection changed during verification/);
+      assert.deepEqual(f.profiles!.get(LEGACY_CONNECTION).options, []);
+      assert.equal(f.profiles!.get(LEGACY_CONNECTION).issue, null);
+    } finally {
+      resume();
+      f.close();
+    }
+  },
+);
 test('Antigravity metadata session and runtime persist separately without fabricating messages', async () => {
   const f = setup();
   try {
@@ -311,15 +383,18 @@ test('resume restores selected model before dynamic thinking and fails closed on
   }
 });
 
-
 test('Settings inspection reads native metadata without rebinding a conversation', async () => {
- const f=setup();try{
-  const before=f.repo.chat(f.chatId);
-  const result=await f.service.inspect(f.workspaceId);
-  assert.equal(result.authentication,'acknowledged');assert.equal(result.protocolVersion,1);
-  assert.equal(result.options[0].currentValue,'native-model');
-  assert.equal(f.service.runtime(f.chatId),'opencode');
-  assert.deepEqual(f.repo.chat(f.chatId),before);
-  assert.equal(result.executionSupported,false);
- }finally{f.close();}
+  const f = setup();
+  try {
+    const before = f.repo.chat(f.chatId);
+    const result = await f.service.inspect(f.workspaceId);
+    assert.equal(result.authentication, 'acknowledged');
+    assert.equal(result.protocolVersion, 1);
+    assert.equal(result.options[0].currentValue, 'native-model');
+    assert.equal(f.service.runtime(f.chatId), 'opencode');
+    assert.deepEqual(f.repo.chat(f.chatId), before);
+    assert.equal(result.executionSupported, false);
+  } finally {
+    f.close();
+  }
 });

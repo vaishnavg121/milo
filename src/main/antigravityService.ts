@@ -7,7 +7,7 @@ import type { WorkspaceService } from './workspace';
 import { AntigravityAdapter, activityUpdate } from './antigravityAdapter';
 import { detectAntigravity, findAgy, validateAgyExecutable } from './antigravityDiscovery';
 import { prepareGeminiProfile } from './antigravityProfile';
-import type { AntigravityDetection, AntigravityState, CodingRuntime } from '../shared/antigravity';
+import type { AcpOption, AntigravityDetection, AntigravityState, CodingRuntime } from '../shared/antigravity';
 
 type SavedSession = {
   profileId?: string;
@@ -20,6 +20,10 @@ type SavedSession = {
   values?: Record<string, string>;
 };
 class SavedConfigurationError extends Error {}
+class NoModelsError extends Error {
+  constructor() { super('The API key was acknowledged, but the CLI advertised no selectable models. Refresh models or check this API project’s model access.'); }
+}
+const hasModels = (options: AcpOption[]) => options.some((option) => option.category === 'model' && option.values.length > 0);
 const executionReason =
   'Antigravity execution is unavailable in this release: its installed workspace and tool restrictions have not been verified. Connect to discover account models and session options. Use OpenCode for coding.';
 export class AntigravityService {
@@ -59,12 +63,17 @@ export class AntigravityService {
     return this.saved(chatId)?.profileId || (this.saved(chatId)?LEGACY_CONNECTION:this.repo.setting<string>('chat.connection/'+chatId,'') || this.native?.profiles?.defaultId() || LEGACY_CONNECTION);
   }
   bind(chatId:string,profileId:string) {
+    if (this.busy.has(chatId)) throw Error('Wait for the current Antigravity connection check.');
     const detail=this.repo.chat(chatId);this.native?.profiles?.get(profileId);
     if(this.saved(chatId)||detail.messages.length||detail.chat.agentSessionId)throw Error('This conversation keeps its connection and native session. Start a new chat or review a context handoff.');
     this.repo.saveSetting('chat.connection/'+chatId,profileId);return true;
   }
   disconnectProfile(profileId:string) {for(const id of this.clients.keys())if(this.profileId(id)===profileId)this.disconnect(id);}
   private environment(profileId:string) {return this.native?.environmentFor?.(profileId)||this.native?.environment||process.env;}
+  private credentialVersion(profileId: string) { return this.native?.profiles?.get(profileId).credentialVersion || 0; }
+  private sameCredential(profileId: string, version: number) {
+    try { return this.credentialVersion(profileId) === version; } catch { return false; }
+  }
   private profileRoot(profileId:string) {
     if(!this.native)throw Error('An owned native profile is required.');
     return profileId===LEGACY_CONNECTION?this.native.profileRoot:path.join(this.native.profileRoot,'profiles',profileId);
@@ -78,7 +87,7 @@ export class AntigravityService {
     const detail = this.repo.chat(chatId);
     if (
       runtime !== this.runtime(chatId) &&
-      (detail.messages.length || detail.chat.agentSessionId || this.saved(chatId))
+      (this.busy.has(chatId) || detail.messages.length || detail.chat.agentSessionId || this.saved(chatId))
     )
       throw Error(
         'This conversation keeps its original runtime and native session. Start a new chat to use another runtime; history will not be transferred.',
@@ -116,7 +125,7 @@ export class AntigravityService {
     return this.detect();
   }
   async inspect(workspaceId: string, profileId= this.native?.profiles?.defaultId() || LEGACY_CONNECTION) {
-    this.native?.profiles?.get(profileId);
+    const version = this.credentialVersion(profileId);
     const root = this.workspace.root(workspaceId);
     const detection = {...await this.detect(),apiKeyPresent:Boolean(this.environment(profileId).GEMINI_API_KEY?.trim())};
     const result: import('../shared/antigravity').AntigravityOperations['antigravity.inspect']['output'] = {
@@ -128,15 +137,23 @@ export class AntigravityService {
     const adapter = this.makeAdapter(root, { update: () => {}, permission: () => {}, closed: () => {} }, profile, this.environment(profileId));
     try {
       await adapter.start(detection.path);
-      await adapter.authenticate('gemini-api-key');
-      await adapter.session();
       result.protocolVersion = adapter.initialized!.protocolVersion;
       result.server = adapter.initialized!.agentInfo?.name || 'ACP server';
+      await adapter.authenticate('gemini-api-key');
       result.authentication = 'acknowledged';
+      await adapter.session();
       result.options = structuredClone(adapter.options);
-      this.native?.profiles?.verified(profileId,result.options);
-    } catch (error) { result.issue=connectionIssue(error,this.native?.redact);result.error=result.issue.message;this.native?.profiles?.verified(profileId,[],result.issue); }
+      if (!hasModels(result.options)) throw new NoModelsError();
+    } catch (error) { result.issue=connectionIssue(error,this.native?.redact);result.error=result.issue.message; }
     finally { adapter.close(); }
+    if (!this.sameCredential(profileId, version)) {
+      result.authentication = 'missing';
+      result.options = [];
+      result.error = 'The connection changed during verification. Refresh using the current API key.';
+      result.issue = connectionIssue(Error(result.error));
+      return result;
+    }
+    this.native?.profiles?.verified(profileId,result.options,result.issue);
     return result;
   }
   manualModel(workspaceId: string) {
@@ -204,6 +221,7 @@ export class AntigravityService {
       this.disconnect(chatId);
       await this.detect();
       const profileId=this.profileId(chatId);
+      const version = this.credentialVersion(profileId);
       const state = this.state(workspaceId, chatId);
       this.states.set(chatId, state);
       if (!this.detection.installed || !this.detection.compatible || !this.detection.path) {
@@ -223,7 +241,7 @@ export class AntigravityService {
         return this.state(workspaceId, chatId);
       }
       const saved = this.saved(chatId);
-      if(saved&&this.native?.profiles&&(saved.credentialVersion||0)!==(this.native.profiles.get(profileId).credentialVersion||0)) {state.phase='setup-required';state.error='This connection’s credential was replaced. The original native session is preserved and will not be rebound to another identity. Start a new conversation or review a context handoff.';return this.state(workspaceId,chatId);}
+      if(saved&&this.native?.profiles&&(saved.credentialVersion||0)!==version) {state.phase='setup-required';state.error='This connection’s credential was replaced. The original native session is preserved and will not be rebound to another identity. Start a new conversation or review a context handoff.';return this.state(workspaceId,chatId);}
       if (saved && (saved.authentication !== 'gemini-api-key' || saved.profileVersion !== 1)) {
         state.phase = 'setup-required';
         state.error =
@@ -231,12 +249,14 @@ export class AntigravityService {
         return this.state(workspaceId, chatId);
       }
       const geminiDir = await prepareGeminiProfile(this.profileRoot(profileId));
+      if (!this.sameCredential(profileId, version)) throw Error('The connection changed. Connect using the current API key.');
       state.phase = 'connecting';
       state.error = '';
       const adapter = this.makeAdapter(
         root,
         {
           update: ({ update }) => {
+            if (this.clients.get(chatId) !== adapter) return;
             // Native metadata is rendered as data; tool updates never execute renderer commands.
             const item = activityUpdate(update);
             if (item?.type === 'agent_message_chunk')
@@ -275,10 +295,16 @@ export class AntigravityService {
           .filter((m) => m.id === 'gemini-api-key' && !('type' in m && m.type === 'terminal'))
           .map((m) => ({ id: m.id, name: m.name }));
         await adapter.authenticate('gemini-api-key');
-        await this.openSession(workspaceId, chatId, root, adapter, state);
+        await this.openSession(workspaceId, chatId, root, adapter, state, profileId, version);
       } catch (e) {
+        const stillCurrent = this.clients.get(chatId) === adapter && this.sameCredential(profileId, version);
         if ((e as { code?: number }).code !== -32000) adapter.close();
-        this.failure(e, state);
+        if (stillCurrent) this.failure(e, state);
+        else {
+          state.phase = 'disconnected';
+          state.options = [];
+          state.error = 'The connection changed. Reconnect using the current API key.';
+        }
       }
       return this.state(workspaceId, chatId);
     } finally {
@@ -291,10 +317,13 @@ export class AntigravityService {
     directory: string,
     adapter: AntigravityAdapter,
     state: AntigravityState,
+    profileId: string,
+    version: number,
   ) {
     const saved = this.saved(chatId);
     const remoteId = await adapter.session(saved?.remoteId);
-    const configured=saved?.values || this.native?.profiles?.get(this.profileId(chatId)).defaults;
+    if (!hasModels(adapter.options)) throw new NoModelsError();
+    const configured=saved?.values || this.native?.profiles?.get(profileId).defaults;
     if (configured && Object.keys(configured).length) {
       // Native resume can reset the model. Restore it before model-dependent thinking options.
       const modelIds = new Set(
@@ -318,9 +347,11 @@ export class AntigravityService {
         throw new SavedConfigurationError();
       }
     }
+    if (this.clients.get(chatId) !== adapter || !this.sameCredential(profileId, version))
+      throw Error('The connection changed during model discovery.');
     this.repo.saveSetting(`antigravity.session/${chatId}`, {
-      profileId:this.profileId(chatId),
-      credentialVersion:this.native?.profiles?.get(this.profileId(chatId)).credentialVersion||0,
+      profileId,
+      credentialVersion:version,
       workspaceId,
       directory,
       remoteId,
@@ -334,11 +365,17 @@ export class AntigravityService {
     state.options = adapter.options;
     state.phase = 'connected';
     state.error = '';state.issue=null;
-    this.native?.profiles?.verified(this.profileId(chatId),adapter.options);
+    this.native?.profiles?.verified(profileId,adapter.options);
   }
   private failure(error: unknown, state: AntigravityState) {
     state.issue=connectionIssue(error,this.native?.redact);
     if(state.connectionId)this.native?.profiles?.verified(state.connectionId,[],state.issue);
+    if (error instanceof NoModelsError) {
+      state.phase = 'error';
+      state.options = [];
+      state.error = error.message;
+      return;
+    }
     if (error instanceof SavedConfigurationError) {
       state.phase = 'error';
       state.error =
@@ -360,12 +397,14 @@ export class AntigravityService {
     const adapter = this.clients.get(chatId),
       state = this.states.get(chatId);
     if (!adapter || !state || this.busy.has(chatId)) throw Error('Connect Antigravity first.');
+    const profileId = this.profileId(chatId);
+    const version = this.credentialVersion(profileId);
     this.busy.add(chatId);
     try {
       await adapter.authenticate(methodId);
-      await this.openSession(workspaceId, chatId, root, adapter, state);
+      await this.openSession(workspaceId, chatId, root, adapter, state, profileId, version);
     } catch (e) {
-      this.failure(e, state);
+      if (this.clients.get(chatId) === adapter && this.sameCredential(profileId, version)) this.failure(e, state);
     } finally {
       this.busy.delete(chatId);
     }
@@ -380,6 +419,7 @@ export class AntigravityService {
     this.busy.add(chatId);
     try {
       await adapter.configure(values);
+      if (this.clients.get(chatId) !== adapter) throw Error('The connection changed. Reconnect before choosing a model.');
       state.options = adapter.options;
       const model = adapter.options.find(o=>o.category==='model');
       if (model && model.values.some(v => v.value === model.currentValue)) {
@@ -403,6 +443,7 @@ export class AntigravityService {
       state.error = '';
       state.issue = null;
     } catch (error) {
+      if (this.clients.get(chatId) !== adapter) throw error;
       this.failure(error, state);
       throw Error(state.issue?.message || state.error);
     } finally {
@@ -436,7 +477,7 @@ export class AntigravityService {
     return true;
   }
   disconnect(chatId: string) {
-    const state=this.states.get(chatId);if(state){state.phase='disconnected';state.issue=null;}
+    const state=this.states.get(chatId);if(state){state.phase='disconnected';state.issue=null;state.options=[];}
     this.clients.get(chatId)?.close();
     this.clients.delete(chatId);
     return true;

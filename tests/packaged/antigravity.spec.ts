@@ -18,12 +18,14 @@ test('packaged Antigravity missing CLI, runtime picker, draft and restart', asyn
 });
 
 test('packaged native account handoff follows CLI installation and cancellation (synthetic)', async () => {
-  await antigravityAccountJourney((data) =>
-    electron.launch({
-      executablePath:
-        process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
-      env: environment(data),
-    }),
+  await antigravityAccountJourney(
+    (data) =>
+      electron.launch({
+        executablePath:
+          process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
+        env: environment(data),
+      }),
+    'evidence/local/075/account-setup',
   );
 });
 

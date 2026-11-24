@@ -26,6 +26,8 @@ export function ConnectionManager({
     [onboarding, setOnboarding] = useState(Boolean(startSetup)),
     [step, setStep] = useState(0);
   const [install, setInstall] = useState<Awaited<ReturnType<typeof status>> | null>(null);
+  const installRunning =
+    !!install && ['checking', 'downloading', 'verifying', 'installing'].includes(install.phase);
   const [verified, setVerified] = useState<{ profileId: string; workspaceId: string } | null>(null);
   const keyInput = useRef<HTMLInputElement>(null);
   function status() {
@@ -50,7 +52,7 @@ export function ConnectionManager({
     void refresh().catch((e) => setError(e.message));
   }, []);
   useEffect(() => {
-    if (!onboarding) return;
+    if (!onboarding || step !== 1 || !installRunning) return;
     let live = true;
     const timer = setInterval(() => {
       void status()
@@ -63,7 +65,7 @@ export function ConnectionManager({
       live = false;
       clearInterval(timer);
     };
-  }, [onboarding]);
+  }, [onboarding, step, installRunning]);
   useEffect(() => {
     if (!onboarding || step !== 1 || install?.phase !== 'complete') return;
     void run(async () => {
@@ -192,9 +194,9 @@ export function ConnectionManager({
       <details>
         <summary>Google and enterprise connections</summary>
         <p>
-          Google accounts are managed in the official Antigravity CLI. Milo supports approved
-          Gemini API keys for model discovery. Enterprise OAuth and Agent Platform connections
-          require separate verification.
+          Google accounts are managed in the official Antigravity CLI. Milo supports approved Gemini
+          API keys for model discovery. Enterprise OAuth and Agent Platform connections require
+          separate verification.
         </p>
         <Button
           onClick={() => void request('link.open', { url: 'https://antigravity.google/docs/faq' })}
@@ -373,7 +375,12 @@ export function ConnectionManager({
                   onClick={() =>
                     void run(async () => {
                       const d = await request('antigravity.detect', undefined);
-                      setStep(d.installed && d.compatible ? 2 : 1);
+                      if ((d.installed && !d.compatible) || (!d.installed && d.configuredPath)) {
+                        throw Error(
+                          d.error || 'Review the installed CLI in Antigravity runtime settings.',
+                        );
+                      }
+                      setStep(d.installed ? 2 : 1);
                     })
                   }
                 >
@@ -391,13 +398,7 @@ export function ConnectionManager({
                   installing.
                 </p>
                 <Button
-                  disabled={
-                    busy ||
-                    (!!install &&
-                      ['checking', 'downloading', 'verifying', 'installing'].includes(
-                        install.phase,
-                      ))
-                  }
+                  disabled={busy || installRunning}
                   onClick={() =>
                     void run(async () => {
                       setInstall(await request('antigravity.install', { action: 'start' }));
@@ -428,16 +429,11 @@ export function ConnectionManager({
                   </p>
                 )}
                 {install?.error && <p role="alert">{install.error}</p>}
-                {install &&
-                  ['checking', 'downloading', 'verifying', 'installing'].includes(
-                    install.phase,
-                  ) && (
-                    <Button
-                      onClick={() => void request('antigravity.install', { action: 'cancel' })}
-                    >
-                      Cancel installation
-                    </Button>
-                  )}
+                {installRunning && install?.phase !== 'installing' && (
+                  <Button onClick={() => void request('antigravity.install', { action: 'cancel' })}>
+                    Cancel installation
+                  </Button>
+                )}
                 <Button
                   onClick={() =>
                     void request('link.open', {
