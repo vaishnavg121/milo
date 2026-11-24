@@ -39,7 +39,7 @@ import { LEGACY_CONNECTION } from '../shared/connections';
 import { AntigravityService } from './antigravityService';
 import { AntigravityCredentials, powershellLiteral } from './antigravityCredentials';
 import { prepareGeminiProfile } from './antigravityProfile';
-import { terminalModel } from './antigravityCli';
+import { openAntigravityConsole, terminalModel } from './antigravityCli';
 import { ToolLaunches } from './toolLaunches';
 import { applicationURL } from './urlRouting';
 import { AgentService } from './agentService';
@@ -321,6 +321,7 @@ async function dispatch(operation: Operation, input: any) {
     if(input.action==='cancel'){nativeInstaller.cancel();return nativeInstaller.snapshot();}
     if(input.action==='state')return nativeInstaller.snapshot();
     const detected=await antigravity.detect();
+    if (detected.configuredPath && !detected.installed) throw Error(detected.error);
     if(detected.installed)throw Error('Antigravity is already installed. This missing-CLI installer will not overwrite it. Use the official update guide for an incompatible installation.');
     const choice=await dialog.showMessageBox(mainWindow!,{type:'question',title:'Install Antigravity CLI?',message:'Download and install Google’s official CLI for this Windows user?',detail:'Milo will verify the published SHA-512 and check any Windows signature before execution. No remote script is executed. Existing installations are not replaced. No administrator access is requested.',buttons:['Cancel','Install official CLI'],defaultId:0,cancelId:0});
     if(choice.response!==1){nativeInstaller.cancel();return nativeInstaller.snapshot();}
@@ -350,6 +351,29 @@ async function dispatch(operation: Operation, input: any) {
       case 'runtime.get': return antigravity.runtime(input.chatId);
       case 'runtime.select': return antigravity.select(input.chatId, input.runtime);
       case 'antigravity.detect': return antigravity.detect();
+      case 'antigravity.cliAccount': {
+        const detection = await antigravity.detect();
+        if (!detection.installed || !detection.path) {
+          if (detection.configuredPath) throw Error(detection.error);
+          return 'installation-required';
+        }
+        if (!detection.compatible) throw Error(detection.error);
+        if (input.action !== 'open') {
+          const switching = input.action === 'switch-account';
+          const title = switching ? 'Change Google account in Antigravity?' : 'Sign out of Antigravity?';
+          const steps = switching
+            ? 'Enter /logout at the Antigravity prompt, then reopen the CLI and choose the other account in Google’s browser sign-in.'
+            : 'Enter /logout at the Antigravity prompt to sign out.';
+          const answer = await dialog.showMessageBox(mainWindow!, {
+            type: 'warning', title, message: title,
+            detail: `Finish or cancel work in Antigravity before signing out. Google shares sign-in across its local Antigravity apps and extensions, so signing out can affect those too. ${steps} Milo chats, projects and API-key connections are preserved.`,
+            buttons: ['Cancel', 'Open Antigravity CLI'], defaultId: 0, cancelId: 0,
+          });
+          if (answer.response !== 1) return 'cancelled';
+        }
+        await openAntigravityConsole(detection.path, app.getPath('temp'));
+        return 'opened';
+      }
       case 'antigravity.credentials': return antigravityCredentials.state(input?.profileId);
       case 'antigravity.setupCancel': return antigravityCredentials.cancel();
       case 'antigravity.inspect': return antigravity.inspect(input.workspaceId,input.profileId);

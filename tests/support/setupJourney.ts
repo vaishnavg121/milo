@@ -60,6 +60,7 @@ export async function setupJourney(
         return r;
       });
     });
+    await page.getByText('Advanced setup and troubleshooting', { exact: true }).click();
     await page.getByRole('button', { name: 'Configure API key in Terminal', exact: true }).click();
     await expect
       .poll(async () => app.evaluate(() => (globalThis as any).setupInputs[0] || null))

@@ -135,6 +135,7 @@ export const schemas = {
   'recovery.prepare':z.strictObject({workspaceId:id,chatId:id}),
   'recovery.accept':z.strictObject({id,runtime:z.enum(['opencode','antigravity']),profileId:id.optional(),approved:z.boolean()}),
   'antigravity.install':z.strictObject({action:z.enum(['start','cancel','state'])}),
+  'antigravity.cliAccount': z.strictObject({ action: z.enum(['open', 'sign-out', 'switch-account']) }),
   'connections.list': empty,
   'connections.add': z.strictObject({name}),
   'connections.saveKey': z.strictObject({

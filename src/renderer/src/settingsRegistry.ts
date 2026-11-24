@@ -14,7 +14,7 @@ export const settingsRegistry = [
   {section:'accounts',label:'Connections',keywords:'accounts API key profiles authentication onboarding',selector:'#connection-management'},
   {section:'usage',label:'Provider usage & limits',keywords:'quota context retry billing recovery fallback',selector:'#provider-usage'},
   {section:'about',label:'About & Legal',keywords:'licenses privacy policy terms provider troubleshooting version updates',selector:'#provider-information'},
-  {section:'models',label:'Antigravity setup',keywords:'agy executable API key authentication terminal models',selector:'#antigravity-management'},
+  {section:'models',label:'Antigravity setup',keywords:'agy executable API key authentication terminal models Google account sign out change login logout',selector:'#antigravity-management'},
   {section:'workspace',label:'Open ordinary links',keywords:'browser default internal external oauth',selector:'[aria-label="Open ordinary links"]'},
   {section:'workspace',label:'Restore browser pages',keywords:'browser restore session tabs history',selector:'[aria-label="Restore browser pages"]'},
   {section:'workspace',label:'Default browser zoom',keywords:'browser page zoom',selector:'[aria-label="Default browser zoom"]'},

@@ -4,6 +4,7 @@ import { request } from '../state';
 import { useAgent } from '../agentState';
 import { Button, Dialog } from './ui';
 import { SettingsGroup } from './SettingsControls';
+import { AntigravityCliSetup } from './AntigravityCliSetup';
 export function ConnectionManager({
   onSelect,
   startSetup,
@@ -191,10 +192,9 @@ export function ConnectionManager({
       <details>
         <summary>Google and enterprise connections</summary>
         <p>
-          Consumer Antigravity Google login and account switching are unavailable under the current
-          third-party restrictions. Approved Gemini API keys are supported here. Enterprise OAuth
-          and Agent Platform authentication require separate installed-interface verification and
-          are not offered as working connections in this release.
+          Google accounts are managed in the official Antigravity CLI. Milo supports approved
+          Gemini API keys for model discovery. Enterprise OAuth and Agent Platform connections
+          require separate verification.
         </p>
         <Button
           onClick={() => void request('link.open', { url: 'https://antigravity.google/docs/faq' })}
@@ -379,6 +379,7 @@ export function ConnectionManager({
                 >
                   Check installation
                 </Button>
+                <AntigravityCliSetup />
               </>
             )}
             {step === 1 && (
@@ -450,20 +451,6 @@ export function ConnectionManager({
             )}
             {step === 2 && (
               <>
-                <section className="connection-card">
-                  <h3>Continue with Google</h3>
-                  <p>
-                    Personal Antigravity sign-in is unavailable in Milo under Google’s third-party
-                    access rules.
-                  </p>
-                  <Button
-                    onClick={() =>
-                      void request('link.open', { url: 'https://antigravity.google/docs/faq' })
-                    }
-                  >
-                    Google’s account guidance
-                  </Button>
-                </section>
                 <section className="connection-card">
                   <h3>Connect with Gemini API key</h3>
                   <p>

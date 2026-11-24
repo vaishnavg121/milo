@@ -173,7 +173,12 @@ export function SettingsView({
         <div className="settings-content" ref={scroll}>
           <div hidden={section !== 'models'}>
             <ModelDiagnostics startConnecting={connectRuntime === 'opencode'} />
-            {section === 'models' && <AntigravitySettings profileId={profileId} />}
+            {section === 'models' && (
+              <AntigravitySettings
+                profileId={profileId}
+                manageConnections={() => navigate('accounts')}
+              />
+            )}
             {section === 'models' && returnToPicker && connectRuntime !== 'antigravity' && (
               <Button onClick={returnToPicker}>Return to model picker</Button>
             )}

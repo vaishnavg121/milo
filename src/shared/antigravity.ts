@@ -59,8 +59,13 @@ export type AntigravityState = {
   authentication?: 'gemini-api-key';
 };
 export type AntigravityInstallState={phase:'idle'|'checking'|'downloading'|'verifying'|'installing'|'complete'|'cancelled'|'error';bytes:number;version:string;error:string;sha512:string;signature:string};
+export type AntigravityCliAction = 'open' | 'sign-out' | 'switch-account';
 export interface AntigravityOperations {
   'antigravity.install': {input:{action:'start'|'cancel'|'state'};output:AntigravityInstallState};
+  'antigravity.cliAccount': {
+    input: { action: AntigravityCliAction };
+    output: 'opened' | 'cancelled' | 'installation-required';
+  };
   'antigravity.setupCancel': { input: undefined; output: boolean };
   'antigravity.inspect': { input: { workspaceId: string; profileId?: string }; output: { detection: AntigravityDetection; protocolVersion: number | null; server: string; options: AcpOption[]; authentication: 'missing' | 'acknowledged'; error: string; issue?: ConnectionIssue | null; executionSupported: false } };
   'antigravity.credentials': { input: { profileId: string } | undefined; output: { phase: 'idle' | 'waiting' | 'saved' | 'error'; storageError?: boolean; keyPresent: boolean; encryptedStorageAvailable: boolean } };
