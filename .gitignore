@@ -19,6 +19,7 @@ next-env.d.ts
 *.log
 test-results/
 evidence/local/
+evidence/v0.7.3/
 # Full regression captures remain local; retain only curated v0.7.1 audit evidence.
 evidence/v0.7.1/*
 !evidence/v0.7.1/verification.json

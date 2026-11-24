@@ -14,3 +14,8 @@ Keep terminal/agent sessions out of untrusted content and use disposable test re
 Run type checking, repository tests, and Electron
 journey tests before committing functional changes. Keep generated data and release binaries
 out of Git. Brand assets are reproducible with `pnpm brand`.
+
+The official repository is `https://github.com/vaishnavg121/milo`. Keep it private unless the
+owner requests public visibility. Commit meaningful verified steps with the configured author.
+Inspect the staged diff for secrets and push to the authorized default branch. Verify the remote
+commit after each push. Preserve existing history and use ordinary fast-forward pushes.
