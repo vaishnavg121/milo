@@ -42,7 +42,7 @@ function fixture(
       return {
         protocolVersion: config.version ?? 1,
         agentInfo: { name: 'Fixture ACP', version: '1' },
-        authMethods: [{ id: 'fixture-auth', name: 'Fixture sign-in' }],
+        authMethods: [{ id: 'gemini-api-key', name: 'Fixture sign-in' }],
         agentCapabilities: {
           loadSession: config.load ?? true,
           sessionCapabilities: {...(config.resume === false ? {} : { resume: {}, close: {} }),...(config.list?{list:{}}:{})},
@@ -51,7 +51,7 @@ function fixture(
     })
     .onRequest('session/list', () => {calls.push('list');return {sessions:[{sessionId:'agy-fixture-session',cwd:process.cwd(),title:'Fixture'}]};})
     .onRequest('authenticate', ({ params }) => {
-      assert.equal(params.methodId, 'fixture-auth');
+      assert.equal(params.methodId, 'gemini-api-key');
       authorized = true;
       return {};
     })
@@ -114,7 +114,7 @@ function fixture(
     permission: (r) => {
       permissions.push(r.id);
     },
-  });
+  }, undefined, { geminiDir: process.cwd(), authentication: 'gemini-api-key' });
   return { agent, adapter, calls, options, updates, permissions };
 }
 test('Antigravity discovery distinguishes missing, incompatible and supported CLI without inference', async () => {
@@ -155,8 +155,8 @@ test('ACP auth and exact session option identifiers are negotiated', async () =>
   try {
     await f.adapter.connect(f.agent);
     await assert.rejects(f.adapter.session(), /Authentication required/);
-    await assert.rejects(f.adapter.authenticate('invented'), /not offered/);
-    await f.adapter.authenticate('fixture-auth');
+    await assert.rejects(f.adapter.authenticate('invented'), /configured for this connection/);
+    await f.adapter.authenticate('gemini-api-key');
     assert.equal(await f.adapter.session(), 'agy-fixture-session');
     await assert.rejects(f.adapter.configure({ 'native-think': 'max' }), /not offered/);
     await f.adapter.configure({ 'native-model': 'other-model', 'native-think': 'native-low' });

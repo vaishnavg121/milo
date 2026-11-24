@@ -4,7 +4,16 @@ import { request } from '../state';
 import { useAgent } from '../agentState';
 import { Button } from './ui';
 import { SettingsGroup } from './SettingsControls';
-import { AntigravityCliSetup } from './AntigravityCliSetup';
+import { AntigravityAccountCard } from './AntigravityAccountCard';
+
+const docs = {
+  overview: 'https://antigravity.google/docs/',
+  install: 'https://antigravity.google/docs/install?tab=cli',
+  acp: 'https://antigravity.google/docs/cli/acp/',
+  faq: 'https://antigravity.google/docs/faq/',
+  keys: 'https://aistudio.google.com/apikey',
+};
+
 export function AntigravitySettings({
   profileId,
   manageConnections,
@@ -47,72 +56,146 @@ export function AntigravitySettings({
   async function workspaceId() {
     return workspace?.id || (await request('workspace.open', {}))?.activeId;
   }
-  const connect = () =>
+  const loadModels = () =>
     run(async () => {
       await refresh();
       const id = await workspaceId();
-      if (id) {
-        setInspection(await request('antigravity.inspect', { workspaceId: id, profileId }));
-      }
+      if (id) setInspection(await request('antigravity.inspect', { workspaceId: id, profileId }));
     });
   const setup = (action: 'terminal' | 'key') =>
     run(async () => {
       const id = await workspaceId();
       if (id) await request('antigravity.setup', { workspaceId: id, action, profileId });
     });
-  const status = !detection
+  const open = (url: string) => void request('link.open', { url }).catch((e) => setError(e.message));
+  const installation = !detection
     ? 'Checking…'
     : !detection.installed
-      ? 'Not installed'
+      ? 'Not installed. Milo installs it when you connect.'
       : !detection.compatible
-        ? 'Unsupported version'
-        : inspection?.error
-          ? inspection.authentication === 'acknowledged'
-            ? 'API key acknowledged · model discovery needs attention'
-            : 'Connection needs attention'
-          : inspection?.authentication === 'acknowledged'
-            ? 'Model metadata available'
-            : !detection.apiKeyPresent
-              ? 'API key required for Milo'
-              : 'Installed';
+        ? 'Installed, but this version needs an update.'
+        : 'Installed and compatible.';
+  const models = inspection?.options.find((o) => o.category === 'model');
+  const thinking = inspection?.options.find((o) => o.category === 'thought_level');
+  const modes = inspection?.options.find((o) => o.category === 'mode');
   return (
     <SettingsGroup
-      title="Antigravity runtime"
+      title="Antigravity"
       id="antigravity-management"
-      description="Installation, runtime availability, and advanced setup tools."
+      description="Connection, installation, models and account management for Google Antigravity."
     >
-      <p role="status">
-        {status}
-        {detection?.version ? ` · ${detection.version}` : ''}
-      </p>
-      {detection?.path && <p style={{ overflowWrap: 'anywhere' }}>Executable: {detection.path}</p>}
-      <AntigravityCliSetup accountControls={Boolean(detection?.compatible)} />
-      <h3>Milo’s API-key connection</h3>
+      <div className="antigravity-settings">
+      <h3>Connection</h3>
       <p>
-        {credentials?.keyPresent
-          ? 'API key available to Milo.'
-          : 'Save an approved Gemini API key in Account Management.'}{' '}
-        {credentials?.phase === 'waiting' ? 'A secure terminal prompt is waiting.' : ''}
-      </p>
-      <p>
-        Connection tests initialize ACP and read models without inference. An acknowledged key is
-        not proof of a successful model response. Native coding remains disabled pending workspace
-        and tool verification.
+        Milo uses Antigravity with a <strong>Gemini API key</strong> or a{' '}
+        <strong>Gemini Enterprise</strong> Google sign-in. Choose Antigravity in the composer’s
+        model picker and select Connect, or manage connections here.
       </p>
       <div className="settings-actions">
-        <Button onClick={manageConnections}>Manage API Connections</Button>
-        <Button disabled={busy} onClick={() => void connect()}>
-          Refresh Connection
-        </Button>
-        <Button disabled={busy} onClick={() => void setup('terminal')}>
-          Open Setup Terminal
+        <Button onClick={manageConnections}>Manage connections</Button>
+        <Button disabled={busy} onClick={() => void loadModels()}>
+          Refresh connection
         </Button>
       </div>
+
+      <h3>Google account in Antigravity CLI</h3>
+      <p>
+        Sign in, change account or sign out of the official CLI. The CLI keeps one Google sign-in
+        for this Windows user, shared with Google’s other Antigravity apps on this PC. A personal
+        account can be used in the CLI itself; Google’s terms don’t allow apps like Milo to use it.
+      </p>
+      <AntigravityAccountCard titled={false} />
+
+      <h3>Installation</h3>
+      <p role="status">
+        {installation}
+        {detection?.version ? ` Version ${detection.version}.` : ''}
+      </p>
+      {detection?.path && (
+        <p style={{ overflowWrap: 'anywhere' }}>
+          Executable: <code>{detection.path}</code>
+          {detection.configuredPath ? ' (chosen manually)' : ' (found automatically)'}
+        </p>
+      )}
+      {detection?.installed && !detection.compatible && <p role="alert">{detection.error}</p>}
+      <div className="settings-actions">
+        <Button disabled={busy} onClick={() => void run(refresh)}>
+          Check again
+        </Button>
+        <Button
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              setDetection(await request('antigravity.executable', { action: 'choose' }));
+              setInspection(null);
+            })
+          }
+        >
+          Choose executable…
+        </Button>
+        {detection?.configuredPath && (
+          <Button
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await request('antigravity.executable', { action: 'automatic' });
+                setInspection(null);
+                await refresh();
+              })
+            }
+          >
+            Use automatic discovery
+          </Button>
+        )}
+      </div>
       <details>
-        <summary>Advanced setup and troubleshooting</summary>
+        <summary>Discovery checks</summary>
+        <p>
+          Milo checks a chosen executable first, then this app’s PATH, your Windows user and system
+          PATH (read live, so no restart is needed), and Google’s default{' '}
+          <code>%LOCALAPPDATA%\agy\bin</code>. A file only counts once its version and ACP support
+          are confirmed.
+        </p>
+        <pre>
+          {detection?.checks.map((c) => `${c.success ? 'OK' : 'Failed'} ${c.command}`).join('\n')}
+        </pre>
+      </details>
+
+      <h3>Models</h3>
+      <p>
+        Models, thinking levels and modes come from Antigravity for the connection you use. Refresh
+        to load them without sending any prompt.
+      </p>
+      {inspection?.error && <p role="alert">{inspection.error}</p>}
+      {inspection && !inspection.error && (
+        <dl className="connection-summary">
+          <dt>Models</dt>
+          <dd>{models?.values.map((v) => v.name).join(', ') || 'None offered'}</dd>
+          <dt>Thinking levels</dt>
+          <dd>{thinking?.values.map((v) => v.name).join(', ') || 'Not offered'}</dd>
+          <dt>Antigravity modes</dt>
+          <dd>{modes?.values.map((v) => v.name).join(', ') || 'Not offered'}</dd>
+        </dl>
+      )}
+      <Button disabled={busy} onClick={() => void loadModels()}>
+        {inspection?.error ? 'Retry loading models' : 'Load models'}
+      </Button>
+
+      <h3>Other ways to authorize</h3>
+      <p>
+        Gemini API keys are billed to their Google AI Studio or Cloud project. Milo stores each key
+        encrypted for your Windows user and never puts it in chats, logs or command lines.
+        {credentials?.keyPresent ? ' This connection has a saved key.' : ''}
+      </p>
+      <div className="settings-actions">
+        <Button onClick={manageConnections}>Add or replace an API key</Button>
+        <Button onClick={() => open(docs.keys)}>Get an API key</Button>
+      </div>
+      <details>
+        <summary>Advanced: key setup in a terminal</summary>
         <div className="settings-actions">
           <Button disabled={busy} onClick={() => void setup('key')}>
-            Configure API key in Terminal
+            Enter API key in a terminal
           </Button>
           {credentials?.phase === 'waiting' && (
             <Button
@@ -123,75 +206,48 @@ export function AntigravitySettings({
                 })
               }
             >
-              Cancel key setup
+              Cancel key entry
             </Button>
           )}
-          <Button disabled={busy} onClick={() => void run(refresh)}>
-            Refresh Antigravity status
+          <Button disabled={busy} onClick={() => void setup('terminal')}>
+            Open API-key CLI terminal
           </Button>
-          <Button
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                setDetection(await request('antigravity.executable', { action: 'choose' }));
-                setInspection(null);
-              })
-            }
-          >
-            Browse for Executable
-          </Button>
-          {detection?.configuredPath && (
-            <Button
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  await request('antigravity.executable', { action: 'automatic' });
-                  setInspection(null);
-                  await refresh();
-                })
-              }
-            >
-              Use automatic CLI discovery
-            </Button>
-          )}
         </div>
-        <p>Use the composer’s model picker to choose advertised native options.</p>
-        <pre>
-          {detection?.checks.map((c) => `${c.success ? 'OK' : 'Failed'} ${c.command}`).join('\n')}
-        </pre>
-        <Button
-          onClick={() => void request('link.open', { url: 'https://antigravity.google/docs/faq/' })}
-        >
-          Google’s account policy
-        </Button>
+        {credentials?.phase === 'error' && (
+          <p role="alert">
+            {credentials.storageError
+              ? 'The saved key could not be decrypted on this Windows account. Its encrypted file is kept. Enter the key again; no other key is substituted.'
+              : 'Key entry did not complete. Start it again; the previous key is kept.'}
+          </p>
+        )}
       </details>
+
+      <h3>Usage</h3>
+      <p>
+        Quota and reset times are shown only when Antigravity reports them; otherwise Milo shows
+        Unknown. Rate limits pause a conversation without losing it, and you can continue with
+        OpenCode or another connection after reviewing a handoff.
+      </p>
+
+      <h3>Documentation and limits</h3>
+      <p>
+        Antigravity coding in Milo stays disabled until its workspace and tool restrictions are
+        verified on your installed CLI; connecting, model discovery and account management work
+        now. Google’s FAQ says third-party apps must not use personal Antigravity sign-in and
+        recommends an API key or Gemini Enterprise instead.
+      </p>
+      <div className="settings-actions">
+        <Button onClick={() => open(docs.overview)}>Antigravity documentation</Button>
+        <Button onClick={() => open(docs.install)}>Sign-in and installation</Button>
+        <Button onClick={() => open(docs.acp)}>Editor (ACP) integration</Button>
+        <Button onClick={() => open(docs.faq)}>Account and terms FAQ</Button>
+      </div>
       {error && (
         <p role="alert" className="inline-error">
           {error}
         </p>
       )}
-      {inspection?.error && <p role="alert">{inspection.error}</p>}
-      {credentials?.phase === 'error' && (
-        <p role="alert">
-          {credentials.storageError
-            ? 'The saved key could not be decrypted on this Windows account. Its encrypted file is preserved. Configure this connection again; no other key is substituted.'
-            : 'The secure prompt did not complete. Start it again to retry; the previous credential is preserved.'}
-        </p>
-      )}
-      {inspection?.options.map((o) => (
-        <details key={o.id}>
-          <summary>
-            {o.name} · {o.values.length} choices
-          </summary>
-          <ul>
-            {o.values.map((v) => (
-              <li key={v.value}>
-                {v.name} <code>{v.value}</code>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ))}
+      </div>
     </SettingsGroup>
   );
 }

@@ -724,3 +724,28 @@
 .connection-key-form label { display: grid; gap: 6px; }
 .connection-key-form input, .connection-key-form select { width: 100%; min-width: 0; }
 .connection-key-form .button { justify-self: start; }
+/* Antigravity connect dialog and setup terminal */
+.antigravity-connect {display:flex;flex-direction:column;gap:14px;padding:4px 24px 24px;min-width:0;}
+.antigravity-connect section {display:flex;flex-direction:column;gap:10px;align-items:flex-start;min-width:0;}
+.antigravity-connect p {margin:0;line-height:1.5;}
+.antigravity-connect .quick-segments {width:100%;}
+.antigravity-connect .connect-install {color:var(--muted);}
+.connect-key {display:flex;gap:8px;width:100%;}
+.connect-key input {flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--raised);color:var(--text);font:inherit;}
+.connect-key input:focus-visible {outline:2px solid var(--accent);outline-offset:1px;}
+.antigravity-account {width:100%;box-sizing:border-box;}
+.antigravity-account .account-evidence {color:var(--muted);}
+.setup-terminal {width:100%;height:220px;display:flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--code-bg);}
+.setup-terminal .terminal-instance {flex:1;min-width:0;}
+.setup-terminal .xterm-host {flex:1;min-height:0;padding:6px;}
+.antigravity-connect .quick-segments {padding:3px;border:1px solid var(--border);border-radius:10px;background:var(--raised);}
+.antigravity-connect .quick-segments button {flex:1;background:transparent;border:1px solid transparent;border-radius:7px;padding:7px 10px;min-height:32px;color:var(--muted);font:inherit;cursor:pointer;}
+.antigravity-connect .quick-segments button[aria-selected='true'] {color:var(--text);background:var(--selected);border-color:var(--border);}
+.antigravity-connect .quick-segments button:focus-visible {outline:2px solid var(--accent);outline-offset:1px;}
+.antigravity-settings {display:flex;flex-direction:column;gap:10px;align-items:flex-start;min-width:0;}
+.antigravity-settings>h3 {margin:18px 0 0;font-size:1rem;}
+.antigravity-settings>h3:first-child {margin-top:0;}
+.antigravity-settings>p {margin:0;line-height:1.55;}
+.antigravity-settings .connection-summary {display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0;}
+.antigravity-settings .connection-summary dt {color:var(--muted);}
+.antigravity-settings .connection-summary dd {margin:0;}

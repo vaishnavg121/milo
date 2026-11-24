@@ -136,11 +136,11 @@ export const schemas = {
   'recovery.accept':z.strictObject({id,runtime:z.enum(['opencode','antigravity']),profileId:id.optional(),approved:z.boolean()}),
   'antigravity.install':z.strictObject({action:z.enum(['start','cancel','state'])}),
   'antigravity.cliAccount': z.union([
-    z.strictObject({ action: z.enum(['open', 'sign-out', 'switch-account', 'state']) }),
-    z.strictObject({ action: z.literal('cancel'), id }),
+    z.strictObject({ action: z.enum(['sign-in', 'open-cli', 'sign-out', 'switch-account', 'state']) }),
+    z.strictObject({ action: z.enum(['cancel', 'open-browser', 'dismiss']), id }),
   ]),
   'connections.list': empty,
-  'connections.add': z.strictObject({name}),
+  'connections.add': z.strictObject({name, authentication: z.enum(['gemini-api-key', 'oauth-business']).optional()}),
   'connections.saveKey': z.strictObject({
     id,
     key: z.string().trim().min(1).max(4096).refine(value => !/[\r\n\0]/.test(value)),

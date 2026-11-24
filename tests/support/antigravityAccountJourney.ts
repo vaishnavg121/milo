@@ -1,201 +1,126 @@
 import { expect, type ElectronApplication } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { mkdir } from 'node:fs/promises';
-import type { AntigravitySetupState } from '../../src/shared/antigravity';
+import { environment } from '../desktop/helpers';
+import { fakeAgyEnvironment, installFakeAgy } from './fakeAgy';
 
+/**
+ * End-to-end Antigravity account journey through Milo's real main process, IPC, PTY terminal
+ * and ACP code. Only the CLI is a test double (tests/fixtures/fake-agy), installed at Google's
+ * default location so ordinary discovery finds it. The system browser and native dialogs are
+ * recorded instead of shown. No Google service or model is contacted.
+ */
 export async function antigravityAccountJourney(
-  launch: (data: string) => Promise<ElectronApplication>,
+  launch: (env: Record<string, string>) => Promise<ElectronApplication>,
   evidence?: string,
 ) {
-  const data = await mkdtemp(path.join(tmpdir(), 'milo074-cli-account-'));
-  const app = await launch(data);
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-account-journey-'));
+  const data = path.join(root, 'data');
+  const local = path.join(root, 'Local App Data');
+  const project = path.join(root, 'disposable project');
+  await mkdir(project, { recursive: true });
+  await writeFile(path.join(project, 'calculator.py'), 'def add(a, b):\n    return a + b\n');
+  const fake = installFakeAgy(local, 'none');
+  const env = fakeAgyEnvironment(environment(data), local);
+  if (evidence) await mkdir(evidence, { recursive: true });
+  let app = await launch(env);
   try {
-    const page = await app.firstWindow();
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
-    await page
-      .getByLabel('Write a local note')
-      .fill('Retain conversation history during account setup.');
-    await page.getByRole('button', { name: 'Save local note', exact: true }).click();
-    await page
-      .getByLabel('Write a local note')
-      .fill('Keep this draft through native account setup.');
-    await app.evaluate(({ ipcMain }) => {
-      const original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
-      const initial: AntigravitySetupState = {
-        id: null,
-        action: null,
-        phase: 'idle',
-        busy: false,
-        canCancel: false,
-        install: null,
-        version: '',
-        reusedConsole: false,
-        error: '',
+    let page = await app.firstWindow();
+    await app.evaluate(({ dialog, shell }, folder) => {
+      const g = globalThis as any;
+      g.journey = { opened: [] as string[], prompts: [] as { title: string; detail: string }[] };
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+      dialog.showMessageBox = (async (_w: unknown, o: any) => {
+        g.journey.prompts.push({ title: o.title, detail: o.detail });
+        return { response: 1, checkboxChecked: false };
+      }) as any;
+      shell.openExternal = async (url: string) => {
+        g.journey.opened.push(url);
       };
-      const fixture = {
-        actions: [] as string[],
-        installed: false,
-        approved: false,
-        finish: false,
-        fail: false,
-        state: initial,
-      };
-      (globalThis as any).accountFixture = fixture;
-      const ok = (value: unknown) => ({ ok: true, value });
-      ipcMain.removeHandler('milo:invoke');
-      ipcMain.handle('milo:invoke', (event, op, input) => {
-        if (op === 'link.open') {
-          fixture.actions.push('link');
-          return ok(true);
-        }
-        if (op === 'antigravity.detect') {
-          return ok({
-            installed: fixture.installed,
-            compatible: fixture.installed,
-            path: fixture.installed ? 'C:\\Official CLI fixture\\agy.exe' : null,
-            version: fixture.installed ? '1.5.14' : '',
-            error: '',
-            checks: [],
-          });
-        }
-        if (op === 'antigravity.cliAccount') {
-          if (input.action === 'state') {
-            if (fixture.state.busy && fixture.finish) {
-              fixture.installed = true;
-              fixture.state = {
-                ...fixture.state,
-                phase: 'console',
-                busy: false,
-                canCancel: false,
-                install: null,
-                version: '1.5.14',
-              };
-            }
-          } else if (input.action === 'cancel') {
-            if (input.id === fixture.state.id) {
-              fixture.actions.push('cancel');
-              fixture.state = {
-                ...fixture.state,
-                phase: 'cancelled',
-                busy: false,
-                canCancel: false,
-                install: null,
-              };
-            }
-          } else {
-            fixture.actions.push(input.action);
-            const state = {
-              ...initial,
-              id: `setup-${fixture.actions.length}`,
-              action: input.action,
-            };
-            if (fixture.fail)
-              fixture.state = {
-                ...state,
-                phase: 'error',
-                error: 'Windows ran out of disk space. Free space and retry.',
-              };
-            else if (input.action === 'sign-out' || !fixture.approved) {
-              fixture.state = {
-                ...state,
-                phase: 'cancelled',
-                version: fixture.installed ? '1.5.14' : '',
-              };
-            } else if (fixture.installed)
-              fixture.state = {
-                ...state,
-                phase: 'console',
-                version: '1.5.14',
-                reusedConsole: true,
-              };
-            else
-              fixture.state = {
-                ...state,
-                phase: 'installing',
-                busy: true,
-                canCancel: true,
-                install: {
-                  phase: 'downloading',
-                  bytes: 1048576,
-                  version: '1.5.14',
-                  error: '',
-                  sha512: '',
-                  signature: '',
-                },
-              };
-          }
-          return ok(fixture.state);
-        }
-        return original(event, op, input);
-      });
+    }, project);
+    const journey = () => app.evaluate(() => (globalThis as any).journey);
+
+    const draft = 'Keep this draft through Antigravity setup.';
+    await page.getByLabel('Draft message').fill(draft);
+    await page.evaluate(async () => {
+      const r = await (window as any).milo.invoke('workspace.open', {});
+      if (!r.ok) throw Error(r.error);
     });
 
+    // Picker → Antigravity → Connect opens one dialog in place.
+    await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
+    await picker.getByRole('button', { name: 'Antigravity', exact: true }).click();
+    await picker.getByRole('button', { name: 'Connect Antigravity', exact: true }).click();
+    const connect = page.getByRole('dialog', { name: 'Connect Antigravity' });
+    await expect(connect).toBeVisible();
+    // The existing CLI is found at the default location without PATH: no installer.
+    await expect(connect.getByText('Antigravity CLI 1.5.16 found')).toBeVisible();
+
+    // Personal account: real PTY sign-in with the CLI's own link and exit code.
+    await connect.getByRole('tab', { name: 'Personal Google account' }).click();
+    await expect(connect.getByText(/don’t allow third-party apps like Milo/)).toBeVisible();
+    await connect.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
+    await expect(connect.getByText(/Google sign-in opened in your browser/)).toBeVisible({ timeout: 20000 });
+    const opened = (await journey()).opened as string[];
+    expect(opened).toHaveLength(1);
+    expect(new URL(opened[0]).host).toBe('accounts.google.com');
+    expect(new URL(opened[0]).searchParams.get('client_id')).toBe('fake-agy-fixture');
+    expect((await journey()).prompts).toHaveLength(0);
+    const terminal = connect.locator('.setup-terminal .xterm');
+    await expect(terminal).toBeVisible();
+    await expect(connect.locator('.setup-terminal')).toContainText('paste the authorization code');
+    if (evidence) await page.screenshot({ path: path.join(evidence, 'sign-in-terminal.png') });
+    await terminal.click();
+    await page.keyboard.type('fixture-code-42');
+    await page.keyboard.press('Enter');
+    await expect(connect.getByText('Signed in. Antigravity CLI completed Google sign-in.')).toBeVisible({ timeout: 20000 });
+    expect(fake.state().signedIn).toBe('consumer');
+    expect(fake.state().log).toContain('login-completed');
+
+    // Work account: the official CLI runs the browser sign-in; Milo continues on its own.
+    await connect.getByRole('tab', { name: 'Work account' }).click();
+    await connect.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
+    await expect(connect.getByText(/opened Google sign-in in your browser/)).toBeVisible();
+    await expect.poll(() => fake.state().log.includes('browser-opened'), { timeout: 20000 }).toBe(true);
+    fake.set('business');
+    // Success returns to the picker with the connection’s real models.
+    await expect(connect).toBeHidden({ timeout: 20000 });
+    await expect(picker).toBeVisible();
+    await picker.getByRole('option', { name: /Gemini 4 Hydrogen/ }).click();
+    await expect.poll(() => fake.state().log.includes('set:model=gemini-4-hydrogen')).toBe(true);
+    await expect(page.getByRole('button', { name: 'Choose Antigravity model', exact: true })).toContainText('Gemini 4 Hydrogen');
+    await expect(page.getByLabel('Draft message')).toHaveValue(draft);
+    // Milo never used the stored personal sign-in.
+    expect(fake.state().log.filter((l) => l.startsWith('unauthenticated-session'))).toEqual([]);
+    expect(fake.state().log).toContain('authenticate:oauth-business');
+    if (evidence) await page.screenshot({ path: path.join(evidence, 'enterprise-models.png') });
+
+    // Settings → Antigravity → Sign Out: confirmed, official logout, verified.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
-    const account = page.getByRole('region', { name: 'Native Antigravity account', exact: true });
-    const open = account.getByRole('button', {
-      name: 'Connect Google Account in CLI',
-      exact: true,
-    });
-    const signOut = account.getByRole('button', { name: 'Sign Out in CLI', exact: true });
-    await expect(signOut).toBeDisabled();
-    await open.click();
-    await expect(account.getByRole('status')).toHaveText('Antigravity setup cancelled.');
-    await app.evaluate(() => {
-      (globalThis as any).accountFixture.approved = true;
-    });
-    await open.click();
-    await expect(account.getByRole('status')).toContainText('1.0 MB downloaded.');
-    await page.getByRole('button', { name: 'General', exact: true }).click();
-    await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
-    await expect(account.getByRole('status')).toContainText('1.0 MB downloaded.');
-    await expect(open).toBeDisabled();
-    await account.getByRole('button', { name: 'Cancel Antigravity setup' }).click();
-    await expect(account.getByRole('status')).toHaveText('Antigravity setup cancelled.');
-    await app.evaluate(() => {
-      (globalThis as any).accountFixture.fail = true;
-    });
-    await open.click();
-    await expect(account.getByRole('alert')).toContainText('ran out of disk space');
-    if (evidence) {
-      await mkdir(evidence, { recursive: true });
-      await account.screenshot({ path: `${evidence}/install-error.png` });
-    }
-    await app.evaluate(() => {
-      (globalThis as any).accountFixture.fail = false;
-    });
-    await account.getByRole('button', { name: 'Retry Google CLI setup' }).click();
-    await expect(account.getByRole('status')).toContainText('Downloading');
-    await app.evaluate(() => {
-      (globalThis as any).accountFixture.finish = true;
-    });
-    await expect(account.getByRole('status')).toContainText('Antigravity terminal opened.');
-    if (evidence) await account.screenshot({ path: `${evidence}/console-opened.png` });
-    await signOut.click();
-    await expect(account.getByRole('status')).toHaveText('Antigravity setup cancelled.');
-    await account.getByRole('button', { name: 'Change Google Account in CLI' }).click();
-    await expect(account.getByRole('status')).toContainText('Enter /logout');
-    const calls = await app.evaluate(() => (globalThis as any).accountFixture.actions);
-    expect(calls).toEqual(['open', 'open', 'cancel', 'open', 'open', 'sign-out', 'switch-account']);
-    await page.getByRole('button', { name: 'Manage API Connections', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Add Connection', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Set up Antigravity', exact: true }).click();
-    const setup = page.getByRole('dialog', { name: 'Set up Antigravity' });
-    await expect(
-      setup.getByRole('button', { name: 'Connect Google Account in CLI', exact: true }),
-    ).toBeVisible();
-    await setup.getByRole('button', { name: 'Close dialog' }).click();
-    await page.locator('.recent-item').first().click();
-    await expect(
-      page.getByText('Retain conversation history during account setup.', { exact: true }).last(),
-    ).toBeVisible();
-    await expect(page.getByLabel('Write a local note')).toHaveValue(
-      'Keep this draft through native account setup.',
-    );
-  } finally {
+    const account = page.getByRole('region', { name: 'Antigravity CLI Google account' });
+    await account.getByRole('button', { name: 'Sign Out', exact: true }).click();
+    await expect(account.getByText(/Signed out\. Antigravity CLI confirmed/)).toBeVisible({ timeout: 20000 });
+    const prompt = (await journey()).prompts.at(-1);
+    expect(prompt.title).toBe('Sign out of Antigravity?');
+    expect(prompt.detail).toContain('1 open Gemini Enterprise conversation');
+    expect(fake.state().signedIn).toBe('none');
+    expect(fake.state().log).toContain('logout');
+    if (evidence) await page.screenshot({ path: path.join(evidence, 'signed-out.png') });
+
+    // Restart: no saved "connected" flag is restored; status is re-evaluated.
     await app.close();
-    await rm(data, { recursive: true, force: true });
+    app = await launch(env);
+    page = await app.firstWindow();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await expect(
+      page.getByRole('region', { name: 'Antigravity CLI Google account' }).getByText(/Not checked yet/),
+    ).toBeVisible();
+  } finally {
+    await app.close().catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 30, retryDelay: 100 }).catch(() => {});
   }
 }

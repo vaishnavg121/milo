@@ -7,7 +7,7 @@ import type { TerminalInfo } from '../../../shared/workspace';
 import { request, useMilo } from '../state';
 import { Button, IconButton } from './ui';
 
-function TerminalSurface({
+export function TerminalSurface({
   session,
   visible,
   clear,
@@ -159,7 +159,7 @@ function TerminalSurface({
       <div className="xterm-host" ref={host} aria-label="PowerShell terminal" />
       {exit !== null && (
         <div className="terminal-exit" role="status">
-          PowerShell exited with code {exit}. Restart to open a new shell.
+          The terminal process exited with code {exit}.
         </div>
       )}
     </div>

@@ -52,7 +52,33 @@ export async function acpResourceAllowed(root: string, resource: string): Promis
   }
   return false;
 }
-export type AcpLaunchOptions = { geminiDir: string; authentication: 'gemini-api-key'; environment?: NodeJS.ProcessEnv };
+import type { ConnectionAuthentication } from '../shared/connections';
+export type AcpLaunchOptions = {
+  geminiDir: string;
+  authentication: ConnectionAuthentication;
+  environment?: NodeJS.ProcessEnv;
+};
+/** Thrown when the installed ACP server does not advertise the official logout method. */
+export class LogoutUnsupportedError extends Error {}
+/** JSON-RPC code the official server returns when no usable sign-in exists. */
+export const AUTHENTICATION_REQUIRED = -32000;
+/**
+ * Environment for any Antigravity process Milo starts on behalf of the official CLI's own
+ * sign-in (setup terminal, sign-out, verification). Milo's own API keys and ADC settings
+ * never reach these processes, so they cannot mask or replace the CLI's Google sign-in.
+ */
+export function scrubbedCliEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env = { ...source };
+  for (const key of Object.keys(env))
+    if (
+      /^(?:MILO_.*|JEV.*|ELECTRON_RUN_AS_NODE|GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_GEMINI_BASE_URL|GOOGLE_GENAI_USE_VERTEXAI|AGY_ADC_AUTH|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CLOUD_PROJECT|GOOGLE_CLOUD_LOCATION|OPENCODE_(?:SERVER_)?PASSWORD)$/i.test(
+        key,
+      )
+    )
+      delete env[key];
+  env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true';
+  return env;
+}
 export function acpLaunchArguments(options?: AcpLaunchOptions): string[] {
   if (!options) return ['acp'];
   if (!path.isAbsolute(options.geminiDir))
@@ -75,6 +101,8 @@ const launchAcp = (
   if (options) {
     delete env.AGY_ADC_AUTH;
     delete env.GOOGLE_GENAI_USE_VERTEXAI;
+    // A Gemini Enterprise connection must never be satisfied by a stray API key.
+    if (options.authentication !== 'gemini-api-key') delete env.GEMINI_API_KEY;
   }
   return spawn(file, acpLaunchArguments(options), {
     cwd,
@@ -158,13 +186,16 @@ export class AntigravityAdapter {
     }
   }
   async authenticate(methodId: string) {
+    // Google's FAQ forbids third-party apps from using personal Antigravity sign-in.
+    // Only the route configured for this connection is ever requested.
     if (
       methodId === 'oauth-personal' ||
       methodId === 'terminal-login' ||
-      (this.launchOptions && methodId !== this.launchOptions.authentication)
+      !this.launchOptions ||
+      methodId !== this.launchOptions.authentication
     )
       throw Error(
-        'Milo permits only the explicitly configured API-key authentication route. Consumer sign-in is disabled.',
+        'Milo uses only the Gemini API key or Gemini Enterprise route configured for this connection. Personal Google sign-in is not used by Milo.',
       );
     if (
       !this.initialized?.authMethods?.some(
@@ -175,8 +206,35 @@ export class AntigravityAdapter {
     await this.peer().request(
       acp.methods.agent.authenticate,
       { methodId },
-      { stopWaitingOnCancel: true, cancellationSignal: AbortSignal.timeout(180000) },
+      { stopWaitingOnCancel: true, cancellationSignal: AbortSignal.timeout(methodId === 'oauth-business' ? 600000 : 180000) },
     );
+  }
+  /** Official ACP sign-out. Removes the CLI's stored Google sign-in for this Windows user. */
+  async logout() {
+    if (!this.initialized?.agentCapabilities?.auth?.logout) throw new LogoutUnsupportedError();
+    await this.peer().request(
+      acp.methods.agent.logout,
+      {},
+      { stopWaitingOnCancel: true, cancellationSignal: AbortSignal.timeout(20000) },
+    );
+  }
+  /**
+   * Verification only: asks a fresh, unauthenticated server for a session. The documented
+   * response without a sign-in is "Authentication required" (-32000). If a session is
+   * created instead, it is discarded without any prompt or configuration.
+   */
+  async requiresAuthentication(): Promise<boolean> {
+    try {
+      await this.peer().request(
+        acp.methods.agent.session.new,
+        { cwd: this.cwd, mcpServers: [] },
+        { stopWaitingOnCancel: true, cancellationSignal: AbortSignal.timeout(20000) },
+      );
+      return false;
+    } catch (error) {
+      if ((error as { code?: number }).code === AUTHENTICATION_REQUIRED) return true;
+      throw error;
+    }
   }
   async session(remoteId?: string) {
     if (this.running) throw Error('Stop the current turn first.');

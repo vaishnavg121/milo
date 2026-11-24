@@ -107,7 +107,8 @@ function setup(
       error: '',
       checks: [],
     }),
-    (cwd, hooks) => new FixtureAdapter(cwd, hooks),
+    (cwd, hooks, geminiDir, environment, authentication) =>
+      new FixtureAdapter(cwd, hooks, undefined, geminiDir ? { geminiDir, environment, authentication: authentication || 'gemini-api-key' } : undefined),
     {
       profileRoot: path.join(root, 'profile'),
       environment: keyPresent ? { GEMINI_API_KEY: 'synthetic-fixture-key' } : {},
@@ -138,7 +139,7 @@ test('an acknowledged API key with an empty model catalogue remains a discovery 
     assert.equal(result.protocolVersion, 1);
     assert.equal(result.authentication, 'acknowledged');
     assert.deepEqual(result.options, []);
-    assert.match(result.error, /no selectable models/);
+    assert.match(result.error, /offered no models/);
     assert.equal(f.profiles!.get(LEGACY_CONNECTION).verifiedAt, null);
     f.service.select(f.chatId, 'antigravity');
     const connection = await f.service.connect(f.workspaceId, f.chatId);
@@ -220,7 +221,7 @@ test('missing API key or isolated-profile support blocks native connection witho
       f.service.select(f.chatId, 'antigravity');
       const state = await f.service.connect(f.workspaceId, f.chatId);
       assert.equal(state.phase, 'setup-required');
-      assert.match(state.error, key ? /isolated API-key profile/ : /GEMINI_API_KEY/);
+      assert.match(state.error, key ? /separate connection profile/ : /Add a Gemini API key/);
       assert.equal(state.executionSupported, false);
       assert.equal(state.detection.consumerSignInEnabled, false);
       assert.equal(f.calls.length, 0);
@@ -312,7 +313,7 @@ test('consumer authentication is rejected in main and an untagged legacy session
   try {
     await assert.rejects(
       f.service.authenticate(f.workspaceId, f.chatId, 'oauth-personal'),
-      /Consumer sign-in/,
+      /Personal Google sign-in/,
     );
     f.service.select(f.chatId, 'antigravity');
     f.repo.saveSetting(`antigravity.session/${f.chatId}`, {
@@ -322,7 +323,7 @@ test('consumer authentication is rejected in main and an untagged legacy session
     });
     const state = await f.service.connect(f.workspaceId, f.chatId);
     assert.equal(state.phase, 'setup-required');
-    assert.match(state.error, /older session/);
+    assert.match(state.error, /different sign-in route/);
     assert.equal(f.calls.length, 0);
     assert.equal(f.repo.chat(f.chatId).antigravitySessionId, 'legacy-native-id');
   } finally {

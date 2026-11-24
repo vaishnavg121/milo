@@ -49,14 +49,13 @@ export async function antigravityJourney(
     await expect(page.getByLabel('Antigravity draft message')).toHaveValue('Preserve this draft while switching runtimes.');
     await expect(page.getByRole('button', {name:'Send',exact:true})).toBeDisabled();
     await pop.getByRole('button', {name:'Connect Antigravity',exact:true}).click();
-    let setup = page.getByRole('dialog',{name:'Set up Antigravity',exact:true});
-    await setup.getByRole('button',{name:'Check installation',exact:true}).click();
-    await expect(setup.getByRole('button',{name:'Install Antigravity CLI',exact:true})).toBeVisible();
+    // Connect opens in place; a missing CLI is explained and installed only after a route is chosen.
+    const setup = page.getByRole('dialog',{name:'Connect Antigravity'});
+    await expect(setup.getByText(/Antigravity CLI is not installed yet/)).toBeVisible();
     await page.screenshot({ path: `${out}/antigravity-not-installed.png`, caret: 'hide' });
     await setup.getByRole('button',{name:'Close dialog'}).click();
-    await page.getByRole('button',{name:'Back to conversation',exact:true}).click();
-    await expect(pop.getByRole('button',{name:'Connect Antigravity',exact:true})).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(setup).toBeHidden();
+    await expect(page.getByLabel('Antigravity draft message')).toHaveValue('Preserve this draft while switching runtimes.');
     await page.getByRole('button', { name: 'Context usage', exact: true }).click();
     await expect(page.getByText('Context unavailable', { exact: true }).first()).toBeVisible();
     await page.keyboard.press('Escape');

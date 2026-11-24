@@ -21,7 +21,11 @@ export type ConnectionProfile = {
   id: string;
   name: string;
   runtime: 'antigravity';
-  authentication: 'gemini-api-key';
+  /**
+   * How Milo authorizes this connection with the official ACP server. Both routes are
+   * documented by Google for third-party clients. Personal Google sign-in is never used.
+   */
+  authentication: ConnectionAuthentication;
   credentialVersion?: number;
   removed: boolean;
   createdAt: string;
@@ -30,10 +34,14 @@ export type ConnectionProfile = {
   verifiedAt: string | null;
   issue: ConnectionIssue | null;
 };
+export type ConnectionAuthentication = 'gemini-api-key' | 'oauth-business';
 export type ConnectionView = ConnectionProfile & { keyPresent: boolean; isDefault: boolean };
 export interface ConnectionOperations {
   'connections.list': { input: undefined; output: ConnectionView[] };
-  'connections.add': { input: { name: string }; output: ConnectionView };
+  'connections.add': {
+    input: { name: string; authentication?: ConnectionAuthentication };
+    output: ConnectionView;
+  };
   'connections.saveKey': { input: { id: string; key: string }; output: boolean };
   'connections.update': {
     input: { id: string; name?: string; makeDefault?: boolean; defaults?: Record<string, string> };

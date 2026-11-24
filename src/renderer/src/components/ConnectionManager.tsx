@@ -4,7 +4,6 @@ import { request } from '../state';
 import { useAgent } from '../agentState';
 import { Button, Dialog } from './ui';
 import { SettingsGroup } from './SettingsControls';
-import { AntigravityCliSetup } from './AntigravityCliSetup';
 export function ConnectionManager({
   onSelect,
   startSetup,
@@ -76,7 +75,7 @@ export function ConnectionManager({
     });
   }, [install?.phase, onboarding, step]);
   const current = profiles.find((p) => p.id === manage);
-  const usable = profiles.filter((p) => p.keyPresent);
+  const usable = profiles.filter((p) => p.keyPresent || p.authentication === 'oauth-business');
   const selected =
     current ||
     profiles.find((p) => p.id === preferredProfile) ||
@@ -142,14 +141,14 @@ export function ConnectionManager({
               <h3>{p.name}</h3>
               {p.isDefault && <span className="settings-status">Default</span>}
             </div>
-            <p>Antigravity ACP · Gemini API key</p>
+            <p>{p.authentication === 'oauth-business' ? 'Gemini Enterprise · Google sign-in' : 'Gemini API key'}</p>
             <strong>
               {p.issue
                 ? p.issue.title
-                : !p.keyPresent
+                : !p.keyPresent && p.authentication !== 'oauth-business'
                   ? 'Key required'
                   : p.verifiedAt
-                    ? 'Metadata verified'
+                    ? 'Models loaded'
                     : 'Verification required'}
             </strong>
             <p>
@@ -297,16 +296,18 @@ export function ConnectionManager({
                 })
               }
             >
-              Verify metadata
+              Load models
             </Button>
-            <Button
-              onClick={() => {
-                setOnboarding(true);
-                setStep(2);
-              }}
-            >
-              Configure this key
-            </Button>
+            {current.authentication !== 'oauth-business' && (
+              <Button
+                onClick={() => {
+                  setOnboarding(true);
+                  setStep(2);
+                }}
+              >
+                Configure this key
+              </Button>
+            )}
             <Button
               disabled={busy}
               onClick={() =>
@@ -386,7 +387,6 @@ export function ConnectionManager({
                 >
                   Check installation
                 </Button>
-                <AntigravityCliSetup />
               </>
             )}
             {step === 1 && (

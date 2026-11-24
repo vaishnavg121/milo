@@ -104,11 +104,15 @@ export function AntigravityPanel({
           <Brand size={42} />
           <h2>Build with Antigravity</h2>
           <p>
-            {detection && !detection.installed
-              ? 'Install the official Antigravity CLI to connect.'
-              : 'Connect the CLI to discover your account’s models and thinking levels.'}
+            {state?.phase === 'connected'
+              ? 'Connected. Your model and thinking level are in the picker below.'
+              : 'Choose the model picker below and select Connect to set up Antigravity.'}
           </p>
-          <span>OpenCode remains available from the model picker.</span>
+          <span>
+            {state?.phase === 'connected'
+              ? 'Coding with Antigravity unlocks once its tool restrictions are verified; use OpenCode for coding meanwhile.'
+              : 'OpenCode remains available from the model picker.'}
+          </span>
         </div>
       )}
       {state?.permissions.map((permission) => (

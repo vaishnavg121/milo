@@ -88,6 +88,6 @@ test('consumer and terminal sign-in cannot be invoked through the ACP adapter', 
     permission: () => {},
     closed: () => {},
   });
-  await assert.rejects(a.authenticate('oauth-personal'), /Consumer sign-in is disabled/);
-  await assert.rejects(a.authenticate('terminal-login'), /Consumer sign-in is disabled/);
+  await assert.rejects(a.authenticate('oauth-personal'), /Personal Google sign-in is not used by Milo/);
+  await assert.rejects(a.authenticate('terminal-login'), /Personal Google sign-in is not used by Milo/);
 });

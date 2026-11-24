@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { LEGACY_CONNECTION } from '../shared/connections';
+import { LEGACY_CONNECTION, type ConnectionAuthentication } from '../shared/connections';
 import { connectionIssue } from './connectionErrors';
 import type { ConnectionProfiles } from './connectionProfiles';
 import type { Repository } from './database';
@@ -15,13 +15,13 @@ type SavedSession = {
   workspaceId: string;
   directory: string;
   remoteId: string;
-  authentication?: 'gemini-api-key';
+  authentication?: ConnectionAuthentication;
   profileVersion?: 1;
   values?: Record<string, string>;
 };
 class SavedConfigurationError extends Error {}
 class NoModelsError extends Error {
-  constructor() { super('The API key was acknowledged, but the CLI advertised no selectable models. Refresh models or check this API project’s model access.'); }
+  constructor() { super('Sign-in was accepted, but the CLI offered no models for this connection. Use Retry loading models, or check this account’s model access.'); }
 }
 const hasModels = (options: AcpOption[]) => options.some((option) => option.category === 'model' && option.values.length > 0);
 const executionReason =
@@ -48,12 +48,13 @@ export class AntigravityService {
       hooks: ConstructorParameters<typeof AntigravityAdapter>[1],
       geminiDir?: string,
       environment?: NodeJS.ProcessEnv,
+      authentication: ConnectionAuthentication = 'gemini-api-key',
     ) =>
       new AntigravityAdapter(
         cwd,
         hooks,
         undefined,
-        geminiDir ? { geminiDir, authentication: 'gemini-api-key', environment } : undefined,
+        geminiDir ? { geminiDir, authentication, environment } : undefined,
       ),
     private native?: { profileRoot: string; environment?: NodeJS.ProcessEnv;
       environmentFor?: (id:string)=>NodeJS.ProcessEnv; profiles?:ConnectionProfiles; redact?:(text:string)=>string },
@@ -70,6 +71,28 @@ export class AntigravityService {
   }
   disconnectProfile(profileId:string) {for(const id of this.clients.keys())if(this.profileId(id)===profileId)this.disconnect(id);}
   private environment(profileId:string) {return this.native?.environmentFor?.(profileId)||this.native?.environment||process.env;}
+  /** The authorization route configured for a connection (API key unless it is Gemini Enterprise). */
+  private method(profileId: string): ConnectionAuthentication {
+    try { return this.native?.profiles?.get(profileId).authentication || 'gemini-api-key'; } catch { return 'gemini-api-key'; }
+  }
+  /** Whether the connection has what its route needs before any process is started. */
+  private ready(profileId: string) {
+    return this.method(profileId) === 'oauth-business' || Boolean(this.environment(profileId).GEMINI_API_KEY?.trim());
+  }
+  /** Live Milo sessions that depend on the CLI's Google sign-in (Gemini Enterprise). */
+  googleSessions() {
+    return [...this.clients.keys()].filter((chatId) => this.method(this.profileId(chatId)) === 'oauth-business').length;
+  }
+  /** Stop sessions that use the CLI's Google sign-in. History and session IDs are kept. */
+  async stopGoogleSessions() {
+    for (const chatId of [...this.clients.keys()])
+      if (this.method(this.profileId(chatId)) === 'oauth-business') {
+        await this.clients.get(chatId)?.cancel().catch(() => {});
+        this.disconnect(chatId);
+        const state = this.states.get(chatId);
+        if (state) state.error = 'Disconnected because the Antigravity Google account changed. Connect again to continue; your history is preserved.';
+      }
+  }
   private credentialVersion(profileId: string) { return this.native?.profiles?.get(profileId).credentialVersion || 0; }
   private sameCredential(profileId: string, version: number) {
     try { return this.credentialVersion(profileId) === version; } catch { return false; }
@@ -128,18 +151,21 @@ export class AntigravityService {
     const version = this.credentialVersion(profileId);
     const root = this.workspace.root(workspaceId);
     const detection = {...await this.detect(),apiKeyPresent:Boolean(this.environment(profileId).GEMINI_API_KEY?.trim())};
+    const method = this.method(profileId);
     const result: import('../shared/antigravity').AntigravityOperations['antigravity.inspect']['output'] = {
       detection, protocolVersion: null, server: '', options: [], authentication: 'missing', error: '', executionSupported: false,
     };
     if (!detection.path || !detection.compatible || !detection.isolationSupported) { result.error = detection.error || 'An isolated-profile compatible CLI is required.'; return result; }
-    if (!detection.apiKeyPresent || !this.native?.profileRoot) { result.error = 'Configure an approved Gemini API key first. Consumer sign-in is disabled.'; return result; }
+    if (!this.ready(profileId) || !this.native?.profileRoot) { result.error = 'Add a Gemini API key to this connection first.'; return result; }
     const profile = await prepareGeminiProfile(this.profileRoot(profileId));
-    const adapter = this.makeAdapter(root, { update: () => {}, permission: () => {}, closed: () => {} }, profile, this.environment(profileId));
+    const adapter = this.makeAdapter(root, { update: () => {}, permission: () => {}, closed: () => {} }, profile, this.environment(profileId), method);
     try {
       await adapter.start(detection.path);
       result.protocolVersion = adapter.initialized!.protocolVersion;
       result.server = adapter.initialized!.agentInfo?.name || 'ACP server';
-      await adapter.authenticate('gemini-api-key');
+      // Explicit authentication is mandatory: without it the server would silently use
+      // whatever Google sign-in the CLI has stored for this Windows user.
+      await adapter.authenticate(method);
       result.authentication = 'acknowledged';
       await adapter.session();
       result.options = structuredClone(adapter.options);
@@ -149,7 +175,7 @@ export class AntigravityService {
     if (!this.sameCredential(profileId, version)) {
       result.authentication = 'missing';
       result.options = [];
-      result.error = 'The connection changed during verification. Refresh using the current API key.';
+      result.error = 'The connection changed during verification. Refresh it to use the current credential.';
       result.issue = connectionIssue(Error(result.error));
       return result;
     }
@@ -207,7 +233,7 @@ export class AntigravityService {
             executionSupported: false,
             executionReason,
             usage: null,
-            authentication: 'gemini-api-key',
+            authentication: this.method(profileId),
           },
     );
   }
@@ -229,27 +255,28 @@ export class AntigravityService {
         state.error = this.detection.error;
         return this.state(workspaceId, chatId);
       }
+      const method = this.method(profileId);
       if (
-        !state.detection.apiKeyPresent ||
+        !this.ready(profileId) ||
         !this.detection.isolationSupported ||
         !this.native?.profileRoot
       ) {
         state.phase = 'setup-required';
-        state.error = !state.detection.apiKeyPresent
-          ? 'Start Milo with GEMINI_API_KEY in its environment. Consumer Google sign-in is disabled.'
-          : 'This installation cannot use Milo’s isolated API-key profile. Agent connection remains disabled.';
+        state.error = !this.ready(profileId)
+          ? 'Add a Gemini API key to this connection, or connect a Gemini Enterprise account.'
+          : 'This CLI version cannot run Milo’s separate connection profile. Update Antigravity CLI.';
         return this.state(workspaceId, chatId);
       }
       const saved = this.saved(chatId);
       if(saved&&this.native?.profiles&&(saved.credentialVersion||0)!==version) {state.phase='setup-required';state.error='This connection’s credential was replaced. The original native session is preserved and will not be rebound to another identity. Start a new conversation or review a context handoff.';return this.state(workspaceId,chatId);}
-      if (saved && (saved.authentication !== 'gemini-api-key' || saved.profileVersion !== 1)) {
+      if (saved && ((saved.authentication || 'gemini-api-key') !== method || saved.profileVersion !== 1)) {
         state.phase = 'setup-required';
         state.error =
-          'This older session has no verified API-key authentication route. Its history is preserved; start a new API-key conversation.';
+          'This session was created with a different sign-in route. Its history is preserved; start a new conversation for this connection.';
         return this.state(workspaceId, chatId);
       }
       const geminiDir = await prepareGeminiProfile(this.profileRoot(profileId));
-      if (!this.sameCredential(profileId, version)) throw Error('The connection changed. Connect using the current API key.');
+      if (!this.sameCredential(profileId, version)) throw Error('The connection changed. Connect again to use the current credential.');
       state.phase = 'connecting';
       state.error = '';
       const adapter = this.makeAdapter(
@@ -285,6 +312,7 @@ export class AntigravityService {
         },
         geminiDir,
         this.environment(profileId),
+        method,
       );
       this.clients.set(chatId, adapter);
       try {
@@ -292,9 +320,9 @@ export class AntigravityService {
         state.protocolVersion = adapter.initialized!.protocolVersion;
         state.server = adapter.initialized!.agentInfo?.name || 'ACP server';
         state.authMethods = (adapter.initialized!.authMethods || [])
-          .filter((m) => m.id === 'gemini-api-key' && !('type' in m && m.type === 'terminal'))
+          .filter((m) => m.id === method && !('type' in m && m.type === 'terminal'))
           .map((m) => ({ id: m.id, name: m.name }));
-        await adapter.authenticate('gemini-api-key');
+        await adapter.authenticate(method);
         await this.openSession(workspaceId, chatId, root, adapter, state, profileId, version);
       } catch (e) {
         const stillCurrent = this.clients.get(chatId) === adapter && this.sameCredential(profileId, version);
@@ -303,7 +331,7 @@ export class AntigravityService {
         else {
           state.phase = 'disconnected';
           state.options = [];
-          state.error = 'The connection changed. Reconnect using the current API key.';
+          state.error = 'The connection changed. Connect again to use the current credential.';
         }
       }
       return this.state(workspaceId, chatId);
@@ -355,7 +383,7 @@ export class AntigravityService {
       workspaceId,
       directory,
       remoteId,
-      authentication: 'gemini-api-key',
+      authentication: this.method(profileId),
       profileVersion: 1,
       ...(configured
         ? { values: Object.fromEntries(adapter.options.map((o) => [o.id, o.currentValue])) }
@@ -385,15 +413,19 @@ export class AntigravityService {
     const auth = (error as { code?: number }).code === -32000;
     state.phase = auth ? 'setup-required' : 'error';
     state.error = auth
-      ? 'The API-key route requires attention. Consumer Google sign-in is disabled; check GEMINI_API_KEY and the official API-key setup guide.'
+      ? state.authentication === 'oauth-business'
+        ? 'Gemini Enterprise sign-in is required. Choose Connect to sign in again in your browser.'
+        : 'The Gemini API key was not accepted. Replace it in Settings → AI & Agents → Antigravity.'
       : 'Antigravity could not complete this operation. Check the CLI compatibility and original session; no replacement session or model was substituted.';
   }
   async authenticate(workspaceId: string, chatId: string, methodId: string) {
-    if (methodId !== 'gemini-api-key')
-      throw Error(
-        'Consumer sign-in and unapproved authentication routes are disabled in Milo. Use the configured Gemini API key.',
-      );
+    if (methodId === 'oauth-personal' || methodId === 'terminal-login')
+      throw Error('Personal Google sign-in is not used by Milo. Use a Gemini API key or Gemini Enterprise connection.');
     const root = this.validate(workspaceId, chatId);
+    if (methodId !== this.method(this.profileId(chatId)))
+      throw Error(
+        'Milo uses only the sign-in route configured for this connection. Personal Google sign-in is not used by Milo.',
+      );
     const adapter = this.clients.get(chatId),
       state = this.states.get(chatId);
     if (!adapter || !state || this.busy.has(chatId)) throw Error('Connect Antigravity first.');

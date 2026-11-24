@@ -11,6 +11,8 @@ type Session = TerminalInfo & {
   exited: boolean;
   exitCode: number | null;
   listeners: IDisposable[];
+  waiters: ((code: number | null) => void)[];
+  closed: boolean;
 };
 export class TerminalService {
   private sessions = new Map<string, Session>();
@@ -18,12 +20,41 @@ export class TerminalService {
     return [...this.sessions.values()].filter((s) => !s.exited).length;
   }
   start(cwd: string, cols: number, rows: number, environment: NodeJS.ProcessEnv = process.env): TerminalInfo {
-    if (this.sessions.size >= 4)
-      throw new Error('Close a terminal tab before opening another (maximum four).');
     const systemRoot = process.env.SystemRoot || 'C:\\Windows';
     const shell = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     if (process.platform !== 'win32' || !existsSync(shell))
       throw new Error('Windows PowerShell is unavailable.');
+    // User shell only; no command, profile, AI payload, or launch command is supplied.
+    return this.launch(shell, ['-NoLogo', '-NoProfile'], cwd, cols, rows, environment);
+  }
+  /**
+   * Run one validated native program (for example the official Antigravity CLI) directly in a
+   * real ConPTY session. Arguments are passed as an array, never through a shell command line,
+   * so the session's exit code is the program's own exit code.
+   */
+  startProgram(
+    file: string,
+    args: string[],
+    cwd: string,
+    cols: number,
+    rows: number,
+    environment: NodeJS.ProcessEnv,
+  ): TerminalInfo {
+    if (process.platform !== 'win32') throw new Error('Windows is required for this terminal.');
+    if (!path.isAbsolute(file) || !existsSync(file))
+      throw new Error('The program for this terminal is unavailable.');
+    return this.launch(file, args, cwd, cols, rows, environment);
+  }
+  private launch(
+    file: string,
+    args: string[],
+    cwd: string,
+    cols: number,
+    rows: number,
+    environment: NodeJS.ProcessEnv,
+  ): TerminalInfo {
+    if (this.sessions.size >= 4)
+      throw new Error('Close a terminal tab before opening another (maximum four).');
     const env = Object.fromEntries(
       Object.entries(environment).filter(
         (entry): entry is [string, string] => typeof entry[1] === 'string',
@@ -31,8 +62,7 @@ export class TerminalService {
     );
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.MILO_TEST_DATA;
-    // User shell only; no command, profile, AI payload, or launch command is supplied.
-    const pty = spawn(shell, ['-NoLogo', '-NoProfile'], {
+    const pty = spawn(file, args, {
       name: 'xterm-256color',
       cwd,
       cols,
@@ -51,6 +81,8 @@ export class TerminalService {
       exited: false,
       exitCode: null,
       listeners: [],
+      waiters: [],
+      closed: false,
     };
     session.listeners.push(
       pty.onData((data) => {
@@ -61,9 +93,11 @@ export class TerminalService {
     session.listeners.push(
       pty.onExit(({ exitCode }) => {
         session.exited = true;
-        session.exitCode = exitCode;
+        // A session closed by Milo reports no exit code: it was cancelled, not completed.
+        session.exitCode = session.closed ? null : exitCode;
         for (const listener of session.listeners) listener.dispose();
         session.listeners = [];
+        for (const waiter of session.waiters.splice(0)) waiter(session.exitCode);
       }),
     );
     this.sessions.set(session.id, session);
@@ -85,6 +119,20 @@ export class TerminalService {
       exitCode: s.exitCode,
     };
   }
+  /** Resolves with the program's exit code, or null when Milo closed the session. */
+  exited(id: string): Promise<number | null> {
+    const s = this.get(id);
+    if (s.exited) return Promise.resolve(s.exitCode);
+    return new Promise((resolve) => s.waiters.push(resolve));
+  }
+  /** Recent output held in memory for display only; never persisted or logged. */
+  output(id: string) {
+    return this.get(id).buffer;
+  }
+  isRunning(id: string) {
+    const s = this.sessions.get(id);
+    return Boolean(s && !s.exited);
+  }
   input(id: string, data: string) {
     const s = this.get(id);
     if (s.exited) throw new Error('The shell has exited. Restart the terminal.');
@@ -98,9 +146,15 @@ export class TerminalService {
   }
   close(id: string) {
     const s = this.get(id);
+    s.closed = true;
     if (!s.exited) s.pty.kill();
     for (const listener of s.listeners) listener.dispose();
     s.listeners = [];
+    if (!s.exited) {
+      s.exited = true;
+      s.exitCode = null;
+    }
+    for (const waiter of s.waiters.splice(0)) waiter(null);
     this.sessions.delete(id);
     return true;
   }

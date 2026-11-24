@@ -6,6 +6,7 @@ import type { AcpOption, AntigravityState, CodingRuntime } from '../../../shared
 import { useAgent } from '../agentState';
 import { request, useMilo } from '../state';
 import { ComposerPopover } from './ComposerPopover';
+import { AntigravityConnect } from './AntigravityConnect';
 
 export type SessionChoice = {
   providerId: string;
@@ -90,6 +91,7 @@ export function SessionToolbar({
   const [pending, setPending] = useState<{ model: AgentModel; agentId: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [localBusy, setLocalBusy] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [models, setModels] = useState<AgentModel[]>([]);
   const [matches, setMatches] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -218,8 +220,11 @@ export function SessionToolbar({
       const profileId = await request('connections.current', { chatId: runtimeControl.chatId });
       const profiles = await request('connections.list', undefined);
       const profile = profiles.find(item => item.id === profileId);
-      if (!detected.compatible || detected.isolationSupported === false || !profile?.keyPresent) {
-        setup('antigravity');
+      const usable = profile && (profile.keyPresent || profile.authentication === 'oauth-business');
+      if (!detected.compatible || detected.isolationSupported === false || !usable) {
+        // Connect in place: the picker context and the typed draft stay where they are.
+        setOpen(false);
+        setConnecting(true);
         return;
       }
       const id = workspace?.id || (await request('workspace.open', {}))?.activeId;
@@ -230,7 +235,11 @@ export function SessionToolbar({
       });
       await refreshWorkspace();
       setSnapshot(result);
-      if (result.phase !== 'connected') setup('antigravity');
+      if (result.phase !== 'connected') {
+        setNotice(result.issue?.message || result.error);
+        setOpen(false);
+        setConnecting(true);
+      }
     } catch (error) {
       setNotice((error as Error).message);
     } finally {
@@ -654,6 +663,24 @@ export function SessionToolbar({
             )}
           </div>
         </ComposerPopover>
+      )}
+      {connecting && runtimeControl && (
+        <AntigravityConnect
+          chatId={runtimeControl.chatId}
+          workspaceId={async () => workspace?.id || (await request('workspace.open', {}))?.activeId}
+          close={() => {
+            setConnecting(false);
+            button.current?.focus();
+          }}
+          onReady={(result) => {
+            setConnecting(false);
+            setNotice('');
+            setSnapshot(result);
+            void refreshWorkspace();
+            // Return to the picker with the newly loaded models.
+            show();
+          }}
+        />
       )}
     </div>
   );

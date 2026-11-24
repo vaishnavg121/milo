@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Repository } from './database';
 import {
   LEGACY_CONNECTION,
+  type ConnectionAuthentication,
   type ConnectionProfile,
   type ConnectionView,
   type ConnectionIssue,
@@ -53,16 +54,26 @@ export class ConnectionProfiles {
     const d = this.defaultId();
     return this.records()
       .filter((p) => !p.removed)
-      .map((p) => ({ ...p, keyPresent: this.keyPresent(p.id), isDefault: p.id === d }));
+      .map((p) => ({
+        ...p,
+        authentication: p.authentication || 'gemini-api-key',
+        keyPresent: p.authentication === 'oauth-business' ? false : this.keyPresent(p.id),
+        isDefault: p.id === d,
+      }));
   }
-  add(name: string) {
+  add(name: string, authentication: ConnectionAuthentication = 'gemini-api-key') {
     if (this.list().length >= 12)
       throw Error('Remove a connection before adding another (maximum twelve).');
+    // The official CLI keeps one Google sign-in per Windows user, so one Enterprise connection.
+    if (authentication === 'oauth-business') {
+      const existing = this.list().find((p) => p.authentication === 'oauth-business');
+      if (existing) return existing;
+    }
     const p: ConnectionProfile = {
       id: randomUUID(),
       name,
       runtime: 'antigravity',
-      authentication: 'gemini-api-key',
+      authentication,
       removed: false,
       createdAt: new Date().toISOString(),
       defaults: {},

@@ -33,7 +33,8 @@ export async function setupJourney(
     }, project);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
-    await page.getByRole('button', { name: 'Open Setup Terminal', exact: true }).click();
+    await page.getByText('Advanced: key setup in a terminal', { exact: true }).click();
+    await page.getByRole('button', { name: 'Open API-key CLI terminal', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Antigravity setup', exact: true })).toBeVisible();
     await expect(page.getByLabel('Draft message')).toHaveValue(
       'Keep my conversation while configuring the CLI.',
@@ -60,8 +61,8 @@ export async function setupJourney(
         return r;
       });
     });
-    await page.getByText('Advanced setup and troubleshooting', { exact: true }).click();
-    await page.getByRole('button', { name: 'Configure API key in Terminal', exact: true }).click();
+    await page.getByText('Advanced: key setup in a terminal', { exact: true }).click();
+    await page.getByRole('button', { name: 'Enter API key in a terminal', exact: true }).click();
     await expect
       .poll(async () => app.evaluate(() => (globalThis as any).setupInputs[0] || null))
       .not.toBeNull();

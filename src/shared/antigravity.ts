@@ -56,25 +56,69 @@ export type AntigravityState = {
   executionSupported: boolean;
   executionReason: string;
   usage: null;
-  authentication?: 'gemini-api-key';
+  authentication?: import('./connections').ConnectionAuthentication;
 };
 export type AntigravityInstallState={phase:'idle'|'checking'|'downloading'|'verifying'|'installing'|'complete'|'cancelled'|'error';bytes:number;version:string;error:string;sha512:string;signature:string};
-export type AntigravityCliAction = 'open' | 'sign-out' | 'switch-account';
+/**
+ * Account actions on the official Antigravity CLI's own Google sign-in.
+ * - sign-in: run `agy acp --login` (official ACP terminal auth) in a Milo setup terminal.
+ * - open-cli: run the interactive `agy` CLI in a Milo setup terminal.
+ * - sign-out: call the official ACP `logout` method, then verify that no sign-in remains.
+ * - switch-account: sign-out followed by sign-in.
+ */
+export type AntigravityCliAction = 'sign-in' | 'open-cli' | 'sign-out' | 'switch-account';
+export type AntigravitySetupPhase =
+  | 'idle'
+  | 'checking'
+  | 'approval'
+  | 'installing'
+  | 'rechecking'
+  | 'incompatible'
+  | 'confirmation'
+  | 'stopping-sessions'
+  | 'signing-out'
+  | 'verifying-sign-out'
+  | 'signed-out'
+  | 'awaiting-sign-in'
+  | 'signed-in'
+  | 'cli-open'
+  | 'cancelled'
+  | 'error';
+/**
+ * Evidence about the CLI's Google sign-in. Each value is set only from an actual
+ * process exit code or protocol response observed during this app session.
+ */
+export type AntigravitySignInEvidence =
+  | 'unknown' // Not checked during this app session; never restored from disk.
+  | 'completed' // `agy acp --login` exited with code 0.
+  | 'signed-out'; // ACP logout succeeded and a fresh ACP session reported "Authentication required".
 export type AntigravitySetupState = {
   id: string | null;
   action: AntigravityCliAction | null;
-  phase: 'idle' | 'checking' | 'approval' | 'installing' | 'rechecking' | 'confirmation' | 'opening' | 'console' | 'cancelled' | 'error';
+  phase: AntigravitySetupPhase;
   busy: boolean;
   canCancel: boolean;
   install: AntigravityInstallState | null;
   version: string;
-  reusedConsole: boolean;
+  executable: string | null;
+  /** Setup terminal running the official CLI, embedded by the renderer. */
+  terminal: { id: string; pid: number; cwd: string } | null;
+  terminalExitCode: number | null;
+  /** The sign-in page the official CLI printed, opened in the system browser. */
+  authorizationOrigin: string | null;
+  browserOpened: boolean;
+  signIn: AntigravitySignInEvidence;
+  signInCheckedAt: string | null;
   error: string;
 };
 export interface AntigravityOperations {
   'antigravity.install': {input:{action:'start'|'cancel'|'state'};output:AntigravityInstallState};
   'antigravity.cliAccount': {
-    input: { action: AntigravityCliAction | 'state' } | { action: 'cancel'; id: string };
+    input:
+      | { action: AntigravityCliAction | 'state' }
+      | { action: 'cancel'; id: string }
+      | { action: 'open-browser'; id: string }
+      | { action: 'dismiss'; id: string };
     output: AntigravitySetupState;
   };
   'antigravity.setupCancel': { input: undefined; output: boolean };

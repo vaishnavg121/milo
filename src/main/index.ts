@@ -18,6 +18,7 @@ import {
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { Repository } from './database';
 import {
@@ -40,7 +41,9 @@ import { LEGACY_CONNECTION } from '../shared/connections';
 import { AntigravityService } from './antigravityService';
 import { AntigravityCredentials, powershellLiteral } from './antigravityCredentials';
 import { prepareGeminiProfile } from './antigravityProfile';
-import { openAntigravityConsole, reuseAntigravityConsole, terminalModel } from './antigravityCli';
+import { terminalModel } from './antigravityCli';
+import { signOutOfCli, validAuthorizationUrl } from './antigravityAccount';
+import { scrubbedCliEnvironment } from './antigravityAdapter';
 import { ToolLaunches } from './toolLaunches';
 import { applicationURL } from './urlRouting';
 import { AgentService } from './agentService';
@@ -327,9 +330,10 @@ async function dispatch(operation: Operation, input: any) {
   if(operation.startsWith('connections.')) {
     switch(operation) {
       case 'connections.list': return connectionProfiles.list();
-      case 'connections.add': return connectionProfiles.add(input.name);
+      case 'connections.add': return connectionProfiles.add(input.name, input.authentication);
       case 'connections.saveKey':
-        connectionProfiles.get(input.id);
+        if (connectionProfiles.get(input.id).authentication === 'oauth-business')
+          throw Error('Gemini Enterprise connections use Google sign-in, not an API key.');
         await antigravityCredentials.saveKey(input.id, input.key);
         return true;
       case 'connections.update': return connectionProfiles.update(input.id,input);
@@ -351,6 +355,8 @@ async function dispatch(operation: Operation, input: any) {
       case 'antigravity.cliAccount': {
         if (input.action === 'state') return antigravitySetup.snapshot();
         if (input.action === 'cancel') return antigravitySetup.cancel(input.id);
+        if (input.action === 'open-browser') return antigravitySetup.openBrowser(input.id);
+        if (input.action === 'dismiss') return antigravitySetup.dismiss(input.id);
         return antigravitySetup.start(input.action);
       }
       case 'antigravity.credentials': return antigravityCredentials.state(input?.profileId);
@@ -768,20 +774,51 @@ if (ownInstance)
           detail: 'Milo verifies the published SHA-512 and checks any Windows signature before running the CLI. Installation requires no administrator access.',
           buttons: ['Cancel', 'Install official CLI'], defaultId: 0, cancelId: 0,
         })).response === 1,
-        confirmAccountAction: async (action) => {
+        confirmAccountAction: async (action, active) => {
           const switching = action === 'switch-account';
-          const title = switching ? 'Change Google account in Antigravity?' : 'Sign out of Antigravity?';
-          const steps = switching
-            ? 'Enter /logout at the Antigravity prompt, then reopen the CLI and choose the other account in Google’s browser sign-in.'
-            : 'Enter /logout at the Antigravity prompt to sign out.';
+          const title = switching ? 'Change the Google account in Antigravity?' : 'Sign out of Antigravity?';
+          const sessions = active
+            ? `${active} open Gemini Enterprise conversation${active === 1 ? '' : 's'} in Milo will be stopped; ${active === 1 ? 'its' : 'their'} history stays saved. `
+            : '';
+          const next = switching ? 'Milo then opens Google sign-in so you can choose another account. ' : '';
           return (await dialog.showMessageBox(mainWindow!, {
             type: 'warning', title, message: title,
-            detail: `Finish or cancel work in Antigravity before signing out. Google shares sign-in across its local Antigravity apps and extensions, so signing out can affect those too. ${steps} Milo chats, projects and API-key connections are preserved.`,
-            buttons: ['Cancel', 'Continue in Antigravity CLI'], defaultId: 0, cancelId: 0,
+            detail: `Antigravity CLI keeps one Google sign-in for this Windows user, shared with Google’s other Antigravity apps on this PC. Signing out affects them too. ${sessions}${next}Milo chats, drafts, projects, files, OpenCode and API-key connections are not changed.`,
+            buttons: ['Cancel', switching ? 'Sign out and change account' : 'Sign out'], defaultId: 0, cancelId: 0,
           })).response === 1;
         },
-        openConsole: (executable) => openAntigravityConsole(executable, app.getPath('temp')),
-        reuseConsole: (console) => reuseAntigravityConsole(console, app.getPath('temp')),
+        googleSessions: () => antigravity.googleSessions(),
+        stopGoogleSessions: () => antigravity.stopGoogleSessions(),
+        openTerminal: async (executable, args) => {
+          // A neutral, empty directory: the CLI never starts inside a project or Milo's data.
+          // Release finished setup terminals so repeated sign-ins never exhaust the terminal limit.
+          const previous = setupTerminals.get('google-account') || new Set<string>();
+          for (const id of [...previous]) if (!terminals.isRunning(id)) { try { terminals.close(id); } catch {} previous.delete(id); }
+          const cwd = await mkdtemp(join(app.getPath('temp'), 'Milo-Antigravity-Setup-'));
+          // Wide columns keep the CLI's sign-in link on one line; the renderer refits on attach.
+          let info: ReturnType<typeof terminals.startProgram>;
+          try {
+            info = terminals.startProgram(executable, args, cwd, 240, 30, scrubbedCliEnvironment());
+          } catch (error) {
+            await rm(cwd, { recursive: true, force: true }).catch(() => {});
+            throw error;
+          }
+          setupTerminals.set('google-account', (setupTerminals.get('google-account') || new Set()).add(info.id));
+          return {
+            info,
+            exited: terminals.exited(info.id).finally(() => void rm(cwd, { recursive: true, force: true }).catch(() => {})),
+            output: () => { try { return terminals.output(info.id); } catch { return ''; } },
+            running: () => terminals.isRunning(info.id),
+            close: () => { try { terminals.close(info.id); } catch {} },
+          };
+        },
+        openBrowser: async (url) => {
+          const checked = validAuthorizationUrl(url);
+          if (!checked) throw Error('Milo opens only Google’s own sign-in page.');
+          // OAuth always uses the system browser, never an embedded Electron view.
+          await shell.openExternal(checked);
+        },
+        signOut: (executable, progress) => signOutOfCli(executable, app.getPath('temp'), progress),
       });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
