@@ -20,9 +20,9 @@ test('discovery finds LOCALAPPDATA agy/bin and honors an explicit path without f
     const file = path.join(bin, process.platform === 'win32' ? 'agy.exe' : 'agy');
     await writeFile(file, 'Synthetic path fixture; never executed');
     const env = { LOCALAPPDATA: local, PATH: '' };
-    assert.equal(await findAgy(env, null, root), file);
-    assert.equal(await findAgy(env, path.join(root, 'missing.exe'), root), null);
-    assert.equal(await findAgy(env, file, root), file);
+    assert.equal(await findAgy(env, null, root, null, [], []), file);
+    assert.equal(await findAgy(env, path.join(root, 'missing.exe'), root, null, [], []), null);
+    assert.equal(await findAgy(env, file, root, null, [], []), file);
     await assert.rejects(validateAgyExecutable('relative.exe'), /absolute/);
     await assert.rejects(validateAgyExecutable(bin), /executable/);
   } finally {

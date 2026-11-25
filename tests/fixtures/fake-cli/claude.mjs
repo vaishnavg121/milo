@@ -1,0 +1,59 @@
+// STUB Claude Code CLI for journeys: `--version`, `auth status|login|logout`, and `-p` stream-json
+// turns in the documented format. Approvals go through the --permission-prompt-tool MCP server
+// Milo passes in --mcp-config (Milo's real approval server). No network beyond 127.0.0.1.
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import path from 'node:path';
+const home = process.env.FAKE_AGY_HOME || process.cwd();
+const stateFile = path.join(home, 'claude-state.json');
+const read = () => (existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { loggedIn: false, log: [] });
+const save = (s) => writeFileSync(stateFile, JSON.stringify(s));
+const log = (entry) => { const s = read(); s.log.push(entry); save(s); };
+const args = process.argv.slice(2);
+const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+const authMethod = () => (process.env.ANTHROPIC_API_KEY ? 'api_key' : read().loggedIn ? 'claude.ai' : 'none');
+if (args[0] === '--version') {
+  console.log('0.0.0-stub (Claude Code)');
+} else if (args[0] === 'auth' && args[1] === 'status') {
+  console.log(JSON.stringify({ loggedIn: authMethod() !== 'none', authMethod: authMethod(), apiProvider: 'firstParty' }));
+  process.exit(authMethod() === 'none' ? 1 : 0);
+} else if (args[0] === 'auth' && args[1] === 'logout') {
+  const s = read(); s.loggedIn = false; save(s);
+} else if (args[0] === 'auth' && args[1] === 'login') {
+  console.log('Claude Code sign-in (stub). Press Enter to finish signing in.');
+  createInterface({ input: process.stdin }).once('line', () => { const s = read(); s.loggedIn = true; save(s); console.log('Signed in.'); process.exit(0); });
+} else if (args.includes('-p')) {
+  log('turn:' + args.filter((a) => a.startsWith('--')).join(' ') + ' mode=' + opt('--permission-mode') + ' sources=[' + opt('--setting-sources') + ']');
+  const url = JSON.parse(opt('--mcp-config')).mcpServers.milo.url;
+  const sessionId = opt('--resume') || opt('--session-id');
+  const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+  let input = '';
+  process.stdin.on('data', (d) => (input += d));
+  process.stdin.on('end', async () => {
+    if (authMethod() === 'none') { out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Not logged in · Please run /login', session_id: sessionId }); process.exit(1); }
+    const text = JSON.parse(input.trim().split('\n')[0]).message.content[0].text;
+    out({ type: 'system', subtype: 'init', session_id: sessionId, model: opt('--model') || 'stub-default' });
+    const rpc = async (body) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    if (/edit/i.test(text)) {
+      await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+      const target = path.join(process.cwd(), 'notes.md');
+      out({ type: 'assistant', message: { id: 'm0', content: [{ type: 'tool_use', id: 'tu1', name: 'Write', input: { file_path: target, content: '# Notes\n' } }] } });
+      const r = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'approve', arguments: { tool_name: 'Write', input: { file_path: target, content: '# Notes\n' }, tool_use_id: 'tu1' } } });
+      const decision = JSON.parse(r.result.content[0].text);
+      log('write-decision:' + decision.behavior);
+      if (decision.behavior === 'allow') writeFileSync(target, '# Notes\n');
+      out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: decision.behavior === 'allow' ? 'File written' : 'Denied: ' + decision.message, is_error: decision.behavior !== 'allow' }] } });
+    }
+    out({ type: 'stream_event', event: { type: 'message_start', message: { id: 'm1' } } });
+    for (const w of ['Claude ', 'stub ', 'reply.']) { out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: w } } }); await new Promise((r) => setTimeout(r, 30)); }
+    out({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Claude stub reply.' }] } });
+    out({ type: 'result', subtype: 'success', is_error: false, result: 'Claude stub reply.', session_id: sessionId, usage: { input_tokens: 900, output_tokens: 12 }, modelUsage: { stub: { contextWindow: 200000 } } });
+    process.exit(0);
+  });
+} else if (args.length === 0) {
+  console.log('Claude Code (stub). Type /exit to quit.');
+  createInterface({ input: process.stdin }).on('line', (l) => { log('input:' + l); if (l.trim() === '/exit') process.exit(0); });
+} else {
+  console.error('stub: unsupported ' + args.join(' '));
+  process.exit(2);
+}
