@@ -160,6 +160,8 @@ export class RecoveryService {
     this.repo.retainDraft(checkpoint.sourceChatId);
     const chat = this.repo.createChat('Continue ' + original.chat.title, original.chat.projectId);
     this.repo.saveSetting('chat.draft/' + chat.id, checkpoint.text);
+    // The continuation starts on the runtime the user approved; nothing is sent until they send it.
+    if (runtime === 'codex' || runtime === 'claude-code') this.repo.saveSetting('chat.runtime/' + chat.id, runtime);
     this.repo.saveSetting('chat.handoff/' + chat.id, {
       sourceChatId: checkpoint.sourceChatId,
       createdAt: new Date().toISOString(),

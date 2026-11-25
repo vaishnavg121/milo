@@ -9,7 +9,17 @@ with provider-backed approvals for edits/shell, denied external-directory/subage
 and credentials confined to main/OpenCode. v0.7 additionally permits the official Antigravity
 CLI ACP adapter for explicitly opened workspaces. Keep its credentials in the native CLI,
 store its session IDs separately, and block execution until workspace/tool restrictions
-are verified for the installed interface. No Jev integration.
+are verified for the installed interface. v0.8 additionally permits the official Codex CLI
+(`codex app-server`) and Claude Code CLI (headless `claude -p`) as runtimes: unmodified, user-installed
+binaries only, never bundled or patched; sign-in happens only through each CLI's own flow, and Milo
+never reads, stores or forwards their credentials (it only asks their documented status interfaces).
+Every child process gets an environment built from an allowlist plus the chosen route's own
+credential (API keys come from DPAPI storage, to that child only). Never use Codex
+`danger-full-access`/approval `never` or Claude Code `bypassPermissions`/`--dangerously-*`. Codex runs
+with its sandbox, `untrusted` approvals, app connectors, plugins and user MCP servers off; Claude Code
+runs with no setting sources, Milo's approval MCP tool and a workspace path check. Each runtime's
+execution stays blocked per CLI version until its live restriction checks pass (see
+`VERIFIED_EXECUTION`). No Jev integration.
 Keep terminal/agent sessions out of untrusted content and use disposable test repositories.
 Run type checking, repository tests, and Electron
 journey tests before committing functional changes. Keep generated data and release binaries

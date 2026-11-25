@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Add Codex (official CLI, `codex app-server`) and Claude Code (official CLI, headless stream-json) as coding runtimes next to OpenCode and Antigravity: install guidance, the CLIs' own sign-in, API-key routes stored with DPAPI, models and thinking levels, Chat (read-only) and Work modes, approvals, Stop, diffs, usage, resume after restart, and Work terminal profiles.
+- Build every CLI environment from an allowlist so an inherited key or endpoint can never switch the account or billing; refuse dangerous modes in every argument builder.
+- Keep execution blocked per CLI version until live restriction checks pass: Codex 0.172.0 passed; Claude Code waits for its CLI to be signed in.
+- Store runtime sessions in a new forward-only table (database v4) without touching existing data.
+
 ## 0.7.7
 
 - Open Antigravity CLI as a normal Work tools terminal tab in the open folder, focused and ready for its own trust prompt; repeated requests focus the running tab.
