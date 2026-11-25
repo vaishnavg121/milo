@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.6
+
+- Connect Antigravity from the model picker in one dialog: Gemini API key, Gemini Enterprise Google sign-in, or the CLI's own personal sign-in, with the draft and picker kept in place.
+- Run Google sign-in for the official CLI (`agy acp --login`) in a real Milo terminal, open its own link in the system browser, and finish from the CLI's exit code.
+- Sign out and change account through the official ACP `logout` method, verified by a fresh server, after confirmation.
+- Always authenticate Milo's ACP sessions explicitly: the CLI otherwise falls back to the stored personal sign-in, which Google does not allow third-party apps to use.
+- Discover the CLI through the live Windows system PATH as well as the user PATH and default folder.
+- Replace synthetic account tests with journeys that drive the real main process against a stand-in CLI.
+
 ## 0.7.5
 
 - Coordinate Antigravity installation, cancellation, retry, and the standalone CLI handoff across Settings and onboarding.

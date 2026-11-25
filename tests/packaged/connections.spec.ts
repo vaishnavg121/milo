@@ -8,7 +8,7 @@ test('packaged connection profiles, encrypted setup and reviewed continuation', 
     (data) =>
       electron.launch({
         executablePath:
-          process.env.MILO_PACKAGED_EXE || path.resolve('release/v0.7.2/win-unpacked/Milo.exe'),
+          process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'),
         env: environment(data),
       }),
     'evidence/local/073/connections-packaged',
