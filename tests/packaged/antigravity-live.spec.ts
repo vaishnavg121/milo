@@ -49,14 +49,20 @@ test('live: real CLI is detected, real sign-in link is captured, cancel leaves t
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
     const account = page.getByRole('region', { name: 'Antigravity CLI Google account' });
     await account.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
-    await expect(account.getByText(/Google sign-in opened in your browser/)).toBeVisible({ timeout: 30000 });
+    // Sign-in runs in its own Work tools tab; the link opens in the (recorded) system browser.
+    const signinTab = page.getByRole('region', { name: 'Dockable workspace' }).getByRole('tab', { name: 'Antigravity sign-in', exact: true });
+    await expect(signinTab).toHaveAttribute('aria-selected', 'true', { timeout: 30000 });
+    await expect.poll(async () => ((await app.evaluate(() => (globalThis as any).opened)) as string[]).length, { timeout: 30000 }).toBe(1);
     const opened: string[] = await app.evaluate(() => (globalThis as any).opened);
-    expect(opened).toHaveLength(1);
     const url = new URL(opened[0]);
     expect(url.origin).toBe('https://accounts.google.com');
     await page.screenshot({ path: `${out}/real-sign-in-terminal.png` });
-    await account.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(account.getByText('Cancelled. Nothing else was changed.')).toBeVisible();
+    // Cancel by closing the running tab: Milo asks first, then ends the CLI.
+    await page.getByRole('button', { name: 'Close Antigravity sign-in', exact: true }).click();
+    await page.getByRole('button', { name: 'Close terminal', exact: true }).click();
+    await expect
+      .poll(async () => (await page.evaluate(async () => (await (window as any).milo.invoke('antigravity.cliAccount', { action: 'state' })).value.phase)), { timeout: 20000 })
+      .toBe('cancelled');
     await writeFile(
       `${out}/sign-in-facts.json`,
       JSON.stringify(

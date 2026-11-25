@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.7
+
+- Open Antigravity CLI as a normal Work tools terminal tab in the open folder, focused and ready for its own trust prompt; repeated requests focus the running tab.
+- Run Google sign-in for the CLI in an 'Antigravity sign-in' Work tab from a stable Milo folder instead of a terminal inside the Connect dialog.
+- Add Antigravity CLI to the + Terminal menu, with Restart and Close after the CLI exits and a confirmation before closing a running one (the whole process tree is ended).
+- Ask for a folder instead of starting the CLI in a temporary directory.
+
 ## 0.7.6
 
 - Connect Antigravity from the model picker in one dialog: Gemini API key, Gemini Enterprise Google sign-in, or the CLI's own personal sign-in, with the draft and picker kept in place.
