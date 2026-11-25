@@ -84,6 +84,15 @@ export function ChatView({
     setDetail(await request('chat.get', { id }));
     await refresh();
   }
+  useEffect(() => {
+    // Another part of Milo (for example an Antigravity CLI launch) moved this chat to Work mode.
+    const changed = (event: Event) => {
+      const detail = (event as CustomEvent<{ id: string; mode: 'chat' | 'work' }>).detail;
+      if (detail?.id === id) setMode(detail.mode);
+    };
+    window.addEventListener('milo:interface-mode', changed);
+    return () => window.removeEventListener('milo:interface-mode', changed);
+  }, [id]);
   async function switchMode(next: 'chat' | 'work') {
     setBusy(true);
     try {

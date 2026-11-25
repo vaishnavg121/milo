@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { spawn, type IPty, type IDisposable } from 'node-pty';
 import type { TerminalInfo } from '../shared/workspace';
 
@@ -13,6 +14,8 @@ type Session = TerminalInfo & {
   listeners: IDisposable[];
   waiters: ((code: number | null) => void)[];
   closed: boolean;
+  /** A directly launched program (not PowerShell) whose child processes must not outlive it. */
+  program: boolean;
 };
 export class TerminalService {
   private sessions = new Map<string, Session>();
@@ -25,7 +28,7 @@ export class TerminalService {
     if (process.platform !== 'win32' || !existsSync(shell))
       throw new Error('Windows PowerShell is unavailable.');
     // User shell only; no command, profile, AI payload, or launch command is supplied.
-    return this.launch(shell, ['-NoLogo', '-NoProfile'], cwd, cols, rows, environment);
+    return this.launch(shell, ['-NoLogo', '-NoProfile'], cwd, cols, rows, environment, false);
   }
   /**
    * Run one validated native program (for example the official Antigravity CLI) directly in a
@@ -43,7 +46,7 @@ export class TerminalService {
     if (process.platform !== 'win32') throw new Error('Windows is required for this terminal.');
     if (!path.isAbsolute(file) || !existsSync(file))
       throw new Error('The program for this terminal is unavailable.');
-    return this.launch(file, args, cwd, cols, rows, environment);
+    return this.launch(file, args, cwd, cols, rows, environment, true);
   }
   private launch(
     file: string,
@@ -52,9 +55,11 @@ export class TerminalService {
     cols: number,
     rows: number,
     environment: NodeJS.ProcessEnv,
+    program: boolean,
   ): TerminalInfo {
-    if (this.sessions.size >= 4)
-      throw new Error('Close a terminal tab before opening another (maximum four).');
+    // Exited sessions stay readable in their tabs but do not count against the limit.
+    if ([...this.sessions.values()].filter((s) => !s.exited).length >= 4)
+      throw new Error('Close a terminal tab before opening another (maximum four running).');
     const env = Object.fromEntries(
       Object.entries(environment).filter(
         (entry): entry is [string, string] => typeof entry[1] === 'string',
@@ -83,6 +88,7 @@ export class TerminalService {
       listeners: [],
       waiters: [],
       closed: false,
+      program,
     };
     session.listeners.push(
       pty.onData((data) => {
@@ -147,6 +153,18 @@ export class TerminalService {
   close(id: string) {
     const s = this.get(id);
     s.closed = true;
+    if (!s.exited && s.program && process.platform === 'win32') {
+      // End the program and every process it started, not just the console host.
+      try {
+        execFileSync(
+          path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'),
+          ['/PID', String(s.pid), '/T', '/F'],
+          { windowsHide: true, timeout: 5000, stdio: 'ignore' },
+        );
+      } catch {
+        /* Already gone, or Windows refused; pty.kill below still ends the session. */
+      }
+    }
     if (!s.exited) s.pty.kill();
     for (const listener of s.listeners) listener.dispose();
     s.listeners = [];

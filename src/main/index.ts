@@ -18,7 +18,7 @@ import {
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { Repository } from './database';
 import {
@@ -44,6 +44,7 @@ import { prepareGeminiProfile } from './antigravityProfile';
 import { terminalModel } from './antigravityCli';
 import { signOutOfCli, validAuthorizationUrl } from './antigravityAccount';
 import { scrubbedCliEnvironment } from './antigravityAdapter';
+import { planAntigravityTerminal } from './antigravityTerminal';
 import { ToolLaunches } from './toolLaunches';
 import { applicationURL } from './urlRouting';
 import { AgentService } from './agentService';
@@ -72,6 +73,8 @@ let recovery:RecoveryService;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
+/** The running interactive Antigravity CLI tab per workspace, so repeated requests focus it. */
+const antigravityTabs = new Map<string, { tabId: string; terminal: { id: string; pid: number; cwd: string } }>();
 const keyTerminals=new Map<string,string>();
 function closeProfileTerminals(profileId:string,except?:string){for(const id of setupTerminals.get(profileId)||[]){if(id===except)continue;try{terminals.close(id);}catch{}setupTerminals.get(profileId)?.delete(id);}}
 let applicationLogs: ApplicationLogs;
@@ -361,6 +364,36 @@ async function dispatch(operation: Operation, input: any) {
       }
       case 'antigravity.credentials': return antigravityCredentials.state(input?.profileId);
       case 'antigravity.setupCancel': return antigravityCredentials.cancel();
+      case 'antigravity.terminal': {
+        if (input.kind === 'signin') {
+          const state = antigravitySetup.start('sign-in');
+          return { status: 'started', tabId: null, terminal: state.terminal };
+        }
+        // Throws unless this is the explicitly opened workspace.
+        const root = workspace.root(input.workspaceId);
+        const detection = await antigravity.detect();
+        const plan = planAntigravityTerminal('interactive', {
+          executable: detection.installed && detection.compatible ? detection.path : null,
+          workspaceRoot: root,
+          signinRoot: join(app.getPath('userData'), 'antigravity-signin'),
+        });
+        const key = `interactive:${input.workspaceId}`;
+        const existing = antigravityTabs.get(key);
+        if (!input.tabId && existing && terminals.isRunning(existing.terminal.id)) {
+          // Asking again focuses the running CLI instead of starting a duplicate.
+          toolLaunches.add({ id: existing.tabId, request: randomUUID(), kind: 'terminal', title: 'Antigravity CLI', profile: 'antigravity-cli', workspaceId: input.workspaceId, terminal: existing.terminal });
+          return { status: 'focused', tabId: existing.tabId, terminal: existing.terminal };
+        }
+        if (existing && input.tabId && existing.tabId === input.tabId && terminals.isRunning(existing.terminal.id))
+          return { status: 'focused', tabId: existing.tabId, terminal: existing.terminal };
+        const terminal = terminals.startProgram(plan.file, plan.args, plan.cwd, 120, 30, scrubbedCliEnvironment());
+        const tabId = input.tabId || `terminal:agy:${randomUUID()}`;
+        antigravityTabs.set(key, { tabId, terminal });
+        // A Restart from an existing tab gets its session back directly; new tabs are launched.
+        if (!input.tabId)
+          toolLaunches.add({ id: tabId, request: randomUUID(), kind: 'terminal', title: 'Antigravity CLI', profile: 'antigravity-cli', workspaceId: input.workspaceId, terminal });
+        return { status: 'opened', tabId, terminal };
+      }
       case 'antigravity.inspect': return antigravity.inspect(input.workspaceId,input.profileId);
       case 'antigravity.setup': {
         const cwd = workspace.root(input.workspaceId);
@@ -790,23 +823,24 @@ if (ownInstance)
         googleSessions: () => antigravity.googleSessions(),
         stopGoogleSessions: () => antigravity.stopGoogleSessions(),
         openTerminal: async (executable, args) => {
-          // A neutral, empty directory: the CLI never starts inside a project or Milo's data.
-          // Release finished setup terminals so repeated sign-ins never exhaust the terminal limit.
-          const previous = setupTerminals.get('google-account') || new Set<string>();
-          for (const id of [...previous]) if (!terminals.isRunning(id)) { try { terminals.close(id); } catch {} previous.delete(id); }
-          const cwd = await mkdtemp(join(app.getPath('temp'), 'Milo-Antigravity-Setup-'));
-          // Wide columns keep the CLI's sign-in link on one line; the renderer refits on attach.
-          let info: ReturnType<typeof terminals.startProgram>;
-          try {
-            info = terminals.startProgram(executable, args, cwd, 240, 30, scrubbedCliEnvironment());
-          } catch (error) {
-            await rm(cwd, { recursive: true, force: true }).catch(() => {});
-            throw error;
-          }
-          setupTerminals.set('google-account', (setupTerminals.get('google-account') || new Set()).add(info.id));
+          // A stable, empty Milo folder: sign-in needs no project and never runs in one.
+          const signinRoot = join(app.getPath('userData'), 'antigravity-signin');
+          await mkdir(signinRoot, { recursive: true });
+          const plan = planAntigravityTerminal('signin', { executable, signinRoot });
+          // Wide columns keep the CLI's sign-in link on one line; the tab refits on attach.
+          const info = terminals.startProgram(plan.file, plan.args, plan.cwd, 240, 30, scrubbedCliEnvironment());
+          // The tab owns the session: closing the tab ends it.
+          toolLaunches.add({
+            id: `terminal:agy-signin:${randomUUID()}`,
+            request: randomUUID(),
+            kind: 'terminal',
+            title: 'Antigravity sign-in',
+            profile: 'antigravity-signin',
+            terminal: info,
+          });
           return {
             info,
-            exited: terminals.exited(info.id).finally(() => void rm(cwd, { recursive: true, force: true }).catch(() => {})),
+            exited: terminals.exited(info.id),
             output: () => { try { return terminals.output(info.id); } catch { return ''; } },
             running: () => terminals.isRunning(info.id),
             close: () => { try { terminals.close(info.id); } catch {} },

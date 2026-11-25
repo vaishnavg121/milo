@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AntigravityOperations, AntigravitySetupState } from '../../../shared/antigravity';
 import { request } from '../state';
+import { useAgent } from '../agentState';
 import { Button } from './ui';
-import { TerminalSurface } from './WorkspaceTerminal';
 
 function progress(state: AntigravitySetupState) {
   switch (state.phase) {
@@ -34,13 +34,9 @@ function progress(state: AntigravitySetupState) {
     case 'signed-out':
       return 'Signed out. Antigravity CLI confirmed that no Google account is signed in.';
     case 'awaiting-sign-in':
-      return state.browserOpened
-        ? 'Google sign-in opened in your browser. Choose your account, then paste the code it shows into the terminal below and press Enter.'
-        : 'Open the sign-in page, choose your account, then paste the code it shows into the terminal below and press Enter.';
+      return 'Antigravity sign-in is open in your Work terminal. Choose your account in the browser, then paste the code into that terminal and press Enter.';
     case 'signed-in':
       return 'Signed in. Antigravity CLI completed Google sign-in.';
-    case 'cli-open':
-      return 'Antigravity CLI is running below. Type /logout there to sign out, or /exit to close it.';
     case 'cancelled':
       return 'Cancelled. Nothing else was changed.';
     default:
@@ -48,17 +44,25 @@ function progress(state: AntigravitySetupState) {
   }
 }
 
-/** The official CLI's own Google sign-in: actions plus a live setup terminal. */
+/**
+ * The official CLI's own Google sign-in. The CLI itself always runs in a Work tools
+ * terminal tab; `onLaunched` lets a surrounding dialog close so that tab is usable.
+ */
 export function AntigravityAccountCard({
   compact = false,
   titled = !compact,
+  onLaunched,
 }: {
   compact?: boolean;
   titled?: boolean;
+  onLaunched?: () => void;
 }) {
+  const { workspace, refresh: refreshWorkspace } = useAgent();
   const [state, setState] = useState<AntigravitySetupState | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [needsFolder, setNeedsFolder] = useState(false);
+  const launched = useRef<string | null>(null);
   const busy = Boolean(state?.busy);
 
   useEffect(() => {
@@ -69,6 +73,11 @@ export function AntigravityAccountCard({
         const next = await request('antigravity.cliAccount', { action: 'state' });
         if (disposed) return;
         setState(next);
+        // The sign-in terminal is now a Work tab: get out of its way once it exists.
+        if (next.phase === 'awaiting-sign-in' && next.terminal && next.id && launched.current !== next.id) {
+          launched.current = next.id;
+          onLaunched?.();
+        }
         // Poll only while an operation runs; stop as soon as it settles.
         if (next.busy) timer = setTimeout(() => void refresh(), 400);
       } catch (cause) {
@@ -94,6 +103,33 @@ export function AntigravityAccountCard({
     }
   }
 
+  /** Open the interactive CLI in the open folder; ask for a folder first if there is none. */
+  async function openCli(chooseFolder = false) {
+    setPending(true);
+    setError('');
+    try {
+      let id = workspace?.id;
+      if (chooseFolder) {
+        id = (await request('workspace.open', {}))?.activeId || undefined;
+        await refreshWorkspace();
+        if (!id) return; // The folder picker was cancelled; keep the message.
+      }
+      if (!id) {
+        setNeedsFolder(true);
+        return;
+      }
+      setNeedsFolder(false);
+      await request('antigravity.terminal', { kind: 'interactive', workspaceId: id });
+      onLaunched?.();
+    } catch (cause) {
+      const message = (cause as Error).message;
+      if (/Open a folder|explicitly selected workspace/i.test(message)) setNeedsFolder(true);
+      else setError(message);
+    } finally {
+      setPending(false);
+    }
+  }
+
   const evidence =
     state?.signIn === 'completed'
       ? 'Signed in during this Milo session.'
@@ -102,8 +138,6 @@ export function AntigravityAccountCard({
         : 'Not checked yet. Milo never reads the CLI’s saved sign-in on its own.';
   const message = state && progress(state);
   const issue = error || state?.error;
-  const showTerminal =
-    state?.terminal && (state.phase === 'awaiting-sign-in' || state.phase === 'cli-open');
 
   return (
     <section className="connection-card antigravity-account" aria-label="Antigravity CLI Google account">
@@ -113,7 +147,7 @@ export function AntigravityAccountCard({
         <Button disabled={pending || busy} onClick={() => void run({ action: 'sign-in' })}>
           {state?.phase === 'error' && state.action === 'sign-in' ? 'Try sign-in again' : 'Sign in with Google'}
         </Button>
-        <Button disabled={pending || busy} onClick={() => void run({ action: 'open-cli' })}>
+        <Button disabled={pending} onClick={() => void openCli()}>
           Open Antigravity CLI
         </Button>
         {!compact && (
@@ -127,6 +161,18 @@ export function AntigravityAccountCard({
           </>
         )}
       </div>
+      <p className="account-hint">
+        Antigravity CLI opens in your Work terminal. Type /logout there to sign out, or /exit to
+        close it.
+      </p>
+      {needsFolder && (
+        <div className="account-folder" role="status">
+          <p>Open a folder to use Antigravity CLI. It starts in that folder and asks whether to trust it.</p>
+          <Button disabled={pending} onClick={() => void openCli(true)}>
+            Open Folder
+          </Button>
+        </div>
+      )}
       {message && <p role="status">{message}</p>}
       <div className="settings-actions">
         {state?.phase === 'awaiting-sign-in' && state.authorizationOrigin && state.id && (
@@ -140,11 +186,6 @@ export function AntigravityAccountCard({
           </Button>
         )}
       </div>
-      {showTerminal && (
-        <div className="setup-terminal" aria-label="Antigravity setup terminal">
-          <TerminalSurface session={state!.terminal!} visible clear={0} error={setError} />
-        </div>
-      )}
       {issue && (
         <p role="alert" className="inline-error">
           {issue}

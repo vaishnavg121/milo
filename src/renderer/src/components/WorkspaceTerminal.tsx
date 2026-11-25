@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useImperativeHandle, type Ref } from 'react';
+import { useEffect, useRef, useState, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
@@ -12,12 +12,23 @@ export function TerminalSurface({
   visible,
   clear,
   error,
+  label = 'The terminal process',
+  focusToken,
+  onExit,
+  exitActions,
 }: {
   session: TerminalInfo;
   visible: boolean;
   clear: number;
   error: (value: string) => void;
+  label?: string;
+  /** Changing this moves keyboard focus into the terminal (for example after a launch). */
+  focusToken?: string;
+  onExit?: (code: number) => void;
+  exitActions?: ReactNode;
 }) {
+  const exited = useRef(onExit);
+  exited.current = onExit;
   const { data } = useMilo();
   const fontSize = data.preferences.workspaceTools?.terminalFontSize || 14;
   useEffect(() => {
@@ -124,6 +135,7 @@ export function TerminalSurface({
         if (result.data) term.write(result.data);
         if (result.exited) {
           setExit(result.exitCode ?? 0);
+          exited.current?.(result.exitCode ?? 0);
           clearInterval(timer);
         }
       } catch (e) {
@@ -154,12 +166,21 @@ export function TerminalSurface({
   useEffect(() => {
     terminal.current?.clear();
   }, [clear]);
+  useEffect(() => {
+    if (!focusToken || !visible) return;
+    // Wait a frame so a newly docked tab has its size before taking focus.
+    const frame = requestAnimationFrame(() => {
+      fit.current?.fit();
+      terminal.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusToken, visible]);
   return (
     <div className="terminal-instance" style={{ display: visible ? 'flex' : 'none' }}>
-      <div className="xterm-host" ref={host} aria-label="PowerShell terminal" />
+      <div className="xterm-host" ref={host} aria-label={`${label === 'The terminal process' ? 'PowerShell' : label} terminal`} />
       {exit !== null && (
         <div className="terminal-exit" role="status">
-          The terminal process exited with code {exit}.
+          {label} exited with code {exit}.{exitActions && <span className="terminal-exit-actions">{exitActions}</span>}
         </div>
       )}
     </div>
@@ -188,17 +209,19 @@ export function WorkspaceTerminal({
   const [clear, setClear] = useState(0),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const [ended, setEnded] = useState<string[]>([]);
   useImperativeHandle(
     ref,
     () => ({
-      count: () => sessions.length,
+      // Only live processes need a confirmation before the tab closes.
+      count: () => sessions.filter((s) => !ended.includes(s.id)).length,
       close: async () => {
         for (const s of sessions) await request('terminal.close', { id: s.id });
         setSessions([]);
         setActive('');
       },
     }),
-    [sessions],
+    [sessions, ended],
   );
   useEffect(() => {
     setSessions(initialSession ? [initialSession] : []);
@@ -303,8 +326,137 @@ export function WorkspaceTerminal({
           visible={visible && active === session.id}
           clear={active === session.id ? clear : 0}
           error={setError}
+          onExit={() => setEnded((list) => [...list, session.id])}
         />
       ))}
+    </>
+  );
+}
+
+/**
+ * A Work tools tab running the official Antigravity CLI (or its sign-in) in a real PTY.
+ * Milo only displays the session and forwards the user's own keystrokes: it never types
+ * into the CLI or answers its prompts, and never reads the output for credentials.
+ */
+export function AntigravityTerminal({
+  profile,
+  tabId,
+  workspaceId,
+  visible,
+  initialSession,
+  focusToken,
+  closeTab,
+  ref,
+}: {
+  profile: 'antigravity-cli' | 'antigravity-signin';
+  tabId: string;
+  workspaceId: string | null;
+  visible: boolean;
+  initialSession?: TerminalInfo;
+  focusToken?: string;
+  closeTab: () => void;
+  ref?: Ref<{ count: () => number; close: () => Promise<void> }>;
+}) {
+  const { notify } = useMilo();
+  const [session, setSession] = useState<TerminalInfo | null>(initialSession || null);
+  const [ended, setEnded] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [focus, setFocus] = useState(focusToken);
+  const signin = profile === 'antigravity-signin';
+  const label = signin ? 'Antigravity sign-in' : 'Antigravity CLI';
+  useEffect(() => setFocus(focusToken), [focusToken]);
+  useEffect(() => {
+    if (initialSession && initialSession.id !== session?.id) {
+      setSession(initialSession);
+      setEnded(false);
+    }
+  }, [initialSession?.id]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      count: () => (session && !ended ? 1 : 0),
+      close: async () => {
+        // Main ends the CLI and every process it started.
+        if (session) await request('terminal.close', { id: session.id }).catch(() => {});
+        setSession(null);
+      },
+    }),
+    [session, ended],
+  );
+  async function restart() {
+    setBusy(true);
+    setError('');
+    try {
+      if (signin) {
+        // A new sign-in opens in its own tab; this finished one can be closed.
+        await request('antigravity.terminal', { kind: 'signin' });
+        return;
+      }
+      if (!workspaceId) throw Error('Open a folder to use Antigravity CLI.');
+      if (session) await request('terminal.close', { id: session.id }).catch(() => {});
+      const result = await request('antigravity.terminal', { kind: 'interactive', workspaceId, tabId });
+      setSession(result.terminal);
+      setEnded(false);
+      setFocus(crypto.randomUUID());
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function exited(code: number) {
+    setEnded(true);
+    if (!signin) return;
+    // Sign-in success comes only from the CLI's own exit code.
+    if (code === 0) notify('Signed in to Antigravity CLI.');
+    else {
+      const state = await request('antigravity.cliAccount', { action: 'state' }).catch(() => null);
+      notify(state?.error || `Antigravity sign-in did not complete (exit code ${code}).`);
+    }
+  }
+  const actions = (
+    <>
+      <Button disabled={busy} onClick={() => void restart()}>
+        {signin ? 'Sign in again' : 'Restart'}
+      </Button>
+      <Button onClick={closeTab}>Close</Button>
+    </>
+  );
+  return (
+    <>
+      <div className="terminal-toolbar antigravity-terminal-toolbar">
+        <strong>{label}</strong>
+        {session && <span className="terminal-cwd" title={session.cwd}>{session.cwd}</span>}
+      </div>
+      {error && (
+        <p className="terminal-error" role="alert">
+          {error}
+        </p>
+      )}
+      {!session && (
+        <div className="terminal-idle">
+          <p>
+            {signin
+              ? 'This sign-in is no longer running. Milo does not restore sign-ins after a restart.'
+              : 'Antigravity CLI is not running. It starts in the open folder and asks whether to trust it.'}
+          </p>
+          <span className="terminal-exit-actions">{actions}</span>
+        </div>
+      )}
+      {session && (
+        <TerminalSurface
+          key={session.id}
+          session={session}
+          visible={visible}
+          clear={0}
+          error={setError}
+          label={label}
+          focusToken={focus}
+          onExit={(code) => void exited(code)}
+          exitActions={actions}
+        />
+      )}
     </>
   );
 }

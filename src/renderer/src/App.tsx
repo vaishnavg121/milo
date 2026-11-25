@@ -111,8 +111,14 @@ function Desktop() {
       try {
         const launch = await request('tools.take', undefined);
         if (launch && live) {
+          const chatId = lastConversation.current;
+          // Antigravity CLI tabs belong to Work mode: switch the conversation before showing them.
+          if (launch.profile && chatId) {
+            await request('chat.mode', { id: chatId, mode: 'work' }).catch(() => {});
+            window.dispatchEvent(new CustomEvent('milo:interface-mode', { detail: { id: chatId, mode: 'work' } }));
+          }
           setToolLaunch(launch);
-          if (lastConversation.current) setRoute({ page: 'chat', id: lastConversation.current });
+          if (chatId) setRoute({ page: 'chat', id: chatId });
           else setRoute({ page: 'workspace' });
         }
       } catch {} finally { reading = false; }
@@ -120,6 +126,16 @@ function Desktop() {
     return () => { live = false; clearInterval(timer); };
   }, []);
   useEffect(() => { if (toolLaunch) setTool(toolLaunch.kind); }, [toolLaunch]);
+  useEffect(() => {
+    const openSettings = (event: Event) => {
+      const section = (event as CustomEvent<{ section?: string }>).detail?.section || 'models';
+      setPickerSettings(null);
+      setSettingsSection(section);
+      setRoute({ page: 'settings' });
+    };
+    window.addEventListener('milo:open-settings', openSettings);
+    return () => window.removeEventListener('milo:open-settings', openSettings);
+  }, []);
   const [projectDraft, setProjectDraft] = useState<ProjectDraft | null>(null),
     [search, setSearch] = useState(false);
   const creatingChat = useRef(false);

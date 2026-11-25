@@ -35,8 +35,8 @@ export type SetupDependencies = {
   /** Milo sessions that depend on the CLI's Google sign-in (Gemini Enterprise connections). */
   googleSessions: () => number;
   stopGoogleSessions: () => Promise<void>;
-  /** Run the official CLI with these arguments in a neutral directory inside a Milo PTY. */
-  openTerminal: (executable: string, args: string[]) => Promise<SetupTerminal>;
+  /** Run the official sign-in (`acp --login`) in a Work tools terminal tab. */
+  openTerminal: (executable: string, args: ['acp', '--login']) => Promise<SetupTerminal>;
   /** Open a validated Google sign-in URL in the system browser. */
   openBrowser: (url: string) => Promise<void>;
   signOut: (
@@ -319,11 +319,6 @@ export class AntigravitySetup {
         await this.signOut(id, action, executable, signal);
       if (action === 'sign-in' || action === 'switch-account')
         await this.signIn(id, executable, signal);
-      if (action === 'open-cli') {
-        const terminal = await this.options.openTerminal(executable, []);
-        this.state.terminal = terminal.info;
-        this.set(id, 'cli-open');
-      }
     } catch (error) {
       if (this.state.id !== id) return;
       if (error instanceof Cancelled || signal.aborted) this.state.phase = 'cancelled';

@@ -119,3 +119,55 @@ test('live: API-key connection loads its own models with explicit authentication
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }).catch(() => {});
   }
 });
+
+test('live: real CLI opens in a Work tools tab in the open folder and reaches its own trust prompt', async () => {
+  test.skip(!live, 'Set MILO_LIVE_ANTIGRAVITY=1 to run against the installed CLI.');
+  test.setTimeout(180000);
+  const before = signedIn();
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-live-tab-'));
+  const project = path.join(root, 'live calculator project');
+  await mkdir(project, { recursive: true });
+  await writeFile(path.join(project, 'calculator.py'), 'def add(a, b):\n    return a + b\n');
+  const env = environment(path.join(root, 'data'));
+  delete env.GEMINI_API_KEY; // No Milo connection: the picker must offer Connect.
+  const app = await electron.launch({ executablePath: exe(), env });
+  const out = 'evidence/local/077/live';
+  await mkdir(out, { recursive: true });
+  try {
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, project);
+    const page = await app.firstWindow();
+    await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
+    await picker.getByRole('button', { name: 'Antigravity', exact: true }).click();
+    await picker.getByRole('button', { name: 'Connect Antigravity', exact: true }).click();
+    const connect = page.getByRole('dialog', { name: 'Connect Antigravity' });
+    await connect.getByRole('tab', { name: 'Personal Google account' }).click();
+    await page.screenshot({ path: `${out}/connect-dialog.png` });
+    await connect.getByRole('button', { name: 'Open Antigravity CLI', exact: true }).click();
+    await connect.getByRole('button', { name: 'Open Folder', exact: true }).click();
+    const tab = page.getByRole('region', { name: 'Dockable workspace' }).getByRole('tab', { name: 'Antigravity CLI', exact: true });
+    await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 30000 });
+    const screen = page.locator('.xterm-accessibility:visible').first();
+    await expect(screen).toContainText(/trust/i, { timeout: 60000 });
+    await page.waitForTimeout(1500);
+    const text = (await screen.innerText()).replace(/\s+\n/g, '\n');
+    await page.screenshot({ path: `${out}/real-cli-trust-prompt.png` });
+    await writeFile(`${out}/trust-prompt.txt`, text);
+    expect(await page.locator('.antigravity-terminal-toolbar .terminal-cwd').innerText()).toBe(project);
+    // Leave without trusting the folder. Keys are set from the real prompt's own options.
+    for (const key of (process.env.MILO_LIVE_EXIT_KEYS || '').split(',').filter(Boolean)) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(400);
+    }
+    if (process.env.MILO_LIVE_EXIT_KEYS) {
+      await expect(page.getByText(/Antigravity CLI exited with code \d+\./)).toBeVisible({ timeout: 30000 });
+      await page.screenshot({ path: `${out}/real-cli-exited.png` });
+    }
+    expect(signedIn()).toBe(before);
+  } finally {
+    await app.close().catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }).catch(() => {});
+  }
+});

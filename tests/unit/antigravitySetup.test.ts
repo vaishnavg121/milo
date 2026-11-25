@@ -330,15 +330,15 @@ test('change account signs out, verifies, then starts a fresh Google sign-in', a
   assert.equal(result.terminals.length, 1);
 });
 
-test('Open Antigravity CLI runs the interactive CLI in a setup terminal and finishes', async () => {
+test('a finished operation can be dismissed while sign-in evidence is kept', async () => {
   const { flow, result } = fixture(installed);
-  const started = flow.start('open-cli');
-  const open = await observed(flow, 'cli-open');
-  assert.deepEqual(result.terminals[0].args, []);
-  assert.equal(open.busy, false);
-  assert.equal(open.terminal?.id, result.terminals[0].info.id);
+  const started = flow.start('sign-in');
+  await observed(flow, 'awaiting-sign-in');
+  result.terminals[0].exit(0);
+  await observed(flow, 'signed-in');
   flow.dismiss(started.id!);
   assert.equal(flow.snapshot().phase, 'idle');
+  assert.equal(flow.snapshot().signIn, 'completed');
 });
 
 test('shutdown cancels the sign-in terminal and installer', async () => {

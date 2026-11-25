@@ -5,6 +5,9 @@ export type ToolLaunch = {
   workspaceId?: string;
   title: string;
   terminal?: TerminalInfo;
+  /** Unique per request, so asking again focuses an existing tab. */
+  request?: string;
+  profile?: 'antigravity-cli' | 'antigravity-signin';
   command?: string;
   interactiveCommand?: string;
 };

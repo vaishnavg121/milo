@@ -255,7 +255,7 @@ export function AntigravityConnect({
               sign-in, so Milo won’t list its models. You can still sign in and use Antigravity CLI
               directly in a Milo terminal.
             </p>
-            <AntigravityAccountCard compact />
+            <AntigravityAccountCard compact onLaunched={close} />
           </section>
         )}
 

@@ -61,12 +61,26 @@ export type AntigravityState = {
 export type AntigravityInstallState={phase:'idle'|'checking'|'downloading'|'verifying'|'installing'|'complete'|'cancelled'|'error';bytes:number;version:string;error:string;sha512:string;signature:string};
 /**
  * Account actions on the official Antigravity CLI's own Google sign-in.
- * - sign-in: run `agy acp --login` (official ACP terminal auth) in a Milo setup terminal.
- * - open-cli: run the interactive `agy` CLI in a Milo setup terminal.
+ * - sign-in: run `agy acp --login` (official ACP terminal auth) in a Work tools terminal tab.
  * - sign-out: call the official ACP `logout` method, then verify that no sign-in remains.
  * - switch-account: sign-out followed by sign-in.
+ * The interactive CLI opens through `antigravity.terminal` instead.
  */
-export type AntigravityCliAction = 'sign-in' | 'open-cli' | 'sign-out' | 'switch-account';
+export type AntigravityCliAction = 'sign-in' | 'sign-out' | 'switch-account';
+/** Terminal profiles for Work tools tabs that run the official CLI. */
+export type AntigravityTerminalProfile = 'antigravity-cli' | 'antigravity-signin';
+/**
+ * The renderer chooses only what to open. Main resolves the executable, arguments and
+ * working directory: the open workspace's root for the CLI, a Milo folder for sign-in.
+ */
+export type AntigravityTerminalRequest =
+  | { kind: 'interactive'; workspaceId: string; tabId?: string }
+  | { kind: 'signin' };
+export type AntigravityTerminalResult = {
+  status: 'opened' | 'focused' | 'started';
+  tabId: string | null;
+  terminal: { id: string; pid: number; cwd: string } | null;
+};
 export type AntigravitySetupPhase =
   | 'idle'
   | 'checking'
@@ -81,7 +95,6 @@ export type AntigravitySetupPhase =
   | 'signed-out'
   | 'awaiting-sign-in'
   | 'signed-in'
-  | 'cli-open'
   | 'cancelled'
   | 'error';
 /**
@@ -122,6 +135,7 @@ export interface AntigravityOperations {
     output: AntigravitySetupState;
   };
   'antigravity.setupCancel': { input: undefined; output: boolean };
+  'antigravity.terminal': { input: AntigravityTerminalRequest; output: AntigravityTerminalResult };
   'antigravity.inspect': { input: { workspaceId: string; profileId?: string }; output: { detection: AntigravityDetection; protocolVersion: number | null; server: string; options: AcpOption[]; authentication: 'missing' | 'acknowledged'; error: string; issue?: ConnectionIssue | null; executionSupported: false } };
   'antigravity.credentials': { input: { profileId: string } | undefined; output: { phase: 'idle' | 'waiting' | 'saved' | 'error'; storageError?: boolean; keyPresent: boolean; encryptedStorageAvailable: boolean } };
   'antigravity.setup': { input: { workspaceId: string; action: 'terminal' | 'key'; profileId?: string }; output: boolean };

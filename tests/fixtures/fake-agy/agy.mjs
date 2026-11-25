@@ -132,10 +132,18 @@ if (args[0] === '--version') {
   process.stdin.on('end', () => process.exit(0));
   process.stdin.on('close', () => process.exit(0));
 } else if (args.length === 0) {
+  // Like the real CLI: first ask whether to trust the folder it was started in.
+  log('interactive-start:' + process.cwd());
   console.log('Antigravity CLI (fixture). Type /logout to sign out or /exit to quit.');
+  console.log('Do you trust the files in ' + process.cwd() + '? Type yes or no.');
   const rl = createInterface({ input: process.stdin });
   rl.on('line', (line) => {
-    if (line.trim() === '/logout') {
+    // Every line typed into the CLI is recorded, so tests can prove Milo never answers for the user.
+    log('input:' + line.trim());
+    if (line.trim() === 'no') {
+      console.log('Not trusted. Exiting.');
+      process.exit(0);
+    } else if (line.trim() === '/logout') {
       const s = read();
       s.signedIn = 'none';
       s.log.push('slash-logout');

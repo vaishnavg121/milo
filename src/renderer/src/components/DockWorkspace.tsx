@@ -19,7 +19,7 @@ import type { useWorkspaceBuffers } from '../workspaceState';
 import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
 import { FileExplorer } from './FileExplorer';
-import { WorkspaceTerminal } from './WorkspaceTerminal';
+import { AntigravityTerminal, WorkspaceTerminal } from './WorkspaceTerminal';
 import { BrowserPreview } from './BrowserPreview';
 import { Button, Dialog } from './ui';
 import type { ToolLaunch } from '../../../shared/tools';
@@ -98,6 +98,10 @@ export function DockWorkspace({
   const key = workspace?.id || 'no-workspace';
   const consumedLaunch = useRef('');
   const terminalSeeds = useRef(new Map<string, ToolLaunch>());
+  // Changing a tab's token moves keyboard focus into its terminal.
+  const [focusTokens, setFocusTokens] = useState<Record<string, string>>({});
+  const [terminalMenu, setTerminalMenu] = useState(false);
+  const [agyAvailability, setAgyAvailability] = useState<{ ready: boolean; reason: string } | null>(null);
   useEffect(() => {
     let live=true,reading=false;
     const timer=setInterval(async()=>{
@@ -179,10 +183,20 @@ export function DockWorkspace({
     setFocus(null);
   }, [key, work.ready]);
   useEffect(() => {
-    if (!launch || consumedLaunch.current === launch.id || !work.ready || (launch.workspaceId && launch.workspaceId !== workspace?.id)) return;
-    consumedLaunch.current = launch.id;
+    const requestKey = launch?.request || launch?.id;
+    if (!launch || consumedLaunch.current === requestKey || !work.ready || (launch.workspaceId && launch.workspaceId !== workspace?.id)) return;
+    consumedLaunch.current = requestKey!;
     if (launch.terminal) terminalSeeds.current.set(launch.id, launch);
-    update(addDockTab(current.current, { id: launch.id, kind: launch.kind, title: launch.title }, activePane));
+    // Adding an existing tab only activates it, so a repeated request focuses instead of duplicating.
+    const next = addDockTab(
+      current.current,
+      { id: launch.id, kind: launch.kind, title: launch.title, ...(launch.profile ? { profile: launch.profile } : {}) },
+      activePane,
+    );
+    update(next);
+    const pane = next.panes.findIndex((p) => p.tabs.includes(launch.id));
+    if (pane >= 0) setActivePane(pane);
+    if (launch.kind === 'terminal') setFocusTokens((tokens) => ({ ...tokens, [launch.id]: requestKey! }));
   }, [launch, work.ready, key]);
   useEffect(() => {
     if (!tool || !visible || !(tool in names)) return;
@@ -218,7 +232,12 @@ export function DockWorkspace({
   }, []);
   function open(kind: ToolKind) {
     const next = current.current;
+    // Prefer a tab of this kind that is already showing (for example one a launch just focused).
+    const showing = next.panes
+      .map((p) => next.tabs.find((t) => t.id === p.active))
+      .find((t) => t?.kind === kind && (kind !== 'editor' || t.path === work.active));
     const existing =
+      showing ||
       next.tabs.find((t) => t.kind === kind && (kind !== 'editor' || t.path === work.active)) ||
       next.tabs.find((t) => t.kind === kind);
     const tab = existing || { id: kind, kind };
@@ -453,20 +472,89 @@ export function DockWorkspace({
             </button>
           ))}
         </nav>
-        <Button
-          disabled={!workspace || layout.tabs.length >= 30}
-          onClick={() =>
-            update(
-              addDockTab(
-                current.current,
-                { id: `terminal:${crypto.randomUUID()}`, kind: 'terminal' },
-                activePane,
-              ),
-            )
-          }
-        >
-          + Terminal
-        </Button>
+        <div className="terminal-profile-menu">
+          <Button
+            disabled={!workspace || layout.tabs.length >= 30}
+            onClick={() =>
+              update(
+                addDockTab(
+                  current.current,
+                  { id: `terminal:${crypto.randomUUID()}`, kind: 'terminal' },
+                  activePane,
+                ),
+              )
+            }
+          >
+            + Terminal
+          </Button>
+          <Button
+            className="terminal-profile-toggle"
+            aria-label="Terminal profiles"
+            title="Terminal profiles"
+            disabled={!workspace || layout.tabs.length >= 30}
+            aria-haspopup="menu"
+            aria-expanded={terminalMenu}
+            onClick={() => {
+              setTerminalMenu((v) => !v);
+              setAgyAvailability(null);
+              void request('antigravity.detect', undefined)
+                .then((d) =>
+                  setAgyAvailability(
+                    d.installed && d.compatible
+                      ? { ready: true, reason: '' }
+                      : {
+                          ready: false,
+                          reason: d.installed ? 'This Antigravity CLI needs an update.' : 'Antigravity CLI is not installed.',
+                        },
+                  ),
+                )
+                .catch(() => setAgyAvailability({ ready: false, reason: 'Antigravity CLI could not be checked.' }));
+            }}
+          >
+            ▾
+          </Button>
+          {terminalMenu && (
+            <div className="terminal-profile-list" role="menu" aria-label="Terminal profiles" onKeyDown={(e) => { if (e.key === 'Escape') setTerminalMenu(false); }}>
+              <button
+                role="menuitem"
+                autoFocus
+                onClick={() => {
+                  setTerminalMenu(false);
+                  const id = `terminal:${crypto.randomUUID()}`;
+                  update(addDockTab(current.current, { id, kind: 'terminal' }, activePane));
+                }}
+              >
+                PowerShell
+              </button>
+              <button
+                role="menuitem"
+                disabled={!agyAvailability?.ready}
+                onClick={() => {
+                  setTerminalMenu(false);
+                  if (!workspace) return;
+                  void work.operation(async () => {
+                    await request('antigravity.terminal', { kind: 'interactive', workspaceId: workspace.id });
+                  });
+                }}
+              >
+                Antigravity CLI
+              </button>
+              {agyAvailability && !agyAvailability.ready && (
+                <p className="terminal-profile-reason">
+                  {agyAvailability.reason}{' '}
+                  <button
+                    onClick={() => {
+                      setTerminalMenu(false);
+                      window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models' } }));
+                    }}
+                  >
+                    Installation settings
+                  </button>
+                </p>
+              )}
+            </div>
+          )}
+        </div>
         <Button disabled={layout.tabs.length >= 30} onClick={()=>void work.operation(async()=>{const tab=await request('preview.new',undefined);update(addDockTab(current.current,{id:tab.id,kind:'browser',title:'Browser'},activePane));})}>+ Browser</Button>
       </div>
       <div className="dock-workspace-context">
@@ -757,7 +845,22 @@ export function DockWorkspace({
                     <Button onClick={() => open('files')}>Browse Files</Button>
                   </div>
                 ))}
-              {tab.kind === 'terminal' && (
+              {tab.kind === 'terminal' && tab.profile && (
+                <AntigravityTerminal
+                  profile={tab.profile}
+                  tabId={tab.id}
+                  workspaceId={workspace?.id || null}
+                  visible={visible && active}
+                  initialSession={terminalSeeds.current.get(tab.id)?.terminal}
+                  focusToken={focusTokens[tab.id]}
+                  closeTab={() => void work.operation(() => close(tab.id))}
+                  ref={(handle) => {
+                    if (handle) terminals.current.set(tab.id, handle);
+                    else terminals.current.delete(tab.id);
+                  }}
+                />
+              )}
+              {tab.kind === 'terminal' && !tab.profile && (
                 <WorkspaceTerminal
                   initialSession={terminalSeeds.current.get(tab.id)?.terminal}
                   setupCommand={terminalSeeds.current.get(tab.id)?.command}

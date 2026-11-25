@@ -136,7 +136,7 @@ export const schemas = {
   'recovery.accept':z.strictObject({id,runtime:z.enum(['opencode','antigravity']),profileId:id.optional(),approved:z.boolean()}),
   'antigravity.install':z.strictObject({action:z.enum(['start','cancel','state'])}),
   'antigravity.cliAccount': z.union([
-    z.strictObject({ action: z.enum(['sign-in', 'open-cli', 'sign-out', 'switch-account', 'state']) }),
+    z.strictObject({ action: z.enum(['sign-in', 'sign-out', 'switch-account', 'state']) }),
     z.strictObject({ action: z.enum(['cancel', 'open-browser', 'dismiss']), id }),
   ]),
   'connections.list': empty,
@@ -152,6 +152,15 @@ export const schemas = {
   'tools.take': empty,
   'antigravity.credentials': z.strictObject({profileId:id}).optional(),
   'antigravity.setupCancel': empty,
+  // No command, path, arguments or working directory can be supplied by the renderer.
+  'antigravity.terminal': z.union([
+    z.strictObject({
+      kind: z.literal('interactive'),
+      workspaceId: id,
+      tabId: z.string().regex(/^terminal:agy:[0-9a-f-]{36}$/).optional(),
+    }),
+    z.strictObject({ kind: z.literal('signin') }),
+  ]),
   'antigravity.inspect': z.strictObject({ workspaceId: id, profileId:id.optional() }),
   'antigravity.setup': z.strictObject({ workspaceId: id, action: z.enum(['terminal', 'key']), profileId:id.optional() }),
   'runtime.get': z.strictObject({ chatId: id }),
@@ -377,6 +386,7 @@ export const schemas = {
                   kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
                   title: z.string().max(100).optional(),
                   path: relativePath.optional(),
+                  profile: z.enum(['antigravity-cli', 'antigravity-signin']).optional(),
                 }),
               )
               .max(30),
@@ -396,6 +406,7 @@ export const schemas = {
                   kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
                   title: z.string().max(100).optional(),
                   path: relativePath.optional(),
+                  profile: z.enum(['antigravity-cli', 'antigravity-signin']).optional(),
                 }),
               )
               .max(10),
