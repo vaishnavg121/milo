@@ -2,7 +2,7 @@
 
 Date: 2026-11-25. Machine: Windows 11 (build 26300), Milo 0.7.7 at commit `c30a271`.
 
-**Status: STOPPED at Phase 0.** Neither CLI is installed, so the brief's version, protocol and containment items cannot be verified against installed binaries, and the brief says not to code from memory. Policy findings are below. Both need the owner's decision before implementation starts.
+**Status: COMPLETE (updated 2026-11-25).** The owner asked for both CLIs to be installed; section 7 records the installation and the facts verified on the installed binaries. Sections 1 to 6 are the original findings from before installation.
 
 Policy text is paraphrased, with links, except for one short verbatim line. Read the linked pages for the exact wording. The pages were fetched on 2026-11-25. Some OpenAI pages redirect (HTTP 308) from developers.openai.com to learn.chatgpt.com.
 
@@ -143,3 +143,92 @@ The page does not directly address a personal desktop app driving `claude -p`, s
 
    Implementation follows from there.
 4. **Live checks of Claude Code from this agent session may hit nested-session protection** (this agent itself runs inside Claude Code). Per the brief, those checks would then run from packaged Milo or be left to the owner, without bypassing the protection.
+
+## 7. Verified on the installed CLIs (after the owner approved installation)
+
+### Installation
+
+| | Codex CLI | Claude Code |
+| --- | --- | --- |
+| Installer | The official Windows tab of the Codex CLI page shows `powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 \| iex"`. The script was downloaded and reviewed before running. Its Authenticode signature is valid (OpenAI OpCo, LLC). It downloads from `releases.openai.com` (GitHub fallback) and checks SHA-256. | `https://claude.ai/install.ps1`. The script was downloaded and reviewed before running; it is not signed. It downloads from `downloads.claude.ai` and checks the binary's SHA-256 against the release manifest. The first attempt failed with a network reset; the retry succeeded. |
+| Version | `codex-cli 0.172.0` | `2.1.332 (Claude Code)` |
+| Executable | `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe`, a link to `%USERPROFILE%\.codex\packages\standalone\releases\0.172.0-x86_64-pc-windows-msvc\bin\codex.exe`. It is a real `.exe`, not a `.cmd` shim. Signature valid (OpenAI OpCo, LLC). | `%USERPROFILE%\.local\bin\claude.exe`, a real `.exe`. Signature valid (Anthropic, PBC). |
+| PATH | The installer added its bin folder to the user PATH. | The installer did not. With the owner's install instruction, `%USERPROFILE%\.local\bin` was added to the user PATH. Milo discovery also checks that folder directly. |
+| Sign-in status (documented status commands only) | `codex login status` reports "Logged in using ChatGPT" (shared with the Codex desktop app's sign-in). | `claude auth status` reports `loggedIn: false`, `authMethod: "none"`. The Claude desktop app's sign-in is **not** shared with the CLI. |
+
+### Codex app-server 0.172.0 (from `codex app-server generate-json-schema`)
+
+- **Experimental:** `codex app-server --help` labels the command `[experimental]`.
+- **Client requests used by Milo:** `initialize`, `thread/start`, `thread/resume`, `thread/list`, `turn/start`, `turn/interrupt`, `model/list`, `account/read`, `account/login/start` (`chatgpt` returns an `authUrl` and a `loginId`; `apiKey` takes a key), `account/login/cancel`, `account/logout`, `account/rateLimits/read`, `windowsSandbox/readiness`.
+- **Server-to-client requests:** `item/commandExecution/requestApproval` and `item/fileChange/requestApproval`.
+  - Command decisions: `accept`, `acceptForSession`, `acceptWithExecpolicyAmendment`, `applyNetworkPolicyAmendment`, `decline`, `cancel`. Milo uses only accept, acceptForSession, decline and cancel.
+  - File-change decisions: `accept`, `acceptForSession`, `decline`, `cancel`.
+  - Also: `item/permissions/requestApproval` and `item/tool/requestUserInput`. Milo declines these.
+- **Notifications used:** `turn/started`, `turn/completed`, `item/started`, `item/completed`, `item/agentMessage/delta`, `item/reasoning/summaryTextDelta`, `item/commandExecution/outputDelta`, `turn/diff/updated`, `turn/plan/updated`, `thread/tokenUsage/updated` (`ThreadTokenUsage` with `modelContextWindow`), `account/updated`, `account/login/completed`, `account/rateLimits/updated`, `error` (`TurnError` with `codexErrorInfo`).
+  - The `codexErrorInfo` kinds include `usageLimitExceeded`, `rateLimitExceeded`, `unauthorized`, `contextWindowExceeded`, `sandboxError` and `serverOverloaded`.
+- **Item types** include `agentMessage`, `reasoning`, `commandExecution`, `fileChange`, `plan`, `mcpToolCall` and `webSearch`.
+- **Thread and turn settings:**
+  - `SandboxMode` is `read-only | workspace-write | danger-full-access`.
+  - `SandboxPolicy` is `readOnly | workspaceWrite{writableRoots, networkAccess} | externalSandbox | dangerFullAccess`.
+  - `AskForApproval` is `untrusted | on-request | never | granular`.
+  - Both `thread/start` and `turn/start` accept an explicit sandbox and approval policy, so Milo passes them on every call and never relies on `~/.codex/config.toml`.
+- **Models:** `model/list` returns `id`, `model`, `displayName`, `isDefault`, `hidden`, `defaultReasoningEffort`, `supportedReasoningEfforts[]` and `inputModalities`.
+- **Account:** `account/read` returns `{ account: apiKey | chatgpt{email, planType} | amazonBedrock | gcp | null, requiresOpenaiAuth }`.
+- **Credential storage:** the `cli_auth_credentials_store` modes are file, keyring, auto and ephemeral.
+
+### Claude Code 2.1.332 (from `claude --help`, `claude auth --help`)
+
+- **Commands:** `auth login`, `auth logout`, `auth status` (JSON; exit 0 when signed in, 1 when not).
+- **Print and stream flags:**
+  - `-p`, `--output-format stream-json`, `--input-format stream-json`, `--verbose`, `--include-partial-messages`
+  - `--session-id <uuid>`, `--resume <id>`, `--no-session-persistence`
+  - `--model`, `--effort low|medium|high|xhigh|max`
+- **Permission flags:**
+  - `--permission-mode` choices: `acceptEdits | auto | bypassPermissions | manual | dontAsk | plan`. `default` is no longer listed; `manual` is the ask-first mode.
+  - `--permission-prompts host|none`, `--permission-prompt-tool`
+  - `--allowed-tools`, `--disallowed-tools`, `--tools <list>`
+- **Configuration and access flags:**
+  - `--mcp-config`, `--strict-mcp-config`
+  - `--setting-sources user,project,local`, `--settings <file-or-json>`
+  - `--add-dir`, `--bare`
+- **Forbidden by Milo:** `--dangerously-skip-permissions` and `bypassPermissions` exist in this version, and Milo must never pass either.
+
+### Credential-related environment variables in these exact binaries
+
+Strings were extracted from the signed binaries (program text only). The filtered lists are in `docs/phase0/codex-0.172.0-credential-env.txt` (18 names) and `docs/phase0/claude-code-2.1.332-credential-env.txt` (125 names). Examples that can switch the account, billing or endpoint:
+- **Codex:** `OPENAI_API_KEY`, `CODEX_API_KEY`, `CODEX_ACCESS_TOKEN`, `CODEX_HOME`, `CODEX_APP_SERVER_CHATGPT_BASE_URL`, `CODEX_AUTHAPI_BASE_URL`.
+- **Claude Code:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK/VERTEX/FOUNDRY`, `ANTHROPIC_PROFILE`, `CLAUDE_CONFIG_DIR`, `AWS_BEARER_TOKEN_BEDROCK`, the `ANTHROPIC_FOUNDRY_*` and `ANTHROPIC_VERTEX_*` variables, and more.
+
+This agent's own environment (inside the Claude desktop app) already sets `ANTHROPIC_BASE_URL` and about 30 `CLAUDE_CODE_*` variables. That is direct evidence that a deny-list would be fragile.
+
+**Decision:** child environments are built from a short **allowlist** of generic Windows and proxy variables. Every provider variable is dropped by construction; the route's own credential is then added explicitly.
+
+### Route design (confirmed against the installed versions)
+
+| Runtime / route | Child environment | Process and arguments |
+| --- | --- | --- |
+| Codex, ChatGPT plan | Allowlist only. No `OPENAI_*`, `CODEX_*` or `CODEX_HOME`, so the default home with the CLI's own ChatGPT sign-in is used. | `codex app-server` (stdio). `account/read` must report `chatgpt` before any thread starts. |
+| Codex, OpenAI API key | Allowlist plus `CODEX_HOME` set to a Milo-owned folder. No key in the environment or arguments. | `codex app-server -c cli_auth_credentials_store="ephemeral"`. The key goes to `account/login/start {type:"apiKey"}` over stdin, so it is never written to disk and the CLI's global ChatGPT sign-in is untouched. |
+| Claude Code, subscription | Allowlist only (no `ANTHROPIC_*` / `CLAUDE_*`). | `claude -p ... --setting-sources ""` so neither user nor project settings can inject `apiKeyHelper`, hooks or allow rules. `claude auth status` must report `claude.ai` before a turn. |
+| Claude Code, Anthropic API key | Allowlist plus `ANTHROPIC_API_KEY` from Milo's DPAPI store, for that child only. | `claude -p --bare ...` (bare mode never reads OAuth credentials or the keychain). |
+
+### Containment design
+
+- **Codex**
+  - **Chat mode:** `sandbox: read-only`, approval `on-request`.
+  - **Work mode:** `sandbox: workspace-write`, `sandboxPolicy {type: workspaceWrite, writableRoots: [], networkAccess: false}`, approval `on-request`, with `cwd` set to the workspace root.
+  - **Approvals:** every command or file-change approval request goes to Milo's approval card.
+  - **Windows sandbox:** readiness is checked with `windowsSandbox/readiness`.
+- **Claude Code**
+  - No OS sandbox on Windows. Containment relies on rules and approvals, and the UI and report say so plainly:
+    - `--permission-mode manual` (plan mode for Chat);
+    - `--setting-sources ""`;
+    - `--strict-mcp-config` with a Milo approval MCP tool (`--permission-prompt-tool`);
+    - Milo's path check refuses anything outside the workspace before the user is asked;
+    - every Bash, PowerShell, Edit and Write call needs the user's approval in Milo.
+  - **Chat mode** additionally limits tools to `Read,Grep,Glob`.
+
+### Live-check constraints
+
+- **Codex:** signed in with ChatGPT, so the live checks can run.
+- **Claude Code CLI:** not signed in, and the brief forbids new sign-ins. Live inference checks wait for the owner to sign in (or add an API key). Checks that need no sign-in (detection, auth-status reading, environment stripping) can run.
