@@ -2,6 +2,7 @@ import { zoomSteps } from '../../../shared/zoom';
 import { useState, useEffect, useRef } from 'react';
 import { ModelDiagnostics } from '../components/ModelDiagnostics';
 import { AntigravitySettings } from '../components/AntigravitySettings';
+import { CliRuntimeSettings } from '../components/CliRuntimeSettings';
 import { ConnectionManager } from '../components/ConnectionManager';
 import {
   ActiveConnection,
@@ -179,6 +180,8 @@ export function SettingsView({
                 manageConnections={() => navigate('accounts')}
               />
             )}
+            {section === 'models' && <CliRuntimeSettings runtime="codex" />}
+            {section === 'models' && <CliRuntimeSettings runtime="claude-code" />}
             {section === 'models' && returnToPicker && connectRuntime !== 'antigravity' && (
               <Button onClick={returnToPicker}>Return to model picker</Button>
             )}

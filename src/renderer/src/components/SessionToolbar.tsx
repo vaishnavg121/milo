@@ -530,6 +530,11 @@ export function SessionToolbar({
                     >
                       Antigravity
                     </button>
+                    {(['codex', 'claude-code'] as const).map((id) => (
+                      <button key={id} type="button" aria-pressed={false} disabled={using} onClick={() => void switchRuntime(id)}>
+                        {id === 'codex' ? 'Codex' : 'Claude Code'}
+                      </button>
+                    ))}
                   </div>
                 )}
                 {!ready ? (

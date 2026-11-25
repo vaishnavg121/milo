@@ -1,5 +1,5 @@
 import type { ConnectionIssue } from './connections';
-export type CodingRuntime = 'opencode' | 'antigravity';
+export type CodingRuntime = 'opencode' | 'antigravity' | import('./runtimes').CliRuntimeId;
 export type AcpOption = {
   id: string;
   name: string;
@@ -69,6 +69,8 @@ export type AntigravityInstallState={phase:'idle'|'checking'|'downloading'|'veri
 export type AntigravityCliAction = 'sign-in' | 'sign-out' | 'switch-account';
 /** Terminal profiles for Work tools tabs that run the official CLI. */
 export type AntigravityTerminalProfile = 'antigravity-cli' | 'antigravity-signin';
+/** Every Work tools terminal profile that runs an official CLI instead of PowerShell. */
+export type TerminalProfile = 'antigravity-cli' | 'antigravity-signin' | 'codex-cli' | 'claude-code-cli' | 'claude-code-login';
 /**
  * The renderer chooses only what to open. Main resolves the executable, arguments and
  * working directory: the open workspace's root for the CLI, a Milo folder for sign-in.

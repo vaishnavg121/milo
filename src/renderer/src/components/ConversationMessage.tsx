@@ -9,12 +9,14 @@ const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markd
 export function ConversationMessage({ message }: { message: Message }) {
   const agent = message.role === 'assistant',
     connected = Boolean(message.agentId);
+  // Messages from CLI runtimes carry the runtime id as their agent.
+  const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : null;
   return (
     <article className={`message ${agent ? 'agent-message' : ''}`} id={`message-${message.id}`}>
       <div className="note-avatar">{agent ? <Brand size={22} /> : <User size={16} />}</div>
       <div className="message-body">
         <div className="message-meta">
-          <strong>{agent ? 'OpenCode' : 'You'}</strong>
+          <strong>{agent ? runtimeName || 'OpenCode' : 'You'}</strong>
           <span
             title={
               message.execution
@@ -22,7 +24,9 @@ export function ConversationMessage({ message }: { message: Message }) {
                 : undefined
             }
           >
-            {connected
+            {runtimeName
+              ? agent ? (message.modelId || runtimeName) : runtimeName
+              : connected
               ? `${message.execution?.agentId || message.agentId} · ${(message.execution?.modelId || message.modelId || '').split('/').at(-1)}`
               : 'Local note'}
           </span>
@@ -91,6 +95,8 @@ export function ConversationMessage({ message }: { message: Message }) {
             ? 'Receiving from OpenCode…'
             : message.state === 'error'
               ? 'Provider error'
+              : runtimeName
+                ? `${runtimeName} conversation`
               : connected
                 ? 'OpenCode session history'
                 : `Saved ${fullDate(message.createdAt)}`}

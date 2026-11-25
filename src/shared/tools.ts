@@ -7,7 +7,7 @@ export type ToolLaunch = {
   terminal?: TerminalInfo;
   /** Unique per request, so asking again focuses an existing tab. */
   request?: string;
-  profile?: 'antigravity-cli' | 'antigravity-signin';
+  profile?: import('./antigravity').TerminalProfile;
   command?: string;
   interactiveCommand?: string;
 };

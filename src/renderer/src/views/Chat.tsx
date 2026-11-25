@@ -62,7 +62,7 @@ export function ChatView({
             draftInitialized.current = true;
             setText(d.draft || '');
             setAI(
-              Boolean(d.chat.agentSessionId) || d.runtime === 'antigravity' || Boolean(d.pendingAgent) || d.messages.length === 0,
+              Boolean(d.chat.agentSessionId) || (Boolean(d.runtime) && d.runtime !== 'opencode') || Boolean(d.pendingAgent) || d.messages.length === 0,
             );
             setMode(d.interfaceMode || 'chat');
           } else if (d.chat.agentSessionId || d.antigravitySessionId) setAI(true);

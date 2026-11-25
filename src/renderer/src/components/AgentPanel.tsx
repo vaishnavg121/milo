@@ -2,6 +2,7 @@ import { chatCapable } from '../../../shared/modelOrder';
 import type { ComponentProps } from 'react';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import { AntigravityPanel } from './AntigravityPanel';
+import { CliRuntimePanel } from './CliRuntimePanel';
 import type { RuntimeControl } from './SessionToolbar';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ExternalLink, Square, RefreshCw } from 'lucide-react';
@@ -740,6 +741,8 @@ export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reope
     select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); setShowPicker(true); },
     reopen: (showPicker || (loaded && props.reopenPicker)) ? () => {setShowPicker(false); props.reopenPicker?.();} : undefined,
   } : undefined;
+  if ((runtime === 'codex' || runtime === 'claude-code') && control)
+    return <>{runtimeError && <p role="alert">{runtimeError}</p>}<CliRuntimePanel continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} /></>;
   return <>{runtimeError && <p role="alert">{runtimeError}</p>}{runtime === 'antigravity' && control
     ? <AntigravityPanel continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} />
     : <OpenCodePanel {...props} runtimeControl={control} />}</>;

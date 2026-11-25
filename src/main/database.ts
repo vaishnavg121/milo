@@ -39,6 +39,36 @@ export const migration3 = `
   ALTER TABLE messages ADD COLUMN execution TEXT;
   CREATE TABLE agent_submissions(sessionId TEXT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,remoteMessageId TEXT NOT NULL,configuration TEXT NOT NULL,PRIMARY KEY(sessionId,remoteMessageId));
 `;
+/**
+ * v0.8.0: provider sessions for CLI runtimes (Codex, Claude Code), kept apart from OpenCode's
+ * agent_sessions and Antigravity's settings entries. Forward-only; existing rows are untouched.
+ */
+export const migration4 = `
+  CREATE TABLE runtime_sessions(
+    chatId TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+    runtime TEXT NOT NULL CHECK(runtime IN ('codex','claude-code')),
+    route TEXT NOT NULL CHECK(route IN ('subscription','api-key')),
+    nativeId TEXT,
+    workspaceId TEXT,
+    directory TEXT,
+    model TEXT,
+    effort TEXT,
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL
+  );
+`;
+export type RuntimeSessionRow = {
+  chatId: string;
+  runtime: 'codex' | 'claude-code';
+  route: 'subscription' | 'api-key';
+  nativeId: string | null;
+  workspaceId: string | null;
+  directory: string | null;
+  model: string | null;
+  effort: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
 export class Repository {
   readonly db: DatabaseSync;
   // Bounded temporary composers, outside the chats table and history.
@@ -135,7 +165,7 @@ export class Repository {
     this.db = new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
     const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
-    if (version > 3) {
+    if (version > 4) {
       this.db.close();
       throw new Error('This Milo database requires a newer application version.');
     }
@@ -153,6 +183,11 @@ export class Repository {
       this.transaction(() => {
         this.db.exec(migration3);
         this.db.exec('PRAGMA user_version=3');
+      });
+    if (version < 4)
+      this.transaction(() => {
+        this.db.exec(migration4);
+        this.db.exec('PRAGMA user_version=4');
       });
   }
   close() {
@@ -333,7 +368,7 @@ export class Repository {
     };
   }
   saveMessage(chatId: string, content: string): Message {
-    if (this.chatRow(chatId).agentSessionId || this.setting(`antigravity.session/${chatId}`, null))
+    if (this.chatRow(chatId).agentSessionId || this.setting(`antigravity.session/${chatId}`, null) || this.runtimeSession(chatId))
       throw new Error(
         'Send this message through the connected OpenCode session. Local notes cannot impersonate provider history.',
       );
@@ -355,6 +390,49 @@ export class Repository {
       if (chat.projectId)
         this.run('UPDATE projects SET updatedAt=? WHERE id=?', at, chat.projectId);
       this.activity('message.saved', chatId, `Saved a note in ${title}`, chat.projectId);
+      return this.chat(chatId).messages.find((m) => m.id === id)!;
+    });
+  }
+  runtimeSession(chatId: string): RuntimeSessionRow | null {
+    return this.get<RuntimeSessionRow>('SELECT * FROM runtime_sessions WHERE chatId=?', chatId) || null;
+  }
+  saveRuntimeSession(row: Omit<RuntimeSessionRow, 'createdAt' | 'updatedAt'>) {
+    const at = new Date().toISOString();
+    this.run(
+      `INSERT INTO runtime_sessions(chatId,runtime,route,nativeId,workspaceId,directory,model,effort,createdAt,updatedAt)
+       VALUES(?,?,?,?,?,?,?,?,?,?)
+       ON CONFLICT(chatId) DO UPDATE SET nativeId=excluded.nativeId, workspaceId=excluded.workspaceId,
+         directory=excluded.directory, model=excluded.model, effort=excluded.effort, updatedAt=excluded.updatedAt`,
+      row.chatId, row.runtime, row.route, row.nativeId, row.workspaceId, row.directory, row.model, row.effort, at, at,
+    );
+  }
+  /**
+   * Record a CLI-runtime message. A draft conversation is created by its first user message,
+   * exactly as for local notes; provider history itself stays in the CLI's own session.
+   */
+  addRuntimeMessage(
+    chatId: string,
+    role: 'user' | 'assistant',
+    content: string,
+    extra: { runtime?: 'codex' | 'claude-code'; modelId?: string | null; toolEvents?: unknown[]; state?: 'complete' | 'error' } = {},
+  ): Message {
+    if (role === 'user' && this.drafts.has(chatId)) {
+      this.submitDraft(chatId, content);
+      const first = this.chat(chatId).messages.at(-1)!;
+      if (extra.runtime) this.run('UPDATE messages SET agentId=? WHERE id=?', extra.runtime, first.id);
+      return { ...first, agentId: extra.runtime ?? null };
+    }
+    return this.transaction(() => {
+      const chat = this.chatRow(chatId),
+        id = randomUUID(),
+        at = new Date().toISOString();
+      this.run(
+        'INSERT INTO messages(id,chatId,content,role,agentId,modelId,state,toolEvents,createdAt) VALUES(?,?,?,?,?,?,?,?,?)',
+        id, chatId, content, role, extra.runtime ?? null, extra.modelId ?? null, extra.state || 'complete',
+        JSON.stringify((extra.toolEvents || []).slice(0, 200)), at,
+      );
+      if (role === 'user' && !chat.messageCount) this.autoTitle(chatId, content);
+      this.run('UPDATE chats SET title=?,updatedAt=? WHERE id=?', this.chatRow(chatId).title, at, chatId);
       return this.chat(chatId).messages.find((m) => m.id === id)!;
     });
   }

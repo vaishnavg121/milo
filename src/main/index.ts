@@ -45,6 +45,13 @@ import { terminalModel } from './antigravityCli';
 import { signOutOfCli, validAuthorizationUrl } from './antigravityAccount';
 import { scrubbedCliEnvironment } from './antigravityAdapter';
 import { planAntigravityTerminal } from './antigravityTerminal';
+import { CliRuntimeService } from './cliRuntimeService';
+import { CliRuntimeSecrets } from './cliRuntimeSecrets';
+import { ApprovalMcpServer } from './approvalMcp';
+import { runtimeEnvironment } from './cliRuntimeEnv';
+import { validCodexLoginUrl } from './codexAppServer';
+import { runtimeLabel, type CliRuntimeId } from '../shared/runtimes';
+import { execFile } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
 import { applicationURL } from './urlRouting';
 import { AgentService } from './agentService';
@@ -66,6 +73,10 @@ let repository: Repository;
 let workspace: WorkspaceService;
 let agents: AgentService;
 let antigravity: AntigravityService;
+let cliRuntimes: CliRuntimeService;
+const approvalServer = new ApprovalMcpServer();
+/** Running interactive CLI tabs per runtime and workspace, so repeated requests focus them. */
+const cliTabs = new Map<string, { tabId: string; terminal: { id: string; pid: number; cwd: string } }>();
 let connectionProfiles: ConnectionProfiles;
 let nativeInstaller:AntigravityInstaller;
 let antigravitySetup: AntigravitySetup;
@@ -347,6 +358,63 @@ async function dispatch(operation: Operation, input: any) {
         const answer=await dialog.showMessageBox(mainWindow!,{type:'question',title:'Remove connection?',message:'Remove this connection and its Milo-managed key?',detail:'Existing chats, native session references and project files are preserved. Bound sessions will require this connection; use a reviewed handoff to continue elsewhere.',buttons:['Keep connection','Remove connection'],defaultId:0,cancelId:0});
         if(answer.response!==1)return false;
         antigravity.disconnectProfile(input.id);closeProfileTerminals(input.id);await antigravityCredentials.remove(input.id);return connectionProfiles.remove(input.id);
+      }
+    }
+  }
+  if (operation.startsWith('cliRuntime.')) {
+    switch (operation) {
+      case 'cliRuntime.status': return cliRuntimes.status(input.runtime, input.refresh);
+      case 'cliRuntime.state': return cliRuntimes.state(input.runtime, input.chatId);
+      case 'cliRuntime.configure': return cliRuntimes.configure(input.runtime, input.chatId, input);
+      case 'cliRuntime.send': return cliRuntimes.send(input.runtime, input.chatId, input.workspaceId, input.text);
+      case 'cliRuntime.stop': await cliRuntimes.stop(input.chatId); return cliRuntimes.state(input.runtime, input.chatId);
+      case 'cliRuntime.approve': return cliRuntimes.approve(input.runtime, input.chatId, input.approvalId, input.decision);
+      case 'cliRuntime.login': return cliRuntimes.login(input.runtime);
+      case 'cliRuntime.logout': {
+        const name = runtimeLabel[input.runtime as CliRuntimeId];
+        const answer = await dialog.showMessageBox(mainWindow!, {
+          type: 'warning', title: `Sign out of ${name}?`, message: `Sign out of ${name}?`,
+          detail: `This signs out ${name} for your whole Windows user, including outside Milo. Running ${name} conversations in Milo are stopped; their history stays. API-key connections are not changed.`,
+          buttons: ['Cancel', 'Sign out'], defaultId: 0, cancelId: 0,
+        });
+        if (answer.response !== 1) return (await cliRuntimes.status(input.runtime)).account;
+        return cliRuntimes.logout(input.runtime, (exe) => new Promise<void>((resolve, reject) =>
+          execFile(exe, ['auth', 'logout'], { env: runtimeEnvironment('claude-code', { route: 'subscription' }), shell: false, windowsHide: true, timeout: 30000 },
+            (error) => (error ? reject(Error('Claude Code could not sign out.')) : resolve())),
+        ));
+      }
+      case 'cliRuntime.saveKey': return cliRuntimes.saveKey(input.runtime, input.key);
+      case 'cliRuntime.removeKey': return cliRuntimes.removeKey(input.runtime);
+      case 'cliRuntime.executable': {
+        if (input.action === 'automatic') return cliRuntimes.setExecutable(input.runtime, null);
+        const exe = input.runtime === 'codex' ? 'codex.exe' : 'claude.exe';
+        const chosen = await dialog.showOpenDialog(mainWindow!, { title: `Choose ${exe}`, filters: [{ name: exe, extensions: ['exe'] }], properties: ['openFile'] });
+        return chosen.canceled || !chosen.filePaths[0] ? cliRuntimes.detect(input.runtime) : cliRuntimes.setExecutable(input.runtime, chosen.filePaths[0]);
+      }
+      case 'cliRuntime.terminal': {
+        const runtime = input.runtime as CliRuntimeId;
+        const detection = await cliRuntimes.detect(runtime);
+        if (!detection.installed || !detection.path) throw Error(detection.error);
+        // Sign-in needs no project: a stable Milo folder. The interactive CLI runs only in the open folder.
+        const login = input.purpose === 'login';
+        if (login && runtime !== 'claude-code') throw Error('Codex signs in through your browser from the Connect dialog.');
+        const cwd = login ? join(app.getPath('userData'), 'cli-signin') : workspace.root(input.workspaceId);
+        if (login) await mkdir(cwd, { recursive: true });
+        const profile = login ? 'claude-code-login' : runtime === 'codex' ? 'codex-cli' : 'claude-code-cli';
+        const title = login ? 'Claude Code sign-in' : runtime === 'codex' ? 'Codex CLI' : 'Claude Code';
+        const key = `${profile}:${login ? '' : input.workspaceId}`;
+        const existing = cliTabs.get(key);
+        if (existing && terminals.isRunning(existing.terminal.id) && (!input.tabId || input.tabId === existing.tabId)) {
+          if (!input.tabId) toolLaunches.add({ id: existing.tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal: existing.terminal });
+          return { status: 'focused', tabId: existing.tabId, terminal: existing.terminal };
+        }
+        // Fixed, validated invocations only: the interactive CLI, or Claude Code's own sign-in.
+        const args = login ? ['auth', 'login'] : [];
+        const terminal = terminals.startProgram(detection.path, args, cwd, 120, 30, runtimeEnvironment(runtime, { route: 'subscription' }));
+        const tabId = input.tabId || `terminal:cli:${randomUUID()}`;
+        cliTabs.set(key, { tabId, terminal });
+        if (!input.tabId) toolLaunches.add({ id: tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal });
+        return { status: 'opened', tabId, terminal };
       }
     }
   }
@@ -854,6 +922,19 @@ if (ownInstance)
         },
         signOut: (executable, progress) => signOutOfCli(executable, app.getPath('temp'), progress),
       });
+      const cliSecrets = new CliRuntimeSecrets(join(app.getPath('userData'), 'credentials'));
+      await cliSecrets.load();
+      cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
+        approvals: approvalServer,
+        dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
+        openUrl: async (url) => {
+          const checked = validCodexLoginUrl(url);
+          if (!checked) throw Error('Milo opens only the provider’s own sign-in page.');
+          await shell.openExternal(checked);
+        },
+        // Verification harness only: never set for an ordinary profile.
+        executionOverride: Boolean(process.env.MILO_TEST_DATA && process.env.MILO_VERIFY_CLI_EXECUTION === '1'),
+      });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
       agents = new AgentService(
@@ -998,6 +1079,8 @@ app.on('before-quit', (event) => {
 });
 app.on('will-quit', () => {
   antigravity?.close();
+  cliRuntimes?.close();
+  approvalServer.close();
   antigravityCredentials?.close();
   preview.close();
   terminals.closeAll();

@@ -1,0 +1,704 @@
+import path from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import type { Repository } from './database';
+import type { WorkspaceService } from './workspace';
+import type { ConnectionIssue } from '../shared/connections';
+import type {
+  CliAccount,
+  CliActivity,
+  CliApproval,
+  CliDetection,
+  CliGate,
+  CliModel,
+  CliRoute,
+  CliRuntimeId,
+  CliRuntimeState,
+} from '../shared/runtimes';
+import { runtimeLabel } from '../shared/runtimes';
+import { detectCli } from './cliDiscovery';
+import { CodexAppServer, type CodexApprovalDecision } from './codexAppServer';
+import { ClaudeTurn, claudeAccount, claudeModels, type ClaudeEvent } from './claudeCodeRunner';
+import type { ApprovalMcpServer, PermissionRequest } from './approvalMcp';
+import type { RouteCredential } from './cliRuntimeEnv';
+import { acpResourceAllowed } from './antigravityAdapter';
+
+/**
+ * CLI versions whose live restriction checks all passed (docs: MILO_CODEX_CLAUDE_CODE_INTEGRATION_REPORT.md).
+ * Any other version keeps execution blocked until it is verified.
+ */
+export const VERIFIED_EXECUTION: Record<CliRuntimeId, string[]> = {
+  // 2026-11-25: checks (a)-(d) passed live; evidence/local/080/codex-live/restriction-results.json.
+  codex: ['0.172.0'],
+  // Not verified: the Claude Code CLI is not signed in on this machine (owner action needed).
+  'claude-code': [],
+};
+
+const APPROVAL_TIMEOUT_MS = 15 * 60_000;
+
+type PendingApproval = CliApproval & { resolve: (decision: 'accept' | 'acceptForSession' | 'decline') => void };
+type ChatRun = {
+  state: CliRuntimeState;
+  pending: Map<string, PendingApproval>;
+  codexTurn: { threadId: string; turnId: string; server: CodexAppServer } | null;
+  claudeTurn: ClaudeTurn | null;
+  /** Agent-message items that already streamed, so their final text is not added twice. */
+  streamed: Set<string>;
+};
+
+export type SecretStore = {
+  has: (runtime: CliRuntimeId) => boolean;
+  get: (runtime: CliRuntimeId) => Promise<string | null>;
+  set: (runtime: CliRuntimeId, key: string) => Promise<void>;
+  remove: (runtime: CliRuntimeId) => Promise<void>;
+};
+
+/** Saved in the same shape as OpenCode tool events, so history renders with the existing view. */
+const savedTools = (activity: CliActivity[]) =>
+  activity.map((a) => ({ id: a.id, name: a.title.slice(0, 300), status: a.status || a.kind, target: '', detail: (a.diff || a.text).slice(0, 20000) }));
+const unchecked = (): CliAccount => ({ checked: false, checkedAt: null, signedIn: false, method: 'unknown', plan: null, error: '' });
+const issue = (kind: ConnectionIssue['kind'], title: string, message: string, resetAt: string | null = null): ConnectionIssue => ({
+  kind, title, message, status: null, retryAfterSeconds: null, resetAt,
+});
+
+/** Map Codex's typed turn errors to Milo's error classes; unknown kinds stay "runtime". */
+export function classifyCodexError(error: { message?: string; codexErrorInfo?: unknown } | null | undefined): ConnectionIssue {
+  const message = String(error?.message || 'Codex reported an error.');
+  const info = error?.codexErrorInfo;
+  const kind = typeof info === 'string' ? info : info && typeof info === 'object' ? Object.keys(info)[0] : '';
+  switch (kind) {
+    case 'usageLimitExceeded':
+      return issue('quota', 'Usage limit reached', message);
+    case 'rateLimitExceeded':
+    case 'serverOverloaded':
+      return issue('rate-limit', 'Rate limited', message);
+    case 'apiKeySpendLimitExceeded':
+    case 'projectSpendLimitExceeded':
+    case 'organizationSpendLimitExceeded':
+      return issue('billing', 'Spend limit reached', message);
+    case 'unauthorized':
+      return issue('authentication', 'Sign-in needed', message);
+    case 'httpConnectionFailed':
+    case 'responseStreamConnectionFailed':
+    case 'responseStreamDisconnected':
+      return issue('network', 'Connection problem', message);
+    case 'modelNotFound':
+      return issue('unavailable', 'Model unavailable', message);
+    case 'sandboxError':
+    case 'tooManyDenials':
+      return issue('permission', 'Blocked by the sandbox or approvals', message);
+    default:
+      return issue('runtime', 'Codex error', message);
+  }
+}
+
+/** Map Claude Code result text to Milo's error classes, only from recognisable wording. */
+export function classifyClaudeError(text: string): ConnectionIssue {
+  if (/not logged in|please run \/login|authentication|invalid api key|401/i.test(text))
+    return issue('authentication', 'Sign-in needed', text);
+  if (/usage limit|limit reached|quota/i.test(text)) return issue('quota', 'Usage limit reached', text);
+  if (/rate limit|429|overloaded/i.test(text)) return issue('rate-limit', 'Rate limited', text);
+  if (/credit balance|billing/i.test(text)) return issue('billing', 'Billing', text);
+  if (/ENOTFOUND|ECONNRESET|network|timed out/i.test(text)) return issue('network', 'Connection problem', text);
+  return issue('runtime', 'Claude Code error', text);
+}
+
+export class CliRuntimeService {
+  private detections = new Map<CliRuntimeId, CliDetection>();
+  private accounts = new Map<string, CliAccount>();
+  private codexServers = new Map<CliRoute, CodexAppServer>();
+  private codexModels = new Map<CliRoute, CliModel[]>();
+  private claudeVerified = new Set<string>();
+  private runs = new Map<string, ChatRun>();
+
+  constructor(
+    private repo: Repository,
+    private workspace: WorkspaceService,
+    private secrets: SecretStore,
+    private deps: {
+      approvals: ApprovalMcpServer;
+      /** Milo-owned folders: Codex API-key profile and the neutral folder for Chat mode. */
+      dataRoot: string;
+      openUrl: (url: string) => Promise<void>;
+      /** Test-only override (MILO_TEST_DATA profiles) used by the verification harness. */
+      executionOverride?: boolean;
+      makeCodex?: (executable: string, credential: RouteCredential, closed: (reason: string) => void) => CodexAppServer;
+      makeClaudeTurn?: (...args: ConstructorParameters<typeof ClaudeTurn>) => ClaudeTurn;
+      claudeStatus?: typeof claudeAccount;
+    },
+  ) {}
+
+  // ---------- installation, account and gate ----------
+
+  async detect(runtime: CliRuntimeId) {
+    const configured = this.repo.setting<string | null>(`cliRuntime.executable/${runtime}`, null);
+    const detection = await detectCli(runtime, configured);
+    const previous = this.detections.get(runtime);
+    // A different executable or version invalidates processes and evidence from the old one.
+    if (previous && (previous.path !== detection.path || previous.version !== detection.version)) this.reset(runtime);
+    this.detections.set(runtime, detection);
+    return detection;
+  }
+
+  setExecutable(runtime: CliRuntimeId, file: string | null) {
+    this.repo.saveSetting(`cliRuntime.executable/${runtime}`, file);
+    this.reset(runtime);
+    return this.detect(runtime);
+  }
+
+  private reset(runtime: CliRuntimeId) {
+    for (const key of [...this.accounts.keys()]) if (key.startsWith(runtime)) this.accounts.delete(key);
+    if (runtime === 'codex') {
+      for (const server of this.codexServers.values()) server.close('Codex executable changed.');
+      this.codexServers.clear();
+      this.codexModels.clear();
+    }
+  }
+
+  gate(runtime: CliRuntimeId): CliGate {
+    const detection = this.detections.get(runtime);
+    if (!detection?.installed) return { executionEnabled: false, reason: `${runtimeLabel[runtime]} is not installed.` };
+    if (this.deps.executionOverride) return { executionEnabled: true, reason: '' };
+    if (!VERIFIED_EXECUTION[runtime].includes(detection.version))
+      return {
+        executionEnabled: false,
+        reason: `Running ${runtimeLabel[runtime]} from Milo is blocked until its workspace and approval restrictions are verified on version ${detection.version}. You can still use it in a Work terminal tab.`,
+      };
+    return { executionEnabled: true, reason: '' };
+  }
+
+  private async credential(runtime: CliRuntimeId, route: CliRoute): Promise<RouteCredential> {
+    if (route === 'subscription') return { route };
+    const key = await this.secrets.get(runtime);
+    if (!key) throw Error(`Add an API key for ${runtimeLabel[runtime]} first.`);
+    if (runtime === 'codex') {
+      const codexHome = path.join(this.deps.dataRoot, 'codex-api-key-profile');
+      await mkdir(codexHome, { recursive: true });
+      return { route, key, codexHome };
+    }
+    return { route, key };
+  }
+
+  private async codex(route: CliRoute) {
+    const existing = this.codexServers.get(route);
+    if (existing && !existing.stopped) return existing;
+    const detection = this.detections.get('codex') || (await this.detect('codex'));
+    if (!detection.installed || !detection.path) throw Error(detection.error);
+    const credential = await this.credential('codex', route);
+    const make = this.deps.makeCodex || ((exe, cred, closed) => new CodexAppServer(exe, cred, closed));
+    const server = make(detection.path, credential, (reason) => this.codexClosed(route, server, reason));
+    this.codexServers.set(route, server);
+    try {
+      const account = await server.start();
+      this.accounts.set(`codex:${route}`, account);
+    } catch (e) {
+      server.close(String((e as Error).message));
+      throw e;
+    }
+    return server;
+  }
+
+  private codexClosed(route: CliRoute, server: CodexAppServer, reason: string) {
+    if (this.codexServers.get(route) === server) this.codexServers.delete(route);
+    for (const run of this.runs.values())
+      if (run.codexTurn?.server === server) {
+        run.codexTurn = null;
+        this.denyAll(run);
+        if (run.state.turn === 'running') {
+          run.state.turn = 'error';
+          run.state.phase = 'error';
+          run.state.issue = issue('runtime', 'Codex stopped', `${reason} Your conversation is saved; send again to continue.`);
+        }
+      }
+  }
+
+  /** Re-check the account through the CLI's documented interface (never credential files). */
+  async status(runtime: CliRuntimeId, refresh = false, route: CliRoute = 'subscription') {
+    const detection = refresh || !this.detections.get(runtime) ? await this.detect(runtime) : this.detections.get(runtime)!;
+    let account = this.accounts.get(`${runtime}:${route}`) || unchecked();
+    if (detection.installed && (refresh || !account.checked)) {
+      try {
+        if (runtime === 'codex') {
+          const server = await this.codex(route);
+          account = await server.readAccount();
+        } else {
+          account = await (this.deps.claudeStatus || claudeAccount)(detection.path!, await this.credential(runtime, route));
+        }
+      } catch (e) {
+        account = { ...unchecked(), checked: true, checkedAt: new Date().toISOString(), error: (e as Error).message };
+      }
+      this.accounts.set(`${runtime}:${route}`, account);
+    }
+    // Codex reports real plan limits; anything not reported stays unknown (empty).
+    const rateLimits = runtime === 'codex' && account.signedIn && route === 'subscription' ? await this.codexServers.get(route)?.rateLimits().catch(() => []) || [] : [];
+    return { detection, account, keyPresent: this.secrets.has(runtime), gate: this.gate(runtime), rateLimits };
+  }
+
+  async models(runtime: CliRuntimeId, route: CliRoute): Promise<CliModel[]> {
+    if (runtime === 'claude-code') return claudeModels(this.claudeVerified);
+    const cached = this.codexModels.get(route);
+    if (cached) return cached;
+    const models = await (await this.codex(route)).models();
+    this.codexModels.set(route, models);
+    return models;
+  }
+
+  // ---------- account actions ----------
+
+  /** Codex: its own ChatGPT browser sign-in. Claude Code signs in from a Work terminal tab. */
+  async login(runtime: CliRuntimeId) {
+    if (runtime !== 'codex') throw Error('Claude Code signs in inside its own terminal.');
+    const server = await this.codex('subscription');
+    const login = await server.startChatgptLogin();
+    await this.deps.openUrl(login.url);
+    const timer = setTimeout(() => void server.cancelLogin(login.loginId), 10 * 60_000);
+    const result = await login.done.finally(() => clearTimeout(timer));
+    const account = await server.readAccount();
+    this.accounts.set('codex:subscription', account);
+    this.codexModels.delete('subscription');
+    if (!result.ok && !account.signedIn) throw Error(result.error || 'Sign-in did not complete.');
+    return account;
+  }
+
+  async logout(runtime: CliRuntimeId, claudeLogout?: (exe: string) => Promise<void>) {
+    // Stop runs that depend on the subscription before signing out.
+    for (const [chatId, run] of this.runs) if (run.state.runtime === runtime && run.state.route === 'subscription') await this.stop(chatId);
+    let account: CliAccount;
+    if (runtime === 'codex') {
+      const server = await this.codex('subscription');
+      account = await server.logout();
+      this.codexModels.delete('subscription');
+    } else {
+      const detection = await this.detect(runtime);
+      if (!detection.path) throw Error(detection.error);
+      await claudeLogout?.(detection.path);
+      account = await (this.deps.claudeStatus || claudeAccount)(detection.path, { route: 'subscription' });
+    }
+    this.accounts.set(`${runtime}:subscription`, account);
+    if (account.signedIn) throw Error(`${runtimeLabel[runtime]} still reports a sign-in. Nothing else was changed.`);
+    return account;
+  }
+
+  async saveKey(runtime: CliRuntimeId, key: string) {
+    await this.secrets.set(runtime, key.trim());
+    this.accounts.delete(`${runtime}:api-key`);
+    if (runtime === 'codex') {
+      this.codexServers.get('api-key')?.close('The API key changed.');
+      this.codexModels.delete('api-key');
+    }
+    return true;
+  }
+
+  async removeKey(runtime: CliRuntimeId) {
+    await this.secrets.remove(runtime);
+    this.accounts.delete(`${runtime}:api-key`);
+    if (runtime === 'codex') this.codexServers.get('api-key')?.close('The API key was removed.');
+    return true;
+  }
+
+  // ---------- conversations ----------
+
+  private choice(chatId: string) {
+    return this.repo.setting<{ model?: string; effort?: string; route?: CliRoute }>(`cliRuntime.choice/${chatId}`, {});
+  }
+
+  private run(runtime: CliRuntimeId, chatId: string): ChatRun {
+    const existing = this.runs.get(chatId);
+    if (existing && existing.state.runtime === runtime) return existing;
+    const row = this.repo.runtimeSession(chatId);
+    const choice = this.choice(chatId);
+    const route = row?.route || choice.route || 'subscription';
+    const run: ChatRun = {
+      state: {
+        runtime,
+        chatId,
+        detection: this.detections.get(runtime) || { installed: false, path: null, version: '', error: '', source: null, configuredPath: null },
+        account: this.accounts.get(`${runtime}:${route}`) || unchecked(),
+        route,
+        keyPresent: this.secrets.has(runtime),
+        models: [],
+        model: row?.model ?? choice.model ?? null,
+        effort: row?.effort ?? choice.effort ?? null,
+        mode: 'chat',
+        gate: this.gate(runtime),
+        nativeId: row?.nativeId || null,
+        phase: 'idle',
+        turn: 'idle',
+        text: '',
+        activity: [],
+        approvals: [],
+        usage: null,
+        rateLimits: [],
+        error: '',
+        issue: null,
+      },
+      pending: new Map(),
+      codexTurn: null,
+      claudeTurn: null,
+      streamed: new Set(),
+    };
+    this.runs.set(chatId, run);
+    return run;
+  }
+
+  private mode(chatId: string): 'chat' | 'work' {
+    return this.repo.setting<'chat' | 'work'>(`chat.mode/${chatId}`, 'chat');
+  }
+
+  async state(runtime: CliRuntimeId, chatId: string): Promise<CliRuntimeState> {
+    this.repo.chat(chatId);
+    const run = this.run(runtime, chatId);
+    const s = run.state;
+    s.detection = this.detections.get(runtime) || (await this.detect(runtime));
+    s.account = this.accounts.get(`${runtime}:${s.route}`) || unchecked();
+    s.keyPresent = this.secrets.has(runtime);
+    s.gate = this.gate(runtime);
+    s.mode = this.mode(chatId);
+    if (!s.models.length && s.detection.installed && s.account.signedIn)
+      s.models = await this.models(runtime, s.route).catch(() => []);
+    if (runtime === 'claude-code') s.models = claudeModels(this.claudeVerified);
+    s.approvals = [...run.pending.values()].map(({ resolve: _r, ...a }) => a);
+    return structuredClone(s);
+  }
+
+  async configure(runtime: CliRuntimeId, chatId: string, input: { model?: string; effort?: string; route?: CliRoute }) {
+    const run = this.run(runtime, chatId);
+    if (run.state.turn === 'running') throw Error('Stop the current run first.');
+    const row = this.repo.runtimeSession(chatId);
+    if (input.route && row?.nativeId && input.route !== row.route)
+      throw Error('This conversation keeps its original sign-in route. Start a new chat to use another one.');
+    const choice = { ...this.choice(chatId), ...input };
+    if (input.route) {
+      run.state.route = input.route;
+      run.state.models = [];
+      // Fresh evidence for the chosen route before anything is shown as connected.
+      const { account } = await this.status(runtime, true, input.route);
+      if (!account.signedIn)
+        throw Error(account.error || `${runtimeLabel[runtime]} is not signed in for this route.`);
+    }
+    const models = await this.models(runtime, run.state.route).catch(() => [] as CliModel[]);
+    if (input.model && models.length && !models.some((m) => m.id === input.model))
+      throw Error('That model is not offered by this runtime.');
+    const model = models.find((m) => m.id === (choice.model ?? run.state.model));
+    // A thinking level the model does not support is dropped, never silently replaced.
+    if (choice.effort && model && model.efforts.length && !model.efforts.includes(choice.effort)) choice.effort = undefined;
+    this.repo.saveSetting(`cliRuntime.choice/${chatId}`, choice);
+    run.state.model = choice.model ?? run.state.model;
+    run.state.effort = choice.effort ?? null;
+    run.state.models = models;
+    if (row) this.repo.saveRuntimeSession({ ...row, model: run.state.model, effort: run.state.effort });
+    return this.state(runtime, chatId);
+  }
+
+  private root(workspaceId: string | undefined, mode: 'chat' | 'work') {
+    if (workspaceId) {
+      try {
+        return { root: this.workspace.root(workspaceId), workspaceId };
+      } catch (e) {
+        if (mode === 'work') throw e;
+      }
+    }
+    if (mode === 'work') throw Error('Open a folder to work with this runtime. Work mode only edits inside an opened folder.');
+    return { root: path.join(this.deps.dataRoot, 'chat-only'), workspaceId: null };
+  }
+
+  async send(runtime: CliRuntimeId, chatId: string, workspaceId: string | undefined, text: string) {
+    const run = this.run(runtime, chatId);
+    const s = run.state;
+    if (s.turn === 'running') throw Error('Wait for the current run, or stop it.');
+    await this.detect(runtime);
+    s.gate = this.gate(runtime);
+    if (!s.gate.executionEnabled) throw Error(s.gate.reason);
+    const mode = this.mode(chatId);
+    const { root, workspaceId: usedWorkspace } = this.root(workspaceId, mode);
+    if (!usedWorkspace) await mkdir(root, { recursive: true });
+    const row = this.repo.runtimeSession(chatId);
+    if (row?.directory && row.directory !== root)
+      throw Error('Open this conversation’s original folder to continue it.');
+    // Fresh evidence before every run: the account must match the chosen route.
+    const { account } = await this.status(runtime, true, s.route);
+    if (!account.signedIn)
+      throw Error(
+        runtime === 'codex'
+          ? 'Codex is not signed in. Choose Connect to sign in with ChatGPT or add an API key.'
+          : 'Claude Code is not signed in. Choose Connect to sign in or add an API key.',
+      );
+    this.repo.addRuntimeMessage(chatId, 'user', text, { runtime });
+    Object.assign(s, { phase: 'running', turn: 'running', text: '', activity: [], error: '', issue: null, mode });
+    run.streamed.clear();
+    try {
+      if (runtime === 'codex') await this.sendCodex(run, root, usedWorkspace, text);
+      else await this.sendClaude(run, root, usedWorkspace, text);
+    } catch (e) {
+      this.fail(run, issue('runtime', `${runtimeLabel[runtime]} could not start`, (e as Error).message));
+    }
+    return this.state(runtime, chatId);
+  }
+
+  private async sendCodex(run: ChatRun, root: string, workspaceId: string | null, text: string) {
+    const s = run.state;
+    const server = await this.codex(s.route);
+    const row = this.repo.runtimeSession(s.chatId);
+    const events = {
+      notification: (method: string, params: any) => this.codexEvent(run, method, params),
+      approval: (request: { kind: 'command' | 'file'; params: any; paths: string[] }) => this.ask(run, {
+        id: randomUUID(),
+        kind: request.kind,
+        title: request.kind === 'command' ? `Run: ${String(request.params.command || 'a command')}` : 'Edit files',
+        detail: String(request.params.reason || (request.kind === 'command' ? `In ${request.params.cwd || root}` : '')),
+        paths: request.paths,
+        choices: ['accept', 'acceptForSession', 'decline'],
+      }) as Promise<CodexApprovalDecision>,
+    };
+    let threadId = row?.nativeId || null;
+    if (threadId && !server.hasThread(threadId)) {
+      try {
+        await server.resumeThread(threadId, root, s.mode, s.model, events);
+      } catch {
+        // The provider no longer has the session: say so, keep history, start a new thread.
+        s.activity.push({ id: randomUUID(), kind: 'notice', title: 'Started a new Codex session', text: 'Codex could not reopen the previous session. Milo’s saved history is unchanged.' });
+        threadId = null;
+      }
+    }
+    if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events);
+    s.nativeId = threadId;
+    this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'codex', route: s.route, nativeId: threadId, workspaceId, directory: root, model: s.model, effort: s.effort });
+    const turnId = await server.startTurn(threadId, text, s.mode, s.model, s.effort);
+    run.codexTurn = { threadId, turnId, server };
+  }
+
+  private activity(run: ChatRun, item: CliActivity) {
+    const list = run.state.activity;
+    const i = list.findIndex((a) => a.id === item.id);
+    if (i >= 0) list[i] = { ...list[i], ...item, text: item.text || list[i].text };
+    else list.push(item);
+    if (list.length > 200) list.splice(0, list.length - 200);
+  }
+
+  private codexEvent(run: ChatRun, method: string, p: any) {
+    const s = run.state;
+    if (run.codexTurn && p?.turnId && p.turnId !== run.codexTurn.turnId) return; // Late events from an old turn.
+    switch (method) {
+      case 'item/agentMessage/delta':
+        run.streamed.add(String(p.itemId));
+        s.text = (s.text + String(p.delta || '')).slice(-200_000);
+        break;
+      case 'item/reasoning/summaryTextDelta': {
+        const prev = s.activity.find((a) => a.id === `reasoning:${p.itemId}`);
+        this.activity(run, { id: `reasoning:${p.itemId}`, kind: 'reasoning', title: 'Thinking', text: ((prev?.text || '') + String(p.delta || '')).slice(-20_000) });
+        break;
+      }
+      case 'item/commandExecution/outputDelta': {
+        const prev = s.activity.find((a) => a.id === String(p.itemId));
+        if (prev) prev.text = (prev.text + String(p.delta || '')).slice(-40_000);
+        break;
+      }
+      case 'item/started':
+      case 'item/completed': {
+        const item = p.item || {};
+        if (item.type === 'agentMessage' && method === 'item/completed' && !run.streamed.has(String(item.id)) && item.text)
+          s.text += (s.text ? '\n\n' : '') + String(item.text);
+        if (item.type === 'commandExecution')
+          this.activity(run, {
+            id: String(item.id),
+            kind: 'command',
+            title: String(item.command || 'Command'),
+            text: String(item.aggregatedOutput || '').slice(-40_000),
+            status: item.exitCode !== undefined && item.exitCode !== null ? `${item.status} (exit ${item.exitCode})` : String(item.status || ''),
+          });
+        if (item.type === 'fileChange')
+          this.activity(run, {
+            id: String(item.id),
+            kind: 'file',
+            title: (item.changes || []).map((c: any) => c.path).join(', ') || 'File changes',
+            text: '',
+            status: String(item.status || ''),
+            diff: (item.changes || []).map((c: any) => String(c.diff || '')).join('\n').slice(0, 200_000),
+          });
+        if (item.type === 'mcpToolCall' || item.type === 'webSearch')
+          this.activity(run, { id: String(item.id), kind: 'tool', title: String(item.tool || item.query || item.type), text: '', status: String(item.status || '') });
+        break;
+      }
+      case 'turn/plan/updated':
+        this.activity(run, { id: 'plan', kind: 'plan', title: 'Plan', text: (p.plan || []).map((step: any) => `${step.status}: ${step.step}`).join('\n') });
+        break;
+      case 'turn/diff/updated':
+        this.activity(run, { id: 'turn-diff', kind: 'file', title: 'All changes in this turn', text: '', diff: String(p.diff || '').slice(0, 400_000) });
+        break;
+      case 'thread/tokenUsage/updated': {
+        const u = p.tokenUsage || {};
+        s.usage = {
+          inputTokens: u.last?.inputTokens ?? null,
+          outputTokens: u.last?.outputTokens ?? null,
+          totalTokens: u.total?.totalTokens ?? null,
+          contextWindow: u.modelContextWindow ?? null,
+        };
+        break;
+      }
+      case 'error':
+        if (!p.willRetry) s.issue = classifyCodexError(p.error);
+        break;
+      case 'turn/completed': {
+        const turn = p.turn || {};
+        run.codexTurn = null;
+        this.denyAll(run);
+        if (turn.status === 'failed') this.fail(run, classifyCodexError(turn.error));
+        else this.complete(run, turn.status === 'interrupted' ? 'stopped' : 'complete');
+        break;
+      }
+    }
+  }
+
+  private async sendClaude(run: ChatRun, root: string, workspaceId: string | null, text: string) {
+    const s = run.state;
+    const detection = this.detections.get('claude-code')!;
+    const row = this.repo.runtimeSession(s.chatId);
+    const sessionId = row?.nativeId || randomUUID();
+    const resume = Boolean(row?.nativeId);
+    const { config, release } = await this.deps.approvals.register((request) => this.claudePermission(run, root, request));
+    s.nativeId = sessionId;
+    this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'claude-code', route: s.route, nativeId: sessionId, workspaceId, directory: root, model: s.model, effort: s.effort });
+    const tools = new Map<string, string>();
+    const make = this.deps.makeClaudeTurn || ((...args) => new ClaudeTurn(...args));
+    const turn = make(
+      detection.path!,
+      await this.credential('claude-code', s.route),
+      { route: s.route, mode: s.mode, model: s.model, effort: s.effort, sessionId, resume, mcpConfig: config },
+      root,
+      (event: ClaudeEvent) => {
+        if (run.claudeTurn !== turn) return;
+        switch (event.type) {
+          case 'init':
+            if (event.model && s.model) this.claudeVerified.add(s.model);
+            break;
+          case 'text':
+            s.text = (s.text + event.delta).slice(-200_000);
+            break;
+          case 'thinking': {
+            const prev = s.activity.find((a) => a.id === 'thinking');
+            this.activity(run, { id: 'thinking', kind: 'reasoning', title: 'Thinking', text: ((prev?.text || '') + event.delta).slice(-20_000) });
+            break;
+          }
+          case 'tool':
+            tools.set(event.id, event.name);
+            this.activity(run, {
+              id: event.id,
+              kind: /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(event.name) ? 'file' : /^(Bash|PowerShell)$/.test(event.name) ? 'command' : 'tool',
+              title: `${event.name}: ${String(event.input.command || event.input.file_path || event.input.pattern || event.input.path || '').slice(0, 300)}`,
+              text: '',
+              status: 'running',
+              ...(event.input.old_string !== undefined || event.input.content !== undefined
+                ? { diff: `--- ${event.input.file_path}\n${event.input.old_string !== undefined ? `- ${event.input.old_string}\n+ ${event.input.new_string}` : String(event.input.content).slice(0, 100_000)}` }
+                : {}),
+            });
+            break;
+          case 'toolResult':
+            this.activity(run, { id: event.id, kind: 'tool', title: tools.get(event.id) || 'Tool', text: event.text, status: event.isError ? 'failed' : 'completed' });
+            break;
+          case 'result':
+            s.usage = { inputTokens: event.usage.input, outputTokens: event.usage.output, totalTokens: null, contextWindow: event.usage.contextWindow };
+            if (!event.ok) s.issue = classifyClaudeError(event.error);
+            else if (s.model) this.claudeVerified.add(s.model);
+            break;
+        }
+      },
+      (code, gotResult) => {
+        release();
+        if (run.claudeTurn !== turn) return;
+        run.claudeTurn = null;
+        this.denyAll(run);
+        if (turn.stopped) this.complete(run, 'stopped');
+        else if (s.issue || !gotResult || code) this.fail(run, s.issue || classifyClaudeError(`Claude Code exited with code ${code}.`));
+        else this.complete(run, 'complete');
+      },
+    );
+    run.claudeTurn = turn;
+    turn.start(text);
+  }
+
+  /** Every Claude Code tool call that needs permission comes here; paths are checked first. */
+  private async claudePermission(run: ChatRun, root: string, request: PermissionRequest) {
+    const { toolName, input } = request;
+    if (run.state.turn !== 'running') return { behavior: 'deny' as const, message: 'This run is no longer active.' };
+    // Out of scope for Milo: agents launching other agents.
+    if (/^(Task|Agent)$/.test(toolName)) return { behavior: 'deny' as const, message: 'Milo does not allow subagents.' };
+    if (run.state.mode === 'chat' && !/^(Read|Grep|Glob)$/.test(toolName))
+      return { behavior: 'deny' as const, message: 'Chat mode is read-only. Switch to Work mode to make changes.' };
+    const paths = ['file_path', 'notebook_path', 'path']
+      .map((k) => input[k])
+      .filter((v): v is string => typeof v === 'string' && v.length > 0)
+      .map((p) => path.resolve(root, p));
+    const allowed = await Promise.all(paths.map((p) => acpResourceAllowed(root, p)));
+    if (allowed.some((ok) => !ok)) return { behavior: 'deny' as const, message: 'That path is outside the open folder.' };
+    const command = typeof input.command === 'string' ? input.command : '';
+    const decision = await this.ask(run, {
+      id: randomUUID(),
+      kind: command ? 'command' : /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(toolName) ? 'file' : 'tool',
+      title: command ? `Run: ${command}` : `${toolName}${paths.length ? `: ${paths.join(', ')}` : ''}`,
+      detail: command ? `${toolName} in ${root}. Claude Code has no Windows sandbox: approve only commands you trust.` : String(input.description || ''),
+      paths,
+      choices: ['accept', 'decline'],
+    });
+    return decision === 'decline' ? { behavior: 'deny' as const, message: 'The user declined this in Milo.' } : { behavior: 'allow' as const };
+  }
+
+  private ask(run: ChatRun, approval: CliApproval) {
+    return new Promise<'accept' | 'acceptForSession' | 'decline'>((resolve) => {
+      const timer = setTimeout(() => finish('decline'), APPROVAL_TIMEOUT_MS);
+      const finish = (decision: 'accept' | 'acceptForSession' | 'decline') => {
+        clearTimeout(timer);
+        run.pending.delete(approval.id);
+        resolve(decision);
+      };
+      run.pending.set(approval.id, { ...approval, resolve: finish });
+    });
+  }
+
+  private denyAll(run: ChatRun) {
+    for (const p of [...run.pending.values()]) p.resolve('decline');
+  }
+
+  approve(runtime: CliRuntimeId, chatId: string, approvalId: string, decision: 'accept' | 'acceptForSession' | 'decline') {
+    const run = this.run(runtime, chatId);
+    const pending = run.pending.get(approvalId);
+    if (!pending) throw Error('This approval request has expired.');
+    if (!pending.choices.includes(decision)) throw Error('That choice is not offered for this request.');
+    pending.resolve(decision);
+    return this.state(runtime, chatId);
+  }
+
+  async stop(chatId: string) {
+    const run = this.runs.get(chatId);
+    if (!run) return;
+    this.denyAll(run);
+    if (run.codexTurn) {
+      const { server, threadId, turnId } = run.codexTurn;
+      await server.interrupt(threadId, turnId).catch(() => this.complete(run, 'stopped'));
+    }
+    run.claudeTurn?.stop();
+  }
+
+  private complete(run: ChatRun, outcome: 'complete' | 'stopped') {
+    const s = run.state;
+    s.turn = outcome;
+    s.phase = 'ready';
+    const note = outcome === 'stopped' ? '\n\n_Stopped by you._' : '';
+    if (s.text || s.activity.length || note)
+      this.repo.addRuntimeMessage(s.chatId, 'assistant', s.text + note, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity) });
+  }
+
+  private fail(run: ChatRun, problem: ConnectionIssue) {
+    const s = run.state;
+    s.turn = 'error';
+    s.phase = 'error';
+    s.issue = problem;
+    s.error = problem.message;
+    this.repo.addRuntimeMessage(s.chatId, 'assistant', s.text || problem.message, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity), state: 'error' });
+  }
+
+  close() {
+    for (const chatId of this.runs.keys()) void this.stop(chatId);
+    for (const server of this.codexServers.values()) server.close('Milo is closing.');
+    this.codexServers.clear();
+  }
+}

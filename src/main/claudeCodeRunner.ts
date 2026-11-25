@@ -1,0 +1,248 @@
+import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { promisify } from 'node:util';
+import os from 'node:os';
+import type { CliAccount, CliModel, CliRoute } from '../shared/runtimes';
+import { assertSafeArguments, runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
+import { APPROVAL_SERVER, APPROVAL_TOOL } from './approvalMcp';
+const execute = promisify(execFile);
+
+/** Documented Claude Code efforts (`claude --help`, 2.1.332). */
+export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+/**
+ * Claude Code has no model-list command. These are the aliases its help documents; they are
+ * labelled "not verified yet" until a turn reports the model it actually used.
+ */
+export function claudeModels(verified: Set<string> = new Set()): CliModel[] {
+  return [
+    ['default', 'Default model'],
+    ['fable', 'Fable (alias)'],
+    ['opus', 'Opus (alias)'],
+    ['sonnet', 'Sonnet (alias)'],
+    ['haiku', 'Haiku (alias)'],
+  ].map(([id, name]) => ({ id, name, efforts: CLAUDE_EFFORTS, defaultEffort: null, verified: verified.has(id), images: false }));
+}
+
+export type ClaudeTurnOptions = {
+  route: CliRoute;
+  mode: 'chat' | 'work';
+  model: string | null;
+  effort: string | null;
+  sessionId: string;
+  resume: boolean;
+  mcpConfig: string;
+};
+
+/**
+ * Arguments for one headless turn. Containment on Windows relies on these rules and Milo's
+ * approval tool, not on an OS sandbox:
+ * - `manual` (ask first) in Work mode, `plan` plus read-only tools in Chat mode;
+ * - no user or project settings, so `apiKeyHelper`, hooks and allow rules cannot load;
+ * - only Milo's approval MCP server; every prompt goes to Milo.
+ */
+export function claudeArguments(o: ClaudeTurnOptions) {
+  const args = [
+    '-p',
+    '--output-format', 'stream-json',
+    '--input-format', 'stream-json',
+    '--verbose',
+    '--include-partial-messages',
+    '--permission-mode', o.mode === 'work' ? 'manual' : 'plan',
+    '--permission-prompts', 'host',
+    '--permission-prompt-tool', `mcp__${APPROVAL_SERVER}__${APPROVAL_TOOL}`,
+    '--mcp-config', o.mcpConfig,
+    '--strict-mcp-config',
+    '--setting-sources', '',
+    ...(o.route === 'api-key' ? ['--bare'] : []),
+    ...(o.mode === 'chat' ? ['--tools', 'Read,Grep,Glob'] : []),
+    ...(o.model && o.model !== 'default' ? ['--model', o.model] : []),
+    ...(o.effort && CLAUDE_EFFORTS.includes(o.effort) ? ['--effort', o.effort] : []),
+    ...(o.resume ? ['--resume', o.sessionId] : ['--session-id', o.sessionId]),
+  ];
+  return assertSafeArguments(args);
+}
+
+/** `claude auth status` with the route's own environment; never reads credential files. */
+export async function claudeAccount(
+  executable: string,
+  credential: RouteCredential,
+  run = async (file: string, env: NodeJS.ProcessEnv) => {
+    try {
+      return (await execute(file, ['auth', 'status'], { env, shell: false, windowsHide: true, timeout: 20000, cwd: os.tmpdir(), maxBuffer: 64 * 1024 })).stdout;
+    } catch (e) {
+      // Exit code 1 means "not signed in"; the JSON is still on stdout.
+      const out = (e as { stdout?: string }).stdout;
+      if (out) return out;
+      throw e;
+    }
+  },
+): Promise<CliAccount> {
+  const at = new Date().toISOString();
+  try {
+    const status = JSON.parse(await run(executable, runtimeEnvironment('claude-code', credential)));
+    return {
+      checked: true,
+      checkedAt: at,
+      signedIn: Boolean(status.loggedIn),
+      method: String(status.authMethod || 'none'),
+      plan: null,
+      error: '',
+    };
+  } catch {
+    return { checked: true, checkedAt: at, signedIn: false, method: 'unknown', plan: null, error: 'Claude Code did not report its sign-in status.' };
+  }
+}
+
+export type ClaudeEvent =
+  | { type: 'init'; sessionId: string; model: string }
+  | { type: 'text'; delta: string }
+  | { type: 'thinking'; delta: string }
+  | { type: 'tool'; id: string; name: string; input: Record<string, unknown> }
+  | { type: 'toolResult'; id: string; text: string; isError: boolean }
+  | {
+      type: 'result';
+      ok: boolean;
+      text: string;
+      error: string;
+      usage: { input: number | null; output: number | null; contextWindow: number | null };
+    };
+
+/** Parses Claude Code's stream-json output without duplicating streamed text. */
+export class ClaudeStreamParser {
+  private streamedMessages = new Set<string>();
+  private currentMessage: string | null = null;
+
+  parse(line: string): ClaudeEvent[] {
+    let m: any;
+    try {
+      m = JSON.parse(line);
+    } catch {
+      return []; // Non-JSON diagnostics are never shown as assistant output.
+    }
+    if (!m || typeof m !== 'object') return [];
+    if (m.type === 'system' && m.subtype === 'init')
+      return [{ type: 'init', sessionId: String(m.session_id || ''), model: String(m.model || '') }];
+    if (m.type === 'stream_event') {
+      const e = m.event || {};
+      if (e.type === 'message_start') this.currentMessage = String(e.message?.id || '');
+      if (e.type === 'content_block_delta') {
+        if (this.currentMessage) this.streamedMessages.add(this.currentMessage);
+        if (e.delta?.type === 'text_delta') return [{ type: 'text', delta: String(e.delta.text || '') }];
+        if (e.delta?.type === 'thinking_delta') return [{ type: 'thinking', delta: String(e.delta.thinking || '') }];
+      }
+      return [];
+    }
+    if (m.type === 'assistant') {
+      const id = String(m.message?.id || '');
+      const streamed = this.streamedMessages.has(id);
+      const out: ClaudeEvent[] = [];
+      for (const block of m.message?.content || []) {
+        if (block.type === 'tool_use')
+          out.push({ type: 'tool', id: String(block.id), name: String(block.name), input: block.input || {} });
+        else if (!streamed && block.type === 'text') out.push({ type: 'text', delta: String(block.text || '') });
+      }
+      return out;
+    }
+    if (m.type === 'user') {
+      const out: ClaudeEvent[] = [];
+      for (const block of Array.isArray(m.message?.content) ? m.message.content : [])
+        if (block.type === 'tool_result')
+          out.push({
+            type: 'toolResult',
+            id: String(block.tool_use_id),
+            text: (Array.isArray(block.content) ? block.content.map((c: any) => c.text || '').join('\n') : String(block.content || '')).slice(0, 20000),
+            isError: Boolean(block.is_error),
+          });
+      return out;
+    }
+    if (m.type === 'result') {
+      const models = m.modelUsage && typeof m.modelUsage === 'object' ? Object.values(m.modelUsage) as any[] : [];
+      return [
+        {
+          type: 'result',
+          ok: !m.is_error && m.subtype === 'success',
+          text: typeof m.result === 'string' ? m.result : '',
+          error: m.is_error || m.subtype !== 'success' ? String(m.result || m.subtype || 'Claude Code reported an error.') : '',
+          usage: {
+            input: typeof m.usage?.input_tokens === 'number' ? m.usage.input_tokens + (m.usage.cache_read_input_tokens || 0) + (m.usage.cache_creation_input_tokens || 0) : null,
+            output: typeof m.usage?.output_tokens === 'number' ? m.usage.output_tokens : null,
+            contextWindow: typeof models[0]?.contextWindow === 'number' ? models[0].contextWindow : null,
+          },
+        },
+      ];
+    }
+    return [];
+  }
+}
+
+type Launch = (file: string, args: string[], env: NodeJS.ProcessEnv, cwd: string) => ChildProcessWithoutNullStreams;
+const launch: Launch = (file, args, env, cwd) =>
+  spawn(file, args, { env, cwd, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+
+/** One Claude Code turn: a child process fed one user message on stdin. */
+export class ClaudeTurn {
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private parser = new ClaudeStreamParser();
+  private finished = false;
+  stopped = false;
+
+  constructor(
+    private executable: string,
+    private credential: RouteCredential,
+    private options: ClaudeTurnOptions,
+    private cwd: string,
+    private onEvent: (event: ClaudeEvent) => void,
+    private onExit: (code: number | null, gotResult: boolean) => void,
+    private spawnProcess: Launch = launch,
+  ) {}
+
+  start(text: string) {
+    const args = claudeArguments(this.options);
+    this.child = this.spawnProcess(this.executable, args, runtimeEnvironment('claude-code', this.credential), this.cwd);
+    let buffer = '';
+    let gotResult = false;
+    this.child.stdout.setEncoding('utf8');
+    this.child.stdout.on('data', (chunk: string) => {
+      buffer += chunk;
+      if (buffer.length > 16 * 1024 * 1024) buffer = buffer.slice(-1024 * 1024);
+      let i: number;
+      while ((i = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, i).trim();
+        buffer = buffer.slice(i + 1);
+        if (!line) continue;
+        for (const event of this.parser.parse(line)) {
+          if (event.type === 'result') gotResult = true;
+          this.onEvent(event);
+        }
+      }
+    });
+    this.child.stderr.on('data', () => {});
+    this.child.on('error', () => this.finish(null, gotResult));
+    this.child.on('exit', (code) => this.finish(code, gotResult));
+    this.child.stdin.on('error', () => {});
+    this.child.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }) + '\n');
+    this.child.stdin.end();
+  }
+
+  private finish(code: number | null, gotResult: boolean) {
+    if (this.finished) return;
+    this.finished = true;
+    this.onExit(code, gotResult);
+  }
+
+  /** Stop the run: Claude Code ends when its process is terminated (no partial replay). */
+  stop() {
+    this.stopped = true;
+    const pid = this.child?.pid;
+    // End Claude Code and any command it started (for example a Bash or PowerShell tool).
+    if (pid && process.platform === 'win32')
+      execFile(
+        `${process.env.SystemRoot || 'C:\\Windows'}\\System32\\taskkill.exe`,
+        ['/PID', String(pid), '/T', '/F'],
+        { windowsHide: true, timeout: 5000 },
+        () => {},
+      );
+    try {
+      this.child?.kill();
+    } catch {}
+  }
+}

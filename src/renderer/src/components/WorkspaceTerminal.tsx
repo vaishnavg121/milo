@@ -348,7 +348,7 @@ export function AntigravityTerminal({
   closeTab,
   ref,
 }: {
-  profile: 'antigravity-cli' | 'antigravity-signin';
+  profile: import('../../../shared/antigravity').TerminalProfile;
   tabId: string;
   workspaceId: string | null;
   visible: boolean;
@@ -363,8 +363,15 @@ export function AntigravityTerminal({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState(focusToken);
-  const signin = profile === 'antigravity-signin';
-  const label = signin ? 'Antigravity sign-in' : 'Antigravity CLI';
+  const signin = profile === 'antigravity-signin' || profile === 'claude-code-login';
+  const cli = profile === 'codex-cli' ? 'codex' : profile === 'claude-code-cli' || profile === 'claude-code-login' ? 'claude-code' : null;
+  const label = {
+    'antigravity-cli': 'Antigravity CLI',
+    'antigravity-signin': 'Antigravity sign-in',
+    'codex-cli': 'Codex CLI',
+    'claude-code-cli': 'Claude Code',
+    'claude-code-login': 'Claude Code sign-in',
+  }[profile];
   useEffect(() => setFocus(focusToken), [focusToken]);
   useEffect(() => {
     if (initialSession && initialSession.id !== session?.id) {
@@ -390,12 +397,15 @@ export function AntigravityTerminal({
     try {
       if (signin) {
         // A new sign-in opens in its own tab; this finished one can be closed.
-        await request('antigravity.terminal', { kind: 'signin' });
+        if (cli) await request('cliRuntime.terminal', { runtime: cli, purpose: 'login' });
+        else await request('antigravity.terminal', { kind: 'signin' });
         return;
       }
-      if (!workspaceId) throw Error('Open a folder to use Antigravity CLI.');
+      if (!workspaceId) throw Error(`Open a folder to use ${label}.`);
       if (session) await request('terminal.close', { id: session.id }).catch(() => {});
-      const result = await request('antigravity.terminal', { kind: 'interactive', workspaceId, tabId });
+      const result = cli
+        ? await request('cliRuntime.terminal', { runtime: cli, purpose: 'interactive', workspaceId, tabId: /^terminal:cli:/.test(tabId) ? tabId : undefined })
+        : await request('antigravity.terminal', { kind: 'interactive', workspaceId, tabId });
       setSession(result.terminal);
       setEnded(false);
       setFocus(crypto.randomUUID());
@@ -408,6 +418,12 @@ export function AntigravityTerminal({
   async function exited(code: number) {
     setEnded(true);
     if (!signin) return;
+    if (cli) {
+      // Claude Code: success is what `claude auth status` reports afterwards, not the exit alone.
+      const status = await request('cliRuntime.status', { runtime: cli, refresh: true }).catch(() => null);
+      notify(status?.account.signedIn ? 'Signed in to Claude Code.' : 'Claude Code still reports no sign-in.');
+      return;
+    }
     // Sign-in success comes only from the CLI's own exit code.
     if (code === 0) notify('Signed in to Antigravity CLI.');
     else {

@@ -102,6 +102,7 @@ export function DockWorkspace({
   const [focusTokens, setFocusTokens] = useState<Record<string, string>>({});
   const [terminalMenu, setTerminalMenu] = useState(false);
   const [agyAvailability, setAgyAvailability] = useState<{ ready: boolean; reason: string } | null>(null);
+  const [cliAvailability, setCliAvailability] = useState<Partial<Record<'codex' | 'claude-code', boolean>>>({});
   useEffect(() => {
     let live=true,reading=false;
     const timer=setInterval(async()=>{
@@ -497,6 +498,10 @@ export function DockWorkspace({
             onClick={() => {
               setTerminalMenu((v) => !v);
               setAgyAvailability(null);
+              for (const runtime of ['codex', 'claude-code'] as const)
+                void request('cliRuntime.status', { runtime })
+                  .then((s) => setCliAvailability((v) => ({ ...v, [runtime]: s.detection.installed })))
+                  .catch(() => setCliAvailability((v) => ({ ...v, [runtime]: false })));
               void request('antigravity.detect', undefined)
                 .then((d) =>
                   setAgyAvailability(
@@ -539,6 +544,23 @@ export function DockWorkspace({
               >
                 Antigravity CLI
               </button>
+              {(['codex', 'claude-code'] as const).map((runtime) => (
+                <button
+                  key={runtime}
+                  role="menuitem"
+                  disabled={cliAvailability[runtime] === false}
+                  title={cliAvailability[runtime] === false ? 'Not installed. See Settings → AI & Agents.' : undefined}
+                  onClick={() => {
+                    setTerminalMenu(false);
+                    if (!workspace) return;
+                    void work.operation(async () => {
+                      await request('cliRuntime.terminal', { runtime, purpose: 'interactive', workspaceId: workspace.id });
+                    });
+                  }}
+                >
+                  {runtime === 'codex' ? 'Codex CLI' : 'Claude Code'}
+                </button>
+              ))}
               {agyAvailability && !agyAvailability.ready && (
                 <p className="terminal-profile-reason">
                   {agyAvailability.reason}{' '}

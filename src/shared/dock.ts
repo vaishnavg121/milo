@@ -5,7 +5,7 @@ export type DockTab = {
   path?: string;
   title?: string;
   /** Terminal tabs that run the official Antigravity CLI instead of PowerShell. */
-  profile?: 'antigravity-cli' | 'antigravity-signin';
+  profile?: import('./antigravity').TerminalProfile;
 };
 export type DockPane = { id?: string; tabs: string[]; active: string | null };
 export type DockNode =
