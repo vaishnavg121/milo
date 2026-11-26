@@ -10,6 +10,8 @@ import { useAgent } from '../agentState';
 import type { Message } from '../../../shared/contracts';
 import { request, useMilo } from '../state';
 import { Brand, Button } from './ui';
+import { ComposerAction, ComposerStatus, HistoryFrame, useNow } from './ConversationFrame';
+import { NO_EVENT_NOTICE_MS, formatSeconds } from '../../../shared/turnLifecycle';
 import { AutoTextarea } from './AutoTextarea';
 import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
@@ -125,6 +127,49 @@ function OpenCodePanel({
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' });
   }, [state?.revision]);
+  const lastPrompt = useRef('');
+  const retryAfterStop = useRef<string | null>(null);
+  const now = useNow(Boolean(running));
+  const stopSession = () => {
+    if (workspace && session) void run(() => request('agent.stop', { workspaceId: workspace.id, id: session.id }));
+  };
+  useEffect(() => {
+    if (running || !retryAfterStop.current || !session || !matches) return;
+    if (!['idle', 'interrupted', 'error'].includes(session.state)) return;
+    const text = retryAfterStop.current;
+    retryAfterStop.current = null;
+    void send(text);
+  }, [running, session?.state]);
+  const shownError = error || state?.error || (matches && session?.error) || '';
+  const quietFor = running && session?.state === 'running' && session.lastEventAt ? now - session.lastEventAt : 0;
+  const status: { text: string; tone: 'muted' | 'error' | 'warning'; actions?: import('react').ReactNode } =
+    running && session?.state === 'stopping'
+      ? { text: 'Stopping OpenCode…', tone: 'muted' }
+      : running && session?.state === 'permission'
+        ? { text: 'OpenCode is waiting for your approval.', tone: 'muted' }
+        : running && quietFor >= NO_EVENT_NOTICE_MS.opencode
+          ? {
+              text: `No response from OpenCode yet (${formatSeconds(Math.floor(quietFor / 1000))} without output).`,
+              tone: 'warning',
+              actions: (
+                <button
+                  type="button"
+                  disabled={!lastPrompt.current}
+                  title="Stop this turn and send the same message again"
+                  onClick={() => {
+                    retryAfterStop.current = lastPrompt.current || null;
+                    stopSession();
+                  }}
+                >
+                  Retry
+                </button>
+              ),
+            }
+          : running
+            ? { text: 'OpenCode is working…', tone: 'muted' }
+            : shownError
+              ? { text: shownError, tone: 'error' }
+              : { text: '', tone: 'muted' };
   async function create() {
     if (
       !workspace ||
@@ -180,12 +225,12 @@ function OpenCodePanel({
       if (!compact) openChat?.(result.chatId);
     }
   }
-  async function send() {
+  async function send(text = prompt) {
     if (
       !workspace ||
       !session ||
       !matches ||
-      !prompt.trim() ||
+      !text.trim() ||
       !executionValid ||
       busy ||
       running ||
@@ -196,8 +241,8 @@ function OpenCodePanel({
       request('agent.prompt', {
         workspaceId: workspace.id,
         id: session.id,
-        text: prompt,
-        attachments: attachmentIds,
+        text,
+        attachments: text === prompt ? attachmentIds : [],
         configuration: {
           providerId: session.providerId,
           modelId: session.modelId,
@@ -206,7 +251,8 @@ function OpenCodePanel({
         },
       }),
     );
-    if (result) {
+    lastPrompt.current = text;
+    if (result && text === prompt) {
       setPrompt('');
       attachmentsChanged();
     }
@@ -321,7 +367,7 @@ function OpenCodePanel({
   );
   return (
     <div
-      className={`opencode-panel ${compact ? 'compact-agent' : ''} ${chatId ? 'conversation-agent' : ''}`}
+      className={`opencode-panel ${compact ? 'compact-agent' : ''} ${chatId ? 'conversation-agent has-history-frame' : ''}`}
       aria-label="OpenCode coding agent"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
@@ -357,7 +403,7 @@ function OpenCodePanel({
         </Button>
       )}
       {!chatId && connection}
-      {(error || state?.error || (matches && session?.error)) && (
+      {!chatId && (error || state?.error || (matches && session?.error)) && (
         <p className="agent-error" role="alert">
           {error || state?.error || session?.error}
         </p>
@@ -439,22 +485,23 @@ function OpenCodePanel({
           </Button>
         </div>
       )}
-      {((mapped && !matches) || showSetup) && archivedMessages.length > 0 && (
-        <div className="agent-message-scroll">
+      {chatId && ((mapped && !matches) || showSetup) && (
+        <HistoryFrame label="Conversation">
           {archivedMessages
             .filter((m) => m.chatId === chatId)
             .map((message) => (
               <ConversationMessage key={message.id} message={message} />
             ))}
-        </div>
-      )}
-      {showSetup && chatId && (
-        <div className="conversation-welcome">
-          <Brand size={42} />
-          <h2>What are we building?</h2>
-          <p>Ask a question, shape an idea, or make something work.</p>
-          {!ready && <span>Choose a workspace below, or keep a local note.</span>}
-        </div>
+          {showSetup && (
+            <div className="conversation-welcome">
+              <Brand size={42} />
+              <h2>What are we building?</h2>
+              <p>Ask a question, shape an idea, or make something work.</p>
+              {!ready && <span>Choose a workspace below, or keep a local note.</span>}
+            </div>
+          )}
+          {shownError && <p className="history-error" role="alert">{shownError}</p>}
+        </HistoryFrame>
       )}
       {showSetup && (
         <form
@@ -541,21 +588,22 @@ function OpenCodePanel({
                 draft={Boolean(prompt.trim())}
               />
             )}
-            <Button
-              variant="primary"
-              disabled={
-                !ready ||
-                !providerId ||
-                !modelId ||
-                !agentId ||
-                busy ||
-                Boolean(running) ||
-                Boolean(chatId && !prompt.trim())
-              }
-            >
-              {chatId ? 'Send' : 'Create OpenCode session'}
-            </Button>
+            {chatId ? (
+              <ComposerAction
+                live={false}
+                onStop={() => {}}
+                disabled={!ready || !providerId || !modelId || !agentId || busy || Boolean(running) || !prompt.trim()}
+              />
+            ) : (
+              <Button
+                variant="primary"
+                disabled={!ready || !providerId || !modelId || !agentId || busy || Boolean(running)}
+              >
+                Create OpenCode session
+              </Button>
+            )}
           </div>
+          {chatId && <ComposerStatus text={status.text} tone={status.tone} actions={status.actions} />}
         </form>
       )}
       {session && matches && !showSetup && (
@@ -601,20 +649,72 @@ function OpenCodePanel({
               </button>
             )}
           </div>
-          <div className="agent-message-scroll">
-            {state?.messages.length ? (
-              state.messages
-                .filter((m) => m.chatId === session.chatId)
-                .map((message) => <ConversationMessage key={message.id} message={message} />)
-            ) : (
-              <div className="agent-empty">
-                <Brand size={32} />
-                <p>Ready when you are.</p>
-                <small>Your next idea starts here.</small>
+          {chatId ? (
+            <HistoryFrame label="Conversation" attention={session.state === 'permission' ? 'Approval needed' : undefined}>
+              {state?.messages.length ? (
+                state.messages
+                  .filter((m) => m.chatId === session.chatId)
+                  .map((message) => <ConversationMessage key={message.id} message={message} />)
+              ) : (
+                <div className="agent-empty">
+                  <Brand size={32} />
+                  <p>Ready when you are.</p>
+                  <small>Your next idea starts here.</small>
+                </div>
+              )}
+              {shownError && !running && <p className="history-error" role="alert">{shownError}</p>}
+            </HistoryFrame>
+          ) : (
+            <div className="agent-message-scroll">
+              {state?.messages.length ? (
+                state.messages
+                  .filter((m) => m.chatId === session.chatId)
+                  .map((message) => <ConversationMessage key={message.id} message={message} />)
+              ) : (
+                <div className="agent-empty">
+                  <Brand size={32} />
+                  <p>Ready when you are.</p>
+                  <small>Your next idea starts here.</small>
+                </div>
+              )}
+              <div ref={end} />
+            </div>
+          )}
+          {chatId ? (
+            <form
+              className="agent-configuration"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
+            >
+              <label className="setup-draft">
+                Message
+                <AutoTextarea
+                  aria-label="OpenCode prompt"
+                  placeholder="Message Milo…"
+                  value={prompt}
+                  disabled={!state?.reconciled || busy || Boolean(running)}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  onKeyDown={promptKey}
+                />
+              </label>
+              <div className="composer-bottom">
+                <AttachmentTray chatId={session.chatId} onChange={setAttachmentIds} disabled={busy || Boolean(running)} />
+                {controls}
+                <ContextIndicator session={matches ? session : null} model={selectedModel} connected={ready} draft={Boolean(prompt.trim())} />
+                <ComposerAction
+                  live={Boolean(running)}
+                  stopping={session.state === 'stopping'}
+                  stopDisabled={busy}
+                  onStop={stopSession}
+                  label="Start"
+                  disabled={!prompt.trim() || !state?.reconciled || !executionValid || busy}
+                />
               </div>
-            )}
-            <div ref={end} />
-          </div>
+              <ComposerStatus text={status.text} tone={status.tone} actions={status.actions} />
+            </form>
+          ) : (
           <form
             className="agent-composer"
             onSubmit={(e) => {
@@ -647,30 +747,17 @@ function OpenCodePanel({
                 />
               )}
               {!chatId && <small>Ctrl+Enter · agent request, not a local note</small>}
-              {running ? (
-                <Button
-                  type="button"
-                  disabled={busy || session.state === 'stopping'}
-                  onClick={() =>
-                    void run(() =>
-                      request('agent.stop', { workspaceId: workspace!.id, id: session.id }),
-                    )
-                  }
-                >
-                  <Square size={12} />
-                  {session.state === 'stopping' ? 'Waiting for abort…' : 'Stop'}
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  disabled={!prompt.trim() || !state?.reconciled || !executionValid || busy}
-                >
-                  <ArrowUp size={12} />
-                  Start
-                </Button>
-              )}
+              <ComposerAction
+                live={Boolean(running)}
+                stopping={session.state === 'stopping'}
+                stopDisabled={busy}
+                onStop={stopSession}
+                label="Start"
+                disabled={!prompt.trim() || !state?.reconciled || !executionValid || busy}
+              />
             </div>
           </form>
+          )}
           <details className="agent-usage">
             <summary>Session usage</summary>
             <p>

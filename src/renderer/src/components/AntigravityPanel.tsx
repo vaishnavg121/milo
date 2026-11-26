@@ -1,3 +1,4 @@
+import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
 import { ConnectionRecovery } from './ConnectionRecovery';
 import { useEffect, useState } from 'react';
 import type { AntigravityDetection, AntigravityState } from '../../../shared/antigravity';
@@ -67,14 +68,8 @@ export function AntigravityPanel({
     };
   }, [control.chatId, workspace?.id]);
   return (
-    <div className="opencode-panel conversation-agent" aria-label="Antigravity coding agent">
-      {error && (
-        <p role="alert" className="agent-error">
-          {error}
-        </p>
-      )}
-      <ConnectionRecovery chatId={control.chatId} workspaceId={workspace?.id} issue={state?.issue} continued={continued}/>
-      <div className="agent-message-scroll">
+    <div className="opencode-panel conversation-agent has-history-frame" aria-label="Antigravity coding agent">
+      <HistoryFrame label="Antigravity conversation" attention={state?.permissions.length ? 'Approval needed' : undefined}>
         {archivedMessages.map((m) => (
           <ConversationMessage key={m.id} message={m} />
         ))}
@@ -98,7 +93,6 @@ export function AntigravityPanel({
             )}
           </details>
         ))}
-      </div>
       {!archivedMessages.length && !state?.text && (
         <div className="conversation-welcome">
           <Brand size={42} />
@@ -115,6 +109,14 @@ export function AntigravityPanel({
           </span>
         </div>
       )}
+      {error && (
+        <p role="alert" className="history-error">
+          {error}
+        </p>
+      )}
+      <div className="recovery-panel">
+        <ConnectionRecovery chatId={control.chatId} workspaceId={workspace?.id} issue={state?.issue} continued={continued}/>
+      </div>
       {state?.permissions.map((permission) => (
         <section
           key={permission.id}
@@ -141,6 +143,7 @@ export function AntigravityPanel({
           ))}
         </section>
       ))}
+      </HistoryFrame>
       <form
         className="agent-configuration"
         onSubmit={(e) => {
@@ -169,13 +172,9 @@ export function AntigravityPanel({
             runtimeControl={{ ...control, state }}
           />
           <ContextIndicator session={null} connected={false} />
-          <Button variant="primary" disabled={!state?.executionSupported || !text.trim()}>
-            Send
-          </Button>
+          <ComposerAction live={false} onStop={() => {}} disabled={!state?.executionSupported || !text.trim()} />
         </div>
-        <p className="muted antigravity-execution-status">
-          Agent execution isn’t available yet. Use OpenCode for coding.
-        </p>
+        <ComposerStatus text={error || 'Agent execution isn’t available yet. Use OpenCode for coding.'} tone={error ? 'error' : 'muted'} />
       </form>
     </div>
   );

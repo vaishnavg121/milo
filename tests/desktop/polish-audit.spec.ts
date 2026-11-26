@@ -14,7 +14,7 @@ test('audit: composer geometry through a Codex turn at 100% and 200% zoom (STUB 
   await mkdir(project, { recursive: true });
   const fakes = installFakeClis(root);
   const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1' };
-  const out = 'evidence/local/081/audit';
+  const out = process.env.MILO_POLISH_OUT || 'evidence/local/081/audit';
   await mkdir(out, { recursive: true });
   const app = await electron.launch({ args: ['.'], env });
   const page = await app.firstWindow();
@@ -34,7 +34,7 @@ test('audit: composer geometry through a Codex turn at 100% and 200% zoom (STUB 
   const box = (page: Page) =>
     page.evaluate(() => {
       const form = document.querySelector('.cli-runtime-panel .agent-configuration')!.getBoundingClientRect();
-      const history = document.querySelector('.cli-runtime-panel .agent-history') as HTMLElement | null;
+      const history = document.querySelector('.cli-runtime-panel .history-scroll') as HTMLElement | null;
       return {
         top: Math.round(form.top), height: Math.round(form.height), bottom: Math.round(form.bottom),
         historyScrollTop: history?.scrollTop ?? null,

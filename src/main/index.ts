@@ -934,6 +934,9 @@ if (ownInstance)
         },
         // Verification harness only: never set for an ordinary profile.
         executionOverride: Boolean(process.env.MILO_TEST_DATA && process.env.MILO_VERIFY_CLI_EXECUTION === '1'),
+        ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
+          ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
+          : {}),
       });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));

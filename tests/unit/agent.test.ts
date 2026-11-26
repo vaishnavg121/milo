@@ -377,7 +377,15 @@ test('setup, provider failure, delayed abort and unavailable service remain trut
     f.api.session.active = async () => ({ 'remote-1': { type: 'running' } });
     f.api.session.interrupt = async () => ({ interrupted: false });
     assert.equal(await f.service.stop(f.workspaceId, s.id), false);
-    assert.equal(f.service.snapshot(f.workspaceId).selected!.state, 'stopping');
+    // 0.8.2: an unconfirmed stop never leaves "Stopping…" up; the run is shown as still
+    // active, with the reason, and Stop can be pressed again.
+    assert.equal(f.service.snapshot(f.workspaceId).selected!.state, 'running');
+    assert.match(f.service.snapshot(f.workspaceId).selected!.error, /still reports this run as active/);
+    f.api.session.interrupt = async () => {
+      throw Error('timeout');
+    };
+    assert.equal(await f.service.stop(f.workspaceId, s.id), false);
+    assert.match(f.service.snapshot(f.workspaceId).selected!.error, /did not confirm the stop in time/);
     f.api.session.active = async () => ({});
     await f.service.reconcile(true);
     assert.equal(f.service.snapshot(f.workspaceId).selected!.state, 'idle');

@@ -86,3 +86,18 @@ The composer jumps by about 400 px when streaming starts, creeps down as text ar
 1. The "+ Terminal ▾" profile menu calls `cliRuntime.status`, which starts a Codex app-server just to learn whether Codex is installed (`DockWorkspace.tsx`).
 2. The Settings Codex rate limits refresh only on "Check again".
 3. `CliRuntimePanel` shows "Context unknown" until the first token report, even after a completed turn where usage was reported (state is replaced by later polls). Kept as is; usage survives within the session.
+
+## Timeouts (fix A2, 0.8.2)
+
+Defined in `src/shared/turnLifecycle.ts`. Every runtime's turn goes through one state machine (`nextTurn`): running → stopping → complete / stopped / error. An ended turn ignores later signals, so nothing is saved twice and no indicator outlives its turn.
+
+| Runtime | "No response from … yet" after | Stop confirmation window | What happens when Stop isn't confirmed |
+| --- | --- | --- | --- |
+| Codex | 60 s without output | 10 s | Milo ends the turn, marks it "did not confirm it stopped", and ignores later events for that turn id. A refused `turn/interrupt` ends it at once. |
+| Claude Code | 60 s without output | 10 s | Milo ends the turn the same way (the process tree is already killed by `taskkill /T /F`). |
+| OpenCode | 90 s without output | 15 s | The run is shown as still active, with the reason, and Stop can be pressed again. Milo cannot end OpenCode's server-side run itself. |
+| Antigravity | 60 s (not reachable: turns are gated) | 10 s | n/a |
+
+- The quiet notice never ends a turn: long thinking is normal. It is suppressed while an approval card waits for you, and it offers **Retry**, which stops the turn and sends the same message again. **Stop** stays on the main button.
+- A process exit or crash while running always ends the turn as an error and saves the partial answer plus the reason.
+- The test harness (`MILO_TEST_DATA` profiles only) can shorten these with `MILO_TEST_TURN_TIMING=<quietMs>,<stopMs>`.

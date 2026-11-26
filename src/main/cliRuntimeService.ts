@@ -22,6 +22,7 @@ import { ClaudeTurn, claudeAccount, claudeModels, type ClaudeEvent } from './cla
 import type { ApprovalMcpServer, PermissionRequest } from './approvalMcp';
 import type { RouteCredential } from './cliRuntimeEnv';
 import { acpResourceAllowed } from './antigravityAdapter';
+import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 
 /**
  * CLI versions whose live restriction checks all passed (docs: MILO_CODEX_CLAUDE_CODE_INTEGRATION_REPORT.md).
@@ -45,6 +46,9 @@ type ChatRun = {
   claudeTurn: ClaudeTurn | null;
   /** Agent-message items that already streamed, so their final text is not added twice. */
   streamed: Set<string>;
+  /** Codex turns Milo ended itself (Stop not confirmed); their later events are ignored. */
+  abandoned: Set<string>;
+  stopTimer: ReturnType<typeof setTimeout> | null;
 };
 
 export type SecretStore = {
@@ -123,6 +127,8 @@ export class CliRuntimeService {
       openUrl: (url: string) => Promise<void>;
       /** Test-only override (MILO_TEST_DATA profiles) used by the verification harness. */
       executionOverride?: boolean;
+      /** Test-only (MILO_TEST_DATA profiles): shorter quiet notice and stop confirmation, in ms. */
+      timing?: { quietAfterMs?: number; stopConfirmMs?: number };
       makeCodex?: (executable: string, credential: RouteCredential, closed: (reason: string) => void) => CodexAppServer;
       makeClaudeTurn?: (...args: ConstructorParameters<typeof ClaudeTurn>) => ClaudeTurn;
       claudeStatus?: typeof claudeAccount;
@@ -205,11 +211,7 @@ export class CliRuntimeService {
       if (run.codexTurn?.server === server) {
         run.codexTurn = null;
         this.denyAll(run);
-        if (run.state.turn === 'running') {
-          run.state.turn = 'error';
-          run.state.phase = 'error';
-          run.state.issue = issue('runtime', 'Codex stopped', `${reason} Your conversation is saved; send again to continue.`);
-        }
+        this.finish(run, { type: 'exit' }, issue('runtime', 'Codex stopped unexpectedly', `${reason} Your conversation is saved; send again to continue.`));
       }
   }
 
@@ -325,6 +327,8 @@ export class CliRuntimeService {
         nativeId: row?.nativeId || null,
         phase: 'idle',
         turn: 'idle',
+        clock: idleClock(),
+        notice: { kind: 'none' },
         text: '',
         activity: [],
         approvals: [],
@@ -337,6 +341,8 @@ export class CliRuntimeService {
       codexTurn: null,
       claudeTurn: null,
       streamed: new Set(),
+      abandoned: new Set(),
+      stopTimer: null,
     };
     this.runs.set(chatId, run);
     return run;
@@ -359,12 +365,13 @@ export class CliRuntimeService {
       s.models = await this.models(runtime, s.route).catch(() => []);
     if (runtime === 'claude-code') s.models = claudeModels(this.claudeVerified);
     s.approvals = [...run.pending.values()].map(({ resolve: _r, ...a }) => a);
+    s.notice = turnNotice(runtime, s.clock, Date.now(), run.pending.size > 0, this.deps.timing?.quietAfterMs);
     return structuredClone(s);
   }
 
   async configure(runtime: CliRuntimeId, chatId: string, input: { model?: string; effort?: string; route?: CliRoute }) {
     const run = this.run(runtime, chatId);
-    if (run.state.turn === 'running') throw Error('Stop the current run first.');
+    if (isLive(run.state.turn)) throw Error('Stop the current run first.');
     const row = this.repo.runtimeSession(chatId);
     if (input.route && row?.nativeId && input.route !== row.route)
       throw Error('This conversation keeps its original sign-in route. Start a new chat to use another one.');
@@ -406,7 +413,7 @@ export class CliRuntimeService {
   async send(runtime: CliRuntimeId, chatId: string, workspaceId: string | undefined, text: string) {
     const run = this.run(runtime, chatId);
     const s = run.state;
-    if (s.turn === 'running') throw Error('Wait for the current run, or stop it.');
+    if (isLive(s.turn)) throw Error('Wait for the current run, or stop it.');
     await this.detect(runtime);
     s.gate = this.gate(runtime);
     if (!s.gate.executionEnabled) throw Error(s.gate.reason);
@@ -425,13 +432,14 @@ export class CliRuntimeService {
           : 'Claude Code is not signed in. Choose Connect to sign in or add an API key.',
       );
     this.repo.addRuntimeMessage(chatId, 'user', text, { runtime });
-    Object.assign(s, { phase: 'running', turn: 'running', text: '', activity: [], error: '', issue: null, mode });
+    Object.assign(s, { phase: 'running', text: '', activity: [], error: '', issue: null, mode });
+    this.signal(run, { type: 'start', at: Date.now() });
     run.streamed.clear();
     try {
       if (runtime === 'codex') await this.sendCodex(run, root, usedWorkspace, text);
       else await this.sendClaude(run, root, usedWorkspace, text);
     } catch (e) {
-      this.fail(run, issue('runtime', `${runtimeLabel[runtime]} could not start`, (e as Error).message));
+      this.finish(run, { type: 'failed' }, issue('runtime', `${runtimeLabel[runtime]} could not start`, (e as Error).message));
     }
     return this.state(runtime, chatId);
   }
@@ -478,7 +486,9 @@ export class CliRuntimeService {
 
   private codexEvent(run: ChatRun, method: string, p: any) {
     const s = run.state;
-    if (run.codexTurn && p?.turnId && p.turnId !== run.codexTurn.turnId) return; // Late events from an old turn.
+    if (!isLive(s.turn)) return; // The turn already ended: late output is ignored.
+    if (p?.turnId && (run.abandoned.has(String(p.turnId)) || (run.codexTurn && p.turnId !== run.codexTurn.turnId))) return; // Late events from an old turn.
+    this.signal(run, { type: 'event', at: Date.now() });
     switch (method) {
       case 'item/agentMessage/delta':
         run.streamed.add(String(p.itemId));
@@ -543,8 +553,8 @@ export class CliRuntimeService {
         const turn = p.turn || {};
         run.codexTurn = null;
         this.denyAll(run);
-        if (turn.status === 'failed') this.fail(run, classifyCodexError(turn.error));
-        else this.complete(run, turn.status === 'interrupted' ? 'stopped' : 'complete');
+        if (turn.status === 'failed') this.finish(run, { type: 'failed' }, classifyCodexError(turn.error));
+        else this.finish(run, { type: turn.status === 'interrupted' ? 'interrupted' : 'completed' });
         break;
       }
     }
@@ -567,7 +577,8 @@ export class CliRuntimeService {
       { route: s.route, mode: s.mode, model: s.model, effort: s.effort, sessionId, resume, mcpConfig: config },
       root,
       (event: ClaudeEvent) => {
-        if (run.claudeTurn !== turn) return;
+        if (run.claudeTurn !== turn || !isLive(s.turn)) return;
+        this.signal(run, { type: 'event', at: Date.now() });
         switch (event.type) {
           case 'init':
             if (event.model && s.model) this.claudeVerified.add(s.model);
@@ -608,9 +619,10 @@ export class CliRuntimeService {
         if (run.claudeTurn !== turn) return;
         run.claudeTurn = null;
         this.denyAll(run);
-        if (turn.stopped) this.complete(run, 'stopped');
-        else if (s.issue || !gotResult || code) this.fail(run, s.issue || classifyClaudeError(`Claude Code exited with code ${code}.`));
-        else this.complete(run, 'complete');
+        // After Stop, the exit is the confirmation. Otherwise a missing result or a failure exit is an error.
+        if (s.turn === 'stopping' || turn.stopped) this.finish(run, { type: 'exit' });
+        else if (s.issue || !gotResult || code) this.finish(run, { type: 'failed' }, s.issue || classifyClaudeError(`Claude Code exited with code ${code}.`));
+        else this.finish(run, { type: 'completed' });
       },
     );
     run.claudeTurn = turn;
@@ -644,6 +656,7 @@ export class CliRuntimeService {
   }
 
   private ask(run: ChatRun, approval: CliApproval) {
+    this.signal(run, { type: 'event', at: Date.now() });
     return new Promise<'accept' | 'acceptForSession' | 'decline'>((resolve) => {
       const timer = setTimeout(() => finish('decline'), APPROVAL_TIMEOUT_MS);
       const finish = (decision: 'accept' | 'acceptForSession' | 'decline') => {
@@ -665,36 +678,70 @@ export class CliRuntimeService {
     if (!pending) throw Error('This approval request has expired.');
     if (!pending.choices.includes(decision)) throw Error('That choice is not offered for this request.');
     pending.resolve(decision);
+    this.signal(run, { type: 'event', at: Date.now() });
     return this.state(runtime, chatId);
   }
 
+  /** Request Stop. A second Stop while stopping does nothing (no duplicate interrupts). */
   async stop(chatId: string) {
     const run = this.runs.get(chatId);
-    if (!run) return;
+    if (!run || run.state.turn !== 'running') return;
+    this.signal(run, { type: 'stop', at: Date.now() });
     this.denyAll(run);
-    if (run.codexTurn) {
-      const { server, threadId, turnId } = run.codexTurn;
-      await server.interrupt(threadId, turnId).catch(() => this.complete(run, 'stopped'));
+    const codex = run.codexTurn;
+    if (run.stopTimer) clearTimeout(run.stopTimer);
+    run.stopTimer = setTimeout(() => this.stopUnconfirmed(run), this.deps.timing?.stopConfirmMs ?? STOP_CONFIRM_MS[run.state.runtime]);
+    if (codex) {
+      // A refused interrupt means Codex no longer runs this turn: end it now, honestly labelled.
+      await codex.server.interrupt(codex.threadId, codex.turnId).catch(() => this.stopUnconfirmed(run));
     }
     run.claudeTurn?.stop();
   }
 
-  private complete(run: ChatRun, outcome: 'complete' | 'stopped') {
-    const s = run.state;
-    s.turn = outcome;
-    s.phase = 'ready';
-    const note = outcome === 'stopped' ? '\n\n_Stopped by you._' : '';
-    if (s.text || s.activity.length || note)
-      this.repo.addRuntimeMessage(s.chatId, 'assistant', s.text + note, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity) });
+  /** Stop was not confirmed in time: end the turn here and ignore anything the runtime sends later. */
+  private stopUnconfirmed(run: ChatRun) {
+    if (run.state.turn !== 'stopping') return;
+    if (run.codexTurn) run.abandoned.add(run.codexTurn.turnId);
+    run.codexTurn = null;
+    run.claudeTurn = null;
+    this.finish(run, { type: 'stop-timeout' });
   }
 
-  private fail(run: ChatRun, problem: ConnectionIssue) {
+  private signal(run: ChatRun, signal: TurnSignal) {
+    run.state.clock = nextTurn(run.state.clock, signal);
+    run.state.turn = run.state.clock.phase;
+  }
+
+  /** The single place a turn ends. Ignores a second end, so nothing is saved twice. */
+  private finish(run: ChatRun, signal: TurnSignal, problem?: ConnectionIssue) {
     const s = run.state;
-    s.turn = 'error';
-    s.phase = 'error';
-    s.issue = problem;
-    s.error = problem.message;
-    this.repo.addRuntimeMessage(s.chatId, 'assistant', s.text || problem.message, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity), state: 'error' });
+    const before = s.clock;
+    const after = nextTurn(before, signal);
+    if (after === before) return;
+    s.clock = after;
+    s.turn = after.phase;
+    if (run.stopTimer) clearTimeout(run.stopTimer);
+    run.stopTimer = null;
+    this.denyAll(run);
+    if (after.phase === 'error') {
+      const shown = problem || issue('runtime', `${runtimeLabel[s.runtime]} error`, `${runtimeLabel[s.runtime]} ended the turn without a result.`);
+      s.phase = 'error';
+      s.issue = shown;
+      s.error = shown.message;
+      // Keep any partial answer, and always say why the turn ended.
+      const content = s.text ? `${s.text}\n\n_${shown.title}: ${shown.message}_` : shown.message;
+      this.repo.addRuntimeMessage(s.chatId, 'assistant', content, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity), state: 'error' });
+      return;
+    }
+    s.phase = 'ready';
+    const note =
+      after.phase === 'stopped'
+        ? after.unconfirmedStop
+          ? `\n\n_Stopped by you. ${runtimeLabel[s.runtime]} did not confirm it stopped; Milo ignored any later output._`
+          : '\n\n_Stopped by you._'
+        : '';
+    if (s.text || s.activity.length || note)
+      this.repo.addRuntimeMessage(s.chatId, 'assistant', s.text + note, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity) });
   }
 
   close() {

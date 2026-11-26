@@ -1,4 +1,5 @@
 import type { ConnectionIssue } from './connections';
+import type { TurnClock, TurnNotice, TurnPhase } from './turnLifecycle';
 
 /** Coding runtimes that drive an official, user-installed CLI. */
 export type CliRuntimeId = 'codex' | 'claude-code';
@@ -83,7 +84,11 @@ export type CliRuntimeState = {
   gate: CliGate;
   nativeId: string | null;
   phase: 'idle' | 'connecting' | 'ready' | 'running' | 'error';
-  turn: 'idle' | 'running' | 'complete' | 'stopped' | 'error';
+  turn: TurnPhase;
+  /** Timing of the current or last turn (main-process clock). */
+  clock: TurnClock;
+  /** What the status row should say right now, computed from `clock`. */
+  notice: TurnNotice;
   /** Assistant text streamed during the current turn. */
   text: string;
   activity: CliActivity[];

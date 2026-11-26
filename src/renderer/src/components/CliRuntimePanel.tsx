@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CliActivity, CliModel, CliRuntimeId, CliRuntimeState } from '../../../shared/runtimes';
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { CodingRuntime } from '../../../shared/antigravity';
@@ -12,6 +12,8 @@ import { ConversationMessage } from './ConversationMessage';
 import { ConnectionRecovery } from './ConnectionRecovery';
 import { CliConnect } from './CliConnect';
 import { Brand, Button } from './ui';
+import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
+import { isLive, noticeText } from '../../../shared/turnLifecycle';
 
 const RUNTIMES: [CodingRuntime, string][] = [
   ['opencode', 'OpenCode'],
@@ -95,6 +97,7 @@ function CliPicker({
         aria-label={`Choose ${name} model`}
         aria-haspopup="dialog"
         aria-expanded={open}
+        title={label}
         disabled={disabled}
         onClick={() => {
           setStep('models');
@@ -102,7 +105,7 @@ function CliPicker({
           setOpen((v) => !v);
         }}
       >
-        {label}
+        <span className="model-choice-label">{label}</span>
       </button>
       {open && button.current && (
         <ComposerPopover anchor={button.current} close={() => setOpen(false)} title="Choose model">
@@ -130,7 +133,7 @@ function CliPicker({
                       key={id}
                       type="button"
                       aria-pressed={id === runtime}
-                      disabled={state?.turn === 'running'}
+                      disabled={state ? isLive(state.turn) : false}
                       onClick={() => {
                         if (id === runtime) return;
                         void control.select(id).catch((e) => setNotice((e as Error).message));
@@ -225,26 +228,28 @@ export function CliRuntimePanel({
   const [busy, setBusy] = useState(false);
   const text = draft ?? localText,
     setText = onDraft || setLocalText;
-  const running = state?.turn === 'running';
+  const live = state ? isLive(state.turn) : false;
   const input = { runtime, chatId: control.chatId, ...(workspace ? { workspaceId: workspace.id } : {}) };
+  const lastPrompt = useRef('');
+  const retryAfterStop = useRef<string | null>(null);
 
   const pollNow = useRef<() => void>(() => {});
   useEffect(() => {
-    let live = true;
+    let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     let lastTurn: CliRuntimeState['turn'] | null = null;
     async function poll() {
       clearTimeout(timer);
       try {
         const next = await request('cliRuntime.state', { runtime, chatId: control.chatId });
-        if (!live) return;
+        if (!alive) return;
         setState(next);
         // Any change of turn state may have saved messages: refresh the conversation.
         if (lastTurn !== null && next.turn !== lastTurn) void refresh();
         lastTurn = next.turn;
-        timer = setTimeout(poll, next.turn === 'running' ? 400 : 2500);
+        timer = setTimeout(poll, isLive(next.turn) ? 400 : 2500);
       } catch (e) {
-        if (live) {
+        if (alive) {
           setError((e as Error).message);
           timer = setTimeout(poll, 4000);
         }
@@ -253,7 +258,7 @@ export function CliRuntimePanel({
     pollNow.current = () => void poll();
     void poll();
     return () => {
-      live = false;
+      alive = false;
       clearTimeout(timer);
       pollNow.current = () => {};
     };
@@ -273,77 +278,139 @@ export function CliRuntimePanel({
       pollNow.current();
     }
   }
-  const send = () =>
+  const sendText = (message: string) =>
     act(async () => {
-      const next = await request('cliRuntime.send', { ...input, text });
-      setText('');
+      lastPrompt.current = message;
+      const next = await request('cliRuntime.send', { ...input, text: message });
+      if (message === text) setText('');
       void refresh();
       return next;
     });
+  const stop = () => act(() => request('cliRuntime.stop', input));
+  /** Retry: stop the quiet turn, then send the same prompt again once it has ended. */
+  const retry = () => {
+    retryAfterStop.current = lastPrompt.current || null;
+    void stop();
+  };
+  useEffect(() => {
+    if (!state || live || !retryAfterStop.current) return;
+    const message = retryAfterStop.current;
+    retryAfterStop.current = null;
+    void sendText(message);
+  }, [state?.turn]);
+
   const gate = state?.gate;
   const usage = state?.usage;
+  const notice = state?.notice || { kind: 'none' as const };
+  const signedOut = Boolean(state?.account.checked && !state.account.signedIn);
+  const status: { text: string; tone: 'muted' | 'error' | 'warning'; actions?: ReactNode } =
+    notice.kind === 'quiet'
+      ? {
+          text: noticeText(name, notice),
+          tone: 'warning',
+          // Stop is the main button right above; Retry stops this turn and sends the prompt again.
+          actions: (
+            <button type="button" onClick={retry} disabled={!lastPrompt.current} title="Stop this turn and send the same message again">
+              Retry
+            </button>
+          ),
+        }
+      : notice.kind !== 'none'
+        ? { text: noticeText(name, notice), tone: notice.kind === 'unconfirmed-stop' ? 'warning' : 'muted' }
+        : error
+          ? { text: error, tone: 'error' }
+          : state?.error && !state.issue
+            ? { text: state.error, tone: 'error' }
+            : gate && !gate.executionEnabled
+              ? {
+                  text: gate.reason,
+                  tone: 'muted',
+                  actions:
+                    state?.detection.installed && workspace ? (
+                      <button
+                        type="button"
+                        onClick={() => void request('cliRuntime.terminal', { runtime, purpose: 'interactive', workspaceId: workspace.id }).catch((e) => setError(e.message))}
+                      >
+                        Open in terminal
+                      </button>
+                    ) : undefined,
+                }
+              : signedOut
+                ? { text: `${name} is signed out. Use the model picker to connect.`, tone: 'muted' }
+                : { text: state?.mode === 'work' ? 'Work mode · edits and commands ask for your approval' : 'Chat mode · reads only', tone: 'muted' };
 
   return (
-    <div className="opencode-panel conversation-agent cli-runtime-panel" aria-label={`${name} coding agent`}>
-      <div className="agent-history" aria-live="polite">
+    <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${name} coding agent`}>
+      <HistoryFrame label={`${name} conversation`} attention={state?.approvals.length ? 'Approval needed' : undefined}>
         {archivedMessages.map((m) => (
           <ConversationMessage key={m.id} message={m} />
         ))}
-        {running && (
+        {!archivedMessages.length && !live && (
+          <div className="conversation-welcome">
+            <Brand size={42} />
+            <h2>Build with {name}</h2>
+            <p>
+              {!state
+                ? `Checking ${name}…`
+                : !state.detection.installed
+                  ? `Install ${name}, then connect it from the model picker below.`
+                  : state.account.signedIn
+                    ? 'Chat mode reads only. Switch to Work mode to let it edit files and run commands, with your approval.'
+                    : `Choose the model picker below and select Connect ${name}.`}
+            </p>
+            {gate && !gate.executionEnabled && <span>{gate.reason}</span>}
+          </div>
+        )}
+        {live && (
           <article className="message agent-message cli-live" aria-label={`${name} is working`}>
             <div className="note-avatar"><Brand size={22} /></div>
             <div className="message-body">
               {state!.activity.map((item) => (
                 <ActivityCard key={item.id} item={item} />
               ))}
-              {state!.text ? <p className="cli-stream">{state!.text}</p> : <p className="muted">{name} is working…</p>}
+              {state!.text ? <p className="cli-stream">{state!.text}</p> : <p className="muted">Waiting for {name}’s first output…</p>}
             </div>
           </article>
         )}
-      </div>
-      {!archivedMessages.length && !running && (
-        <div className="conversation-welcome">
-          <Brand size={42} />
-          <h2>Build with {name}</h2>
-          <p>
-            {!state?.detection.installed
-              ? `Install ${name}, then connect it from the model picker below.`
-              : state.account.signedIn
-                ? 'Chat mode reads only. Switch to Work mode to let it edit files and run commands, with your approval.'
-                : `Choose the model picker below and select Connect ${name}.`}
-          </p>
-        </div>
-      )}
-      {state?.approvals.map((a) => (
-        <section key={a.id} className="permission-content cli-approval" aria-label={`${name} approval request`}>
-          <h3>{a.title}</h3>
-          {a.detail && <p>{a.detail}</p>}
-          {Boolean(a.paths.length) && <pre>{a.paths.join('\n')}</pre>}
-          <div className="settings-actions">
-            {a.choices.includes('accept') && (
-              <Button variant="primary" onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'accept' }))}>
-                Approve once
+        {state?.approvals.map((a) => (
+          <section key={a.id} className="permission-content cli-approval" aria-label={`${name} approval request`}>
+            <h3>{a.title}</h3>
+            {a.detail && <p>{a.detail}</p>}
+            {Boolean(a.paths.length) && <pre>{a.paths.join('\n')}</pre>}
+            <div className="settings-actions">
+              {a.choices.includes('accept') && (
+                <Button variant="primary" disabled={busy} onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'accept' }))}>
+                  Approve once
+                </Button>
+              )}
+              {a.choices.includes('acceptForSession') && (
+                <Button disabled={busy} onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'acceptForSession' }))}>
+                  Approve for this session
+                </Button>
+              )}
+              <Button disabled={busy} onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'decline' }))}>
+                Deny
               </Button>
-            )}
-            {a.choices.includes('acceptForSession') && (
-              <Button onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'acceptForSession' }))}>
-                Approve for this session
-              </Button>
-            )}
-            <Button onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'decline' }))}>
-              Deny
-            </Button>
+            </div>
+          </section>
+        ))}
+        {state?.issue && !live && (
+          <div className="history-error" role="alert">
+            <p>
+              <strong>{state.issue.title}.</strong> {state.issue.message}
+            </p>
+            <ConnectionRecovery chatId={control.chatId} workspaceId={workspace?.id} issue={state.issue} continued={continued} />
           </div>
-        </section>
-      ))}
-      {state?.issue && !running && (
-        <ConnectionRecovery chatId={control.chatId} workspaceId={workspace?.id} issue={state.issue} continued={continued} />
-      )}
+        )}
+        {(error || (state?.error && !state.issue && !live)) && (
+          <p className="history-error" role="alert">{error || state?.error}</p>
+        )}
+      </HistoryFrame>
       <form
         className="agent-configuration"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!running && text.trim()) void send();
+          if (!live && !busy && text.trim()) void sendText(text);
         }}
       >
         <label className="setup-draft">
@@ -365,32 +432,15 @@ export function CliRuntimePanel({
               ? `${Math.round((usage.inputTokens / usage.contextWindow) * 100)}% context`
               : 'Context unknown'}
           </span>
-          {running ? (
-            <Button type="button" onClick={() => void act(() => request('cliRuntime.stop', input))}>
-              Stop
-            </Button>
-          ) : (
-            <Button variant="primary" disabled={busy || !text.trim() || !gate?.executionEnabled || Boolean(state?.account.checked && !state.account.signedIn)}>
-              Send
-            </Button>
-          )}
+          <ComposerAction
+            live={live}
+            stopping={state?.turn === 'stopping'}
+            stopDisabled={busy}
+            onStop={() => void stop()}
+            disabled={busy || !text.trim() || !gate?.executionEnabled || signedOut}
+          />
         </div>
-        {gate && !gate.executionEnabled && (
-          <p className="muted cli-gate" role="status">
-            {gate.reason}{' '}
-            {state?.detection.installed && workspace && (
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => void request('cliRuntime.terminal', { runtime, purpose: 'interactive', workspaceId: workspace.id }).catch((e) => setError(e.message))}
-              >
-                Open {name} in a Work terminal
-              </button>
-            )}
-          </p>
-        )}
-        {error && <p role="alert" className="inline-error">{error}</p>}
-        {state?.error && !running && !state.issue && <p role="alert" className="inline-error">{state.error}</p>}
+        <ComposerStatus text={status.text} tone={status.tone} actions={status.actions} />
       </form>
       {connecting && (
         <CliConnect

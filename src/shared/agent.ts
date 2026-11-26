@@ -122,6 +122,10 @@ export type AgentSession = {
   createdAt: string;
   updatedAt: string;
   lastEventId: string | null;
+  /** Main-process time of the last OpenCode event for this session (not saved). */
+  lastEventAt?: number | null;
+  /** When Stop was requested (not saved). */
+  stopRequestedAt?: number | null;
   usage: {
     input: number;
     output: number;

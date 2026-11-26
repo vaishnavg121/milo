@@ -8,6 +8,7 @@ import './styles/conversation.css';
 import './styles/daily.css';
 import './styles/settings.css';
 import './styles/polish.css';
+import './styles/stability.css';
 import { App } from './App';
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

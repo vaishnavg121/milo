@@ -28,6 +28,7 @@ import { launchNativeAuth } from './nativeAuth';
 import { relativePath } from '../shared/validation';
 import type { WorkspaceService } from './workspace';
 import type { Repository } from './database';
+import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
 
 const emptyCatalogue = (): AgentCatalogue => ({
   providers: [],
@@ -596,6 +597,8 @@ export class AgentService {
     )) || { files: [], refs: [] };
     this.providerNotice = '';
     this.selected!.state = 'running';
+    this.selected!.lastEventAt = Date.now();
+    this.selected!.stopRequestedAt = null;
     this.selected!.error = '';
     this.error = '';
     this.bump();
@@ -625,27 +628,36 @@ export class AgentService {
     const session = this.scope(workspaceId, id),
       client = this.ready();
     if (this.selected?.id !== id) throw new Error('Select the running session before stopping it.');
+    if (this.selected.state === 'stopping') return false; // Already stopping: no second interrupt.
     this.selected.state = 'stopping';
+    this.selected.stopRequestedAt = Date.now();
     this.bump();
+    let result: { interrupted?: boolean } | null = null;
     try {
-      const result = await client.session.interrupt(
+      result = await client.session.interrupt(
         { sessionID: session.remoteId, resume: false },
-        { signal: AbortSignal.timeout(15000) },
+        { signal: AbortSignal.timeout(STOP_CONFIRM_MS.opencode) },
       );
-      await this.reconcile(true);
-      if (this.running) {
-        this.selected.error =
-          'Stop requested; OpenCode has not yet confirmed that execution ended.';
-        this.bump();
-        return false;
-      }
-      return result.interrupted || !this.running;
     } catch {
-      this.selected.error =
-        'Abort was not confirmed. Reconnect and check the actual session before continuing.';
+      result = null;
+    }
+    await this.reconcile(true).catch(() => {});
+    const selected = this.selected;
+    if (!selected || selected.id !== id) return false;
+    if (this.running) {
+      // Never leave "Stopping…" up forever: OpenCode still reports the run as active, so say
+      // so and let the user press Stop again.
+      selected.state = 'running';
+      selected.stopRequestedAt = null;
+      selected.error = result
+        ? 'Stop was requested, but OpenCode still reports this run as active. Press Stop again, or wait for it to finish.'
+        : 'OpenCode did not confirm the stop in time. It may still be running: press Stop again, or reconnect and check the session.';
       this.bump();
       return false;
     }
+    selected.stopRequestedAt = null;
+    this.bump();
+    return Boolean(result?.interrupted) || !this.running;
   }
   async permission(
     workspaceId: string,
@@ -812,6 +824,7 @@ export class AgentService {
               this.bump();
             }
             selected.lastEventId = raw.id;
+            selected.lastEventAt = Date.now();
             if (!/\.(delta|streamed|progress)$/.test(raw.type)) {
               const event: AgentActivity = {
                 id: raw.id,
@@ -940,6 +953,10 @@ export class AgentService {
               : info.outcome === 'failed'
                 ? 'error'
                 : 'idle';
+        // A message cannot still be "receiving" once OpenCode reports the run inactive.
+        if (!active[selected.remoteId])
+          for (const m of this.messages)
+            if (m.state === 'streaming') m.state = info.outcome === 'failed' ? 'error' : 'complete';
         if (info.outcome === 'succeeded' && !active[selected.remoteId]) this.providerNotice = '';
         const failure = [...messages.data].find((m) => m.type === 'assistant');
         selected.error =

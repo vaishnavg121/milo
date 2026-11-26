@@ -47,7 +47,7 @@ export async function cliRuntimeJourney(
   await shot(page, 'picker-four-runtimes.png');
   await picker.getByRole('button', { name: 'Codex', exact: true }).click();
   await expect(page.getByLabel('Codex draft message')).toHaveValue('Draft survives runtime changes.');
-  await expect(page.getByText(/Running Codex from Milo is blocked until/)).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.composer-status').getByText(/Running Codex from Milo is blocked until/)).toBeVisible({ timeout: 20000 });
   await shot(page, 'codex-gated.png');
   await app.close();
 

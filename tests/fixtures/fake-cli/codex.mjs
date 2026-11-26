@@ -68,6 +68,9 @@ if (args[0] === '--version') {
         const note = (method, params) => out({ method, params: { threadId, turnId, ...params } });
         const say = async (words) => { for (const w of words) { if (turn.interrupted) return; note('item/agentMessage/delta', { itemId: 'msg', delta: w }); await new Promise((r) => setTimeout(r, 40)); } };
         note('turn/started', { turn: { id: turnId } });
+        // Test modes: 'crash' ends the process mid-turn; 'silent' sends nothing more and ignores Stop.
+        if (/crash/i.test(text)) { note('item/agentMessage/delta', { itemId: 'msg', delta: 'Starting… ' }); setTimeout(() => process.exit(9), 300); return; }
+        if (/silent/i.test(text)) { turn.ignoreStop = true; return; }
         if (/edit/i.test(text)) {
           const change = { path: path.join(cwd, 'calc.py'), kind: { type: 'add' }, diff: '+def add(a, b):\n+    return a + b\n' };
           note('item/started', { item: { type: 'fileChange', id: 'fc1', status: 'inProgress', changes: [change] } });
