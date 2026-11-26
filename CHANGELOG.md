@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2
+
+- Keep the message box still from typing to the end of a turn (0 px movement at 100% and 200% zoom): the history scrolls in its own frame, follows new output unless you scroll up ("Jump to latest"), and Send/Stop share one footprint.
+- Give every turn one real end, for every runtime: "No response from … yet" with Retry after a documented quiet period, Stop that ends only when confirmed (or after a timeout, said honestly), and a classified, saved error when a runtime crashes or exits. OpenCode no longer leaves "Waiting for abort…" up.
+- Model picker: loading, error and Retry; a chip that shows what will run; thinking levels from the chosen model; per-chat choices, per-runtime defaults, favorites and recents that persist and are pruned; reasons and actions for runtimes that cannot run; search across runtimes; full keyboard use; Refresh models in Settings.
+- Accounts: one evidence-based status per runtime in main, pushed to every view; one shared account panel in the Connect dialogs, Settings and the picker footer, with verified sign-out, a guided change of account and API-key management. Signing out stops that route's runs with a note and keeps conversations and keys.
+
 ## 0.8.1
 
 - Enable running Claude Code 2.1.332 from Milo: its live restriction checks passed (Chat mode cannot edit, writes outside the open folder are refused, a denied command does not run, an inherited API key cannot switch the account), and a resumed session keeps its memory.
