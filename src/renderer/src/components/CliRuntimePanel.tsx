@@ -59,7 +59,9 @@ export function cliChipLabel(name: string, state: CliRuntimeState | null) {
     : state.model
       ? `${state.model}${state.modelUnavailable ? ' (unavailable)' : ''}`
       : fallback
-        ? `Default (${fallback.name})`
+        ? /^Auto/.test(fallback.name)
+          ? 'Auto'
+          : `Default (${fallback.name})`
         : 'Default model';
   const effortModel = model || (!state.model ? fallback : null);
   const effortText = effortModel?.fixedEffort
@@ -567,7 +569,9 @@ export function CliRuntimePanel({
                 : !state.detection.installed
                   ? `Install ${name}, then connect it from the model picker below.`
                   : state.account.signedIn
-                    ? 'Chat mode reads only. Switch to Work mode to let it edit files and run commands, with your approval.'
+                    ? state.gate.workEnabled
+                      ? 'Chat mode reads only. Switch to Work mode to let it edit files and run commands, with your approval.'
+                      : `${name} runs in Chat mode only here: it reads and answers, and makes no edits.`
                     : `Choose the model picker below and select Connect ${name}.`}
             </p>
             {gate && !gate.executionEnabled && <span>{gate.reason}</span>}

@@ -65,11 +65,17 @@ export function CliRuntimeSettings({ runtime }: { runtime: CliRuntimeId }) {
         <p className="muted">
           {runtime === 'codex'
             ? 'Codex keeps its own ChatGPT sign-in. Milo only asks Codex whether it is signed in.'
-            : 'Claude Code keeps its own sign-in. Milo only runs `claude auth status`; it never reads credential files.'}
+            : runtime === 'cursor'
+              ? 'Cursor CLI keeps its own sign-in (`agent login`). Milo only runs `agent status` and `agent about`; it never reads credential files.'
+              : 'Claude Code keeps its own sign-in. Milo only runs `claude auth status`; it never reads credential files.'}
         </p>
         <AccountPanel runtime={runtime} titled={false} />
         <p className="muted">
-          {status?.gate.executionEnabled ? `Running ${name} from Milo is enabled for this version.` : status?.gate.reason}
+          {status?.gate.executionEnabled
+            ? status.gate.workEnabled
+              ? `Running ${name} from Milo is enabled for this version.`
+              : `Chat mode is enabled for this version. ${status.gate.workReason}`
+            : status?.gate.reason}
         </p>
 
         <h3>Models</h3>
@@ -77,10 +83,12 @@ export function CliRuntimeSettings({ runtime }: { runtime: CliRuntimeId }) {
           {models
             ? models.status === 'error'
               ? models.error
-              : `${models.count} model${models.count === 1 ? '' : 's'} ${runtime === 'claude-code' ? 'listed (Claude Code’s documented aliases)' : 'reported by Codex'}.`
+              : `${models.count} model${models.count === 1 ? '' : 's'} ${runtime === 'claude-code' ? 'listed (Claude Code’s documented aliases)' : `reported by ${name}`}.`
             : runtime === 'claude-code'
               ? 'Claude Code’s documented aliases. Each shows as verified once it has run here.'
-              : 'Loaded from Codex when you open the model picker.'}
+              : runtime === 'cursor'
+                ? 'Loaded from Cursor when you open the model picker. Each model’s thinking level is set by Cursor.'
+                : 'Loaded from Codex when you open the model picker.'}
         </p>
         <div className="settings-actions">
           <Button disabled={busy || !d?.installed} onClick={() => void run(async () => setModels(await request('cliRuntime.refreshModels', { runtime })))}>
@@ -127,12 +135,14 @@ export function CliRuntimeSettings({ runtime }: { runtime: CliRuntimeId }) {
             ))}
           </dl>
         ) : (
-          <p>Unknown. {runtime === 'claude-code' ? 'Claude Code does not report plan limits to Milo; per-turn tokens appear in the conversation.' : 'Shown when Codex reports it.'}</p>
+          <p>Unknown. {runtime === 'claude-code' ? 'Claude Code does not report plan limits to Milo; per-turn tokens appear in the conversation.' : runtime === 'cursor' ? 'Cursor reports your plan (shown with the account) but not usage or limits to Milo.' : 'Shown when Codex reports it.'}</p>
         )}
 
         <h3>Documentation and limits</h3>
         <p className="muted">
-          {runtime === 'claude-code'
+          {runtime === 'cursor'
+            ? 'Milo runs Cursor only in its read-only Ask mode and declines every permission request. Work mode stays blocked: Cursor’s edit tool writes without asking, even outside the open folder (checked on 2026.11.22). Open Cursor in a Work terminal to use it directly with its own approvals.'
+            : runtime === 'claude-code'
             ? 'On Windows, Claude Code has no OS sandbox. In Milo it runs with no user or project settings, and every edit and command needs your approval; paths outside the open folder are refused.'
             : 'Codex runs with its Windows sandbox: read-only in Chat mode, workspace-write in Work mode, and asks you before commands or edits.'}
         </p>

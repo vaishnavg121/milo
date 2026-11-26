@@ -182,6 +182,7 @@ export function SettingsView({
             )}
             {section === 'models' && <CliRuntimeSettings runtime="codex" />}
             {section === 'models' && <CliRuntimeSettings runtime="claude-code" />}
+            {section === 'models' && <CliRuntimeSettings runtime="cursor" />}
             {section === 'models' && returnToPicker && connectRuntime !== 'antigravity' && (
               <Button onClick={returnToPicker}>Return to model picker</Button>
             )}
