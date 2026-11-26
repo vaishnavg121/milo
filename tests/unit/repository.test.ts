@@ -41,7 +41,7 @@ test('last conversation metadata survives navigation and reopening without a sch
     assert.equal(repository.snapshot().lastConversationId, chat.id);
     repository.removeChat(chat.id);
     assert.equal(repository.snapshot().lastConversationId, null);
-    assert.equal((repository.db.prepare('PRAGMA user_version').get() as any).user_version, 5);
+    assert.equal((repository.db.prepare('PRAGMA user_version').get() as any).user_version, 6);
   } finally {
     repository.close();
     rmSync(f.directory, { recursive: true, force: true });
@@ -57,7 +57,7 @@ test('migrations initialize once and preserve existing data after reopen', () =>
   try {
     assert.equal(reopened.project(project.id).name, 'Compass');
     assert.equal(reopened.chat(chat.id).messages[0].content, 'SQLite WAL is enabled.');
-    assert.equal((reopened.db.prepare('PRAGMA user_version').get() as any).user_version, 5);
+    assert.equal((reopened.db.prepare('PRAGMA user_version').get() as any).user_version, 6);
     assert.equal((reopened.db.prepare('PRAGMA foreign_keys').get() as any).foreign_keys, 1);
   } finally {
     reopened.close();
@@ -323,7 +323,7 @@ test('v2 to v3 preserves sessions, old response metadata and user preferences', 
     assert.equal(repo.chat('chat').messages[0].content, 'Original response');
     assert.equal(repo.chat('chat').messages[0].execution, null);
     assert.equal(repo.setting('theme', ''), 'aurora');
-    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 5);
+    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 6);
   } finally {
     repo.close();
     rmSync(root, { recursive: true, force: true });

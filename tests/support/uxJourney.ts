@@ -119,9 +119,8 @@ export async function uxJourney(
     }, folder);
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
+    // 0.9.1: OpenCode connects inside the picker; the models appear in place.
     await picker.getByRole('button', {name:'Connect OpenCode', exact:true}).click();
-    await page.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
-    await page.getByRole('button', {name:'Return to model picker',exact:true}).click();
     await expect(picker.getByLabel('Search models')).toBeVisible();
     await page.screenshot({ path: `${evidence}/quick-model-picker.png` });
     await picker.getByRole('option', { name: 'fixture/balanced', exact: true }).click();

@@ -231,12 +231,11 @@ export async function seamlessJourney(
     const option = (id: string) => pop.getByRole('option', {name:'fixture/'+id,exact:true});
     await expect(conversation.locator('.session-toolbar button')).toHaveCount(1);
     await chip.click();
-    await pop.getByRole('button',{name:'Connect OpenCode',exact:true}).click();
-    const connect = page.getByRole('button',{name:'Connect OpenCode',exact:true});
+    // 0.9.1: OpenCode connects inside the picker (no trip to Settings); a failure is shown in place.
+    const connect = pop.getByRole('button',{name:'Connect OpenCode',exact:true});
     await connect.click();
     await expect(page.getByText('Fixture connection failure',{exact:true}).first()).toBeVisible();
     await connect.click();
-    await page.getByRole('button',{name:'Return to model picker',exact:true}).click();
     await expect(pop.getByLabel('Search models')).toBeVisible();
     await expect(pop.getByRole('option',{name:'setup/needs-setup'})).toHaveCount(0);
     await expect(option('m001')).toBeVisible();

@@ -29,6 +29,8 @@ import { relativePath } from '../shared/validation';
 import type { WorkspaceService } from './workspace';
 import type { Repository } from './database';
 import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
+import { HandoffService } from './handoffService';
+import { withContext, withoutContext } from '../shared/handoff';
 
 const emptyCatalogue = (): AgentCatalogue => ({
   providers: [],
@@ -104,7 +106,7 @@ export function normalizeMessages(
         : [];
       const content =
         m.type === 'user'
-          ? m.text
+          ? withoutContext(m.text).message
           : assistant
             ? (Array.isArray(assistant.content) ? assistant.content : [])
                 .filter((p) => p.type === 'text')
@@ -175,6 +177,10 @@ export class AgentService {
   ) {
     this.store = new AgentRepository(repo);
     this.modelCatalogue = new ModelCatalogue(repo, seed);
+  }
+  /** True while this conversation's OpenCode session is working (no runtime switch meanwhile). */
+  busyFor(chatId: string) {
+    return Boolean(this.selected?.chatId === chatId && this.running);
   }
   get running() {
     return (
@@ -602,13 +608,19 @@ export class AgentService {
     this.selected!.error = '';
     this.error = '';
     this.bump();
+    // An approved handoff rides along with this message.
+    const context = HandoffService.consume(this.repo, session.chatId, 'opencode');
     try {
       const submitted = await client.session.prompt({
         sessionID: session.remoteId,
-        text,
+        text: context ? withContext(context, text) : text,
         ...(attached.files.length ? { files: attached.files } : {}),
       });
       if (submitted?.id) this.repo.saveSetting(`chat.draft/${session.chatId}`, '');
+      if (submitted?.id) {
+        if (context) HandoffService.delivered(this.repo, session.chatId, 'opencode');
+        this.repo.saveSetting(`chat.syncedAt/${session.chatId}/opencode`, new Date().toISOString());
+      }
       if (submitted?.id && attached.refs.length)
         this.attachments?.submitted(session.chatId, submitted.id, attached.refs);
       if (submitted?.id)

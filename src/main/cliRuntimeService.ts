@@ -26,6 +26,8 @@ import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { CursorAcp, cursorEnvironment, cursorModels, type CursorLaunch } from './cursorAcp';
 import { cliAccountStatus, type AccountStatus } from '../shared/accounts';
+import { HandoffService } from './handoffService';
+import { withContext } from '../shared/handoff';
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 
 /**
@@ -560,7 +562,7 @@ export class CliRuntimeService {
     this.setBusy(runtime, 'subscription', intent === 'change-account' ? 'changing-account' : 'signing-out');
     try {
       const reason = `Stopped because you signed out of ${runtimeLabel[runtime]}. The conversation is kept.`;
-      await Promise.all([...this.runs].filter(([, run]) => run.state.runtime === runtime && run.state.route === 'subscription' && isLive(run.state.turn)).map(([chatId]) => this.stop(chatId, reason)));
+      await Promise.all([...this.runs.values()].filter((run) => run.state.runtime === runtime && run.state.route === 'subscription' && isLive(run.state.turn)).map((run) => this.stop(run.state.chatId, reason)));
       let account: CliAccount;
       if (runtime === 'codex') {
         const server = await this.codex('subscription');
@@ -609,15 +611,24 @@ export class CliRuntimeService {
 
   // ---------- conversations ----------
 
-  private choice(chatId: string) {
-    return this.repo.setting<{ model?: string; effort?: string; route?: CliRoute }>(`cliRuntime.choice/${chatId}`, {});
+  /**
+   * The model, effort and route chosen for one runtime in one conversation. A conversation can use
+   * several runtimes, so each keeps its own choice (a Codex model is never sent to Claude Code).
+   * Choices saved before 0.9.1 (one per conversation) still apply to the runtime that made them.
+   */
+  private choice(chatId: string, runtime: CliRuntimeId) {
+    const own = this.repo.setting<{ model?: string; effort?: string; route?: CliRoute } | null>(`cliRuntime.choice/${chatId}/${runtime}`, null);
+    if (own) return own;
+    const legacy = this.repo.setting<{ model?: string; effort?: string; route?: CliRoute }>(`cliRuntime.choice/${chatId}`, {});
+    const legacyRuntime = this.repo.runtimeSessions(chatId)[0]?.runtime ?? this.repo.setting<string | null>(`chat.runtime/${chatId}`, null);
+    return legacyRuntime === runtime ? legacy : {};
   }
 
   private run(runtime: CliRuntimeId, chatId: string): ChatRun {
-    const existing = this.runs.get(chatId);
-    if (existing && existing.state.runtime === runtime) return existing;
-    const row = this.repo.runtimeSession(chatId);
-    const choice = this.choice(chatId);
+    const existing = this.runs.get(`${chatId}:${runtime}`);
+    if (existing) return existing;
+    const row = this.repo.runtimeSession(chatId, runtime);
+    const choice = this.choice(chatId, runtime);
     const route = row?.route || choice.route || 'subscription';
     // A conversation without its own choice starts with the runtime's default (your last choice).
     const fallback = row || choice.model ? {} : this.runtimeDefault(runtime);
@@ -663,7 +674,7 @@ export class CliRuntimeService {
       stopTimer: null,
       stopReason: null,
     };
-    this.runs.set(chatId, run);
+    this.runs.set(`${chatId}:${runtime}`, run);
     return run;
   }
 
@@ -720,10 +731,10 @@ export class CliRuntimeService {
   async configure(runtime: CliRuntimeId, chatId: string, input: { model?: string; effort?: string; route?: CliRoute }) {
     const run = this.run(runtime, chatId);
     if (isLive(run.state.turn)) throw Error('Stop the current run first.');
-    const row = this.repo.runtimeSession(chatId);
+    const row = this.repo.runtimeSession(chatId, runtime);
     if (input.route && row?.nativeId && input.route !== row.route)
       throw Error('This conversation keeps its original sign-in route. Start a new chat to use another one.');
-    const choice = { ...this.choice(chatId), ...input };
+    const choice = { ...this.choice(chatId, runtime), ...input };
     if (input.route) {
       run.state.route = input.route;
       run.state.models = [];
@@ -740,7 +751,7 @@ export class CliRuntimeService {
     const model = models.find((m) => m.id === (choice.model ?? run.state.model));
     // A thinking level the model does not offer is dropped, never silently replaced.
     if (choice.effort && model && !model.efforts.includes(choice.effort)) choice.effort = undefined;
-    this.repo.saveSetting(`cliRuntime.choice/${chatId}`, choice);
+    this.repo.saveSetting(`cliRuntime.choice/${chatId}/${runtime}`, choice);
     run.state.model = choice.model ?? run.state.model;
     run.state.effort = choice.effort ?? null;
     run.state.models = models;
@@ -773,7 +784,7 @@ export class CliRuntimeService {
     if (mode === 'work' && !s.gate.workEnabled) throw Error(s.gate.workReason);
     const { root, workspaceId: usedWorkspace } = this.root(workspaceId, mode);
     if (!usedWorkspace) await mkdir(root, { recursive: true });
-    const row = this.repo.runtimeSession(chatId);
+    const row = this.repo.runtimeSession(chatId, runtime);
     if (row?.directory && row.directory !== root)
       throw Error('Open this conversation’s original folder to continue it.');
     // Fresh evidence before every run: the account must match the chosen route.
@@ -793,10 +804,14 @@ export class CliRuntimeService {
     Object.assign(s, { phase: 'running', text: '', activity: [], error: '', issue: null, mode });
     this.signal(run, { type: 'start', at: Date.now() });
     run.streamed.clear();
+    // An approved handoff rides along with this message (the saved message stays the user's own words).
+    const context = HandoffService.consume(this.repo, chatId, runtime);
+    const sent = context ? withContext(context, text) : text;
     try {
-      if (runtime === 'codex') await this.sendCodex(run, root, usedWorkspace, text);
-      else if (runtime === 'cursor') await this.sendCursor(run, root, usedWorkspace, text);
-      else await this.sendClaude(run, root, usedWorkspace, text);
+      if (runtime === 'codex') await this.sendCodex(run, root, usedWorkspace, sent);
+      else if (runtime === 'cursor') await this.sendCursor(run, root, usedWorkspace, sent);
+      else await this.sendClaude(run, root, usedWorkspace, sent);
+      if (context) HandoffService.delivered(this.repo, chatId, runtime);
     } catch (e) {
       this.finish(run, { type: 'failed' }, issue('runtime', `${runtimeLabel[runtime]} could not start`, (e as Error).message));
     }
@@ -806,7 +821,7 @@ export class CliRuntimeService {
   private async sendCodex(run: ChatRun, root: string, workspaceId: string | null, text: string) {
     const s = run.state;
     const server = await this.codex(s.route);
-    const row = this.repo.runtimeSession(s.chatId);
+    const row = this.repo.runtimeSession(s.chatId, s.runtime);
     const events = {
       notification: (method: string, params: any) => this.codexEvent(run, method, params),
       approval: (request: { kind: 'command' | 'file'; params: any; paths: string[] }) => this.ask(run, {
@@ -922,7 +937,7 @@ export class CliRuntimeService {
   private async sendCursor(run: ChatRun, root: string, workspaceId: string | null, text: string) {
     const s = run.state;
     const acp = await this.cursor(s.route);
-    const row = this.repo.runtimeSession(s.chatId);
+    const row = this.repo.runtimeSession(s.chatId, s.runtime);
     const events = { update: (u: any) => this.cursorUpdate(run, u), permission: (p: any) => this.cursorPermission(run, root, p) };
     let sessionId = row?.nativeId || null;
     if (sessionId && !acp.hasSession(sessionId)) {
@@ -1023,7 +1038,7 @@ export class CliRuntimeService {
   private async sendClaude(run: ChatRun, root: string, workspaceId: string | null, text: string) {
     const s = run.state;
     const detection = this.detections.get('claude-code')!;
-    const row = this.repo.runtimeSession(s.chatId);
+    const row = this.repo.runtimeSession(s.chatId, s.runtime);
     const sessionId = row?.nativeId || randomUUID();
     const resume = Boolean(row?.nativeId);
     const { config, release } = await this.deps.approvals.register((request) => this.claudePermission(run, root, request));
@@ -1143,8 +1158,14 @@ export class CliRuntimeService {
   }
 
   /** Request Stop. A second Stop while stopping does nothing (no duplicate interrupts). */
+  /** The turn running in this conversation, whichever runtime handles it. */
+  private liveRun(chatId: string) {
+    for (const run of this.runs.values()) if (run.state.chatId === chatId && isLive(run.state.turn)) return run;
+    return null;
+  }
+
   async stop(chatId: string, reason: string | null = null) {
-    const run = this.runs.get(chatId);
+    const run = this.liveRun(chatId);
     if (!run || run.state.turn !== 'running') return;
     run.stopReason = reason;
     this.signal(run, { type: 'stop', at: Date.now() });
@@ -1187,6 +1208,7 @@ export class CliRuntimeService {
 
   /** The single place a turn ends. Ignores a second end, so nothing is saved twice. */
   private finish(run: ChatRun, signal: TurnSignal, problem?: ConnectionIssue) {
+    if (this.closed) return;
     const s = run.state;
     const before = s.clock;
     const after = nextTurn(before, signal);
@@ -1205,6 +1227,7 @@ export class CliRuntimeService {
       // Keep any partial answer, and always say why the turn ended.
       const content = s.text ? `${s.text}\n\n_${shown.title}: ${shown.message}_` : shown.message;
       this.repo.addRuntimeMessage(s.chatId, 'assistant', content, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity), state: 'error' });
+      if (s.nativeId) this.repo.markRuntimeSynced(s.chatId, s.runtime);
       return;
     }
     s.phase = 'ready';
@@ -1218,10 +1241,34 @@ export class CliRuntimeService {
         : '';
     if (s.text || s.activity.length || note)
       this.repo.addRuntimeMessage(s.chatId, 'assistant', s.text + note, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity) });
+    // This native session has now seen the conversation up to here.
+    this.repo.markRuntimeSynced(s.chatId, s.runtime);
   }
 
+  /** Why this conversation cannot switch runtime right now, or null. */
+  busy(chatId: string) {
+    const run = this.liveRun(chatId);
+    if (!run) return null;
+    return `${runtimeLabel[run.state.runtime]} is still working on this conversation. Let it finish, or stop it, then switch.`;
+  }
+
+  private closed = false;
+
   close() {
-    for (const chatId of this.runs.keys()) void this.stop(chatId);
+    // A turn still running when Milo closes is saved as interrupted, with its partial output,
+    // so after a restart the conversation says exactly where it stopped.
+    for (const run of this.runs.values())
+      if (isLive(run.state.turn)) {
+        run.stopReason = 'Interrupted: Milo was closed while this turn was running. Check the project state before continuing.';
+        if (run.state.turn === 'running') this.signal(run, { type: 'stop', at: Date.now() });
+        this.finish(run, { type: 'stop-timeout' });
+      }
+    for (const run of this.runs.values()) void this.stop(run.state.chatId);
+    // No runtime process outlives Milo (Codex and Cursor servers close below).
+    for (const run of this.runs.values()) run.claudeTurn?.stop();
+    // Shutting down: no turn ends (or saves) after this, and no stop timer outlives the service.
+    this.closed = true;
+    for (const run of this.runs.values()) if (run.stopTimer) clearTimeout(run.stopTimer);
     for (const server of this.codexServers.values()) server.close('Milo is closing.');
     this.codexServers.clear();
     for (const acp of this.cursorServers.values()) acp.close('Milo is closing.');

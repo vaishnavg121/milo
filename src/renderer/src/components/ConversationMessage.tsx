@@ -6,7 +6,59 @@ import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
 import { fullDate, request } from '../state';
 const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
+/** "Switched from Codex to Claude Code": one quiet line, details on request. */
+function HandoffEvent({ message }: { message: Message }) {
+  let detail: any = null;
+  try {
+    detail = JSON.parse(String((message.toolEvents[0] as any)?.detail || 'null'));
+  } catch {
+    detail = null;
+  }
+  const included = detail?.included || {};
+  return (
+    <details className="handoff-event" id={`message-${message.id}`}>
+      <summary>
+        <span aria-hidden="true">⇄</span> {message.content}
+        <small>
+          {' · '}
+          {detail?.incremental ? 'update since its last turn' : 'task context'}
+          {detail?.status === 'delivered' ? ' delivered' : ' goes with your next message'}
+        </small>
+      </summary>
+      <dl>
+        <dt>When</dt>
+        <dd>{fullDate(message.createdAt)}</dd>
+        <dt>Native session</dt>
+        <dd>{detail?.resumed ? 'Resumed its earlier session in this conversation' : 'A new session for this conversation'}</dd>
+        <dt>Included</dt>
+        <dd>
+          {[
+            included.objective ? 'objective' : '',
+            included.instructions ? `${included.instructions} instruction(s)` : '',
+            included.messages ? `${included.messages} message(s)` : '',
+            included.changedFiles !== null && included.changedFiles !== undefined ? `${included.changedFiles} changed file(s)` : '',
+            included.toolEvents ? `${included.toolEvents} tool result(s)` : '',
+            included.uncertain ? `${included.uncertain} possibly incomplete operation(s)` : '',
+          ]
+            .filter(Boolean)
+            .join(', ') || 'conversation context'}
+          {detail?.edited ? ' (edited by you)' : ''}
+        </dd>
+        <dt>Size</dt>
+        <dd>about {detail?.estimateTokens ?? '?'} tokens (estimate)</dd>
+        {Array.isArray(detail?.omitted) && detail.omitted.length > 0 && (
+          <>
+            <dt>Not sent in full</dt>
+            <dd>{detail.omitted.join(' ')}</dd>
+          </>
+        )}
+      </dl>
+    </details>
+  );
+}
+
 export function ConversationMessage({ message }: { message: Message }) {
+  if (message.role === 'system' && message.agentId === 'milo:handoff') return <HandoffEvent message={message} />;
   const agent = message.role === 'assistant',
     connected = Boolean(message.agentId);
   // Messages from CLI runtimes carry the runtime id as their agent.

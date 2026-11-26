@@ -99,8 +99,8 @@ test('migration 5 keeps every runtime session and accepts Cursor', async () => {
     db.exec('PRAGMA user_version=4');
     db.close();
     const repo = new Repository(file);
-    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 5);
-    assert.deepEqual({ ...repo.runtimeSession('c1') }, { chatId: 'c1', runtime: 'codex', route: 'subscription', nativeId: 'thread-1', workspaceId: null, directory: 'C:\\p', model: 'gpt', effort: 'high', createdAt: at, updatedAt: at });
+    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 6);
+    assert.deepEqual({ ...repo.runtimeSession('c1') }, { chatId: 'c1', runtime: 'codex', route: 'subscription', nativeId: 'thread-1', workspaceId: null, directory: 'C:\\p', model: 'gpt', effort: 'high', syncedAt: null, createdAt: at, updatedAt: at });
     repo.saveRuntimeSession({ chatId: 'c2', runtime: 'cursor', route: 'subscription', nativeId: 'cursor-session', workspaceId: null, directory: null, model: 'default[]', effort: null });
     assert.equal(repo.runtimeSession('c2')?.runtime, 'cursor');
     assert.throws(() => repo.db.exec(`INSERT INTO runtime_sessions VALUES('c1x','other','subscription',null,null,null,null,null,'a','b')`));
@@ -241,7 +241,7 @@ test('Cursor Chat turn: Ask mode, chosen model, permissions declined, saved once
     // After a restart (new process), the same conversation reopens its Cursor session.
     (f.service as any).cursorServers.clear();
     const sessions = (f.service as any).runs;
-    sessions.delete(id);
+    sessions.delete(`${id}:cursor`);
     f.calls.length = 0;
     await f.service.send('cursor', id, undefined, 'Again');
     await f.settle(id);

@@ -7,7 +7,7 @@ import { CliRuntimeService } from '../../src/main/cliRuntimeService';
 import type { AccountStatus } from '../../src/shared/accounts';
 import type { CliAccount, CliDetection, CliModel, CliRuntimeId } from '../../src/shared/runtimes';
 
-export type FakeClaude = { start: (t: string) => void; stop: () => void; stopped: boolean; event: (e: any) => void; exit: (code: number | null, gotResult: boolean) => void };
+export type FakeClaude = { sent?: string; start: (t: string) => void; stop: () => void; stopped: boolean; event: (e: any) => void; exit: (code: number | null, gotResult: boolean) => void };
 
 /**
  * The real CliRuntimeService and database with STUB runtimes: no CLI process starts. Sign-in,
@@ -49,9 +49,15 @@ export async function cliServiceFixture() {
     hasThread: () => true,
     startThread: async (_r: string, _m: string, _model: unknown, events: any) => {
       codex.events = events;
+      codex.threadsStarted++;
       return 'thread-1';
     },
-    startTurn: async () => 'turn-1',
+    sentTexts: [] as string[],
+    threadsStarted: 0,
+    startTurn: async (_thread: string, text: string) => {
+      codex.sentTexts.push(text);
+      return 'turn-1';
+    },
     interrupt: async () => {
       if (codex.interruptRefused) throw Error('no such turn');
     },
@@ -79,7 +85,7 @@ export async function cliServiceFixture() {
       publish: (status) => published.push(status),
       claudeStatus: async () => ({ ...account(stub.claudeSignedIn), method: stub.claudeSignedIn ? 'claude.ai' : 'none', plan: stub.claudeSignedIn ? 'pro' : null }),
       makeClaudeTurn: (_exe, _cred, _opts, _cwd, onEvent, onExit) => {
-        const turn: FakeClaude = { stopped: false, start: () => {}, stop: () => {}, event: onEvent, exit: onExit };
+        const turn: FakeClaude = { stopped: false, start: (t: string) => void (turn.sent = t), stop: () => {}, event: onEvent, exit: onExit };
         claudes.push(turn);
         return turn as never;
       },

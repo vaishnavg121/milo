@@ -9,7 +9,7 @@ import { ComposerPopover } from './ComposerPopover';
 import { AntigravityConnect } from './AntigravityConnect';
 import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
 import { AccountFooter } from './AccountPanel';
-import { ConnectionRecovery } from './ConnectionRecovery';
+import { HandoffPanel } from './HandoffPanel';
 import type { CliRuntimeId } from '../../../shared/runtimes';
 
 export type SessionChoice = {
@@ -26,6 +26,10 @@ export type RuntimeControl = {
   setup?: (runtime: CodingRuntime, connect?: boolean) => void;
   reopen?: () => void;
   select: (runtime: CodingRuntime) => Promise<void>;
+  /** After an approved handoff: the destination now handles this conversation. */
+  adopt?: (runtime: CodingRuntime) => void;
+  /** Put a request to continue the unfinished task in the composer (the user sends it). */
+  continueTask?: () => void;
 };
 
 type Row = {
@@ -221,9 +225,11 @@ export function SessionToolbar({
       await then?.();
     } catch (error) {
       const message = (error as Error).message;
-      setNotice(message);
-      // A conversation keeps its runtime; continuing elsewhere goes through a reviewed handoff.
-      if (/keeps its original runtime/i.test(message)) setHandoff(runtime);
+      // A conversation with history switches through a reviewed handoff instead.
+      if (/keeps its original runtime/i.test(message)) {
+        setNotice('');
+        setHandoff(runtime);
+      } else setNotice(message);
     }
   }
   async function connectNative() {
@@ -704,13 +710,17 @@ export function SessionToolbar({
               </p>
             )}
             {handoff && runtimeControl && (
-              <div className="selection-notice">
-                <ConnectionRecovery
-                  chatId={runtimeControl.chatId}
-                  workspaceId={workspace?.id}
-                  issue={{ kind: 'runtime', title: `Continue with ${RUNTIME_NAMES.find(([id]) => id === handoff)?.[1]}`, message: 'This conversation keeps its runtime. Review a continuation to carry the task on in another runtime; nothing is sent until you approve it.', status: null, retryAfterSeconds: null, resetAt: null }}
-                />
-              </div>
+              <HandoffPanel
+                chatId={runtimeControl.chatId}
+                target={handoff}
+                onCancel={() => setHandoff(null)}
+                onDone={(runtime, continueTask) => {
+                  setHandoff(null);
+                  setOpen(false);
+                  runtimeControl.adopt?.(runtime);
+                  if (continueTask) runtimeControl.continueTask?.();
+                }}
+              />
             )}
           </div>
         </ComposerPopover>

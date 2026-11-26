@@ -103,6 +103,9 @@ export class AntigravityService {
   }
   runtime(chatId: string): CodingRuntime {
     const chat = this.repo.chat(chatId).chat;
+    // A reviewed handoff sets the runtime that handles the conversation now.
+    const active = this.repo.setting<CodingRuntime | null>(`chat.activeRuntime/${chatId}`, null);
+    if (active) return active;
     if (chat.agentSessionId) return 'opencode';
     return this.repo.setting<CodingRuntime>(`chat.runtime/${chatId}`, 'opencode');
   }

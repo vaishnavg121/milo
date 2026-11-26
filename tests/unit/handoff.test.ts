@@ -1,0 +1,227 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { HandoffService } from '../../src/main/handoffService';
+import { redactSecrets, sensitivePath } from '../../src/main/secretRedaction';
+import { HANDOFF_MARKER, withoutContext } from '../../src/shared/handoff';
+import type { CodingRuntime } from '../../src/shared/antigravity';
+import { cliServiceFixture } from '../support/cliServiceFixture';
+
+/** The real CLI service and handoff service on one database, with STUB runtimes and Git. */
+async function setup(options: { files?: { path: string; status: string }[] } = {}) {
+  const f = await cliServiceFixture();
+  const git = { files: options.files ?? [{ path: 'calc.py', status: 'M' }, { path: 'test_calc.py', status: '??' }, { path: '.env', status: 'M' }] };
+  let unsaved = 0;
+  const workspace = {
+    root: () => 'C:\\work\\calc',
+    git: async () => ({ available: true, repository: true, root: 'C:\\work\\calc', branch: 'main', files: git.files }),
+  };
+  const handoffs = new HandoffService(f.repo, workspace as never, {
+    runtimeOf: (chatId) => f.repo.chat(chatId).runtime as CodingRuntime,
+    busy: (chatId) => f.service.busy(chatId),
+    unsaved: () => unsaved,
+    destination: async (runtime) =>
+      runtime === 'antigravity'
+        ? { blocked: 'Coding with Antigravity is not available yet in Milo.', contextWindow: null, mode: null }
+        : { blocked: null, contextWindow: null, mode: runtime === 'cursor' ? 'chat' : null },
+    openCodeSession: () => null,
+    gitHead: async () => 'abc1234 Add calculator',
+  });
+  return { f, handoffs, git, setUnsaved: (n: number) => (unsaved = n) };
+}
+
+/** A finished Codex turn in a Work-mode conversation. */
+async function codexTurn(f: Awaited<ReturnType<typeof cliServiceFixture>>, id: string, text: string, answer: string) {
+  await f.service.send('codex', id, 'ws', text);
+  f.codex.events!.notification('item/agentMessage/delta', { itemId: `m-${text.length}`, delta: answer, turnId: 'turn-1' });
+  f.codex.events!.notification('item/completed', { item: { type: 'commandExecution', id: `c-${text.length}`, command: 'python -m pytest', status: 'completed', exitCode: 0, aggregatedOutput: '3 passed' }, turnId: 'turn-1' });
+  f.codex.events!.notification('turn/completed', { turnId: 'turn-1', turn: { status: 'completed' } });
+}
+
+test('checkpoint: recorded facts, the user’s instructions verbatim, secrets redacted, sensitive files named only', async () => {
+  const { f, handoffs } = await setup();
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.mode/${id}`, 'work');
+    f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
+    (f.service as any).root = () => ({ root: 'C:\\work\\calc', workspaceId: 'ws' });
+    await codexTurn(f, id, 'Build a calculator. Do not modify the database layer. Always run the tests before you finish. My key is sk-abcdefghijklmnopqrstuvwx1234.', 'Created calc.py and tests; 3 passed.');
+    const p = await handoffs.prepare(id, 'ws', 'claude-code');
+    assert.equal(p.blocked, null);
+    const c = p.checkpoint;
+    assert.equal(c.schemaVersion, 1);
+    assert.equal(c.source.runtime, 'codex');
+    assert.equal(c.destination.runtime, 'claude-code');
+    assert.equal(c.destination.resumeNativeSessionId, null);
+    assert.ok(c.constraints.includes('Do not modify the database layer.'));
+    assert.ok(c.constraints.includes('Always run the tests before you finish.'));
+    assert.ok(c.toolActivity.some((t) => /python -m pytest/.test(t.name)));
+    assert.deepEqual(c.git?.files.find((x) => x.path === '.env'), { path: '.env', status: 'M', sensitive: true });
+    assert.equal(c.git?.head, 'abc1234 Add calculator');
+    assert.ok(c.redactions >= 1);
+    assert.ok(!p.text.includes('sk-abcdefghijklmnopqrstuvwx1234'), 'the key never leaves Milo');
+    assert.match(p.text, /\(sensitive file: contents never shared\)/);
+    assert.match(p.text, /## How to continue[\s\S]*Do not repeat commits, migrations/);
+    assert.equal(p.estimate.method, 'estimate: characters ÷ 4');
+    assert.ok(p.estimate.tokens > 0 && p.estimate.tokens < p.estimate.budgetTokens);
+  } finally {
+    await f.close();
+  }
+});
+
+test('handoff: same conversation, destination’s own session, context goes with the next message only', async () => {
+  const { f, handoffs } = await setup();
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.mode/${id}`, 'work');
+    f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
+    (f.service as any).root = () => ({ root: 'C:\\work\\calc', workspaceId: 'ws' });
+    await codexTurn(f, id, 'Build a calculator with tests.', 'Done: calc.py and test_calc.py, 3 passed.');
+    const p = await handoffs.prepare(id, 'ws', 'claude-code');
+    const result = await handoffs.approve(p.id, p.text + '\nExtra note from the user.');
+    assert.equal(result.runtime, 'claude-code');
+    assert.equal(f.repo.chat(id).runtime, 'claude-code', 'the conversation continues with Claude Code');
+    const event = f.repo.chat(id).messages.at(-1)!;
+    assert.deepEqual([event.role, event.agentId, event.content], ['system', 'milo:handoff', 'Switched from Codex to Claude Code']);
+    assert.equal(f.claudes.length, 0, 'approving starts nothing');
+
+    // The next message carries the context; the saved message is the user's own words.
+    await f.service.send('claude-code', id, 'ws', 'Please review it.');
+    const sent = f.claudes[0].sent!;
+    assert.ok(sent.startsWith('[Milo context handoff: you (Claude Code) are continuing'));
+    assert.ok(sent.endsWith(`${HANDOFF_MARKER}Please review it.`));
+    assert.ok(sent.includes('Extra note from the user.'), 'the user’s edit is what was sent');
+    assert.equal(f.repo.chat(id).messages.filter((m) => m.role === 'user').at(-1)!.content, 'Please review it.');
+    assert.equal(f.repo.setting(`chat.pendingContext/${id}/claude-code`, null), null, 'delivered once');
+    assert.match(String((f.repo.chat(id).messages.find((m) => m.agentId === 'milo:handoff')!.toolEvents[0] as any).status), /delivered/);
+    // A second message carries no context again.
+    f.claudes[0].event({ type: 'result', ok: true, error: '', usage: { input: 1, output: 1, contextWindow: null } });
+    f.claudes[0].exit(0, true);
+    await f.service.send('claude-code', id, 'ws', 'Thanks.');
+    assert.equal(f.claudes[1].sent, 'Thanks.');
+    // Both native sessions are kept.
+    assert.equal(f.repo.runtimeSession(id, 'codex')?.nativeId, 'thread-1');
+    assert.ok(f.repo.runtimeSession(id, 'claude-code')?.nativeId);
+    assert.deepEqual(withoutContext(sent), { message: 'Please review it.', hadContext: true });
+  } finally {
+    await f.close();
+  }
+});
+
+test('returning to an earlier agent: its own session resumes with only what changed since', async () => {
+  const { f, handoffs } = await setup();
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.mode/${id}`, 'work');
+    f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
+    (f.service as any).root = () => ({ root: 'C:\\work\\calc', workspaceId: 'ws' });
+    await codexTurn(f, id, 'Build a calculator with tests.', 'Done.');
+    const codexSeen = f.repo.runtimeSession(id, 'codex')!.syncedAt!;
+    assert.ok(codexSeen, 'the Codex session’s sync marker is set after its turn');
+    await new Promise((r) => setTimeout(r, 5));
+    const toClaude = await handoffs.prepare(id, 'ws', 'claude-code');
+    await handoffs.approve(toClaude.id, toClaude.text);
+    await f.service.send('claude-code', id, 'ws', 'Review and fix division by zero.');
+    f.claudes[0].event({ type: 'text', delta: 'Fixed divide() to raise ZeroDivisionError.' });
+    f.claudes[0].event({ type: 'result', ok: true, error: '', usage: { input: 1, output: 1, contextWindow: null } });
+    f.claudes[0].exit(0, true);
+
+    const back = await handoffs.prepare(id, 'ws', 'codex');
+    assert.equal(back.incremental, true);
+    assert.equal(back.checkpoint.destination.resumeNativeSessionId, 'thread-1');
+    assert.equal(back.checkpoint.destination.since, codexSeen);
+    assert.ok(back.checkpoint.recent.every((m) => m.at > codexSeen), 'only what Codex has not seen');
+    assert.ok(back.checkpoint.recent.some((m) => /ZeroDivisionError/.test(m.text)));
+    assert.ok(!back.checkpoint.recent.some((m) => m.text === 'Build a calculator with tests.'), 'nothing repeated');
+    assert.match(back.text, /^\[Milo context update for Codex/);
+    await handoffs.approve(back.id, back.text);
+    const threads = f.codex.threadsStarted;
+    await f.service.send('codex', id, 'ws', 'Re-run the tests.');
+    assert.equal(f.codex.threadsStarted, threads, 'the earlier Codex thread is resumed, not replaced');
+    assert.match(f.codex.sentTexts.at(-1)!, /^\[Milo context update for Codex[\s\S]*ZeroDivisionError[\s\S]*The user’s message:\nRe-run the tests\.$/);
+    // Regression: Codex's thread still reports to the same turn record after the round trip,
+    // so its completion ends this turn (it used to go to a replaced record and hang).
+    f.codex.events!.notification('item/agentMessage/delta', { itemId: 'back', delta: 'All 4 tests pass.', turnId: 'turn-1' });
+    f.codex.events!.notification('turn/completed', { turnId: 'turn-1', turn: { status: 'completed' } });
+    const done = await f.service.state('codex', id);
+    assert.equal(done.turn, 'complete');
+    assert.equal(f.repo.chat(id).messages.at(-1)!.content, 'All 4 tests pass.');
+  } finally {
+    await f.close();
+  }
+});
+
+test('safety: no switch mid-turn, stale previews refused, Chat mode shares no project state, blocked destinations share nothing', async () => {
+  const { f, handoffs, git, setUnsaved } = await setup();
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.mode/${id}`, 'work');
+    f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
+    (f.service as any).root = () => ({ root: 'C:\\work\\calc', workspaceId: 'ws' });
+    await f.service.send('codex', id, 'ws', 'Long task.');
+    const mid = await handoffs.prepare(id, 'ws', 'claude-code');
+    assert.match(String(mid.blocked), /still working/);
+    f.codex.events!.notification('turn/completed', { turnId: 'turn-1', turn: { status: 'completed' } });
+
+    // Something changed after the preview: approval is refused, a fresh review is needed.
+    const p = await handoffs.prepare(id, 'ws', 'claude-code');
+    git.files = [...git.files, { path: 'new_file.py', status: '??' }];
+    await assert.rejects(handoffs.approve(p.id, p.text), /changed after this preview/);
+    assert.equal(f.repo.chat(id).runtime, 'codex', 'nothing switched');
+    setUnsaved(2);
+    assert.ok((await handoffs.prepare(id, 'ws', 'claude-code')).checkpoint.warnings.some((w) => /2 unsaved editor buffer/.test(w)));
+    setUnsaved(0);
+
+    assert.match(String((await handoffs.prepare(id, 'ws', 'antigravity')).blocked), /not available yet/);
+    assert.ok((await handoffs.prepare(id, 'ws', 'cursor')).checkpoint.warnings.some((w) => /Chat mode only/.test(w)));
+    assert.match(String((await handoffs.prepare(id, 'ws', 'codex')).blocked), /already handles/);
+
+    f.repo.saveSetting(`chat.mode/${id}`, 'chat');
+    const chat = await handoffs.prepare(id, 'ws', 'claude-code');
+    assert.equal(chat.checkpoint.git, null, 'Chat mode shares no project details');
+    assert.ok(!chat.text.includes('calc.py'));
+  } finally {
+    await f.close();
+  }
+});
+
+test('context packing: long conversations keep instructions and recent work within budget, and say what was left out', async () => {
+  const { f, handoffs } = await setup();
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
+    f.repo.saveSetting('handoff.budgetTokens', 2500);
+    f.repo.addRuntimeMessage(id, 'user', 'Build a parser. Never use regular expressions for parsing.', { runtime: 'codex' });
+    for (let i = 0; i < 60; i++) {
+      f.repo.addRuntimeMessage(id, 'user', `Step ${i}: ${'detail '.repeat(40)}`, { runtime: 'codex' });
+      f.repo.addRuntimeMessage(id, 'assistant', `Done step ${i}. ${'output '.repeat(60)}`, { runtime: 'codex' });
+    }
+    const p = await handoffs.prepare(id, undefined, 'claude-code');
+    assert.ok(p.estimate.tokens <= p.estimate.budgetTokens + 500, `${p.estimate.tokens} within ~budget ${p.estimate.budgetTokens}`);
+    assert.ok(p.checkpoint.constraints.includes('Never use regular expressions for parsing.'), 'old instructions survive');
+    assert.equal(p.checkpoint.objective.first, 'Build a parser. Never use regular expressions for parsing.');
+    assert.ok(p.checkpoint.recent.at(-1)!.text.startsWith('Done step 59.'), 'the newest work is kept');
+    assert.ok(p.omitted.some((o) => /earlier message\(s\) are not sent in full/.test(o)));
+    assert.ok(p.checkpoint.earlier.length > 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test('secret redaction and sensitive paths', () => {
+  const sample = [
+    'sk-ant-abcdefghijklmnopqrstuvwxyz0123',
+    'ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+    'AKIAABCDEFGHIJKLMNOP',
+    'password = hunter2hunter2',
+    'Authorization: Bearer abcdefghijklmnopqrstuvwxyz.123',
+    '-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----',
+    'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop',
+  ].join('\n');
+  const { text, count } = redactSecrets(sample);
+  assert.equal(count, 7);
+  for (const secret of ['abcdefghijklmnopqrstuvwxyz0123', 'hunter2', 'AKIAABCDEFGHIJKLMNOP', 'MIIabc', 'eyJhbGci']) assert.ok(!text.includes(secret), secret);
+  assert.match(text, /password = \[redacted\]/);
+  assert.equal(redactSecrets('Use calc.py and run pytest.').count, 0);
+  for (const p of ['.env', 'config/.env.local', 'id_rsa', 'certs/server.pem', 'credentials.json', 'secrets.yaml']) assert.ok(sensitivePath(p), p);
+  for (const p of ['calc.py', 'environment.md', 'src/keyboard.ts']) assert.ok(!sensitivePath(p), p);
+});

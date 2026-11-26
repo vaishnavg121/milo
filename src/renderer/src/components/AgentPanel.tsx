@@ -651,9 +651,15 @@ function OpenCodePanel({
           </div>
           {chatId ? (
             <HistoryFrame label="Conversation" attention={session.state === 'permission' ? 'Approval needed' : undefined}>
-              {state?.messages.length ? (
-                state.messages
-                  .filter((m) => m.chatId === session.chatId)
+              {state?.messages.length || archivedMessages.length ? (
+                // One conversation can involve several agents: show every recorded message,
+                // with OpenCode's live copies replacing their stored ones.
+                [
+                  ...new Map(
+                    [...archivedMessages.filter((m) => m.chatId === session.chatId), ...(state?.messages || []).filter((m) => m.chatId === session.chatId)].map((m) => [m.id, m]),
+                  ).values(),
+                ]
+                  .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
                   .map((message) => <ConversationMessage key={message.id} message={message} />)
               ) : (
                 <div className="agent-empty">
@@ -813,6 +819,7 @@ function OpenCodePanel({
 }
 
 export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reopenPicker?: () => void }) {
+  const { refresh } = useMilo();
   const [runtime, setRuntime] = useState<CodingRuntime>('opencode');
   const [runtimeError, setRuntimeError] = useState('');
   const [showPicker, setShowPicker] = useState(false);
@@ -826,6 +833,8 @@ export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reope
   const control: RuntimeControl | undefined = props.chatId ? {
     runtime, chatId: props.chatId, setup:props.openSettings,
     select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); setShowPicker(true); },
+    adopt: next => { setRuntime(next); void refresh(); },
+    continueTask: () => props.onDraft?.('Continue the unfinished task. Start by checking the current state of the project and what is already done.'),
     reopen: (showPicker || (loaded && props.reopenPicker)) ? () => {setShowPicker(false); props.reopenPicker?.();} : undefined,
   } : undefined;
   if ((runtime === 'codex' || runtime === 'claude-code' || runtime === 'cursor') && control)

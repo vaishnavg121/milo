@@ -79,6 +79,32 @@ export const migration5 = `
   DROP TABLE runtime_sessions;
   ALTER TABLE runtime_sessions_v5 RENAME TO runtime_sessions;
 `;
+/**
+ * v0.9.1: one Milo conversation can use several runtimes, each keeping its own native session.
+ * The key becomes (chatId, runtime), and `syncedAt` marks the last point of the conversation that
+ * native session has seen (for incremental context when returning to it). Rows are copied unchanged;
+ * `syncedAt` starts unknown (NULL) rather than invented.
+ */
+export const migration6 = `
+  CREATE TABLE runtime_sessions_v6(
+    chatId TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    runtime TEXT NOT NULL CHECK(runtime IN ('codex','claude-code','cursor')),
+    route TEXT NOT NULL CHECK(route IN ('subscription','api-key')),
+    nativeId TEXT,
+    workspaceId TEXT,
+    directory TEXT,
+    model TEXT,
+    effort TEXT,
+    syncedAt TEXT,
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL,
+    PRIMARY KEY(chatId, runtime)
+  );
+  INSERT INTO runtime_sessions_v6(chatId,runtime,route,nativeId,workspaceId,directory,model,effort,syncedAt,createdAt,updatedAt)
+    SELECT chatId,runtime,route,nativeId,workspaceId,directory,model,effort,NULL,createdAt,updatedAt FROM runtime_sessions;
+  DROP TABLE runtime_sessions;
+  ALTER TABLE runtime_sessions_v6 RENAME TO runtime_sessions;
+`;
 export type RuntimeSessionRow = {
   chatId: string;
   runtime: 'codex' | 'claude-code' | 'cursor';
@@ -88,6 +114,8 @@ export type RuntimeSessionRow = {
   directory: string | null;
   model: string | null;
   effort: string | null;
+  /** Last conversation time this native session has seen; null when unknown. */
+  syncedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -187,7 +215,7 @@ export class Repository {
     this.db = new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
     const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
-    if (version > 5) {
+    if (version > 6) {
       this.db.close();
       throw new Error('This Milo database requires a newer application version.');
     }
@@ -215,6 +243,11 @@ export class Repository {
       this.transaction(() => {
         this.db.exec(migration5);
         this.db.exec('PRAGMA user_version=5');
+      });
+    if (version < 6)
+      this.transaction(() => {
+        this.db.exec(migration6);
+        this.db.exec('PRAGMA user_version=6');
       });
   }
   close() {
@@ -380,7 +413,7 @@ export class Repository {
     return {
       chat,
       messages,
-      runtime: chat.agentSessionId ? 'opencode' : this.setting(`chat.runtime/${id}`, 'opencode'),
+      runtime: this.setting<ChatDetail['runtime'] | null>(`chat.activeRuntime/${id}`, null) || (chat.agentSessionId ? 'opencode' : this.setting(`chat.runtime/${id}`, 'opencode')),
       antigravitySessionId: this.setting<{remoteId: string} | null>(`antigravity.session/${id}`, null)?.remoteId || null,
       pendingAgent: Boolean(this.pendingFirst(id)),
       pendingConfiguration: this.setting<ChatDetail['pendingConfiguration']>(
@@ -420,18 +453,51 @@ export class Repository {
       return this.chat(chatId).messages.find((m) => m.id === id)!;
     });
   }
-  runtimeSession(chatId: string): RuntimeSessionRow | null {
-    return this.get<RuntimeSessionRow>('SELECT * FROM runtime_sessions WHERE chatId=?', chatId) || null;
+  /** The native session of one runtime in a conversation (or, without a runtime, the most recent one). */
+  runtimeSession(chatId: string, runtime?: RuntimeSessionRow['runtime']): RuntimeSessionRow | null {
+    return (
+      (runtime
+        ? this.get<RuntimeSessionRow>('SELECT * FROM runtime_sessions WHERE chatId=? AND runtime=?', chatId, runtime)
+        : this.get<RuntimeSessionRow>('SELECT * FROM runtime_sessions WHERE chatId=? ORDER BY updatedAt DESC LIMIT 1', chatId)) || null
+    );
+  }
+  /** Every native session this conversation has used, oldest first. */
+  runtimeSessions(chatId: string): RuntimeSessionRow[] {
+    return this.all<RuntimeSessionRow>('SELECT * FROM runtime_sessions WHERE chatId=? ORDER BY createdAt', chatId);
   }
   saveRuntimeSession(row: Omit<RuntimeSessionRow, 'createdAt' | 'updatedAt'>) {
     const at = new Date().toISOString();
     this.run(
-      `INSERT INTO runtime_sessions(chatId,runtime,route,nativeId,workspaceId,directory,model,effort,createdAt,updatedAt)
-       VALUES(?,?,?,?,?,?,?,?,?,?)
-       ON CONFLICT(chatId) DO UPDATE SET nativeId=excluded.nativeId, workspaceId=excluded.workspaceId,
-         directory=excluded.directory, model=excluded.model, effort=excluded.effort, updatedAt=excluded.updatedAt`,
-      row.chatId, row.runtime, row.route, row.nativeId, row.workspaceId, row.directory, row.model, row.effort, at, at,
+      `INSERT INTO runtime_sessions(chatId,runtime,route,nativeId,workspaceId,directory,model,effort,syncedAt,createdAt,updatedAt)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?)
+       ON CONFLICT(chatId,runtime) DO UPDATE SET route=excluded.route, nativeId=excluded.nativeId, workspaceId=excluded.workspaceId,
+         directory=excluded.directory, model=excluded.model, effort=excluded.effort,
+         syncedAt=coalesce(excluded.syncedAt, runtime_sessions.syncedAt), updatedAt=excluded.updatedAt`,
+      row.chatId, row.runtime, row.route, row.nativeId, row.workspaceId, row.directory, row.model, row.effort, row.syncedAt ?? null, at, at,
     );
+  }
+  /** A compact, attributed event in the conversation: "Switched from Codex to Claude Code". */
+  addHandoffEvent(chatId: string, content: string, detail: Record<string, unknown>) {
+    const at = new Date().toISOString();
+    this.run(
+      'INSERT INTO messages(id,chatId,content,role,agentId,modelId,state,toolEvents,createdAt) VALUES(?,?,?,?,?,?,?,?,?)',
+      randomUUID(), chatId, content, 'system', 'milo:handoff', null, 'complete', JSON.stringify([{ id: String(detail.id || ''), name: 'handoff', status: String(detail.status || ''), target: '', detail: JSON.stringify(detail).slice(0, 20000) }]), at,
+    );
+    this.run('UPDATE chats SET updatedAt=? WHERE id=?', at, chatId);
+  }
+  /** Mark a handoff event as delivered (its context went with a message). */
+  markHandoffDelivered(chatId: string, handoffId: string) {
+    for (const row of this.all<{ id: string; toolEvents: string }>("SELECT id, toolEvents FROM messages WHERE chatId=? AND agentId='milo:handoff'", chatId)) {
+      const events = JSON.parse(row.toolEvents) as { id?: string; status?: string; detail?: string }[];
+      if (events[0]?.id !== handoffId) continue;
+      const detail = JSON.parse(events[0].detail || '{}');
+      events[0] = { ...events[0], status: 'delivered', detail: JSON.stringify({ ...detail, status: 'delivered' }) };
+      this.run('UPDATE messages SET toolEvents=? WHERE id=?', JSON.stringify(events), row.id);
+    }
+  }
+  /** This native session has now seen the conversation up to `at`. */
+  markRuntimeSynced(chatId: string, runtime: RuntimeSessionRow['runtime'], at = new Date().toISOString()) {
+    this.run('UPDATE runtime_sessions SET syncedAt=? WHERE chatId=? AND runtime=?', at, chatId, runtime);
   }
   /**
    * Record a CLI-runtime message. A draft conversation is created by its first user message,

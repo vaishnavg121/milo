@@ -54,6 +54,7 @@ import { runtimeLabel, type CliRuntimeId } from '../shared/runtimes';
 import { execFile } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
 import { AccountHub } from './accountHub';
+import { HandoffService } from './handoffService';
 import { installCommand } from './cliDiscovery';
 import { assertSafeCursorArguments, cursorEnvironment } from './cursorAcp';
 import { antigravityAccountStatus, type AccountRuntime } from '../shared/accounts';
@@ -90,6 +91,7 @@ let connectionProfiles: ConnectionProfiles;
 let nativeInstaller:AntigravityInstaller;
 let antigravitySetup: AntigravitySetup;
 let recovery:RecoveryService;
+let handoffs: HandoffService;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
@@ -368,6 +370,13 @@ async function dispatch(operation: Operation, input: any) {
         if(answer.response!==1)return false;
         antigravity.disconnectProfile(input.id);closeProfileTerminals(input.id);await antigravityCredentials.remove(input.id);return connectionProfiles.remove(input.id);
       }
+    }
+  }
+  if (operation.startsWith('handoff.')) {
+    switch (operation) {
+      case 'handoff.prepare': return handoffs.prepare(input.chatId, input.workspaceId, input.runtime);
+      case 'handoff.approve': return handoffs.approve(input.id, input.text);
+      case 'handoff.cancel': return handoffs.cancel(input.id);
     }
   }
   if (operation.startsWith('cliRuntime.') || operation === 'accounts.status') {
@@ -1008,6 +1017,24 @@ if (ownInstance)
       });
       // Restore earlier connections in the background: each CLI's own status check, after the window is up.
       setTimeout(() => cliRuntimes.restoreConnections(), 2000).unref();
+      handoffs = new HandoffService(repository, workspace, {
+        runtimeOf: (chatId) => antigravity.runtime(chatId),
+        busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation. Let it finish, or stop it, then switch.' : null),
+        unsaved: () => dirtyFiles,
+        redact: (text) => antigravityCredentials.redact(text),
+        openCodeSession: (chatId) => repository.chat(chatId).chat.agentSessionId || null,
+        destination: async (runtime) => {
+          if (runtime === 'antigravity')
+            return { blocked: 'Coding with Antigravity is not available yet in Milo (its tool restrictions are not verified, and Google does not allow personal sign-in for third-party apps).', contextWindow: null, mode: null };
+          if (runtime === 'opencode') return { blocked: null, contextWindow: null, mode: null };
+          const status = await cliRuntimes.status(runtime, false);
+          if (!status.detection.installed) return { blocked: `${runtimeLabel[runtime]} is not installed. Choose it in the model picker to install and connect it first.`, contextWindow: null, mode: null };
+          if (!status.gate.executionEnabled) return { blocked: status.gate.reason, contextWindow: null, mode: null };
+          if (!status.account.signedIn && !status.keyPresent)
+            return { blocked: `${runtimeLabel[runtime]} is not connected. Choose it in the model picker and Connect first; nothing was shared.`, contextWindow: null, mode: null };
+          return { blocked: null, contextWindow: null, mode: status.gate.workEnabled ? null : 'chat' };
+        },
+      });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
       agents = new AgentService(

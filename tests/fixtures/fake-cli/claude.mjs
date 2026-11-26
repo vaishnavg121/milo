@@ -31,7 +31,9 @@ if (args[0] === '--version') {
   process.stdin.on('data', (d) => (input += d));
   process.stdin.on('end', async () => {
     if (authMethod() === 'none') { out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Not logged in · Please run /login', session_id: sessionId }); process.exit(1); }
-    const text = JSON.parse(input.trim().split('\n')[0]).message.content[0].text;
+    const received = JSON.parse(input.trim().split('\n')[0]).message.content[0].text;
+    const text = received.includes('The user’s message:\n') ? received.split('The user’s message:\n').at(-1) : received;
+    log('prompt:' + received.slice(0, 80).replace(/\n/g, ' ') + (received.includes('The user’s message:') ? ' |message:' + received.split('The user’s message:\n').at(-1).slice(0, 60) : ''));
     out({ type: 'system', subtype: 'init', session_id: sessionId, model: opt('--model') || 'stub-default' });
     const rpc = async (body) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
     if (/edit/i.test(text)) {

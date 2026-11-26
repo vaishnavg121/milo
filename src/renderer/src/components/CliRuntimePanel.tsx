@@ -14,6 +14,7 @@ import { Check, Star } from 'lucide-react';
 import { modelKeys, type RuntimeControl } from './SessionToolbar';
 import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
 import { AccountFooter } from './AccountPanel';
+import { HandoffPanel } from './HandoffPanel';
 import { Brand, Button } from './ui';
 import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
 import { isLive, noticeText } from '../../../shared/turnLifecycle';
@@ -178,9 +179,11 @@ function CliPicker({
       setOpen(false);
     } catch (e) {
       const message = (e as Error).message;
-      setNotice(message);
-      // A conversation keeps its runtime; continuing elsewhere goes through a reviewed handoff.
-      if (/keeps its original runtime/i.test(message)) setHandoff(target);
+      // A conversation with history switches through a reviewed handoff instead.
+      if (/keeps its original runtime/i.test(message)) {
+        setNotice('');
+        setHandoff(target);
+      } else setNotice(message);
     }
   }
   async function toggleFavorite(id: string) {
@@ -277,7 +280,7 @@ function CliPicker({
             ) : (
               <>
                 <RuntimeSwitch current={runtime} disabled={live} onSelect={(id) => void switchTo(id)} />
-                {!ready ? (
+                {handoff ? null : !ready ? (
                   <div className="quick-empty">
                     <p role="status">
                       {!state
@@ -389,18 +392,22 @@ function CliPicker({
                     </div>
                   </>
                 )}
-                <AccountFooter runtime={runtime} route={state?.route || 'subscription'} manage={() => { setOpen(false); onConnect(); }} />
+                {!handoff && <AccountFooter runtime={runtime} route={state?.route || 'subscription'} manage={() => { setOpen(false); onConnect(); }} />}
               </>
             )}
             {notice && <p className="selection-notice" role="status">{notice}</p>}
             {handoff && (
-              <div className="selection-notice">
-                <ConnectionRecovery
-                  chatId={control.chatId}
-                  workspaceId={workspace?.id}
-                  issue={{ kind: 'runtime', title: `Continue with ${RUNTIME_NAMES.find(([id]) => id === handoff)?.[1]}`, message: `This conversation keeps ${name}. Review a continuation to carry the task on in another runtime; nothing is sent until you approve it.`, status: null, retryAfterSeconds: null, resetAt: null }}
-                />
-              </div>
+              <HandoffPanel
+                chatId={control.chatId}
+                target={handoff}
+                onCancel={() => setHandoff(null)}
+                onDone={(next, continueTask) => {
+                  setHandoff(null);
+                  setOpen(false);
+                  control.adopt?.(next);
+                  if (continueTask) control.continueTask?.();
+                }}
+              />
             )}
           </div>
         </ComposerPopover>

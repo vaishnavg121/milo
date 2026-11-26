@@ -63,11 +63,13 @@ if (args[0] === '--version') {
       case 'turn/start': {
         const threadId = m.params.threadId;
         const turnId = `turn-${++turnSeq}`;
-        const text = m.params.input[0].text;
+        const received = m.params.input[0].text;
+        const text = received.includes('The user’s message:\n') ? received.split('The user’s message:\n').at(-1) : received;
         const cwd = threads.get(threadId)?.cwd;
         const turn = { interrupted: false };
         turns.set(turnId, turn);
         log(`turn/start:${m.params.model}:${m.params.effort}:${m.params.sandboxPolicy.type}`);
+        log('prompt:' + received.slice(0, 80).replace(/\n/g, ' ') + (received.includes('The user’s message:') ? ' |message:' + received.split('The user’s message:\n').at(-1).slice(0, 60) : ''));
         reply({ turn: { id: turnId, items: [], status: 'inProgress' } });
         const note = (method, params) => out({ method, params: { threadId, turnId, ...params } });
         const say = async (words) => { for (const w of words) { if (turn.interrupted) return; note('item/agentMessage/delta', { itemId: 'msg', delta: w }); await new Promise((r) => setTimeout(r, 40)); } };
