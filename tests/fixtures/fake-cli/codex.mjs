@@ -35,11 +35,15 @@ if (args[0] === '--version') {
         setTimeout(() => { const s = read(); s.signedIn = true; writeFileSync(stateFile, JSON.stringify(s)); out({ method: 'account/login/completed', params: { loginId: 'login-1', success: true } }); }, 300);
         return;
       }
-      case 'model/list':
+      case 'model/list': {
+        // Test mode: a journey sets modelsFailOnce to see the picker's error and Retry.
+        const st = read();
+        if (st.modelsFailOnce) { st.modelsFailOnce = false; writeFileSync(stateFile, JSON.stringify(st)); return out({ id: m.id, error: { code: -32000, message: 'stub: model list unavailable' } }); }
         return reply({ data: [
           { id: 'stub-model', model: 'stub-model', displayName: 'Stub Model', isDefault: true, hidden: false, defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }], inputModalities: ['text'] },
           { id: 'stub-fast', model: 'stub-fast', displayName: 'Stub Fast', isDefault: false, hidden: false, defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low' }], inputModalities: ['text'] },
         ] });
+      }
       case 'thread/start': {
         const id = `thread-${threads.size + 1}`;
         threads.set(id, m.params);

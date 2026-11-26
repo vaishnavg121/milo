@@ -3,7 +3,6 @@ import type { CliActivity, CliModel, CliRuntimeId, CliRuntimeState } from '../..
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import type { Message } from '../../../shared/contracts';
-import type { RuntimeControl } from './SessionToolbar';
 import { useAgent } from '../agentState';
 import { request, useMilo } from '../state';
 import { AutoTextarea } from './AutoTextarea';
@@ -11,16 +10,14 @@ import { ComposerPopover } from './ComposerPopover';
 import { ConversationMessage } from './ConversationMessage';
 import { ConnectionRecovery } from './ConnectionRecovery';
 import { CliConnect } from './CliConnect';
+import { Check, Star } from 'lucide-react';
+import { modelKeys, type RuntimeControl } from './SessionToolbar';
+import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
+import { AccountFooter } from './AccountPanel';
 import { Brand, Button } from './ui';
 import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
 import { isLive, noticeText } from '../../../shared/turnLifecycle';
 
-const RUNTIMES: [CodingRuntime, string][] = [
-  ['opencode', 'OpenCode'],
-  ['antigravity', 'Antigravity'],
-  ['codex', 'Codex'],
-  ['claude-code', 'Claude Code'],
-];
 
 function DiffBlock({ diff }: { diff: string }) {
   return (
@@ -50,18 +47,45 @@ function ActivityCard({ item }: { item: CliActivity }) {
   );
 }
 
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+/** What the chip says: exactly what the next turn will use. */
+export function cliChipLabel(name: string, state: CliRuntimeState | null) {
+  if (!state) return `${name} · Choose model`;
+  const model = state.models.find((m) => m.id === state.model) || null;
+  const fallback = state.models.find((m) => m.isDefault) || null;
+  const modelText = model
+    ? model.name
+    : state.model
+      ? `${state.model}${state.modelUnavailable ? ' (unavailable)' : ''}`
+      : fallback
+        ? `Default (${fallback.name})`
+        : 'Default model';
+  const effortModel = model || (!state.model ? fallback : null);
+  const effortText = state.effort
+    ? cap(state.effort)
+    : effortModel?.defaultEffort
+      ? `Default (${cap(effortModel.defaultEffort)})`
+      : 'Default';
+  return `${name} · ${modelText} · ${effortText}`;
+}
+
+type OtherModel = { runtime: CodingRuntime; id: string; name: string; detail: string };
+
 /** The model chip and picker for a CLI runtime: runtime switch, search, models, thinking level. */
 function CliPicker({
   state,
   control,
   onConfigure,
   onConnect,
+  onRefresh,
   disabled,
 }: {
   state: CliRuntimeState | null;
   control: RuntimeControl;
   onConfigure: (input: { model?: string; effort?: string }) => Promise<void>;
   onConnect: () => void;
+  onRefresh: () => void;
   disabled: boolean;
 }) {
   const runtime = control.runtime as CliRuntimeId;
@@ -69,25 +93,135 @@ function CliPicker({
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<'models' | 'effort'>('models');
   const [query, setQuery] = useState('');
+  const [scope, setScope] = useState<'available' | 'favorites' | 'recent'>('available');
   const [notice, setNotice] = useState('');
+  const [handoff, setHandoff] = useState<CodingRuntime | null>(null);
+  const [others, setOthers] = useState<OtherModel[]>([]);
+  const [favorites, setFavorites] = useState<string[] | null>(null);
+  const [working, setWorking] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const { data } = useMilo();
+  const picker = useRef<HTMLDivElement>(null);
+  const { state: agent, workspace } = useAgent();
+  const live = state ? isLive(state.turn) : false;
   const model = state?.models.find((m) => m.id === state.model) || null;
+  const effortModel = model || (!state?.model ? state?.models.find((m) => m.isDefault) : null) || null;
   const ready = Boolean(state?.detection.installed && state.account.signedIn);
+  const stars = favorites ?? state?.favorites ?? [];
+  const recents = state?.recents || [];
+  const label = cliChipLabel(name, state);
+  const needle = query.trim().toLowerCase();
   const rows = useMemo(
-    () => (state?.models || []).filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(query.trim().toLowerCase())),
-    [state?.models, query],
+    () =>
+      (state?.models || [])
+        .filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(needle))
+        .filter((m) => scope === 'available' || (scope === 'favorites' ? stars.includes(m.id) : recents.includes(m.id))),
+    [state?.models, needle, scope, stars.join(), recents.join()],
   );
-  const recent = (data.preferences as { cliRecent?: string[] }).cliRecent || [];
-  const label = `${name} · ${model?.name || state?.model || 'Choose model'} · ${state?.effort ? state.effort[0].toUpperCase() + state.effort.slice(1) : 'Default'}`;
+  const recentRows = scope === 'available' && !needle ? recents.map((id) => rows.find((m) => m.id === id)).filter((m): m is CliModel => Boolean(m)).slice(0, 3) : [];
+  const featured = new Set(recentRows.map((m) => m.id));
+  const sorted = rows
+    .filter((m) => !featured.has(m.id))
+    .sort((a, b) => Number(b.id === state?.model) - Number(a.id === state?.model) || Number(stars.includes(b.id)) - Number(stars.includes(a.id)));
+
+  // Keyboard users keep their place: each step focuses its first control (as in the OpenCode picker).
+  useEffect(() => {
+    if (!open) return;
+    const target = step === 'effort' ? '[role=option][aria-selected=true], [role=option]' : 'input, [role=option], button';
+    const frame = requestAnimationFrame(() => picker.current?.querySelector<HTMLElement>(target)?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [open, step, Boolean(state?.account.signedIn)]);
+
+  // Search across runtimes: other runtimes' known models (cached lists only; nothing starts).
+  useEffect(() => {
+    if (!open) return;
+    setFavorites(null);
+    void request('cliRuntime.catalog', undefined)
+      .then((lists) => {
+        const cli = lists
+          .filter((l) => l.runtime !== runtime)
+          .flatMap((l) => l.models.map((m) => ({ runtime: l.runtime as CodingRuntime, id: m.id, name: m.name, detail: runtimeLabel[l.runtime] })));
+        const openCode = (agent?.catalogue.models || [])
+          .filter((m) => m.enabled && m.inProject)
+          .slice(0, 400)
+          .map((m) => ({ runtime: 'opencode' as CodingRuntime, id: `${m.providerId}/${m.id}`, name: m.name, detail: `OpenCode · ${m.providerId}` }));
+        setOthers([...cli, ...openCode]);
+      })
+      .catch(() => setOthers([]));
+  }, [open, runtime]);
+  const otherRows = needle ? others.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(needle)).slice(0, 12) : [];
+
   async function choose(input: { model?: string; effort?: string }) {
+    if (working) return;
     setNotice('');
+    setWorking(true);
     try {
       await onConfigure(input);
+      return true;
+    } catch (e) {
+      setNotice((e as Error).message);
+      return false;
+    } finally {
+      setWorking(false);
+    }
+  }
+  async function switchTo(target: CodingRuntime, then?: () => Promise<void>) {
+    setNotice('');
+    try {
+      await control.select(target);
+      await then?.();
+      setOpen(false);
+    } catch (e) {
+      const message = (e as Error).message;
+      setNotice(message);
+      // A conversation keeps its runtime; continuing elsewhere goes through a reviewed handoff.
+      if (/keeps its original runtime/i.test(message)) setHandoff(target);
+    }
+  }
+  async function toggleFavorite(id: string) {
+    const on = !stars.includes(id);
+    try {
+      setFavorites(await request('cliRuntime.favorite', { runtime, model: id, favorite: on }));
     } catch (e) {
       setNotice((e as Error).message);
     }
   }
+  const renderRow = (m: CliModel) => {
+    const starred = stars.includes(m.id);
+    return (
+      <div className="quick-model-row" key={m.id}>
+        <button
+          type="button"
+          role="option"
+          aria-selected={m.id === state?.model}
+          disabled={working}
+          title={m.name}
+          onClick={() =>
+            void choose({ model: m.id }).then((ok) => {
+              if (!ok) return;
+              if (m.efforts.length) setStep('effort');
+              else setOpen(false);
+            })
+          }
+        >
+          <span>
+            <strong>{m.name}</strong>
+            <small>{[m.verified ? name : `${name} · not verified yet`, m.isDefault ? 'default' : ''].filter(Boolean).join(' · ')}</small>
+          </span>
+          {m.id === state?.model && <Check size={15} aria-label="Current model" />}
+        </button>
+        <button
+          className="quick-star"
+          type="button"
+          aria-pressed={starred}
+          aria-label={(starred ? 'Remove favorite ' : 'Favorite ') + m.name}
+          onClick={() => void toggleFavorite(m.id)}
+        >
+          <Star size={15} fill={starred ? 'currentColor' : 'none'} />
+        </button>
+      </div>
+    );
+  };
+
   return (
     <div className="session-toolbar" aria-label={`${name} session configuration`}>
       <button
@@ -99,58 +233,54 @@ function CliPicker({
         aria-expanded={open}
         title={label}
         disabled={disabled}
+        data-unavailable={state?.modelUnavailable || undefined}
         onClick={() => {
           setStep('models');
           setQuery('');
+          setNotice('');
+          setHandoff(null);
           setOpen((v) => !v);
         }}
       >
         <span className="model-choice-label">{label}</span>
       </button>
       {open && button.current && (
-        <ComposerPopover anchor={button.current} close={() => setOpen(false)} title="Choose model">
-          <div className="quick-picker">
-            {step === 'effort' && model ? (
-              <div className="quick-model-list" role="listbox" aria-label="Thinking level">
-                <button type="button" onClick={() => setStep('models')}>Back</button>
-                {[null, ...model.efforts].map((effort) => (
+        <ComposerPopover
+          anchor={button.current}
+          close={() => setOpen(false)}
+          title="Choose model"
+          heading={step === 'effort' ? 'Thinking level' : 'Choose model'}
+          back={step === 'effort' ? () => setStep('models') : undefined}
+        >
+          <div className="quick-picker" ref={picker}>
+            {step === 'effort' && effortModel ? (
+              <div className="quick-efforts" role="listbox" aria-label="Thinking level" onKeyDown={modelKeys}>
+                {[null, ...effortModel.efforts].map((effort) => (
                   <button
                     key={effort || 'default'}
                     type="button"
                     role="option"
+                    disabled={working}
                     aria-selected={(state?.effort || null) === effort}
-                    onClick={() => void choose({ effort: effort || undefined }).then(() => setOpen(false))}
+                    onClick={() => void choose({ effort: effort || undefined }).then((ok) => ok && setOpen(false))}
                   >
-                    {effort ? effort[0].toUpperCase() + effort.slice(1) : `Default${model.defaultEffort ? ` (${model.defaultEffort})` : ''}`}
+                    {effort ? cap(effort) : `Default${effortModel.defaultEffort ? ` (${cap(effortModel.defaultEffort)})` : ''}`}
                   </button>
                 ))}
               </div>
             ) : (
               <>
-                <div className="quick-segments" role="group" aria-label="Runtime">
-                  {RUNTIMES.map(([id, title]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={id === runtime}
-                      disabled={state ? isLive(state.turn) : false}
-                      onClick={() => {
-                        if (id === runtime) return;
-                        void control.select(id).catch((e) => setNotice((e as Error).message));
-                      }}
-                    >
-                      {title}
-                    </button>
-                  ))}
-                </div>
+                <RuntimeSwitch current={runtime} disabled={live} onSelect={(id) => void switchTo(id)} />
                 {!ready ? (
                   <div className="quick-empty">
                     <p>
-                      {!state?.detection.installed
-                        ? `${name} is not installed.`
-                        : state.account.checked
-                          ? `${name} is not signed in.`
-                          : `Connect ${name} to see its models.`}
+                      {!state
+                        ? `Checking ${name}…`
+                        : !state.detection.installed
+                          ? `${name} is not installed.`
+                          : state.account.checked
+                            ? `${name} is not signed in.`
+                            : `Connect ${name} to see its models.`}
                     </p>
                     <button type="button" onClick={() => { setOpen(false); onConnect(); }}>
                       Connect {name}
@@ -162,40 +292,104 @@ function CliPicker({
                       autoFocus
                       className="picker-search-input"
                       aria-label="Search models"
-                      placeholder="Search models…"
+                      placeholder="Search models in every runtime…"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape' && query) {
+                          event.stopPropagation();
+                          setQuery('');
+                        } else if (event.key === 'ArrowDown') modelKeys(event);
+                        else if (event.key === 'Enter') {
+                          event.preventDefault();
+                          event.currentTarget.closest('.quick-picker')?.querySelector<HTMLButtonElement>('[role=option]:not(:disabled)')?.click();
+                        }
+                      }}
                     />
-                    <div className="quick-model-list" role="listbox" aria-label="Models">
-                      {[...rows].sort((a, b) => Number(recent.includes(b.id)) - Number(recent.includes(a.id))).map((m: CliModel) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          role="option"
-                          aria-selected={m.id === state?.model}
-                          onClick={() => void choose({ model: m.id }).then(() => (m.efforts.length ? setStep('effort') : setOpen(false)))}
-                        >
-                          <strong>{m.name}</strong>
-                          <span>{m.verified ? name : `${name} · not verified yet`}</span>
+                    <div className="quick-segments quick-filters" role="group" aria-label="Model list">
+                      {(['available', 'favorites', 'recent'] as const).map((filter) => (
+                        <button type="button" key={filter} aria-pressed={scope === filter} onClick={() => setScope(filter)}>
+                          {{ available: 'Available', favorites: 'Favorites', recent: 'Recent' }[filter]}
                         </button>
                       ))}
-                      {!rows.length && <p>No matching models.</p>}
                     </div>
-                    <div className="quick-actions">
-                      {Boolean(model?.efforts.length) && (
+                    <div
+                      className="quick-model-list"
+                      role="listbox"
+                      aria-label="Models"
+                      aria-busy={state?.modelsStatus === 'loading'}
+                      onKeyDown={modelKeys}
+                    >
+                      {state?.modelsStatus === 'loading' && !rows.length ? (
+                        <p role="status">Loading {name} models…</p>
+                      ) : state?.modelsStatus === 'error' ? (
+                        <div className="quick-empty" role="alert">
+                          <p>{state.modelsError}</p>
+                          <button type="button" onClick={onRefresh}>Retry</button>
+                        </div>
+                      ) : (
+                        <>
+                          {recentRows.length > 0 && (
+                            <div role="group" aria-label="Recently used">
+                              <small className="quick-group-label">Recently used</small>
+                              {recentRows.map(renderRow)}
+                            </div>
+                          )}
+                          {sorted.map(renderRow)}
+                          {!rows.length && <p>{scope === 'favorites' ? 'No favorites yet. Use the star next to a model.' : scope === 'recent' ? 'Nothing used recently.' : 'No matching models.'}</p>}
+                        </>
+                      )}
+                      {otherRows.length > 0 && (
+                        <div role="group" aria-label="Other runtimes">
+                          <small className="quick-group-label">Other runtimes</small>
+                          {otherRows.map((m) => (
+                            <div className="quick-model-row" key={`${m.runtime}:${m.id}`}>
+                              <button
+                                type="button"
+                                role="option"
+                                aria-selected={false}
+                                title={`${m.name} · ${m.detail}`}
+                                onClick={() =>
+                                  void switchTo(
+                                    m.runtime,
+                                    m.runtime === 'codex' || m.runtime === 'claude-code'
+                                      ? async () => void (await request('cliRuntime.configure', { runtime: m.runtime as CliRuntimeId, chatId: control.chatId, model: m.id }))
+                                      : undefined,
+                                  )
+                                }
+                              >
+                                <span>
+                                  <strong>{m.name}</strong>
+                                  <small>{m.detail} · switches runtime</small>
+                                </span>
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="quick-picker-footer">
+                      {Boolean(effortModel?.efforts.length) && (
                         <button type="button" onClick={() => setStep('effort')}>
-                          Thinking · {state?.effort || 'Default'}
+                          Thinking · {state?.effort ? cap(state.effort) : 'Default'}
                         </button>
                       )}
-                      <button type="button" onClick={() => { setOpen(false); onConnect(); }}>
-                        Connection
-                      </button>
                     </div>
                   </>
                 )}
+                <AccountFooter runtime={runtime} route={state?.route || 'subscription'} manage={() => { setOpen(false); onConnect(); }} />
               </>
             )}
             {notice && <p className="selection-notice" role="status">{notice}</p>}
+            {handoff && (
+              <div className="selection-notice">
+                <ConnectionRecovery
+                  chatId={control.chatId}
+                  workspaceId={workspace?.id}
+                  issue={{ kind: 'runtime', title: `Continue with ${RUNTIME_NAMES.find(([id]) => id === handoff)?.[1]}`, message: `This conversation keeps ${name}. Review a continuation to carry the task on in another runtime; nothing is sent until you approve it.`, status: null, retryAfterSeconds: null, resetAt: null }}
+                />
+              </div>
+            )}
           </div>
         </ComposerPopover>
       )}
@@ -423,6 +617,7 @@ export function CliRuntimePanel({
             control={control}
             disabled={busy}
             onConnect={() => setConnecting(true)}
+            onRefresh={() => void request('cliRuntime.refreshModels', { runtime }).catch((e) => setError(e.message)).finally(() => pollNow.current())}
             onConfigure={async (choice) => {
               setState(await request('cliRuntime.configure', { ...input, ...choice }));
             }}

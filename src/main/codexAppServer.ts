@@ -138,6 +138,7 @@ export class CodexAppServer {
       method: account?.type || 'none',
       plan: account?.type === 'chatgpt' ? account.planType || null : null,
       error: '',
+      email: typeof account?.email === 'string' ? account.email : null,
     };
   }
 
@@ -155,6 +156,7 @@ export class CodexAppServer {
             defaultEffort: m.defaultReasoningEffort ? String(m.defaultReasoningEffort) : null,
             verified: true,
             images: (m.inputModalities || ['text', 'image']).includes('image'),
+            isDefault: Boolean(m.isDefault),
           });
       cursor = page?.nextCursor || null;
     } while (cursor && models.length < 500);

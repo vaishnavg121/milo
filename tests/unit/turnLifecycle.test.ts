@@ -1,9 +1,5 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
-import os from 'node:os';
-import path from 'node:path';
 import {
   NO_EVENT_NOTICE_MS,
   STOP_CONFIRM_MS,
@@ -14,9 +10,7 @@ import {
   type TurnClock,
   type TurnSignal,
 } from '../../src/shared/turnLifecycle';
-import { Repository } from '../../src/main/database';
-import { CliRuntimeService } from '../../src/main/cliRuntimeService';
-import type { CliDetection, CliRuntimeId } from '../../src/shared/runtimes';
+import { cliServiceFixture } from '../support/cliServiceFixture';
 
 const run = (signals: TurnSignal[], from: TurnClock = idleClock()) => signals.reduce(nextTurn, from);
 
@@ -74,76 +68,7 @@ test('turn notice: quiet only after the documented timeout, never while an appro
 
 // ---------- the service: stand-in runtimes, real lifecycle, real database ----------
 
-type FakeClaude = { start: (t: string) => void; stop: () => void; stopped: boolean; event: (e: any) => void; exit: (code: number | null, gotResult: boolean) => void };
-
-async function fixture() {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'milo-turns-'));
-  const repo = new Repository(path.join(root, 'milo.sqlite3'));
-  const claudes: FakeClaude[] = [];
-  let codexClosed: (reason: string) => void = () => {};
-  const codex = {
-    stopped: false,
-    interruptRefused: false,
-    events: null as null | { notification: (m: string, p: any) => void },
-    start: async () => ({ checked: true, checkedAt: 'now', signedIn: true, method: 'chatgpt', plan: null, error: '' }),
-    readAccount: async () => ({ checked: true, checkedAt: 'now', signedIn: true, method: 'chatgpt', plan: null, error: '' }),
-    models: async () => [{ id: 'stub', name: 'Stub', efforts: [], defaultEffort: null, verified: true, images: false }],
-    rateLimits: async () => [],
-    hasThread: () => true,
-    startThread: async (_r: string, _m: string, _model: unknown, events: any) => {
-      codex.events = events;
-      return 'thread-1';
-    },
-    startTurn: async () => 'turn-1',
-    interrupt: async () => {
-      if (codex.interruptRefused) throw Error('no such turn');
-    },
-    close: () => {},
-  };
-  const service = new CliRuntimeService(
-    repo,
-    { root: () => root } as never,
-    { has: () => false, get: async () => null, set: async () => {}, remove: async () => {} },
-    {
-      approvals: { register: async () => ({ config: '{}', release: () => {} }) } as never,
-      dataRoot: path.join(root, 'cli'),
-      openUrl: async () => {},
-      executionOverride: true,
-      claudeStatus: async () => ({ checked: true, checkedAt: 'now', signedIn: true, method: 'claude.ai', plan: null, error: '' }),
-      makeClaudeTurn: (_exe, _cred, _opts, _cwd, onEvent, onExit) => {
-        const turn: FakeClaude = { stopped: false, start: () => {}, stop: () => {}, event: onEvent, exit: onExit };
-        claudes.push(turn);
-        return turn as never;
-      },
-      makeCodex: (_exe, _cred, closed) => {
-        codexClosed = closed;
-        return codex as never;
-      },
-    },
-  );
-  // Stand-in detection: no real CLI is started by these tests.
-  service.detect = async (runtime: CliRuntimeId) => {
-    const detection: CliDetection = { installed: true, path: `C:\\stub\\${runtime}.exe`, version: '0.0.0-stub', error: '', source: 'default', configuredPath: null };
-    (service as any).detections.set(runtime, detection);
-    return detection;
-  };
-  const chat = () => {
-    const id = randomUUID();
-    const at = new Date().toISOString();
-    repo.db.prepare('INSERT INTO chats VALUES(?,?,?,?,?,?)').run(id, 'turns', null, 0, at, at);
-    return id;
-  };
-  const assistant = (id: string) => repo.chat(id).messages.filter((m) => m.role === 'assistant');
-  return {
-    service, repo, claudes, codex, chat, assistant,
-    crashCodex: (reason: string) => codexClosed(reason),
-    close: async () => {
-      service.close();
-      repo.close();
-      await rm(root, { recursive: true, force: true }).catch(() => {});
-    },
-  };
-}
+const fixture = cliServiceFixture;
 
 test('service: a completed turn is saved once, however many end signals arrive', async () => {
   const f = await fixture();

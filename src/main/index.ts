@@ -53,6 +53,8 @@ import { validCodexLoginUrl } from './codexAppServer';
 import { runtimeLabel, type CliRuntimeId } from '../shared/runtimes';
 import { execFile } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
+import { AccountHub } from './accountHub';
+import { antigravityAccountStatus, type AccountRuntime } from '../shared/accounts';
 import { applicationURL } from './urlRouting';
 import { AgentService } from './agentService';
 import { ApplicationLogs } from './applicationLogs';
@@ -69,6 +71,11 @@ protocol.registerSchemesAsPrivileged([
 const ownInstance = app.requestSingleInstanceLock();
 if (!ownInstance) app.quit();
 let mainWindow: BrowserWindow | null = null;
+/** Account status: one source of truth, pushed to the window on every change. */
+const accountHub = new AccountHub();
+accountHub.on((snapshot) => {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('milo:accounts', snapshot);
+});
 let repository: Repository;
 let workspace: WorkspaceService;
 let agents: AgentService;
@@ -361,9 +368,25 @@ async function dispatch(operation: Operation, input: any) {
       }
     }
   }
-  if (operation.startsWith('cliRuntime.')) {
+  if (operation.startsWith('cliRuntime.') || operation === 'accounts.status') {
     switch (operation) {
       case 'cliRuntime.status': return cliRuntimes.status(input.runtime, input.refresh);
+      case 'cliRuntime.refreshModels': return cliRuntimes.refreshModels(input.runtime);
+      case 'cliRuntime.favorite': return cliRuntimes.favorite(input.runtime, input.model, input.favorite);
+      case 'cliRuntime.catalog': return cliRuntimes.catalog();
+      case 'accounts.status': {
+        const refresh = input?.refresh as AccountRuntime | undefined;
+        for (const runtime of ['codex', 'claude-code'] as CliRuntimeId[]) {
+          // Without a refresh this only runs `--version` once; no app-server or sign-in check starts.
+          if (refresh === runtime) {
+            await cliRuntimes.status(runtime, true, 'subscription');
+            if (cliRuntimes.account(runtime, 'api-key').keyPresent) await cliRuntimes.status(runtime, true, 'api-key');
+          } else await cliRuntimes.detect(runtime).catch(() => null);
+          for (const status of cliRuntimes.accountStatuses()) accountHub.set(status);
+        }
+        accountHub.set(antigravityAccountStatus(antigravitySetup.snapshot()));
+        return accountHub.snapshot();
+      }
       case 'cliRuntime.state': return cliRuntimes.state(input.runtime, input.chatId);
       case 'cliRuntime.configure': return cliRuntimes.configure(input.runtime, input.chatId, input);
       case 'cliRuntime.send': return cliRuntimes.send(input.runtime, input.chatId, input.workspaceId, input.text);
@@ -372,16 +395,19 @@ async function dispatch(operation: Operation, input: any) {
       case 'cliRuntime.login': return cliRuntimes.login(input.runtime);
       case 'cliRuntime.logout': {
         const name = runtimeLabel[input.runtime as CliRuntimeId];
+        const changing = input.intent === 'change-account';
         const answer = await dialog.showMessageBox(mainWindow!, {
-          type: 'warning', title: `Sign out of ${name}?`, message: `Sign out of ${name}?`,
-          detail: `This signs out ${name} for your whole Windows user, including outside Milo. Running ${name} conversations in Milo are stopped; their history stays. API-key connections are not changed.`,
-          buttons: ['Cancel', 'Sign out'], defaultId: 0, cancelId: 0,
+          type: 'warning',
+          title: changing ? `Change the ${name} account?` : `Sign out of ${name}?`,
+          message: changing ? `Change the ${name} account?` : `Sign out of ${name}?`,
+          detail: `${changing ? `Milo first signs out of ${name}, then opens its own sign-in so you can choose the other account. ` : ''}This signs out ${name} for your whole Windows user, including outside Milo. Running ${name} conversations in Milo are stopped; their history stays. API-key connections are not changed.`,
+          buttons: ['Cancel', changing ? 'Sign out and continue' : 'Sign out'], defaultId: 0, cancelId: 0,
         });
         if (answer.response !== 1) return (await cliRuntimes.status(input.runtime)).account;
         return cliRuntimes.logout(input.runtime, (exe) => new Promise<void>((resolve, reject) =>
           execFile(exe, ['auth', 'logout'], { env: runtimeEnvironment('claude-code', { route: 'subscription' }), shell: false, windowsHide: true, timeout: 30000 },
             (error) => (error ? reject(Error('Claude Code could not sign out.')) : resolve())),
-        ));
+        ), input.intent || 'sign-out');
       }
       case 'cliRuntime.saveKey': return cliRuntimes.saveKey(input.runtime, input.key);
       case 'cliRuntime.removeKey': return cliRuntimes.removeKey(input.runtime);
@@ -413,6 +439,8 @@ async function dispatch(operation: Operation, input: any) {
         const terminal = terminals.startProgram(detection.path, args, cwd, 120, 30, runtimeEnvironment(runtime, { route: 'subscription' }));
         const tabId = input.tabId || `terminal:cli:${randomUUID()}`;
         cliTabs.set(key, { tabId, terminal });
+        // Auto-refresh: when the CLI's own sign-in ends, ask its status interface again and push it.
+        if (login) void terminals.exited(terminal.id).then(() => cliRuntimes.status(runtime, true, 'subscription')).catch(() => {});
         if (!input.tabId) toolLaunches.add({ id: tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal });
         return { status: 'opened', tabId, terminal };
       }
@@ -922,6 +950,8 @@ if (ownInstance)
         },
         signOut: (executable, progress) => signOutOfCli(executable, app.getPath('temp'), progress),
       });
+      // Antigravity has no status command: publish what its own operations report (deduplicated).
+      setInterval(() => accountHub.set(antigravityAccountStatus(antigravitySetup.snapshot())), 1000).unref();
       const cliSecrets = new CliRuntimeSecrets(join(app.getPath('userData'), 'credentials'));
       await cliSecrets.load();
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
@@ -934,6 +964,7 @@ if (ownInstance)
         },
         // Verification harness only: never set for an ordinary profile.
         executionOverride: Boolean(process.env.MILO_TEST_DATA && process.env.MILO_VERIFY_CLI_EXECUTION === '1'),
+        publish: (status) => accountHub.set(status),
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),

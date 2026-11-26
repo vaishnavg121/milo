@@ -498,10 +498,13 @@ export function DockWorkspace({
             onClick={() => {
               setTerminalMenu((v) => !v);
               setAgyAvailability(null);
-              for (const runtime of ['codex', 'claude-code'] as const)
-                void request('cliRuntime.status', { runtime })
-                  .then((s) => setCliAvailability((v) => ({ ...v, [runtime]: s.detection.installed })))
-                  .catch(() => setCliAvailability((v) => ({ ...v, [runtime]: false })));
+              // Installation only (runs `--version`); no app-server or sign-in check starts.
+              void request('accounts.status', undefined)
+                .then((snapshot) => {
+                  for (const runtime of ['codex', 'claude-code'] as const)
+                    setCliAvailability((v) => ({ ...v, [runtime]: Boolean(snapshot.accounts.find((x) => x.runtime === runtime)?.installed) }));
+                })
+                .catch(() => setCliAvailability({ codex: false, 'claude-code': false }));
               void request('antigravity.detect', undefined)
                 .then((d) =>
                   setAgyAvailability(

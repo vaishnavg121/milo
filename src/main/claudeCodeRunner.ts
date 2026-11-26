@@ -19,7 +19,7 @@ export function claudeModels(verified: Set<string> = new Set()): CliModel[] {
     ['opus', 'Opus (alias)'],
     ['sonnet', 'Sonnet (alias)'],
     ['haiku', 'Haiku (alias)'],
-  ].map(([id, name]) => ({ id, name, efforts: CLAUDE_EFFORTS, defaultEffort: null, verified: verified.has(id), images: false }));
+  ].map(([id, name]) => ({ id, name, efforts: CLAUDE_EFFORTS, defaultEffort: null, verified: verified.has(id), images: false, isDefault: id === 'default' }));
 }
 
 export type ClaudeTurnOptions = {
@@ -84,8 +84,10 @@ export async function claudeAccount(
       checkedAt: at,
       signedIn: Boolean(status.loggedIn),
       method: String(status.authMethod || 'none'),
-      plan: null,
+      plan: typeof status.subscriptionType === 'string' ? status.subscriptionType : null,
       error: '',
+      // Reported by `claude auth status` itself; never read from credential files.
+      email: status.loggedIn && typeof status.email === 'string' ? status.email : null,
     };
   } catch {
     return { checked: true, checkedAt: at, signedIn: false, method: 'unknown', plan: null, error: 'Claude Code did not report its sign-in status.' };

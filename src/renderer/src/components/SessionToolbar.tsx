@@ -7,6 +7,10 @@ import { useAgent } from '../agentState';
 import { request, useMilo } from '../state';
 import { ComposerPopover } from './ComposerPopover';
 import { AntigravityConnect } from './AntigravityConnect';
+import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
+import { AccountFooter } from './AccountPanel';
+import { ConnectionRecovery } from './ConnectionRecovery';
+import type { CliRuntimeId } from '../../../shared/runtimes';
 
 export type SessionChoice = {
   providerId: string;
@@ -46,7 +50,7 @@ const eligible = (model: AgentModel) =>
 const activeOption = (option?: AcpOption) =>
   option?.values.find((value) => value.value === option.currentValue)?.name;
 
-function modelKeys(event: KeyboardEvent<HTMLElement>) {
+export function modelKeys(event: KeyboardEvent<HTMLElement>) {
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
   const parent = event.currentTarget.closest('.quick-picker') || event.currentTarget;
   const buttons = Array.from(
@@ -90,6 +94,8 @@ export function SessionToolbar({
   const [step, setStep] = useState<'models' | 'thinking'>('models');
   const [pending, setPending] = useState<{ model: AgentModel; agentId: string } | null>(null);
   const [notice, setNotice] = useState('');
+  const [handoff, setHandoff] = useState<CodingRuntime | null>(null);
+  const [others, setOthers] = useState<{ runtime: CliRuntimeId; id: string; name: string }[]>([]);
   const [localBusy, setLocalBusy] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [models, setModels] = useState<AgentModel[]>([]);
@@ -196,19 +202,28 @@ export function SessionToolbar({
     setStep('models');
     setPending(null);
     setNotice('');
+    setHandoff(null);
     setOpen(true);
+    // Search across runtimes: the CLI runtimes' known models (cached lists only; nothing starts).
+    void request('cliRuntime.catalog', undefined)
+      .then((lists) => setOthers(lists.flatMap((l) => l.models.map((m) => ({ runtime: l.runtime, id: m.id, name: m.name })))))
+      .catch(() => setOthers([]));
   }
   function setup(runtime: CodingRuntime, connect = true) {
     setOpen(false);
     if (runtimeControl?.setup) runtimeControl.setup(runtime, connect);
     else openSettings?.();
   }
-  async function switchRuntime(runtime: CodingRuntime) {
+  async function switchRuntime(runtime: CodingRuntime, then?: () => Promise<void>) {
     if (!runtimeControl || runtime === runtimeControl.runtime) return;
     try {
       await runtimeControl.select(runtime);
+      await then?.();
     } catch (error) {
-      setNotice((error as Error).message);
+      const message = (error as Error).message;
+      setNotice(message);
+      // A conversation keeps its runtime; continuing elsewhere goes through a reviewed handoff.
+      if (/keeps its original runtime/i.test(message)) setHandoff(runtime);
     }
   }
   async function connectNative() {
@@ -513,29 +528,7 @@ export function SessionToolbar({
             ) : (
               <>
                 {runtimeControl && (
-                  <div className="quick-segments" role="group" aria-label="Runtime">
-                    <button
-                      type="button"
-                      aria-pressed={!native}
-                      disabled={using}
-                      onClick={() => void switchRuntime('opencode')}
-                    >
-                      OpenCode
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={native}
-                      disabled={using}
-                      onClick={() => void switchRuntime('antigravity')}
-                    >
-                      Antigravity
-                    </button>
-                    {(['codex', 'claude-code'] as const).map((id) => (
-                      <button key={id} type="button" aria-pressed={false} disabled={using} onClick={() => void switchRuntime(id)}>
-                        {id === 'codex' ? 'Codex' : 'Claude Code'}
-                      </button>
-                    ))}
-                  </div>
+                  <RuntimeSwitch current={native ? 'antigravity' : 'opencode'} disabled={using} onSelect={(id) => void switchRuntime(id)} />
                 )}
                 {!ready ? (
                   <div className="quick-empty">
@@ -630,6 +623,36 @@ export function SessionToolbar({
                           {loading && !native ? 'Loading models…' : 'No matching available models.'}
                         </p>
                       )}
+                      {runtimeControl && query.trim() && (() => {
+                        const needle = query.trim().toLowerCase();
+                        const hits = others.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(needle)).slice(0, 12);
+                        return hits.length ? (
+                          <div role="group" aria-label="Other runtimes">
+                            <small className="quick-group-label">Other runtimes</small>
+                            {hits.map((m) => (
+                              <div className="quick-model-row" key={`${m.runtime}:${m.id}`}>
+                                <button
+                                  type="button"
+                                  role="option"
+                                  aria-selected={false}
+                                  title={m.name}
+                                  onClick={() =>
+                                    void switchRuntime(m.runtime, async () => {
+                                      await request('cliRuntime.configure', { runtime: m.runtime, chatId: runtimeControl.chatId, model: m.id });
+                                      setOpen(false);
+                                    })
+                                  }
+                                >
+                                  <span>
+                                    <strong>{m.name}</strong>
+                                    <small>{RUNTIME_NAMES.find(([id]) => id === m.runtime)?.[1]} · switches runtime</small>
+                                  </span>
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null;
+                      })()}
                       {!native && models.length < matches && (
                         <button
                           type="button"
@@ -661,10 +684,22 @@ export function SessionToolbar({
                 )}
               </>
             )}
+            {native && step !== 'thinking' && (
+              <AccountFooter runtime="antigravity" manage={() => setup('antigravity', false)} />
+            )}
             {(notice || error) && (
               <p className="selection-notice" role="status">
                 {notice || error}
               </p>
+            )}
+            {handoff && runtimeControl && (
+              <div className="selection-notice">
+                <ConnectionRecovery
+                  chatId={runtimeControl.chatId}
+                  workspaceId={workspace?.id}
+                  issue={{ kind: 'runtime', title: `Continue with ${RUNTIME_NAMES.find(([id]) => id === handoff)?.[1]}`, message: 'This conversation keeps its runtime. Review a continuation to carry the task on in another runtime; nothing is sent until you approve it.', status: null, retryAfterSeconds: null, resetAt: null }}
+                />
+              </div>
             )}
           </div>
         </ComposerPopover>

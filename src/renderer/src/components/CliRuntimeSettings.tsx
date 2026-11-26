@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import type { CliRuntimeId, CliRuntimeOperations } from '../../../shared/runtimes';
 import { runtimeLabel } from '../../../shared/runtimes';
 import { request } from '../state';
-import { useAgent } from '../agentState';
 import { Button } from './ui';
 import { SettingsGroup } from './SettingsControls';
 import { installCommands } from './CliConnect';
+import { AccountPanel, useAccounts } from './AccountPanel';
 
 const docs: Record<CliRuntimeId, [string, string][]> = {
   codex: [
@@ -27,11 +27,12 @@ type Status = CliRuntimeOperations['cliRuntime.status']['output'];
 /** Settings → AI & Agents section for one CLI runtime; mirrors the Antigravity section. */
 export function CliRuntimeSettings({ runtime }: { runtime: CliRuntimeId }) {
   const name = runtimeLabel[runtime];
-  const { workspace } = useAgent();
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [models, setModels] = useState<CliRuntimeOperations['cliRuntime.refreshModels']['output'] | null>(null);
+  const account = useAccounts().get(runtime);
   async function run(work: () => Promise<void>) {
     setBusy(true);
     setError('');
@@ -44,91 +45,42 @@ export function CliRuntimeSettings({ runtime }: { runtime: CliRuntimeId }) {
       setBusy(false);
     }
   }
-  const check = () => run(async () => setStatus(await request('cliRuntime.status', { runtime, refresh: true })));
   useEffect(() => {
-    // Nothing is shown as signed in until this session has asked the CLI.
+    // Nothing is shown as signed in until this session has asked the CLI. Re-read when the
+    // shared account status changes (sign-in, sign-out, key change, upgrade), so limits stay current.
     void request('cliRuntime.status', { runtime }).then(setStatus).catch((e) => setError(e.message));
-  }, [runtime]);
+  }, [runtime, account?.state, account?.version, account?.accountType]);
   const d = status?.detection;
-  const a = status?.account;
-  const signIn = () =>
-    run(async () => {
-      if (runtime === 'codex') {
-        setMessage('Codex opened its ChatGPT sign-in in your browser…');
-        await request('cliRuntime.login', { runtime });
-      } else {
-        await request('cliRuntime.terminal', { runtime, purpose: 'login' });
-        setMessage('Claude Code’s sign-in is open in a Work terminal tab. Finish there, then choose Check again.');
-        return;
-      }
-      setStatus(await request('cliRuntime.status', { runtime, refresh: true }));
-    });
-  const signOut = (thenSignIn: boolean) =>
-    run(async () => {
-      const account = await request('cliRuntime.logout', { runtime });
-      setStatus(await request('cliRuntime.status', { runtime, refresh: true }));
-      if (account.signedIn) return; // Cancelled in the confirmation.
-      setMessage('Signed out. The CLI confirmed that no account is signed in.');
-      if (thenSignIn) await signIn();
-    });
   const open = (url: string) => void request('link.open', { url }).catch((e) => setError(e.message));
   return (
     <SettingsGroup title={name} id={`${runtime}-management`} description={`Connection, account, installation and usage for ${name}.`}>
       <div className="antigravity-settings">
-        <h3>Connection</h3>
-        <p role="status">
-          {!d
-            ? 'Checking…'
-            : !d.installed
-              ? `${name} is not installed.`
-              : !a?.checked
-                ? 'Not checked yet.'
-                : a.signedIn
-                  ? `Signed in (${a.method}${a.plan ? `, ${a.plan} plan` : ''}). Checked ${new Date(a.checkedAt!).toLocaleTimeString()}.`
-                  : `Not signed in.${a.error ? ` ${a.error}` : ''}`}
-        </p>
-        <p className="muted">
-          {status?.gate.executionEnabled
-            ? `Running ${name} from Milo is enabled for this version.`
-            : status?.gate.reason}
-        </p>
-        <div className="settings-actions">
-          <Button disabled={busy} onClick={() => void check()}>Check again</Button>
-        </div>
-
         <h3>Account</h3>
-        <p>
+        <p className="muted">
           {runtime === 'codex'
             ? 'Codex keeps its own ChatGPT sign-in. Milo only asks Codex whether it is signed in.'
             : 'Claude Code keeps its own sign-in. Milo only runs `claude auth status`; it never reads credential files.'}
         </p>
-        <div className="settings-actions">
-          <Button disabled={busy || !d?.installed} onClick={() => void signIn()}>
-            {runtime === 'codex' ? 'Sign in with ChatGPT' : 'Sign in'}
-          </Button>
-          <Button
-            disabled={busy || !d?.installed || !workspace}
-            title={!workspace ? 'Open a folder first' : undefined}
-            onClick={() => void run(async () => void (await request('cliRuntime.terminal', { runtime, purpose: 'interactive', workspaceId: workspace!.id })))}
-          >
-            Open {runtime === 'codex' ? 'Codex CLI' : 'Claude Code'}
-          </Button>
-          <Button disabled={busy || !a?.signedIn} onClick={() => void signOut(true)}>Change account</Button>
-          <Button disabled={busy || !a?.signedIn} onClick={() => void signOut(false)}>Sign out</Button>
-        </div>
-        <p className="muted">Signing out affects {name} for your whole Windows user, including outside Milo.</p>
-
-        <h3>API key</h3>
-        <p>
-          {status?.keyPresent
-            ? 'An API key is saved (encrypted for your Windows user). Conversations use it only when you choose the API-key route.'
-            : `No API key saved. Add one from the ${name} Connect dialog.`}
+        <AccountPanel runtime={runtime} titled={false} />
+        <p className="muted">
+          {status?.gate.executionEnabled ? `Running ${name} from Milo is enabled for this version.` : status?.gate.reason}
         </p>
-        {status?.keyPresent && (
-          <Button disabled={busy} onClick={() => void run(async () => { await request('cliRuntime.removeKey', { runtime }); setStatus(await request('cliRuntime.status', { runtime })); })}>
-            Remove API key
+
+        <h3>Models</h3>
+        <p role="status">
+          {models
+            ? models.status === 'error'
+              ? models.error
+              : `${models.count} model${models.count === 1 ? '' : 's'} ${runtime === 'claude-code' ? 'listed (Claude Code’s documented aliases)' : 'reported by Codex'}.`
+            : runtime === 'claude-code'
+              ? 'Claude Code’s documented aliases. Each shows as verified once it has run here.'
+              : 'Loaded from Codex when you open the model picker.'}
+        </p>
+        <div className="settings-actions">
+          <Button disabled={busy || !d?.installed} onClick={() => void run(async () => setModels(await request('cliRuntime.refreshModels', { runtime })))}>
+            Refresh models
           </Button>
-        )}
+        </div>
 
         <h3>Installation</h3>
         <p>

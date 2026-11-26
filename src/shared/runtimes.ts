@@ -28,6 +28,10 @@ export type CliAccount = {
   method: string;
   plan: string | null;
   error: string;
+  /** Only when the CLI's official status interface reports it. */
+  email?: string | null;
+  /** A run failed with an authentication error after this status said signed in. */
+  expired?: boolean;
 };
 
 export type CliModel = {
@@ -38,6 +42,8 @@ export type CliModel = {
   /** False when the list is a documented alias rather than reported by the runtime itself. */
   verified: boolean;
   images: boolean;
+  /** The runtime's own default, used when no model is chosen. */
+  isDefault?: boolean;
 };
 
 export type CliActivity = {
@@ -82,6 +88,14 @@ export type CliRuntimeState = {
   effort: string | null;
   mode: 'chat' | 'work';
   gate: CliGate;
+  /** Model list for this route: loading, loaded, or failed (with the reason). */
+  modelsStatus: 'idle' | 'loading' | 'ready' | 'error';
+  modelsError: string;
+  favorites: string[];
+  /** Most recent first. */
+  recents: string[];
+  /** A chosen model the runtime no longer offers (the chip says so; Send is refused). */
+  modelUnavailable: boolean;
   nativeId: string | null;
   phase: 'idle' | 'connecting' | 'ready' | 'running' | 'error';
   turn: TurnPhase;
@@ -102,6 +116,11 @@ export type CliRuntimeState = {
 export type CliChatRequest = { runtime: CliRuntimeId; chatId: string; workspaceId?: string };
 
 export interface CliRuntimeOperations {
+  /** Reload a runtime's model list (Settings "Refresh models", picker Retry). */
+  'cliRuntime.refreshModels': { input: { runtime: CliRuntimeId }; output: { status: 'ready' | 'error'; count: number; error: string } };
+  'cliRuntime.favorite': { input: { runtime: CliRuntimeId; model: string; favorite: boolean }; output: string[] };
+  /** Cached model lists of the CLI runtimes, for search across runtimes. Starts nothing. */
+  'cliRuntime.catalog': { input: undefined; output: { runtime: CliRuntimeId; models: CliModel[]; ready: boolean }[] };
   'cliRuntime.status': {
     input: { runtime: CliRuntimeId; refresh?: boolean };
     output: { detection: CliDetection; account: CliAccount; keyPresent: boolean; gate: CliGate; rateLimits: CliRateLimit[] };
@@ -119,7 +138,7 @@ export interface CliRuntimeOperations {
   };
   /** Start the CLI's own sign-in (Codex: browser via app-server; Claude Code: terminal tab). */
   'cliRuntime.login': { input: { runtime: CliRuntimeId; workspaceId?: string }; output: CliAccount };
-  'cliRuntime.logout': { input: { runtime: CliRuntimeId }; output: CliAccount };
+  'cliRuntime.logout': { input: { runtime: CliRuntimeId; intent?: 'sign-out' | 'change-account' }; output: CliAccount };
   'cliRuntime.saveKey': { input: { runtime: CliRuntimeId; key: string }; output: boolean };
   'cliRuntime.removeKey': { input: { runtime: CliRuntimeId }; output: boolean };
   /** Open the CLI (or its own sign-in) as a Work tools terminal tab. */

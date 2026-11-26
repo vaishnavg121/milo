@@ -1,0 +1,94 @@
+import type { CodingRuntime } from '../../../shared/antigravity';
+import { accountSummary } from '../../../shared/accounts';
+import { useAgent } from '../agentState';
+import { useAccounts } from './AccountPanel';
+
+export const RUNTIME_NAMES: [CodingRuntime, string][] = [
+  ['opencode', 'OpenCode'],
+  ['antigravity', 'Antigravity'],
+  ['codex', 'Codex'],
+  ['claude-code', 'Claude Code'],
+];
+
+type Availability = { problem: string; action: 'install' | 'connect' | 'learn' | null; level: 'ok' | 'warn' | 'off' };
+
+const openSettings = () => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models' } }));
+
+/** Why a runtime can't run right now, from evidence only (nothing is guessed). */
+export function useRuntimeAvailability(): Record<CodingRuntime, Availability> {
+  const { get } = useAccounts();
+  const { state } = useAgent();
+  const ok: Availability = { problem: '', action: null, level: 'ok' };
+  const cli = (runtime: 'codex' | 'claude-code'): Availability => {
+    const s = get(runtime);
+    if (!s) return ok;
+    if (!s.installed) return { problem: 'Not installed', action: 'install', level: 'off' };
+    if (s.runtimeBlocked) return { problem: 'Blocked for this version', action: 'learn', level: 'off' };
+    if (s.state === 'signed-out' && !get(runtime, 'api-key')?.keyPresent) return { problem: 'Signed out', action: 'connect', level: 'warn' };
+    if (s.state === 'expired') return { problem: 'Session expired', action: 'connect', level: 'warn' };
+    if (s.state === 'error') return { problem: accountSummary(s), action: 'learn', level: 'warn' };
+    return ok;
+  };
+  return {
+    opencode: state && state.installed === false ? { problem: 'Not installed', action: 'install', level: 'off' } : ok,
+    antigravity: { problem: 'Coding not available yet', action: 'learn', level: 'off' },
+    codex: cli('codex'),
+    'claude-code': cli('claude-code'),
+  };
+}
+
+/**
+ * The runtime row at the top of every model picker. Every runtime stays selectable (choosing
+ * one shows how to set it up); one that cannot run says why in one line, with one action.
+ */
+export function RuntimeSwitch({
+  current,
+  disabled,
+  onSelect,
+}: {
+  current: CodingRuntime;
+  disabled?: boolean;
+  onSelect: (runtime: CodingRuntime) => void;
+}) {
+  const availability = useRuntimeAvailability();
+  const notes = RUNTIME_NAMES.filter(([id]) => id !== current && availability[id].problem);
+  const act = (id: CodingRuntime, action: Availability['action']) => {
+    if (action === 'connect') onSelect(id);
+    else openSettings();
+  };
+  return (
+    <>
+      <div className="quick-segments runtime-switch" role="group" aria-label="Runtime">
+        {RUNTIME_NAMES.map(([id, title]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={id === current}
+            disabled={disabled}
+            data-availability={availability[id].level}
+            title={availability[id].problem ? `${title}: ${availability[id].problem}` : title}
+            onClick={() => id !== current && onSelect(id)}
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+      {notes.length > 0 && (
+        <ul className="runtime-notes" aria-label="Runtimes that need attention">
+          {notes.map(([id, title]) => (
+            <li key={id}>
+              <span className="runtime-note-text" title={`${title}: ${availability[id].problem}`}>
+                <strong>{title}</strong> · {availability[id].problem}
+              </span>
+              {availability[id].action && (
+                <button type="button" onClick={() => act(id, availability[id].action)}>
+                  {{ install: 'Install', connect: 'Connect', learn: 'Learn why' }[availability[id].action!]}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

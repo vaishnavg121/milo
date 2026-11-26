@@ -1,4 +1,5 @@
 import type { CliRuntimeOperations } from './runtimes';
+import type { AccountOperations, AccountSnapshot } from './accounts';
 import type { RecoveryOperations } from './recovery';
 import type { ConnectionOperations } from './connections';
 import type { AntigravityOperations } from './antigravity';
@@ -119,7 +120,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations {
+  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };
@@ -181,6 +182,8 @@ export interface MiloBridge {
   onShortcut(
     listener: (action: 'search' | 'new-chat' | 'home' | 'settings' | 'preferences') => void,
   ): () => void;
+  /** Account status pushed by main whenever it changes. */
+  onAccounts(listener: (snapshot: AccountSnapshot) => void): () => void;
 }
 declare global {
   interface Window {

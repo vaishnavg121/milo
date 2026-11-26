@@ -64,7 +64,8 @@ export async function cliRuntimeJourney(
   const cliPicker = page.getByRole('dialog', { name: 'Choose model' });
   await cliPicker.getByRole('button', { name: 'Connect Codex', exact: true }).click();
   const connect = page.getByRole('dialog', { name: 'Connect Codex' });
-  await expect(connect.getByText(/Codex 0\.0\.0-stub found · signed in \(chatgpt, plus\)/)).toBeVisible({ timeout: 20000 });
+  await expect(connect.getByText('Codex 0.0.0-stub found')).toBeVisible({ timeout: 20000 });
+  await expect(connect.getByText(/Signed in · ChatGPT Plus/)).toBeVisible({ timeout: 20000 });
   await shot(page, 'connect-codex.png');
   await connect.getByRole('button', { name: 'Use this sign-in', exact: true }).click();
   await expect(connect).toBeHidden({ timeout: 20000 });
@@ -133,7 +134,7 @@ export async function cliRuntimeJourney(
   await claudeChip.click();
   await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: 'Connect Claude Code', exact: true }).click();
   const claudeConnect = page.getByRole('dialog', { name: 'Connect Claude Code' });
-  await expect(claudeConnect.getByText(/not signed in/)).toBeVisible({ timeout: 20000 });
+  await expect(claudeConnect.getByText(/Signed out/)).toBeVisible({ timeout: 20000 });
   await shot(page, 'connect-claude-code.png');
   await claudeConnect.getByRole('button', { name: 'Sign in with your Claude account', exact: true }).click();
   await expect(tabs(page, 'Claude Code sign-in')).toHaveAttribute('aria-selected', 'true', { timeout: 20000 });
@@ -141,7 +142,7 @@ export async function cliRuntimeJourney(
   await page.keyboard.press('Enter');
   await expect(page.getByText('Signed in to Claude Code.')).toBeVisible({ timeout: 20000 });
   await claudeChip.click();
-  await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: 'Connect Claude Code', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Choose model' }).getByLabel('Claude Code account').getByRole('button', { name: 'Manage', exact: true }).click(); // Already signed in by itself: the terminal's exit refreshed the status.
   await claudeConnect.getByRole('button', { name: 'Use this sign-in', exact: true }).click();
   await expect(claudeConnect).toBeHidden({ timeout: 20000 });
   await claudeChip.click();

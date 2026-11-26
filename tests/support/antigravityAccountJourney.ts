@@ -147,7 +147,7 @@ export async function antigravityAccountJourney(
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
     const account = page.getByRole('region', { name: 'Antigravity CLI Google account' });
-    await account.getByRole('button', { name: 'Sign Out', exact: true }).click();
+    await account.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(account.getByText(/Signed out\. Antigravity CLI confirmed/)).toBeVisible({ timeout: 20000 });
     expect((await journey()).prompts.at(-1).detail).toContain('1 open Gemini Enterprise conversation');
     expect(fake.state().signedIn).toBe('none');
