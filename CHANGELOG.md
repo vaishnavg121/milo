@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- Enable running Claude Code 2.1.332 from Milo: its live restriction checks passed (Chat mode cannot edit, writes outside the open folder are refused, a denied command does not run, an inherited API key cannot switch the account), and a resumed session keeps its memory.
+
 ## 0.8.0
 
 - Add Codex (official CLI, `codex app-server`) and Claude Code (official CLI, headless stream-json) as coding runtimes next to OpenCode and Antigravity: install guidance, the CLIs' own sign-in, API-key routes stored with DPAPI, models and thinking levels, Chat (read-only) and Work modes, approvals, Stop, diffs, usage, resume after restart, and Work terminal profiles.

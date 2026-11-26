@@ -30,8 +30,9 @@ import { acpResourceAllowed } from './antigravityAdapter';
 export const VERIFIED_EXECUTION: Record<CliRuntimeId, string[]> = {
   // 2026-11-25: checks (a)-(d) passed live; evidence/local/080/codex-live/restriction-results.json.
   codex: ['0.172.0'],
-  // Not verified: the Claude Code CLI is not signed in on this machine (owner action needed).
-  'claude-code': [],
+  // 2026-11-26: checks (a)-(d) passed live (run by the owner outside any Claude Code session);
+  // evidence/local/080/claude-live/restriction-results.json and route-check.json.
+  'claude-code': ['2.1.332'],
 };
 
 const APPROVAL_TIMEOUT_MS = 15 * 60_000;

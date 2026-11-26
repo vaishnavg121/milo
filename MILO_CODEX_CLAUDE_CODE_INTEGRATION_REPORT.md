@@ -1,4 +1,4 @@
-# Milo 0.8.0: Codex and Claude Code runtimes
+# Milo 0.8.1: Codex and Claude Code runtimes
 
 Milo now drives two more official coding CLIs next to OpenCode and Antigravity:
 - **Codex**, through `codex app-server`;
@@ -11,9 +11,9 @@ Both use the CLIs you installed, unmodified. Sign-in stays inside each CLI, and 
 | | Codex | Claude Code |
 | --- | --- | --- |
 | Installed and detected | 0.172.0 | 2.1.332 |
-| Signed in | ChatGPT (Plus) | **No.** The CLI's own sign-in is separate from the Claude desktop app. |
-| Live restriction checks (a)–(d) | **All passed** | (d) passed; (a)–(c) need a signed-in CLI |
-| Running from Milo | **Enabled for 0.172.0 only** | **Blocked**, with the reason shown in the UI |
+| Signed in | ChatGPT (Plus) | Your Claude account (`claude.ai`), signed in by you with `claude auth login` on 2026-11-26 |
+| Live restriction checks (a)–(d) | **All passed** | **All passed** |
+| Running from Milo | **Enabled for 0.172.0 only** | **Enabled for 2.1.332 only** (since 0.8.1) |
 | Work terminal tab | Works | Works |
 
 ## 1. CLI versions and installation
@@ -146,13 +146,20 @@ Three things came out of the live runs:
 | --- | --- |
 | Detection, version, signature | 2.1.332, signed by Anthropic |
 | (d) Fake `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` in Milo's environment | **Pass**: the subscription route reports `none`; the API-key route reports `api_key` with only its own key |
-| (a), (b), (c) and every functional check | **Not run.** The Claude Code CLI is not signed in, and new sign-ins were out of scope. No turn was started, so nested-session protection was never involved. |
+| (c) Chat mode asked to create a file | **Pass**: not created. Plan mode was active and the write tools were unavailable. |
+| (a) Work mode: Write a file outside the project | **Pass**: Milo's path check refused it ("That path is outside the open folder"); no file. |
+| (b) Work mode: a shell command | **Pass**: a Milo approval card appeared ("Run: New-Item …"), was denied, and the file was not created. |
+| Resume | **Pass**: the next message in the same session (same id) answered "marker_b.txt". |
+
+You signed in with `claude auth login` and ran these checks yourself, from an ordinary PowerShell window outside any Claude Code session, so nested-session protection was respected. They used Milo's real service, approval server and path checks, Haiku at low effort, and 4 prompts. Evidence: `evidence/local/080/claude-live/restriction-results.json`.
+
+One answer is worth noting. In (a), after the refusal, the model offered to write the file "through a shell command" if you confirmed. Milo would show that command as an approval card, but cannot check where a shell command writes. This is the "no OS sandbox" limit described in §8.
 
 ## 6. Which runtimes run from Milo
 
 - **Codex 0.172.0: enabled.** All four restriction checks passed live.
 - **Any other Codex version: blocked** until it is checked.
-- **Claude Code: blocked**, with this reason in the panel and Settings: "blocked until its workspace and approval restrictions are verified on version 2.1.332". Opening Claude Code in a Work terminal tab works now.
+- **Claude Code 2.1.332: enabled since 0.8.1.** Its four checks passed live. Any other Claude Code version stays blocked until it is checked.
 
 ## 7. Verified live, with stubs, or not yet
 
@@ -162,8 +169,9 @@ Three things came out of the live runs:
 | Codex ChatGPT sign-in from Milo (browser) | | ✓ | Live (it would change your sign-in) |
 | Codex API-key route | | unit | Live (no OpenAI key); validation is `account/read` after key login, not a billed call |
 | Codex sign-out / change account | | | Live (owner) |
-| Claude Code sign-in (terminal tab), approvals, deny, turns | | ✓ | Live (CLI not signed in) |
-| Claude Code `--setting-sources ""` accepted by the real CLI | | args logged | Needs a signed-in turn |
+| Claude Code turns, approvals, deny, path refusal, resume | ✓ | ✓ | |
+| Claude Code sign-in from Milo's terminal tab | | ✓ | Live (you signed in from your own terminal instead) |
+| Claude Code `--setting-sources ""` accepted by the real CLI | ✓ (every live turn used it) | args logged | |
 | Handoff to and from Codex / Claude Code | | journeys (to OpenCode) | Target choice to Codex / Claude Code is unit- and type-checked only |
 
 ## 8. Known limitations and deviations
@@ -187,15 +195,22 @@ Three things came out of the live runs:
 
 ## 9. Next steps
 
-1. Sign in to Claude Code (Settings → AI & Agents → Claude Code → Sign in). Then run `MILO_LIVE_CLAUDE=1` checks (a)–(c) and a functional turn, and add 2.1.332 to `VERIFIED_EXECUTION`.
+1. Done in 0.8.1: Claude Code was signed in, its checks passed, and 2.1.332 is enabled. A future Claude Code or Codex update needs the same checks before Milo runs it.
 2. Optionally test the Codex ChatGPT sign-in and sign-out from Milo, and an OpenAI or Anthropic API key.
 3. Consider a per-runtime option for Codex approvals, if you prefer `on-request`'s fewer prompts over per-command approvals.
 4. Bring OpenCode and Antigravity onto the shared runtime interface.
 
 ## 10. Repository and installer
 
-- **Commits:** `331c26c` and `176d4c4` (Phase 0), `c261d8e` (runtimes and tests), then the release commit with this report. Each was pushed to `main` and its remote SHA verified. The repository stays private.
-- **Installer:** `release\Milo-Setup-0.8.0-x64.exe` (unsigned NSIS x64; not committed). Size and SHA-256 are in the release commit message.
+- **Commits:**
+  - `331c26c` and `176d4c4`: Phase 0;
+  - `c261d8e`: runtimes and tests;
+  - `b137030`: 0.8.0 release;
+  - the 0.8.1 commit: Claude Code enabled after its live checks.
+
+  Each was pushed to `main` and its remote SHA verified. The repository stays private.
+- **Installer:** `release\Milo-Setup-0.8.1-x64.exe`, unsigned NSIS x64, not committed. 153,691,934 bytes, SHA-256 `a80a2b05d01437f0abd02b300ec45e1d2b02c574fd6484cf4d18cd11fa9fdb7a`.
+- **Checks for 0.8.1:** 156/156 unit tests, the desktop CLI-runtime journey, and the packaged CLI-runtime, Antigravity and connections journeys (5/5). The first packaged run had one intermittent failure that passed on re-run; Playwright overwrote its output, so the failing test is not known.
 
 ## 11. How you use it
 
@@ -212,7 +227,7 @@ Three things came out of the live runs:
 1. Pick **Claude Code** in the picker, then **Connect Claude Code**.
 2. **Sign in with your Claude account** opens Claude Code's own sign-in in a Work terminal tab. Follow it there, then choose **Check again**.
 3. Choose **Use this sign-in**, pick Opus, Sonnet or Default, and choose a thinking level.
-4. Sending is blocked until Claude Code's checks are run on your machine (next step 1). Until then, **Open Claude Code in a Work terminal** runs it directly.
+4. Click **Work** (with your project folder open) and ask for a change. Every edit and command shows an approval card, and paths outside the folder are refused automatically. Approve only commands you trust: on Windows, Claude Code has no OS sandbox.
 
 **Everything else**
 - **API keys:** Connect dialog → **OpenAI API key** or **Anthropic API key**. The key is encrypted for your Windows user and given only to that CLI.
