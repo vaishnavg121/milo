@@ -206,8 +206,8 @@ export function AccountPanel({
     if (runtime !== 'antigravity') onSignedIn?.();
   }, [status?.state]);
 
-  async function run(work: () => Promise<void>) {
-    if (busy) return; // A second click while an action runs does nothing.
+  async function run(work: () => Promise<void>, guard: boolean = busy) {
+    if (guard) return; // A second click while an action runs does nothing.
     setPending(true);
     setError('');
     setMessage('');
@@ -261,6 +261,7 @@ export function AccountPanel({
           if (intent === 'change-account') await signInWork();
         });
 
+  /** Opening the CLI is not an account action: it waits only for another open, not for a sign-in or sign-out. */
   async function openCli(chooseFolder = false) {
     await run(async () => {
       let id = workspace?.id;
@@ -282,7 +283,7 @@ export function AccountPanel({
         if (/Open a folder|explicitly selected workspace/i.test((cause as Error).message)) setNeedsFolder(true);
         else throw cause;
       }
-    });
+    }, pending);
   }
 
   const saveKey = () =>

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.1
+
+- Switch agents within one conversation. Choosing another runtime shows a short handoff of what will be passed on (objective, your instructions verbatim, recent messages, changed files, recorded tool results, possibly incomplete operations), with the exact text to review or edit; it goes once, with your next message. Returning to an earlier agent resumes its own session with only what changed since.
+- Keep one native session, model choice and turn record per runtime in each conversation (database v6, rows copied unchanged).
+- Connect once: Milo re-checks previously signed-in runtimes after a restart and checks an installed runtime by itself before ever showing Connect. Missing CLIs can be installed from their Connect overlay; OpenCode connects inside the picker.
+- Save turns that are running when Milo closes as interrupted, and leave no runtime process behind.
+- Fix a Codex model choice carrying over to Claude Code, a runtime's events reaching a replaced turn record after a switch, and Open CLI doing nothing right after a sign-in or sign-out.
+
 ## 0.9.0
 
 - Add Cursor as the fifth runtime through its official ACP server (`agent acp`):

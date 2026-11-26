@@ -225,3 +225,37 @@ test('secret redaction and sensitive paths', () => {
   for (const p of ['.env', 'config/.env.local', 'id_rsa', 'certs/server.pem', 'credentials.json', 'secrets.yaml']) assert.ok(sensitivePath(p), p);
   for (const p of ['calc.py', 'environment.md', 'src/keyboard.ts']) assert.ok(!sensitivePath(p), p);
 });
+
+test('every directed runtime pair: allowed pairs queue context for the destination; blocked ones share nothing', async () => {
+  const runtimes: CodingRuntime[] = ['opencode', 'antigravity', 'codex', 'claude-code', 'cursor'];
+  const { f, handoffs } = await setup();
+  const results: string[] = [];
+  try {
+    for (const from of runtimes)
+      for (const to of runtimes) {
+        if (from === to) continue;
+        const id = f.chat();
+        f.repo.saveSetting(`chat.runtime/${id}`, from);
+        f.repo.saveSetting(`chat.activeRuntime/${id}`, from);
+        f.repo.addRuntimeMessage(id, 'user', `Task for ${from}. Do not delete anything.`, { runtime: 'codex' });
+        const p = await handoffs.prepare(id, undefined, to);
+        if (to === 'antigravity') {
+          assert.match(String(p.blocked), /not available yet/, `${from}->${to}`);
+          assert.equal(f.repo.setting(`chat.pendingContext/${id}/${to}`, null), null);
+          results.push(`${from}->${to}:blocked`);
+          continue;
+        }
+        assert.equal(p.blocked, null, `${from}->${to}`);
+        assert.ok(p.checkpoint.constraints.includes('Do not delete anything.'), `${from}->${to} keeps the instruction`);
+        await handoffs.approve(p.id, p.text);
+        assert.equal(f.repo.chat(id).runtime, to, `${from}->${to} active runtime`);
+        assert.ok(HandoffService.consume(f.repo, id, to)?.includes('Task for'), `${from}->${to} queued once for ${to}`);
+        assert.equal(HandoffService.consume(f.repo, id, from), null);
+        results.push(`${from}->${to}:ok`);
+      }
+    assert.equal(results.length, 20);
+    assert.equal(results.filter((r) => r.endsWith(':ok')).length, 16);
+  } finally {
+    await f.close();
+  }
+});
