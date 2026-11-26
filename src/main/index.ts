@@ -54,6 +54,7 @@ import { runtimeLabel, type CliRuntimeId } from '../shared/runtimes';
 import { execFile } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
 import { AccountHub } from './accountHub';
+import { installCommand } from './cliDiscovery';
 import { assertSafeCursorArguments, cursorEnvironment } from './cursorAcp';
 import { antigravityAccountStatus, type AccountRuntime } from '../shared/accounts';
 import { applicationURL } from './urlRouting';
@@ -417,6 +418,38 @@ async function dispatch(operation: Operation, input: any) {
         const exe = input.runtime === 'codex' ? 'codex.exe' : input.runtime === 'cursor' ? 'cursor-agent.cmd' : 'claude.exe';
         const chosen = await dialog.showOpenDialog(mainWindow!, { title: `Choose ${exe}`, filters: [{ name: exe, extensions: [input.runtime === 'cursor' ? 'cmd' : 'exe'] }], properties: ['openFile'] });
         return chosen.canceled || !chosen.filePaths[0] ? cliRuntimes.detect(input.runtime) : cliRuntimes.setExecutable(input.runtime, chosen.filePaths[0]);
+      }
+      case 'cliRuntime.install': {
+        const runtime = input.runtime as CliRuntimeId;
+        const name = runtimeLabel[runtime];
+        const key = `cli-install:${runtime}`;
+        const existing = cliTabs.get(key);
+        // A second Install while one runs focuses it instead of starting another installer.
+        if (existing && terminals.isRunning(existing.terminal.id)) {
+          toolLaunches.add({ id: existing.tabId, request: randomUUID(), kind: 'terminal', title: `${name} install`, profile: 'cli-install', terminal: existing.terminal });
+          return { status: 'running', tabId: existing.tabId };
+        }
+        if ((await cliRuntimes.detect(runtime)).installed) return { status: 'cancelled', tabId: null };
+        const answer = await dialog.showMessageBox(mainWindow!, {
+          type: 'question', title: `Install ${name}?`, message: `Install ${name} with its official installer?`,
+          detail: `Milo runs this official command for your Windows user (no administrator rights) in a Work terminal tab you can watch:\n\n${installCommand[runtime]}\n\nIt downloads from the provider and adds the CLI to your user PATH. When it finishes, Milo checks the installed version and continues with the CLI's own sign-in.`,
+          buttons: ['Cancel', 'Install'], defaultId: 0, cancelId: 0,
+        });
+        if (answer.response !== 1) return { status: 'cancelled', tabId: null };
+        const cwd = join(app.getPath('userData'), 'cli-signin');
+        await mkdir(cwd, { recursive: true });
+        // A fixed, provider-published command only; never text from the renderer.
+        const shell = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+        const terminal = terminals.startProgram(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', installCommand[runtime]], cwd, 120, 30, runtimeEnvironment(runtime, { route: 'subscription' }));
+        const tabId = `terminal:cli:${randomUUID()}`;
+        cliTabs.set(key, { tabId, terminal });
+        toolLaunches.add({ id: tabId, request: randomUUID(), kind: 'terminal', title: `${name} install`, profile: 'cli-install', terminal });
+        // When the installer ends, detect again; the account and picker views follow by themselves.
+        void terminals.exited(terminal.id).then(async () => {
+          const detection = await cliRuntimes.detect(runtime);
+          if (detection.installed) await cliRuntimes.status(runtime, true, 'subscription').catch(() => {});
+        }).catch(() => {});
+        return { status: 'started', tabId };
       }
       case 'cliRuntime.terminal': {
         const runtime = input.runtime as CliRuntimeId;
@@ -973,6 +1006,8 @@ if (ownInstance)
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),
       });
+      // Restore earlier connections in the background: each CLI's own status check, after the window is up.
+      setTimeout(() => cliRuntimes.restoreConnections(), 2000).unref();
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
       agents = new AgentService(

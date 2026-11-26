@@ -540,7 +540,18 @@ export function SessionToolbar({
                     <button
                       type="button"
                       disabled={using}
-                      onClick={() => native ? void connectNative() : setup('opencode')}
+                      onClick={() =>
+                        native
+                          ? void connectNative()
+                          : state && state.installed === false
+                            ? setup('opencode')
+                            : // Connect in place: the picker stays open and fills with models.
+                              void run(async () => {
+                                let id = workspace?.id;
+                                if (!id) id = (await request('workspace.open', {}))?.activeId || undefined;
+                                if (id) await request('agent.connect', { workspaceId: id });
+                              }).catch((e) => setNotice((e as Error).message))
+                      }
                     >
                       {using
                         ? 'Connecting…'

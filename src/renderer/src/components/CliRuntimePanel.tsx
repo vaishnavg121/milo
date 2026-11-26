@@ -279,18 +279,24 @@ function CliPicker({
                 <RuntimeSwitch current={runtime} disabled={live} onSelect={(id) => void switchTo(id)} />
                 {!ready ? (
                   <div className="quick-empty">
-                    <p>
+                    <p role="status">
                       {!state
                         ? `Checking ${name}…`
                         : !state.detection.installed
-                          ? `${name} is not installed.`
+                          ? `${name} is not installed. Connect installs it with ${name}’s official installer, after you approve.`
                           : state.account.checked
-                            ? `${name} is not signed in.`
-                            : `Connect ${name} to see its models.`}
+                            ? state.account.error
+                              ? `${name} did not answer its sign-in check: ${state.account.error}`
+                              : `${name} is not signed in.`
+                            : state.lastSignedIn
+                              ? `Checking your ${name} sign-in…`
+                              : `Checking ${name}…`}
                     </p>
-                    <button type="button" onClick={() => { setOpen(false); onConnect(); }}>
-                      Connect {name}
-                    </button>
+                    {(!state || !state.detection.installed || state.account.checked) ? (
+                      <button type="button" onClick={() => { setOpen(false); onConnect(); }}>
+                        {state && !state.detection.installed ? `Install ${name}` : `Connect ${name}`}
+                      </button>
+                    ) : null}
                   </div>
                 ) : (
                   <>

@@ -124,8 +124,11 @@ export function AccountPanel({
   onSignedIn,
   onKeyReady,
   onLaunched,
+  autoSignIn = false,
 }: {
   runtime: AccountRuntime;
+  /** Just installed from the Connect overlay: go straight on to the CLI's own sign-in. */
+  autoSignIn?: boolean;
   compact?: boolean;
   titled?: boolean;
   /** Called once a sign-in is confirmed (e.g. a Connect dialog continues). */
@@ -189,6 +192,12 @@ export function AccountPanel({
   // Only a sign-in started here continues a waiting dialog; an existing sign-in waits for
   // the user to choose "Use this sign-in".
   const signInStarted = useRef(false);
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoSignIn || autoStarted.current || status?.state !== 'signed-out') return;
+    autoStarted.current = true;
+    void signIn();
+  }, [autoSignIn, status?.state]);
   useEffect(() => {
     if (status?.state !== 'signed-in' || !signInStarted.current) return;
     signInStarted.current = false;

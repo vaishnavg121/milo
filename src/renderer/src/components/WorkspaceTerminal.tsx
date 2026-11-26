@@ -374,6 +374,7 @@ export function AntigravityTerminal({
     'claude-code-login': 'Claude Code sign-in',
     'cursor-cli': 'Cursor',
     'cursor-login': 'Cursor sign-in',
+    'cli-install': 'CLI installer',
   }[profile];
   useEffect(() => setFocus(focusToken), [focusToken]);
   useEffect(() => {

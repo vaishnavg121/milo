@@ -109,6 +109,10 @@ export type CliRuntimeState = {
   recents: string[];
   /** A chosen model the runtime no longer offers (the chip says so; Send is refused). */
   modelUnavailable: boolean;
+  /** The runtime's own status is being checked now (e.g. after a restart); nothing to connect yet. */
+  accountChecking: boolean;
+  /** Last verified sign-in from an earlier app session (non-secret metadata), shown while re-checking. */
+  lastSignedIn: { method: string; plan: string | null; checkedAt: string } | null;
   nativeId: string | null;
   phase: 'idle' | 'connecting' | 'ready' | 'running' | 'error';
   turn: TurnPhase;
@@ -155,6 +159,8 @@ export interface CliRuntimeOperations {
   'cliRuntime.saveKey': { input: { runtime: CliRuntimeId; key: string }; output: boolean };
   'cliRuntime.removeKey': { input: { runtime: CliRuntimeId }; output: boolean };
   /** Open the CLI (or its own sign-in) as a Work tools terminal tab. */
+  /** Run the runtime's official installer (fixed command) in a visible Work terminal tab, after confirmation. */
+  'cliRuntime.install': { input: { runtime: CliRuntimeId }; output: { status: 'started' | 'running' | 'cancelled'; tabId: string | null } };
   'cliRuntime.terminal': {
     input: { runtime: CliRuntimeId; purpose: 'interactive' | 'login'; workspaceId?: string; tabId?: string };
     output: { status: 'opened' | 'focused'; tabId: string; terminal: { id: string; pid: number; cwd: string } };

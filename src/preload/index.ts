@@ -5,7 +5,7 @@ const operations: Operation[] = [
   'recovery.prepare', 'recovery.accept', 'antigravity.install', 'antigravity.cliAccount',
   'connections.list', 'connections.add', 'connections.update', 'connections.remove', 'connections.bind', 'connections.current',
   'connections.saveKey',
-  'tools.take', 'antigravity.setup', 'antigravity.setupCancel', 'antigravity.terminal', 'cliRuntime.status', 'cliRuntime.refreshModels', 'cliRuntime.favorite', 'cliRuntime.catalog', 'accounts.status', 'cliRuntime.state', 'cliRuntime.configure', 'cliRuntime.send', 'cliRuntime.stop', 'cliRuntime.approve', 'cliRuntime.login', 'cliRuntime.logout', 'cliRuntime.saveKey', 'cliRuntime.removeKey', 'cliRuntime.executable', 'cliRuntime.terminal', 'antigravity.credentials', 'antigravity.inspect',
+  'tools.take', 'antigravity.setup', 'antigravity.setupCancel', 'antigravity.terminal', 'cliRuntime.status', 'cliRuntime.refreshModels', 'cliRuntime.install', 'cliRuntime.favorite', 'cliRuntime.catalog', 'accounts.status', 'cliRuntime.state', 'cliRuntime.configure', 'cliRuntime.send', 'cliRuntime.stop', 'cliRuntime.approve', 'cliRuntime.login', 'cliRuntime.logout', 'cliRuntime.saveKey', 'cliRuntime.removeKey', 'cliRuntime.executable', 'cliRuntime.terminal', 'antigravity.credentials', 'antigravity.inspect',
   'runtime.get', 'runtime.select', 'antigravity.detect', 'antigravity.state',
   'antigravity.executable',
   'antigravity.connect', 'antigravity.authenticate', 'antigravity.configure',

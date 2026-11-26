@@ -55,7 +55,8 @@ export function RuntimeSwitch({
   const availability = useRuntimeAvailability();
   const notes = RUNTIME_NAMES.filter(([id]) => id !== current && availability[id].problem);
   const act = (id: CodingRuntime, action: Availability['action']) => {
-    if (action === 'connect') onSelect(id);
+    // Install and Connect happen in the picker of that runtime; only explanations open Settings.
+    if (action === 'connect' || action === 'install') onSelect(id);
     else openSettings();
   };
   return (

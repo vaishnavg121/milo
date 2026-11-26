@@ -48,6 +48,7 @@ export function CliConnect({
   const { get, refresh } = useAccounts();
   const status = get(runtime);
   const [busy, setBusy] = useState(false);
+  const [installing, setInstalling] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     // Fresh evidence when the dialog opens: nothing is shown as connected from memory.
@@ -78,11 +79,29 @@ export function CliConnect({
         {status && !status.installed ? (
           <section aria-label={`Install ${name}`}>
             <p>
-              Install {name} with its official command in PowerShell, then choose Check again. Milo does not
-              install it for you.
+              {installing
+                ? `Installing ${name} in the “${name} install” Work terminal tab. Milo continues with sign-in when it finishes.`
+                : `${name} needs its official CLI. Milo can run ${name}’s own installer for your Windows user (no administrator rights) after you confirm.`}
             </p>
             <pre className="install-command">{installCommands[runtime]}</pre>
             <div className="settings-actions">
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() =>
+                  void (async () => {
+                    setError('');
+                    try {
+                      const result = await request('cliRuntime.install', { runtime });
+                      if (result.status !== 'cancelled') setInstalling(true);
+                    } catch (e) {
+                      setError((e as Error).message);
+                    }
+                  })()
+                }
+              >
+                {installing ? 'Show installer' : `Install ${name}`}
+              </Button>
               <Button onClick={() => void request('clipboard.write', { text: installCommands[runtime] })}>Copy command</Button>
               <Button disabled={busy} onClick={() => void refresh(runtime).catch((e) => setError(e.message))}>
                 Check again
@@ -107,6 +126,7 @@ export function CliConnect({
               onSignedIn={() => void use('subscription')}
               onKeyReady={() => void use('api-key')}
               onLaunched={close}
+              autoSignIn={installing}
             />
           </>
         )}

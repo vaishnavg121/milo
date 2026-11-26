@@ -62,14 +62,11 @@ export async function cliRuntimeJourney(
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
   await chip.click();
   const cliPicker = page.getByRole('dialog', { name: 'Choose model' });
-  await cliPicker.getByRole('button', { name: 'Connect Codex', exact: true }).click();
-  const connect = page.getByRole('dialog', { name: 'Connect Codex' });
-  await expect(connect.getByText('Codex 0.0.0-stub found')).toBeVisible({ timeout: 20000 });
-  await expect(connect.getByText(/Signed in · ChatGPT Plus/)).toBeVisible({ timeout: 20000 });
+  // 0.9.1: an existing sign-in is checked by itself; the picker goes straight to the models.
+  await expect(cliPicker.getByRole('option', { name: /Stub Model/ })).toBeVisible({ timeout: 20000 });
+  await expect(cliPicker.getByRole('button', { name: 'Connect Codex', exact: true })).toHaveCount(0);
+  await expect(cliPicker.getByLabel('Codex account')).toContainText('Signed in · ChatGPT Plus');
   await shot(page, 'connect-codex.png');
-  await connect.getByRole('button', { name: 'Use this sign-in', exact: true }).click();
-  await expect(connect).toBeHidden({ timeout: 20000 });
-  await chip.click();
   await cliPicker.getByRole('option', { name: /Stub Model/ }).click();
   await cliPicker.getByRole('option', { name: 'High', exact: true }).click();
   await expect(chip).toHaveText('Codex · Stub Model · High');

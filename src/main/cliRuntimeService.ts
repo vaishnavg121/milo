@@ -347,7 +347,45 @@ export class CliRuntimeService {
   }
 
   /** Re-check the account through the CLI's documented interface (never credential files). */
+  private statusFlights = new Map<string, Promise<unknown>>();
+
+  /**
+   * One status check per runtime and route at a time: a second caller waits for the same check
+   * instead of starting another CLI process.
+   */
   async status(runtime: CliRuntimeId, refresh = false, route: CliRoute = 'subscription') {
+    const key = `${runtime}:${route}`;
+    const flight = this.statusFlights.get(key) as ReturnType<CliRuntimeService['statusOnce']> | undefined;
+    if (flight) {
+      await flight.catch(() => {});
+      if (!refresh || this.accounts.get(key)?.checked) return this.statusOnce(runtime, false, route);
+    }
+    const next = this.statusOnce(runtime, refresh, route);
+    this.statusFlights.set(key, next);
+    try {
+      return await next;
+    } finally {
+      if (this.statusFlights.get(key) === next) this.statusFlights.delete(key);
+    }
+  }
+
+  /** Last verified sign-in from an earlier app session: non-secret metadata only. */
+  lastSignedIn(runtime: CliRuntimeId, route: CliRoute = 'subscription') {
+    return this.repo.setting<{ method: string; plan: string | null; checkedAt: string } | null>(`cliRuntime.lastSignedIn/${runtime}:${route}`, null);
+  }
+
+  /**
+   * After a restart: re-check, in the background, the runtimes that were signed in last time,
+   * using each CLI's own status interface. Nothing is shown as signed in until it answers.
+   */
+  restoreConnections() {
+    for (const runtime of ['claude-code', 'cursor', 'codex'] as CliRuntimeId[])
+      for (const route of ['subscription', 'api-key'] as CliRoute[])
+        if (this.lastSignedIn(runtime, route) && (route === 'subscription' || this.secrets.has(runtime)))
+          void this.status(runtime, true, route).catch(() => {});
+  }
+
+  private async statusOnce(runtime: CliRuntimeId, refresh = false, route: CliRoute = 'subscription') {
     const detection = refresh || !this.detections.get(runtime) ? await this.detect(runtime) : this.detections.get(runtime)!;
     let account = this.accounts.get(`${runtime}:${route}`) || unchecked();
     // The API-key route is checked only when a key is saved; without one there is nothing to ask.
@@ -371,6 +409,9 @@ export class CliRuntimeService {
       // A different account or a sign-out invalidates that route's cached models.
       if (before?.checked && (before.signedIn !== account.signedIn || before.email !== account.email || before.method !== account.method)) this.dropModels(runtime, route);
       this.accounts.set(`${runtime}:${route}`, account);
+      // Remember (non-secret) that this route was signed in, so the next start re-checks it by itself.
+      if (account.signedIn) this.repo.saveSetting(`cliRuntime.lastSignedIn/${runtime}:${route}`, { method: account.method, plan: account.plan, checkedAt: account.checkedAt || new Date().toISOString() });
+      else if (account.checked && !account.error) this.repo.saveSetting(`cliRuntime.lastSignedIn/${runtime}:${route}`, null);
       if (!busy) this.accountBusy.delete(`${runtime}:${route}`);
       this.publishAccount(runtime, route);
     }
@@ -598,6 +639,8 @@ export class CliRuntimeService {
         favorites: [],
         recents: [],
         modelUnavailable: false,
+        accountChecking: false,
+        lastSignedIn: null,
         nativeId: row?.nativeId || null,
         phase: 'idle',
         turn: 'idle',
@@ -637,6 +680,12 @@ export class CliRuntimeService {
     s.keyPresent = this.secrets.has(runtime);
     s.gate = this.gate(runtime);
     s.mode = this.mode(chatId);
+    // Never ask to connect a runtime that may already be signed in: check its own status first.
+    const accountKey = `${runtime}:${s.route}`;
+    if (s.detection.installed && !s.account.checked && (s.route === 'subscription' || this.secrets.has(runtime)) && !this.statusFlights.has(accountKey))
+      void this.status(runtime, false, s.route).catch(() => {});
+    s.accountChecking = this.statusFlights.has(accountKey) || this.accountBusy.get(accountKey) === 'checking';
+    s.lastSignedIn = this.lastSignedIn(runtime, s.route);
     if (runtime === 'claude-code') {
       s.models = claudeModels(this.claudeVerified);
       s.modelsStatus = s.detection.installed ? 'ready' : 'idle';

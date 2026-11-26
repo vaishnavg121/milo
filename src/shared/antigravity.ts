@@ -70,7 +70,7 @@ export type AntigravityCliAction = 'sign-in' | 'sign-out' | 'switch-account';
 /** Terminal profiles for Work tools tabs that run the official CLI. */
 export type AntigravityTerminalProfile = 'antigravity-cli' | 'antigravity-signin';
 /** Every Work tools terminal profile that runs an official CLI instead of PowerShell. */
-export type TerminalProfile = 'antigravity-cli' | 'antigravity-signin' | 'codex-cli' | 'claude-code-cli' | 'claude-code-login' | 'cursor-cli' | 'cursor-login';
+export type TerminalProfile = 'antigravity-cli' | 'antigravity-signin' | 'codex-cli' | 'claude-code-cli' | 'claude-code-login' | 'cursor-cli' | 'cursor-login' | 'cli-install';
 /**
  * The renderer chooses only what to open. Main resolves the executable, arguments and
  * working directory: the open workspace's root for the CLI, a Milo folder for sign-in.
