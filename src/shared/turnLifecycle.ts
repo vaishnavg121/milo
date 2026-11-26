@@ -73,6 +73,7 @@ export const NO_EVENT_NOTICE_MS: Record<CodingRuntime, number> = {
   antigravity: 60_000,
   codex: 60_000,
   'claude-code': 60_000,
+  cursor: 60_000,
 };
 
 /** How long Stop waits for the runtime to confirm before Milo ends the turn itself. */
@@ -81,6 +82,7 @@ export const STOP_CONFIRM_MS: Record<CodingRuntime, number> = {
   antigravity: 10_000,
   codex: 10_000,
   'claude-code': 10_000,
+  cursor: 10_000,
 };
 
 export type TurnNotice =

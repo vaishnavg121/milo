@@ -32,6 +32,7 @@ export class JsonLineRpc {
     private input: Writable,
     output: Readable,
     private handlers: Handlers,
+    private options: { jsonrpc?: boolean } = {},
   ) {
     output.setEncoding('utf8');
     output.on('data', (chunk: string) => this.receive(chunk));
@@ -64,7 +65,7 @@ export class JsonLineRpc {
 
   private write(message: object) {
     if (this.ended) return;
-    this.input.write(JSON.stringify(message) + '\n');
+    this.input.write(JSON.stringify(this.options.jsonrpc ? { jsonrpc: '2.0', ...message } : message) + '\n');
   }
 
   private receive(chunk: string) {

@@ -10,8 +10,13 @@ import { AccountPanel, useAccounts } from './AccountPanel';
 export const installCommands: Record<CliRuntimeId, string> = {
   codex: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
   'claude-code': 'irm https://claude.ai/install.ps1 | iex',
+  cursor: "irm 'https://cursor.com/install?win32=true' | iex",
 };
 const billing: Record<CliRuntimeId, { subscription: string; key: string }> = {
+  cursor: {
+    subscription: 'Uses your Cursor plan, through the Cursor CLI’s own sign-in. Milo runs Cursor in its read-only Ask mode.',
+    key: 'Billed to your Cursor account through a Cursor API key (Cursor Dashboard → API Keys).',
+  },
   codex: {
     subscription: 'Uses your ChatGPT plan’s Codex limits, through Codex’s own sign-in.',
     key: 'Billed to your OpenAI Platform account at API rates.',

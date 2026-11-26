@@ -3,8 +3,8 @@ import type { CliAccount, CliDetection, CliRoute, CliRuntimeId } from './runtime
 
 /** Runtimes whose account Milo shows. OpenCode keeps its own per-provider sign-in. */
 export type AccountRuntime = 'antigravity' | CliRuntimeId;
-export const ACCOUNT_RUNTIMES: readonly AccountRuntime[] = ['antigravity', 'codex', 'claude-code'];
-export const accountRuntimeLabel: Record<AccountRuntime, string> = { antigravity: 'Antigravity', codex: 'Codex', 'claude-code': 'Claude Code' };
+export const ACCOUNT_RUNTIMES: readonly AccountRuntime[] = ['antigravity', 'codex', 'claude-code', 'cursor'];
+export const accountRuntimeLabel: Record<AccountRuntime, string> = { antigravity: 'Antigravity', codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor' };
 
 /**
  * Evidence-based account states. Nothing is assumed: "signed-in" needs the CLI's own status
@@ -48,6 +48,9 @@ export function accountType(runtime: CliRuntimeId, account: Pick<CliAccount, 'me
   if (runtime === 'codex') {
     if (account.method === 'chatgpt') return `ChatGPT${plan}`;
     if (account.method === 'apiKey') return 'OpenAI API key';
+  } else if (runtime === 'cursor') {
+    if (account.method === 'cursor') return `Cursor${plan}`;
+    if (account.method === 'api_key') return 'Cursor API key';
   } else {
     if (account.method === 'claude.ai') return `Claude${plan}`;
     if (/console/i.test(account.method)) return `Anthropic Console${plan}`;

@@ -57,9 +57,31 @@ export const migration4 = `
     updatedAt TEXT NOT NULL
   );
 `;
+/**
+ * v0.9.0: Cursor joins the CLI runtimes. SQLite cannot change a CHECK constraint, so the table is
+ * rebuilt with the same columns and every row copied unchanged (inside the migration transaction).
+ */
+export const migration5 = `
+  CREATE TABLE runtime_sessions_v5(
+    chatId TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+    runtime TEXT NOT NULL CHECK(runtime IN ('codex','claude-code','cursor')),
+    route TEXT NOT NULL CHECK(route IN ('subscription','api-key')),
+    nativeId TEXT,
+    workspaceId TEXT,
+    directory TEXT,
+    model TEXT,
+    effort TEXT,
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL
+  );
+  INSERT INTO runtime_sessions_v5(chatId,runtime,route,nativeId,workspaceId,directory,model,effort,createdAt,updatedAt)
+    SELECT chatId,runtime,route,nativeId,workspaceId,directory,model,effort,createdAt,updatedAt FROM runtime_sessions;
+  DROP TABLE runtime_sessions;
+  ALTER TABLE runtime_sessions_v5 RENAME TO runtime_sessions;
+`;
 export type RuntimeSessionRow = {
   chatId: string;
-  runtime: 'codex' | 'claude-code';
+  runtime: 'codex' | 'claude-code' | 'cursor';
   route: 'subscription' | 'api-key';
   nativeId: string | null;
   workspaceId: string | null;
@@ -165,7 +187,7 @@ export class Repository {
     this.db = new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
     const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
-    if (version > 4) {
+    if (version > 5) {
       this.db.close();
       throw new Error('This Milo database requires a newer application version.');
     }
@@ -188,6 +210,11 @@ export class Repository {
       this.transaction(() => {
         this.db.exec(migration4);
         this.db.exec('PRAGMA user_version=4');
+      });
+    if (version < 5)
+      this.transaction(() => {
+        this.db.exec(migration5);
+        this.db.exec('PRAGMA user_version=5');
       });
   }
   close() {
@@ -414,7 +441,7 @@ export class Repository {
     chatId: string,
     role: 'user' | 'assistant',
     content: string,
-    extra: { runtime?: 'codex' | 'claude-code'; modelId?: string | null; toolEvents?: unknown[]; state?: 'complete' | 'error' } = {},
+    extra: { runtime?: 'codex' | 'claude-code' | 'cursor'; modelId?: string | null; toolEvents?: unknown[]; state?: 'complete' | 'error' } = {},
   ): Message {
     if (role === 'user' && this.drafts.has(chatId)) {
       this.submitDraft(chatId, content);

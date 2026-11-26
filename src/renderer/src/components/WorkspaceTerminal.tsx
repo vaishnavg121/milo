@@ -363,14 +363,17 @@ export function AntigravityTerminal({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState(focusToken);
-  const signin = profile === 'antigravity-signin' || profile === 'claude-code-login';
-  const cli = profile === 'codex-cli' ? 'codex' : profile === 'claude-code-cli' || profile === 'claude-code-login' ? 'claude-code' : null;
+  const signin = profile === 'antigravity-signin' || profile === 'claude-code-login' || profile === 'cursor-login';
+  const cli =
+    profile === 'codex-cli' ? 'codex' : profile === 'claude-code-cli' || profile === 'claude-code-login' ? 'claude-code' : profile === 'cursor-cli' || profile === 'cursor-login' ? 'cursor' : null;
   const label = {
     'antigravity-cli': 'Antigravity CLI',
     'antigravity-signin': 'Antigravity sign-in',
     'codex-cli': 'Codex CLI',
     'claude-code-cli': 'Claude Code',
     'claude-code-login': 'Claude Code sign-in',
+    'cursor-cli': 'Cursor',
+    'cursor-login': 'Cursor sign-in',
   }[profile];
   useEffect(() => setFocus(focusToken), [focusToken]);
   useEffect(() => {

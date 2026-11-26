@@ -2,9 +2,9 @@ import type { ConnectionIssue } from './connections';
 import type { TurnClock, TurnNotice, TurnPhase } from './turnLifecycle';
 
 /** Coding runtimes that drive an official, user-installed CLI. */
-export type CliRuntimeId = 'codex' | 'claude-code';
-export const CLI_RUNTIMES: readonly CliRuntimeId[] = ['codex', 'claude-code'];
-export const runtimeLabel: Record<CliRuntimeId, string> = { codex: 'Codex', 'claude-code': 'Claude Code' };
+export type CliRuntimeId = 'codex' | 'claude-code' | 'cursor';
+export const CLI_RUNTIMES: readonly CliRuntimeId[] = ['codex', 'claude-code', 'cursor'];
+export const runtimeLabel: Record<CliRuntimeId, string> = { codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor' };
 
 /** How a runtime is billed: the CLI's own subscription sign-in, or a key Milo stores with DPAPI. */
 export type CliRoute = 'subscription' | 'api-key';
@@ -17,6 +17,11 @@ export type CliDetection = {
   /** Where the executable was found; a configured path never falls back to another. */
   source: 'configured' | 'process-path' | 'user-path' | 'system-path' | 'default' | null;
   configuredPath: string | null;
+  /**
+   * How to start it when `path` is not itself the program (Cursor: its bundled node.exe runs
+   * index.js from the newest version folder, exactly as Cursor's own launcher does).
+   */
+  launch?: { file: string; args: string[] } | null;
 };
 
 /** Evidence from the CLI's documented status interface during this app session only. */
@@ -44,6 +49,8 @@ export type CliModel = {
   images: boolean;
   /** The runtime's own default, used when no model is chosen. */
   isDefault?: boolean;
+  /** The thinking level the runtime fixes for this model when it cannot be changed (Cursor). */
+  fixedEffort?: string | null;
 };
 
 export type CliActivity = {
@@ -74,7 +81,13 @@ export type CliUsage = {
 
 export type CliRateLimit = { label: string; usedPercent: number | null; resetsAt: string | null };
 
-export type CliGate = { executionEnabled: boolean; reason: string };
+export type CliGate = {
+  executionEnabled: boolean;
+  reason: string;
+  /** Work mode (edits and commands) can be blocked while read-only Chat mode runs. */
+  workEnabled: boolean;
+  workReason: string;
+};
 
 export type CliRuntimeState = {
   runtime: CliRuntimeId;

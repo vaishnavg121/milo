@@ -22,6 +22,9 @@ import { ClaudeTurn, claudeAccount, claudeModels, type ClaudeEvent } from './cla
 import type { ApprovalMcpServer, PermissionRequest } from './approvalMcp';
 import type { RouteCredential } from './cliRuntimeEnv';
 import { acpResourceAllowed } from './antigravityAdapter';
+import { execFile } from 'node:child_process';
+import os from 'node:os';
+import { CursorAcp, cursorEnvironment, cursorModels, type CursorLaunch } from './cursorAcp';
 import { cliAccountStatus, type AccountStatus } from '../shared/accounts';
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 
@@ -35,7 +38,31 @@ export const VERIFIED_EXECUTION: Record<CliRuntimeId, string[]> = {
   // 2026-11-26: checks (a)-(d) passed live (run by the owner outside any Claude Code session);
   // evidence/local/080/claude-live/restriction-results.json and route-check.json.
   'claude-code': ['2.1.332'],
+  // 2026-11-27: Chat mode only (Cursor's Ask mode made no edits and ran no commands); Work
+  // mode stays blocked below. Evidence: evidence/local/090/cursor-live/restriction-results.json.
+  cursor: ['2026.11.22-e9042b2'],
 };
+
+/**
+ * Work mode (edits and commands) stays blocked where a runtime cannot keep edits inside the open
+ * folder and behind an approval. Verified on Cursor 2026.11.22-e9042b2 (docs/RUNTIMES_CURSOR.md).
+ */
+export const WORK_BLOCKED: Partial<Record<CliRuntimeId, string>> = {
+  cursor:
+    'Work mode is blocked for Cursor: in Agent mode its file-edit tool writes files without asking, even outside the open folder (checked on Cursor 2026.11.22). Chat mode works. For edits, open Cursor in a Work terminal, where it runs with its own approvals, or use another runtime.',
+};
+
+/** Cursor reports some failures as ordinary assistant text; only short, recognisable ones are errors. */
+export function classifyCursorText(text: string, toolCalls: number): ConnectionIssue | null {
+  const t = text.trim();
+  if (!t || toolCalls > 0 || t.length > 400) return null;
+  if (/upgrade your plan/i.test(t)) return issue('billing', 'Cursor plan limit', `${t} Choose Auto, or a model your Cursor plan includes.`);
+  if (/usage limit|limit reached|quota/i.test(t)) return issue('quota', 'Usage limit reached', t);
+  if (/rate limit|429|too many requests/i.test(t)) return issue('rate-limit', 'Rate limited', t);
+  if (/not logged in|unauthori[sz]ed|authentication/i.test(t)) return issue('authentication', 'Sign-in needed', t);
+  if (/^error:/i.test(t)) return issue(/ECONNRESET|ENOTFOUND|network|timed out|aborted/i.test(t) ? 'network' : 'runtime', 'Cursor error', t);
+  return null;
+}
 
 const APPROVAL_TIMEOUT_MS = 15 * 60_000;
 
@@ -45,6 +72,7 @@ type ChatRun = {
   pending: Map<string, PendingApproval>;
   codexTurn: { threadId: string; turnId: string; server: CodexAppServer } | null;
   claudeTurn: ClaudeTurn | null;
+  cursorTurn: { acp: CursorAcp; sessionId: string; tools: number } | null;
   /** Agent-message items that already streamed, so their final text is not added twice. */
   streamed: Set<string>;
   /** Codex turns Milo ended itself (Stop not confirmed); their later events are ignored. */
@@ -115,7 +143,9 @@ export class CliRuntimeService {
   private detections = new Map<CliRuntimeId, CliDetection>();
   private accounts = new Map<string, CliAccount>();
   private codexServers = new Map<CliRoute, CodexAppServer>();
-  private codexModels = new Map<CliRoute, CliModel[]>();
+  /** Model lists reported by a runtime, per `runtime:route`. */
+  private listed = new Map<string, CliModel[]>();
+  private cursorServers = new Map<CliRoute, CursorAcp>();
   private claudeVerified = new Set<string>();
   private runs = new Map<string, ChatRun>();
 
@@ -135,6 +165,9 @@ export class CliRuntimeService {
       makeCodex?: (executable: string, credential: RouteCredential, closed: (reason: string) => void) => CodexAppServer;
       makeClaudeTurn?: (...args: ConstructorParameters<typeof ClaudeTurn>) => ClaudeTurn;
       claudeStatus?: typeof claudeAccount;
+      makeCursor?: (launch: CursorLaunch, credential: RouteCredential, closed: (reason: string) => void) => CursorAcp;
+      /** Test seam: Cursor's status/about/logout commands. */
+      runCursor?: (args: string[], credential: RouteCredential) => Promise<string>;
       /** Every account change goes here: main pushes it to all views (one source of truth). */
       publish?: (status: AccountStatus) => void;
     },
@@ -143,7 +176,7 @@ export class CliRuntimeService {
   // ---------- account status, pushed to every view ----------
 
   private accountBusy = new Map<string, AccountStatus['busy']>();
-  private modelLoads = new Map<CliRoute, { status: 'loading' | 'ready' | 'error'; error: string; promise: Promise<void> }>();
+  private modelLoads = new Map<string, { status: 'loading' | 'ready' | 'error'; error: string; promise: Promise<void> }>();
 
   account(runtime: CliRuntimeId, route: CliRoute): AccountStatus {
     const key = `${runtime}:${route}`;
@@ -193,21 +226,26 @@ export class CliRuntimeService {
     if (runtime === 'codex') {
       for (const server of this.codexServers.values()) server.close('Codex executable changed.');
       this.codexServers.clear();
-      this.codexModels.clear();
-      this.modelLoads.clear();
     }
+    if (runtime === 'cursor') {
+      for (const acp of this.cursorServers.values()) acp.close('Cursor executable changed.');
+      this.cursorServers.clear();
+    }
+    for (const key of [...this.listed.keys()]) if (key.startsWith(`${runtime}:`)) this.listed.delete(key);
+    for (const key of [...this.modelLoads.keys()]) if (key.startsWith(`${runtime}:`)) this.modelLoads.delete(key);
   }
 
   gate(runtime: CliRuntimeId): CliGate {
     const detection = this.detections.get(runtime);
-    if (!detection?.installed) return { executionEnabled: false, reason: `${runtimeLabel[runtime]} is not installed.` };
-    if (this.deps.executionOverride) return { executionEnabled: true, reason: '' };
+    const blocked = (reason: string): CliGate => ({ executionEnabled: false, reason, workEnabled: false, workReason: reason });
+    if (!detection?.installed) return blocked(`${runtimeLabel[runtime]} is not installed.`);
+    const work = WORK_BLOCKED[runtime];
+    if (this.deps.executionOverride) return { executionEnabled: true, reason: '', workEnabled: !work, workReason: work || '' };
     if (!VERIFIED_EXECUTION[runtime].includes(detection.version))
-      return {
-        executionEnabled: false,
-        reason: `Running ${runtimeLabel[runtime]} from Milo is blocked until its workspace and approval restrictions are verified on version ${detection.version}. You can still use it in a Work terminal tab.`,
-      };
-    return { executionEnabled: true, reason: '' };
+      return blocked(
+        `Running ${runtimeLabel[runtime]} from Milo is blocked until its workspace and approval restrictions are verified on version ${detection.version}. You can still use it in a Work terminal tab.`,
+      );
+    return { executionEnabled: true, reason: '', workEnabled: !work, workReason: work || '' };
   }
 
   private async credential(runtime: CliRuntimeId, route: CliRoute): Promise<RouteCredential> {
@@ -241,6 +279,63 @@ export class CliRuntimeService {
     return server;
   }
 
+  private async cursor(route: CliRoute) {
+    const existing = this.cursorServers.get(route);
+    if (existing && !existing.stopped) return existing;
+    const detection = this.detections.get('cursor') || (await this.detect('cursor'));
+    if (!detection.installed || !detection.launch) throw Error(detection.error || 'Cursor CLI is not installed.');
+    const credential = await this.credential('cursor', route);
+    const make = this.deps.makeCursor || ((launch, cred, closed) => new CursorAcp(launch, cred, closed));
+    const acp = make(detection.launch, credential, (reason) => this.cursorClosed(route, acp, reason));
+    this.cursorServers.set(route, acp);
+    try {
+      await acp.start();
+    } catch (e) {
+      acp.close(String((e as Error).message));
+      throw e;
+    }
+    return acp;
+  }
+
+  private cursorClosed(route: CliRoute, acp: CursorAcp, reason: string) {
+    if (this.cursorServers.get(route) === acp) this.cursorServers.delete(route);
+    for (const run of this.runs.values())
+      if (run.cursorTurn?.acp === acp) {
+        run.cursorTurn = null;
+        this.finish(run, { type: 'exit' }, issue('runtime', 'Cursor stopped unexpectedly', `${reason} Your conversation is saved; send again to continue.`));
+      }
+  }
+
+  /** Cursor's documented status interface: `agent status --format json` and `agent about` (plan tier). */
+  private async cursorAccount(launch: CursorLaunch, credential: RouteCredential): Promise<CliAccount> {
+    const at = new Date().toISOString();
+    try {
+      const status = JSON.parse(await this.runCursor(launch, ['status', '--format', 'json'], credential));
+      const about = await this.runCursor(launch, ['about', '--format', 'json'], credential).then((o) => JSON.parse(o)).catch(() => null);
+      const signedIn = Boolean(status?.isAuthenticated);
+      return {
+        checked: true,
+        checkedAt: at,
+        signedIn,
+        method: signedIn ? (credential.route === 'api-key' ? 'api_key' : 'cursor') : 'none',
+        plan: signedIn && typeof about?.subscriptionTier === 'string' ? about.subscriptionTier : null,
+        error: '',
+        email: signedIn && typeof status?.userInfo?.email === 'string' ? status.userInfo.email : null,
+      };
+    } catch {
+      return { checked: true, checkedAt: at, signedIn: false, method: 'unknown', plan: null, error: 'Cursor did not report its sign-in status.' };
+    }
+  }
+
+  private runCursor(launch: CursorLaunch, args: string[], credential: RouteCredential): Promise<string> {
+    if (this.deps.runCursor) return this.deps.runCursor(args, credential);
+    return new Promise((resolve, reject) =>
+      execFile(launch.file, [...launch.args, ...args], { env: cursorEnvironment(credential), shell: false, windowsHide: true, timeout: 30000, cwd: os.tmpdir(), maxBuffer: 256 * 1024 }, (error, stdout) =>
+        error && !stdout ? reject(error) : resolve(String(stdout)),
+      ),
+    );
+  }
+
   private codexClosed(route: CliRoute, server: CodexAppServer, reason: string) {
     if (this.codexServers.get(route) === server) this.codexServers.delete(route);
     for (const run of this.runs.values())
@@ -263,6 +358,9 @@ export class CliRuntimeService {
         if (runtime === 'codex') {
           const server = await this.codex(route);
           account = await server.readAccount();
+        } else if (runtime === 'cursor') {
+          if (!detection.launch) throw Error(detection.error || 'Cursor CLI is not installed.');
+          account = await this.cursorAccount(detection.launch, await this.credential(runtime, route));
         } else {
           account = await (this.deps.claudeStatus || claudeAccount)(detection.path!, await this.credential(runtime, route));
         }
@@ -283,40 +381,52 @@ export class CliRuntimeService {
 
   async models(runtime: CliRuntimeId, route: CliRoute): Promise<CliModel[]> {
     if (runtime === 'claude-code') return claudeModels(this.claudeVerified);
-    const cached = this.codexModels.get(route);
+    const key = `${runtime}:${route}`;
+    const cached = this.listed.get(key);
     if (cached) return cached;
-    await this.loadModels(route);
-    const load = this.modelLoads.get(route);
+    await this.loadModels(runtime, route);
+    const load = this.modelLoads.get(key);
     if (load?.status === 'error') throw Error(load.error);
-    return this.codexModels.get(route) || [];
+    return this.listed.get(key) || [];
   }
 
-  /** One model/list request per route at a time; the result (or the failure) is remembered. */
-  private loadModels(route: CliRoute) {
-    const existing = this.modelLoads.get(route);
+  /** Cursor lists models only inside a session: open one in a neutral folder, read it, let it go. */
+  private async cursorModelList(route: CliRoute) {
+    const acp = await this.cursor(route);
+    const folder = path.join(this.deps.dataRoot, 'chat-only');
+    await mkdir(folder, { recursive: true });
+    const { sessionId, configOptions } = await acp.newSession(folder, { update: () => {}, permission: async () => null });
+    acp.forget(sessionId);
+    return cursorModels(configOptions, acp.images);
+  }
+
+  /** One model-list request per runtime and route at a time; the result (or the failure) is remembered. */
+  private loadModels(runtime: CliRuntimeId, route: CliRoute) {
+    const key = `${runtime}:${route}`;
+    const existing = this.modelLoads.get(key);
     if (existing && existing.status !== 'error') return existing.promise;
     const entry = { status: 'loading' as 'loading' | 'ready' | 'error', error: '', promise: Promise.resolve() };
     entry.promise = (async () => {
       try {
-        const models = await (await this.codex(route)).models();
-        if (this.modelLoads.get(route) !== entry) return;
-        this.codexModels.set(route, models);
+        const models = runtime === 'cursor' ? await this.cursorModelList(route) : await (await this.codex(route)).models();
+        if (this.modelLoads.get(key) !== entry) return;
+        this.listed.set(key, models);
         entry.status = 'ready';
-        this.prune('codex', models);
+        this.prune(runtime, models);
       } catch (e) {
-        if (this.modelLoads.get(route) !== entry) return;
+        if (this.modelLoads.get(key) !== entry) return;
         entry.status = 'error';
-        entry.error = `Codex did not return its model list: ${(e as Error).message}`;
+        entry.error = `${runtimeLabel[runtime]} did not return its model list: ${(e as Error).message}`;
       }
     })();
-    this.modelLoads.set(route, entry);
+    this.modelLoads.set(key, entry);
     return entry.promise;
   }
 
   private dropModels(runtime: CliRuntimeId, route: CliRoute) {
-    if (runtime !== 'codex') return;
-    this.codexModels.delete(route);
-    this.modelLoads.delete(route);
+    if (runtime === 'claude-code') return;
+    this.listed.delete(`${runtime}:${route}`);
+    this.modelLoads.delete(`${runtime}:${route}`);
     for (const run of this.runs.values()) if (run.state.runtime === runtime && run.state.route === route) run.state.models = [];
   }
 
@@ -324,16 +434,18 @@ export class CliRuntimeService {
   async refreshModels(runtime: CliRuntimeId, route: CliRoute = 'subscription') {
     if (runtime === 'claude-code') return { status: 'ready' as const, count: claudeModels().length, error: '' };
     this.dropModels(runtime, route);
-    await this.loadModels(route);
-    const load = this.modelLoads.get(route)!;
-    return { status: load.status === 'error' ? ('error' as const) : ('ready' as const), count: this.codexModels.get(route)?.length || 0, error: load.error };
+    await this.loadModels(runtime, route);
+    const load = this.modelLoads.get(`${runtime}:${route}`)!;
+    return { status: load.status === 'error' ? ('error' as const) : ('ready' as const), count: this.listed.get(`${runtime}:${route}`)?.length || 0, error: load.error };
   }
 
   /** Cached lists only, for search across runtimes; nothing is started. */
   catalog() {
+    const cached = (runtime: 'codex' | 'cursor') => this.listed.get(`${runtime}:subscription`) || this.listed.get(`${runtime}:api-key`);
     return [
-      { runtime: 'codex' as const, models: this.codexModels.get('subscription') || this.codexModels.get('api-key') || [], ready: this.codexModels.has('subscription') || this.codexModels.has('api-key') },
+      { runtime: 'codex' as const, models: cached('codex') || [], ready: Boolean(cached('codex')) },
       { runtime: 'claude-code' as const, models: claudeModels(this.claudeVerified), ready: Boolean(this.detections.get('claude-code')?.installed) },
+      { runtime: 'cursor' as const, models: cached('cursor') || [], ready: Boolean(cached('cursor')) },
     ];
   }
 
@@ -412,6 +524,13 @@ export class CliRuntimeService {
       if (runtime === 'codex') {
         const server = await this.codex('subscription');
         account = await server.logout();
+      } else if (runtime === 'cursor') {
+        const detection = await this.detect(runtime);
+        if (!detection.launch) throw Error(detection.error || 'Cursor CLI is not installed.');
+        for (const acp of this.cursorServers.values()) acp.close('Signed out of Cursor.');
+        this.cursorServers.clear();
+        await this.runCursor(detection.launch, ['logout'], { route: 'subscription' });
+        account = await this.cursorAccount(detection.launch, { route: 'subscription' });
       } else {
         const detection = await this.detect(runtime);
         if (!detection.path) throw Error(detection.error);
@@ -431,6 +550,7 @@ export class CliRuntimeService {
     await this.secrets.set(runtime, key.trim());
     this.accounts.delete(`${runtime}:api-key`);
     if (runtime === 'codex') this.codexServers.get('api-key')?.close('The API key changed.');
+    if (runtime === 'cursor') this.cursorServers.get('api-key')?.close('The API key changed.');
     this.dropModels(runtime, 'api-key');
     this.publishAccount(runtime, 'api-key');
     return true;
@@ -440,6 +560,7 @@ export class CliRuntimeService {
     await this.secrets.remove(runtime);
     this.accounts.delete(`${runtime}:api-key`);
     if (runtime === 'codex') this.codexServers.get('api-key')?.close('The API key was removed.');
+    if (runtime === 'cursor') this.cursorServers.get('api-key')?.close('The API key was removed.');
     this.dropModels(runtime, 'api-key');
     this.publishAccount(runtime, 'api-key');
     return true;
@@ -493,6 +614,7 @@ export class CliRuntimeService {
       pending: new Map(),
       codexTurn: null,
       claudeTurn: null,
+      cursorTurn: null,
       streamed: new Set(),
       abandoned: new Set(),
       stopTimer: null,
@@ -521,14 +643,14 @@ export class CliRuntimeService {
       s.modelsError = '';
     } else if (s.detection.installed && s.account.signedIn) {
       // Never block the conversation on model/list: report loading, then the list or the failure.
-      const cached = this.codexModels.get(s.route);
+      const cached = this.listed.get(`${runtime}:${s.route}`);
       if (cached) {
         s.models = cached;
         s.modelsStatus = 'ready';
         s.modelsError = '';
       } else {
-        const load = this.modelLoads.get(s.route);
-        if (!load) void this.loadModels(s.route);
+        const load = this.modelLoads.get(`${runtime}:${s.route}`);
+        if (!load) void this.loadModels(runtime, s.route);
         s.modelsStatus = load?.status === 'error' ? 'error' : 'loading';
         s.modelsError = load?.status === 'error' ? load.error : '';
         s.models = [];
@@ -599,6 +721,7 @@ export class CliRuntimeService {
     s.gate = this.gate(runtime);
     if (!s.gate.executionEnabled) throw Error(s.gate.reason);
     const mode = this.mode(chatId);
+    if (mode === 'work' && !s.gate.workEnabled) throw Error(s.gate.workReason);
     const { root, workspaceId: usedWorkspace } = this.root(workspaceId, mode);
     if (!usedWorkspace) await mkdir(root, { recursive: true });
     const row = this.repo.runtimeSession(chatId);
@@ -610,12 +733,12 @@ export class CliRuntimeService {
       throw Error(
         runtime === 'codex'
           ? 'Codex is not signed in. Choose Connect to sign in with ChatGPT or add an API key.'
-          : 'Claude Code is not signed in. Choose Connect to sign in or add an API key.',
+          : `${runtimeLabel[runtime]} is not signed in. Choose Connect to sign in or add an API key.`,
       );
-    if (s.model && runtime === 'codex') {
+    if (s.model && runtime !== 'claude-code') {
       const offered = await this.models(runtime, s.route).catch(() => [] as CliModel[]);
       if (offered.length && !offered.some((m) => m.id === s.model))
-        throw Error(`Codex no longer offers ${s.model}. Choose another model in the picker. Nothing was sent.`);
+        throw Error(`${runtimeLabel[runtime]} no longer offers ${s.model}. Choose another model in the picker. Nothing was sent.`);
     }
     this.repo.addRuntimeMessage(chatId, 'user', text, { runtime });
     Object.assign(s, { phase: 'running', text: '', activity: [], error: '', issue: null, mode });
@@ -623,6 +746,7 @@ export class CliRuntimeService {
     run.streamed.clear();
     try {
       if (runtime === 'codex') await this.sendCodex(run, root, usedWorkspace, text);
+      else if (runtime === 'cursor') await this.sendCursor(run, root, usedWorkspace, text);
       else await this.sendClaude(run, root, usedWorkspace, text);
     } catch (e) {
       this.finish(run, { type: 'failed' }, issue('runtime', `${runtimeLabel[runtime]} could not start`, (e as Error).message));
@@ -744,6 +868,107 @@ export class CliRuntimeService {
         break;
       }
     }
+  }
+
+  private async sendCursor(run: ChatRun, root: string, workspaceId: string | null, text: string) {
+    const s = run.state;
+    const acp = await this.cursor(s.route);
+    const row = this.repo.runtimeSession(s.chatId);
+    const events = { update: (u: any) => this.cursorUpdate(run, u), permission: (p: any) => this.cursorPermission(run, root, p) };
+    let sessionId = row?.nativeId || null;
+    if (sessionId && !acp.hasSession(sessionId)) {
+      try {
+        await acp.loadSession(sessionId, root, events);
+      } catch {
+        s.activity.push({ id: randomUUID(), kind: 'notice', title: 'Started a new Cursor session', text: 'Cursor could not reopen the previous session. Milo’s saved history is unchanged.' });
+        sessionId = null;
+      }
+    }
+    if (!sessionId) sessionId = (await acp.newSession(root, events)).sessionId;
+    s.nativeId = sessionId;
+    this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'cursor', route: s.route, nativeId: sessionId, workspaceId, directory: root, model: s.model, effort: null });
+    // Chat mode uses Cursor's own read-only Ask mode; Agent mode only where Work is enabled.
+    await acp.setOption(sessionId, 'mode', s.mode === 'work' && s.gate.workEnabled ? 'agent' : 'ask');
+    if (s.model) await acp.setOption(sessionId, 'model', s.model);
+    const turn = { acp, sessionId, tools: 0 };
+    run.cursorTurn = turn;
+    void acp
+      .prompt(sessionId, text)
+      .then((reason) => {
+        if (run.cursorTurn !== turn) return;
+        run.cursorTurn = null;
+        const problem = classifyCursorText(s.text, turn.tools);
+        if (reason === 'cancelled') this.finish(run, { type: 'interrupted' });
+        else if (problem) this.finish(run, { type: 'failed' }, problem);
+        else if (reason === 'refusal') this.finish(run, { type: 'failed' }, issue('runtime', 'Cursor declined', s.text || 'Cursor declined this request.'));
+        else this.finish(run, { type: 'completed' });
+      })
+      .catch((e: Error) => {
+        if (run.cursorTurn !== turn) return;
+        run.cursorTurn = null;
+        this.finish(run, { type: 'failed' }, classifyCursorText(`Error: ${e.message}`, 0) || issue('runtime', 'Cursor error', e.message));
+      });
+  }
+
+  /** Cursor's ACP session updates, mapped to Milo's activity. Only for the live turn. */
+  private cursorUpdate(run: ChatRun, u: any) {
+    const s = run.state;
+    if (!isLive(s.turn) || !run.cursorTurn) return;
+    this.signal(run, { type: 'event', at: Date.now() });
+    switch (u?.sessionUpdate) {
+      case 'agent_message_chunk':
+        if (u.content?.type === 'text') s.text = (s.text + String(u.content.text || '')).slice(-200_000);
+        break;
+      case 'agent_thought_chunk': {
+        const prev = s.activity.find((a) => a.id === 'thinking');
+        this.activity(run, { id: 'thinking', kind: 'reasoning', title: 'Thinking', text: ((prev?.text || '') + String(u.content?.text || '')).slice(-20_000) });
+        break;
+      }
+      case 'tool_call':
+      case 'tool_call_update': {
+        const id = String(u.toolCallId || '');
+        if (!id) break;
+        if (u.sessionUpdate === 'tool_call') run.cursorTurn.tools++;
+        const prev = s.activity.find((a) => a.id === id);
+        const kind = u.kind || (prev?.kind === 'command' ? 'execute' : prev?.kind === 'file' ? 'edit' : '');
+        const diff = (u.content || [])
+          .filter((c: any) => c?.type === 'diff')
+          .map((c: any) => `--- ${c.path}\n${String(c.newText || '')}`)
+          .join('\n');
+        const output = (u.content || []).filter((c: any) => c?.type === 'content').map((c: any) => String(c.content?.text || '')).join('\n');
+        this.activity(run, {
+          id,
+          kind: kind === 'execute' ? 'command' : kind === 'edit' || kind === 'delete' || kind === 'move' ? 'file' : 'tool',
+          title: String(u.title || prev?.title || 'Tool').slice(0, 300),
+          text: output.slice(-40_000),
+          status: String(u.status || prev?.status || ''),
+          ...(diff ? { diff: diff.slice(0, 200_000) } : {}),
+        });
+        break;
+      }
+      case 'plan':
+        this.activity(run, { id: 'plan', kind: 'plan', title: 'Plan', text: (u.entries || []).map((e: any) => `${e.status}: ${e.content}`).join('\n') });
+        break;
+    }
+  }
+
+  /** Cursor permission requests. Chat (Ask) mode declines everything; Work mode asks you. */
+  private async cursorPermission(run: ChatRun, root: string, params: any): Promise<string | null> {
+    const options: { optionId: string; kind: string }[] = params?.options || [];
+    const reject = options.find((o) => o.kind === 'reject_once') || options.find((o) => /reject/.test(o.kind));
+    if (run.state.turn !== 'running') return reject?.optionId || null;
+    const call = params?.toolCall || {};
+    const title = String(call.title || 'A Cursor tool').slice(0, 300);
+    if (run.state.mode !== 'work' || !run.state.gate.workEnabled) {
+      this.activity(run, { id: randomUUID(), kind: 'notice', title: `Declined in Chat mode: ${title}`, text: 'Chat mode is read-only.' });
+      return reject?.optionId || null;
+    }
+    const paths = (call.locations || []).map((l: any) => String(l?.path || '')).filter(Boolean);
+    const allowed = await Promise.all(paths.map((p: string) => acpResourceAllowed(root, path.resolve(root, p))));
+    if (allowed.some((ok) => !ok)) return reject?.optionId || null;
+    const allowOnce = options.find((o) => o.kind === 'allow_once');
+    const decision = await this.ask(run, { id: randomUUID(), kind: call.kind === 'execute' ? 'command' : call.kind === 'edit' ? 'file' : 'tool', title, detail: `Cursor in ${root}`, paths, choices: ['accept', 'decline'] });
+    return decision === 'decline' ? reject?.optionId || null : allowOnce?.optionId || null;
   }
 
   private async sendClaude(run: ChatRun, root: string, workspaceId: string | null, text: string) {
@@ -883,6 +1108,8 @@ export class CliRuntimeService {
       await codex.server.interrupt(codex.threadId, codex.turnId).catch(() => this.stopUnconfirmed(run));
     }
     run.claudeTurn?.stop();
+    // Confirmed when Cursor's prompt ends with "cancelled"; otherwise the timer ends it.
+    if (run.cursorTurn) run.cursorTurn.acp.cancel(run.cursorTurn.sessionId);
   }
 
   /** Stop was not confirmed in time: end the turn here and ignore anything the runtime sends later. */
@@ -891,6 +1118,7 @@ export class CliRuntimeService {
     if (run.codexTurn) run.abandoned.add(run.codexTurn.turnId);
     run.codexTurn = null;
     run.claudeTurn = null;
+    run.cursorTurn = null;
     this.finish(run, { type: 'stop-timeout' });
   }
 
@@ -947,5 +1175,7 @@ export class CliRuntimeService {
     for (const chatId of this.runs.keys()) void this.stop(chatId);
     for (const server of this.codexServers.values()) server.close('Milo is closing.');
     this.codexServers.clear();
+    for (const acp of this.cursorServers.values()) acp.close('Milo is closing.');
+    this.cursorServers.clear();
   }
 }

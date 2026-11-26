@@ -347,7 +347,7 @@ test('migration 4 upgrades a populated v3 database without changing existing dat
     const repo = new Repository(file);
     opened = repo;
     assert.equal(snapshot(repo.db), before, 'existing rows are unchanged');
-    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 4);
+    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 5);
     repo.saveRuntimeSession({ chatId: 'c1', runtime: 'codex', route: 'subscription', nativeId: 'thread-1', workspaceId: null, directory: 'D:\\calc', model: 'gpt', effort: 'low' });
     assert.equal(repo.runtimeSession('c1')?.nativeId, 'thread-1');
     assert.throws(() => repo.saveMessage('c1', 'note'), /connected/);
@@ -356,7 +356,7 @@ test('migration 4 upgrades a populated v3 database without changing existing dat
     assert.throws(() => repo.db.prepare("INSERT INTO runtime_sessions(chatId,runtime,route,createdAt,updatedAt) VALUES('c1','other','subscription','a','a')").run());
     repo.close();
     opened = null;
-    // Reopening is a no-op at version 4.
+    // Reopening is a no-op at the current version (5).
     const again = new Repository(file);
     assert.equal(again.runtimeSession('c1')?.model, 'gpt');
     again.close();

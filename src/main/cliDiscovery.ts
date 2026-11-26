@@ -6,12 +6,14 @@ import { promisify } from 'node:util';
 import type { CliDetection, CliRuntimeId } from '../shared/runtimes';
 import { windowsSystemPath, windowsUserPath } from './antigravityDiscovery';
 import { runtimeEnvironment } from './cliRuntimeEnv';
+import { resolveCursorLaunch } from './cursorAcp';
 const execute = promisify(execFile);
 
-const executableName: Record<CliRuntimeId, string> = { codex: 'codex.exe', 'claude-code': 'claude.exe' };
+const executableName: Record<CliRuntimeId, string> = { codex: 'codex.exe', 'claude-code': 'claude.exe', cursor: 'cursor-agent.cmd' };
 
 /** Documented default install folders (official Windows installers). */
 export function defaultFolders(runtime: CliRuntimeId, env: NodeJS.ProcessEnv = process.env, home = os.homedir()) {
+  if (runtime === 'cursor') return env.LOCALAPPDATA ? [path.join(env.LOCALAPPDATA, 'cursor-agent')] : [];
   return runtime === 'codex'
     ? env.LOCALAPPDATA
       ? [path.join(env.LOCALAPPDATA, 'Programs', 'OpenAI', 'Codex', 'bin')]
@@ -23,7 +25,9 @@ export function defaultFolders(runtime: CliRuntimeId, env: NodeJS.ProcessEnv = p
 export async function validateCliExecutable(file: string, runtime: CliRuntimeId) {
   if (!path.isAbsolute(file) || file.includes('\0') || file.startsWith('\\\\'))
     throw Error('Choose an absolute local executable path.');
-  if (path.basename(file).toLowerCase() !== executableName[runtime])
+  const name = path.basename(file).toLowerCase();
+  // Cursor installs launchers named cursor-agent.cmd and agent.cmd in the same folder.
+  if (name !== executableName[runtime] && !(runtime === 'cursor' && name === 'agent.cmd'))
     throw Error(`Choose ${executableName[runtime]}, the official executable.`);
   if (!(await stat(file)).isFile()) throw Error('That path is not a file.');
   return path.resolve(file);
@@ -73,9 +77,9 @@ export async function detectCli(
   runtime: CliRuntimeId,
   configuredPath: string | null,
   find = findCli,
-  run = async (file: string) =>
+  run = async (file: string, args: string[] = ['--version']) =>
     (
-      await execute(file, ['--version'], {
+      await execute(file, args, {
         shell: false,
         windowsHide: true,
         timeout: 15000,
@@ -86,7 +90,7 @@ export async function detectCli(
     ).stdout,
 ): Promise<CliDetection> {
   const found = await find(runtime, { configuredPath });
-  const base: CliDetection = { installed: false, path: found.path, version: '', error: found.error, source: found.source, configuredPath };
+  const base: CliDetection = { installed: false, path: found.path, version: '', error: found.error, source: found.source, configuredPath, launch: null };
   if (!found.path)
     return {
       ...base,
@@ -94,13 +98,18 @@ export async function detectCli(
         found.error ||
         (runtime === 'codex'
           ? 'Codex CLI is not installed. Install it with the official command shown in Settings.'
-          : 'Claude Code is not installed. Install it with the official command shown in Settings.'),
+          : runtime === 'cursor'
+            ? 'Cursor CLI is not installed. Install it with the official command shown in Settings.'
+            : 'Claude Code is not installed. Install it with the official command shown in Settings.'),
     };
+  // Cursor's launcher is a .cmd; Milo starts the program it runs directly, without a shell.
+  const launch = runtime === 'cursor' ? await resolveCursorLaunch(path.dirname(found.path)) : null;
+  if (runtime === 'cursor' && !launch) return { ...base, error: 'Cursor CLI is installed but its program folder is incomplete. Run `agent update` or reinstall it.' };
   try {
-    const out = await run(found.path);
+    const out = launch ? await run(launch.file, [...launch.args, '--version']) : await run(found.path);
     const version = out.match(/\b\d+\.\d+\.\d+(?:[-+][\w.-]+)?\b/)?.[0] || '';
     if (!version) return { ...base, error: 'The executable ran but did not report a version.' };
-    return { ...base, installed: true, version };
+    return { ...base, installed: true, version, launch };
   } catch {
     return { ...base, error: 'The executable was found but could not run. Reinstall it or choose another.' };
   }
@@ -110,4 +119,5 @@ export async function detectCli(
 export const installCommand: Record<CliRuntimeId, string> = {
   codex: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
   'claude-code': 'irm https://claude.ai/install.ps1 | iex',
+  cursor: "irm 'https://cursor.com/install?win32=true' | iex",
 };

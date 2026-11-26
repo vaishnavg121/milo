@@ -62,7 +62,11 @@ export function cliChipLabel(name: string, state: CliRuntimeState | null) {
         ? `Default (${fallback.name})`
         : 'Default model';
   const effortModel = model || (!state.model ? fallback : null);
-  const effortText = state.effort
+  const effortText = effortModel?.fixedEffort
+    ? `${cap(effortModel.fixedEffort)} (set by ${name})`
+    : !effortModel?.efforts.length && state.runtime === 'cursor'
+      ? `Set by ${name}`
+      : state.effort
     ? cap(state.effort)
     : effortModel?.defaultEffort
       ? `Default (${cap(effortModel.defaultEffort)})`
@@ -205,7 +209,7 @@ function CliPicker({
         >
           <span>
             <strong>{m.name}</strong>
-            <small>{[m.verified ? name : `${name} · not verified yet`, m.isDefault ? 'default' : ''].filter(Boolean).join(' · ')}</small>
+            <small>{[m.verified ? name : `${name} · not verified yet`, m.isDefault ? 'default' : '', m.fixedEffort ? `effort ${m.fixedEffort}, fixed by ${name}` : ''].filter(Boolean).join(' · ')}</small>
           </span>
           {m.id === state?.model && <Check size={15} aria-label="Current model" />}
         </button>
@@ -352,7 +356,7 @@ function CliPicker({
                                 onClick={() =>
                                   void switchTo(
                                     m.runtime,
-                                    m.runtime === 'codex' || m.runtime === 'claude-code'
+                                    m.runtime === 'codex' || m.runtime === 'claude-code' || m.runtime === 'cursor'
                                       ? async () => void (await request('cliRuntime.configure', { runtime: m.runtime as CliRuntimeId, chatId: control.chatId, model: m.id }))
                                       : undefined,
                                   )
@@ -529,6 +533,20 @@ export function CliRuntimePanel({
                       </button>
                     ) : undefined,
                 }
+              : state?.mode === 'work' && gate && !gate.workEnabled
+                ? {
+                    text: gate.workReason,
+                    tone: 'warning',
+                    actions:
+                      state.detection.installed && workspace ? (
+                        <button
+                          type="button"
+                          onClick={() => void request('cliRuntime.terminal', { runtime, purpose: 'interactive', workspaceId: workspace.id }).catch((e) => setError(e.message))}
+                        >
+                          Open in terminal
+                        </button>
+                      ) : undefined,
+                  }
               : signedOut
                 ? { text: `${name} is signed out. Use the model picker to connect.`, tone: 'muted' }
                 : { text: state?.mode === 'work' ? 'Work mode · edits and commands ask for your approval' : 'Chat mode · reads only', tone: 'muted' };
@@ -632,7 +650,7 @@ export function CliRuntimePanel({
             stopping={state?.turn === 'stopping'}
             stopDisabled={busy}
             onStop={() => void stop()}
-            disabled={busy || !text.trim() || !gate?.executionEnabled || signedOut}
+            disabled={busy || !text.trim() || !gate?.executionEnabled || (state?.mode === 'work' && !gate.workEnabled) || signedOut}
           />
         </div>
         <ComposerStatus text={status.text} tone={status.tone} actions={status.actions} />

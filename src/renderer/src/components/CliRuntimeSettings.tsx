@@ -8,6 +8,12 @@ import { installCommands } from './CliConnect';
 import { AccountPanel, useAccounts } from './AccountPanel';
 
 const docs: Record<CliRuntimeId, [string, string][]> = {
+  cursor: [
+    ['Cursor CLI', 'https://cursor.com/docs/cli/overview'],
+    ['Installation', 'https://cursor.com/docs/cli/installation'],
+    ['Authentication', 'https://cursor.com/docs/cli/reference/authentication'],
+    ['ACP (how Milo connects)', 'https://cursor.com/docs/cli/acp'],
+  ],
   codex: [
     ['Codex CLI', 'https://learn.chatgpt.com/docs/codex/cli'],
     ['Sign-in and billing', 'https://learn.chatgpt.com/docs/auth'],

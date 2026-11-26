@@ -54,6 +54,7 @@ import { runtimeLabel, type CliRuntimeId } from '../shared/runtimes';
 import { execFile } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
 import { AccountHub } from './accountHub';
+import { assertSafeCursorArguments, cursorEnvironment } from './cursorAcp';
 import { antigravityAccountStatus, type AccountRuntime } from '../shared/accounts';
 import { applicationURL } from './urlRouting';
 import { AgentService } from './agentService';
@@ -376,7 +377,7 @@ async function dispatch(operation: Operation, input: any) {
       case 'cliRuntime.catalog': return cliRuntimes.catalog();
       case 'accounts.status': {
         const refresh = input?.refresh as AccountRuntime | undefined;
-        for (const runtime of ['codex', 'claude-code'] as CliRuntimeId[]) {
+        for (const runtime of ['codex', 'claude-code', 'cursor'] as CliRuntimeId[]) {
           // Without a refresh this only runs `--version` once; no app-server or sign-in check starts.
           if (refresh === runtime) {
             await cliRuntimes.status(runtime, true, 'subscription');
@@ -413,8 +414,8 @@ async function dispatch(operation: Operation, input: any) {
       case 'cliRuntime.removeKey': return cliRuntimes.removeKey(input.runtime);
       case 'cliRuntime.executable': {
         if (input.action === 'automatic') return cliRuntimes.setExecutable(input.runtime, null);
-        const exe = input.runtime === 'codex' ? 'codex.exe' : 'claude.exe';
-        const chosen = await dialog.showOpenDialog(mainWindow!, { title: `Choose ${exe}`, filters: [{ name: exe, extensions: ['exe'] }], properties: ['openFile'] });
+        const exe = input.runtime === 'codex' ? 'codex.exe' : input.runtime === 'cursor' ? 'cursor-agent.cmd' : 'claude.exe';
+        const chosen = await dialog.showOpenDialog(mainWindow!, { title: `Choose ${exe}`, filters: [{ name: exe, extensions: [input.runtime === 'cursor' ? 'cmd' : 'exe'] }], properties: ['openFile'] });
         return chosen.canceled || !chosen.filePaths[0] ? cliRuntimes.detect(input.runtime) : cliRuntimes.setExecutable(input.runtime, chosen.filePaths[0]);
       }
       case 'cliRuntime.terminal': {
@@ -423,20 +424,23 @@ async function dispatch(operation: Operation, input: any) {
         if (!detection.installed || !detection.path) throw Error(detection.error);
         // Sign-in needs no project: a stable Milo folder. The interactive CLI runs only in the open folder.
         const login = input.purpose === 'login';
-        if (login && runtime !== 'claude-code') throw Error('Codex signs in through your browser from the Connect dialog.');
+        if (login && runtime === 'codex') throw Error('Codex signs in through your browser from the Connect dialog.');
         const cwd = login ? join(app.getPath('userData'), 'cli-signin') : workspace.root(input.workspaceId);
         if (login) await mkdir(cwd, { recursive: true });
-        const profile = login ? 'claude-code-login' : runtime === 'codex' ? 'codex-cli' : 'claude-code-cli';
-        const title = login ? 'Claude Code sign-in' : runtime === 'codex' ? 'Codex CLI' : 'Claude Code';
+        const profile = runtime === 'cursor' ? (login ? 'cursor-login' : 'cursor-cli') : login ? 'claude-code-login' : runtime === 'codex' ? 'codex-cli' : 'claude-code-cli';
+        const title = runtime === 'cursor' ? (login ? 'Cursor sign-in' : 'Cursor') : login ? 'Claude Code sign-in' : runtime === 'codex' ? 'Codex CLI' : 'Claude Code';
         const key = `${profile}:${login ? '' : input.workspaceId}`;
         const existing = cliTabs.get(key);
         if (existing && terminals.isRunning(existing.terminal.id) && (!input.tabId || input.tabId === existing.tabId)) {
           if (!input.tabId) toolLaunches.add({ id: existing.tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal: existing.terminal });
           return { status: 'focused', tabId: existing.tabId, terminal: existing.terminal };
         }
-        // Fixed, validated invocations only: the interactive CLI, or Claude Code's own sign-in.
-        const args = login ? ['auth', 'login'] : [];
-        const terminal = terminals.startProgram(detection.path, args, cwd, 120, 30, runtimeEnvironment(runtime, { route: 'subscription' }));
+        // Fixed, validated invocations only: the interactive CLI, or the CLI's own sign-in.
+        // Cursor's launcher is a .cmd: its bundled program is started directly instead.
+        const program = runtime === 'cursor' && detection.launch ? detection.launch : { file: detection.path, args: [] as string[] };
+        const args = assertSafeCursorArguments([...program.args, ...(login ? (runtime === 'cursor' ? ['login'] : ['auth', 'login']) : [])]);
+        const env = runtime === 'cursor' ? cursorEnvironment({ route: 'subscription' }) : runtimeEnvironment(runtime, { route: 'subscription' });
+        const terminal = terminals.startProgram(program.file, args, cwd, 120, 30, env);
         const tabId = input.tabId || `terminal:cli:${randomUUID()}`;
         cliTabs.set(key, { tabId, terminal });
         // Auto-refresh: when the CLI's own sign-in ends, ask its status interface again and push it.

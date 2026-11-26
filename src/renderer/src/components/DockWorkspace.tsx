@@ -102,7 +102,7 @@ export function DockWorkspace({
   const [focusTokens, setFocusTokens] = useState<Record<string, string>>({});
   const [terminalMenu, setTerminalMenu] = useState(false);
   const [agyAvailability, setAgyAvailability] = useState<{ ready: boolean; reason: string } | null>(null);
-  const [cliAvailability, setCliAvailability] = useState<Partial<Record<'codex' | 'claude-code', boolean>>>({});
+  const [cliAvailability, setCliAvailability] = useState<Partial<Record<'codex' | 'claude-code' | 'cursor', boolean>>>({});
   useEffect(() => {
     let live=true,reading=false;
     const timer=setInterval(async()=>{
@@ -501,10 +501,10 @@ export function DockWorkspace({
               // Installation only (runs `--version`); no app-server or sign-in check starts.
               void request('accounts.status', undefined)
                 .then((snapshot) => {
-                  for (const runtime of ['codex', 'claude-code'] as const)
+                  for (const runtime of ['codex', 'claude-code', 'cursor'] as const)
                     setCliAvailability((v) => ({ ...v, [runtime]: Boolean(snapshot.accounts.find((x) => x.runtime === runtime)?.installed) }));
                 })
-                .catch(() => setCliAvailability({ codex: false, 'claude-code': false }));
+                .catch(() => setCliAvailability({ codex: false, 'claude-code': false, cursor: false }));
               void request('antigravity.detect', undefined)
                 .then((d) =>
                   setAgyAvailability(
@@ -547,7 +547,7 @@ export function DockWorkspace({
               >
                 Antigravity CLI
               </button>
-              {(['codex', 'claude-code'] as const).map((runtime) => (
+              {(['codex', 'claude-code', 'cursor'] as const).map((runtime) => (
                 <button
                   key={runtime}
                   role="menuitem"
@@ -561,7 +561,7 @@ export function DockWorkspace({
                     });
                   }}
                 >
-                  {runtime === 'codex' ? 'Codex CLI' : 'Claude Code'}
+                  {runtime === 'codex' ? 'Codex CLI' : runtime === 'cursor' ? 'Cursor' : 'Claude Code'}
                 </button>
               ))}
               {agyAvailability && !agyAvailability.ready && (

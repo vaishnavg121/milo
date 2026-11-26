@@ -88,11 +88,13 @@ const signInLabel: Record<AccountRuntime, string> = {
   antigravity: 'Sign in with Google',
   codex: 'Sign in with ChatGPT',
   'claude-code': 'Sign in with your Claude account',
+  cursor: 'Sign in with Cursor',
 };
 const openLabel: Record<AccountRuntime, string> = {
   antigravity: 'Open Antigravity CLI',
   codex: 'Open Codex CLI',
   'claude-code': 'Open Claude Code',
+  cursor: 'Open Cursor',
 };
 const stateClass = (s: AccountStatus | null) => (s ? `account-state is-${s.state}` : 'account-state is-unchecked');
 
@@ -128,7 +130,7 @@ export function AccountPanel({
   titled?: boolean;
   /** Called once a sign-in is confirmed (e.g. a Connect dialog continues). */
   onSignedIn?: () => void;
-  /** API key saved or chosen (Codex, Claude Code). */
+  /** API key saved or chosen (Codex, Claude Code, Cursor). */
   onKeyReady?: () => void;
   /** A terminal tab opened for the CLI; a surrounding dialog may close. */
   onLaunched?: () => void;
@@ -211,7 +213,7 @@ export function AccountPanel({
   const antigravity = (input: AntigravityOperations['antigravity.cliAccount']['input']) =>
     run(async () => setSetup(await request('antigravity.cliAccount', input)));
 
-  /** The CLI's own sign-in (Codex: browser; Claude Code: its terminal). */
+  /** The CLI's own sign-in (Codex: browser; Claude Code and Cursor: their own command in a terminal tab). */
   async function signInWork() {
           signInStarted.current = true;
           if (runtime === 'codex') {
@@ -220,8 +222,9 @@ export function AccountPanel({
             setMessage(account.signedIn ? '' : 'Sign-in did not complete.');
             await refresh(runtime);
           } else {
-            await request('cliRuntime.terminal', { runtime: 'claude-code', purpose: 'login' });
-            setMessage('Claude Code’s own sign-in is open in a Work terminal tab. Finish there; Milo checks again automatically.');
+            const cli = runtime === 'cursor' ? 'cursor' : 'claude-code';
+            await request('cliRuntime.terminal', { runtime: cli, purpose: 'login' });
+            setMessage(`${name}’s own sign-in is open in a Work terminal tab${cli === 'cursor' ? ' and your browser' : ''}. Finish there; Milo checks again automatically.`);
             onLaunched?.();
             // Ask `claude auth status` every few seconds for up to 3 minutes; stops as soon as it is signed in.
             if (awaitingClaude.current) clearInterval(awaitingClaude.current);
@@ -232,7 +235,7 @@ export function AccountPanel({
                 awaitingClaude.current = null;
                 return;
               }
-              void refresh('claude-code').catch(() => {});
+              void refresh(cli).catch(() => {});
             }, 4000);
           }
   }
@@ -344,7 +347,7 @@ export function AccountPanel({
         <div className="account-guide" role="group" aria-label={`Change the ${name} account`}>
           <ol>
             <li>Milo signs out of {name} after you confirm. Running {name} conversations stop; their history stays.</li>
-            <li>{runtime === 'codex' ? 'Codex opens its ChatGPT sign-in in your browser.' : 'Claude Code opens its own sign-in in a Work terminal tab.'} Choose the other account there.</li>
+            <li>{runtime === 'codex' ? 'Codex opens its ChatGPT sign-in in your browser.' : `${name} opens its own sign-in in a Work terminal tab.`} Choose the other account there.</li>
             <li>Milo asks {name} which account is signed in and shows it here.</li>
           </ol>
           <div className="settings-actions">

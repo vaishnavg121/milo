@@ -18,7 +18,7 @@ export class CliRuntimeSecrets implements SecretStore {
   }
 
   async load() {
-    for (const runtime of ['codex', 'claude-code'] as const)
+    for (const runtime of ['codex', 'claude-code', 'cursor'] as const)
       try {
         if (isWindowsSecret(await readFile(this.file(runtime)))) this.present.add(runtime);
       } catch {

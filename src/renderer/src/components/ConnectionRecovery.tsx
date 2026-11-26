@@ -14,7 +14,7 @@ export function ConnectionRecovery({
   issue?: ConnectionIssue | null;
   continued?: (id: string) => void;
 }) {
-  const [target, setTarget] = useState<'opencode' | 'codex' | 'claude-code'>('opencode');
+  const [target, setTarget] = useState<'opencode' | 'codex' | 'claude-code' | 'cursor'>('opencode');
   const [open, setOpen] = useState(false),
     [review, setReview] = useState<RecoveryCheckpoint | null>(null),
     [approved, setApproved] = useState(false),
@@ -97,12 +97,12 @@ export function ConnectionRecovery({
                   checked={approved}
                   onChange={(e) => setApproved(e.target.checked)}
                 />{' '}
-                I approve preparing this context for a new {{ opencode: 'OpenCode', codex: 'Codex', 'claude-code': 'Claude Code' }[target]} conversation.
+                I approve preparing this context for a new {{ opencode: 'OpenCode', codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor' }[target]} conversation.
               </label>
               <div className="quick-segments" role="group" aria-label="Continue with">
-                {(['opencode', 'codex', 'claude-code'] as const).map((id) => (
+                {(['opencode', 'codex', 'claude-code', 'cursor'] as const).map((id) => (
                   <button key={id} type="button" aria-pressed={target === id} disabled={busy} onClick={() => { setTarget(id); setApproved(false); }}>
-                    {{ opencode: 'OpenCode', codex: 'Codex', 'claude-code': 'Claude Code' }[id]}
+                    {{ opencode: 'OpenCode', codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor' }[id]}
                   </button>
                 ))}
               </div>

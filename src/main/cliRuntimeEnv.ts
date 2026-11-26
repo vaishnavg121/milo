@@ -40,6 +40,7 @@ export function runtimeEnvironment(
   if (credential.route === 'api-key') {
     if (!credential.key.trim()) throw Error('Add an API key for this runtime first.');
     if (runtime === 'claude-code') env.ANTHROPIC_API_KEY = credential.key;
+    if (runtime === 'cursor') env.CURSOR_API_KEY = credential.key;
     // Codex: the key is sent over stdin to an ephemeral, Milo-owned CODEX_HOME instead.
     if (runtime === 'codex') {
       if (!credential.codexHome) throw Error('A Milo-owned Codex profile folder is required.');
@@ -96,4 +97,5 @@ export function assertSafeCodexPolicy(policy: {
 export const routeLabel: Record<CliRuntimeId, Record<CliRoute, string>> = {
   codex: { subscription: 'ChatGPT plan', 'api-key': 'OpenAI API key' },
   'claude-code': { subscription: 'Claude subscription', 'api-key': 'Anthropic API key' },
+  cursor: { subscription: 'Cursor account', 'api-key': 'Cursor API key' },
 };

@@ -131,11 +131,13 @@ const dockLevel2 = z.union([dockLeaf, dockBranch(dockLevel1)]);
 const dockNodeSchema = z.union([dockLeaf, dockBranch(dockLevel2)]);
 const acpSession = { workspaceId: id, chatId: id };
 const acpValue = z.string().min(1).max(300).refine(s => !/[\x00-\x1f]/.test(s));
-const cliRuntime = z.enum(['codex', 'claude-code']);
+const cliRuntime = z.enum(['codex', 'claude-code', 'cursor']);
+/** A runtime's exact model id; Cursor's carry its own parameters, e.g. `gpt-5.5[context=272k,reasoning=medium]`. */
+const cliModelId = z.string().trim().min(1).max(200).regex(/^[\w.:/-]+(\[[\w.=,-]*\])?$/);
 const cliChat = { runtime: cliRuntime, chatId: id, workspaceId: id.optional() };
 export const schemas = {
   'recovery.prepare':z.strictObject({workspaceId:id,chatId:id}),
-  'recovery.accept':z.strictObject({id,runtime:z.enum(['opencode','antigravity','codex','claude-code']),profileId:id.optional(),approved:z.boolean()}),
+  'recovery.accept':z.strictObject({id,runtime:z.enum(['opencode','antigravity','codex','claude-code','cursor']),profileId:id.optional(),approved:z.boolean()}),
   'antigravity.install':z.strictObject({action:z.enum(['start','cancel','state'])}),
   'antigravity.cliAccount': z.union([
     z.strictObject({ action: z.enum(['sign-in', 'sign-out', 'switch-account', 'state']) }),
@@ -166,15 +168,15 @@ export const schemas = {
   'antigravity.inspect': z.strictObject({ workspaceId: id, profileId:id.optional() }),
   'antigravity.setup': z.strictObject({ workspaceId: id, action: z.enum(['terminal', 'key']), profileId:id.optional() }),
   'runtime.get': z.strictObject({ chatId: id }),
-  'runtime.select': z.strictObject({ chatId: id, runtime: z.enum(['opencode', 'antigravity', 'codex', 'claude-code']) }),
+  'runtime.select': z.strictObject({ chatId: id, runtime: z.enum(['opencode', 'antigravity', 'codex', 'claude-code', 'cursor']) }),
   // CLI runtimes: the renderer names only a runtime, a chat and a choice; never a path or command.
   'cliRuntime.status': z.strictObject({ runtime: cliRuntime, refresh: z.boolean().optional() }),
   'cliRuntime.refreshModels': z.strictObject({ runtime: cliRuntime }),
-  'cliRuntime.favorite': z.strictObject({ runtime: cliRuntime, model: z.string().trim().min(1).max(120).regex(/^[\w.:/-]+$/), favorite: z.boolean() }),
+  'cliRuntime.favorite': z.strictObject({ runtime: cliRuntime, model: cliModelId, favorite: z.boolean() }),
   'cliRuntime.catalog': z.undefined(),
-  'accounts.status': z.strictObject({ refresh: z.enum(['antigravity', 'codex', 'claude-code']).optional() }).optional(),
+  'accounts.status': z.strictObject({ refresh: z.enum(['antigravity', 'codex', 'claude-code', 'cursor']).optional() }).optional(),
   'cliRuntime.state': z.strictObject(cliChat),
-  'cliRuntime.configure': z.strictObject({ ...cliChat, model: z.string().trim().min(1).max(120).regex(/^[\w.:/-]+$/).optional(), effort: z.string().trim().min(1).max(40).regex(/^[\w-]+$/).optional(), route: z.enum(['subscription', 'api-key']).optional() }),
+  'cliRuntime.configure': z.strictObject({ ...cliChat, model: cliModelId.optional(), effort: z.string().trim().min(1).max(40).regex(/^[\w-]+$/).optional(), route: z.enum(['subscription', 'api-key']).optional() }),
   'cliRuntime.send': z.strictObject({ ...cliChat, text: z.string().trim().min(1).max(60000) }),
   'cliRuntime.stop': z.strictObject(cliChat),
   'cliRuntime.approve': z.strictObject({ ...cliChat, approvalId: id, decision: z.enum(['accept', 'acceptForSession', 'decline']) }),
@@ -405,7 +407,7 @@ export const schemas = {
                   kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
                   title: z.string().max(100).optional(),
                   path: relativePath.optional(),
-                  profile: z.enum(['antigravity-cli', 'antigravity-signin', 'codex-cli', 'claude-code-cli', 'claude-code-login']).optional(),
+                  profile: z.enum(['antigravity-cli', 'antigravity-signin', 'codex-cli', 'claude-code-cli', 'claude-code-login', 'cursor-cli', 'cursor-login']).optional(),
                 }),
               )
               .max(30),
@@ -425,7 +427,7 @@ export const schemas = {
                   kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
                   title: z.string().max(100).optional(),
                   path: relativePath.optional(),
-                  profile: z.enum(['antigravity-cli', 'antigravity-signin', 'codex-cli', 'claude-code-cli', 'claude-code-login']).optional(),
+                  profile: z.enum(['antigravity-cli', 'antigravity-signin', 'codex-cli', 'claude-code-cli', 'claude-code-login', 'cursor-cli', 'cursor-login']).optional(),
                 }),
               )
               .max(10),

@@ -8,6 +8,7 @@ export const RUNTIME_NAMES: [CodingRuntime, string][] = [
   ['antigravity', 'Antigravity'],
   ['codex', 'Codex'],
   ['claude-code', 'Claude Code'],
+  ['cursor', 'Cursor'],
 ];
 
 type Availability = { problem: string; action: 'install' | 'connect' | 'learn' | null; level: 'ok' | 'warn' | 'off' };
@@ -19,7 +20,7 @@ export function useRuntimeAvailability(): Record<CodingRuntime, Availability> {
   const { get } = useAccounts();
   const { state } = useAgent();
   const ok: Availability = { problem: '', action: null, level: 'ok' };
-  const cli = (runtime: 'codex' | 'claude-code'): Availability => {
+  const cli = (runtime: 'codex' | 'claude-code' | 'cursor'): Availability => {
     const s = get(runtime);
     if (!s) return ok;
     if (!s.installed) return { problem: 'Not installed', action: 'install', level: 'off' };
@@ -34,6 +35,7 @@ export function useRuntimeAvailability(): Record<CodingRuntime, Availability> {
     antigravity: { problem: 'Coding not available yet', action: 'learn', level: 'off' },
     codex: cli('codex'),
     'claude-code': cli('claude-code'),
+    cursor: cli('cursor'),
   };
 }
 

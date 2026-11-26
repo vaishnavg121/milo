@@ -10,7 +10,7 @@ export function ConversationMessage({ message }: { message: Message }) {
   const agent = message.role === 'assistant',
     connected = Boolean(message.agentId);
   // Messages from CLI runtimes carry the runtime id as their agent.
-  const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : null;
+  const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : message.agentId === 'cursor' ? 'Cursor' : null;
   return (
     <article className={`message ${agent ? 'agent-message' : ''}`} id={`message-${message.id}`}>
       <div className="note-avatar">{agent ? <Brand size={22} /> : <User size={16} />}</div>
