@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0
+
+- Add Cursor as the fifth runtime through its official ACP server (`agent acp`):
+  - Milo reuses the CLI's own sign-in (`cursor_login`), reads status and plan from `agent status/about`, signs out with `agent logout` and verifies, and keeps an optional API key for the Cursor child only.
+  - Models come from Cursor itself, with each model's effort shown as fixed by Cursor.
+  - Sessions resume, Stop is confirmed, and failures Cursor reports as text become classified errors.
+- Run Cursor in Chat mode only (its read-only Ask mode). Work mode stays blocked: in Agent mode Cursor's edit tool wrote outside the open folder without asking, even with its sandbox on. Cursor can still be opened in a Work terminal tab.
+- Allow Chat mode while Work mode is blocked, with the reason shown in the composer and Settings.
+- Database v5 widens runtime sessions to Cursor and copies every row unchanged.
+- Add a model availability matrix built from each runtime's own metadata (`docs/MODEL_AVAILABILITY_MATRIX.md`).
+
 ## 0.8.2
 
 - Keep the message box still from typing to the end of a turn (0 px movement at 100% and 200% zoom): the history scrolls in its own frame, follows new output unless you scroll up ("Jump to latest"), and Send/Stop share one footprint.
