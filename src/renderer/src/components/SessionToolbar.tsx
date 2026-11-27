@@ -11,6 +11,9 @@ import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
 import { AccountFooter } from './AccountPanel';
 import { HandoffPanel } from './HandoffPanel';
 import type { CliRuntimeId } from '../../../shared/runtimes';
+import { openCodeModelReadiness, type Readiness } from '../../../shared/readiness';
+import { ReadyDot } from './ReadyDot';
+import { ProviderSetup } from './ProviderSetup';
 
 export type SessionChoice = {
   providerId: string;
@@ -38,6 +41,7 @@ type Row = {
   provider: string;
   selected: boolean;
   favorite: boolean;
+  readiness?: Readiness;
   recent: string | null;
   choose: () => void;
   toggle: () => void;
@@ -95,7 +99,7 @@ export function SessionToolbar({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<'available' | 'favorites' | 'recent'>('available');
-  const [step, setStep] = useState<'models' | 'thinking'>('models');
+  const [step, setStep] = useState<'models' | 'thinking' | 'providers'>('models');
   const [pending, setPending] = useState<{ model: AgentModel; agentId: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [handoff, setHandoff] = useState<CodingRuntime | null>(null);
@@ -377,6 +381,7 @@ export function SessionToolbar({
     selected: model.providerId === value.providerId && model.id === value.modelId,
     favorite: model.favorite,
     recent: model.recentAt,
+    readiness: openCodeModelReadiness(model, state?.phase === 'ready'),
     choose: () => chooseModel(model),
     toggle: () => {
       if (!workspace) return;
@@ -433,6 +438,7 @@ export function SessionToolbar({
         onClick={row.choose}
         title={row.name}
       >
+        {row.readiness && <ReadyDot readiness={row.readiness} />}
         <span>
           <strong>{row.name}</strong>
           <small>{row.provider}</small>
@@ -479,9 +485,11 @@ export function SessionToolbar({
           anchor={button.current}
           close={() => setOpen(false)}
           title="Choose model"
-          heading={step === 'thinking' ? 'Thinking level' : 'Choose model'}
+          heading={step === 'thinking' ? 'Thinking level' : step === 'providers' ? 'Connect a provider' : 'Choose model'}
           back={
-            step === 'thinking'
+            step === 'providers'
+              ? () => setStep('models')
+              : step === 'thinking'
               ? () => {
                   setStep('models');
                   setPending(null);
@@ -531,6 +539,13 @@ export function SessionToolbar({
                   </button>
                 ))}
               </div>
+            ) : step === 'providers' ? (
+              <ProviderSetup
+                onDone={(message) => {
+                  setStep('models');
+                  setNotice(message);
+                }}
+              />
             ) : (
               <>
                 {runtimeControl && (
@@ -684,8 +699,13 @@ export function SessionToolbar({
                       {(native
                         ? Boolean(nativeEffort?.values.length)
                         : Boolean(current?.variants.length)) && (
-                        <button type="button" disabled={using} onClick={() => setStep('thinking')}>
+                        <button type="button" disabled={using} onClick={() => setStep('thinking')} data-footer="thinking">
                           Thinking · {thinking}
+                        </button>
+                      )}
+                      {!native && (
+                        <button type="button" disabled={using} onClick={() => setStep('providers')}>
+                          Connect a provider
                         </button>
                       )}
                       {(runtimeControl?.setup || openSettings) && (

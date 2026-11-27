@@ -243,3 +243,33 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* v0.10.0: per-model connection readiness (tooltip lists each layer). */
+.ready-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  background: transparent;
+}
+.ready-dot[data-level='verified'] { background: var(--success); border-color: var(--success); }
+.ready-dot[data-level='ready'] { border-color: var(--success); }
+.ready-dot[data-level='pending'] { border-color: var(--accent-text); border-style: dashed; }
+.ready-dot[data-level='auth'] { background: var(--accent-text); border-color: var(--accent-text); }
+.ready-dot[data-level='unavailable'] { background: var(--danger); border-color: var(--danger); }
+.ready-dot[data-level='restricted'],
+.ready-dot[data-level='not-installed'] { border-color: var(--muted); opacity: 0.7; }
+.ready-dot[data-level='connecting'] { border-color: var(--muted); animation: ready-dot-pulse 1.2s ease-in-out infinite; }
+@keyframes ready-dot-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .ready-dot[data-level='connecting'] { animation: none; } }
+.quick-model-row [role='option'] > span:not(.ready-dot) { flex: 1; }
+.quick-picker .quick-model-row .ready-dot { flex: 0 0 8px; width: 8px; height: 8px; }
+/* The readiness dot replaces the older trailing availability mark. */
+.runtime-switch button[data-availability]::after { content: none !important; }
+.runtime-switch button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.provider-setup { display: grid; gap: 6px; }
+.quick-picker .provider-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 4px 6px; }
+.provider-row .provider-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.provider-row .provider-name > span:last-child { min-width: 0; }

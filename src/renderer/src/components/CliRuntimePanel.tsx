@@ -13,7 +13,9 @@ import { CliConnect } from './CliConnect';
 import { Check, Star } from 'lucide-react';
 import { modelKeys, type RuntimeControl } from './SessionToolbar';
 import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
-import { AccountFooter } from './AccountPanel';
+import { AccountFooter, useAccounts } from './AccountPanel';
+import { ReadyDot } from './ReadyDot';
+import { cliModelReadiness } from '../../../shared/readiness';
 import { HandoffPanel } from './HandoffPanel';
 import { Brand, Button } from './ui';
 import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
@@ -109,6 +111,8 @@ function CliPicker({
   const button = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLDivElement>(null);
   const { state: agent, workspace } = useAgent();
+  const accounts = useAccounts();
+  const runtimeAccounts = (accounts.snapshot?.accounts || []).filter((a) => a.runtime === runtime);
   const live = state ? isLive(state.turn) : false;
   const model = state?.models.find((m) => m.id === state.model) || null;
   const effortModel = model || (!state?.model ? state?.models.find((m) => m.isDefault) : null) || null;
@@ -212,6 +216,12 @@ function CliPicker({
             })
           }
         >
+          <ReadyDot
+            readiness={cliModelReadiness(runtimeAccounts, m, {
+              answered: Boolean(state?.answeredModels.includes(m.id) || (m.isDefault && state?.answeredModels.includes('default'))),
+              unavailable: Boolean(state?.modelUnavailable && m.id === state.model),
+            })}
+          />
           <span>
             <strong>{m.name}</strong>
             <small>{[m.verified ? name : `${name} · not verified yet`, m.isDefault ? 'default' : '', m.fixedEffort ? `effort ${m.fixedEffort}, fixed by ${name}` : ''].filter(Boolean).join(' · ')}</small>

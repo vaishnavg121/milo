@@ -2,6 +2,8 @@ import type { CodingRuntime } from '../../../shared/antigravity';
 import { accountSummary } from '../../../shared/accounts';
 import { useAgent } from '../agentState';
 import { useAccounts } from './AccountPanel';
+import { ReadyDot } from './ReadyDot';
+import { runtimeReadiness, type Readiness } from '../../../shared/readiness';
 
 export const RUNTIME_NAMES: [CodingRuntime, string][] = [
   ['opencode', 'OpenCode'],
@@ -11,7 +13,7 @@ export const RUNTIME_NAMES: [CodingRuntime, string][] = [
   ['cursor', 'Cursor'],
 ];
 
-type Availability = { problem: string; action: 'install' | 'connect' | 'learn' | null; level: 'ok' | 'warn' | 'off' };
+type Availability = { problem: string; action: 'install' | 'connect' | 'reconnect' | 'learn' | null; level: 'ok' | 'warn' | 'off' };
 
 const openSettings = () => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models' } }));
 
@@ -26,7 +28,7 @@ export function useRuntimeAvailability(): Record<CodingRuntime, Availability> {
     if (!s.installed) return { problem: 'Not installed', action: 'install', level: 'off' };
     if (s.runtimeBlocked) return { problem: 'Blocked for this version', action: 'learn', level: 'off' };
     if (s.state === 'signed-out' && !get(runtime, 'api-key')?.keyPresent) return { problem: 'Signed out', action: 'connect', level: 'warn' };
-    if (s.state === 'expired') return { problem: 'Session expired', action: 'connect', level: 'warn' };
+    if (s.state === 'expired') return { problem: 'Session expired', action: 'reconnect', level: 'warn' };
     if (s.state === 'error') return { problem: accountSummary(s), action: 'learn', level: 'warn' };
     return ok;
   };
@@ -53,10 +55,26 @@ export function RuntimeSwitch({
   onSelect: (runtime: CodingRuntime) => void;
 }) {
   const availability = useRuntimeAvailability();
+  const { snapshot } = useAccounts();
+  const { state } = useAgent();
+  const readiness = (id: CodingRuntime): Readiness => {
+    if (id === 'codex' || id === 'claude-code' || id === 'cursor') return runtimeReadiness((snapshot?.accounts || []).filter((a) => a.runtime === id));
+    if (id === 'antigravity') return { level: 'restricted', label: 'Coding not available yet', layers: [{ name: 'Tool restrictions verified for the installed version', ok: false }] };
+    const installed = state?.installed !== false;
+    const phase = state?.phase || 'disconnected';
+    return {
+      level: !installed ? 'not-installed' : phase === 'ready' ? 'ready' : phase === 'connecting' ? 'connecting' : 'auth',
+      label: !installed ? 'Not installed' : phase === 'ready' ? 'Connected' : phase === 'connecting' ? 'Connecting…' : 'Not connected',
+      layers: [
+        { name: 'Installed', ok: installed, detail: state?.version || undefined },
+        { name: 'Connected to this project', ok: phase === 'ready' },
+      ],
+    };
+  };
   const notes = RUNTIME_NAMES.filter(([id]) => id !== current && availability[id].problem);
   const act = (id: CodingRuntime, action: Availability['action']) => {
     // Install and Connect happen in the picker of that runtime; only explanations open Settings.
-    if (action === 'connect' || action === 'install') onSelect(id);
+    if (action === 'connect' || action === 'reconnect' || action === 'install') onSelect(id);
     else openSettings();
   };
   return (
@@ -72,6 +90,7 @@ export function RuntimeSwitch({
             title={availability[id].problem ? `${title}: ${availability[id].problem}` : title}
             onClick={() => id !== current && onSelect(id)}
           >
+            <ReadyDot readiness={readiness(id)} />
             {title}
           </button>
         ))}
@@ -85,7 +104,7 @@ export function RuntimeSwitch({
               </span>
               {availability[id].action && (
                 <button type="button" onClick={() => act(id, availability[id].action)}>
-                  {{ install: 'Install', connect: 'Connect', learn: 'Learn why' }[availability[id].action!]}
+                  {{ install: 'Install', connect: 'Connect', reconnect: 'Reconnect', learn: 'Learn why' }[availability[id].action!]}
                 </button>
               )}
             </li>
