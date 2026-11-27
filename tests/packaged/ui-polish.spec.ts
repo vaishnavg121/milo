@@ -22,6 +22,8 @@ test('packaged 0.10.1: press feedback, spaced action rows, Settings collapses by
     // Press feedback on an ordinary button.
     const button = jev.getByRole('button', { name: /^(Preview|Hide) request$/ });
     await button.scrollIntoViewIfNeeded();
+    // Press only once the scroll has settled (the position is stable over two checks).
+    await expect.poll(async () => JSON.stringify(await button.boundingBox()), { intervals: [100, 100, 100] }).toBe(JSON.stringify(await button.boundingBox()));
     const b = (await button.boundingBox())!;
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await page.mouse.down();
