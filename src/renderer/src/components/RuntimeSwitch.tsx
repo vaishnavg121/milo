@@ -15,7 +15,8 @@ export const RUNTIME_NAMES: [CodingRuntime, string][] = [
 
 type Availability = { problem: string; action: 'install' | 'connect' | 'reconnect' | 'learn' | null; level: 'ok' | 'warn' | 'off' };
 
-const openSettings = () => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models' } }));
+const openSettings = (runtime: CodingRuntime) =>
+  window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', returnToConversation: true, runtime } }));
 
 /** Why a runtime can't run right now, from evidence only (nothing is guessed). */
 export function useRuntimeAvailability(): Record<CodingRuntime, Availability> {
@@ -75,7 +76,7 @@ export function RuntimeSwitch({
   const act = (id: CodingRuntime, action: Availability['action']) => {
     // Install and Connect happen in the picker of that runtime; only explanations open Settings.
     if (action === 'connect' || action === 'reconnect' || action === 'install') onSelect(id);
-    else openSettings();
+    else openSettings(id);
   };
   return (
     <>

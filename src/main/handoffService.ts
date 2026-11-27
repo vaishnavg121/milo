@@ -223,7 +223,8 @@ export class HandoffService {
     if (unsaved) warnings.push(`${unsaved} unsaved editor buffer(s): not included and not saved by this handoff.`);
 
     // A: the user's own words: the objective, the latest request and their instructions, verbatim (all of them, from every message).
-    const users = all.filter((m) => m.role === 'user');
+    // Custom: only the picked messages may contribute (nothing excluded comes back through layer A).
+    const users = messages.filter((m) => m.role === 'user');
     const objective = has('objective')
       ? { first: clean(users[0]?.content || '').slice(0, 8000), latest: users.length > 1 ? clean(users.at(-1)!.content).slice(0, 8000) : null }
       : { first: '', latest: null };

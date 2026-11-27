@@ -836,6 +836,7 @@ export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reope
     adopt: next => { setRuntime(next); void refresh(); },
     continueTask: () => props.onDraft?.('Continue the unfinished task. Start by checking the current state of the project and what is already done.'),
     reopen: (showPicker || (loaded && props.reopenPicker)) ? () => {setShowPicker(false); props.reopenPicker?.();} : undefined,
+    returnFromSettings: loaded && props.reopenPicker ? () => props.reopenPicker?.() : undefined,
   } : undefined;
   if ((runtime === 'codex' || runtime === 'claude-code' || runtime === 'cursor') && control)
     return <>{runtimeError && <p role="alert">{runtimeError}</p>}<CliRuntimePanel continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} /></>;

@@ -112,6 +112,13 @@ function CliPicker({
   const picker = useRef<HTMLDivElement>(null);
   const { state: agent, workspace } = useAgent();
   const accounts = useAccounts();
+  // Coming back from Settings opened by this picker: show the picker again (the draft is untouched).
+  useEffect(() => {
+    if (!control.returnFromSettings) return;
+    control.returnFromSettings();
+    setStep('models');
+    setOpen(true);
+  }, [control.returnFromSettings]);
   const runtimeAccounts = (accounts.snapshot?.accounts || []).filter((a) => a.runtime === runtime);
   const live = state ? isLive(state.turn) : false;
   const model = state?.models.find((m) => m.id === state.model) || null;

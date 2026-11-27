@@ -128,8 +128,11 @@ function Desktop() {
   useEffect(() => { if (toolLaunch) setTool(toolLaunch.kind); }, [toolLaunch]);
   useEffect(() => {
     const openSettings = (event: Event) => {
-      const section = (event as CustomEvent<{ section?: string }>).detail?.section || 'models';
-      setPickerSettings(null);
+      const detail = (event as CustomEvent<{ section?: string; returnToConversation?: boolean; runtime?: CodingRuntime }>).detail;
+      const section = detail?.section || 'models';
+      // Opened from a conversation's picker: keep a way back to it (the picker reopens, the draft stays).
+      const back = detail?.returnToConversation ? lastConversation.current : null;
+      setPickerSettings(back ? { id: back, runtime: detail?.runtime || 'opencode', connect: false } : null);
       setSettingsSection(section);
       setRoute({ page: 'settings' });
     };

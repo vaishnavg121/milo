@@ -195,6 +195,10 @@ test('Custom: only picked messages and layers; excluded instructions warn; nothi
     assert.ok(p.omitted.some((o) => /did not pick/.test(o)));
     assert.ok(p.omitted.some((o) => /E · Evidence/.test(o)));
     assert.equal(p.checkpoint.evidence.length, 0);
+    // The excluded message must not come back as the "latest request" either (found in the live run).
+    const lastOut = await handoffs.prepare(id, undefined, 'claude-code', { strategy: 'custom', messageIds: [ids[0], ids[1]] });
+    assert.ok(!lastOut.text.includes('Add a --json flag.'), 'an excluded latest request is not sent');
+    assert.equal(lastOut.checkpoint.objective.latest, null);
     const withNote = await handoffs.prepare(id, undefined, 'claude-code', { strategy: 'custom', note: 'Focus on the JSON output only.' });
     assert.ok(withNote.checkpoint.constraints.includes('Focus on the JSON output only.'));
   } finally {

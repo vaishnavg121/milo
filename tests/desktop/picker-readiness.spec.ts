@@ -83,3 +83,39 @@ test('picker readiness: per-model dots from the account registry, ready vs answe
     await app.close();
   }
 });
+
+test('picker → Settings → back: the conversation, its draft and the picker come back (STUB CLIs)', async () => {
+  test.setTimeout(180000);
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-return-'));
+  const project = path.join(root, 'project');
+  await mkdir(project, { recursive: true });
+  const fakes = installFakeClis(root);
+  writeFileSync(path.join(fakes.codexDir, 'codex-state.json'), JSON.stringify({ signedIn: true, log: [] }));
+  const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir]), MILO_VERIFY_CLI_EXECUTION: '1' };
+  const app = await electron.launch({ args: ['.'], env });
+  const page = await app.firstWindow();
+  try {
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, project);
+    await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
+    await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
+    const picker = page.getByRole('dialog', { name: 'Choose model' });
+    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
+    await page.keyboard.press('Escape');
+    const draft = page.getByLabel('Codex draft message');
+    await draft.fill('Keep this draft while I check something.');
+    await chip.click();
+    await picker.getByRole('list', { name: 'Runtimes that need attention' }).getByRole('button', { name: 'Learn why' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    const back = page.getByRole('button', { name: 'Back to conversation', exact: true });
+    await expect(back).toBeVisible();
+    await back.click();
+    await expect(page.getByRole('dialog', { name: 'Choose model' })).toBeVisible({ timeout: 10000 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByLabel('Codex draft message')).toHaveValue('Keep this draft while I check something.');
+  } finally {
+    await app.close();
+  }
+});

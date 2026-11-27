@@ -28,6 +28,8 @@ export type RuntimeControl = {
   state?: AntigravityState | null;
   setup?: (runtime: CodingRuntime, connect?: boolean) => void;
   reopen?: () => void;
+  /** Set only when coming back from Settings that this picker opened: show the picker again. */
+  returnFromSettings?: () => void;
   select: (runtime: CodingRuntime) => Promise<void>;
   /** After an approved handoff: the destination now handles this conversation. */
   adopt?: (runtime: CodingRuntime) => void;
