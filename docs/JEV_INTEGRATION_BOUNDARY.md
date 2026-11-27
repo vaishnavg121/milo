@@ -1,4 +1,6 @@
-# Jev integration boundary (prepared in 0.9.1, not used yet)
+# Jev integration boundary
+
+> v0.10.0: Jev is connected as an optional **decision evaluator** (Settings → AI & Agents → Jev, `src/main/jevService.ts`). It is used only in the Playground and the experimental Auto Mode preview; nothing routes automatically. See `docs/architecture/AUTO_MODE_DESIGN.md`.
 
 Jev will be Milo's evaluator and router: it will recommend an agent, prepare a handoff and watch progress. It will **not** be another coding model. This page lists the interfaces it can use today, and the rules it may not cross. **Nothing here calls Jev, and nothing routes automatically.**
 
@@ -11,7 +13,7 @@ Jev will be Milo's evaluator and router: it will recommend an agent, prepare a h
 | Models and effort | `CliRuntimeService.catalog()` / `models(runtime, route)`; OpenCode `AgentService` catalogue | Exact model IDs and efforts as each runtime reports them (Cursor: `fixedEffort`). Read-only lists; nothing starts. |
 | Conversation and task state | `Repository.chat(id)` (messages with runtime and model attribution, handoff events); `Repository.runtimeSessions(id)` | One row per runtime used in the conversation: native session ID, route, model, effort, `syncedAt`. |
 | Execution status | `CliRuntimeService.state(runtime, chatId)` | Turn phase, notice (working, quiet, stopping), approvals waiting, last issue (classified). `busy(chatId)` says whether a switch is possible now. |
-| Context checkpoint | `HandoffService.prepare(chatId, workspaceId, destination)` | Returns a `ContextCheckpoint` (schema v1, `src/shared/handoff.ts`) and the exact text that would be sent, with an estimated size, budget and omissions. Preparing shares nothing. |
+| Context checkpoint | `HandoffService.prepare(chatId, workspaceId, destination, options)` | Strategy (maximum, smart, incremental, custom), layers A–G, budget from the destination's reported window. Returns a `ContextCheckpoint` (schema v2, `src/shared/handoff.ts`) and the exact text that would be sent, with an estimated size, budget and omissions. Preparing shares nothing. |
 | Handoff history | setting `handoff.history/<chatId>` (`HandoffRecord[]`) | From, to, incremental, resumed, estimated size, pending or delivered. |
 
 ## What Jev may do, only through the user
