@@ -24,8 +24,8 @@ Legend:
 
 | Capability | Codex | Claude Code | Cursor | OpenCode | Antigravity |
 | --- | --- | --- | --- | --- | --- |
-| Streaming text | N M F L | N M F | N M F L | N M L | B |
-| Markdown in replies (rendered by Milo: tables, task lists, code, math, Mermaid) | N M F L | N M F | N M F L | N M | B |
+| Streaming text | N M F L | N M F | N M F (L in 0.10.0) | N M L | B |
+| Markdown in replies (rendered by Milo: tables, task lists, code, math, Mermaid) | N M F L | N M F | N M F (Cursor's service failed during the 0.10.2 live run) | N M | B |
 | Reasoning summary | N M (`item/reasoning/summaryTextDelta`) | not confirmed in docs for the main session | N M (`agent_thought_chunk`) | N (reasoning parts) | B |
 | Tool calls with status | N M F L (`commandExecution`, `mcpToolCall`, `webSearch`) | N M F (`tool_use` / `tool_result`) | N M F L (`tool_call`, kinds) | N M | B |
 | Command output and exit code | N M F L | output N M; exit code not separate | output N M | N M | B |
