@@ -69,7 +69,7 @@ Status words:
 | Retries only 429/529, at most twice, honouring `retry-after`; auth, billing, invalid and network errors are not retried. Cancellation before sending (including while the key is being decrypted; fix kept), during a request, and a 30 s timeout. | Unit |
 | Journal: SHA-256 and size of the state, not the state, unless you tick "Keep the state text"; delete one or all. | Unit · Desktop |
 | Playground: nine templates, question editor, request preview, Run/Cancel, probability and score bars, sanitized raw response, compare with previous, copy, history. | Desktop · Packaged |
-| **Live:** connection test, each question type, multi-question, all nine templates, stability repeats, restart. | **Pending you** (key not yet configured; `tests/live/jevLive.test.ts` is ready) |
+| **Live:** connection test, each question type, multi-question, all nine templates, stability repeats, restart. | **Live, passed**: TypeSafe direct (the issuer you selected), `jev-1.14.0`; 17 evaluations all valid; 6,408 input tokens ≈ $0.00027; 0.95–1.09 s each; key and verification persisted across a restart. Findings in `docs/architecture/AUTO_MODE_OPEN_DECISIONS.md` (“Live Jev findings”). |
 
 ## 20–21. Live handoffs and runtimes
 
@@ -191,7 +191,7 @@ The **Codex → Cursor → Claude Code → Codex** and **→ Claude Code** legs 
 | Unit (`pnpm test`) | **226 passed, 0 failed** |
 | Electron (`playwright test`) | **49 passed, 1 skipped** (8.4 min, final code) |
 | Packaged (`playwright.packaged.config.ts`) | **29 passed, 4 skipped** (opt-in live Antigravity and Codex checks) |
-| Live | handoff strategies (Codex, Cursor) **passed**; OpenCode **2/2**; Jev **pending you** |
+| Live | handoff strategies (Codex, Cursor) **passed**; OpenCode **2/2**; Jev **17/17 valid** (TypeSafe direct) |
 
 Skipped desktop test: `polish-audit.spec.ts` runs only with `MILO_POLISH_AUDIT=1` (a screenshot audit). It **passed** when run on purpose. One flaky case: `lifecycle.spec.ts` once received "Helloo" for a typed title (a doubled keystroke); it passed on two reruns and is unrelated to this release.
 

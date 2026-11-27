@@ -117,4 +117,22 @@ Shorthand: **D** = deterministic rule in Milo, **J** = Jev evaluation (probabili
 
 ## Live Jev findings
 
-*(Filled in from the v0.10.0 live run; see the release report for raw numbers.)*
+Live run on 2026-11-27, TypeSafe direct, `jev-1.14.0`: 17 evaluations, every answer valid, 6,408 input tokens (≈ $0.00027), about 0.95–1.09 s each. Sanitized example states only; nothing acted on the answers. Raw results: `evidence/local/0100/jev-live/jev-live-results.json` (local).
+
+| Template | Answer | What it suggests for these decisions |
+| --- | --- | --- |
+| Question types (noul, choice, score, multi) | 0.98 yes; `feature` at 1.00; score 1.00 with 0.94 confidence; the same answers when asked together | Several questions over one shared state cost about the same as one (426 vs. 310–365 tokens): batch the questions at each boundary (§2). |
+| task-classification (500 after cookie expiry) | `debugging` 0.96 | Clear objectives classify confidently. |
+| task-complexity (dark-mode toggle) | score 1.88 / 1.81 / 1.89 over three runs, top level "Moderate" 0.80 / 0.74 / 0.81 | Not deterministic, but stable within ±0.04: fine as a soft signal, not a hard threshold (§6, §21). |
+| agent-suitability (read-only security review; Codex Chat+Work vs. Cursor Chat-only) | `cursor` 0.85, `codex` 0.13 | It weighs the stated capabilities. Rankings must stay over Milo's eligible set only (§7). |
+| planning ("Make the app faster.") | plan 0.78, clarification 0.87, parallel parts 0.72 | Vague objectives are flagged: a "clarify first" boundary looks worthwhile (§7). |
+| context-sufficiency (a deliberately thin package) | enough to continue 0.34, evidence missing 0.76, done vs. remaining 0.45 | Useful as a pre-handoff check that could trigger adding layer E (§14). |
+| context-strategy (Codex → Claude Code, window unknown) | `smart` 0.42, `maximum` 0.21, incremental 0.16; **confidence 0.30** | Low margin: exactly the case for abstention, keeping the deterministic rule (Incremental if synchronized, else Maximum) (§11, §22). |
+| progress (agent claims success, evidence shows 2 failures) | verified 0.02, more work 0.96 | Agrees with evidence over claims: supports "tests first, Jev second" (§18–20). |
+| independent-review (payment retry rewrite, 6 files) | 0.88 | Plausible trigger for a second agent on risky changes (§18). |
+| recovery (usage limit, reset in 2 h, Claude Code connected) | `other_agent` 0.59, `continue` 0.25, `wait` 0.14; confidence 0.52 | A suggestion to show the user, not an action (§25). |
+
+Other findings:
+* `/v1/models` lists only the aliases (`jev-latest`, `jev-preview`); the versioned `jev-1.14.0` is accepted and echoed back. Milo pins the versioned ID so results stay comparable.
+* Provider "confidence" and the top probability differ (for example 0.77 vs. 0.85, 0.30 vs. 0.42); thresholds should use one consistently (§21).
+* The key, verification and usage survived a restart of Milo's service.
