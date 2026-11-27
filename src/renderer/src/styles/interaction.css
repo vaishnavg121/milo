@@ -23,8 +23,8 @@
 /* ---------------------------------------------------------------- Buttons */
 .button,
 .icon-button {
-  position: relative;
-  transform: translateZ(0);
+  /* No resting transform or z-index: a button must never become its own stacking layer (menus
+     inside rows would paint under the next row). Transforms apply only while hovered or pressed. */
   transition:
     transform var(--motion-release) var(--ease-settle),
     background-color var(--motion-hover) var(--ease-out),
@@ -81,6 +81,7 @@
 }
 /* Busy: the label stays; a small spinner shows work in progress and clicks are ignored. */
 .button[aria-busy='true'] {
+  position: relative;
   pointer-events: none;
   padding-right: 32px;
 }
@@ -343,17 +344,17 @@
     box-shadow: 0 0 0 2px var(--accent-line);
   }
 }
-:root:is([data-motion='reduced'], [data-motion='off']) :is(.button, .icon-button):is(:hover, :active) {
+:root[data-reduced-motion='true'] :is(.button, .icon-button):is(:hover, :active) {
   transform: none !important;
 }
-:root:is([data-motion='reduced'], [data-motion='off']) :is(.composer-popover, .settings-target) {
+:root[data-reduced-motion='true'] :is(.composer-popover, .settings-target) {
   animation: none !important;
 }
 
 /* ------------------------------------------------------------ Model picker */
 /* The five runtimes on one row; labels shorten only when the window is really narrow. */
 .quick-picker .runtime-switch {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 2px;
 }
 .quick-picker .runtime-switch button {
@@ -453,4 +454,108 @@
 }
 .settings-actions > .push-end {
   margin-left: auto;
+}
+
+/* ------------------------------------------------- Every other clickable */
+/* A low-specificity fallback so no control is static: colour changes are quick and a press is felt.
+   Component rules with their own transitions still win. */
+button {
+  /* Colour only: animating other components' own transforms would move rows and menus mid-click. */
+  transition:
+    background-color var(--motion-hover) var(--ease-out),
+    border-color var(--motion-hover) var(--ease-out),
+    color var(--motion-hover) var(--ease-out),
+    filter var(--motion-press) var(--ease-out);
+}
+:is(.composer-action, .chat-header-actions button, .segmented button, .sidebar-bottom button, .terminal-toolbar button, .workspace-toolbar-actions button, .working-toolbar button, .library-toolbar button, .model-chip, .window-controls button) {
+  transition:
+    background-color var(--motion-hover) var(--ease-out),
+    border-color var(--motion-hover) var(--ease-out),
+    color var(--motion-hover) var(--ease-out),
+    filter var(--motion-press) var(--ease-out),
+    transform var(--motion-release) var(--ease-settle);
+}
+button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='menuitem']) {
+  filter: brightness(0.9);
+}
+:root[data-theme='light'] button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='menuitem']) {
+  filter: brightness(0.95);
+}
+/* Standalone action buttons also press down slightly (dense rows keep background feedback only). */
+:is(.composer-action, .chat-header-actions button, .segmented button, .sidebar-bottom button, .terminal-toolbar button, .workspace-toolbar-actions button, .working-toolbar button, .library-toolbar button, .model-chip, .window-controls button):active:not(:disabled) {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--motion-press);
+}
+/* Rows get a background change, never a filter: a filtered row becomes its own layer and the
+   menu it contains would paint under the next row. */
+.nav-item:active,
+.recent-item:active {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.composer-action, .chat-header-actions button, .segmented button, .sidebar-bottom button, .terminal-toolbar button, .workspace-toolbar-actions button, .working-toolbar button, .library-toolbar button, .model-chip, .window-controls button):active {
+    transform: none;
+  }
+}
+:root[data-reduced-motion='true'] button:active {
+  transform: none !important;
+}
+
+/* ------------------------------------------------ Settings by its own width */
+/* The page knows how much room it really has (the app sidebar is not part of it), so the
+   section list collapses into the compact selector when the content would get too narrow. */
+.settings-page {
+  container: settings-page / inline-size;
+}
+@container settings-page (max-width: 660px) {
+  .settings-control-center {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .settings-navigation {
+    overflow: visible;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(120px, 40%);
+    gap: 10px;
+    position: relative;
+  }
+  .settings-find {
+    margin: 0;
+  }
+  .settings-find span {
+    display: none;
+  }
+  .settings-page .settings-categories {
+    display: none;
+  }
+  .settings-mobile-navigation {
+    display: block;
+    min-width: 0;
+    height: 38px;
+    font-size: 13px;
+  }
+  .settings-search-results {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 42px;
+    z-index: 8;
+    max-height: 40vh;
+    background: var(--surface);
+    padding: 6px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+  }
+  .settings-content {
+    flex: 1;
+    padding-right: 3px;
+  }
+  .control-row {
+    flex-wrap: wrap;
+  }
+  .control-value {
+    max-width: 100%;
+  }
 }

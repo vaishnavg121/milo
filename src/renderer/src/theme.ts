@@ -71,6 +71,9 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
     root.dataset.background = studio.background;
     root.dataset.glass = studio.glass;
     root.dataset.motion = legacyReduced || systemReduced ? 'off' : studio.motion;
+    // Separate from Theme Studio's background motion (default off): only the user's or Windows'
+    // reduced-motion preference removes movement from interface feedback.
+    root.dataset.reducedMotion = legacyReduced || systemReduced ? 'true' : 'false';
     for (const [key, value] of Object.entries({
       bg: resolved.background,
       sidebar: resolved.sidebar,

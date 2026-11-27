@@ -6,13 +6,13 @@ import { environment } from '../desktop/helpers';
 
 const exe = () => process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe');
 
-test('packaged 0.10.0: Jev settings, Playground and the non-executing Auto Mode preview are present; Jev is optional', async () => {
+test('packaged 0.10.1: Jev settings, Playground and the non-executing Auto Mode preview are present; Jev is optional', async () => {
   test.setTimeout(120000);
   const data = path.join(await mkdtemp(path.join(tmpdir(), 'milo-packaged-jev-')), 'data');
   const app = await electron.launch({ executablePath: exe(), env: environment(data) });
   const page = await app.firstWindow();
   try {
-    expect(await app.evaluate(({ app }) => app.getVersion())).toBe('0.10.0');
+    expect(await app.evaluate(({ app }) => app.getVersion())).toBe('0.10.1');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
     const jev = page.locator('#jev-management');

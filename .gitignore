@@ -4,6 +4,7 @@ out/
 release/
 playwright-report/
 artifacts/local/
+artifacts/ui-polish/
 .milo-test-data/
 .venv/
 __pycache__/

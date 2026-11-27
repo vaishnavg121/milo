@@ -52,7 +52,10 @@ async function size(app: ElectronApplication, w: number, h: number) {
   }, [w, h]);
   await new Promise((r) => setTimeout(r, 250));
 }
-const zoom = (app: ElectronApplication, z: number) => app.evaluate(({ BrowserWindow }, f) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(f), z);
+const zoom = async (app: ElectronApplication, z: number) => {
+  await app.evaluate(({ BrowserWindow }, f) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(f), z);
+  await new Promise((r) => setTimeout(r, 700));
+};
 
 test('UI audit: screenshots and measured layout defects', async () => {
   test.setTimeout(600000);
@@ -69,7 +72,17 @@ test('UI audit: screenshots and measured layout defects', async () => {
   const report: unknown[] = [];
   const shot = async (name: string, scope = 'body') => {
     await new Promise((r) => setTimeout(r, 200));
-    await page.screenshot({ path: `${out}/${name}.png` });
+    // Electron's own capture: exactly what the window shows, also under application zoom.
+    const png = await app
+      .evaluate(async ({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows()[0];
+        win.show();
+        win.focus();
+        return (await win.webContents.capturePage()).toPNG().toString('base64');
+      })
+      .catch(() => null);
+    if (png) await writeFile(`${out}/${name}.png`, Buffer.from(png, 'base64'));
+    else await page.screenshot({ path: `${out}/${name}.png` });
     report.push({ name, ...(await measure(page, scope)) });
   };
   try {
@@ -152,12 +165,22 @@ test('UI audit: screenshots and measured layout defects', async () => {
     await size(app, 1440, 900);
 
     // Light theme.
-    // Light base theme (visual check; Theme Studio sets the same attribute).
-    const previousTheme = await page.evaluate(() => document.documentElement.dataset.theme || '');
-    await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
+    // Light theme through Settings → Appearance, as a person would switch it.
+    const nav = page.getByRole('navigation', { name: 'Settings sections' });
+    const setBase = async (label: string) => {
+      await nav.getByRole('button', { name: 'Appearance', exact: true }).click();
+      await page.getByRole('group', { name: 'Appearance mode' }).getByRole('button', { name: label, exact: true }).click();
+      await nav.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    };
+    await setBase('Light');
+    const previousTheme = 'Dark';
+    report.push({ name: 'theme-switch', now: await page.evaluate(() => document.documentElement.dataset.theme) });
+    await new Promise((r) => setTimeout(r, 500));
     await page.locator('.settings-content').evaluate((el) => (el.scrollTop = 0));
     await shot('19-settings-ai-light-1440', '.settings-content');
-    await page.evaluate((t) => (document.documentElement.dataset.theme = t), previousTheme);
+    await page.locator('.settings-content').evaluate((el) => (el.scrollTop = 0));
+    await shot('19b-settings-ai-light-jev-1440', '.settings-content').catch(() => {});
+    await setBase(previousTheme);
 
     // Back to the conversation: picker at 1024 and with zoom.
     const back = page.getByRole('button', { name: 'Back to conversation', exact: true });
