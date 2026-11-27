@@ -15,8 +15,16 @@ export const RUNTIME_NAMES: [CodingRuntime, string][] = [
 
 type Availability = { problem: string; action: 'install' | 'connect' | 'reconnect' | 'learn' | null; level: 'ok' | 'warn' | 'off' };
 
+/** Each runtime's own section in Settings → AI & Agents. */
+export const RUNTIME_SETTINGS_TARGET: Record<CodingRuntime, string> = {
+  opencode: '#runtime-management',
+  antigravity: '#antigravity-management',
+  codex: '#codex-management',
+  'claude-code': '#claude-code-management',
+  cursor: '#cursor-management',
+};
 const openSettings = (runtime: CodingRuntime) =>
-  window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', returnToConversation: true, runtime } }));
+  window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: RUNTIME_SETTINGS_TARGET[runtime], returnToConversation: true, runtime } }));
 
 /** Why a runtime can't run right now, from evidence only (nothing is guessed). */
 export function useRuntimeAvailability(): Record<CodingRuntime, Availability> {

@@ -171,7 +171,10 @@ export function HandoffPanel({
           </div>
           <p className="muted">
             Includes {included.join(', ') || 'the conversation so far'}. About {compact(preview.estimate.tokens)} of {compact(preview.budget.tokens)} tokens
-            {preview.budget.contextWindow ? ` (${to}’s window ${compact(preview.budget.contextWindow)}, ${Math.round(preview.budget.headroom * 100)}% kept free)` : ' (window not reported yet; conservative budget)'}.
+            {preview.budget.contextWindow ? ` (${to}’s window ${compact(preview.budget.contextWindow)}, ${Math.round(preview.budget.headroom * 100)}% kept free)` : ' (window not reported yet; conservative budget)'}.{' '}
+            <Button variant="ghost" className="inline-toggle" disabled={busy} aria-expanded={review} onClick={() => setReview((v) => !v)}>
+              {review ? 'Hide context' : 'Review context'}
+            </Button>
           </p>
           {Boolean(c!.warnings.length) && (
             <ul className="handoff-warnings">
@@ -256,12 +259,9 @@ export function HandoffPanel({
             <Button disabled={busy || !text.trim()} onClick={() => void approve(true)} title="Switch, then put a request to continue the unfinished task in the composer">
               Continue current task
             </Button>
-            <Button disabled={busy} aria-expanded={review} onClick={() => setReview((v) => !v)}>
-              {review ? 'Hide context' : 'Review context'}
-            </Button>
           </>
         )}
-        <Button disabled={busy} onClick={cancel}>
+        <Button variant="ghost" className="push-end" disabled={busy} onClick={cancel}>
           Cancel
         </Button>
       </div>

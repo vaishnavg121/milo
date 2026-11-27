@@ -26,7 +26,7 @@ export function ComposerPopover({
   useLayoutEffect(() => {
     const place = () => {
       const b = anchor.getBoundingClientRect();
-      const width = Math.min(title === 'Choose model' ? 400 : 380, innerWidth - 16);
+      const width = Math.min(title === 'Choose model' ? 440 : 380, innerWidth - 16);
       const above = b.top - 16;
       const below = innerHeight - b.bottom - 16;
       const useAbove = above >= Math.min(300, below);

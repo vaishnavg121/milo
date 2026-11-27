@@ -162,7 +162,7 @@ function Playground({ status }: { status: JevStatus | null }) {
                 onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, criteria: e.target.value } : x)))}
               />
             )}
-            <Button onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</Button>
+            <Button variant="ghost" aria-label={`Remove question ${i + 1}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</Button>
           </fieldset>
         ))}
         <Button onClick={() => setRows([...rows, { id: `q${rows.length + 1}`, type: 'noul', instructions: '', criteria: '' }])}>Add question</Button>
@@ -171,7 +171,7 @@ function Playground({ status }: { status: JevStatus | null }) {
         <input type="checkbox" checked={saveState} onChange={(e) => setSaveState(e.target.checked)} /> Keep the state text in the history (otherwise only a hash and its size are kept)
       </label>
       <div className="settings-actions">
-        <Button variant="primary" disabled={Boolean(running) || !status?.keyPresent} onClick={() => void run()} title={status?.keyPresent ? undefined : 'Add your Jev key above first'}>
+        <Button variant="primary" aria-busy={Boolean(running)} disabled={Boolean(running) || !status?.keyPresent} onClick={() => void run()} title={status?.keyPresent ? undefined : 'Add your Jev key above first'}>
           {running ? 'Evaluating…' : 'Run evaluation'}
         </Button>
         {running && <Button onClick={() => void request('jev.cancel', { requestId: running })}>Cancel</Button>}
@@ -224,7 +224,13 @@ function Playground({ status }: { status: JevStatus | null }) {
             <Button onClick={() => void request('jev.journal', { action: 'delete', id: h.id }).then(setHistory)}>Delete</Button>
           </div>
         ))}
-        {history.length > 0 && <Button onClick={() => void request('jev.journal', { action: 'clear' }).then(setHistory)}>Delete all</Button>}
+        {history.length > 0 && (
+          <div className="settings-actions">
+            <Button data-tone="destructive" onClick={() => window.confirm(`Delete all ${history.length} history entries? This cannot be undone.`) && void request('jev.journal', { action: 'clear' }).then(setHistory)}>
+              Delete all
+            </Button>
+          </div>
+        )}
       </details>
     </section>
   );
@@ -238,6 +244,8 @@ export function JevSettings() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [models, setModels] = useState<string[]>([]);
+  const [showKey, setShowKey] = useState(false);
+  const [testing, setTesting] = useState(false);
   useEffect(() => void request('jev.status', undefined).then(setStatus).catch((e) => setError(e.message)), []);
   async function act(work: () => Promise<void>) {
     setBusy(true);
@@ -291,23 +299,34 @@ export function JevSettings() {
             </select>
           </label>
         </div>
-        <form className="connect-key" onSubmit={(e) => { e.preventDefault(); void act(async () => { setStatus(await request('jev.saveKey', { key: key.trim() })); setKey(''); setMessage(`Key saved for ${info.label}. Choose Test connection to verify it.`); }); }}>
-          <input type="password" autoComplete="off" spellCheck={false} aria-label="Jev API key" placeholder={status?.keyPresent ? 'Paste a new key to replace the saved one' : `Paste your ${info.label} API key`} value={key} disabled={busy} onChange={(e) => setKey(e.target.value)} />
-          <Button type="submit" disabled={busy || key.trim().length < 16}>{status?.keyPresent ? 'Replace key' : 'Save key'}</Button>
+        <form className="connect-key" onSubmit={(e) => { e.preventDefault(); void act(async () => { setStatus(await request('jev.saveKey', { key: key.trim() })); setKey(''); setShowKey(false); setMessage(`Key saved for ${info.label}. Choose Test connection to verify it.`); }); }}>
+          {/* Show/hide applies only to what you are typing now; a saved key is never shown again. */}
+          <input type={showKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} aria-label="Jev API key" placeholder={status?.keyPresent ? 'Paste a new key to replace the saved one' : `Paste your ${info.label} API key`} value={key} disabled={busy} onChange={(e) => setKey(e.target.value)} />
+          <Button type="button" variant="ghost" aria-pressed={showKey} disabled={!key} onClick={() => setShowKey((v) => !v)}>{showKey ? 'Hide' : 'Show'}</Button>
+          <Button type="submit" aria-busy={busy && !testing && key.length > 0} disabled={busy || key.trim().length < 16}>{status?.keyPresent ? 'Replace key' : 'Save key'}</Button>
         </form>
         <p className="muted">The key is sent only to {info.label} ({info.baseUrl}). Milo never shows it again.</p>
         <div className="settings-actions">
-          <Button variant="primary" disabled={busy || !status?.keyPresent} onClick={() => void act(async () => {
-            const r = await request('jev.test', undefined);
-            setStatus(r.status);
-            setModels(r.models);
-            setMessage(r.result?.validation.ok ? `Connected: ${r.result.model} answered in ${r.result.latencyMs} ms.` : 'The provider answered, but the answer did not validate.');
+          <Button variant="primary" aria-busy={testing} disabled={busy || !status?.keyPresent} onClick={() => void act(async () => {
+            setTesting(true);
+            try {
+              const r = await request('jev.test', undefined);
+              setStatus(r.status);
+              setModels(r.models);
+              setMessage(r.result?.validation.ok ? `Connected: ${r.result.model} answered in ${r.result.latencyMs} ms.` : 'The provider answered, but the answer did not validate.');
+            } finally {
+              setTesting(false);
+            }
           })}>
-            {busy ? 'Working…' : 'Test connection'}
+            {testing ? 'Testing…' : 'Test connection'}
           </Button>
-          {status?.keyPresent && <Button disabled={busy} onClick={() => void act(async () => setStatus(await request('jev.removeKey', undefined)))}>Remove key</Button>}
-          <Button onClick={() => void request('link.open', { url: info.docs, external: true })}>Documentation</Button>
-          <Button onClick={() => void request('link.open', { url: info.keys, external: true })}>Get a key</Button>
+          <Button variant="ghost" onClick={() => void request('link.open', { url: info.docs, external: true })}>Documentation</Button>
+          <Button variant="ghost" onClick={() => void request('link.open', { url: info.keys, external: true })}>Get a key</Button>
+          {status?.keyPresent && (
+            <Button data-tone="destructive" disabled={busy} onClick={() => window.confirm(`Remove the saved ${info.label} key from Milo? You can add it again later.`) && void act(async () => setStatus(await request('jev.removeKey', undefined)))}>
+              Remove key
+            </Button>
+          )}
         </div>
         {status && (
           <p className="muted">

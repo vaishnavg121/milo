@@ -82,6 +82,7 @@ function Desktop() {
     };
   }, []);
   const [settingsSection, setSettingsSection] = useState<string | undefined>();
+  const [settingsTarget, setSettingsTarget] = useState<string | undefined>();
   const [pickerSettings, setPickerSettings] = useState<{ id: string; runtime: CodingRuntime; connect: boolean } | null>(null);
   const [reopenPicker, setReopenPicker] = useState<string | null>(null);
   const returnToPicker = () => {
@@ -128,12 +129,13 @@ function Desktop() {
   useEffect(() => { if (toolLaunch) setTool(toolLaunch.kind); }, [toolLaunch]);
   useEffect(() => {
     const openSettings = (event: Event) => {
-      const detail = (event as CustomEvent<{ section?: string; returnToConversation?: boolean; runtime?: CodingRuntime }>).detail;
+      const detail = (event as CustomEvent<{ section?: string; target?: string; returnToConversation?: boolean; runtime?: CodingRuntime }>).detail;
       const section = detail?.section || 'models';
       // Opened from a conversation's picker: keep a way back to it (the picker reopens, the draft stays).
       const back = detail?.returnToConversation ? lastConversation.current : null;
       setPickerSettings(back ? { id: back, runtime: detail?.runtime || 'opencode', connect: false } : null);
       setSettingsSection(section);
+      setSettingsTarget(detail?.target);
       setRoute({ page: 'settings' });
     };
     window.addEventListener('milo:open-settings', openSettings);
@@ -337,6 +339,8 @@ function Desktop() {
               openSettings={(runtime, connect = false) => {
                 setPickerSettings({ id: route.id, runtime, connect });
                 setSettingsSection(runtime === 'antigravity' ? 'accounts' : 'models');
+                // Land on that runtime's own section, not the top of the page.
+                setSettingsTarget(runtime === 'antigravity' ? undefined : runtime === 'opencode' ? '#provider-management' : `#${runtime}-management`);
                 setRoute({ page: 'settings' });
               }}
               reopenPicker={reopenPicker === route.id ? () => setReopenPicker(null) : undefined}
@@ -360,7 +364,11 @@ function Desktop() {
           {route.page === 'settings' && (
             <SettingsView
               initialSection={settingsSection}
-              sectionConsumed={() => setSettingsSection(undefined)}
+              initialTarget={settingsTarget}
+              sectionConsumed={() => {
+                setSettingsSection(undefined);
+                setSettingsTarget(undefined);
+              }}
               openWorkspace={() => setRoute({ page: 'workspace' })}
               chatId={pickerSettings?.id || lastConversation.current || undefined}
               connectRuntime={pickerSettings?.connect ? pickerSettings.runtime : undefined}

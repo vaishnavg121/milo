@@ -346,7 +346,7 @@ export function AccountPanel({
               <Button disabled={busy} onClick={() => (runtime === 'antigravity' ? void signOut('change-account') : setGuide(true))}>
                 Change account
               </Button>
-              <Button disabled={busy} onClick={() => void signOut('sign-out')}>
+              <Button data-tone="destructive" disabled={busy} onClick={() => void signOut('sign-out')}>
                 Sign out
               </Button>
             </>
@@ -399,7 +399,7 @@ export function AccountPanel({
                 <Button disabled={busy} onClick={() => onKeyReady()}>Use API key</Button>
               )}
               <Button disabled={busy} onClick={() => setKeyForm(true)}>{keyStatus?.keyPresent ? 'Replace API key' : 'Add API key'}</Button>
-              {keyStatus?.keyPresent && <Button disabled={busy} onClick={() => void removeKey()}>Remove API key</Button>}
+              {keyStatus?.keyPresent && <Button data-tone="destructive" disabled={busy} onClick={() => void removeKey()}>Remove API key</Button>}
             </div>
           )}
         </div>

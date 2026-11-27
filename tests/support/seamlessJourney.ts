@@ -301,7 +301,7 @@ export async function seamlessJourney(
     await pop.getByRole('button',{name:'Browse other models',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
     await expect(pop).toHaveCount(0);
-    await page.getByRole('button',{name:'Return to model picker',exact:true}).click();
+    await page.getByRole('button',{name:'Back to conversation',exact:true}).click();
     await expect(pop).toBeVisible();
     await page.keyboard.press('Escape');
     for (const zoom of [0.8, 1, 1.25, 1.5]) {

@@ -10,6 +10,7 @@ import './styles/settings.css';
 import './styles/polish.css';
 import './styles/stability.css';
 import './styles/accounts.css';
+import './styles/interaction.css';
 import { App } from './App';
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

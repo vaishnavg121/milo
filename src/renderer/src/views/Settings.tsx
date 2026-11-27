@@ -25,6 +25,7 @@ import { settingsSections, findSettings, type SettingsSection } from '../setting
 export function SettingsView({
   openWorkspace,
   initialSection,
+  initialTarget,
   sectionConsumed,
   chatId,
   connectRuntime,
@@ -33,6 +34,8 @@ export function SettingsView({
 }: {
   openWorkspace?: () => void;
   initialSection?: string;
+  /** A selector inside that section to reveal (for example `#codex-management`). */
+  initialTarget?: string;
   sectionConsumed?: () => void;
   chatId?: string;
   connectRuntime?: CodingRuntime;
@@ -65,31 +68,68 @@ export function SettingsView({
   const results = findSettings(query);
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (initialSection) navigate(initialSection as SettingsSection);
+    if (initialSection) navigate(initialSection as SettingsSection, initialTarget);
     sectionConsumed?.();
-  }, [initialSection]);
+  }, [initialSection, initialTarget]);
+  const revealing = useRef<(() => void) | undefined>(undefined);
+  /**
+   * Bring a section into view once it is actually rendered and laid out (sections mount after the
+   * category switch, and some load data first): watch the content until the target appears, then
+   * scroll it to the top of the content area, focus it and highlight it briefly.
+   */
+  function reveal(selector: string) {
+    revealing.current?.();
+    const container = scroll.current;
+    if (!container) return;
+    const show = (target: HTMLElement) => {
+      let parent = target.parentElement;
+      while (parent) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+        parent = parent.parentElement;
+      }
+      // Two frames: the first lets the section finish layout, the second measures it.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          target.scrollIntoView({ block: 'start' });
+          target.focus({ preventScroll: true });
+          target.classList.remove('settings-target');
+          void target.offsetWidth;
+          target.classList.add('settings-target');
+          target.addEventListener('animationend', () => target.classList.remove('settings-target'), { once: true });
+        }),
+      );
+    };
+    const found = container.querySelector<HTMLElement>(selector);
+    if (found && found.offsetParent) return show(found);
+    const observer = new MutationObserver(() => {
+      const target = container.querySelector<HTMLElement>(selector);
+      if (target && target.offsetParent) {
+        stop();
+        show(target);
+      }
+    });
+    const stop = () => {
+      observer.disconnect();
+      container.removeEventListener('wheel', stop);
+      revealing.current = undefined;
+    };
+    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    // The user scrolling first wins: stop waiting.
+    container.addEventListener('wheel', stop, { once: true });
+    revealing.current = stop;
+  }
+  useEffect(() => () => revealing.current?.(), []);
   function navigate(next: SettingsSection, selector?: string) {
+    const changed = next !== section;
     setSection(next);
     setQuery('');
     void attempt(async () => {
       await request('preferences.update', { settingsSection: next });
       await refresh();
     });
-    requestAnimationFrame(() => {
-      scroll.current?.scrollTo(0, 0);
-      if (selector) {
-        const target = scroll.current?.querySelector<HTMLElement>(selector);
-        if (target) {
-          let parent = target.parentElement;
-          while (parent) {
-            if (parent instanceof HTMLDetailsElement) parent.open = true;
-            parent = parent.parentElement;
-          }
-          target.scrollIntoView({ block: 'center' });
-          target.focus({ preventScroll: true });
-        }
-      }
-    });
+    // A different section starts at its top; a target is revealed when it is ready.
+    if (changed || !selector) scroll.current?.scrollTo(0, 0);
+    if (selector) reveal(selector);
   }
 
   const [pending, setPending] = useState<Partial<Preferences>>({});
@@ -185,9 +225,7 @@ export function SettingsView({
             {section === 'models' && <CliRuntimeSettings runtime="claude-code" />}
             {section === 'models' && <CliRuntimeSettings runtime="cursor" />}
             {section === 'models' && <JevSettings />}
-            {section === 'models' && returnToPicker && connectRuntime !== 'antigravity' && (
-              <Button onClick={returnToPicker}>Return to model picker</Button>
-            )}
+
           </div>
           {section === 'accounts' && (
             <div>
