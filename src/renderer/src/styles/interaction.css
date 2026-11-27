@@ -937,3 +937,19 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
   font: 12px/1.5 var(--font-mono);
   color: var(--secondary);
 }
+.code-inline-wrap {
+  position: relative;
+}
+.code-inline-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 3px;
+  border-radius: 6px;
+  color: var(--muted);
+  opacity: 0;
+}
+.code-inline-wrap:hover .code-inline-copy,
+.code-inline-copy:focus-visible {
+  opacity: 1;
+}

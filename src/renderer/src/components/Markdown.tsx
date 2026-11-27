@@ -46,11 +46,21 @@ function CodeBlock({ children, node }: { children?: ReactNode; node?: any }) {
   const file = fenceFile(node?.children?.[0]?.data?.meta ?? node?.children?.[0]?.properties?.dataMeta, className);
   if (language === 'mermaid') return <MermaidBlock source={text} />;
   // Very small snippets get no toolbar.
+  const copy = () =>
+    void attempt(async () => {
+      await request('clipboard.write', { text });
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
+  // Very small snippets: no header bar, just a quiet copy button on hover or focus.
   if (lines.length <= 2 && text.length < 120 && !file)
     return (
-      <pre className="code-inline-block">
-        {children}
-      </pre>
+      <div className="code-inline-wrap">
+        <pre className="code-inline-block">{children}</pre>
+        <button type="button" className="code-inline-copy" aria-label="Copy code" onClick={copy}>
+          {copied ? <Check size={12} /> : <Copy size={12} />}
+        </button>
+      </div>
     );
   return (
     <div className={`code-block${numbers ? ' with-numbers' : ''}${open ? '' : ' is-collapsed'}`}>
@@ -77,13 +87,7 @@ function CodeBlock({ children, node }: { children?: ReactNode; node?: any }) {
           <button
             type="button"
             aria-label="Copy code"
-            onClick={() =>
-              void attempt(async () => {
-                await request('clipboard.write', { text });
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1800);
-              })
-            }
+            onClick={copy}
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}
             {copied ? 'Copied' : 'Copy'}

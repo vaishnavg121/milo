@@ -12,7 +12,7 @@ test('packaged 0.10.1: Jev settings, Playground and the non-executing Auto Mode 
   const app = await electron.launch({ executablePath: exe(), env: environment(data) });
   const page = await app.firstWindow();
   try {
-    expect(await app.evaluate(({ app }) => app.getVersion())).toBe('0.10.1');
+    expect(await app.evaluate(({ app }) => app.getVersion())).toBe('0.10.2');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
     const jev = page.locator('#jev-management');
