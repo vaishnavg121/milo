@@ -1009,3 +1009,48 @@ test('connection-test deadline reports an observation budget without inventing a
     await f.close();
   }
 });
+
+test('picker sign-in: an API key goes to OpenCode’s own store; browser sign-in starts, polls and completes; nothing is kept by Milo', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.id);
+    const keys: any[] = [];
+    const attempts: any[] = [];
+    let status = 'pending';
+    f.api.integration = {
+      ...f.api.integration,
+      connect: { key: async (input: any) => void keys.push(input) },
+      oauth: {
+        connect: async (input: any) => (attempts.push(['connect', input]), { data: { attemptID: 'att-1', url: 'https://auth.example.invalid/start', instructions: 'Approve in the browser.', mode: 'auto', time: { created: 0, expires: 1 } } }),
+        status: async () => ({ data: { status, time: { created: 0, expires: 1 } } }),
+        complete: async (input: any) => void attempts.push(['complete', input]),
+        cancel: async (input: any) => void attempts.push(['cancel', input]),
+      },
+    };
+    // API key: handed to OpenCode for its integration, then the catalogue is refreshed.
+    await f.service.connectKey(f.id, 'nvidia', 'test-key-not-real-000');
+    assert.equal(keys.length, 1);
+    assert.equal(keys[0].integrationID, 'nvidia');
+    assert.equal(keys[0].key, 'test-key-not-real-000');
+    assert.ok(!f.repo.db.prepare("SELECT value FROM settings").all().some((r: any) => String(r.value).includes('test-key-not-real-000')), 'Milo stores no key');
+    await assert.rejects(f.service.connectKey(f.id, 'env', 'x'.repeat(10)), /does not take an API key|offers no sign-in/);
+    // Browser sign-in: only https addresses are opened.
+    f.providers.push({ id: 'oauth', name: 'OAuth', integrationID: 'oauth', activation: 'enabled' });
+    await f.service.refresh(f.id);
+    const opened: string[] = [];
+    const started = await f.service.oauth({ workspaceId: f.id, providerId: 'oauth', action: 'start', methodId: 'signin' }, async (u) => void opened.push(u));
+    assert.deepEqual(opened, ['https://auth.example.invalid/start']);
+    assert.equal(started.mode, 'auto');
+    assert.equal((await f.service.oauth({ workspaceId: f.id, providerId: 'oauth', action: 'status', attemptId: 'att-1' }, async () => {})).status, 'pending');
+    status = 'complete';
+    assert.equal((await f.service.oauth({ workspaceId: f.id, providerId: 'oauth', action: 'status', attemptId: 'att-1' }, async () => {})).status, 'complete');
+    await assert.rejects(f.service.oauth({ workspaceId: f.id, providerId: 'oauth', action: 'status', attemptId: 'att-1' }, async () => {}), /not active any more/, 'a finished attempt cannot be reused');
+    await assert.rejects(f.service.oauth({ workspaceId: f.id, providerId: 'oauth', action: 'start', methodId: 'nope' }, async () => {}), /no such sign-in method/);
+    // A non-https address is never opened.
+    f.api.integration.oauth.connect = async () => ({ data: { attemptID: 'att-2', url: 'file:///C:/evil', instructions: '', mode: 'auto', time: { created: 0, expires: 1 } } });
+    await assert.rejects(f.service.oauth({ workspaceId: f.id, providerId: 'oauth', action: 'start', methodId: 'signin' }, async (u) => void opened.push(u)), /not https/);
+    assert.equal(opened.length, 1);
+  } finally {
+    await f.close();
+  }
+});

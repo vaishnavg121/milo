@@ -256,6 +256,7 @@ export class ModelCatalogue {
               ? 'required'
               : 'unknown',
           methods: (i?.methods || []).map((m) => ({
+            id: 'id' in m && typeof m.id === 'string' ? m.id : null,
             type: m.type,
             label: safeDetail(
               'label' in m

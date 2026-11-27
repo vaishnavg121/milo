@@ -50,7 +50,8 @@ export type AgentProviderInfo = {
   enabled: boolean | null;
   connected: boolean | null;
   auth: 'configured' | 'required' | 'unknown';
-  methods: { type: string; label: string }[];
+  /** Sign-in methods OpenCode offers for this provider (`id` for OAuth, external and command methods). */
+  methods: { id: string | null; type: string; label: string }[];
   profiles: { id: string; label: string; type: string; needsAuth: boolean }[];
 };
 export type AgentModel = {
@@ -236,6 +237,16 @@ export interface AgentOperations {
       variantId: string | null;
     };
     output: AgentSnapshot;
+  };
+  /** Store an API key with OpenCode's own credential store (OpenCode `integration.connect.key`). */
+  'agent.connectKey': { input: { workspaceId: string; providerId: string; key: string }; output: AgentSnapshot };
+  /** OpenCode's browser sign-in (`integration.oauth.*`): start, poll, complete with a code, or cancel. */
+  'agent.oauth': {
+    input:
+      | { workspaceId: string; providerId: string; action: 'start'; methodId: string }
+      | { workspaceId: string; providerId: string; action: 'status' | 'cancel'; attemptId: string }
+      | { workspaceId: string; providerId: string; action: 'complete'; attemptId: string; code?: string };
+    output: { attemptId: string; status: 'pending' | 'complete' | 'failed' | 'expired' | 'cancelled'; url?: string; instructions?: string; mode?: 'auto' | 'code'; message?: string };
   };
   'agent.auth': {
     input: { workspaceId: string; providerId: string; action: 'login' | 'profiles' };

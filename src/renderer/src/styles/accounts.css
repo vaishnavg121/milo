@@ -273,3 +273,7 @@
 .quick-picker .provider-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 4px 6px; }
 .provider-row .provider-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .provider-row .provider-name > span:last-child { min-width: 0; }
+.provider-connect { display: grid; gap: 8px; }
+.provider-connect .connect-key { display: flex; gap: 8px; }
+.provider-connect .connect-key input { flex: 1; min-width: 0; }
+.provider-heading { display: flex; align-items: center; gap: 8px; margin: 0; }

@@ -1225,6 +1225,63 @@ export class AgentService {
     }
     return this.snapshot(workspaceId);
   }
+  /** The connected OpenCode client and this provider's integration, for sign-in from the picker. */
+  private integrationFor(workspaceId: string, providerId: string) {
+    const directory = this.workspaces.root(workspaceId);
+    if (this.workspaceId !== workspaceId || !this.client || !this.connection.connected) throw Error('Connect this workspace first.');
+    if (this.running || this.busy) throw Error('Stop active execution before changing provider authentication.');
+    const provider = this.modelCatalogue.provider(providerId);
+    if (!provider?.integrationId) throw Error('OpenCode offers no sign-in for this provider.');
+    return { client: this.client, directory, provider, integrationID: provider.integrationId };
+  }
+
+  /** API key: handed straight to OpenCode, which stores it in its own credential store. Milo keeps nothing. */
+  async connectKey(workspaceId: string, providerId: string, key: string) {
+    const { client, directory, provider, integrationID } = this.integrationFor(workspaceId, providerId);
+    if (!provider.methods.some((m) => m.type === 'key')) throw Error(`${provider.name} does not take an API key in OpenCode.`);
+    try {
+      await client.integration.connect.key({ integrationID, location: { directory }, key, label: 'Added in Milo' });
+    } catch (error) {
+      throw Error(`OpenCode did not accept the key for ${provider.name}: ${classifyProviderError(error).error}`);
+    }
+    return this.refresh(workspaceId);
+  }
+
+  private oauthAttempts = new Map<string, { integrationID: string; directory: string }>();
+  /** OpenCode's browser sign-in. Milo opens OpenCode's authorization URL in the system browser; OpenCode stores the result. */
+  async oauth(
+    input:
+      | { workspaceId: string; providerId: string; action: 'start'; methodId: string }
+      | { workspaceId: string; providerId: string; action: 'status' | 'cancel'; attemptId: string }
+      | { workspaceId: string; providerId: string; action: 'complete'; attemptId: string; code?: string },
+    openUrl: (url: string) => Promise<void>,
+  ) {
+    const { client, directory, provider, integrationID } = this.integrationFor(input.workspaceId, input.providerId);
+    if (input.action === 'start') {
+      if (!provider.methods.some((m) => m.type === 'oauth' && m.id === input.methodId)) throw Error(`${provider.name} has no such sign-in method.`);
+      const started = await client.integration.oauth.connect({ integrationID, location: { directory }, methodID: input.methodId } as never);
+      const attempt = (started as any).data;
+      const url = String(attempt.url || '');
+      if (!/^https:\/\//i.test(url)) throw Error('OpenCode returned a sign-in address Milo will not open (not https).');
+      this.oauthAttempts.set(attempt.attemptID, { integrationID, directory });
+      await openUrl(url);
+      return { attemptId: attempt.attemptID as string, status: 'pending' as const, url, instructions: String(attempt.instructions || ''), mode: attempt.mode === 'code' ? ('code' as const) : ('auto' as const) };
+    }
+    const known = this.oauthAttempts.get(input.attemptId);
+    if (!known || known.integrationID !== integrationID) throw Error('This sign-in attempt is not active any more. Start again.');
+    const ids = { integrationID, attemptID: input.attemptId, location: { directory } } as never;
+    if (input.action === 'cancel') {
+      this.oauthAttempts.delete(input.attemptId);
+      await client.integration.oauth.cancel(ids).catch(() => {});
+      return { attemptId: input.attemptId, status: 'cancelled' as const };
+    }
+    if (input.action === 'complete') await client.integration.oauth.complete({ ...(ids as object), ...(input.code ? { code: input.code } : {}) } as never);
+    const status = ((await client.integration.oauth.status(ids)) as any).data;
+    if (status.status !== 'pending') this.oauthAttempts.delete(input.attemptId);
+    if (status.status === 'complete') await this.refresh(input.workspaceId);
+    return { attemptId: input.attemptId, status: status.status as 'pending' | 'complete' | 'failed' | 'expired', ...(status.message ? { message: String(status.message) } : {}) };
+  }
+
   async authenticate(workspaceId: string, providerId: string, action: 'login' | 'profiles') {
     const directory = this.workspaces.root(workspaceId);
     if (this.workspaceId !== workspaceId || !this.client || !this.connection.connected)

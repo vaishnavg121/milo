@@ -152,6 +152,10 @@ async function agentDispatch(operation: Operation, input: any) {
       return agents.refresh(input.workspaceId, input.broader, input.requested);
     case 'agent.configure':
       return agents.configure(input);
+    case 'agent.connectKey':
+      return agents.connectKey(input.workspaceId, input.providerId, input.key);
+    case 'agent.oauth':
+      return agents.oauth(input, async (url) => void (await shell.openExternal(url)));
     case 'agent.auth':
       return agents.authenticate(input.workspaceId, input.providerId, input.action);
     case 'agent.test.cancel':

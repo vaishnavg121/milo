@@ -32,7 +32,7 @@ const operations: Operation[] = [
   'agent.favorite',
   'agent.refresh',
   'agent.configure',
-  'agent.auth',
+  'agent.auth', 'agent.connectKey', 'agent.oauth',
   'agent.test',
   'agent.test.cancel',
   'agent.detect',

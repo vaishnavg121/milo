@@ -289,6 +289,12 @@ export const schemas = {
     agentId: z.string().min(1).max(200),
     variantId: z.string().min(1).max(100).nullable(),
   }),
+  'agent.connectKey': z.strictObject({ workspaceId: id, providerId: z.string().min(1).max(200), key: z.string().trim().min(8).max(4096) }),
+  'agent.oauth': z.union([
+    z.strictObject({ workspaceId: id, providerId: z.string().min(1).max(200), action: z.literal('start'), methodId: z.string().min(1).max(200) }),
+    z.strictObject({ workspaceId: id, providerId: z.string().min(1).max(200), action: z.enum(['status', 'cancel']), attemptId: z.string().min(1).max(200) }),
+    z.strictObject({ workspaceId: id, providerId: z.string().min(1).max(200), action: z.literal('complete'), attemptId: z.string().min(1).max(200), code: z.string().trim().max(4096).optional() }),
+  ]),
   'agent.auth': z.strictObject({
     workspaceId: id,
     providerId: z.string().min(1).max(200),
