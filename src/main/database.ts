@@ -105,6 +105,27 @@ export const migration6 = `
   DROP TABLE runtime_sessions;
   ALTER TABLE runtime_sessions_v6 RENAME TO runtime_sessions;
 `;
+/** v0.10.0: Jev evaluation journal (no state content unless the user saved it). */
+export const migration7 = `
+  CREATE TABLE jev_journal(
+    id TEXT PRIMARY KEY,
+    at TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    decisionType TEXT NOT NULL,
+    templateId TEXT,
+    templateVersion INTEGER,
+    stateRef TEXT NOT NULL,
+    questions TEXT NOT NULL,
+    answers TEXT,
+    usage TEXT,
+    cost TEXT,
+    latencyMs INTEGER,
+    valid INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX jev_journal_at ON jev_journal(at);
+`;
 export type RuntimeSessionRow = {
   chatId: string;
   runtime: 'codex' | 'claude-code' | 'cursor';
@@ -215,7 +236,7 @@ export class Repository {
     this.db = new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
     const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
-    if (version > 6) {
+    if (version > 7) {
       this.db.close();
       throw new Error('This Milo database requires a newer application version.');
     }
@@ -248,6 +269,11 @@ export class Repository {
       this.transaction(() => {
         this.db.exec(migration6);
         this.db.exec('PRAGMA user_version=6');
+      });
+    if (version < 7)
+      this.transaction(() => {
+        this.db.exec(migration7);
+        this.db.exec('PRAGMA user_version=7');
       });
   }
   close() {

@@ -762,3 +762,37 @@
 .cli-diff .diff-add {color:var(--syntax-string);}
 .cli-diff .diff-del {color:var(--danger);}
 .cli-diff .diff-hunk {color:var(--accent-3);}
+
+/* v0.10.0 Jev: connection, Playground, Auto Mode preview */
+.jev-settings { display: grid; gap: 12px; }
+.jev-settings h3 { margin: 8px 0 0; }
+.jev-settings label { display: grid; gap: 4px; }
+.jev-settings textarea, .jev-settings select, .jev-settings input:not([type='checkbox']) { width: 100%; box-sizing: border-box; }
+.jev-settings .check-row { display: flex; gap: 8px; align-items: center; }
+.jev-connection { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.jev-playground, .auto-mode-preview { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.jev-questions fieldset { display: grid; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin: 0 0 8px; }
+.jev-raw { max-height: 280px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+.jev-answer { display: grid; gap: 4px; margin-bottom: 10px; }
+.jev-bars { display: grid; gap: 3px; }
+.jev-bar { display: grid; grid-template-columns: minmax(80px, 2fr) 3fr 56px; gap: 8px; align-items: center; font-size: 12px; }
+.jev-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jev-bar-track { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.jev-bar-track > span { display: block; height: 100%; background: var(--muted); }
+.jev-bar.is-chosen .jev-bar-track > span { background: var(--accent); }
+.jev-bar.is-chosen .jev-bar-label { font-weight: 600; }
+.jev-bar-value { text-align: right; font-variant-numeric: tabular-nums; }
+.jev-history-row { display: flex; gap: 8px; justify-content: space-between; align-items: center; font-size: 12px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.auto-mode-preview .badge { font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--accent-line); color: var(--accent-text); vertical-align: middle; }
+.auto-mode-exclude { display: flex; flex-wrap: wrap; gap: 4px 14px; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.auto-mode-candidates { margin: 0; padding-left: 18px; }
+.auto-mode-candidates .is-excluded { color: var(--muted); }
+.jev-questions fieldset > button, .jev-settings .settings-actions > button { justify-self: start; }
+
+/* v0.10.0 handoff strategies */
+.handoff-strategy { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.handoff-strategy label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+.handoff-custom fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; margin: 6px 0; display: grid; gap: 3px; }
+.handoff-custom .check-row { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; }
+.handoff-messages { max-height: 180px; overflow: auto; }
+.handoff-custom label:not(.check-row) { display: grid; gap: 4px; font-size: 12px; }

@@ -179,6 +179,14 @@ export class AgentService {
     this.modelCatalogue = new ModelCatalogue(repo, seed);
   }
   /** True while this conversation's OpenCode session is working (no runtime switch meanwhile). */
+  /** The context window OpenCode reports for the model this conversation's session uses, or null. */
+  contextWindowFor(chatId: string): { tokens: number; model: string; source: string } | null {
+    const session = this.selected?.chatId === chatId ? this.selected : this.store.byChat(chatId);
+    if (!session) return null;
+    const model = this.catalogue.models.find((m) => m.providerId === session.providerId && m.id === session.modelId);
+    return model?.contextLimit ? { tokens: model.contextLimit, model: model.id, source: `reported by OpenCode for ${model.id}` } : null;
+  }
+
   busyFor(chatId: string) {
     return Boolean(this.selected?.chatId === chatId && this.running);
   }

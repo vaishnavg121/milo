@@ -55,6 +55,7 @@ import { execFile } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
 import { AccountHub } from './accountHub';
 import { HandoffService } from './handoffService';
+import { JevService } from './jevService';
 import { installCommand } from './cliDiscovery';
 import { assertSafeCursorArguments, cursorEnvironment } from './cursorAcp';
 import { antigravityAccountStatus, type AccountRuntime } from '../shared/accounts';
@@ -92,6 +93,7 @@ let nativeInstaller:AntigravityInstaller;
 let antigravitySetup: AntigravitySetup;
 let recovery:RecoveryService;
 let handoffs: HandoffService;
+let jev: JevService;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
@@ -372,9 +374,21 @@ async function dispatch(operation: Operation, input: any) {
       }
     }
   }
+  if (operation.startsWith('jev.')) {
+    switch (operation) {
+      case 'jev.status': return jev.status();
+      case 'jev.configure': return jev.configure(input.provider, input.model);
+      case 'jev.saveKey': return jev.saveKey(input.key);
+      case 'jev.removeKey': return jev.removeKey();
+      case 'jev.test': return jev.test();
+      case 'jev.evaluate': return jev.evaluate(input);
+      case 'jev.cancel': return jev.cancel(input.requestId);
+      case 'jev.journal': return jev.journal(input);
+    }
+  }
   if (operation.startsWith('handoff.')) {
     switch (operation) {
-      case 'handoff.prepare': return handoffs.prepare(input.chatId, input.workspaceId, input.runtime);
+      case 'handoff.prepare': return handoffs.prepare(input.chatId, input.workspaceId, input.runtime, input.options);
       case 'handoff.approve': return handoffs.approve(input.id, input.text);
       case 'handoff.cancel': return handoffs.cancel(input.id);
     }
@@ -1017,6 +1031,8 @@ if (ownInstance)
       });
       // Restore earlier connections in the background: each CLI's own status check, after the window is up.
       setTimeout(() => cliRuntimes.restoreConnections(), 2000).unref();
+      jev = new JevService(repository, join(app.getPath('userData'), 'credentials'));
+      await jev.load();
       handoffs = new HandoffService(repository, workspace, {
         runtimeOf: (chatId) => antigravity.runtime(chatId),
         busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation. Let it finish, or stop it, then switch.' : null),

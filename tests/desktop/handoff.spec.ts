@@ -49,7 +49,8 @@ test('one conversation: Codex → Claude Code (reviewed handoff) → back to Cod
     await codexChip.click();
     await picker.getByRole('button', { name: 'Claude Code', exact: true }).click();
     const handoff = picker.getByRole('region', { name: 'Continue with Claude Code' });
-    await expect(handoff).toContainText('Milo passes the relevant task context from Codex to a new Claude Code session', { timeout: 20000 });
+    await expect(handoff).toContainText('Claude Code starts a new session with context from Codex', { timeout: 20000 });
+    await expect(handoff.getByRole('radio', { name: /Maximum context \(suggested\)/ })).toBeChecked();
     await handoff.getByRole('button', { name: 'Review context', exact: true }).click();
     const context = handoff.getByLabel('Context for Claude Code');
     await expect(context).toHaveValue(/Please edit calc\.py to add an add function/);
@@ -74,7 +75,8 @@ test('one conversation: Codex → Claude Code (reviewed handoff) → back to Cod
     await claudeChip.click();
     await picker.getByRole('button', { name: 'Codex', exact: true }).click();
     const back = picker.getByRole('region', { name: 'Continue with Codex' });
-    await expect(back).toContainText('Codex resumes its earlier session in this conversation, with an update of what changed since', { timeout: 20000 });
+    await expect(back).toContainText('Codex resumes its earlier session in this conversation and gets only what changed since', { timeout: 20000 });
+    await expect(back.getByRole('radio', { name: /Incremental \(suggested\)/ })).toBeChecked();
     await back.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(codexChip).toBeVisible({ timeout: 20000 });
     const threadsBefore = (codexLog().match(/thread\/start/g) || []).length;

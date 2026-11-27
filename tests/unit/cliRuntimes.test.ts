@@ -347,7 +347,7 @@ test('migration 4 upgrades a populated v3 database without changing existing dat
     const repo = new Repository(file);
     opened = repo;
     assert.equal(snapshot(repo.db), before, 'existing rows are unchanged');
-    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 6);
+    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 7);
     repo.saveRuntimeSession({ chatId: 'c1', runtime: 'codex', route: 'subscription', nativeId: 'thread-1', workspaceId: null, directory: 'D:\\calc', model: 'gpt', effort: 'low' });
     assert.equal(repo.runtimeSession('c1')?.nativeId, 'thread-1');
     assert.throws(() => repo.saveMessage('c1', 'note'), /connected/);

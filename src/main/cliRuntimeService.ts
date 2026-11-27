@@ -82,6 +82,8 @@ type ChatRun = {
   stopTimer: ReturnType<typeof setTimeout> | null;
   /** Why Milo stopped the turn, when it was not the user (e.g. signing out). */
   stopReason: string | null;
+  /** This turn carries an approved handoff; it counts as delivered only once the runtime accepted the turn. */
+  carriesHandoff?: boolean;
 };
 
 export type SecretStore = {
@@ -652,6 +654,7 @@ export class CliRuntimeService {
         modelUnavailable: false,
         accountChecking: false,
         lastSignedIn: null,
+        answeredModels: [],
         nativeId: row?.nativeId || null,
         phase: 'idle',
         turn: 'idle',
@@ -697,6 +700,7 @@ export class CliRuntimeService {
       void this.status(runtime, false, s.route).catch(() => {});
     s.accountChecking = this.statusFlights.has(accountKey) || this.accountBusy.get(accountKey) === 'checking';
     s.lastSignedIn = this.lastSignedIn(runtime, s.route);
+    s.answeredModels = this.repo.setting<string[]>(`cliRuntime.answered/${runtime}`, []);
     if (runtime === 'claude-code') {
       s.models = claudeModels(this.claudeVerified);
       s.modelsStatus = s.detection.installed ? 'ready' : 'idle';
@@ -808,10 +812,10 @@ export class CliRuntimeService {
     const context = HandoffService.consume(this.repo, chatId, runtime);
     const sent = context ? withContext(context, text) : text;
     try {
+      run.carriesHandoff = Boolean(context);
       if (runtime === 'codex') await this.sendCodex(run, root, usedWorkspace, sent);
       else if (runtime === 'cursor') await this.sendCursor(run, root, usedWorkspace, sent);
       else await this.sendClaude(run, root, usedWorkspace, sent);
-      if (context) HandoffService.delivered(this.repo, chatId, runtime);
     } catch (e) {
       this.finish(run, { type: 'failed' }, issue('runtime', `${runtimeLabel[runtime]} could not start`, (e as Error).message));
     }
@@ -918,6 +922,7 @@ export class CliRuntimeService {
           totalTokens: u.total?.totalTokens ?? null,
           contextWindow: u.modelContextWindow ?? null,
         };
+        this.learnWindow(s.runtime, s.model, u.modelContextWindow);
         break;
       }
       case 'error':
@@ -1084,6 +1089,7 @@ export class CliRuntimeService {
             break;
           case 'result':
             s.usage = { inputTokens: event.usage.input, outputTokens: event.usage.output, totalTokens: null, contextWindow: event.usage.contextWindow };
+            this.learnWindow(s.runtime, s.model, event.usage.contextWindow);
             if (!event.ok) s.issue = classifyClaudeError(event.error);
             else if (s.model) this.claudeVerified.add(s.model);
             break;
@@ -1227,7 +1233,10 @@ export class CliRuntimeService {
       // Keep any partial answer, and always say why the turn ended.
       const content = s.text ? `${s.text}\n\n_${shown.title}: ${shown.message}_` : shown.message;
       this.repo.addRuntimeMessage(s.chatId, 'assistant', content, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity), state: 'error' });
-      if (s.nativeId) this.repo.markRuntimeSynced(s.chatId, s.runtime);
+      // Only a turn the runtime actually worked on counts as seen; a refused turn keeps the
+      // queued context for the next message and the sync marker where it was.
+      const accepted = Boolean(s.nativeId && (s.text || s.activity.length));
+      if (accepted) this.accepted(run);
       return;
     }
     s.phase = 'ready';
@@ -1241,8 +1250,39 @@ export class CliRuntimeService {
         : '';
     if (s.text || s.activity.length || note)
       this.repo.addRuntimeMessage(s.chatId, 'assistant', s.text + note, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity) });
-    // This native session has now seen the conversation up to here.
+    // A completed answer is evidence this model works here (the picker's "answered in Milo").
+    if (after.phase !== 'stopped' && s.text) {
+      const key = `cliRuntime.answered/${s.runtime}`;
+      const model = s.model || 'default';
+      const answered = this.repo.setting<string[]>(key, []);
+      if (!answered.includes(model)) this.repo.saveSetting(key, [...answered, model].slice(-200));
+    }
+    this.accepted(run);
+  }
+
+  /** The runtime accepted this turn: its session has now seen the conversation up to here. */
+  private accepted(run: ChatRun) {
+    const s = run.state;
+    if (run.carriesHandoff) HandoffService.delivered(this.repo, s.chatId, s.runtime);
+    run.carriesHandoff = false;
     this.repo.markRuntimeSynced(s.chatId, s.runtime);
+  }
+
+  /** Remember the context window a runtime reported for a model (non-secret metadata). */
+  private learnWindow(runtime: CliRuntimeId, model: string | null, tokens: unknown) {
+    if (typeof tokens !== 'number' || !Number.isFinite(tokens) || tokens < 1000) return;
+    const key = `cliRuntime.window/${runtime}/${model || 'default'}`;
+    if (this.repo.setting<number | null>(key, null) !== tokens) this.repo.saveSetting(key, Math.floor(tokens));
+  }
+
+  /**
+   * The destination model's context window for a handoff budget: what the runtime itself last
+   * reported for the model this conversation uses with it, or null when it never reported one.
+   */
+  contextWindow(chatId: string, runtime: CliRuntimeId): { tokens: number; model: string; source: string } | null {
+    const model = this.choice(chatId, runtime).model || 'default';
+    const tokens = this.repo.setting<number | null>(`cliRuntime.window/${runtime}/${model}`, null);
+    return tokens ? { tokens, model, source: `reported by ${runtimeLabel[runtime]} for ${model === 'default' ? 'its default model' : model}` } : null;
   }
 
   /** Why this conversation cannot switch runtime right now, or null. */

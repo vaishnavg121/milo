@@ -113,6 +113,8 @@ export type CliRuntimeState = {
   accountChecking: boolean;
   /** Last verified sign-in from an earlier app session (non-secret metadata), shown while re-checking. */
   lastSignedIn: { method: string; plan: string | null; checkedAt: string } | null;
+  /** Models that completed an answer in Milo ("default" for the runtime's own default). */
+  answeredModels: string[];
   nativeId: string | null;
   phase: 'idle' | 'connecting' | 'ready' | 'running' | 'error';
   turn: TurnPhase;

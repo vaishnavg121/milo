@@ -48,7 +48,8 @@ test('checkpoint: recorded facts, the user’s instructions verbatim, secrets re
     const p = await handoffs.prepare(id, 'ws', 'claude-code');
     assert.equal(p.blocked, null);
     const c = p.checkpoint;
-    assert.equal(c.schemaVersion, 1);
+    assert.equal(c.schemaVersion, 2);
+    assert.equal(p.strategy, 'maximum', 'Maximum is the default for a new destination session');
     assert.equal(c.source.runtime, 'codex');
     assert.equal(c.destination.runtime, 'claude-code');
     assert.equal(c.destination.resumeNativeSessionId, null);
@@ -91,11 +92,13 @@ test('handoff: same conversation, destination’s own session, context goes with
     assert.ok(sent.endsWith(`${HANDOFF_MARKER}Please review it.`));
     assert.ok(sent.includes('Extra note from the user.'), 'the user’s edit is what was sent');
     assert.equal(f.repo.chat(id).messages.filter((m) => m.role === 'user').at(-1)!.content, 'Please review it.');
-    assert.equal(f.repo.setting(`chat.pendingContext/${id}/claude-code`, null), null, 'delivered once');
-    assert.match(String((f.repo.chat(id).messages.find((m) => m.agentId === 'milo:handoff')!.toolEvents[0] as any).status), /delivered/);
-    // A second message carries no context again.
+    // Sent is not accepted: the context stays queued until Claude Code accepts the turn.
+    assert.notEqual(f.repo.setting(`chat.pendingContext/${id}/claude-code`, null), null, 'not yet accepted');
     f.claudes[0].event({ type: 'result', ok: true, error: '', usage: { input: 1, output: 1, contextWindow: null } });
     f.claudes[0].exit(0, true);
+    assert.equal(f.repo.setting(`chat.pendingContext/${id}/claude-code`, null), null, 'delivered once, after acceptance');
+    assert.match(String((f.repo.chat(id).messages.find((m) => m.agentId === 'milo:handoff')!.toolEvents[0] as any).status), /delivered/);
+    // A second message carries no context again.
     await f.service.send('claude-code', id, 'ws', 'Thanks.');
     assert.equal(f.claudes[1].sent, 'Thanks.');
     // Both native sessions are kept.
@@ -195,13 +198,13 @@ test('context packing: long conversations keep instructions and recent work with
       f.repo.addRuntimeMessage(id, 'user', `Step ${i}: ${'detail '.repeat(40)}`, { runtime: 'codex' });
       f.repo.addRuntimeMessage(id, 'assistant', `Done step ${i}. ${'output '.repeat(60)}`, { runtime: 'codex' });
     }
-    const p = await handoffs.prepare(id, undefined, 'claude-code');
+    const p = await handoffs.prepare(id, undefined, 'claude-code', { strategy: 'smart' });
     assert.ok(p.estimate.tokens <= p.estimate.budgetTokens + 500, `${p.estimate.tokens} within ~budget ${p.estimate.budgetTokens}`);
     assert.ok(p.checkpoint.constraints.includes('Never use regular expressions for parsing.'), 'old instructions survive');
     assert.equal(p.checkpoint.objective.first, 'Build a parser. Never use regular expressions for parsing.');
     assert.ok(p.checkpoint.recent.at(-1)!.text.startsWith('Done step 59.'), 'the newest work is kept');
     assert.ok(p.omitted.some((o) => /earlier message\(s\) are not sent in full/.test(o)));
-    assert.ok(p.checkpoint.earlier.length > 0);
+    assert.ok(p.checkpoint.earlier.length > 0 || p.checkpoint.compression.shortened > 0, 'older work is shortened or listed, not silently dropped');
   } finally {
     await f.close();
   }
