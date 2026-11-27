@@ -961,8 +961,23 @@ export class CliRuntimeService {
     if (s.model) await acp.setOption(sessionId, 'model', s.model);
     const turn = { acp, sessionId, tools: 0 };
     run.cursorTurn = turn;
-    void acp
-      .prompt(sessionId, text)
+    const askMode = !(s.mode === 'work' && s.gate.workEnabled);
+    let retried = false;
+    const attempt = (): Promise<string> =>
+      acp.prompt(sessionId!, text).then(async (reason) => {
+        // Cursor reports a dropped connection to its own service as a "RetriableError" reply. In
+        // read-only Ask mode, before any tool ran, one retry cannot repeat any action.
+        const retriable = /RetriableError|read ECONNRESET/i.test(s.text) && s.text.trim().length < 400;
+        if (!retried && askMode && retriable && turn.tools === 0 && reason !== 'cancelled' && run.cursorTurn === turn && !run.stopTimer) {
+          retried = true;
+          s.text = '';
+          this.activity(run, { id: 'cursor-retry', kind: 'notice', title: 'Retried once', text: 'Cursor lost its connection to its service before answering; Milo asked again (read-only Ask mode).' });
+          await new Promise((r) => setTimeout(r, 1500));
+          if (run.cursorTurn === turn) return attempt();
+        }
+        return reason;
+      });
+    void attempt()
       .then((reason) => {
         if (run.cursorTurn !== turn) return;
         run.cursorTurn = null;

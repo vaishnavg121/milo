@@ -81,7 +81,7 @@ test('LIVE v0.10 strategies: Maximum, Custom, interrupted, smaller budget, Incre
       }
       if (stopAfterMs && !stopped && Date.now() - started > stopAfterMs && s.turn === 'running') {
         stopped = true;
-        await service.stop(runtime, id);
+        await service.stop(id);
       }
       if (s.turn !== 'running' && s.turn !== 'stopping') return s;
       await new Promise((r) => setTimeout(r, 500));
@@ -121,7 +121,8 @@ test('LIVE v0.10 strategies: Maximum, Custom, interrupted, smaller budget, Incre
     assert.equal(max.strategy, 'maximum');
     const r1 = await turn('cursor', 'Answer from the handoff context only, without reading files: (1) the objective, (2) the correction the user made later, (3) which files exist, (4) what the last test run reported. One line each.');
     results.maximumAnswer = scrub(r1.text).slice(0, 1200);
-    assert.equal(r1.turn, 'complete');
+    results.maximumIssue = r1.issue ? scrub(`${r1.issue.kind}: ${r1.issue.title}: ${r1.issue.message}`).slice(0, 400) : null;
+    assert.equal(r1.turn, 'complete', String(results.maximumIssue));
     assert.match(r1.text, /lower[- ]?case/i, 'the later correction survived');
     assert.match(r1.text, /inventory\.py/i);
 
@@ -140,13 +141,14 @@ test('LIVE v0.10 strategies: Maximum, Custom, interrupted, smaller budget, Incre
 
     // 5. Interrupted turn, then a handoff that lists it.
     const stopped = await turn('codex', 'Add a remove_item function with tests, then run the tests. Take your time and explain each step.', 4000);
-    results.interrupted = { turn: stopped.turn };
+    results.interrupted = { turn: stopped.turn, saved: scrub(repo.chat(id).messages.filter((x) => x.role === 'assistant').at(-1)?.content.slice(-160) || '') };
+    assert.match(stopped.turn, /stopped|complete/);
     repo.saveSetting(`chat.mode/${id}`, 'chat');
     // 6. Smaller budget: Smart with padding, early constraint must survive.
     for (let i = 0; i < 40; i++) repo.addRuntimeMessage(id, 'assistant', `Log ${i}: ${'polling inventory sync… '.repeat(30)}`, { runtime: 'codex' });
     const smart = await handoff('cursor', { strategy: 'smart' });
     results.smart = { estimate: smart.estimate.tokens, budget: smart.budget.tokens, compression: smart.checkpoint.compression, uncertain: smart.checkpoint.uncertain, neverNegative: smart.checkpoint.constraints.some((c) => /never go negative/i.test(c)) };
-    assert.ok(smart.checkpoint.uncertain.length > 0 || stopped.turn === 'complete', 'a stopped turn is listed as possibly incomplete');
+    if (stopped.turn === 'stopped') assert.ok(smart.checkpoint.uncertain.length > 0, 'a stopped turn is listed as possibly incomplete');
     assert.ok(smart.estimate.tokens <= smart.budget.tokens);
     const r2 = await turn('cursor', 'From the handoff context only: which rule about quantities did the user set at the start, and was any turn interrupted? Two short lines.');
     results.smartAnswer = scrub(r2.text).slice(0, 600);

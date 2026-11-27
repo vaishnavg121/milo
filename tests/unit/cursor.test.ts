@@ -116,7 +116,7 @@ async function cursorFixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'milo-cursor-svc-'));
   const repo = new Repository(path.join(root, 'milo.sqlite3'));
   const calls: string[] = [];
-  const stub = { signedIn: true, promptReply: 'OK' as string | null, stopReason: 'end_turn', loadFails: false };
+  const stub = { signedIn: true, promptReply: 'OK' as string | null, replies: [] as string[], stopReason: 'end_turn', loadFails: false };
   let closed: (reason: string) => void = () => {};
   const sessions = new Map<string, { update: (u: any) => void; permission: (p: any) => Promise<string | null> }>();
   let finishPrompt: ((reason: string) => void) | null = null;
@@ -151,8 +151,9 @@ async function cursorFixture() {
         void (async () => {
           const choice = await events.permission({ sessionId: id, toolCall: { title: 'rm -rf x', kind: 'execute' }, options: [{ optionId: 'allow-once', kind: 'allow_once' }, { optionId: 'reject-once', kind: 'reject_once' }] });
           calls.push(`permission:${choice}`);
-          if (stub.promptReply !== null) {
-            events.update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: stub.promptReply } });
+          const answer = stub.replies.length ? stub.replies.shift()! : stub.promptReply;
+          if (answer !== null) {
+            events.update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: answer } });
             resolve(stub.stopReason);
           }
         })();
@@ -246,6 +247,31 @@ test('Cursor Chat turn: Ask mode, chosen model, permissions declined, saved once
     await f.service.send('cursor', id, undefined, 'Again');
     await f.settle(id);
     assert.ok(f.calls.includes(`load:${f.repo.runtimeSession(id)?.nativeId}`));
+  } finally {
+    await f.close();
+  }
+});
+
+test('Cursor: a dropped connection to its service is retried once in Ask mode, never twice', async () => {
+  const f = await cursorFixture();
+  try {
+    const id = f.chat('chat');
+    await f.service.status('cursor', true);
+    f.stub.replies.push('Error: RetriableError: [aborted] read ECONNRESET');
+    await f.service.send('cursor', id, undefined, 'Hi');
+    const s = await f.settle(id);
+    assert.equal(s.turn, 'complete');
+    assert.equal(s.text, 'OK');
+    assert.equal(f.calls.filter((c) => c.startsWith('prompt:')).length, 2);
+    assert.ok(s.activity.some((a) => a.title === 'Retried once'));
+    // Twice in a row: one retry only, then the failure is shown.
+    f.calls.length = 0;
+    f.stub.replies.push('Error: RetriableError: [aborted] read ECONNRESET', 'Error: RetriableError: [aborted] read ECONNRESET');
+    await f.service.send('cursor', id, undefined, 'Again');
+    const t = await f.settle(id);
+    assert.equal(t.turn, 'error');
+    assert.equal(f.calls.filter((c) => c.startsWith('prompt:')).length, 2);
+    assert.equal(t.issue?.kind, 'network');
   } finally {
     await f.close();
   }
