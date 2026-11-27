@@ -59,7 +59,7 @@ Only chat and coding models are listed for OpenCode; embedding, image and rerank
 | OpenCode | nvidia | `poolside/laguna-xs-2.1` | default | 262k | configured · selectable | free |
 | OpenCode | nvidia | `stepfun-ai/step-5-preview` | none, minimal, low, medium, high, xhigh, max | 1049k | configured · selectable | free |
 | OpenCode | nvidia | `z-ai/glm-5.3-flash` | none, thinking | 1000k | configured · selectable | free |
-| Codex | OpenAI | `gpt-6.2-sol` (default) | low, medium, high, xhigh, max, ultra | unknown | live-verified (0.8.2 live turn and confirmed Stop) | subscription |
+| Codex | OpenAI | `gpt-6.2-sol` (default) | low, medium, high, xhigh, max, ultra | unknown | live-verified (0.10.0 live handoff run (Work turns, reported 475k window)) | subscription |
 | Codex | OpenAI | `gpt-6.2-astra` | low, medium, high, xhigh, max, ultra | unknown | reported · selectable | subscription |
 | Codex | OpenAI | `gpt-6.1-terra` | low, medium, high, xhigh, max, ultra | unknown | reported · selectable | subscription |
 | Codex | OpenAI | `gpt-6.1-sol` | low, medium, high, xhigh, max, ultra | unknown | reported · selectable | subscription |
@@ -74,7 +74,7 @@ Only chat and coding models are listed for OpenCode; embedding, image and rerank
 | Claude Code | Anthropic | `opus` | low, medium, high, xhigh, max | unknown | documented alias · selectable (not verified yet) | subscription |
 | Claude Code | Anthropic | `sonnet` | low, medium, high, xhigh, max | unknown | documented alias · selectable (not verified yet) | subscription |
 | Claude Code | Anthropic | `haiku` | low, medium, high, xhigh, max | unknown | live-verified (0.8.1 owner-run checks (4 turns)) | subscription |
-| Cursor | Cursor (routes to its providers) | `default[]` (default) | default | unknown | live-verified (0.9.0 live checks (Ask mode, resume)) | subscription |
+| Cursor | Cursor (routes to its providers) | `default[]` (default) | default | unknown | live-verified (0.10.0 live handoff run (Ask mode, answered from handed-off context)) | subscription |
 | Cursor | Cursor (routes to its providers) | `grok-4.7[context=256k,reasoning_effort=high,fast=true]` | high (fixed) | unknown | reported · selectable | may need a paid Cursor plan |
 | Cursor | Cursor (routes to its providers) | `grok-4.6[effort=high,fast=true]` | high (fixed) | unknown | reported · selectable | may need a paid Cursor plan |
 | Cursor | Cursor (routes to its providers) | `composer-2.5[fast=true]` | default | unknown | reported · selectable | may need a paid Cursor plan |
