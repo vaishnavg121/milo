@@ -1135,22 +1135,39 @@ export class CliRuntimeService {
             this.activity(run, { id: 'thinking', kind: 'reasoning', title: 'Thinking', text: ((prev?.text || '') + event.delta).slice(-20_000) });
             break;
           }
-          case 'tool':
+          case 'tool': {
             tools.set(event.id, event.name);
+            const input = event.input as Record<string, any>;
+            const file = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
+            const todos = event.name === 'TodoWrite' && Array.isArray(input.todos) && input.todos.every((t: any) => typeof t?.content === 'string' && ['pending', 'in_progress', 'completed'].includes(t?.status)) ? input.todos : null;
+            if (todos) {
+              // TodoWrite's own list, used as the plan only when it has exactly this shape.
+              this.activity(run, { id: 'plan', kind: 'plan', title: 'Plan', steps: todos.map((t: any) => ({ text: String(t.content), status: t.status })), text: todos.map((t: any) => `${t.status}: ${t.content}`).join('\n') });
+              break;
+            }
+            const kind = /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(event.name) ? 'file' : /^(Bash|PowerShell)$/.test(event.name) ? 'command' : 'tool';
             this.activity(run, {
               id: event.id,
-              kind: /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(event.name) ? 'file' : /^(Bash|PowerShell)$/.test(event.name) ? 'command' : 'tool',
-              title: `${event.name}: ${String(event.input.command || event.input.file_path || event.input.pattern || event.input.path || '').slice(0, 300)}`,
+              kind,
+              title: `${event.name}: ${String(input.command || file || input.pattern || input.path || '').slice(0, 300)}`,
+              ...(kind === 'command' ? { command: String(input.command || '') } : {}),
+              ...(file ? { paths: [file] } : {}),
               text: '',
               status: 'running',
-              ...(event.input.old_string !== undefined || event.input.content !== undefined
-                ? { diff: `--- ${event.input.file_path}\n${event.input.old_string !== undefined ? `- ${event.input.old_string}\n+ ${event.input.new_string}` : String(event.input.content).slice(0, 100_000)}` }
+              ...(input.old_string !== undefined || input.content !== undefined
+                ? { diff: `--- ${file}\n${input.old_string !== undefined ? `- ${input.old_string}\n+ ${input.new_string}` : String(input.content).slice(0, 100_000)}` }
                 : {}),
             });
             break;
-          case 'toolResult':
-            this.activity(run, { id: event.id, kind: 'tool', title: tools.get(event.id) || 'Tool', text: event.text, status: event.isError ? 'failed' : 'completed' });
+          }
+          case 'toolResult': {
+            // A result updates its call; it never changes what kind of call it was.
+            const prev = s.activity.find((a) => a.id === event.id);
+            const viewedImage = prev && /^Read: /.test(prev.title) && /\.(png|jpe?g|gif|webp|bmp)$/i.test(prev.paths?.[0] || '') && !event.isError;
+            if (viewedImage) this.activity(run, { id: event.id, kind: 'image', title: 'Viewed an image', text: '', image: { path: prev!.paths![0] }, status: 'completed' });
+            else this.activity(run, { id: event.id, kind: prev?.kind || 'tool', title: prev?.title || tools.get(event.id) || 'Tool', text: event.text, status: event.isError ? 'failed' : 'completed' });
             break;
+          }
           case 'result':
             s.usage = { inputTokens: event.usage.input, outputTokens: event.usage.output, totalTokens: null, contextWindow: event.usage.contextWindow };
             this.learnWindow(s.runtime, s.model, event.usage.contextWindow);

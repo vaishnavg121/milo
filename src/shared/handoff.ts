@@ -86,6 +86,17 @@ export type ContextCheckpoint = {
   /** Results the agents reported (tests, builds, commits, errors): reported, not re-verified by Milo. */
   evidence: { runtime: string | null; at: string; text: string }[];
   compression: { verbatim: number; shortened: number; listed: number; omitted: number; duplicates: number };
+  /** v0.10.2, from structured runtime events (never parsed from prose): */
+  /** Answers the user gave when an agent asked (layer A). */
+  decisions?: string[];
+  /** The most recent plan a runtime reported (layer C). */
+  plan?: { text: string; status: 'pending' | 'in_progress' | 'completed' }[] | null;
+  /** Commands the runtimes ran, with the exit codes they reported (layer E). */
+  commands?: { runtime: string | null; command: string; exitCode: number | null }[];
+  /** Files the runtimes reported changing (layer E). */
+  filesChanged?: string[];
+  /** Images agents viewed or produced, by path (layer F; not sent as pixels). */
+  images?: string[];
   redactions: number;
   warnings: string[];
 };
