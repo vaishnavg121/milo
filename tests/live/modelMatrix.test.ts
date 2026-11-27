@@ -29,6 +29,11 @@ function liveEvidence() {
   if (claude?.resume?.pass) verified.set('claude-code:haiku', '0.8.1 owner-run checks (4 turns)');
   const cursor = json('evidence/local/090/cursor-live/restriction-results.json');
   if (cursor?.resume?.turn === 'complete') verified.set('cursor:default[]', '0.9.0 live checks (Ask mode, resume)');
+  const strategies = json('evidence/local/0100/handoff-live/strategies-results.json');
+  if (strategies?.codex?.window?.model && strategies?.maximumAnswer) {
+    verified.set(`codex:${strategies.codex.window.model}`, '0.10.0 live handoff run (Work turns, reported 475k window)');
+    verified.set('cursor:default[]', '0.10.0 live handoff run (Ask mode, answered from handed-off context)');
+  }
   return verified;
 }
 /** Observed refusals (not guesses): a real request answered "upgrade your plan" for this exact id. */

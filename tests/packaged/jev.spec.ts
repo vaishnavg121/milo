@@ -1,0 +1,33 @@
+import { _electron as electron, expect, test } from '@playwright/test';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { environment } from '../desktop/helpers';
+
+const exe = () => process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe');
+
+test('packaged 0.10.0: Jev settings, Playground and the non-executing Auto Mode preview are present; Jev is optional', async () => {
+  test.setTimeout(120000);
+  const data = path.join(await mkdtemp(path.join(tmpdir(), 'milo-packaged-jev-')), 'data');
+  const app = await electron.launch({ executablePath: exe(), env: environment(data) });
+  const page = await app.firstWindow();
+  try {
+    expect(await app.evaluate(({ app }) => app.getVersion())).toBe('0.10.0');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    const jev = page.locator('#jev-management');
+    await jev.scrollIntoViewIfNeeded();
+    await expect(jev).toContainText('No key saved for TypeSafe (direct).');
+    await expect(jev.getByLabel('Jev API key')).toHaveAttribute('type', 'password');
+    await expect(jev.getByRole('button', { name: 'Run evaluation', exact: true })).toBeDisabled();
+    const preview = jev.getByLabel('Auto Mode preview');
+    await expect(preview).toContainText('Experimental');
+    await preview.getByLabel('Auto Mode task').fill('Fix a failing test.');
+    await preview.getByRole('button', { name: 'Check eligibility', exact: true }).click();
+    await expect(preview.getByLabel('Eligible agents')).toContainText('Antigravity not eligible');
+    await expect(preview.getByRole('button', { name: 'Ask Jev (billed)', exact: true })).toBeDisabled();
+    await page.screenshot({ path: 'evidence/local/0100/packaged-jev.png', fullPage: true });
+  } finally {
+    await app.close();
+  }
+});

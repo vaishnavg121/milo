@@ -26,6 +26,8 @@ export const UNKNOWN_WINDOW_BUDGET = 32_000;
 /** Share of the destination's window left for its own instructions, tools, the next message and the reply. */
 export const DEFAULT_HEADROOM = 0.35;
 export const estimateTokens = (text: string) => Math.ceil(text.length / 4);
+/** The per-message label in the rendered text ("[Codex · model · shortened] "), in estimated tokens. */
+const PER_MESSAGE = 12;
 const INSTRUCTION = /\b(must|must not|mustn't|do not|don't|never|always|only|preserve|keep|avoid|without|commit|push|use|prefer|make sure|ensure|instead|actually|change|no\s+\w+ing)\b/i;
 /** Lines that report a result: tests, builds, exit codes, commits, errors. */
 const EVIDENCE =
@@ -328,7 +330,7 @@ export class HandoffService {
       // If everything fits in its original wording, send it all. Otherwise keep the newest messages
       // original within ~70% of the history budget and fill the rest with shortened older ones.
       const historyStart = used;
-      const allVerbatim = candidates.reduce((sum, m) => sum + estimateTokens(cut(clean(m.content), verbatimCap)) + 30, 0);
+      const allVerbatim = candidates.reduce((sum, m) => sum + estimateTokens(cut(clean(m.content), verbatimCap)) + PER_MESSAGE, 0);
       const fitsWhole = historyStart + allVerbatim <= budgetTokens;
       const verbatimLimit = fitsWhole ? budgetTokens : historyStart + Math.floor((budgetTokens - historyStart) * 0.7);
       // Leave ~10% for listing the earlier requests that do not fit at all.
@@ -348,11 +350,11 @@ export class HandoffService {
         if (!shortening && !smartShort) choices.push({ text: cut(full, verbatimCap), form: full.length > verbatimCap ? 'shortened' : 'verbatim' });
         const short = shorten(m.role, full, strategy === 'smart' ? 'paragraph' : 'line');
         choices.push({ text: short.text, form: short.changed ? 'shortened' : 'verbatim' });
-        const fit = choices.find((o, k) => used + estimateTokens(o.text) + 30 <= (k === 0 && choices.length > 1 ? verbatimLimit : messageLimit));
+        const fit = choices.find((o, k) => used + estimateTokens(o.text) + PER_MESSAGE <= (k === 0 && choices.length > 1 ? verbatimLimit : messageLimit));
         if (!fit) break;
         // Once the oldest part has to be shortened, everything older is shortened too (newest stays original).
         if (fit !== choices[0] && !smartShort) shortening = true;
-        used += estimateTokens(fit.text) + 30;
+        used += estimateTokens(fit.text) + PER_MESSAGE;
         recent.unshift({ id: m.id, role: m.role, runtime: m.agentId, model: m.modelId, at: m.createdAt, text: fit.text, form: fit.form });
       }
       // What did not fit: earlier requests by first line while they fit, then a count.
