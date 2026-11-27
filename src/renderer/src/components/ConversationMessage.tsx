@@ -1,4 +1,6 @@
 import { lazy, Suspense } from 'react';
+import { AgentEventView } from './AgentEventView';
+import { normalizeToolEvent } from '../../../shared/agentEvents';
 import { Check, User } from 'lucide-react';
 import { Brand } from './ui';
 import type { Attachment } from '../../../shared/attachments';
@@ -109,16 +111,21 @@ export function ConversationMessage({ message }: { message: Message }) {
               ))}
           </div>
         )}
-        {(message.toolEvents as AgentTool[]).map((tool) => (
-          <details className="agent-tool" key={tool.id}>
-            <summary>
-              <span>{tool.name}</span>
-              <small>{tool.status}</small>
-            </summary>
-            {tool.target && <pre>{tool.target}</pre>}
-            {tool.detail && <pre>{tool.detail}</pre>}
-          </details>
-        ))}
+        {(message.toolEvents as AgentTool[]).map((tool) =>
+          // Runtime tools carry a kind (v0.10.2) and render by it; older OpenCode tool rows keep their plain view.
+          tool.kind ? (
+            <AgentEventView key={tool.id} event={normalizeToolEvent(tool, message.agentId)} />
+          ) : (
+            <details className="agent-tool" key={tool.id}>
+              <summary>
+                <span>{tool.name}</span>
+                <small>{tool.status}</small>
+              </summary>
+              {tool.target && <pre>{tool.target}</pre>}
+              {tool.detail && <pre>{tool.detail}</pre>}
+            </details>
+          ),
+        )}
         {message.execution && (
           <details className="execution-details">
             <summary>Response details</summary>

@@ -20,6 +20,7 @@ import { detectCli } from './cliDiscovery';
 import { CodexAppServer, type CodexApprovalDecision } from './codexAppServer';
 import { ClaudeTurn, claudeAccount, claudeModels, type ClaudeEvent } from './claudeCodeRunner';
 import type { ApprovalMcpServer, PermissionRequest } from './approvalMcp';
+import { answerSummary, claudeAnswerInput, claudeQuestionItems, codexQuestionItems, validateAnswers, type AgentQuestion, type QuestionAnswers } from '../shared/questions';
 import type { RouteCredential } from './cliRuntimeEnv';
 import { acpResourceAllowed } from './antigravityAdapter';
 import { execFile } from 'node:child_process';
@@ -82,6 +83,8 @@ type ChatRun = {
   stopTimer: ReturnType<typeof setTimeout> | null;
   /** Why Milo stopped the turn, when it was not the user (e.g. signing out). */
   stopReason: string | null;
+  /** Native questions waiting for the user, by Milo question id. */
+  questions: Map<string, AgentQuestion & { resolve: (answers: QuestionAnswers | null) => void }>;
   /** This turn carries an approved handoff; it counts as delivered only once the runtime accepted the turn. */
   carriesHandoff?: boolean;
 };
@@ -95,7 +98,19 @@ export type SecretStore = {
 
 /** Saved in the same shape as OpenCode tool events, so history renders with the existing view. */
 const savedTools = (activity: CliActivity[]) =>
-  activity.map((a) => ({ id: a.id, name: a.title.slice(0, 300), status: a.status || a.kind, target: '', detail: (a.diff || a.text).slice(0, 20000) }));
+  activity.map((a) => ({
+    id: a.id,
+    name: a.title.slice(0, 300),
+    status: a.status || a.kind,
+    target: '',
+    detail: (a.diff || a.text).slice(0, 20000),
+    kind: a.kind,
+    ...(a.command !== undefined ? { command: a.command.slice(0, 2000) } : {}),
+    ...(a.exitCode !== undefined ? { exitCode: a.exitCode } : {}),
+    ...(a.paths ? { paths: a.paths.slice(0, 200) } : {}),
+    ...(a.steps ? { steps: a.steps.slice(0, 100) } : {}),
+    ...(a.image ? { image: a.image } : {}),
+  }));
 const unchecked = (): CliAccount => ({ checked: false, checkedAt: null, signedIn: false, method: 'unknown', plan: null, error: '' });
 const issue = (kind: ConnectionIssue['kind'], title: string, message: string, resetAt: string | null = null): ConnectionIssue => ({
   kind, title, message, status: null, retryAfterSeconds: null, resetAt,
@@ -663,12 +678,14 @@ export class CliRuntimeService {
         text: '',
         activity: [],
         approvals: [],
+        questions: [],
         usage: null,
         rateLimits: [],
         error: '',
         issue: null,
       },
       pending: new Map(),
+      questions: new Map(),
       codexTurn: null,
       claudeTurn: null,
       cursorTurn: null,
@@ -728,6 +745,7 @@ export class CliRuntimeService {
     s.recents = this.recents(runtime).map((r) => r.id);
     s.modelUnavailable = Boolean(s.model && s.modelsStatus === 'ready' && s.models.length && !s.models.some((m) => m.id === s.model));
     s.approvals = [...run.pending.values()].map(({ resolve: _r, ...a }) => a);
+    s.questions = [...run.questions.values()].map(({ resolve: _r, ...q }) => q);
     s.notice = turnNotice(runtime, s.clock, Date.now(), run.pending.size > 0, this.deps.timing?.quietAfterMs);
     return structuredClone(s);
   }
@@ -836,6 +854,11 @@ export class CliRuntimeService {
         paths: request.paths,
         choices: ['accept', 'acceptForSession', 'decline'],
       }) as Promise<CodexApprovalDecision>,
+      question: async (params: any) => {
+        const items = codexQuestionItems(params);
+        if (!items) return null;
+        return this.askQuestion(run, { id: randomUUID(), runtime: 'codex', nativeRequestId: String(params.itemId || ''), items, receivedAt: new Date().toISOString() });
+      },
     };
     let threadId = row?.nativeId || null;
     if (threadId && !server.hasThread(threadId)) {
@@ -892,25 +915,44 @@ export class CliRuntimeService {
             id: String(item.id),
             kind: 'command',
             title: String(item.command || 'Command'),
+            command: String(item.command || ''),
+            ...(item.exitCode !== undefined ? { exitCode: typeof item.exitCode === 'number' ? item.exitCode : null } : {}),
             text: String(item.aggregatedOutput || '').slice(-40_000),
-            status: item.exitCode !== undefined && item.exitCode !== null ? `${item.status} (exit ${item.exitCode})` : String(item.status || ''),
+            status: String(item.status || ''),
           });
         if (item.type === 'fileChange')
           this.activity(run, {
             id: String(item.id),
             kind: 'file',
             title: (item.changes || []).map((c: any) => c.path).join(', ') || 'File changes',
+            paths: (item.changes || []).map((c: any) => String(c.path || '')).filter(Boolean),
             text: '',
             status: String(item.status || ''),
             diff: (item.changes || []).map((c: any) => String(c.diff || '')).join('\n').slice(0, 200_000),
           });
         if (item.type === 'mcpToolCall' || item.type === 'webSearch')
-          this.activity(run, { id: String(item.id), kind: 'tool', title: String(item.tool || item.query || item.type), text: '', status: String(item.status || '') });
+          this.activity(run, { id: String(item.id), kind: 'tool', title: item.type === 'webSearch' ? `Searched the web: ${String(item.query || '')}` : `${String(item.server || 'MCP')}: ${String(item.tool || '')}`, text: '', status: String(item.status || '') });
+        // Images the runtime itself reports: an image it looked at, or one it generated and saved.
+        if (item.type === 'imageView' && item.path)
+          this.activity(run, { id: String(item.id), kind: 'image', title: 'Viewed an image', text: '', image: { path: String(item.path) }, status: 'completed' });
+        if (item.type === 'imageGeneration' && method === 'item/completed')
+          this.activity(run, {
+            id: String(item.id),
+            kind: 'image',
+            title: item.savedPath ? 'Generated an image' : 'Image generation',
+            text: item.failure ? String(item.failure) : String(item.revisedPrompt || ''),
+            ...(item.savedPath ? { image: { path: String(item.savedPath) } } : {}),
+            status: item.failure ? 'failed' : String(item.status || 'completed'),
+          });
+        if (item.type === 'contextCompaction' && method === 'item/completed')
+          this.activity(run, { id: String(item.id), kind: 'notice', title: 'Codex compacted its context', text: 'Older parts of this Codex session were summarised by Codex.', status: 'completed' });
         break;
       }
-      case 'turn/plan/updated':
-        this.activity(run, { id: 'plan', kind: 'plan', title: 'Plan', text: (p.plan || []).map((step: any) => `${step.status}: ${step.step}`).join('\n') });
+      case 'turn/plan/updated': {
+        const steps = (p.plan || []).map((step: any) => ({ text: String(step.step || ''), status: step.status === 'completed' ? 'completed' : step.status === 'inProgress' || step.status === 'in_progress' ? 'in_progress' : 'pending' }));
+        this.activity(run, { id: 'plan', kind: 'plan', title: 'Plan', steps, text: (p.plan || []).map((step: any) => `${step.status}: ${step.step}`).join('\n') });
         break;
+      }
       case 'turn/diff/updated':
         this.activity(run, { id: 'turn-diff', kind: 'file', title: 'All changes in this turn', text: '', diff: String(p.diff || '').slice(0, 400_000) });
         break;
@@ -1019,20 +1061,27 @@ export class CliRuntimeService {
           .filter((c: any) => c?.type === 'diff')
           .map((c: any) => `--- ${c.path}\n${String(c.newText || '')}`)
           .join('\n');
-        const output = (u.content || []).filter((c: any) => c?.type === 'content').map((c: any) => String(c.content?.text || '')).join('\n');
+        const output = (u.content || []).filter((c: any) => c?.type === 'content' && c.content?.type === 'text').map((c: any) => String(c.content?.text || '')).join('\n');
+        const paths = [
+          ...(u.content || []).filter((c: any) => c?.type === 'diff' && c.path).map((c: any) => String(c.path)),
+          ...(u.locations || []).map((l: any) => String(l?.path || '')).filter(Boolean),
+        ];
         this.activity(run, {
           id,
           kind: kind === 'execute' ? 'command' : kind === 'edit' || kind === 'delete' || kind === 'move' ? 'file' : 'tool',
           title: String(u.title || prev?.title || 'Tool').slice(0, 300),
           text: output.slice(-40_000),
           status: String(u.status || prev?.status || ''),
+          ...(paths.length ? { paths: [...new Set(paths)] as string[] } : {}),
           ...(diff ? { diff: diff.slice(0, 200_000) } : {}),
         });
         break;
       }
-      case 'plan':
-        this.activity(run, { id: 'plan', kind: 'plan', title: 'Plan', text: (u.entries || []).map((e: any) => `${e.status}: ${e.content}`).join('\n') });
+      case 'plan': {
+        const steps = (u.entries || []).map((e: any) => ({ text: String(e.content || ''), status: e.status === 'completed' ? 'completed' : e.status === 'in_progress' ? 'in_progress' : 'pending' }));
+        this.activity(run, { id: 'plan', kind: 'plan', title: 'Plan', steps, text: (u.entries || []).map((e: any) => `${e.status}: ${e.content}`).join('\n') });
         break;
+      }
     }
   }
 
@@ -1129,6 +1178,15 @@ export class CliRuntimeService {
   private async claudePermission(run: ChatRun, root: string, request: PermissionRequest) {
     const { toolName, input } = request;
     if (run.state.turn !== 'running') return { behavior: 'deny' as const, message: 'This run is no longer active.' };
+    // A documented structured question: harmless in any mode, answered in Milo, never auto-answered.
+    if (toolName === 'AskUserQuestion') {
+      const items = claudeQuestionItems(input);
+      if (!items) return { behavior: 'deny' as const, message: 'Milo could not read this question.' };
+      const answers = await this.askQuestion(run, { id: randomUUID(), runtime: 'claude-code', nativeRequestId: request.toolUseId || '', items, receivedAt: new Date().toISOString() });
+      return answers
+        ? { behavior: 'allow' as const, updatedInput: claudeAnswerInput(input, items, answers) }
+        : { behavior: 'deny' as const, message: 'The user dismissed the question in Milo.' };
+    }
     // Out of scope for Milo: agents launching other agents.
     if (/^(Task|Agent)$/.test(toolName)) return { behavior: 'deny' as const, message: 'Milo does not allow subagents.' };
     if (run.state.mode === 'chat' && !/^(Read|Grep|Glob)$/.test(toolName))
@@ -1166,6 +1224,41 @@ export class CliRuntimeService {
 
   private denyAll(run: ChatRun) {
     for (const p of [...run.pending.values()]) p.resolve('decline');
+    for (const q of [...run.questions.values()]) q.resolve(null);
+  }
+
+  /** Wait for the user's answer to a native question (or dismissal, stop, timeout). Recorded in the conversation either way. */
+  private askQuestion(run: ChatRun, question: AgentQuestion) {
+    this.signal(run, { type: 'event', at: Date.now() });
+    return new Promise<QuestionAnswers | null>((resolve) => {
+      const timer = setTimeout(() => finish(null), APPROVAL_TIMEOUT_MS);
+      const finish = (answers: QuestionAnswers | null) => {
+        clearTimeout(timer);
+        if (!run.questions.delete(question.id)) return;
+        this.activity(run, {
+          id: `question-${question.id}`,
+          kind: 'question',
+          title: answers ? `Answered: ${question.items.map((i) => i.header || i.question).join(' · ')}`.slice(0, 200) : 'Question dismissed',
+          text: answerSummary(question.items, answers),
+          status: answers ? 'answered' : 'dismissed',
+        });
+        resolve(answers);
+      };
+      run.questions.set(question.id, { ...question, resolve: finish });
+    });
+  }
+
+  answer(runtime: CliRuntimeId, chatId: string, questionId: string, answers: QuestionAnswers | null) {
+    const run = this.run(runtime, chatId);
+    const pending = run.questions.get(questionId);
+    if (!pending) throw Error('This question is no longer waiting for an answer.');
+    if (answers) {
+      const errors = validateAnswers(pending.items, answers);
+      if (errors.length) throw Error(errors.join(' '));
+    }
+    pending.resolve(answers);
+    this.signal(run, { type: 'event', at: Date.now() });
+    return this.state(runtime, chatId);
   }
 
   approve(runtime: CliRuntimeId, chatId: string, approvalId: string, decision: 'accept' | 'acceptForSession' | 'decline') {

@@ -33,14 +33,18 @@
     "@opencode/client": "2.0.32",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
+    "katex": "0.16.25",
     "lucide-react": "0.577.0",
+    "mermaid": "11.12.1",
     "monaco-editor": "0.57.0",
     "node-pty": "1.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
     "rehype-highlight": "7.0.2",
+    "rehype-katex": "7.0.1",
     "remark-gfm": "4.0.1",
+    "remark-math": "6.0.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {

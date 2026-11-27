@@ -158,6 +158,13 @@ export type AgentTool = {
   status: string;
   target: string;
   detail: string;
+  /** v0.10.2: the activity kind and structured facts (absent in older history). */
+  kind?: string;
+  command?: string;
+  exitCode?: number | null;
+  paths?: string[];
+  steps?: { text: string; status: 'pending' | 'in_progress' | 'completed' }[];
+  image?: { path: string };
 };
 export type AgentPermission = {
   id: string;

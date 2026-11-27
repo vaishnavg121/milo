@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { takePendingFile } from '../openFile';
 import {
   initialDock,
   addDockTab,
@@ -250,6 +251,16 @@ export function DockWorkspace({
     await work.openFile(path);
     update(addDockTab(current.current, { id: `file:${path}`, kind: 'editor', path }, activePane));
   }
+  // Files named in chat (code blocks): open them here, also when the request came before this mounted.
+  useEffect(() => {
+    const take = () => {
+      const path = takePendingFile();
+      if (path) void work.operation(() => openFile(path)).catch(() => {});
+    };
+    take();
+    window.addEventListener('milo:open-file', take);
+    return () => window.removeEventListener('milo:open-file', take);
+  }, []);
   async function close(id: string, confirmed = false) {
     const tab = current.current.tabs.find((t) => t.id === id);
     if (!tab) return;

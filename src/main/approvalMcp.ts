@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
  * and input it wants to use, and Milo answers allow (with the unchanged input) or deny.
  */
 export type PermissionRequest = { toolName: string; input: Record<string, unknown>; toolUseId: string | null };
-export type PermissionAnswer = { behavior: 'allow' } | { behavior: 'deny'; message: string };
+export type PermissionAnswer = { behavior: 'allow'; updatedInput?: Record<string, unknown> } | { behavior: 'deny'; message: string };
 type Handler = (request: PermissionRequest) => Promise<PermissionAnswer>;
 
 export const APPROVAL_TOOL = 'approve';
@@ -117,7 +117,7 @@ export class ApprovalMcpServer {
         }
         const text =
           answer.behavior === 'allow'
-            ? JSON.stringify({ behavior: 'allow', updatedInput: args.input || {} })
+            ? JSON.stringify({ behavior: 'allow', updatedInput: answer.updatedInput || args.input || {} })
             : JSON.stringify({ behavior: 'deny', message: answer.message });
         return ok({ content: [{ type: 'text', text }] });
       }

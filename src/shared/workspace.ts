@@ -36,6 +36,8 @@ export interface WorkspaceOperations {
     output: { entries: FileEntry[]; truncated: boolean };
   };
   'workspace.read': { input: { workspaceId: string; path: string }; output: FileDocument };
+  /** An image inside the open folder, as a data URL (raster formats, at most 12 MiB). */
+  'workspace.image': { input: { workspaceId: string; path: string }; output: { path: string; mime: string; dataUrl: string; bytes: number } };
   'workspace.inspect': {
     input: { workspaceId: string; paths: string[] };
     output: { path: string; revision: string | null; error?: string }[];

@@ -1,4 +1,6 @@
 import type { ConnectionIssue } from './connections';
+import type { AgentQuestion, QuestionAnswers } from './questions';
+import type { PlanStep } from './agentEvents';
 import type { TurnClock, TurnNotice, TurnPhase } from './turnLifecycle';
 
 /** Coding runtimes that drive an official, user-installed CLI. */
@@ -55,8 +57,14 @@ export type CliModel = {
 
 export type CliActivity = {
   id: string;
-  kind: 'reasoning' | 'command' | 'file' | 'plan' | 'tool' | 'notice';
+  kind: 'reasoning' | 'command' | 'file' | 'plan' | 'tool' | 'notice' | 'question' | 'image';
   title: string;
+  /** Structured facts as the runtime reported them (see shared/agentEvents.ts). */
+  command?: string;
+  exitCode?: number | null;
+  paths?: string[];
+  steps?: PlanStep[];
+  image?: { path: string };
   text: string;
   status?: string;
   diff?: string;
@@ -126,6 +134,8 @@ export type CliRuntimeState = {
   text: string;
   activity: CliActivity[];
   approvals: CliApproval[];
+  /** Questions the runtime asked through its documented interface, awaiting an answer. */
+  questions: AgentQuestion[];
   usage: CliUsage | null;
   rateLimits: CliRateLimit[];
   error: string;
@@ -151,6 +161,8 @@ export interface CliRuntimeOperations {
   };
   'cliRuntime.send': { input: CliChatRequest & { text: string }; output: CliRuntimeState };
   'cliRuntime.stop': { input: CliChatRequest; output: CliRuntimeState };
+  /** Answer (or dismiss, with `answers: null`) a native question; only the runtime and session that asked it. */
+  'cliRuntime.answer': { input: CliChatRequest & { questionId: string; answers: QuestionAnswers | null }; output: CliRuntimeState };
   'cliRuntime.approve': {
     input: CliChatRequest & { approvalId: string; decision: 'accept' | 'acceptForSession' | 'decline' };
     output: CliRuntimeState;

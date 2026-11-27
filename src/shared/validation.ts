@@ -85,6 +85,7 @@ export const workspaceSchemas = {
   }),
   'workspace.list': z.strictObject({ ...scope, path: relativePath, showIgnored: z.boolean() }),
   'workspace.read': z.strictObject({ ...scope, path: filePath }),
+  'workspace.image': z.strictObject({ ...scope, path: z.string().min(1).max(2048) }),
   'workspace.inspect': z.strictObject({ ...scope, paths: z.array(filePath).max(20) }),
   'workspace.write': z.strictObject({
     ...scope,
@@ -219,6 +220,13 @@ export const schemas = {
   'cliRuntime.configure': z.strictObject({ ...cliChat, model: cliModelId.optional(), effort: z.string().trim().min(1).max(40).regex(/^[\w-]+$/).optional(), route: z.enum(['subscription', 'api-key']).optional() }),
   'cliRuntime.send': z.strictObject({ ...cliChat, text: z.string().trim().min(1).max(60000) }),
   'cliRuntime.stop': z.strictObject(cliChat),
+  'cliRuntime.answer': z.strictObject({
+    runtime: z.enum(['codex', 'claude-code', 'cursor']),
+    chatId: id,
+    workspaceId: id.optional(),
+    questionId: id,
+    answers: z.record(z.string().max(200), z.array(z.string().max(4000)).max(20)).nullable(),
+  }),
   'cliRuntime.approve': z.strictObject({ ...cliChat, approvalId: id, decision: z.enum(['accept', 'acceptForSession', 'decline']) }),
   'cliRuntime.login': z.strictObject({ runtime: cliRuntime, workspaceId: id.optional() }),
   'cliRuntime.logout': z.strictObject({ runtime: cliRuntime, intent: z.enum(['sign-out', 'change-account']).optional() }),

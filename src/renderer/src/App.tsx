@@ -139,7 +139,13 @@ function Desktop() {
       setRoute({ page: 'settings' });
     };
     window.addEventListener('milo:open-settings', openSettings);
-    return () => window.removeEventListener('milo:open-settings', openSettings);
+    // A file named in chat: show the editor tool; the dock opens the file.
+    const openFile = () => setTool('editor');
+    window.addEventListener('milo:open-file', openFile);
+    return () => {
+      window.removeEventListener('milo:open-settings', openSettings);
+      window.removeEventListener('milo:open-file', openFile);
+    };
   }, []);
   const [projectDraft, setProjectDraft] = useState<ProjectDraft | null>(null),
     [search, setSearch] = useState(false);

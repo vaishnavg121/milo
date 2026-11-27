@@ -3,6 +3,18 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
+import { deflateSync } from 'node:zlib';
+/** A real PNG (gradient), built here so the fixture needs no binary files. */
+function makePng(w, h) {
+  const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = table[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3; raw[o] = (x * 255) / w; raw[o + 1] = 120; raw[o + 2] = (y * 255) / h; }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
 const home = process.env.FAKE_AGY_HOME || process.cwd();
 const stateFile = path.join(home, 'codex-state.json');
 const read = () => (existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { signedIn: true, log: [] });
@@ -91,6 +103,39 @@ if (args[0] === '--version') {
           const answer = await ask('item/commandExecution/requestApproval', { threadId, turnId, itemId: 'cmd1', command: 'python -m unittest', cwd, reason: 'Run the tests', startedAtMs: Date.now() });
           log('command-decision:' + answer?.decision);
           note('item/completed', { item: { type: 'commandExecution', id: 'cmd1', command: 'python -m unittest', cwd, status: answer?.decision === 'decline' ? 'declined' : 'completed', exitCode: answer?.decision === 'decline' ? null : 0, aggregatedOutput: answer?.decision === 'decline' ? '' : 'Ran 1 test\nOK' } });
+        }
+        if (/rich reply/i.test(text)) {
+          // Deterministic rich output through documented item types (fixture, not a live agent).
+          const png = makePng(240, 120);
+          writeFileSync(path.join(cwd, 'screenshot.png'), png);
+          note('turn/plan/updated', { plan: [{ step: 'Read the failing test', status: 'completed' }, { step: 'Fix the parser', status: 'inProgress' }, { step: 'Run the suite', status: 'pending' }] });
+          note('item/completed', { item: { type: 'commandExecution', id: 'cmdr', command: 'npm test', cwd, status: 'failed', exitCode: 1, aggregatedOutput: '\u001b[31mFAIL\u001b[0m parser.test.js\n  expected 3, received 2\n\u001b[32m1 passed\u001b[0m, \u001b[31m1 failed\u001b[0m' } });
+          note('item/completed', { item: { type: 'fileChange', id: 'fcr', status: 'completed', changes: [{ path: path.join(cwd, 'parser.js'), kind: { type: 'update' }, diff: '@@ -1,3 +1,3 @@\n-const n = 2;\n+const n = 3;\n export default n;' }] } });
+          note('item/completed', { item: { type: 'imageView', id: 'imgr', path: path.join(cwd, 'screenshot.png') } });
+          const md = [
+            '## Summary', '', 'The parser now **handles** nested *lists*. Remaining:', '',
+            '- [x] Read the failing test', '- [ ] Run the suite', '  - nested item', '',
+            '| Case | Before | After |', '| --- | --- | --- |', '| empty | 0 | 0 |', '| nested | 2 | 3 |', '',
+            '```js parser.js', 'export function parse(input) {', '  return input.split(",").map(Number);', '}', '```', '',
+            'Inline math $a^2 + b^2 = c^2$ and a block:', '', '$$', '\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}', '$$', '',
+            '```mermaid', 'flowchart LR', '  A[Input] --> B[Parser] --> C[Result]', '```', '',
+            '```mermaid', 'pie title Test results', '  "passed" : 1', '  "failed" : 1', '```', '',
+            '```mermaid', 'this is not a diagram', '```', '',
+            '<script>alert(1)</script> <b>raw html stays text</b>', '',
+            '![Screenshot](screenshot.png) ![Remote](https://example.invalid/x.png)', '',
+            '> A blockquote for context.',
+          ].join('\n');
+          for (const chunk of md.match(/[\s\S]{1,40}/g)) { if (turn.interrupted) break; note('item/agentMessage/delta', { itemId: 'msg', delta: chunk }); await new Promise((r) => setTimeout(r, 5)); }
+          note('turn/completed', { turn: { id: turnId, items: [], status: 'completed' } });
+          return;
+        }
+        if (/ask me/i.test(text)) {
+          // Codex's documented structured question (item/tool/requestUserInput).
+          const answer = await ask('item/tool/requestUserInput', { threadId, turnId, itemId: 'ui1', isBlocking: true, questions: [
+            { id: 'db', header: 'Database', question: 'Which database should the app use?', isOther: true, isSecret: false, options: [{ label: 'SQLite', description: 'File-based, no server.' }, { label: 'PostgreSQL', description: 'Server database.' }] },
+          ] });
+          log('user-input:' + JSON.stringify(answer));
+          await say(['Using ', String(answer?.answers?.db?.answers?.[0] || 'nothing'), '. ']);
         }
         await say(/slow/i.test(text) ? Array.from({ length: 200 }, (_, i) => `word${i} `) : ['Done', ' with ', 'the ', 'request.']);
         note('thread/tokenUsage/updated', { tokenUsage: { last: { inputTokens: 1200, outputTokens: 40, totalTokens: 1240, cachedInputTokens: 0, reasoningOutputTokens: 0 }, total: { inputTokens: 1200, outputTokens: 40, totalTokens: 1240, cachedInputTokens: 0, reasoningOutputTokens: 0 }, modelContextWindow: 200000 } });

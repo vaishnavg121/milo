@@ -255,6 +255,8 @@ async function workspaceDispatch(operation: Operation, input: any): Promise<unkn
       return workspace.list(id, input.path, input.showIgnored);
     case 'workspace.read':
       return workspace.read(id, input.path);
+    case 'workspace.image':
+      return workspace.image(id, input.path);
     case 'workspace.inspect':
       return workspace.inspect(id, input.paths);
     case 'workspace.write':
@@ -421,6 +423,7 @@ async function dispatch(operation: Operation, input: any) {
       case 'cliRuntime.send': return cliRuntimes.send(input.runtime, input.chatId, input.workspaceId, input.text);
       case 'cliRuntime.stop': await cliRuntimes.stop(input.chatId); return cliRuntimes.state(input.runtime, input.chatId);
       case 'cliRuntime.approve': return cliRuntimes.approve(input.runtime, input.chatId, input.approvalId, input.decision);
+      case 'cliRuntime.answer': return cliRuntimes.answer(input.runtime, input.chatId, input.questionId, input.answers);
       case 'cliRuntime.login': return cliRuntimes.login(input.runtime);
       case 'cliRuntime.logout': {
         const name = runtimeLabel[input.runtime as CliRuntimeId];

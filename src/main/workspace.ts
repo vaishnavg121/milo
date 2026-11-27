@@ -10,6 +10,7 @@ import { selectedDirectory } from './policy';
 import type { Repository } from './database';
 
 const MAX_BYTES = 2 * 1024 * 1024;
+const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp' };
 const ignored = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.venv', '__pycache__']);
 const execute = promisify(execFile);
 const revision = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
@@ -147,6 +148,24 @@ export class WorkspaceService {
         a.name.localeCompare(b.name, undefined, { numeric: true }),
     );
     return { entries, truncated };
+  }
+  /**
+   * An image an agent produced or referenced, only from inside the open folder (junction-aware via
+   * resolve), only raster formats, at most 12 MiB. Paths outside the workspace are refused, never read.
+   */
+  async image(id: string, requested: string): Promise<{ path: string; mime: string; dataUrl: string; bytes: number }> {
+    const root = this.root(id);
+    const absolute = path.isAbsolute(requested) ? path.normalize(requested) : path.resolve(root, requested);
+    const relative = path.relative(root, absolute);
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('This image is outside the open folder, so Milo does not open it.');
+    const mime = IMAGE_TYPES[path.extname(absolute).toLowerCase()];
+    if (!mime) throw new Error('Milo shows PNG, JPEG, GIF, WebP and BMP images only.');
+    const candidate = await this.resolve(id, relative.split(path.sep).join('/'));
+    const stat = await fs.stat(candidate);
+    if (!stat.isFile()) throw new Error('Not a file.');
+    if (stat.size > 12 * 1024 * 1024) throw new Error(`This image is ${(stat.size / 1048576).toFixed(1)} MiB; Milo shows images up to 12 MiB.`);
+    const data = await fs.readFile(candidate);
+    return { path: relative.split(path.sep).join('/'), mime, dataUrl: `data:${mime};base64,${data.toString('base64')}`, bytes: data.length };
   }
   async read(id: string, relative: string): Promise<FileDocument> {
     const candidate = await this.resolve(id, relative);

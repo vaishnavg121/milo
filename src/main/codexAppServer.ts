@@ -5,6 +5,7 @@ import { version as miloVersion } from '../../package.json';
 import type { CliAccount, CliModel, CliRateLimit } from '../shared/runtimes';
 import { JsonLineRpc } from './jsonLineRpc';
 import { assertSafeArguments, assertSafeCodexPolicy, runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
+import { codexAnswerResponse } from '../shared/questions';
 import { acpResourceAllowed } from './antigravityAdapter';
 
 export type CodexMode = 'chat' | 'work';
@@ -16,6 +17,8 @@ export type CodexThreadEvents = {
     params: any;
     paths: string[];
   }) => Promise<CodexApprovalDecision>;
+  /** A documented `item/tool/requestUserInput` question; null when the user dismissed it. */
+  question?: (params: any) => Promise<Record<string, string[]> | null>;
 };
 
 /** Thread and turn policies Milo sends on every call; nothing comes from ~/.codex/config.toml. */
@@ -105,7 +108,8 @@ export class CodexAppServer {
       request: (method, params) => this.serverRequest(method, params),
       closed: (reason) => this.close(reason),
     });
-    await this.rpc.request('initialize', { clientInfo: { name: 'milo', title: 'Milo', version: miloVersion } }, 30000);
+    // experimentalApi: needed for item/tool/requestUserInput (Codex's structured questions).
+    await this.rpc.request('initialize', { clientInfo: { name: 'milo', title: 'Milo', version: miloVersion }, capabilities: { experimentalApi: true } }, 30000);
     this.rpc.notify('initialized');
     // Fail closed: without the list of configured MCP servers, Milo cannot keep them out.
     const listed: any = await this.rpc.request('mcpServerStatus/list', {}, 30000);
@@ -284,7 +288,13 @@ export class CodexAppServer {
       const decision = await thread.events.approval({ kind, params, paths: resolved });
       return { decision };
     }
-    // Other interactive requests (permission profiles, user input, tool calls) are not supported.
+    if (method === 'item/tool/requestUserInput') {
+      if (!thread) throw Error('This conversation is not active in Milo.');
+      const answers = thread.events.question ? await thread.events.question(params) : null;
+      if (!answers) throw Error('The user dismissed the question in Milo.');
+      return codexAnswerResponse(answers);
+    }
+    // Other interactive requests (permission profiles, dynamic tool calls, elicitation) are not supported.
     if (method.endsWith('requestApproval') || method === 'applyPatchApproval' || method === 'execCommandApproval')
       return { decision: 'denied' };
     throw Error(`Milo does not support ${method}.`);

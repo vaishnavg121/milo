@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+// Streaming replies render as Markdown too (incomplete fences simply stay open until closed).
+const LiveMarkdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
 import type { CliActivity, CliModel, CliRuntimeId, CliRuntimeState } from '../../../shared/runtimes';
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { CodingRuntime } from '../../../shared/antigravity';
@@ -17,37 +19,17 @@ import { AccountFooter, useAccounts } from './AccountPanel';
 import { ReadyDot } from './ReadyDot';
 import { cliModelReadiness } from '../../../shared/readiness';
 import { HandoffPanel } from './HandoffPanel';
+import { QuestionCard } from './QuestionCard';
+import { AgentEventView } from './AgentEventView';
+import { normalizeToolEvent } from '../../../shared/agentEvents';
 import { Brand, Button } from './ui';
 import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
 import { isLive, noticeText } from '../../../shared/turnLifecycle';
 
 
-function DiffBlock({ diff }: { diff: string }) {
-  return (
-    <pre className="cli-diff" aria-label="Changes">
-      {diff.split('\n').slice(0, 4000).map((line, i) => (
-        <span
-          key={i}
-          className={line.startsWith('+') && !line.startsWith('+++') ? 'diff-add' : line.startsWith('-') && !line.startsWith('---') ? 'diff-del' : line.startsWith('@@') ? 'diff-hunk' : undefined}
-        >
-          {line}
-          {'\n'}
-        </span>
-      ))}
-    </pre>
-  );
-}
-
-function ActivityCard({ item }: { item: CliActivity }) {
-  return (
-    <details className={`agent-tool cli-activity cli-${item.kind}`} open={item.kind === 'file' || item.kind === 'plan'}>
-      <summary>
-        <span>{item.title}</span>
-        {item.status && <small>{item.status}</small>}
-      </summary>
-      {item.diff ? <DiffBlock diff={item.diff} /> : item.text ? <pre>{item.text}</pre> : null}
-    </details>
-  );
+/** Live activity uses the same normalized view as saved history. */
+function ActivityCard({ item, runtime }: { item: CliActivity; runtime: string }) {
+  return <AgentEventView event={normalizeToolEvent({ ...item, name: item.title, target: '', detail: item.diff || item.text, status: item.status || '' }, runtime)} />;
 }
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -585,7 +567,7 @@ export function CliRuntimePanel({
 
   return (
     <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${name} coding agent`}>
-      <HistoryFrame label={`${name} conversation`} attention={state?.approvals.length ? 'Approval needed' : undefined}>
+      <HistoryFrame label={`${name} conversation`} attention={state?.questions.length ? 'Answer needed' : state?.approvals.length ? 'Approval needed' : undefined}>
         {archivedMessages.map((m) => (
           <ConversationMessage key={m.id} message={m} />
         ))}
@@ -612,12 +594,28 @@ export function CliRuntimePanel({
             <div className="note-avatar"><Brand size={22} /></div>
             <div className="message-body">
               {state!.activity.map((item) => (
-                <ActivityCard key={item.id} item={item} />
+                <ActivityCard key={item.id} item={item} runtime={runtime} />
               ))}
-              {state!.text ? <p className="cli-stream">{state!.text}</p> : <p className="muted">Waiting for {name}’s first output…</p>}
+              {state!.text ? (
+                <Suspense fallback={<p className="cli-stream">{state!.text}</p>}>
+                  <div className="cli-stream">
+                    <LiveMarkdown content={state!.text} />
+                  </div>
+                </Suspense>
+              ) : (
+                <p className="muted">Waiting for {name}’s first output…</p>
+              )}
             </div>
           </article>
         )}
+        {state?.questions.map((q) => (
+          <QuestionCard
+            key={q.id}
+            question={q}
+            agent={name}
+            onAnswer={async (answers) => setState(await request('cliRuntime.answer', { ...input, questionId: q.id, answers }))}
+          />
+        ))}
         {state?.approvals.map((a) => (
           <section key={a.id} className="permission-content cli-approval" aria-label={`${name} approval request`}>
             <h3>{a.title}</h3>
