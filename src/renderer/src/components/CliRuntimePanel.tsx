@@ -12,7 +12,8 @@ import { ComposerPopover } from './ComposerPopover';
 import { ConversationMessage } from './ConversationMessage';
 import { ConnectionRecovery } from './ConnectionRecovery';
 import { CliConnect } from './CliConnect';
-import { Check, Star } from 'lucide-react';
+import { Check, Puzzle, Star } from 'lucide-react';
+import { PluginControl } from './PluginControl';
 import { modelKeys, type RuntimeControl } from './SessionToolbar';
 import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
 import { AccountFooter, useAccounts } from './AccountPanel';
@@ -29,7 +30,17 @@ import { isLive, noticeText } from '../../../shared/turnLifecycle';
 
 /** Live activity uses the same normalized view as saved history. */
 function ActivityCard({ item, runtime }: { item: CliActivity; runtime: string }) {
-  return <AgentEventView event={normalizeToolEvent({ ...item, name: item.title, target: '', detail: item.diff || item.text, status: item.status || '' }, runtime)} />;
+  const view = <AgentEventView event={normalizeToolEvent({ ...item, name: item.title, target: '', detail: item.diff || item.text, status: item.status || '' }, runtime)} />;
+  // A plugin tool call says which plugin and tool it was (arguments and output are redacted in main).
+  if (!item.plugin) return view;
+  return (
+    <div className="plugin-activity" aria-label={`Plugin ${item.plugin.name}: ${item.plugin.tool}`}>
+      <span className="activity-plugin">
+        <Puzzle size={11} /> {item.plugin.name}
+      </span>
+      {view}
+    </div>
+  );
 }
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -696,6 +707,7 @@ export function CliRuntimePanel({
               setState(await request('cliRuntime.configure', { ...input, ...choice }));
             }}
           />
+          <PluginControl chatId={control.chatId} runtime={runtime} disabled={busy} />
           <span className="cli-usage" title="Reported by the runtime for the last turn">
             {usage?.contextWindow && usage.inputTokens !== null
               ? `${Math.round((usage.inputTokens / usage.contextWindow) * 100)}% context`

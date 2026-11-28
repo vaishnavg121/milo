@@ -2,6 +2,7 @@ import { SidebarMenu } from './SidebarMenu';
 import { useRef, useState, useEffect } from 'react';
 import {
   Blocks,
+  Puzzle,
   ChevronRight,
   Folder,
   Home,
@@ -361,6 +362,15 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings }:
           <Folder size={17} />
           <span>Projects</span>
         </button>
+        <button
+          className={`nav-item ${route.page === 'plugins' ? 'active' : ''}`}
+          aria-label="Plugins"
+          title="Plugins: tools for your coding agents"
+          onClick={() => navigate({ page: 'plugins' })}
+        >
+          <Puzzle size={17} />
+          <span>Plugins</span>
+        </button>
         <button className="nav-item" aria-label="Search" title="Search · Ctrl+K" onClick={search}>
           <Search size={17} />
           <span>Search</span>
@@ -488,6 +498,7 @@ export function TitleBar({ route }: { route: Route }) {
               workspace: 'Workspace',
               agents: 'Agents',
               settings: 'Settings',
+              plugins: 'Plugins',
             } as Record<string, string>
           )[route.page];
   const control = (action: 'minimize' | 'maximize' | 'close') =>

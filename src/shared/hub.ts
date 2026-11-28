@@ -58,6 +58,8 @@ export type HubAgent = {
 
 export type HubPending = {
   kind: 'question' | 'permission' | 'authentication' | 'failed' | 'interrupted';
+  /** A plugin that needs you (opens the Plugins page). */
+  pluginId?: string;
   chatId: string | null;
   parentId: string | null;
   title: string;
@@ -82,6 +84,17 @@ export type HubState = {
     lastCheck: { at: string; status: string; reason: string; afterLaterChanges: boolean } | null;
   } | null;
   usage: { runtime: string; inputTokens: number | null; outputTokens: number | null; contextWindow: number | null; source: string } | null;
+  /** Plugins in scope for the open folder: state, agents and recent activity (no settings or values). */
+  plugins: {
+    id: string;
+    name: string;
+    state: string;
+    enabled: boolean;
+    agents: string[];
+    tools: number;
+    error: string;
+  }[];
+  pluginCalls: { id: string; pluginId: string; tool: string; runtime: string; status: string; at: string; durationMs: number | null }[];
 };
 
 export interface HubOperations {

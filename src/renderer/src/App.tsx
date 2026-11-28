@@ -7,6 +7,7 @@ import { ProjectDialog, type ProjectDraft } from './components/ProjectDialog';
 import { SearchDialog } from './components/SearchDialog';
 import { ChatView } from './views/Chat';
 import { Library } from './views/Library';
+import { PluginsView, type PluginsTab } from './views/Plugins';
 import { ProjectView } from './views/Project';
 import { SettingsView } from './views/Settings';
 import { AgentProvider } from './agentState';
@@ -18,6 +19,17 @@ import type { CodingRuntime } from '../../shared/antigravity';
 function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
+  // Other screens (composer, Workspace Hub, Settings) open the Plugins page at a tab or plugin.
+  const [pluginsTarget, setPluginsTarget] = useState<{ tab?: PluginsTab; id?: string; at: number }>({ at: 0 });
+  useEffect(() => {
+    const open = (e: Event) => {
+      const d = (e as CustomEvent<{ tab?: PluginsTab; id?: string }>).detail || {};
+      setPluginsTarget({ ...d, at: Date.now() });
+      setRoute({ page: 'plugins' });
+    };
+    window.addEventListener('milo:open-plugins', open);
+    return () => window.removeEventListener('milo:open-plugins', open);
+  }, []);
   const [routeReady, setRouteReady] = useState(false);
   const lastConversation = useRef<string | null>(null);
   if (route.page === 'chat') lastConversation.current = route.id;
@@ -372,6 +384,7 @@ function Desktop() {
                 <Button onClick={() => setRoute({ page: 'projects' })}>Open projects</Button>
               </div>
             ))}
+          {route.page === 'plugins' && <PluginsView key={pluginsTarget.at} initialTab={pluginsTarget.tab} focus={pluginsTarget.id} />}
           {route.page === 'settings' && (
             <SettingsView
               initialSection={settingsSection}

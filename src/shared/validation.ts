@@ -410,7 +410,7 @@ export const schemas = {
   snapshot: empty,
   'ui.route': z.union([
     z.strictObject({
-      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings']),
+      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins']),
     }),
     z.strictObject({ page: z.enum(['chat', 'project']), id }),
   ]),

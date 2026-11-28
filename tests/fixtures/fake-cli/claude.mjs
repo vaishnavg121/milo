@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
+import http from 'node:http';
 const home = process.env.FAKE_AGY_HOME || process.cwd();
 const stateFile = path.join(home, 'claude-state.json');
 const read = () => (existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { loggedIn: false, log: [] });
@@ -45,7 +46,25 @@ if (args[0] === '--version') {
     // Side Chat evidence (v0.10.4): whether a side-chat context arrived, and which objective it carried.
     if (received.includes('[Milo Side Chat')) log('sidecontext:' + (received.match(/## Objective\n(.+)/)?.[1] || '').slice(0, 80) + ' |cwd:' + process.cwd());
     out({ type: 'system', subtype: 'init', session_id: sessionId, model: opt('--model') || 'stub-default' });
-    const rpc = async (body) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    // A plain, non-pooled request: fetch's keep-alive sockets can make Node fail fast on exit on Windows.
+    const rpc = (body) =>
+      new Promise((resolve, reject) => {
+        const data = JSON.stringify(body);
+        const req = http.request(url, { method: 'POST', agent: false, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data), connection: 'close' } }, (res) => {
+          let text = '';
+          res.setEncoding('utf8');
+          res.on('data', (c) => (text += c));
+          res.on('end', () => {
+            try {
+              resolve(JSON.parse(text));
+            } catch (e) {
+              reject(e);
+            }
+          });
+        });
+        req.on('error', reject);
+        req.end(data);
+      });
     // "use the plugin": call the first plugin server's echo tool through Milo's approval tool, as Claude Code would.
     if (/use the plugin/i.test(text) && plugins.length) {
       await rpc({ jsonrpc: '2.0', id: 11, method: 'initialize', params: { protocolVersion: '2025-06-18' } });

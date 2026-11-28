@@ -1275,6 +1275,7 @@ if (ownInstance)
         telemetry,
         accounts: () => accountHub.snapshot(),
         unsaved: () => dirtyFiles,
+        plugins: () => plugins ?? null,
       });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));

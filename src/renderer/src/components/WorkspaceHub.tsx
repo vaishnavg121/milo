@@ -163,7 +163,12 @@ export function WorkspaceHub({
     return () => clearInterval(t);
   }, []);
 
-  const goTo = (target: { chatId: string | null; parentId: string | null }) => {
+  const openPlugins = (detail: { tab?: string; id?: string } = {}) => {
+    window.dispatchEvent(new CustomEvent('milo:open-plugins', { detail }));
+    if (variant === 'popover') onClose?.();
+  };
+  const goTo = (target: { chatId: string | null; parentId: string | null; pluginId?: string }) => {
+    if (target.pluginId) return openPlugins({ tab: 'installed', id: target.pluginId });
     if (!target.chatId) return openTool?.(null);
     if (target.parentId) {
       // A side conversation: open its main conversation with the side panel on it.
@@ -337,7 +342,24 @@ export function WorkspaceHub({
           </span>
         </button>
       </Section>
-      {plugins ? null : null}
+      <Section label="Plugins summary" title="Plugins">
+        {hub.plugins.length ? (
+          <button type="button" className="hub-row" onClick={() => setView('plugins')}>
+            <span>
+              <span>
+                {hub.plugins.filter((p) => p.state === 'ready').length} ready
+                {hub.plugins.filter((p) => !['ready', 'installed', 'disabled'].includes(p.state)).length ? ` · ${hub.plugins.filter((p) => !['ready', 'installed', 'disabled'].includes(p.state)).length} need attention` : ''}
+                {hub.pluginCalls.some((c) => c.status === 'running') ? ' · a tool is running' : ''}
+              </span>
+              <small>{hub.plugins.map((p) => p.name).join(', ')}</small>
+            </span>
+          </button>
+        ) : (
+          <p className="muted">
+            No plugins. <button type="button" className="hub-link" onClick={() => openPlugins({ tab: 'discover' })}>Browse plugins</button>
+          </p>
+        )}
+      </Section>
       <Section label="Project" title="Project">
         {hub.project ? (
           <>
@@ -584,6 +606,58 @@ export function WorkspaceHub({
     </section>
   );
 
+  const STATE: Record<string, string> = { ready: 'Ready', installed: 'Not tested', 'auth-required': 'Needs a key or sign-in', 'dependency-missing': 'Program missing', failed: 'Connection failed', disabled: 'Off', connecting: 'Connecting', invalid: 'Configuration invalid', disconnected: 'Disconnected', 'restart-required': 'Restart required', unsupported: 'Unsupported' };
+  const pluginsView = (
+    <>
+      <Section label="Plugins" title="Plugins" count={hub.plugins.length} action={<button type="button" className="hub-link" onClick={() => openPlugins({ tab: 'installed' })}>Manage</button>}>
+        {hub.plugins.length ? (
+          <ul aria-label="Plugin status">
+            {hub.plugins.map((p) => (
+              <li key={p.id}>
+                <button type="button" className="hub-row" onClick={() => openPlugins({ tab: 'installed', id: p.id })}>
+                  <span className={`hub-dot is-${p.state === 'ready' ? 'completed' : p.state === 'auth-required' || p.state === 'dependency-missing' ? 'authentication' : p.state === 'failed' ? 'failed' : 'idle'}`} aria-hidden="true" />
+                  <span>
+                    <strong>
+                      {p.name} · {STATE[p.state] || p.state}
+                    </strong>
+                    <small>
+                      {p.agents.length ? p.agents.join(', ') : 'No agent allowed yet'}
+                      {p.tools ? ` · ${p.tools} tools` : ''}
+                    </small>
+                    {p.error && <small className="hub-current">{p.error}</small>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">
+            No plugins installed. <button type="button" className="hub-link" onClick={() => openPlugins({ tab: 'discover' })}>Browse plugins</button>
+          </p>
+        )}
+      </Section>
+      <Section label="Plugin tool calls" title="Recent tool calls" count={hub.pluginCalls.length}>
+        {hub.pluginCalls.length ? (
+          <ul aria-label="Recent plugin calls">
+            {hub.pluginCalls.map((c) => (
+              <li key={c.id} className="hub-line">
+                <span className="hub-path">
+                  {hub.plugins.find((p) => p.id === c.pluginId)?.name || c.pluginId} · <code>{c.tool}</code> <small className="muted">· {c.runtime}</small>
+                </span>
+                <small className="muted">
+                  {c.status === 'running' ? 'running' : c.status}
+                  {c.durationMs != null ? ` · ${c.durationMs} ms` : ''}
+                </small>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No plugin tools used in the last 30 minutes.</p>
+        )}
+      </Section>
+    </>
+  );
+
   const activityView = (
     <>
       {pending}
@@ -613,7 +687,7 @@ export function WorkspaceHub({
         </p>
       )}
       <div className="hub-tabs" role="tablist" aria-label="Workspace Hub views">
-        {VIEWS.filter(([id]) => id !== 'plugins' || plugins).map(([id, label]) => (
+        {VIEWS.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}>
             {label}
             {id === 'activity' && live.length ? <span className="hub-count">{live.length}</span> : null}
@@ -622,7 +696,7 @@ export function WorkspaceHub({
         ))}
       </div>
       <div className="hub-body" role="tabpanel" aria-label={VIEWS.find(([id]) => id === view)?.[1]}>
-        {view === 'overview' ? overview : view === 'git' ? gitView : view === 'workspace' ? workspaceView : view === 'activity' ? activityView : plugins}
+        {view === 'overview' ? overview : view === 'git' ? gitView : view === 'workspace' ? workspaceView : view === 'activity' ? activityView : pluginsView}
       </div>
       {variant === 'popover' && (
         <footer className="hub-foot muted">

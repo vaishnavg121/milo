@@ -14,6 +14,7 @@ import './styles/interaction.css';
 import './styles/settings-system.css';
 import './styles/typography.css';
 import './styles/panels.css';
+import './styles/plugins.css';
 import { App } from './App';
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

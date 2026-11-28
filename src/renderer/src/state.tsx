@@ -208,7 +208,7 @@ export function useMilo() {
   return value;
 }
 export type Route =
-  | { page: 'home' | 'chats' | 'projects' | 'workspace' | 'agents' | 'settings' }
+  | { page: 'home' | 'chats' | 'projects' | 'workspace' | 'agents' | 'settings' | 'plugins' }
   | { page: 'chat' | 'project'; id: string };
 export function date(value: string) {
   return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });

@@ -22,11 +22,13 @@ type Deps = {
   telemetry: Pick<TelemetryService, 'summary'>;
   accounts: () => AccountSnapshot | null;
   unsaved: () => number;
+  /** Plugins (v0.10.5), absent in tests that do not need them. */
+  plugins?: () => { list: () => Promise<{ plugins: import('../shared/plugins').PluginRecord[] }>; calls: (f: { chatId?: string }) => import('../shared/plugins').PluginToolCall[] } | null;
   /** Test seam. */
   git?: (root: string, args: string[]) => Promise<string>;
 };
 
-const LABEL: Record<string, string> = { codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity' };
+const LABEL: Record<string, string> = { codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity', milo: 'tried in Milo' };
 
 /**
  * The Workspace Hub's data: read-only, from existing services. Git is read with --no-optional-locks
@@ -242,6 +244,26 @@ export class HubService {
         lastCheck: checked ? { at: checked.endedAt, status: checked.evidence.status, reason: checked.evidence.reason, afterLaterChanges: newer } : null,
       };
     }
+    // Plugins in scope: their state, which agents get them, and recent calls (running ones first).
+    const plugins: HubState['plugins'] = [];
+    let pluginCalls: HubState['pluginCalls'] = [];
+    const service = this.deps.plugins?.();
+    if (service) {
+      const list = (await service.list().catch(() => ({ plugins: [] }))).plugins.filter((p) => p.scope.kind === 'global' || p.scope.workspaceId === workspace?.id);
+      for (const p of list) {
+        plugins.push({ id: p.id, name: p.name, state: p.enabled ? p.health.state : 'disabled', enabled: p.enabled, agents: Object.entries(p.runtimes).filter(([, on]) => on).map(([r]) => LABEL[r] || r), tools: p.discovery?.tools.length || 0, error: p.health.error });
+        // A plugin an agent should use but cannot is something only you can fix.
+        if (p.enabled && Object.values(p.runtimes).some(Boolean) && (p.health.state === 'auth-required' || p.health.state === 'dependency-missing'))
+          pending.push({ kind: 'authentication', chatId: null, parentId: null, pluginId: p.id, title: `${p.name} ${p.health.state === 'auth-required' ? 'needs a key or sign-in' : 'is missing a program it needs'}`, detail: 'Open Plugins to fix it.', runtime: 'Plugins' });
+      }
+      const recent = service.calls({});
+      const cutoff = Date.now() - 30 * 60 * 1000;
+      pluginCalls = recent
+        .filter((c) => c.status === 'running' || Date.parse(c.at) > cutoff)
+        .sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running'))
+        .slice(0, 12)
+        .map((c) => ({ id: c.id, pluginId: c.pluginId, tool: c.tool, runtime: LABEL[c.runtime] || c.runtime, status: c.status, at: c.at, durationMs: c.durationMs }));
+    }
     let usage: HubState['usage'] = null;
     if (chatId) {
       const runtime = this.repo.setting<string>(`chat.runtime/${chatId}`, 'opencode');
@@ -261,6 +283,8 @@ export class HubService {
       pending,
       project,
       usage,
+      plugins,
+      pluginCalls,
     };
   }
 }
