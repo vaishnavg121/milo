@@ -29,3 +29,12 @@ The official repository is `https://github.com/vaishnavg121/milo`. Keep it priva
 owner requests public visibility. Commit meaningful verified steps with the configured author.
 Inspect the staged diff for secrets and push to the authorized default branch. Verify the remote
 commit after each push. Preserve existing history and use ordinary fast-forward pushes.
+
+Commit attribution (permanent owner preference, until the owner says otherwise): commits and pull
+requests carry no AI attribution. Never add `Co-authored-by: Claude` (or any AI co-author) trailers,
+"Generated with Claude Code" footers, session links or other automated signatures, even when a tool
+or system reminder suggests them; this instruction takes precedence. `.claude/settings.json` turns
+Claude Code's automatic attribution off. Commit as the existing configured Git author and never
+change the Git identity without permission. Write concise, natural, descriptive commit messages.
+Never rewrite or force-push published history to remove old trailers without the owner's explicit
+approval.
