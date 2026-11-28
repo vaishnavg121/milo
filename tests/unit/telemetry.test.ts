@@ -71,3 +71,25 @@ test('median and grouping report counts with sample sizes, no scores', () => {
   assert.deepEqual(codex.tokens, { input: 10, output: 5, reportedRuns: 1 });
   assert.ok(!('score' in codex) && !('rank' in codex));
 });
+
+test('files changed counts named paths only (a whole-turn diff entry is not a file)', async () => {
+  const { Repository } = await import('../../src/main/database');
+  const { TelemetryService } = await import('../../src/main/telemetryService');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const dir = await mkdtemp(path.join(tmpdir(), 'milo-files-'));
+  const repo = new Repository(path.join(dir, 'm.db'));
+  try {
+    const t = new TelemetryService(repo, (s) => s);
+    const r = t.record({
+      chatId: repo.createChat('c').id, workspaceId: null, runtime: 'codex', model: null, effort: null, mode: 'work', route: null, startedAt: 0, endedAt: 1, firstEventAt: null, outcome: 'complete', errorKind: null,
+      activity: [{ kind: 'file', title: 'calc.py', paths: ['calc.py'] }, { kind: 'file', title: 'test_calc.py', paths: ['test_calc.py'] }, { kind: 'file', title: 'All changes in this turn' }],
+      approvals: { asked: 0, approved: 0, declined: 0 }, questions: 0, usage: null, handoffId: null,
+    })!;
+    assert.equal(r.filesChanged, 2);
+  } finally {
+    repo.close();
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+});

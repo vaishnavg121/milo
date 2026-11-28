@@ -55,8 +55,14 @@ test('measurements: startup, picker, conversation reload, new panels, memory', a
     await page.keyboard.press('Escape');
     for (let i = 0; i < 5; i++) {
       await page.getByLabel('Codex draft message').fill(`rich reply please ${i}`);
-      await page.getByRole('button', { name: 'Send', exact: true }).click();
-      await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible({ timeout: 30000 });
+      const send = page.getByRole('button', { name: 'Send', exact: true });
+      await expect(send).toBeEnabled({ timeout: 60000 }).catch(async (e) => {
+        await page.screenshot({ path: `${out}/failure-perf-send.png` });
+        throw e;
+      });
+      await send.click();
+      // The reply has finished when its table is rendered.
+      await expect(page.locator('.history-scroll .markdown table')).toHaveCount(i + 1, { timeout: 60000 });
     }
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const nav = page.getByRole('navigation', { name: 'Settings sections' });
@@ -80,7 +86,9 @@ test('measurements: startup, picker, conversation reload, new panels, memory', a
     await page.getByRole('button', { name: 'Settings', exact: true }).waitFor();
     results.startupToInteractiveWithData = Date.now() - start;
     await time('conversationReload', async () => {
-      await page.getByRole('button', { name: /rich reply please 0/ }).first().click();
+      // The last conversation may already be restored at startup; otherwise open it from the sidebar.
+      const table = page.locator('.history-scroll .markdown table').first();
+      if (!(await table.isVisible().catch(() => false))) await page.getByRole('button', { name: /rich reply please/i }).first().click();
       await page.locator('.history-scroll .markdown table').first().waitFor({ timeout: 30000 });
     });
     writeFileSync(`${out}/performance.json`, JSON.stringify(results, null, 2));

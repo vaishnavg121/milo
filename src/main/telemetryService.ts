@@ -104,11 +104,12 @@ export class TelemetryService {
       outcome: facts.outcome,
       errorKind: facts.errorKind,
       tools: {
-        total: facts.activity.filter((a) => ['command', 'file', 'tool', 'image'].includes(a.kind)).length,
+        total: facts.activity.filter((a) => ['command', 'tool', 'image'].includes(a.kind) || (a.kind === 'file' && a.paths?.length)).length,
         failed: facts.activity.filter((a) => /fail|error|declin/i.test(a.status || '')).length,
       },
       commands: { total: commands.length, failed: commands.filter((a) => typeof a.exitCode === 'number' && a.exitCode !== 0).length },
-      filesChanged: new Set(facts.activity.filter((a) => a.kind === 'file').flatMap((a) => a.paths || [a.title || ''])).size,
+      // Paths the runtime named (a whole-turn diff entry has none and is not a file).
+      filesChanged: new Set(facts.activity.filter((a) => a.kind === 'file').flatMap((a) => a.paths || [])).size,
       approvals: facts.approvals,
       questions: facts.questions,
       waiting: facts.waiting || { permissionMs: 0, inputMs: 0 },

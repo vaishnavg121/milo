@@ -223,6 +223,7 @@ test('crash recovery: a turn running when Milo is killed is reported as interrup
     if (!(await history.isVisible().catch(() => false))) await run.page.getByRole('button', { name: /Stay silent please/ }).first().click();
     await expect(history).toContainText('Interrupted: Milo closed unexpectedly while Codex was working', { timeout: 20000 });
     await expect(history).toContainText('were not replayed');
+    await expect(history).toContainText('Interrupted turn');
     await shot(run.page, 'crash-01-interrupted');
   } finally {
     await run.app.close().catch(() => {});

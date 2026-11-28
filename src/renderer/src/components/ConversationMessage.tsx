@@ -153,7 +153,9 @@ export function ConversationMessage({ message }: { message: Message }) {
           {message.state === 'streaming'
             ? 'Receiving from OpenCode…'
             : message.state === 'error'
-              ? 'Provider error'
+              ? message.content.startsWith('_Interrupted:')
+                ? 'Interrupted turn'
+                : 'Provider error'
               : runtimeName
                 ? `${runtimeName} conversation`
               : connected

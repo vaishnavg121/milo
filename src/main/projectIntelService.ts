@@ -313,7 +313,7 @@ export class ProjectIntelService {
       if (primary) add({ kind: 'vcs', label: 'Primary branch', value: primary, source: '(git)', basis: 'detected' });
     } else add({ kind: 'vcs', label: 'Version control', value: 'not a Git repository (or Git unavailable)', source: '(git)', basis: 'detected' });
     if (listed.limitReached) warnings.push(`Only the first ${MAX_FILES.toLocaleString('en-US')} files were listed; counts are partial.`);
-    if (skippedSensitive) warnings.push(`${skippedSensitive} file${skippedSensitive === 1 ? '' : 's'} that look like credentials or private config were skipped (not read).`);
+    if (skippedSensitive) warnings.push(`${skippedSensitive} ${skippedSensitive === 1 ? 'file that looks' : 'files that look'} like credentials or private config ${skippedSensitive === 1 ? 'was' : 'were'} skipped (not read).`);
 
     sources.sort((a, b) => a.path.localeCompare(b.path));
     // Stable order: by kind, what the project declares before what Milo detected, then source.
