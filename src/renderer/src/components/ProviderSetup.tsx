@@ -157,10 +157,10 @@ function ProviderConnect({ provider, onDone, onCancel }: { provider: AgentProvid
  * OpenCode's own endpoints, or OpenCode's sign-in window for other methods. Afterwards the
  * provider's real model list is refreshed.
  */
-export function ProviderSetup({ onDone }: { onDone: (message: string) => void }) {
+export function ProviderSetup({ onDone, initialProvider = null }: { onDone: (message: string) => void; initialProvider?: string | null }) {
   const { state } = useAgent();
   const [query, setQuery] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initialProvider);
   const providers = (state?.catalogue.providers || [])
     .filter((p) => p.integrationId && `${p.name} ${p.id}`.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => Number(b.auth === 'configured') - Number(a.auth === 'configured') || a.name.localeCompare(b.name))

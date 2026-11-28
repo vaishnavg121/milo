@@ -1054,3 +1054,40 @@ test('picker sign-in: an API key goes to OpenCode’s own store; browser sign-in
     await f.close();
   }
 });
+
+test('installation state: "not checked yet" is never reported as "not installed" (the Settings-redirect root cause)', async () => {
+  const { AgentService } = await import('../../src/main/agentService');
+  const { OpenCodeConnection } = await import('../../src/main/opencodeConnection');
+  const make = (installed: boolean) => {
+    const root = mkdtempSync(path.join(tmpdir(), 'milo-install-'));
+    const repo = new Repository(path.join(root, 'data.sqlite3'));
+    const work = new WorkspaceService(repo);
+    const id = work.select(root).activeId!;
+    let calls = 0;
+    const connection = new OpenCodeConnection(async () => {
+      calls++;
+      await new Promise((r) => setTimeout(r, 20));
+      return installed ? { installed: true, version: '2.0.32', compatible: true, executable: 'opencode.exe' } : { installed: false, version: '', compatible: false };
+    });
+    const service = new AgentService(repo, work, connection as never, { providers: [], models: [] } as never, async () => {});
+    return { service, id, calls: () => calls, close: () => (repo.close(), rmSync(root, { recursive: true, force: true })) };
+  };
+  const present = make(true);
+  try {
+    assert.equal(present.service.snapshot(present.id).installed, null, 'unknown before the first check');
+    present.service.snapshot(present.id);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(present.calls(), 1, 'one background check, shared');
+    assert.equal(present.service.snapshot(present.id).installed, true);
+  } finally {
+    present.close();
+  }
+  const absent = make(false);
+  try {
+    assert.equal(absent.service.snapshot(absent.id).installed, null);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(absent.service.snapshot(absent.id).installed, false, 'false only after a real check');
+  } finally {
+    absent.close();
+  }
+});

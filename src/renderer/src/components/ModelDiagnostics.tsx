@@ -109,7 +109,7 @@ export function ModelDiagnostics({ startConnecting = false }: { startConnecting?
       >
         <SettingsRow
           title="OpenCode"
-          description={`${state?.installed ? 'Installed' : 'Detection not completed'}${state?.version ? ' · v' + state.version : ''} · ${state?.phase || 'disconnected'}`}
+          description={`${state?.installed ? 'Installed' : state?.installed === false ? 'Not installed' : 'Checking…'}${state?.version ? ' · v' + state.version : ''} · ${state?.phase || 'disconnected'}`}
         >
           <span className={`runtime-status ${state?.phase === 'ready' ? 'is-ready' : ''}`}>
             {state?.phase === 'ready'

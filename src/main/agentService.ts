@@ -201,8 +201,27 @@ export class AgentService {
   }
   async detect() {
     const result = await this.connection.inspect();
+    this.connection.checked = true;
     return { installed: result.installed, version: result.version, compatible: result.compatible };
   }
+  /** Installed, not installed, or not checked yet (the first request starts a background check). */
+  private installationState(): boolean | null {
+    if (this.connection.connected) return true;
+    if (this.connection.checked) return this.connection.installation.installed;
+    if (!this.installCheck)
+      this.installCheck = this.connection
+        .inspect()
+        .then(() => {
+          this.connection.checked = true;
+          this.bump();
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.installCheck = null;
+        });
+    return null;
+  }
+  private installCheck: Promise<void> | null = null;
   snapshot(workspaceId: string, chatId?: string): AgentSnapshot {
     this.workspaces.root(workspaceId);
     const sessions = this.store.list(workspaceId);
@@ -221,7 +240,7 @@ export class AgentService {
     const current = selected?.id === this.selected?.id;
     return structuredClone({
       phase: this.workspaceId === workspaceId ? this.phase : 'disconnected',
-      installed: this.connection.installation.installed,
+      installed: this.installationState(),
       version: this.connection.installation.version,
       error: this.error,
       catalogue: this.workspaceId === workspaceId ? this.catalogue : emptyCatalogue(),

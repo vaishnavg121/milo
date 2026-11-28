@@ -516,7 +516,7 @@ function OpenCodePanel({
       runtimeControl={runtimeControl}
               value={{ providerId, modelId, agentId, variantId }}
               disabled={
-                !state?.installed ||
+                state?.installed === false ||
                 busy ||
                 Boolean(running) ||
                 !['ready', 'setup-required'].includes(state?.phase || '')

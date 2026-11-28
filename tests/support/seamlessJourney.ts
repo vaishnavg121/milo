@@ -298,7 +298,7 @@ export async function seamlessJourney(
     await expect(context).toContainText('Context unavailable');
     await page.keyboard.press('Escape');
     await chip.click();
-    await pop.getByRole('button',{name:'Browse other models',exact:true}).click();
+    await pop.getByRole('button',{name:'Advanced settings',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
     await expect(pop).toHaveCount(0);
     await page.getByRole('button',{name:'Back to conversation',exact:true}).click();

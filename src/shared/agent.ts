@@ -178,7 +178,8 @@ export type AgentPermission = {
 export type AgentActivity = { id: string; type: string; at: number; detail: string };
 export type AgentSnapshot = {
   phase: AgentPhase;
-  installed: boolean;
+  /** null until Milo has actually checked; false only when OpenCode was looked for and not found. */
+  installed: boolean | null;
   version: string;
   error: string;
   catalogue: AgentCatalogue;

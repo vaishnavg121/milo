@@ -71,9 +71,10 @@ export function RuntimeSwitch({
     if (id === 'antigravity') return { level: 'restricted', label: 'Coding not available yet', layers: [{ name: 'Tool restrictions verified for the installed version', ok: false }] };
     const installed = state?.installed !== false;
     const phase = state?.phase || 'disconnected';
+    const checking = state?.installed === null;
     return {
-      level: !installed ? 'not-installed' : phase === 'ready' ? 'ready' : phase === 'connecting' ? 'connecting' : 'auth',
-      label: !installed ? 'Not installed' : phase === 'ready' ? 'Connected' : phase === 'connecting' ? 'Connecting…' : 'Not connected',
+      level: !installed ? 'not-installed' : phase === 'ready' ? 'ready' : phase === 'connecting' || checking ? 'connecting' : 'auth',
+      label: !installed ? 'Not installed' : phase === 'ready' ? 'Connected' : phase === 'connecting' ? 'Connecting…' : checking ? 'Checking…' : 'Not connected',
       layers: [
         { name: 'Installed', ok: installed, detail: state?.version || undefined },
         { name: 'Connected to this project', ok: phase === 'ready' },

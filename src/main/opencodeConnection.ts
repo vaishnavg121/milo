@@ -43,6 +43,12 @@ export async function detectOpenCode(
 }
 export class OpenCodeConnection {
   installation: OpenCodeInstallation = { installed: false, version: '', compatible: false };
+  /**
+   * Whether `installation` reflects a real check. Before the first inspect() it is only a default,
+   * and must never be reported as "not installed" (that sent every fresh session to Settings).
+   */
+  checked = false;
+  private inspecting: Promise<OpenCodeInstallation> | null = null;
   private child: ChildProcessWithoutNullStreams | null = null;
   private starting: Promise<OpenCodeClient> | null = null;
   private current: OpenCodeClient | null = null;
@@ -59,8 +65,17 @@ export class OpenCodeConnection {
     );
   }
   async inspect() {
-    this.installation = await this.detect();
-    return this.installation;
+    // Single flight: views asking at once share one detection.
+    this.inspecting ||= this.detect()
+      .then((installation) => {
+        this.installation = installation;
+        this.checked = true;
+        return installation;
+      })
+      .finally(() => {
+        this.inspecting = null;
+      });
+    return this.inspecting;
   }
   async connect(directory: string): Promise<OpenCodeClient> {
     const canonical = selectedDirectory(directory);

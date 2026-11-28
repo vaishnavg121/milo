@@ -102,6 +102,8 @@ export function SessionToolbar({
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<'available' | 'favorites' | 'recent'>('available');
   const [step, setStep] = useState<'models' | 'thinking' | 'providers'>('models');
+  // The provider whose sign-in to open directly (from a "Needs sign-in" row).
+  const [connectProvider, setConnectProvider] = useState<string | null>(null);
   const [pending, setPending] = useState<{ model: AgentModel; agentId: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [handoff, setHandoff] = useState<CodingRuntime | null>(null);
@@ -543,8 +545,10 @@ export function SessionToolbar({
               </div>
             ) : step === 'providers' ? (
               <ProviderSetup
+                initialProvider={connectProvider}
                 onDone={(message) => {
                   setStep('models');
+                  setConnectProvider(null);
                   setNotice(message);
                 }}
               />
@@ -558,7 +562,9 @@ export function SessionToolbar({
                     <p>
                       {native
                         ? 'Connect Antigravity to see its models.'
-                        : 'Connect OpenCode to see your models.'}
+                        : state?.installed === null
+                          ? 'Checking OpenCode…'
+                          : 'Connect OpenCode to see your models.'}
                     </p>
                     <button
                       type="button"
@@ -657,6 +663,52 @@ export function SessionToolbar({
                           {loading && !native ? 'Loading models…' : 'No matching available models.'}
                         </p>
                       )}
+                      {!native && (() => {
+                        // Providers OpenCode knows but you have not signed in to: connect them here, never in Settings.
+                        const needle = query.trim().toLowerCase();
+                        const waiting = (state?.catalogue.providers || []).filter((p) => p.integrationId && p.auth === 'required');
+                        const matches = needle
+                          ? waiting.filter(
+                              (p) =>
+                                `${p.name} ${p.id}`.toLowerCase().includes(needle) ||
+                                (state?.catalogue.models || []).some((m) => m.providerId === p.id && `${m.name} ${m.id}`.toLowerCase().includes(needle)),
+                            )
+                          : waiting;
+                        if (!matches.length) return null;
+                        return (
+                          <div role="group" aria-label="Needs sign-in">
+                            <small className="quick-group-label">Needs sign-in</small>
+                            {matches.slice(0, needle ? 12 : 4).map((p) => {
+                              const count = (state?.catalogue.models || []).filter((m) => m.providerId === p.id).length;
+                              return (
+                                <div className="quick-model-row provider-row" key={`connect:${p.id}`}>
+                                  <span className="provider-name">
+                                    <span>
+                                      <strong>{p.name}</strong>
+                                      <small>{count ? `${count} model${count === 1 ? '' : 's'} after sign-in` : 'Sign in to see its models'}</small>
+                                    </span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Connect ${p.name}`}
+                                    onClick={() => {
+                                      setConnectProvider(p.id);
+                                      setStep('providers');
+                                    }}
+                                  >
+                                    Connect
+                                  </button>
+                                </div>
+                              );
+                            })}
+                            {!needle && matches.length > 4 && (
+                              <button type="button" className="quick-more" onClick={() => setStep('providers')}>
+                                All {matches.length} providers…
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
                       {runtimeControl && query.trim() && (() => {
                         const needle = query.trim().toLowerCase();
                         const hits = others.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(needle)).slice(0, 12);
@@ -715,7 +767,7 @@ export function SessionToolbar({
                           type="button"
                           onClick={() => setup(native ? 'antigravity' : 'opencode', false)}
                         >
-                          {native ? 'Connection settings' : 'Browse other models'}
+                          {native ? 'Connection settings' : 'Advanced settings'}
                         </button>
                       )}
                     </div>
