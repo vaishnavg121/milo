@@ -236,12 +236,12 @@ export function AntigravitySettings({
         now. Google’s FAQ says third-party apps must not use personal Antigravity sign-in and
         recommends an API key or Gemini Enterprise instead.
       </p>
-      <div className="settings-actions">
-        <Button onClick={() => open(docs.overview)}>Antigravity documentation</Button>
-        <Button onClick={() => open(docs.install)}>Sign-in and installation</Button>
-        <Button onClick={() => open(docs.acp)}>Editor (ACP) integration</Button>
-        <Button onClick={() => open(docs.faq)}>Account and terms FAQ</Button>
-      </div>
+      <ul className="settings-links" aria-label="Antigravity documentation">
+        <li><button type="button" onClick={() => open(docs.overview)}>Antigravity documentation</button></li>
+        <li><button type="button" onClick={() => open(docs.install)}>Sign-in and installation</button></li>
+        <li><button type="button" onClick={() => open(docs.acp)}>Editor (ACP) integration</button></li>
+        <li><button type="button" onClick={() => open(docs.faq)}>Account and terms FAQ</button></li>
+      </ul>
       {error && (
         <p role="alert" className="inline-error">
           {error}

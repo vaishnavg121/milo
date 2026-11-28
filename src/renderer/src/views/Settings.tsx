@@ -239,10 +239,12 @@ export function SettingsView({
                 onReady={finishAntigravity}
               />
               <ActiveConnection chatId={chatId} />
-              <Button onClick={() => navigate('models', '#antigravity-management')}>
-                Runtime and installation settings
-              </Button>
-              {returnToPicker && <Button onClick={returnToPicker}>Return to conversation</Button>}
+              <div className="settings-actions">
+                <Button onClick={() => navigate('models', '#antigravity-management')}>
+                  Runtime and installation settings
+                </Button>
+                {returnToPicker && <Button onClick={returnToPicker}>Return to conversation</Button>}
+              </div>
             </div>
           )}
           {section === 'usage' && (

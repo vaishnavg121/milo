@@ -268,18 +268,15 @@ export function ProviderInformation() {
         title="Legal and provider information"
         description="Milo’s terms and privacy policy are not yet published. External services have their own terms, usage limits and billing."
       >
-        <div className="settings-actions">
+        <ul className="settings-links" aria-label="Legal and provider links">
           {providerLinks.map(([label, url]) => (
-            <Button
-              key={url}
-              onClick={() =>
-                void request('link.open', { url }).catch((error) => notify(error.message, true))
-              }
-            >
-              {label}
-            </Button>
+            <li key={url}>
+              <button type="button" onClick={() => void request('link.open', { url }).catch((error) => notify(error.message, true))}>
+                {label}
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
         <p>Electron and Chromium notices are included with the Windows distribution.</p>
         <p>
           Personal Antigravity sign-in is unavailable in Milo. API-key connections can load native
