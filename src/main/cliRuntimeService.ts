@@ -14,6 +14,7 @@ import type {
   CliRoute,
   CliRuntimeId,
   CliRuntimeState,
+  CliUsage,
 } from '../shared/runtimes';
 import { runtimeLabel } from '../shared/runtimes';
 import { detectCli } from './cliDiscovery';
@@ -28,6 +29,10 @@ import os from 'node:os';
 import { CursorAcp, cursorEnvironment, cursorModels, type CursorLaunch } from './cursorAcp';
 import { cliAccountStatus, type AccountStatus } from '../shared/accounts';
 import { HandoffService } from './handoffService';
+import { ProjectIntelService } from './projectIntelService';
+import type { TelemetryService } from './telemetryService';
+import type { ExecutionLeases } from './executionLeases';
+import type { ExecutionOutcome } from '../shared/telemetry';
 import { withContext } from '../shared/handoff';
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 
@@ -87,6 +92,10 @@ type ChatRun = {
   questions: Map<string, AgentQuestion & { resolve: (answers: QuestionAnswers | null) => void }>;
   /** This turn carries an approved handoff; it counts as delivered only once the runtime accepted the turn. */
   carriesHandoff?: boolean;
+  /** Local telemetry for the current turn (counts and times only). */
+  metrics?: { startedAt: number; usageAtStart: CliUsage | null; firstEventAt: number | null; waiting: { permissionMs: number; inputMs: number }; approvals: { asked: number; approved: number; declined: number }; questions: number; handoffId: string | null; workspaceId: string | null };
+  /** The workspace lease this work-mode turn holds. */
+  lease?: string | null;
 };
 
 export type SecretStore = {
@@ -189,6 +198,10 @@ export class CliRuntimeService {
       runCursor?: (args: string[], credential: RouteCredential) => Promise<string>;
       /** Every account change goes here: main pushes it to all views (one source of truth). */
       publish?: (status: AccountStatus) => void;
+      /** Local execution telemetry (v0.10.3); absent in tests that do not need it. */
+      telemetry?: Pick<TelemetryService, 'record' | 'event'>;
+      /** Workspace execution ownership: one work-mode writer per folder. */
+      leases?: ExecutionLeases;
     },
   ) {}
 
@@ -822,9 +835,28 @@ export class CliRuntimeService {
       if (offered.length && !offered.some((m) => m.id === s.model))
         throw Error(`${runtimeLabel[runtime]} no longer offers ${s.model}. Choose another model in the picker. Nothing was sent.`);
     }
-    this.repo.addRuntimeMessage(chatId, 'user', text, { runtime });
+    // One work-mode writer per folder: refuse before anything is saved or sent.
+    const lease = mode === 'work' && usedWorkspace && this.deps.leases ? ProjectIntelService.key(root) : null;
+    if (lease) {
+      const claim = this.deps.leases!.acquire(lease, chatId, runtime, { persist: false, workspaceId: usedWorkspace });
+      if (!claim.ok) throw Error(claim.reason);
+    }
+    run.lease = lease;
+    try {
+      this.repo.addRuntimeMessage(chatId, 'user', text, { runtime });
+      // Saved now (a new conversation was only a draft): the lease can be recorded as crash evidence.
+      if (lease) this.deps.leases!.persist(lease);
+    } catch (e) {
+      if (lease) this.deps.leases!.release(lease, chatId);
+      run.lease = null;
+      throw e;
+    }
     Object.assign(s, { phase: 'running', text: '', activity: [], error: '', issue: null, mode });
-    this.signal(run, { type: 'start', at: Date.now() });
+    const startedAt = Date.now();
+    const queued = this.repo.setting<{ handoffId?: string } | null>(`chat.pendingContext/${chatId}/${runtime}`, null);
+    run.metrics = { startedAt, usageAtStart: s.usage, firstEventAt: null, waiting: { permissionMs: 0, inputMs: 0 }, approvals: { asked: 0, approved: 0, declined: 0 }, questions: 0, handoffId: queued?.handoffId || null, workspaceId: usedWorkspace };
+    this.signal(run, { type: 'start', at: startedAt });
+    this.deps.telemetry?.event({ executionId: null, chatId, workspaceId: usedWorkspace, actor: runtime, type: 'execution.started', detail: { mode, model: s.model || 'default' } });
     run.streamed.clear();
     // An approved handoff rides along with this message (the saved message stays the user's own words).
     const context = HandoffService.consume(this.repo, chatId, runtime);
@@ -1228,10 +1260,15 @@ export class CliRuntimeService {
 
   private ask(run: ChatRun, approval: CliApproval) {
     this.signal(run, { type: 'event', at: Date.now() });
+    if (run.metrics) run.metrics.approvals.asked++;
+    const asked = Date.now();
+    const metrics = run.metrics;
+    this.deps.telemetry?.event({ executionId: null, chatId: run.state.chatId, workspaceId: metrics?.workspaceId ?? null, actor: run.state.runtime, type: 'permission.requested', detail: { kind: approval.kind } });
     return new Promise<'accept' | 'acceptForSession' | 'decline'>((resolve) => {
       const timer = setTimeout(() => finish('decline'), APPROVAL_TIMEOUT_MS);
       const finish = (decision: 'accept' | 'acceptForSession' | 'decline') => {
         clearTimeout(timer);
+        if (metrics && run.pending.has(approval.id)) metrics.waiting.permissionMs += Date.now() - asked;
         run.pending.delete(approval.id);
         resolve(decision);
       };
@@ -1247,11 +1284,16 @@ export class CliRuntimeService {
   /** Wait for the user's answer to a native question (or dismissal, stop, timeout). Recorded in the conversation either way. */
   private askQuestion(run: ChatRun, question: AgentQuestion) {
     this.signal(run, { type: 'event', at: Date.now() });
+    if (run.metrics) run.metrics.questions++;
+    const asked = Date.now();
+    const metrics = run.metrics;
+    this.deps.telemetry?.event({ executionId: null, chatId: run.state.chatId, workspaceId: metrics?.workspaceId ?? null, actor: run.state.runtime, type: 'input.requested', detail: { questions: question.items.length } });
     return new Promise<QuestionAnswers | null>((resolve) => {
       const timer = setTimeout(() => finish(null), APPROVAL_TIMEOUT_MS);
       const finish = (answers: QuestionAnswers | null) => {
         clearTimeout(timer);
         if (!run.questions.delete(question.id)) return;
+        if (metrics) metrics.waiting.inputMs += Date.now() - asked;
         this.activity(run, {
           id: `question-${question.id}`,
           kind: 'question',
@@ -1283,6 +1325,7 @@ export class CliRuntimeService {
     const pending = run.pending.get(approvalId);
     if (!pending) throw Error('This approval request has expired.');
     if (!pending.choices.includes(decision)) throw Error('That choice is not offered for this request.');
+    if (run.metrics) run.metrics.approvals[decision === 'decline' ? 'declined' : 'approved']++;
     pending.resolve(decision);
     this.signal(run, { type: 'event', at: Date.now() });
     return this.state(runtime, chatId);
@@ -1333,6 +1376,7 @@ export class CliRuntimeService {
   }
 
   private signal(run: ChatRun, signal: TurnSignal) {
+    if (signal.type === 'event' && run.metrics && run.metrics.firstEventAt === null) run.metrics.firstEventAt = signal.at;
     run.state.clock = nextTurn(run.state.clock, signal);
     run.state.turn = run.state.clock.phase;
   }
@@ -1362,6 +1406,7 @@ export class CliRuntimeService {
       // queued context for the next message and the sync marker where it was.
       const accepted = Boolean(s.nativeId && (s.text || s.activity.length));
       if (accepted) this.accepted(run);
+      this.endTurn(run, accepted ? 'error' : 'refused', shown.kind);
       return;
     }
     s.phase = 'ready';
@@ -1383,6 +1428,40 @@ export class CliRuntimeService {
       if (!answered.includes(model)) this.repo.saveSetting(key, [...answered, model].slice(-200));
     }
     this.accepted(run);
+    const interrupted = after.phase === 'stopped' && Boolean(run.stopReason?.startsWith('Interrupted:'));
+    this.endTurn(run, interrupted ? 'interrupted' : after.phase === 'stopped' ? (after.unconfirmedStop ? 'stop-unconfirmed' : 'stopped') : 'complete', null);
+  }
+
+  /** Telemetry and the workspace lease at the single end of a turn. Telemetry never breaks a turn. */
+  private endTurn(run: ChatRun, outcome: ExecutionOutcome, errorKind: string | null) {
+    const s = run.state;
+    const m = run.metrics;
+    run.metrics = undefined;
+    if (run.lease) this.deps.leases?.release(run.lease, s.chatId);
+    run.lease = null;
+    if (!m || !this.deps.telemetry) return;
+    try {
+      this.deps.telemetry.record({
+        chatId: s.chatId,
+        workspaceId: m.workspaceId,
+        runtime: s.runtime,
+        model: s.model,
+        effort: s.effort,
+        mode: s.mode,
+        route: s.route,
+        startedAt: m.startedAt,
+        endedAt: Date.now(),
+        firstEventAt: m.firstEventAt,
+        outcome,
+        errorKind,
+        activity: s.activity,
+        approvals: m.approvals,
+        questions: m.questions,
+        waiting: m.waiting,
+        usage: s.usage && s.usage !== m.usageAtStart ? { inputTokens: s.usage.inputTokens, outputTokens: s.usage.outputTokens, contextWindow: s.usage.contextWindow } : null,
+        handoffId: outcome === 'refused' ? null : m.handoffId && run.carriesHandoff === false ? m.handoffId : null,
+      });
+    } catch {}
   }
 
   /** The runtime accepted this turn: its session has now seen the conversation up to here. */

@@ -23,6 +23,7 @@ export default defineConfig(({ command }) => ({
         },
       },
     ],
-    build: { minify: true },
+    // Fonts stay files: the CSP allows font-src 'self' only, so inlined data: fonts (small KaTeX ones) would be blocked.
+    build: { minify: true, assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf|eot)$/i.test(file) ? false : undefined) },
   },
 }));

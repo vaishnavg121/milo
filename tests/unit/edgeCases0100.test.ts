@@ -24,10 +24,10 @@ test('A: a populated 0.9.1 database (schema 6) upgrades to 7 with every row kept
     repo.addRuntimeMessage(chat.id, 'user', 'Old message', { runtime: 'codex' });
     repo.saveSetting('cliRuntime.lastSignedIn/codex:subscription', { method: 'chatgpt', plan: 'plus', checkedAt: '2026-11-01T00:00:00.000Z' });
     // Roll back to what 0.9.1 left: no Jev journal, schema 6.
-    repo.db.exec('DROP TABLE jev_journal; PRAGMA user_version=6');
+    repo.db.exec('DROP TABLE jev_journal; DROP TABLE executions; DROP TABLE handoff_metrics; DROP TABLE execution_events; DROP TABLE project_profiles; DROP TABLE execution_leases; PRAGMA user_version=6');
     repo.close();
     repo = new Repository(file);
-    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 7);
+    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 8);
     assert.equal(repo.chat(chat.id).messages[0].content, 'Old message');
     assert.equal(repo.project(project.id).description, 'Preserve');
     assert.equal(repo.setting<any>('cliRuntime.lastSignedIn/codex:subscription', null).plan, 'plus', 'connections metadata kept');

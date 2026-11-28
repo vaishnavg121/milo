@@ -61,6 +61,9 @@ import { assertSafeCursorArguments, cursorEnvironment } from './cursorAcp';
 import { antigravityAccountStatus, type AccountRuntime } from '../shared/accounts';
 import { applicationURL } from './urlRouting';
 import { AgentService } from './agentService';
+import { TelemetryService } from './telemetryService';
+import { ProjectIntelService } from './projectIntelService';
+import { ExecutionLeases } from './executionLeases';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
 
@@ -94,6 +97,9 @@ let antigravitySetup: AntigravitySetup;
 let recovery:RecoveryService;
 let handoffs: HandoffService;
 let jev: JevService;
+let telemetry: TelemetryService;
+let projectIntel: ProjectIntelService;
+let leases: ExecutionLeases;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
@@ -183,14 +189,22 @@ async function agentDispatch(operation: Operation, input: any) {
       return agents.create(input);
     case 'agent.resume':
       return agents.resume(input.workspaceId, input.id);
-    case 'agent.prompt':
-      return agents.prompt(
-        input.workspaceId,
-        input.id,
-        input.text,
-        input.configuration,
-        input.attachments,
-      );
+    case 'agent.prompt': {
+      // One work-mode writer per folder, across runtimes (OpenCode's lease ends when its turn does).
+      const chatId = agents.sessionChat(input.id);
+      const key = ProjectIntelService.key(workspace.root(input.workspaceId));
+      const fresh = Boolean(chatId) && leases.holder(key)?.chatId !== chatId;
+      if (chatId) {
+        const claim = leases.acquire(key, chatId, 'opencode', { persist: false, workspaceId: input.workspaceId });
+        if (!claim.ok) throw Error(claim.reason);
+      }
+      try {
+        return await agents.prompt(input.workspaceId, input.id, input.text, input.configuration, input.attachments);
+      } catch (error) {
+        if (fresh && chatId) leases.release(key, chatId);
+        throw error;
+      }
+    }
     case 'agent.stop':
       return agents.stop(input.workspaceId, input.id);
     case 'agent.permission':
@@ -378,6 +392,28 @@ async function dispatch(operation: Operation, input: any) {
         if(answer.response!==1)return false;
         antigravity.disconnectProfile(input.id);closeProfileTerminals(input.id);await antigravityCredentials.remove(input.id);return connectionProfiles.remove(input.id);
       }
+    }
+  }
+  if (operation.startsWith('telemetry.')) {
+    switch (operation) {
+      case 'telemetry.summary': return telemetry.summary(input);
+      case 'telemetry.configure': return telemetry.configure(input);
+      case 'telemetry.clear': {
+        const answer = await dialog.showMessageBox(mainWindow!, { type: 'warning', title: 'Delete performance data?', message: 'Delete Milo’s local performance records?', detail: 'This removes execution and handoff metrics stored on this computer. Conversations and project files are not affected. This cannot be undone.', buttons: ['Keep', 'Delete'], defaultId: 0, cancelId: 0 });
+        if (answer.response !== 1) return { removed: 0 };
+        return telemetry.clear(input?.before);
+      }
+      case 'telemetry.export': return telemetry.export();
+    }
+  }
+  if (operation.startsWith('intel.')) {
+    switch (operation) {
+      case 'intel.state': return projectIntel.state(input.workspaceId);
+      case 'intel.refresh': await projectIntel.refresh(input.workspaceId); return projectIntel.state(input.workspaceId);
+      case 'intel.forget': projectIntel.forget(input.workspaceId); return projectIntel.state(input.workspaceId);
+      case 'intel.configure': return projectIntel.configure(input.enabled);
+      case 'intel.note': projectIntel.note(input.workspaceId, input.action === 'add' ? { action: 'add', text: input.text } : { action: 'remove', id: input.id }); return projectIntel.state(input.workspaceId);
+      case 'intel.exclude': projectIntel.exclude(input.workspaceId, input.factId, input.excluded); return projectIntel.state(input.workspaceId);
     }
   }
   if (operation.startsWith('jev.')) {
@@ -1021,6 +1057,30 @@ if (ownInstance)
       setInterval(() => accountHub.set(antigravityAccountStatus(antigravitySetup.snapshot())), 1000).unref();
       const cliSecrets = new CliRuntimeSecrets(join(app.getPath('userData'), 'credentials'));
       await cliSecrets.load();
+      // v0.10.3: local telemetry, the execution event log, workspace leases and project intelligence.
+      telemetry = new TelemetryService(repository, (text) => antigravityCredentials.redact(text), async (name, content) => {
+        const target = await dialog.showSaveDialog(mainWindow!, { title: 'Export performance data', defaultPath: name, properties: ['showOverwriteConfirmation', 'dontAddToRecent'] });
+        if (target.canceled || !target.filePath) return null;
+        writeFileSync(target.filePath, content, 'utf8');
+        return target.filePath;
+      });
+      leases = new ExecutionLeases(repository, (e) => {
+        try {
+          telemetry.event({ executionId: null, ...e });
+        } catch {}
+      });
+      // A lease left by an earlier Milo process: it ended while an agent was working in that folder.
+      for (const lost of leases.recoverInterrupted())
+        try {
+          repository.addRuntimeMessage(lost.chatId, 'assistant', `_Interrupted: Milo closed unexpectedly while ${runtimeLabel[lost.runtime as keyof typeof runtimeLabel] || lost.runtime} was working (started ${new Date(lost.acquiredAt).toLocaleString()}). Its last operations may be incomplete and were not replayed. Check the project state (Git changes, tests) before continuing._`, { runtime: lost.runtime as 'codex' | 'claude-code' | 'cursor', state: 'error' });
+        } catch {}
+      projectIntel = new ProjectIntelService(repository, {
+        root: (id) => workspace.root(id),
+        redact: (text) => antigravityCredentials.redact(text),
+        event: () => {},
+        outcomes: (workspaceId) =>
+          telemetry.summary({ workspaceId }).recent.map((r) => ({ at: r.endedAt, runtime: r.runtime, model: r.model, outcome: r.outcome, evidence: r.evidence.status, reason: r.evidence.reason })),
+      });
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
         approvals: approvalServer,
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
@@ -1032,10 +1092,13 @@ if (ownInstance)
         // Verification harness only: never set for an ordinary profile.
         executionOverride: Boolean(process.env.MILO_TEST_DATA && process.env.MILO_VERIFY_CLI_EXECUTION === '1'),
         publish: (status) => accountHub.set(status),
+        telemetry,
+        leases,
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),
       });
+      leases.liveness(['codex', 'claude-code', 'cursor'], (chatId) => cliRuntimes.busy(chatId) !== null);
       // Restore earlier connections in the background: each CLI's own status check, after the window is up.
       setTimeout(() => cliRuntimes.restoreConnections(), 2000).unref();
       jev = new JevService(repository, join(app.getPath('userData'), 'credentials'));
@@ -1046,6 +1109,11 @@ if (ownInstance)
         unsaved: () => dirtyFiles,
         redact: (text) => antigravityCredentials.redact(text),
         openCodeSession: (chatId) => repository.chat(chatId).chat.agentSessionId || null,
+        projectProfile: async (workspaceId) => {
+          const profile = projectIntel.profile(workspaceId);
+          return profile ? { profile, stale: (await projectIntel.freshness(workspaceId, profile)).status !== 'fresh', user: projectIntel.user(workspaceId) } : null;
+        },
+        metrics: (m) => telemetry.handoffApproved(m),
         destination: async (runtime) => {
           if (runtime === 'antigravity')
             return { blocked: 'Coding with Antigravity is not available yet in Milo (its tool restrictions are not verified, and Google does not allow personal sign-in for third-party apps).', contextWindow: null, mode: null };
@@ -1060,6 +1128,7 @@ if (ownInstance)
       });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
+      leases.liveness(['opencode'], (chatId) => Boolean(agents?.busyFor(chatId)));
       agents = new AgentService(
         repository,
         workspace,
@@ -1203,6 +1272,8 @@ app.on('before-quit', (event) => {
 app.on('will-quit', () => {
   antigravity?.close();
   cliRuntimes?.close();
+  // An orderly quit: turns were saved as interrupted above, so their leases are not crash evidence.
+  leases?.releaseAll();
   approvalServer.close();
   antigravityCredentials?.close();
   preview.close();

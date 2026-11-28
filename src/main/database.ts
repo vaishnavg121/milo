@@ -126,6 +126,56 @@ export const migration7 = `
   );
   CREATE INDEX jev_journal_at ON jev_journal(at);
 `;
+/**
+ * v0.10.3: local execution telemetry, handoff metrics, the multi-agent execution event log,
+ * project profiles and workspace execution leases. No prompt, reply, source or credential text.
+ */
+export const migration8 = `
+  CREATE TABLE executions(
+    id TEXT PRIMARY KEY,
+    chatId TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    workspaceId TEXT,
+    runtime TEXT NOT NULL,
+    model TEXT,
+    startedAt TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    record TEXT NOT NULL
+  );
+  CREATE INDEX executions_started ON executions(startedAt);
+  CREATE INDEX executions_workspace ON executions(workspaceId, startedAt);
+  CREATE TABLE handoff_metrics(
+    id TEXT PRIMARY KEY,
+    chatId TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    at TEXT NOT NULL,
+    record TEXT NOT NULL
+  );
+  CREATE TABLE execution_events(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    executionId TEXT,
+    chatId TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    workspaceId TEXT,
+    at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    type TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '{}'
+  );
+  CREATE INDEX execution_events_chat ON execution_events(chatId, seq);
+  CREATE INDEX execution_events_at ON execution_events(at);
+  CREATE TABLE project_profiles(
+    workspaceKey TEXT PRIMARY KEY,
+    generatedAt TEXT NOT NULL,
+    profile TEXT NOT NULL
+  );
+  CREATE TABLE execution_leases(
+    workspaceKey TEXT PRIMARY KEY,
+    chatId TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    runtime TEXT NOT NULL,
+    acquiredAt TEXT NOT NULL,
+    heartbeatAt TEXT NOT NULL,
+    processId INTEGER NOT NULL,
+    instanceId TEXT NOT NULL
+  );
+`;
 export type RuntimeSessionRow = {
   chatId: string;
   runtime: 'codex' | 'claude-code' | 'cursor';
@@ -236,7 +286,7 @@ export class Repository {
     this.db = new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
     const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
-    if (version > 7) {
+    if (version > 8) {
       this.db.close();
       throw new Error('This Milo database requires a newer application version.');
     }
@@ -274,6 +324,11 @@ export class Repository {
       this.transaction(() => {
         this.db.exec(migration7);
         this.db.exec('PRAGMA user_version=7');
+      });
+    if (version < 8)
+      this.transaction(() => {
+        this.db.exec(migration8);
+        this.db.exec('PRAGMA user_version=8');
       });
   }
   close() {

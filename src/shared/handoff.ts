@@ -81,6 +81,8 @@ export type ContextCheckpoint = {
   /** Turns that ended early (stopped or failed): their last operations may be incomplete. */
   uncertain: string[];
   git: { branch: string; head: string | null; files: { path: string; status: string; sensitive: boolean }[]; truncated: boolean } | null;
+  /** v0.10.3: Milo's local project profile, summarised (layer D). */
+  projectProfile?: { fingerprint: string; generatedAt: string; stale: boolean; lines: string[] } | null;
   unsavedBuffers: number;
   attachments: { name: string; kind: string }[];
   /** Results the agents reported (tests, builds, commits, errors): reported, not re-verified by Milo. */

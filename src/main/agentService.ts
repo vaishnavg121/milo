@@ -187,6 +187,10 @@ export class AgentService {
     return model?.contextLimit ? { tokens: model.contextLimit, model: model.id, source: `reported by OpenCode for ${model.id}` } : null;
   }
 
+  /** The conversation the selected session belongs to, when `id` is the selected session. */
+  sessionChat(id: string) {
+    return this.selected?.id === id ? this.selected.chatId : null;
+  }
   busyFor(chatId: string) {
     return Boolean(this.selected?.chatId === chatId && this.running);
   }

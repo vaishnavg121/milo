@@ -1,4 +1,4 @@
-# Auto Mode implementation readiness (v0.10.2)
+# Auto Mode implementation readiness (v0.10.3)
 
 Purpose: the facts for the next discussion, before any Auto Mode logic is written. Everything marked **implemented** exists on `main`; everything marked **proposed** does not. Nothing in Milo routes, delegates or executes automatically.
 
@@ -54,7 +54,16 @@ Live turn state, per conversation and runtime (implemented):
 | Usage and context window | `usage` |
 | Reported limits | `rateLimits` |
 
-**Proposed:** an `ExecutionSnapshot` service that combines these with the checkpoint into one read-only view per conversation.
+**Implemented in v0.10.3: the execution event log.** `src/shared/executionEvents.ts` defines an append-only, local, typed log per conversation (`execution_events` table). Its event types are:
+- `execution.started` and `execution.finished` (outcome, evidence status, duration);
+- `handoff.approved`;
+- `lease.acquired`, `lease.released` and `lease.taken-over`;
+- `recovery.interrupted`;
+- `project.refreshed`.
+
+It holds small facts only, never prompt or reply text. It is written today and read by nothing automatic. A future orchestrator reads it to know who did what, and when.
+
+**Still proposed:** an `ExecutionSnapshot` service that combines the live state, the event log and the checkpoint into one read-only view per conversation.
 
 ## 4. Execution lifecycle and evidence
 
@@ -64,7 +73,16 @@ Live turn state, per conversation and runtime (implemented):
   - Git state checked at handoff time.
 
   Agent claims are labelled as claims.
-- **Not yet:** automatic test detection (which command was "the tests"). It is **proposed** as an explicit, user-confirmed "verification command" per project, not inferred.
+- **Outcome evidence (implemented in v0.10.3):** each finished Codex, Claude Code or Cursor turn gets one of four statuses (`src/shared/telemetry.ts`):
+
+  | Status | Meaning |
+  | --- | --- |
+  | `verified` | A test, type check, build or lint command reported exit 0 after the last file change |
+  | `failed-check` | Such a check reported a non-zero exit code after the last change |
+  | `unverified` | No check ran after the change, the exit code was missing, or the turn stopped or failed |
+  | `not-applicable` | No files changed and no checks ran |
+
+  A check is recognised from the command text only, with a fixed list of patterns; unknown commands never count. Text like "tests pass" in a reply is never evidence. The project profile lists the declared commands (for example `Script "test"`) with their source. **Still proposed:** a user-confirmed verification command per project, which would replace pattern recognition for that project.
 
 ## 5. Context transfer (implemented)
 
@@ -104,6 +122,7 @@ Plans show as one checklist that updates in place, with no fabricated percentage
 - **Classification:** issues are classified (authentication, quota with reset times, rate limit, network, runtime).
 - **Cursor:** its own retriable connection errors are retried once in Ask mode.
 - **Expired sessions:** offer Reconnect. A refused handoff keeps the context queued.
+- **Crash recovery (implemented in v0.10.3):** a work-mode turn records a lease in the database once its conversation is saved. If Milo ends without an orderly quit (a crash or forced close), the next start finds the lease. It then adds "Interrupted: Milo closed unexpectedly while … was working" to that conversation, logs `recovery.interrupted`, and frees the folder. Nothing is replayed. An orderly quit saves running turns as interrupted (as before) and leaves no lease behind. Desktop-tested with a forced process-tree kill.
 - **Proposed:** recovery decisions (wait, retry, switch, ask) through Jev's `recovery` template, under a retry budget.
 
 ## 10. Runtime limitations
@@ -114,7 +133,20 @@ Plans show as one checklist that updates in place, with no fabricated percentage
 - **Antigravity:** blocked.
 - **Codex:** `requestUserInput` is marked experimental, and whether Codex uses it in default (non-plan) mode depends on the model (see the v0.10.2 report's live results). Generated images are saved outside the workspace, so Milo names them but does not open them.
 
-## 11. Decisions for the next discussion (alternatives only; nothing chosen)
+## 11. Infrastructure added in v0.10.3
+
+| Piece | Where | What it gives Auto Mode | Limits |
+| --- | --- | --- | --- |
+| Execution telemetry | `telemetryService.ts`, `executions` table | Per-turn outcome, evidence, duration, first-event time, approvals asked/approved/declined, questions, files changed, commands, tokens as reported | Codex, Claude Code and Cursor only (OpenCode and Antigravity turns are not recorded yet). Local only, on by default, retention 7/30/90/365 days, export and delete in Settings → AI & Agents → Performance. Deleting a conversation deletes its records |
+| Handoff metrics | `handoff_metrics` table | Strategy, estimate vs budget and its source, omissions, edits, time from approval to delivery, first-turn outcome | Delivery is counted only when the destination accepted the turn |
+| Historical evidence | `TelemetryService.evidence(query)` | Counts and medians with sample size and caveats, filtered by workspace, runtime, model and period | Deliberately no score, ranking or rule. Fewer than 10 matching turns is flagged as too few |
+| Workspace ownership | `executionLeases.ts` | At most one work-mode writer per folder, across Codex, Claude Code, Cursor and OpenCode; the holder may continue; a finished turn frees the folder | Leases refuse and report; they never stop, start or queue anything |
+| Project intelligence | `projectIntelService.ts`, `project_profiles` table | Facts about the open folder with provenance (source file, SHA-256, declared vs detected): languages, package manager, frameworks, declared scripts, test folders, CI, config, instruction files present | Built only on Refresh. Uses Git's own file list (respects `.gitignore`) or a bounded walk. Never reads credentials, `.env`, dependencies or build output. Instruction files are noted, never copied. Freshness re-hashes the sources |
+| Profile in handoffs | layer D | Maximum: the full profile. Smart: key facts. Incremental: only if it changed since that session received it. Custom: with layer D. Marked as repository data, not instructions, and flagged when out of date | Never built during a handoff |
+| Jev interface | `jevProjectState(profile)` | Facts only, marked `untrusted-repository-data` | Not sent anywhere yet; a future Jev request would include it only when you choose to |
+| Worktree facts | `ProjectIntelService.worktrees()` | Git version, whether the folder is a linked worktree, the worktree list, uncommitted changes, plain notes | Read-only: Milo creates, merges and deletes no worktree |
+
+## 12. Decisions for the next discussion (alternatives only; nothing chosen)
 
 | Topic | Realistic alternatives |
 | --- | --- |
@@ -132,4 +164,4 @@ Plans show as one checklist that updates in place, with no fabricated percentage
 | User approvals | per action (today); standing per task for switches and context transfer only |
 | Cost and quota | per-task token and Jev budgets; prefer Incremental; never rotate accounts |
 
-**Not decided:** routing rules, confidence thresholds and any automatic action.
+**Not decided:** routing rules, confidence thresholds and any automatic action. `AUTO_MODE_NEXT_DECISIONS.md` lists the decisions v0.10.3's infrastructure makes possible, with the evidence each one would use.

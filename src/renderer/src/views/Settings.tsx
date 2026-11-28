@@ -4,6 +4,8 @@ import { ModelDiagnostics } from '../components/ModelDiagnostics';
 import { AntigravitySettings } from '../components/AntigravitySettings';
 import { CliRuntimeSettings } from '../components/CliRuntimeSettings';
 import { JevSettings } from '../components/JevSettings';
+import { PerformanceSettings } from '../components/PerformanceSettings';
+import { ProjectIntelSettings } from '../components/ProjectIntelSettings';
 import { ConnectionManager } from '../components/ConnectionManager';
 import {
   ActiveConnection,
@@ -224,6 +226,7 @@ export function SettingsView({
             {section === 'models' && <CliRuntimeSettings runtime="codex" />}
             {section === 'models' && <CliRuntimeSettings runtime="claude-code" />}
             {section === 'models' && <CliRuntimeSettings runtime="cursor" />}
+            {section === 'models' && <PerformanceSettings />}
             {section === 'models' && <JevSettings />}
 
           </div>
@@ -253,6 +256,7 @@ export function SettingsView({
             </div>
           )}
           <div hidden={section !== 'workspace'}>
+            {section === 'workspace' && <ProjectIntelSettings onOpenFile={openWorkspace} />}
             <SettingsGroup
               title="Editor"
               description="Preferences apply to the existing Monaco editor."

@@ -1,4 +1,4 @@
-# Native capability matrix (v0.10.2)
+# Native capability matrix (v0.10.3)
 
 What each runtime exposes to a third-party client through its documented interface, and what Milo does with it. Sources, read 2026-11-27:
 
@@ -36,7 +36,10 @@ Legend:
 | Permission requests | N M F L (command / file approvals; Approve once, for session, Deny) | N M F (permission prompt tool; allow / deny) | N M F L (`session/request_permission`; Chat mode declines all) | N M L (`permission.list` / `reply`) | B |
 | Cancellation | N M F L | N M F | N M F L | N M L | B |
 | Usage / context window | N M L (`tokenUsage`, `modelContextWindow`) | N M (`modelUsage`) | — | N M | B |
-| Provider sign-in from Milo | ChatGPT sign-in via app-server N M L | CLI's own login (terminal) T | CLI's own login N M L | API key `integration.connect.key` and OAuth `integration.oauth.*` N M F; terminal fallback T | B |
+| Provider sign-in from Milo | ChatGPT sign-in via app-server N M L | CLI's own login (terminal) T | CLI's own login N M L | API key `integration.connect.key` and OAuth `integration.oauth.*` N M F, inline in the model picker (v0.10.3); terminal fallback T | B |
+| Local execution telemetry and outcome evidence (v0.10.3) | M F | M F | M F | not recorded yet | B |
+| One work-mode writer per folder (v0.10.3 lease) | M F | M F | Chat only (no lease needed) | M (checked when a prompt starts) | B |
+| Crash interruption reported after restart (v0.10.3) | M F | M F | Chat only | OpenCode keeps its own session state | B |
 
 Notes:
 
@@ -46,3 +49,4 @@ Notes:
   - Claude Code: `updatedInput` with the original `questions` and `answers` keyed by question text, several labels joined with ", ".
 - Images are shown only from inside the open folder, as PNG, JPEG, GIF, WebP or BMP up to 12 MiB. Remote images are not fetched, and image paths outside the folder are refused (for example Codex's generated-images folder).
 - Mermaid runs in strict mode (no HTML labels, no click handlers, sanitized SVG). Raw HTML in replies is shown as text.
+- v0.10.3 parity check: the rich-response fixture coverage is unchanged and still passes. It covers Markdown tables, task lists, math, Mermaid, code blocks with Open in editor, failed commands with exit codes, diffs and workspace images. The evidence is `tests/unit/richEvents.test.ts`, `tests/desktop/native-experience.spec.ts` and the new `tests/desktop/workflow-0103.spec.ts` rich-reply journey. No new runtime interface was added, so the live columns are as verified in v0.10.2.

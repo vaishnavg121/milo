@@ -13,7 +13,7 @@ export type FakeClaude = { sent?: string; start: (t: string) => void; stop: () =
  * The real CliRuntimeService and database with STUB runtimes: no CLI process starts. Sign-in,
  * models and logout behave as the stand-ins are told; every published account status is kept.
  */
-export async function cliServiceFixture() {
+export async function cliServiceFixture(extra: Partial<ConstructorParameters<typeof CliRuntimeService>[3]> = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'milo-cli-service-'));
   const repo = new Repository(path.join(root, 'milo.sqlite3'));
   const claudes: FakeClaude[] = [];
@@ -93,6 +93,7 @@ export async function cliServiceFixture() {
         codexClosed = closed;
         return codex as never;
       },
+      ...extra,
     },
   );
   // Stand-in detection: no real CLI is started by these tests.
