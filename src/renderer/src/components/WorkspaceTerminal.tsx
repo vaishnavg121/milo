@@ -7,6 +7,14 @@ import type { TerminalInfo } from '../../../shared/workspace';
 import { request, useMilo } from '../state';
 import { Button, IconButton } from './ui';
 
+/** The terminal's own font choice (CSS variables set from preferences), with a monospace fallback. */
+const terminalFont = () => {
+  const style = getComputedStyle(document.documentElement);
+  const family = style.getPropertyValue('--font-terminal').trim() || style.getPropertyValue('--font-mono').trim() || 'Consolas, monospace';
+  const lineHeight = Number(style.getPropertyValue('--font-terminal-line')) || 1.2;
+  return { family, lineHeight };
+};
+
 export function TerminalSurface({
   session,
   visible,
@@ -37,6 +45,18 @@ export function TerminalSurface({
       fit.current?.fit();
     }
   }, [fontSize]);
+  // The terminal font (Appearance → Typography) applies live, without restarting the shell.
+  useEffect(() => {
+    const apply = () => {
+      if (!terminal.current) return;
+      const f = terminalFont();
+      terminal.current.options.fontFamily = f.family;
+      terminal.current.options.lineHeight = f.lineHeight;
+      fit.current?.fit();
+    };
+    window.addEventListener('milo:typography', apply);
+    return () => window.removeEventListener('milo:typography', apply);
+  }, []);
   const host = useRef<HTMLDivElement>(null),
     terminal = useRef<Terminal | null>(null),
     fit = useRef<FitAddon | null>(null);
@@ -49,7 +69,8 @@ export function TerminalSurface({
       cursor = 0;
     const term = new Terminal({
       cursorBlink: false,
-      fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-mono'),
+      fontFamily: terminalFont().family,
+      lineHeight: terminalFont().lineHeight,
       fontSize,
       scrollback: 2000,
       allowProposedApi: false,

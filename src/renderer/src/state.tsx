@@ -10,6 +10,7 @@ import {
 import type { AppInfo, Operation, Operations, Snapshot } from '../../shared/contracts';
 import { studioForLegacy, type ThemeStudio } from '../../shared/appearance';
 import { useAppearance } from './theme';
+import { cssFamily, normalizeTypography } from '../../shared/typography';
 
 export async function request<K extends Operation>(
   operation: K,
@@ -89,14 +90,30 @@ export function MiloProvider({ children }: { children: ReactNode }) {
       });
   }, []);
   useAppearance(studio, data.preferences.motion === 'reduced');
+  // Typography: the interface preset (General) or a chosen installed family (Appearance → Typography),
+  // plus independent conversation, code and terminal fonts. Applied live through CSS variables.
   useEffect(() => {
-    document.documentElement.style.fontFamily =
+    const t = normalizeTypography(data.preferences.typography);
+    const root = document.documentElement;
+    const preset =
       data.preferences.fontFamily === 'arial'
         ? 'Arial, sans-serif'
         : data.preferences.fontFamily === 'segoe'
           ? "'Segoe UI', sans-serif"
           : "'Segoe UI Variable', 'Segoe UI', sans-serif";
-  }, [data.preferences.fontFamily]);
+    const ui = t.ui ? cssFamily('ui', t.ui) : preset;
+    root.style.fontFamily = ui;
+    root.style.setProperty('--font-ui', ui);
+    root.style.setProperty('--font-chat', t.chat ? cssFamily('chat', t.chat) : ui);
+    root.style.setProperty('--font-chat-size', `${t.chatSize}px`);
+    root.style.setProperty('--font-chat-line', String(t.chatLineHeight));
+    root.style.setProperty('--font-mono', cssFamily('code', t.code));
+    root.style.setProperty('--font-code-line', String(t.codeLineHeight));
+    root.style.setProperty('--font-terminal', cssFamily('terminal', t.terminal));
+    root.style.setProperty('--font-terminal-line', String(t.terminalLineHeight));
+    root.dataset.typography = [t.ui, t.chat, t.code, t.terminal].some(Boolean) ? 'custom' : 'default';
+    window.dispatchEvent(new CustomEvent('milo:typography'));
+  }, [data.preferences.fontFamily, JSON.stringify(data.preferences.typography || null)]);
   const [toast, setToast] = useState<{ message: string; error: boolean; key: number } | null>(null);
   const notify = useCallback(
     (message: string, error = false) => setToast({ message, error, key: Date.now() }),

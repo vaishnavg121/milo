@@ -5,6 +5,7 @@ import type { JevOperations } from './jev';
 import type { RecoveryOperations } from './recovery';
 import type { TelemetryOperations } from './telemetry';
 import type { ProjectOperations } from './projectIntel';
+import type { FontOperations, Typography } from './typography';
 import type { ConnectionOperations } from './connections';
 import type { AntigravityOperations } from './antigravity';
 import type { ToolOperations } from './tools';
@@ -73,6 +74,8 @@ export type Preferences = {
   themeStudio?: ThemeStudio;
   workspaceLayout?: WorkspaceLayout;
   workspaceTools?: { editorFontSize: number; terminalFontSize: number; wordWrap: boolean };
+  /** v0.10.4: independent interface, conversation, code and terminal fonts. */
+  typography?: Typography;
 };
 export type Activity = {
   id: number;
@@ -124,7 +127,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations {
+  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };

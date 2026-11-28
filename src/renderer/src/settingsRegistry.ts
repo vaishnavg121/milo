@@ -14,6 +14,7 @@ export const settingsRegistry = [
   {section:'accounts',label:'Connections',keywords:'accounts API key profiles authentication onboarding',selector:'#connection-management'},
   {section:'usage',label:'Provider usage & limits',keywords:'quota context retry billing recovery fallback',selector:'#provider-usage'},
   {section:'about',label:'About & Legal',keywords:'licenses privacy policy terms provider troubleshooting version updates',selector:'#provider-information'},
+  {section:'appearance',label:'Typography',keywords:'font fonts comic sans segoe arial cascadia consolas monospace typeface conversation code terminal size line spacing',selector:'#typography'},
   {section:'models',label:'Performance',keywords:'telemetry metrics statistics outcomes verified tests duration tokens handoff retention export delete privacy',selector:'#performance-management'},
   {section:'workspace',label:'Project intelligence',keywords:'project memory profile languages scripts commands manifest refresh freshness worktree git',selector:'#project-intelligence'},
   {section:'models',label:'Jev decisions',keywords:'jev typesafe vercel gateway api key playground auto mode evaluation decision journal',selector:'#jev-management'},

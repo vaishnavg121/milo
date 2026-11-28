@@ -1,0 +1,81 @@
+/* Typography (v0.10.4): conversation text, code and terminal follow their own font choices. */
+:root {
+  --font-chat: inherit;
+  --font-chat-size: 15px;
+  --font-chat-line: 1.6;
+  --font-code-line: 1.5;
+}
+/* Conversation: messages (main and side), Markdown and the composer. */
+:is(.message-body, .side-chat-history) :is(.markdown, .message-text, p, li, td, th, blockquote),
+.message-body,
+.chat-composer textarea,
+.side-chat-composer textarea {
+  font-family: var(--font-chat);
+}
+.message-body .markdown,
+.side-chat-history .markdown {
+  font-size: var(--font-chat-size);
+  line-height: var(--font-chat-line);
+}
+.chat-composer textarea,
+.side-chat-composer textarea {
+  font-size: var(--font-chat-size);
+}
+/* Code in replies, diffs and technical output: the code font, never the conversation font. */
+:is(.message-body, .side-chat-history, .settings-content) :is(code, pre, kbd, samp, .diff-block, .event-output) {
+  font-family: var(--font-mono) !important;
+}
+:is(.message-body, .side-chat-history) pre {
+  line-height: var(--font-code-line);
+}
+/* Typography preview in Settings. */
+.typography-preview {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+.typography-preview .preview-ui h4 { margin: 0 0 2px; font-size: 16px; }
+.typography-preview .preview-ui p { margin: 0; font-size: 13px; color: var(--muted); }
+.typography-preview .preview-chat {
+  font-family: var(--font-chat);
+  font-size: var(--font-chat-size);
+  line-height: var(--font-chat-line);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--hover);
+}
+.typography-preview .preview-code {
+  font-family: var(--font-mono);
+  line-height: var(--font-code-line);
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--code-bg, rgba(127, 127, 127, 0.12));
+  font-size: 12.5px;
+  overflow-x: auto;
+}
+.typography-preview .preview-terminal {
+  font-family: var(--font-terminal);
+  line-height: var(--font-terminal-line);
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #0c0c0c;
+  color: #d6d6d6;
+  font-size: 12.5px;
+}
+.font-picker {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  width: min(100%, 300px);
+}
+.font-picker .font-status {
+  font-size: 12px;
+  color: var(--muted);
+}
+.font-picker .font-status.is-missing {
+  color: var(--warning, #c58a12);
+}

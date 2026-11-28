@@ -149,11 +149,23 @@ export default function CodeEditor({
     };
   }, []);
   useEffect(() => {
+    const size = tools?.editorFontSize || 14;
     editor.current?.updateOptions({
-      fontSize: tools?.editorFontSize || 14,
+      fontSize: size,
+      lineHeight: Math.round(size * (Number(token('--font-code-line')) || 1.5)),
       wordWrap: tools?.wordWrap ? 'on' : 'off',
     });
   }, [tools?.editorFontSize, tools?.wordWrap]);
+  // The code font (Appearance → Typography) applies live to the editor.
+  useEffect(() => {
+    const apply = () => {
+      const size = tools?.editorFontSize || 14;
+      editor.current?.updateOptions({ fontFamily: token('--font-mono'), lineHeight: Math.round(size * (Number(token('--font-code-line')) || 1.5)) });
+      monaco.editor.remeasureFonts();
+    };
+    window.addEventListener('milo:typography', apply);
+    return () => window.removeEventListener('milo:typography', apply);
+  }, [tools?.editorFontSize]);
   useEffect(() => {
     const instance = editor.current;
     if (!instance) return;

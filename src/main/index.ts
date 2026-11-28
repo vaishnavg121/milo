@@ -64,6 +64,7 @@ import { AgentService } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ExecutionLeases } from './executionLeases';
+import { installedFonts } from './fonts';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
 
@@ -859,6 +860,7 @@ async function dispatch(operation: Operation, input: any) {
       await clipboard.writeText(input.text);
       return true;
     case 'link.open': return openApplicationUrl(input.url,{external:input.external});
+    case 'fonts.list': return installedFonts();
   }
 }
 

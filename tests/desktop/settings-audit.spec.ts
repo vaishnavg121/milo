@@ -190,12 +190,19 @@ test('Settings audit: every registered section and subsection, at standard, narr
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const nav = page.getByRole('navigation', { name: 'Settings sections' });
     const sections = registry();
-    for (const [w, h, z, tag] of [[1440, 900, 1, 'std'], [1024, 768, 1, 'narrow'], [1280, 800, 1.25, 'zoom125'], [900, 850, 1.5, 'small150']] as const) {
+    for (const [w, h, z, tag] of [[1440, 900, 1, 'std'], [1024, 768, 1, 'narrow'], [1280, 800, 1.25, 'zoom125'], [900, 850, 1.5, 'small150'], [1440, 900, 1, 'comic'], [1024, 768, 1.25, 'comic-narrow']] as const) {
+      // Font-dependent layout: Comic Sans MS everywhere (wider glyphs and taller line metrics).
+      if (tag === 'comic')
+        await page.evaluate(async () =>
+          (window as any).milo.invoke('preferences.update', {
+            typography: { ui: 'Comic Sans MS', chat: 'Comic Sans MS', chatSize: 15, chatLineHeight: 1.6, code: null, codeLineHeight: 1.5, terminal: null, terminalLineHeight: 1.2 },
+          }),
+        );
       await windowSize(app, w, h);
       await zoomTo(app, z);
       manifest.sizes.push(tag);
       for (const s of sections) {
-        if (tag !== 'std' && tag !== 'small150' && !['general', 'appearance', 'models', 'accounts', 'workspace'].includes(s.id)) continue;
+        if (!['std', 'small150', 'comic'].includes(tag) && !['general', 'appearance', 'models', 'accounts', 'workspace'].includes(s.id)) continue;
         const navButton = nav.getByRole('button', { name: s.label, exact: true });
         if (await navButton.isVisible().catch(() => false)) await navButton.click();
         else await page.getByLabel('Settings section', { exact: true }).selectOption(s.id);

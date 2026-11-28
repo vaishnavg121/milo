@@ -1,6 +1,8 @@
 import type { DockNode } from './dock';
 import { z } from 'zod';
 const id = z.uuid();
+/** A font family name safe inside a quoted CSS value (see shared/typography SAFE_FAMILY). */
+const fontFamilyName = z.string().regex(/^[\p{L}\p{N} .,&'()+_-]{1,80}$/u);
 const name = z
   .string()
   .trim()
@@ -534,7 +536,20 @@ export const schemas = {
         wordWrap: z.boolean(),
       })
       .optional(),
+    typography: z
+      .strictObject({
+        ui: fontFamilyName.nullable(),
+        chat: fontFamilyName.nullable(),
+        chatSize: z.number().int().min(12).max(22),
+        chatLineHeight: z.number().min(1.2).max(2),
+        code: fontFamilyName.nullable(),
+        codeLineHeight: z.number().min(1.2).max(2),
+        terminal: fontFamilyName.nullable(),
+        terminalLineHeight: z.number().min(1).max(1.6),
+      })
+      .optional(),
   }),
+  'fonts.list': z.undefined(),
   'app.info': empty,
   'app.openFolder': z.strictObject({ target: z.enum(['data', 'logs']) }),
   'app.diagnostics': empty,

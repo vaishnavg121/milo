@@ -6,6 +6,7 @@ import { CliRuntimeSettings } from '../components/CliRuntimeSettings';
 import { JevSettings } from '../components/JevSettings';
 import { PerformanceSettings } from '../components/PerformanceSettings';
 import { ProjectIntelSettings } from '../components/ProjectIntelSettings';
+import { TypographySettings } from '../components/TypographySettings';
 import { ConnectionManager } from '../components/ConnectionManager';
 import {
   ActiveConnection,
@@ -418,6 +419,7 @@ export function SettingsView({
           </div>
           <div hidden={section !== 'appearance'}>
             <ThemeStudioView />
+            {section === 'appearance' && <TypographySettings />}
           </div>
           <div hidden={section !== 'general'}>
             <SettingsGroup title="Startup and defaults">
@@ -499,7 +501,11 @@ export function SettingsView({
                   aria-label="Interface font"
                   value={preferences.fontFamily || 'system'}
                   onChange={(e) =>
-                    save({ fontFamily: e.target.value as Preferences['fontFamily'] })
+                    save({
+                      fontFamily: e.target.value as Preferences['fontFamily'],
+                      // A preset replaces a custom interface font chosen under Appearance → Typography.
+                      ...(preferences.typography?.ui ? { typography: { ...preferences.typography, ui: null } } : {}),
+                    })
                   }
                 >
                   <option value="system">System UI</option>
