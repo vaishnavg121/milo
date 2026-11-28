@@ -39,6 +39,8 @@ export type RuntimeControl = {
   beforeSend?: () => Promise<void>;
   /** Runtimes this conversation may not use, with the reason (Side Chat: OpenCode, Antigravity). */
   unavailable?: Partial<Record<CodingRuntime, string>>;
+  /** The empty conversation's welcome: a lead line and suggested questions (they fill the draft, never send). */
+  welcome?: { lead: string; suggestions?: string[]; note?: string };
 };
 
 type Row = {

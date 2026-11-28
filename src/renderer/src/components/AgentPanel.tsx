@@ -818,7 +818,7 @@ function OpenCodePanel({
   );
 }
 
-export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reopenPicker?: () => void; beforeSend?: () => Promise<void>; unavailable?: RuntimeControl['unavailable'] }) {
+export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reopenPicker?: () => void; beforeSend?: () => Promise<void>; unavailable?: RuntimeControl['unavailable']; welcome?: RuntimeControl['welcome'] }) {
   const { refresh } = useMilo();
   const [runtime, setRuntime] = useState<CodingRuntime>('opencode');
   const [runtimeError, setRuntimeError] = useState('');
@@ -832,11 +832,12 @@ export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reope
   }, [props.chatId]);
   const control: RuntimeControl | undefined = props.chatId ? {
     runtime, chatId: props.chatId, setup:props.openSettings,
-    select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); setShowPicker(true); },
+    select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); setShowPicker(true); window.dispatchEvent(new CustomEvent('milo:runtime-selected', { detail: { chatId: props.chatId, runtime: selected } })); },
     adopt: next => { setRuntime(next); void refresh(); },
     continueTask: () => props.onDraft?.('Continue the unfinished task. Start by checking the current state of the project and what is already done.'),
     beforeSend: props.beforeSend,
     unavailable: props.unavailable,
+    welcome: props.welcome,
     reopen: (showPicker || (loaded && props.reopenPicker)) ? () => {setShowPicker(false); props.reopenPicker?.();} : undefined,
     returnFromSettings: loaded && props.reopenPicker ? () => props.reopenPicker?.() : undefined,
   } : undefined;

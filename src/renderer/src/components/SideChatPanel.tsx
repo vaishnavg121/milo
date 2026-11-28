@@ -5,6 +5,7 @@ import { runtimeLabel } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
 import { AgentPanel } from './AgentPanel';
+import { useAccounts } from './AccountPanel';
 import { Button, IconButton } from './ui';
 import type { RuntimeControl } from './SessionToolbar';
 import type { Message } from '../../../shared/contracts';
@@ -16,6 +17,22 @@ const MODES: [SideContextMode, string, string][] = [
   ['independent', 'Independent', 'No main-conversation context.'],
 ];
 const UNAVAILABLE: RuntimeControl['unavailable'] = { opencode: SIDE_RUNTIME_REASON.opencode, antigravity: SIDE_RUNTIME_REASON.antigravity };
+const SIDE_ORDER: SideRuntime[] = ['claude-code', 'codex', 'cursor'];
+const SUGGESTIONS = ['What is the main agent doing right now?', 'Review the plan so far for risks', 'Explain the latest change in plain words', 'What should I check before approving?'];
+/** The agent a new side conversation starts with: the last one you used, else the first signed in. */
+function lastSideRuntime(): SideRuntime | null {
+  try {
+    const v = localStorage.getItem('milo.side.runtime') as SideRuntime | null;
+    return v && SIDE_ORDER.includes(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+function rememberSideRuntime(r: string) {
+  try {
+    if (SIDE_ORDER.includes(r as SideRuntime)) localStorage.setItem('milo.side.runtime', r);
+  } catch {}
+}
 
 /**
  * Side Chat: a separate conversation about the main one, with its own agent and model. Advisory:
@@ -24,7 +41,9 @@ const UNAVAILABLE: RuntimeControl['unavailable'] = { opencode: SIDE_RUNTIME_REAS
 export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: { parentId: string; mainLabel: string; openSettings?: RuntimeControl['setup']; openFull: (id: string) => void }) {
   const { data, refresh, notify, attempt } = useMilo();
   const { workspace } = useAgent();
+  const accounts = useAccounts();
   const [list, setList] = useState<SideChatSummary[] | null>(null);
+  const autoCreated = useRef(false);
   const [preview, setPreview] = useState<SideContextPreview | null>(null);
   const [inspecting, setInspecting] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -38,6 +57,8 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
   const activeId = data.preferences.sideChatActive?.[parentId];
   const active = list?.find((s) => s.id === activeId) || list?.[0] || null;
   const ws = workspace?.id;
+  const fullTitle = (data.chats.find((c) => c.id === parentId)?.title || 'this conversation').replace(/^Untitled chat$/, 'this conversation');
+  const mainTitle = fullTitle.length > 56 ? `${fullTitle.slice(0, 56).replace(/\s+\S*$/, '')}…` : fullTitle;
 
   const load = useCallback(async () => {
     try {
@@ -47,6 +68,40 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
     }
   }, [parentId]);
   useEffect(() => void load(), [load]);
+  // The side conversation's agent was changed from its composer: its name and label follow.
+  useEffect(() => {
+    const changed = (e: Event) => {
+      const id = (e as CustomEvent<{ chatId: string }>).detail?.chatId;
+      if (list?.some((s) => s.id === id)) void load();
+    };
+    window.addEventListener('milo:runtime-selected', changed);
+    return () => window.removeEventListener('milo:runtime-selected', changed);
+  }, [list, load]);
+  // Opening Side Chat gives you a ready conversation at once (the composer, model picker and
+  // context are there; nothing is sent). One empty side conversation is created at most.
+  useEffect(() => {
+    if (!list || list.length || autoCreated.current) return;
+    const ready = (r: SideRuntime) => {
+      const a = accounts.get(r);
+      return a?.state === 'signed-in' && !a.runtimeBlocked;
+    };
+    const decide = () => lastSideRuntime() || SIDE_ORDER.find(ready) || SIDE_ORDER.find((r) => accounts.get(r)?.installed) || 'claude-code';
+    if (!accounts.snapshot && !lastSideRuntime()) {
+      // Give the account check a moment so the first agent is one you can use.
+      const t = setTimeout(() => {
+        if (!autoCreated.current) {
+          autoCreated.current = true;
+          create(decide());
+        }
+      }, 1500);
+      return () => clearTimeout(t);
+    }
+    autoCreated.current = true;
+    create(decide());
+  }, [list, accounts.snapshot]);
+  useEffect(() => {
+    if (active?.runtime) rememberSideRuntime(active.runtime);
+  }, [active?.runtime]);
   // Draft per side conversation, kept like the main draft.
   useEffect(() => {
     if (!active) return;
@@ -90,6 +145,7 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
   const create = (runtime: SideRuntime) =>
     void attempt(async () => {
       setCreating(false);
+      rememberSideRuntime(runtime);
       const s = await request('sidechat.create', { parentId, runtime });
       await load();
       await request('preferences.update', { sideChatActive: { ...(data.preferences.sideChatActive || {}), [parentId]: s.id } });
@@ -144,7 +200,8 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
       text = [...d.messages].reverse().find((m) => m.role === 'assistant')?.content || '';
     }
     if (!text.trim()) return notify('Nothing to send yet: select text in Side Chat or wait for a reply.', true);
-    window.dispatchEvent(new CustomEvent('milo:append-draft', { detail: { chatId: parentId, text: sideFinding(text, runtimeLabel[active.runtime as 'codex'] || active.runtime) } }));
+    const runtime = await request('runtime.get', { chatId: active.id }).catch(() => active.runtime);
+    window.dispatchEvent(new CustomEvent('milo:append-draft', { detail: { chatId: parentId, text: sideFinding(text, runtimeLabel[runtime as 'codex'] || runtime) } }));
     notify('Added to the Main Chat draft. Review it there; nothing was sent.');
   };
 
@@ -223,13 +280,19 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
       {error && <p role="alert" className="inline-error">{error}</p>}
       {!active ? (
         <div className="side-chat-empty">
-          <p>Ask a separate agent about this conversation while {mainLabel} keeps working.</p>
-          <p className="muted">It gets the main conversation through Milo’s context engine and runs read-only: it can read the project but not change it.</p>
-          <div className="settings-actions">
-            {(['claude-code', 'codex', 'cursor'] as SideRuntime[]).map((r) => (
-              <Button key={r} onClick={() => create(r)}>Ask {runtimeLabel[r]}</Button>
-            ))}
-          </div>
+          {list.length === 0 && autoCreated.current && !error ? (
+            <p className="muted">Preparing Side Chat…</p>
+          ) : (
+            <>
+              <p>Ask a separate agent about this conversation while {mainLabel} keeps working.</p>
+              <p className="muted">It gets the main conversation through Milo’s context engine and runs read-only: it can read the project but not change it.</p>
+              <div className="settings-actions">
+                {SIDE_ORDER.map((r) => (
+                  <Button key={r} onClick={() => create(r)}>Ask {runtimeLabel[r]}</Button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <>
@@ -288,12 +351,17 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
               openSettings={openSettings}
               beforeSend={beforeSend}
               unavailable={UNAVAILABLE}
+              welcome={{
+                lead: `Ask about “${mainTitle}” while ${mainLabel} keeps working. ${active.mode === 'independent' ? 'This side chat is not linked to it.' : 'The latest main conversation is included with each question.'}`,
+                suggestions: active.mode === 'independent' ? SUGGESTIONS.slice(2) : SUGGESTIONS,
+                note: 'Read-only: it can read the project but not change it.',
+              }}
               openChat={openFull}
               archivedMessages={messages}
             />
           </div>
           <div className="side-chat-foot">
-            <span className="muted">Read-only · {runtimeLabel[active.runtime as 'codex'] || active.runtime} · separate from {mainLabel}</span>
+            <span className="muted">Read-only · {runtimeLabel[active.runtime as 'codex'] || active.runtime} · separate from Main Chat ({mainLabel})</span>
             <Button onClick={() => void sendToMain()} title="Adds the selected text (or the last reply) to the Main Chat draft, quoted. Nothing is sent.">
               <Send size={14} /> Send to Main Chat
             </Button>

@@ -119,6 +119,9 @@ export class AntigravityService {
         'This conversation keeps its original runtime and native session. Start a new chat to use another runtime; history will not be transferred.',
       );
     this.repo.saveSetting(`chat.runtime/${chatId}`, runtime);
+    // An empty conversation that recorded an active runtime (a side chat, or after a handoff) follows
+    // the new choice; otherwise the old record would keep routing it to the previous runtime.
+    if (this.repo.setting<CodingRuntime | null>(`chat.activeRuntime/${chatId}`, null)) this.repo.saveSetting(`chat.activeRuntime/${chatId}`, runtime);
     if(runtime==='antigravity'&&!this.repo.setting('chat.connection/'+chatId,null)&&!this.saved(chatId))this.repo.saveSetting('chat.connection/'+chatId,this.native?.profiles?.defaultId()||LEGACY_CONNECTION);
     return runtime;
   }

@@ -86,8 +86,18 @@ test('packaged 0.10.4: fonts (Comic Sans MS), Side Chat with its own picker and 
     await expect(page.getByRole('button', { name: 'Workspace hub', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Side chat', exact: true }).click();
     const panel = page.getByRole('complementary', { name: 'Side Chat panel' });
-    await panel.getByRole('button', { name: 'Ask Claude Code', exact: true }).click();
     const side = panel.getByLabel('Side Chat', { exact: true });
+    await expect(side.getByRole('heading', { name: 'Build with Milo' })).toBeVisible({ timeout: 20000 });
+    // The composer's own runtime selector: switch this side conversation to Claude Code.
+    const sideChip = side.getByRole('button', { name: /^Choose (Codex|Claude Code|Cursor) model$/ });
+    await expect(sideChip).toBeVisible({ timeout: 20000 });
+    if ((await sideChip.getAttribute('aria-label')) !== 'Choose Claude Code model') {
+      await sideChip.click();
+      const p = page.getByRole('dialog', { name: 'Choose model' });
+      await p.getByRole('button', { name: 'Claude Code', exact: true }).click();
+      await expect(side.getByRole('button', { name: 'Choose Claude Code model', exact: true })).toBeVisible({ timeout: 20000 });
+      for (let i = 0; i < 3 && (await p.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
+    }
     await expect(side.getByRole('button', { name: 'Choose Claude Code model', exact: true })).toBeVisible({ timeout: 20000 });
     await expect(side.getByLabel('Context mode')).toHaveValue('follow');
     await side.getByRole('button', { name: 'Inspect context', exact: true }).click();

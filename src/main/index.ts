@@ -562,7 +562,15 @@ async function dispatch(operation: Operation, input: any) {
         // Side conversations run only where independent sessions exist (Codex, Claude Code, Cursor).
         if (SideChatService.isSide(repository, input.chatId) && !(SIDE_RUNTIMES as readonly string[]).includes(input.runtime))
           throw Error(SIDE_RUNTIME_REASON[input.runtime as 'opencode' | 'antigravity'] || 'Side Chat runs on Codex, Claude Code or Cursor.');
-        return antigravity.select(input.chatId, input.runtime);
+        {
+          const selected = antigravity.select(input.chatId, input.runtime);
+          // A side chat still named after its first agent is renamed after the new one.
+          if (SideChatService.isSide(repository, input.chatId)) {
+            const title = repository.chat(input.chatId).chat.title;
+            if (/^Side chat · (Codex|Claude Code|Cursor)$/.test(title)) repository.updateChat({ id: input.chatId, title: `Side chat · ${{ codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor' }[selected as 'codex'] || title.slice(12)}` });
+          }
+          return selected;
+        }
       case 'antigravity.detect': return antigravity.detect();
       case 'antigravity.cliAccount': {
         if (input.action === 'state') return antigravitySetup.snapshot();

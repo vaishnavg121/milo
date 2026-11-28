@@ -575,8 +575,29 @@ export function CliRuntimePanel({
         {!archivedMessages.length && !live && (
           <div className="conversation-welcome">
             <Brand size={42} />
-            <h2>Build with {name}</h2>
-            <p>
+            <h2>Build with Milo</h2>
+            <span className="welcome-runtime">
+              {name} · {state?.mode === 'work' ? 'Work mode' : 'Chat mode'}
+            </span>
+            {control.welcome?.lead && <p className="welcome-lead">{control.welcome.lead}</p>}
+            {control.welcome?.suggestions?.length ? (
+              <div className="welcome-suggestions" role="group" aria-label="Suggested questions">
+                {control.welcome.suggestions.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      setText(s);
+                      requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`[aria-label="${name} draft message"]`)?.focus());
+                    }}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {control.welcome?.note && <span>{control.welcome.note}</span>}
+            <p hidden={Boolean(control.welcome && state?.detection.installed && state.account.signedIn)}>
               {!state
                 ? `Checking ${name}…`
                 : !state.detection.installed
