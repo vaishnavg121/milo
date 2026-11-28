@@ -50,8 +50,11 @@ test('packaged 0.10.4: fonts (Comic Sans MS), Side Chat with its own picker and 
     await expect(typography.getByLabel('Conversation font family')).toBeVisible();
     await expect(typography.getByLabel('Code font family')).toBeVisible();
     await expect(typography.getByLabel('Terminal font family')).toBeVisible();
-    const comic = await typography.getByLabel('Interface font family').locator('option', { hasText: 'Comic Sans MS' }).count();
-    expect(comic).toBeGreaterThan(0);
+    // Font discovery in the packaged app (the Windows font registry), then the option in the picker.
+    const fonts = await page.evaluate(async () => (window as any).milo.invoke('fonts.list', undefined));
+    expect(fonts.ok, JSON.stringify(fonts).slice(0, 200)).toBe(true);
+    expect(fonts.value.fonts.map((f: { family: string }) => f.family)).toContain('Comic Sans MS');
+    await expect.poll(() => typography.getByLabel('Interface font family').locator('option', { hasText: 'Comic Sans MS' }).count()).toBeGreaterThan(0);
     await typography.getByLabel('Interface font family').selectOption('Comic Sans MS');
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontFamily)).toContain('Comic Sans MS');
     await capture('H-01-typography-comic-sans');
