@@ -183,9 +183,16 @@ test('per-runtime server lists: off until allowed, secrets per turn only, chat s
     assert.deepEqual(sideChatTools(rec).sort(), ['add', 'echo'], 'write_note is destructive on the server: excluded even if confirmed');
     const sideCodex = await s.service.forRuntime(chat, 'codex', 'chat');
     assert.deepEqual((sideCodex.codex[server] as { enabled_tools: string[] }).enabled_tools.sort(), ['add', 'echo']);
-    // A plugin that can modify things is never in Side Chat.
+    // Side Chat: only with its switch on, and never a plugin that can modify things; Main Chat's
+    // read-only Chat mode still offers the confirmed read-only tools.
+    const side = s.repo.createChat('Side').id;
+    s.repo.saveSetting(`sidechat.parent/${side}`, chat);
+    assert.equal((await s.service.forRuntime(side, 'codex', 'chat')).included.length, 1);
     await s.service.update(p.id, { capabilities: ['modify-files'] });
-    assert.deepEqual((await s.service.forRuntime(chat, 'codex', 'chat')).included, []);
+    assert.deepEqual((await s.service.forRuntime(side, 'codex', 'chat')).included, []);
+    assert.deepEqual(((await s.service.forRuntime(chat, 'codex', 'chat')).codex[server] as { enabled_tools: string[] }).enabled_tools.sort(), ['add', 'echo']);
+    await s.service.update(p.id, { sideChat: false, capabilities: [] });
+    assert.deepEqual((await s.service.forRuntime(side, 'codex', 'chat')).included, []);
     // The capability record for Jev: facts, no values.
     const caps = s.service.capabilities();
     assert.equal(caps[0].requiresApproval, true);

@@ -177,7 +177,7 @@ export const RUNTIME_SUPPORT: Record<PluginRuntime, RuntimeSupport> = {
     status: 'supported',
     applies: 'Next thread start or resume (Milo resumes the thread with the new list)',
     scope: 'conversation',
-    permissions: 'default_tools_approval_mode = prompt: Codex asks Milo before each tool; Side Chat gets enabled_tools = confirmed read-only tools',
+    permissions: 'default_tools_approval_mode = prompt: Codex asks before each tool (an MCP elicitation, shown as a Milo approval; verified live with Codex on 2026-11-28); Chat mode and Side Chat get enabled_tools = confirmed read-only tools',
     nativeConfig: '~/.codex/config.toml [mcp_servers.*] and .codex/config.toml (trusted projects)',
     extensions: 'Plugins and skills: not exposed by Milo (connectors and plugins stay off)',
   },
@@ -185,10 +185,10 @@ export const RUNTIME_SUPPORT: Record<PluginRuntime, RuntimeSupport> = {
     runtime: 'cursor',
     mechanism: 'ACP session/new and session/load mcpServers',
     transports: ['stdio'],
-    status: 'experimental',
-    applies: 'Next session load (Milo reloads the session with the new list)',
+    status: 'supported',
+    applies: 'Next session load. Cursor calls plugin tools in Work (Agent) mode only; its read-only Ask mode does not use MCP tools (verified live on 2026-11-28)',
     scope: 'conversation',
-    permissions: 'Cursor asks through ACP; Milo shows each request and Side Chat declines every one',
+    permissions: 'Cursor asks through ACP before each plugin tool, shown as a Milo approval; Side Chat declines every request',
     nativeConfig: '~/.cursor/mcp.json and .cursor/mcp.json',
     extensions: 'Cursor Marketplace plugins: not managed by Milo',
   },
@@ -275,10 +275,15 @@ export function pluginIdFrom(name: string, taken: Set<string>) {
 }
 
 /** Whether Milo treats a discovered tool as read-only for Side Chat: you confirmed it, and nothing contradicts it. */
-export function sideChatTools(p: PluginRecord) {
-  if (!p.sideChat || p.capabilities.some((c) => WRITE_CAPABILITIES.has(c) && c !== 'browser')) return [];
+export function readOnlyTools(p: PluginRecord) {
   const known = new Map((p.discovery?.tools || []).map((t) => [t.name, t]));
-  return p.readOnlyTools.filter((name) => !p.disabledTools.includes(name) && known.get(name)?.annotations.destructiveHint !== true);
+  return p.readOnlyTools.filter((name) => !p.disabledTools.includes(name) && known.has(name) && known.get(name)?.annotations.destructiveHint !== true);
+}
+
+/** Side Chat is stricter: only plugins you allowed there, never one that can change or drive anything. */
+export function sideChatTools(p: PluginRecord) {
+  if (!p.sideChat || p.capabilities.some((c) => WRITE_CAPABILITIES.has(c))) return [];
+  return readOnlyTools(p);
 }
 
 /** The view of one plugin a future Jev evaluation may use: facts only, never credentials. */

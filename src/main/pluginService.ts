@@ -15,6 +15,7 @@ import {
   WRITE_CAPABILITIES,
   pluginIdFrom,
   sideChatTools,
+  readOnlyTools,
   validateDraft,
   type DiscoveredTool,
   type ExternalServer,
@@ -569,9 +570,10 @@ export class PluginService {
   // ----------------------------------------------------------- conversations and runtimes
 
   /** Plugins this conversation uses for its runtime: enabled, in scope, allowed for the runtime, and not switched off here. */
-  private chosen(chatId: string, runtime: PluginRuntime, sideChat: boolean) {
+  /** Work: all allowed plugins (each tool asks first). Chat mode: tools you confirmed read-only. Side Chat: stricter still. */
+  private chosen(chatId: string, runtime: PluginRuntime, level: 'work' | 'chat' | 'side') {
     const overrides = this.repo.setting<Record<string, boolean>>(`chat.plugins/${chatId}`, {});
-    return this.all().filter((p) => p.enabled && this.inScope(p) && p.runtimes[runtime] && overrides[p.id] !== false && (!sideChat || sideChatTools(p).length > 0));
+    return this.all().filter((p) => p.enabled && this.inScope(p) && p.runtimes[runtime] && overrides[p.id] !== false && (level === 'work' || (level === 'side' ? sideChatTools(p) : readOnlyTools(p)).length > 0));
   }
 
   forChat(chatId: string, runtime: PluginRuntime, sideChat: boolean) {
@@ -625,7 +627,8 @@ export class PluginService {
   async forRuntime(chatId: string, runtime: PluginRuntime, mode: 'chat' | 'work') {
     const sideChat = mode === 'chat' && Boolean(this.repo.setting(`sidechat.parent/${chatId}`, null));
     // Chat mode (main or side) is read-only: only plugins with tools you confirmed read-only.
-    const plugins = this.chosen(chatId, runtime, mode === 'chat');
+    const level = mode === 'work' ? 'work' : sideChat ? 'side' : 'chat';
+    const plugins = this.chosen(chatId, runtime, level);
     const claude: Record<string, unknown> = {};
     const claudeEnv: Record<string, string> = {};
     const codex: Record<string, unknown> = {};
@@ -640,7 +643,7 @@ export class PluginService {
       const { env, headers, missing } = await this.values(p);
       if (missing.length) continue;
       const server = PluginService.serverName(p.id);
-      const allowed = mode === 'chat' ? sideChatTools(p) : null;
+      const allowed = level === 'side' ? sideChatTools(p) : level === 'chat' ? readOnlyTools(p) : null;
       const ref = (kind: string, name: string) => `MILO_P_${p.id.replace(/-/g, '_').toUpperCase()}_${kind}_${name.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}`.slice(0, 120);
       if (p.transport === 'stdio') {
         const launch = this.launchFor(p);
