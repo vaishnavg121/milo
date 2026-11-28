@@ -1203,6 +1203,8 @@ if (ownInstance)
         publish: (status) => accountHub.set(status),
         telemetry,
         leases,
+        // Created later in startup; read on each turn.
+        plugins: () => plugins ?? null,
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),

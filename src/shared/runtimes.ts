@@ -59,6 +59,8 @@ export type CliActivity = {
   id: string;
   kind: 'reasoning' | 'command' | 'file' | 'plan' | 'tool' | 'notice' | 'question' | 'image';
   title: string;
+  /** A plugin (MCP) tool call: which plugin and tool, as Milo attributed it. */
+  plugin?: { id: string; name: string; tool: string };
   /** Structured facts as the runtime reported them (see shared/agentEvents.ts). */
   command?: string;
   exitCode?: number | null;

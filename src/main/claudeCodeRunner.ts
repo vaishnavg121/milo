@@ -30,6 +30,8 @@ export type ClaudeTurnOptions = {
   sessionId: string;
   resume: boolean;
   mcpConfig: string;
+  /** Plugin secrets for this turn only, referenced from the MCP config as ${MILO_P_…}. */
+  pluginEnv?: Record<string, string>;
 };
 
 /**
@@ -199,7 +201,8 @@ export class ClaudeTurn {
 
   start(text: string) {
     const args = claudeArguments(this.options);
-    this.child = this.spawnProcess(this.executable, args, runtimeEnvironment('claude-code', this.credential), this.cwd);
+    const pluginEnv = Object.fromEntries(Object.entries(this.options.pluginEnv || {}).filter(([k]) => k.startsWith('MILO_P_')));
+    this.child = this.spawnProcess(this.executable, args, { ...runtimeEnvironment('claude-code', this.credential), ...pluginEnv }, this.cwd);
     let buffer = '';
     let gotResult = false;
     this.child.stdout.setEncoding('utf8');

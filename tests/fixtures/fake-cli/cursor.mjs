@@ -59,6 +59,7 @@ if (args[0] === '--version') {
         const s = { mode: 'agent', model: 'default[]', cwd: m.params.cwd, history: [] };
         sessions.set(id, s);
         log('session/new');
+        if ((m.params.mcpServers || []).length) log('mcpServers:' + m.params.mcpServers.map((s) => s.name + (s.env?.length ? '[' + s.env.map((e) => e.name).join('|') + ']' : '')).join(','));
         return reply({ sessionId: id, configOptions: options(s) });
       }
       case 'session/load': {

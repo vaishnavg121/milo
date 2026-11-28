@@ -35,6 +35,7 @@ import type { ExecutionLeases } from './executionLeases';
 import type { ExecutionOutcome } from '../shared/telemetry';
 import { withContext } from '../shared/handoff';
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
+import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 
 /**
  * CLI versions whose live restriction checks all passed (docs: MILO_CODEX_CLAUDE_CODE_INTEGRATION_REPORT.md).
@@ -78,6 +79,10 @@ type PendingApproval = CliApproval & { resolve: (decision: 'accept' | 'acceptFor
 type ChatRun = {
   state: CliRuntimeState;
   pending: Map<string, PendingApproval>;
+  /** Plugin servers handed to this Claude Code turn, with the tools allowed in Chat mode (null = all, with approval). */
+  pluginTools?: Map<string, string[] | null>;
+  /** When each plugin tool call started (for its duration). */
+  pluginStarted: Map<string, number>;
   codexTurn: { threadId: string; turnId: string; server: CodexAppServer } | null;
   claudeTurn: ClaudeTurn | null;
   cursorTurn: { acp: CursorAcp; sessionId: string; tools: number } | null;
@@ -176,6 +181,8 @@ export class CliRuntimeService {
   private cursorServers = new Map<CliRoute, CursorAcp>();
   private claudeVerified = new Set<string>();
   private runs = new Map<string, ChatRun>();
+  /** The plugin list each open Codex thread was started with (a change reloads the thread). */
+  private codexPlugins = new Map<string, string>();
 
   constructor(
     private repo: Repository,
@@ -202,6 +209,8 @@ export class CliRuntimeService {
       telemetry?: Pick<TelemetryService, 'record' | 'event'>;
       /** Workspace execution ownership: one work-mode writer per folder. */
       leases?: ExecutionLeases;
+      /** Plugins (v0.10.5): the servers each conversation hands to its runtime, and call attribution. */
+      plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null;
     },
   ) {}
 
@@ -698,6 +707,7 @@ export class CliRuntimeService {
         issue: null,
       },
       pending: new Map(),
+      pluginStarted: new Map(),
       questions: new Map(),
       codexTurn: null,
       claudeTurn: null,
@@ -881,14 +891,24 @@ export class CliRuntimeService {
     const row = this.repo.runtimeSession(s.chatId, s.runtime);
     const events = {
       notification: (method: string, params: any) => this.codexEvent(run, method, params),
-      approval: (request: { kind: 'command' | 'file'; params: any; paths: string[] }) => this.ask(run, {
-        id: randomUUID(),
-        kind: request.kind,
-        title: request.kind === 'command' ? `Run: ${String(request.params.command || 'a command')}` : 'Edit files',
-        detail: String(request.params.reason || (request.kind === 'command' ? `In ${request.params.cwd || root}` : '')),
-        paths: request.paths,
-        choices: ['accept', 'acceptForSession', 'decline'],
-      }) as Promise<CodexApprovalDecision>,
+      approval: (request: { kind: 'command' | 'file' | 'tool'; params: any; paths: string[] }) => {
+        if (request.kind === 'tool') {
+          const server = String(request.params?.serverName || request.params?.server || '');
+          const tool = String(request.params?.toolName || request.params?.tool || request.params?.message || 'a tool');
+          const plugin = this.deps.plugins?.()?.pluginForServer(server);
+          // A server Milo did not hand to this conversation is never approved.
+          if (!plugin) return Promise.resolve('decline' as CodexApprovalDecision);
+          return this.ask(run, { id: randomUUID(), kind: 'tool', title: `Use ${plugin.name}: ${tool}`, detail: `Codex wants to call a plugin tool. ${plugin.trust === 'custom' ? 'You added this server yourself.' : `Published by ${plugin.publisher}.`}`, paths: [], choices: ['accept', 'decline'] }) as Promise<CodexApprovalDecision>;
+        }
+        return this.ask(run, {
+          id: randomUUID(),
+          kind: request.kind,
+          title: request.kind === 'command' ? `Run: ${String(request.params.command || 'a command')}` : 'Edit files',
+          detail: String(request.params.reason || (request.kind === 'command' ? `In ${request.params.cwd || root}` : '')),
+          paths: request.paths,
+          choices: ['accept', 'acceptForSession', 'decline'],
+        }) as Promise<CodexApprovalDecision>;
+      },
       question: async (params: any) => {
         const items = codexQuestionItems(params);
         if (!items) return null;
@@ -896,16 +916,23 @@ export class CliRuntimeService {
       },
     };
     let threadId = row?.nativeId || null;
+    const plugins = (await this.deps.plugins?.()?.forRuntime(s.chatId, 'codex', s.mode)) || null;
+    const pluginServers = plugins?.codex || {};
+    const signature = JSON.stringify(Object.keys(pluginServers).sort().map((k) => [k, (pluginServers[k] as { enabled_tools?: string[] }).enabled_tools || null]));
+    // A changed plugin list reaches an open thread by reloading it with the new configuration.
+    if (threadId && server.hasThread(threadId) && this.codexPlugins.get(threadId) !== signature) server.forget(threadId);
     if (threadId && !server.hasThread(threadId)) {
       try {
-        await server.resumeThread(threadId, root, s.mode, s.model, events);
+        await server.resumeThread(threadId, root, s.mode, s.model, events, pluginServers);
       } catch {
         // The provider no longer has the session: say so, keep history, start a new thread.
         s.activity.push({ id: randomUUID(), kind: 'notice', title: 'Started a new Codex session', text: 'Codex could not reopen the previous session. Milo’s saved history is unchanged.' });
         threadId = null;
       }
     }
-    if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events);
+    if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers);
+    this.codexPlugins.set(threadId, signature);
+    if (plugins?.included.length) this.activity(run, { id: 'plugins', kind: 'notice', title: `Plugins: ${plugins.included.map((p) => p.id).join(', ')}`, text: s.mode === 'chat' ? 'Read-only tools only.' : 'Codex asks Milo before each plugin tool.' });
     s.nativeId = threadId;
     this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'codex', route: s.route, nativeId: threadId, workspaceId, directory: root, model: s.model, effort: s.effort });
     const turnId = await server.startTurn(threadId, text, s.mode, s.model, s.effort);
@@ -965,8 +992,28 @@ export class CliRuntimeService {
             status: String(item.status || ''),
             diff: (item.changes || []).map((c: any) => String(c.diff || '')).join('\n').slice(0, 200_000),
           });
-        if (item.type === 'mcpToolCall' || item.type === 'webSearch')
-          this.activity(run, { id: String(item.id), kind: 'tool', title: item.type === 'webSearch' ? `Searched the web: ${String(item.query || '')}` : `${String(item.server || 'MCP')}: ${String(item.tool || '')}`, text: '', status: String(item.status || '') });
+        if (item.type === 'mcpToolCall') {
+          // A plugin tool: attributed to the plugin, arguments redacted, the result only as Codex reports it.
+          const plugin = this.deps.plugins?.()?.pluginForServer(String(item.server || ''));
+          const done = method === 'item/completed';
+          const failed = String(item.status || '') === 'failed' || Boolean(item.error);
+          const result = item.result?.content ? (item.result.content as any[]).filter((c) => c?.type === 'text').map((c) => String(c.text)).join('\n') : item.error ? String(item.error.message || item.error) : '';
+          this.activity(run, {
+            id: String(item.id),
+            kind: 'tool',
+            title: `${plugin?.name || String(item.server || 'MCP')} · ${String(item.tool || '')}`,
+            text: done ? redactPluginText(result).slice(0, 20000) : JSON.stringify(redactArgs(item.arguments || {})).slice(0, 2000),
+            status: done ? (failed ? 'failed' : 'completed') : 'running',
+            ...(plugin ? { plugin: { id: plugin.id, name: plugin.name, tool: String(item.tool || '') } } : {}),
+          });
+          if (plugin) {
+            if (!done) run.pluginStarted.set(String(item.id), Date.now());
+            const started = run.pluginStarted.get(String(item.id));
+            this.deps.plugins?.()?.recordCall({ id: String(item.id), pluginId: plugin.id, tool: String(item.tool || ''), runtime: 'codex', chatId: s.chatId, at: new Date(started || Date.now()).toISOString(), durationMs: done && started ? Date.now() - started : null, status: done ? (failed ? 'error' : 'ok') : 'running', error: failed ? redactPluginText(result).slice(0, 300) : '' });
+          }
+        }
+        if (item.type === 'webSearch')
+          this.activity(run, { id: String(item.id), kind: 'tool', title: `Searched the web: ${String(item.query || '')}`, text: '', status: String(item.status || '') });
         // Images the runtime itself reports: an image it looked at, or one it generated and saved.
         if (item.type === 'imageView' && item.path)
           this.activity(run, { id: String(item.id), kind: 'image', title: 'Viewed an image', text: '', image: { path: String(item.path) }, status: 'completed' });
@@ -1022,15 +1069,16 @@ export class CliRuntimeService {
     const row = this.repo.runtimeSession(s.chatId, s.runtime);
     const events = { update: (u: any) => this.cursorUpdate(run, u), permission: (p: any) => this.cursorPermission(run, root, p) };
     let sessionId = row?.nativeId || null;
+    const cursorPlugins = (await this.deps.plugins?.()?.forRuntime(s.chatId, 'cursor', s.mode))?.acp || [];
     if (sessionId && !acp.hasSession(sessionId)) {
       try {
-        await acp.loadSession(sessionId, root, events);
+        await acp.loadSession(sessionId, root, events, cursorPlugins);
       } catch {
         s.activity.push({ id: randomUUID(), kind: 'notice', title: 'Started a new Cursor session', text: 'Cursor could not reopen the previous session. Milo’s saved history is unchanged.' });
         sessionId = null;
       }
     }
-    if (!sessionId) sessionId = (await acp.newSession(root, events)).sessionId;
+    if (!sessionId) sessionId = (await acp.newSession(root, events, cursorPlugins)).sessionId;
     s.nativeId = sessionId;
     this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'cursor', route: s.route, nativeId: sessionId, workspaceId, directory: root, model: s.model, effort: null });
     // Chat mode uses Cursor's own read-only Ask mode; Agent mode only where Work is enabled.
@@ -1145,7 +1193,11 @@ export class CliRuntimeService {
     const row = this.repo.runtimeSession(s.chatId, s.runtime);
     const sessionId = row?.nativeId || randomUUID();
     const resume = Boolean(row?.nativeId);
-    const { config, release } = await this.deps.approvals.register((request) => this.claudePermission(run, root, request));
+    const registered = await this.deps.approvals.register((request) => this.claudePermission(run, root, request));
+    const { release } = registered;
+    const plugins = (await this.deps.plugins?.()?.forRuntime(s.chatId, 'claude-code', s.mode)) || null;
+    run.pluginTools = new Map((plugins?.included || []).map((p) => [p.server, p.tools]));
+    const config = plugins?.included.length ? JSON.stringify({ mcpServers: { ...JSON.parse(registered.config).mcpServers, ...plugins.claude } }) : registered.config;
     s.nativeId = sessionId;
     this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'claude-code', route: s.route, nativeId: sessionId, workspaceId, directory: root, model: s.model, effort: s.effort });
     const tools = new Map<string, string>();
@@ -1153,7 +1205,7 @@ export class CliRuntimeService {
     const turn = make(
       detection.path!,
       await this.credential('claude-code', s.route),
-      { route: s.route, mode: s.mode, model: s.model, effort: s.effort, sessionId, resume, mcpConfig: config },
+      { route: s.route, mode: s.mode, model: s.model, effort: s.effort, sessionId, resume, mcpConfig: config, pluginEnv: plugins?.claudeEnv },
       root,
       (event: ClaudeEvent) => {
         if (run.claudeTurn !== turn || !isLive(s.turn)) return;
@@ -1180,6 +1232,14 @@ export class CliRuntimeService {
               this.activity(run, { id: 'plan', kind: 'plan', title: 'Plan', steps: todos.map((t: any) => ({ text: String(t.content), status: t.status })), text: todos.map((t: any) => `${t.status}: ${t.content}`).join('\n') });
               break;
             }
+            const pluginCall = event.name.match(/^mcp__(milo-[a-z0-9-]+)__(.+)$/);
+            if (pluginCall) {
+              const plugin = this.deps.plugins?.()?.pluginForServer(pluginCall[1]);
+              this.activity(run, { id: event.id, kind: 'tool', title: `${plugin?.name || pluginCall[1]} · ${pluginCall[2]}`, text: JSON.stringify(redactArgs(input)).slice(0, 2000), status: 'running', plugin: { id: plugin?.id || pluginCall[1], name: plugin?.name || pluginCall[1], tool: pluginCall[2] } });
+              this.deps.plugins?.()?.recordCall({ id: event.id, pluginId: plugin?.id || pluginCall[1], tool: pluginCall[2], runtime: 'claude-code', chatId: s.chatId, at: new Date().toISOString(), durationMs: null, status: 'running', error: '' });
+              run.pluginStarted.set(event.id, Date.now());
+              break;
+            }
             const kind = /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(event.name) ? 'file' : /^(Bash|PowerShell)$/.test(event.name) ? 'command' : 'tool';
             this.activity(run, {
               id: event.id,
@@ -1200,7 +1260,11 @@ export class CliRuntimeService {
             const prev = s.activity.find((a) => a.id === event.id);
             const viewedImage = prev && /^Read: /.test(prev.title) && /\.(png|jpe?g|gif|webp|bmp)$/i.test(prev.paths?.[0] || '') && !event.isError;
             if (viewedImage) this.activity(run, { id: event.id, kind: 'image', title: 'Viewed an image', text: '', image: { path: prev!.paths![0] }, status: 'completed' });
-            else this.activity(run, { id: event.id, kind: prev?.kind || 'tool', title: prev?.title || tools.get(event.id) || 'Tool', text: event.text, status: event.isError ? 'failed' : 'completed' });
+            else this.activity(run, { id: event.id, kind: prev?.kind || 'tool', title: prev?.title || tools.get(event.id) || 'Tool', text: prev?.plugin ? redactPluginText(event.text).slice(0, 20000) : event.text, status: event.isError ? 'failed' : 'completed', ...(prev?.plugin ? { plugin: prev.plugin } : {}) });
+            if (prev?.plugin) {
+              const started = run.pluginStarted.get(event.id);
+              this.deps.plugins?.()?.recordCall({ id: event.id, pluginId: prev.plugin.id, tool: prev.plugin.tool, runtime: 'claude-code', chatId: s.chatId, at: new Date(started || Date.now()).toISOString(), durationMs: started ? Date.now() - started : null, status: event.isError ? 'error' : 'ok', error: event.isError ? redactPluginText(event.text).slice(0, 300) : '' });
+            }
             break;
           }
           case 'result':
@@ -1241,6 +1305,17 @@ export class CliRuntimeService {
     }
     // Out of scope for Milo: agents launching other agents.
     if (/^(Task|Agent)$/.test(toolName)) return { behavior: 'deny' as const, message: 'Milo does not allow subagents.' };
+    // Plugin tools: only servers Milo handed to this turn; Chat mode allows only confirmed read-only tools.
+    const pluginCall = toolName.match(/^mcp__(milo-[a-z0-9-]+)__(.+)$/);
+    if (pluginCall) {
+      const allowed = run.pluginTools?.get(pluginCall[1]);
+      if (allowed === undefined) return { behavior: 'deny' as const, message: 'That plugin is not available in this conversation.' };
+      if (run.state.mode === 'chat') return allowed?.includes(pluginCall[2]) ? { behavior: 'allow' as const } : { behavior: 'deny' as const, message: 'Only plugin tools confirmed as read-only run in Chat mode and Side Chat.' };
+      const plugin = this.deps.plugins?.()?.pluginForServer(pluginCall[1]);
+      if (plugin?.disabledTools.includes(pluginCall[2])) return { behavior: 'deny' as const, message: 'You turned this tool off in Milo.' };
+      const decision = await this.ask(run, { id: randomUUID(), kind: 'tool', title: `Use ${plugin?.name || pluginCall[1]}: ${pluginCall[2]}`, detail: `${JSON.stringify(redactArgs(input)).slice(0, 600)}`, paths: [], choices: ['accept', 'decline'] });
+      return decision === 'decline' ? { behavior: 'deny' as const, message: 'The user declined this in Milo.' } : { behavior: 'allow' as const };
+    }
     if (run.state.mode === 'chat' && !/^(Read|Grep|Glob)$/.test(toolName))
       return { behavior: 'deny' as const, message: 'Chat mode is read-only. Switch to Work mode to make changes.' };
     const paths = ['file_path', 'notebook_path', 'path']

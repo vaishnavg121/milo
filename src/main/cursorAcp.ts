@@ -198,20 +198,21 @@ export class CursorAcp {
     return this.sessions.has(id);
   }
 
-  async newSession(cwd: string, events: CursorSessionEvents) {
-    const result = await this.withRetry(() => this.peer().request('session/new', { cwd, mcpServers: [] }, 60000));
+  /** `mcpServers`: Milo's plugin servers for this conversation (ACP stdio entries); empty otherwise. */
+  async newSession(cwd: string, events: CursorSessionEvents, mcpServers: unknown[] = []) {
+    const result = await this.withRetry(() => this.peer().request('session/new', { cwd, mcpServers }, 60000));
     const id = String(result?.sessionId || '');
     if (!id) throw Error('Cursor did not create a session.');
     this.sessions.set(id, events);
     return { sessionId: id, configOptions: result.configOptions as any[] };
   }
 
-  async loadSession(sessionId: string, cwd: string, events: CursorSessionEvents) {
+  async loadSession(sessionId: string, cwd: string, events: CursorSessionEvents, mcpServers: unknown[] = []) {
     if (!this.canLoad) throw Error('This Cursor CLI cannot reopen sessions.');
     this.loading.add(sessionId);
     this.sessions.set(sessionId, events);
     try {
-      const result = await this.withRetry(() => this.peer().request('session/load', { sessionId, cwd, mcpServers: [] }, 120000));
+      const result = await this.withRetry(() => this.peer().request('session/load', { sessionId, cwd, mcpServers }, 120000));
       return { sessionId, configOptions: (result?.configOptions || []) as any[] };
     } catch (e) {
       this.sessions.delete(sessionId);

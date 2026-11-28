@@ -24,7 +24,15 @@ if (args[0] === '--version') {
   createInterface({ input: process.stdin }).once('line', () => { const s = read(); s.loggedIn = true; save(s); console.log('Signed in.'); process.exit(0); });
 } else if (args.includes('-p')) {
   log('turn:' + args.filter((a) => a.startsWith('--')).join(' ') + ' mode=' + opt('--permission-mode') + ' sources=[' + opt('--setting-sources') + ']');
-  const url = JSON.parse(opt('--mcp-config')).mcpServers.milo.url;
+  const servers = JSON.parse(opt('--mcp-config')).mcpServers;
+  const url = servers.milo.url;
+  // v0.10.5 plugins: which servers this turn received, and whether their ${VAR} references resolve
+  // in this process's environment (presence only; values are never logged).
+  const plugins = Object.keys(servers).filter((n) => n !== 'milo');
+  if (plugins.length) {
+    const refs = plugins.flatMap((n) => Object.values({ ...(servers[n].env || {}), ...(servers[n].headers || {}) })).map((v) => String(v).match(/^\$\{(MILO_P_[A-Z0-9_]+)\}$/)?.[1]).filter(Boolean);
+    log('plugins:' + plugins.join(',') + ' refs:' + refs.map((r) => r + '=' + (process.env[r] ? 'present' : 'missing')).join(','));
+  }
   const sessionId = opt('--resume') || opt('--session-id');
   const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
   let input = '';
@@ -38,6 +46,16 @@ if (args[0] === '--version') {
     if (received.includes('[Milo Side Chat')) log('sidecontext:' + (received.match(/## Objective\n(.+)/)?.[1] || '').slice(0, 80) + ' |cwd:' + process.cwd());
     out({ type: 'system', subtype: 'init', session_id: sessionId, model: opt('--model') || 'stub-default' });
     const rpc = async (body) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    // "use the plugin": call the first plugin server's echo tool through Milo's approval tool, as Claude Code would.
+    if (/use the plugin/i.test(text) && plugins.length) {
+      await rpc({ jsonrpc: '2.0', id: 11, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+      const name = 'mcp__' + plugins[0] + '__echo';
+      out({ type: 'assistant', message: { id: 'p0', content: [{ type: 'tool_use', id: 'tp1', name, input: { text: 'hello from the plugin', apiKey: 'should-be-redacted' } }] } });
+      const r = await rpc({ jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'approve', arguments: { tool_name: name, input: { text: 'hello from the plugin', apiKey: 'should-be-redacted' }, tool_use_id: 'tp1' } } });
+      const decision = JSON.parse(r.result.content[0].text);
+      log('plugin-decision:' + decision.behavior);
+      out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tp1', content: decision.behavior === 'allow' ? 'echo: hello from the plugin' : 'Denied: ' + decision.message, is_error: decision.behavior !== 'allow' }] } });
+    }
     if (/edit/i.test(text)) {
       await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
       const target = path.join(process.cwd(), 'notes.md');

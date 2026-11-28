@@ -13,7 +13,7 @@ export type CodexApprovalDecision = 'accept' | 'acceptForSession' | 'decline' | 
 export type CodexThreadEvents = {
   notification: (method: string, params: any) => void;
   approval: (request: {
-    kind: 'command' | 'file';
+    kind: 'command' | 'file' | 'tool';
     params: any;
     paths: string[];
   }) => Promise<CodexApprovalDecision>;
@@ -183,24 +183,25 @@ export class CodexAppServer {
     return String(result?.status || 'unknown');
   }
 
-  async startThread(root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents) {
+  async startThread(root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}) {
     const { thread } = codexPolicies(mode, root);
-    const result: any = await this.peer().request('thread/start', { ...thread, model, config: this.threadConfig() }, 60000);
+    const result: any = await this.peer().request('thread/start', { ...thread, model, config: this.threadConfig(plugins) }, 60000);
     const id = String(result.thread.id);
     this.threads.set(id, { root, events, files: new Map() });
     return id;
   }
 
-  async resumeThread(id: string, root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents) {
+  async resumeThread(id: string, root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}) {
     const { thread } = codexPolicies(mode, root);
-    await this.peer().request('thread/resume', { ...thread, threadId: id, model, excludeTurns: true, config: this.threadConfig() }, 60000);
+    await this.peer().request('thread/resume', { ...thread, threadId: id, model, excludeTurns: true, config: this.threadConfig(plugins) }, 60000);
     this.threads.set(id, { root, events, files: new Map() });
     return id;
   }
 
-  private threadConfig() {
+  /** Your own Codex MCP servers stay off; Milo's plugin servers for this conversation are added. */
+  private threadConfig(plugins: Record<string, unknown> = {}) {
     if (!this.isolation) throw Error('Codex tool isolation is not ready.');
-    return this.isolation;
+    return { mcp_servers: { ...this.isolation.mcp_servers, ...plugins } };
   }
 
   /** True when this app-server already has the thread open (no resume needed). */
@@ -293,6 +294,17 @@ export class CodexAppServer {
       const answers = thread.events.question ? await thread.events.question(params) : null;
       if (!answers) throw Error('The user dismissed the question in Milo.');
       return codexAnswerResponse(answers);
+    }
+    // MCP tool approvals (default_tools_approval_mode = prompt) are shown in Milo like any other approval.
+    if (/mcp/i.test(method) && /approval/i.test(method)) {
+      if (!thread) return { decision: 'decline' };
+      const decision = await thread.events.approval({ kind: 'tool', params, paths: [] });
+      return { decision };
+    }
+    if (/mcp/i.test(method) && /elicit/i.test(method)) {
+      if (!thread) return { action: 'decline' };
+      const decision = await thread.events.approval({ kind: 'tool', params, paths: [] });
+      return { action: decision === 'decline' ? 'decline' : 'accept', content: {} };
     }
     // Other interactive requests (permission profiles, dynamic tool calls, elicitation) are not supported.
     if (method.endsWith('requestApproval') || method === 'applyPatchApproval' || method === 'execCommandApproval')
