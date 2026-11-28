@@ -1,4 +1,4 @@
-# Auto Mode implementation readiness (v0.10.4)
+# Auto Mode implementation readiness (v0.10.5)
 
 Purpose: the facts for the next discussion, before any Auto Mode logic is written. Everything marked **implemented** exists on `main`; everything marked **proposed** does not. Nothing in Milo routes, delegates or executes automatically.
 
@@ -15,7 +15,7 @@ Purpose: the facts for the next discussion, before any Auto Mode logic is writte
 | --- | --- |
 | Codex | Chat and Work |
 | Claude Code | Chat and Work |
-| Cursor | Chat only |
+| Cursor | Chat only (its Agent mode is used only where Work is verified; it calls plugin tools only in Agent mode) |
 | OpenCode | Chat and Work |
 | Antigravity | Blocked |
 
@@ -154,7 +154,19 @@ Plans show as one checklist that updates in place, with no fabricated percentage
 | Workspace Hub | `hubService.ts`, `WorkspaceHub.tsx` | One read-only view of agents (main and side), what is waiting for the user, Git state, open tools and the last reported check, with "files changed since" stated | Read-only; refreshes only while open (Git at most every 20 s) |
 | Typography | `shared/typography.ts`, `fonts.ts` | — | Installed fonts only; nothing downloaded |
 
-## 13. Decisions for the next discussion (alternatives only; nothing chosen)
+## 13. Added in v0.10.5 (plugins; manually controlled; not orchestration)
+
+| Piece | Where | What it gives Auto Mode | Limits |
+| --- | --- | --- | --- |
+| Plugin registry and MCP client | `pluginService.ts`, `shared/plugins.ts` | Tools installed once and handed to Codex, Claude Code and Cursor per conversation through their own interfaces; discovered tools, health, authentication readiness and call statistics | New plugins reach no agent until you allow them; each tool that changes something asks you; OpenCode and Antigravity not connected |
+| Capability registry | `plugins.capabilities` | Per plugin: capabilities, allowed runtimes, tools with read-only/destructive flags, auth readiness, health, scope, Side Chat tools, calls (total, failed, median ms). No values or tokens | Facts only |
+| Capability-aware eligibility | `eligibleCandidates(task, facts, plugins)` with `needsCapabilities` | A runtime is eligible for a task that needs, for example, documentation lookup only where a ready, signed-in plugin with that capability is allowed for it; every missing capability is named | Deterministic; starts nothing |
+| Side Chat as a read-only helper with tools | `sideChatTools` | A side agent can use documentation or search tools you confirmed read-only | Never a plugin that can change files, run commands, change repositories or databases, send messages, drive a browser or deploy |
+| Typography and font library | `fontLibrary.ts` | — | — |
+
+Jev may later recommend plugins from these facts. Milo alone decides which tools an agent receives and every permission. Jev has no path to install a plugin, grant a permission or read a credential. See `PLUGIN_AND_MCP_ARCHITECTURE.md`.
+
+## 14. Decisions for the next discussion (alternatives only; nothing chosen)
 
 | Topic | Realistic alternatives |
 | --- | --- |

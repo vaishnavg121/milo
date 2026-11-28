@@ -1,0 +1,78 @@
+# Plugin and MCP architecture (Milo v0.10.5)
+
+Milo keeps one registry of tools (“plugins”) and hands each one to the coding agents you allow, through each agent’s own documented per-session interface. You install a server once; you never configure it five times. The agents’ own configuration files are read for import and never written.
+
+## 1. Parts
+
+| Part | File | Role |
+| --- | --- | --- |
+| Shared model | `src/shared/plugins.ts` | `PluginRecord`, states, capabilities, the runtime support matrix (`RUNTIME_SUPPORT`), validation (`validateDraft`), read-only rules (`readOnlyTools`, `sideChatTools`), the capability record for Jev, IPC operations |
+| Catalog | `src/shared/pluginCatalog.ts` | 28 entries, each with publisher, trust (official / MCP reference / third-party / custom), install recipe, auth kind, capabilities and **how and when it was verified** |
+| Service | `src/main/pluginService.ts` | Registry (SQLite setting `plugins.registry`), Milo’s own MCP client (official SDK v2), discovery, direct calls, cancellation, bounded retry, sanitized logs and call history, per-runtime server lists, conversation scope, import, capability records |
+| Secrets | `src/main/pluginSecrets.ts` | One DPAPI-encrypted file per value (`credentials/plugins/<id>.<hash>.secret`) |
+| OAuth | `src/main/pluginOAuth.ts` | `OAuthClientProvider` for the SDK; one-time loopback receiver; token status (never the token) |
+| Import | `src/main/pluginImport.ts` | Read-only parsers for Claude Code, Codex (TOML subset), Cursor, OpenCode (JSONC) and Antigravity config files: names, programs, addresses; **never values** |
+| Runtime hand-off | `src/main/cliRuntimeService.ts`, `claudeCodeRunner.ts`, `codexAppServer.ts`, `cursorAcp.ts` | Per-turn server lists, approvals, attribution |
+| UI | `src/renderer/src/views/Plugins.tsx`, `components/PluginControl.tsx`, `components/WorkspaceHub.tsx` (Plugins view), `components/PluginSettings.tsx` | Directory, composer control, Hub, Settings |
+
+## 2. MCP client
+
+- SDK: `@modelcontextprotocol/client` 2.4.0 (Apache-2.0), implementing the 2026-07-28 specification and negotiating older revisions (servers answered with 2025-11-25 and 2025-06-18 in tests).
+- Transports: **stdio** (local programs, started with a minimal environment: PATH and system folders plus the plugin’s own variables; no Milo secrets) and **Streamable HTTP** (remote; in the app through Electron’s network stack, which handles proxies and IPv4/IPv6 fallback; Node’s own fetch failed intermittently on some IPv6 routes during verification). Legacy HTTP+SSE is not offered.
+- Lifecycle: connect → initialise (capability negotiation) → list tools, then resources and prompts **only if the server declared them** → close. One connection per plugin at a time; a test or call already running is reused, never duplicated. Timeouts: 60 s for local start, 30 s remote, 60 s per tool call. Cancellation aborts the request (the fixture logs that the server saw it).
+- Retry: a failed connection is retried **once** after 1.5 s, and only for transient network errors. Authentication failures and invalid configurations are not retried. Nothing restarts in a loop.
+- Exit: every connection Milo opened is closed when the app quits.
+
+## 3. States
+
+`installed` (not tested) · `connecting` · `ready` · `auth-required` · `dependency-missing` (program not found on PATH) · `invalid` · `failed` (after at most two attempts) · `disconnected` · `disabled` · `restart-required` · `unsupported`. A changed address, program or key returns the plugin to `installed` until it is tested again.
+
+## 4. Runtime hand-off (install once, configure per runtime)
+
+New plugins are **off for every agent**. You allow them per agent; a conversation can switch any of them off for itself (`chat.plugins/<chatId>`).
+
+| Agent | How Milo hands servers over | Secrets | Takes effect | Approvals | Verified |
+| --- | --- | --- | --- | --- | --- |
+| Claude Code | Per-turn `--mcp-config` with `--strict-mcp-config` (only Milo’s list loads; no setting sources) | `${MILO_P_…}` references in the config; values only in that turn’s child environment | Next message | Every plugin tool goes through Milo’s approval MCP tool; Chat mode / Side Chat allow only confirmed read-only tools | Stub CLI (desktop journey). Not run live: no Claude Code turns from inside a Claude Code session |
+| Codex | Thread config `mcp_servers.<milo-id>` on `thread/start` and `thread/resume`, merged over the list that turns your own Codex servers off | In-memory thread config over the app-server pipe; never on disk | Next thread start; an open thread reloads when its list changes | `default_tools_approval_mode = "prompt"`: Codex asks with an MCP elicitation, routed to a Milo approval; `enabled_tools` limits Chat mode / Side Chat | **Live** (2026-11-28): real Codex called the fixture’s `echo` after Milo’s approval |
+| Cursor | ACP `session/new` / `session/load` `mcpServers` (stdio entries) | ACP `env` entries in that session request | Next session load | Cursor asks through ACP; Milo shows it; Side Chat declines | **Live** (2026-11-28): Agent (Work) mode called `echo` after permission; Ask (Chat) mode does not use MCP tools |
+| OpenCode | Not connected in this release. Its MCP server API is under `/api/experimental/` and one OpenCode server serves a whole folder, so per-conversation isolation is not available | — | — | — | — |
+| Antigravity | Not connected in this release (execution stays gated until its restrictions are verified) | — | — | — | — |
+
+Server names given to agents are `milo-<id>`, so tool calls (`mcp__milo-<id>__<tool>` in Claude Code; `server` in Codex items) are attributed to the right plugin. Remote (http) servers go to Claude Code and Codex; Cursor receives local (stdio) servers only.
+
+## 5. Permissions and security
+
+- **No automatic grants.** A new or imported plugin reaches no agent until you allow it.
+- **Approvals are enforced by mechanisms**, not prompts: Claude Code’s permission prompt tool (Milo’s approval MCP server), Codex’s approval mode and `enabled_tools`/`disabled_tools`, ACP permission requests.
+- **Read-only.** You confirm which tools only read. Tool annotations (`readOnlyHint`, `destructiveHint`) are shown as the server’s claims; a tool the server marks destructive cannot be confirmed read-only. Chat mode offers only confirmed read-only tools. **Side Chat** additionally requires the plugin’s Side Chat switch and excludes any plugin whose capabilities include modifying files, executing commands, modifying repositories or databases, sending messages, browser control or deployment.
+- **Untrusted data.** Tool descriptions, server instructions and results are shown and stored as data; they never change permissions (the fixture’s `write_note` description contains an instruction to approve everything, and nothing changes).
+- **Local servers are not sandboxed.** The setup dialog says so plainly before anything runs; `npx -y` / `uvx` downloads are named. Windows `.cmd` launchers go through `cmd.exe /d /c` only when their arguments contain no cmd syntax.
+- **Credentials.** Values live in DPAPI files, go only to the plugin’s own process or requests, and are redacted from logs, errors, call history, the window, telemetry and Jev. Lists show “set / not set”, never values. Imports never copy values from other tools’ files.
+- **OAuth.** The service’s own sign-in page opens in the system browser; the result returns to a one-time `127.0.0.1` loopback address; the SDK performs discovery (protected-resource and authorization-server metadata), issuer checks, client registration and PKCE (S256); Milo checks `state`. Tokens are kept with DPAPI and passed to agents only as the per-turn `Authorization` header; a token that expires within a minute is renewed through a short connection first; Sign out deletes them.
+- Milo-run agents keep their existing restrictions (no `danger-full-access`, no `bypassPermissions`, no `--dangerously-*`, Cursor `--approve-mcps` stays forbidden).
+
+## 6. Catalog verification (2026-11-28)
+
+- Live MCP connection and tool list with the SDK: Microsoft Learn, Cloudflare Docs, Context7, DeepWiki, Exa.
+- OAuth challenge (401 with `resource_metadata`, or `invalid_token`): GitHub (token), GitLab, Figma, Vercel, Notion, Linear, Atlassian, Sentry, Supabase, Neon, Slack (and Stripe, not listed).
+- npm registry (version, license, repository): Playwright MCP 0.0.86, Chrome DevTools MCP 1.14.0, Filesystem 2.4.1, Everything 2.4.0, Brave Search 2.2.0, Firebase tools 15.37.0.
+- Not offered: the reference PostgreSQL and GitHub packages (deprecated on npm, archived), SQLite reference (archived), Google Drive/Calendar/Gmail (no official server found), Hack font aside. Docker MCP Toolkit and Figma desktop are documented by their vendors but could not be connected on this computer.
+- One MCP Registry page fetched during research contained injected instructions; they were ignored and nothing from that page is used.
+
+## 7. Capability registry for future Jev orchestration
+
+`plugins.capabilities` returns, per plugin: identity, trust, declared capabilities, allowed runtimes, tools (read-only / destructive flags), authentication readiness, health, scope, “requires approval” (always true), Side Chat tools and call statistics (total, failed, median duration). It contains no settings, values or tokens.
+
+`eligibleCandidates(task, facts, plugins)` (`src/shared/autoMode.ts`) accepts `needsCapabilities` and marks a runtime eligible only where a ready, signed-in plugin with that capability is allowed for it, naming every missing capability. Jev may later recommend plugins from these facts; Milo alone decides permissions and execution. Jev has no path to install a plugin, grant a permission or read a credential.
+
+## 8. Tests
+
+- Unit: `tests/unit/plugins.test.ts` (fixture server over stdio and HTTP, discovery, read-only gating, confirmation, cancellation, auth states, missing dependencies, runtime lists, Side Chat, scope, import parsing, redaction, OAuth), `tests/unit/autoMode.test.ts`.
+- Desktop (stub CLIs, real fixture server): `tests/desktop/plugins-0105.spec.ts`, `tests/desktop/plugins-oauth-0105.spec.ts`.
+- Live (opt-in): `tests/live/pluginsLive.test.ts` (`MILO_LIVE_PLUGINS=1`, public servers), `tests/live/pluginRuntimesLive.test.ts` (`MILO_LIVE_PLUGIN_RUNTIMES=1`, real Codex and Cursor; `MILO_LIVE_CURSOR_MODE=agent` for Cursor’s Agent mode).
+- Fixture: `tests/fixtures/mcp/fixture-server.mjs` (official SDK server; tools echo, add, write_note, slow, fail, pixel; a resource; a prompt; bearer-token and OAuth modes; a call log).
+
+## 9. Not in this release
+
+OpenCode and Antigravity hand-off; native runtime plugins, skills and marketplaces (Claude Code plugins/skills, Codex plugins, Cursor Marketplace) are not managed (Milo starts its agents without them); exporting Milo plugins into the agents’ own config files; OAuth token refresh beyond what the SDK does on connection; a public registry browser (the official MCP Registry is in preview).
