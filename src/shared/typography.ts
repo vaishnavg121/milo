@@ -1,31 +1,53 @@
 /**
- * Typography (v0.10.4): independent font choices for the interface, conversations, code and the
- * terminal, chosen from fonts actually installed on this Windows computer. Milo ships no font files;
- * an unavailable family falls back to the category's default stack.
+ * Typography (v0.10.4, extended in v0.10.5): independent font choices for the interface, Main Chat,
+ * Side Chat, code blocks, the Monaco editor and the terminal — from fonts installed on this computer,
+ * families bundled with Milo, downloaded open-license fonts and fonts you import. A family that is not
+ * available falls back to the category's default stack.
  */
-export type FontCategory = 'ui' | 'chat' | 'code' | 'terminal';
+export type FontCategory = 'ui' | 'chat' | 'sideChat' | 'code' | 'editor' | 'terminal';
 
 export type Typography = {
   /** null = the category default. */
   ui: string | null;
+  /** Interface text weight (where the family has it). */
+  uiWeight: number;
   chat: string | null;
   chatSize: number;
   chatLineHeight: number;
+  chatWeight: number;
+  /** Side Chat: null = the same as Main Chat. */
+  sideChat: string | null;
+  sideChatSize: number | null;
   code: string | null;
   codeLineHeight: number;
+  /** Programming ligatures in code blocks and the editor (for fonts that have them). */
+  codeLigatures: boolean;
+  /** The Monaco editor: null = the same as code blocks. */
+  editor: string | null;
   terminal: string | null;
   terminalLineHeight: number;
+  /** Families you starred, and the ones you chose recently (newest first). */
+  favorites: string[];
+  recent: string[];
 };
 
 export const DEFAULT_TYPOGRAPHY: Typography = {
   ui: null,
+  uiWeight: 400,
   chat: null,
   chatSize: 15,
   chatLineHeight: 1.6,
+  chatWeight: 400,
+  sideChat: null,
+  sideChatSize: null,
   code: null,
   codeLineHeight: 1.5,
+  codeLigatures: true,
+  editor: null,
   terminal: null,
   terminalLineHeight: 1.2,
+  favorites: [],
+  recent: [],
 };
 
 export const TYPOGRAPHY_LIMITS = {
@@ -33,15 +55,25 @@ export const TYPOGRAPHY_LIMITS = {
   chatLineHeight: [1.2, 2],
   codeLineHeight: [1.2, 2],
   terminalLineHeight: [1, 1.6],
+  weight: [300, 700],
 } as const;
+export const FONT_WEIGHTS = [300, 400, 500, 600, 700] as const;
 
 /** Default stacks: what Milo uses when no family is chosen, and the fallback after a chosen one. */
 export const DEFAULT_STACK: Record<FontCategory, string> = {
   ui: "'Segoe UI Variable', 'Segoe UI', sans-serif",
   chat: "'Segoe UI Variable', 'Segoe UI', sans-serif",
+  sideChat: "'Segoe UI Variable', 'Segoe UI', sans-serif",
   code: "'Cascadia Code', Consolas, monospace",
+  editor: "'Cascadia Code', Consolas, monospace",
   terminal: "'Cascadia Mono', 'Cascadia Code', Consolas, monospace",
 };
+
+/** Add a family to the front of the recent list (at most 8, no duplicates). */
+export function withRecent(recent: string[], family: string | null) {
+  if (!family) return recent;
+  return [family, ...recent.filter((f) => f !== family)].slice(0, 8);
+}
 
 /** Fonts listed first in the picker when installed (Comic Sans MS included on purpose). */
 export const RECOMMENDED_FONTS = [
@@ -66,15 +98,25 @@ export const clampNumber = (value: unknown, [min, max]: readonly [number, number
 export function normalizeTypography(t: Partial<Typography> | undefined | null): Typography {
   const v = { ...DEFAULT_TYPOGRAPHY, ...(t || {}) };
   const family = (f: unknown) => (typeof f === 'string' && SAFE_FAMILY.test(f) ? f : null);
+  const weight = (w: unknown, fallback: number) => Math.round(clampNumber(w, TYPOGRAPHY_LIMITS.weight, fallback) / 100) * 100;
+  const names = (l: unknown) => (Array.isArray(l) ? [...new Set(l.filter((f): f is string => typeof f === 'string' && SAFE_FAMILY.test(f)))].slice(0, 40) : []);
   return {
     ui: family(v.ui),
+    uiWeight: weight(v.uiWeight, 400),
     chat: family(v.chat),
     chatSize: Math.round(clampNumber(v.chatSize, TYPOGRAPHY_LIMITS.chatSize, DEFAULT_TYPOGRAPHY.chatSize)),
     chatLineHeight: clampNumber(v.chatLineHeight, TYPOGRAPHY_LIMITS.chatLineHeight, DEFAULT_TYPOGRAPHY.chatLineHeight),
+    chatWeight: weight(v.chatWeight, 400),
+    sideChat: family(v.sideChat),
+    sideChatSize: v.sideChatSize == null ? null : Math.round(clampNumber(v.sideChatSize, TYPOGRAPHY_LIMITS.chatSize, DEFAULT_TYPOGRAPHY.chatSize)),
     code: family(v.code),
     codeLineHeight: clampNumber(v.codeLineHeight, TYPOGRAPHY_LIMITS.codeLineHeight, DEFAULT_TYPOGRAPHY.codeLineHeight),
+    codeLigatures: v.codeLigatures !== false,
+    editor: family(v.editor),
     terminal: family(v.terminal),
     terminalLineHeight: clampNumber(v.terminalLineHeight, TYPOGRAPHY_LIMITS.terminalLineHeight, DEFAULT_TYPOGRAPHY.terminalLineHeight),
+    favorites: names(v.favorites),
+    recent: names(v.recent).slice(0, 8),
   };
 }
 
@@ -86,9 +128,12 @@ export function normalizeTypography(t: Partial<Typography> | undefined | null): 
 export function familiesFromRegistry(output: string) {
   const styles = /\s+(Regular|Bold|Italic|Oblique|Light|Semilight|SemiLight|Semibold|SemiBold|Demibold|Heavy|Medium|Thin|ExtraLight|Extralight|ExtraBold|Extrabold|UltraLight|SemiCondensed|Semicondensed|Book)\b.*$/;
   const families = new Map<string, Set<string>>();
+  // The files behind each family (registry value data), so Milo can read the fonts' own names.
+  const files = new Map<string, { file: string; style: string }[]>();
   for (const line of output.split(/\r?\n/)) {
     const m = line.match(/^\s{2,}(.+?)\s+\((TrueType|OpenType|All res|VGA res)[^)]*\)\s+REG_(?:EXPAND_)?SZ\s+(.+)$/i) || line.match(/^\s{2,}(.+?)\s+REG_(?:EXPAND_)?SZ\s+(.+\.(?:ttf|otf|ttc))$/i);
     if (!m) continue;
+    const file = (m[3] ?? m[2] ?? '').trim();
     for (const raw of m[1].split(/\s*&\s*/)) {
       const name = raw.trim();
       if (!name || /^@/.test(name)) continue;
@@ -98,10 +143,13 @@ export function familiesFromRegistry(output: string) {
       if (!families.has(family)) families.set(family, new Set());
       const style = full.slice(family.length).trim();
       families.get(family)!.add(style || 'Regular');
+      const list = files.get(family) || [];
+      if (file && /\.(ttf|otf|ttc|fon|fnt)$/i.test(file) && list.length < 16 && !list.some((f) => f.file === file)) list.push({ file, style: style || 'Regular' });
+      files.set(family, list);
     }
   }
   return [...families.entries()]
-    .map(([family, styles]) => ({ family, styles: [...styles].sort(), monospace: MONOSPACE_HINT.test(family) }))
+    .map(([family, styles]) => ({ family, styles: [...styles].sort(), monospace: MONOSPACE_HINT.test(family), files: files.get(family) || [] }))
     .sort((a, b) => a.family.localeCompare(b.family));
 }
 

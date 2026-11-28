@@ -604,7 +604,9 @@ export function CliRuntimePanel({
                   ? `Install ${name}, then connect it from the model picker below.`
                   : state.account.signedIn
                     ? state.gate.workEnabled
-                      ? 'Chat mode reads only. Switch to Work mode to let it edit files and run commands, with your approval.'
+                      ? state.mode === 'work'
+                        ? 'Work mode: it can edit files and run commands, and asks for your approval first.'
+                        : 'Chat mode reads only. Switch to Work mode to let it edit files and run commands, with your approval.'
                       : `${name} runs in Chat mode only here: it reads and answers, and makes no edits.`
                     : `Choose the model picker below and select Connect ${name}.`}
             </p>

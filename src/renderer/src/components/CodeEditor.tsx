@@ -120,7 +120,8 @@ export default function CodeEditor({
       model: null,
       theme: 'milo',
       automaticLayout: true,
-      fontFamily: token('--font-mono'),
+      fontFamily: token('--font-editor') || token('--font-mono'),
+      fontLigatures: token('--code-ligatures') !== 'none',
       fontSize: 14,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
@@ -156,11 +157,11 @@ export default function CodeEditor({
       wordWrap: tools?.wordWrap ? 'on' : 'off',
     });
   }, [tools?.editorFontSize, tools?.wordWrap]);
-  // The code font (Appearance → Typography) applies live to the editor.
+  // The editor font and ligatures (Appearance → Typography) apply live to the editor.
   useEffect(() => {
     const apply = () => {
       const size = tools?.editorFontSize || 14;
-      editor.current?.updateOptions({ fontFamily: token('--font-mono'), lineHeight: Math.round(size * (Number(token('--font-code-line')) || 1.5)) });
+      editor.current?.updateOptions({ fontFamily: token('--font-editor') || token('--font-mono'), fontLigatures: token('--code-ligatures') !== 'none', lineHeight: Math.round(size * (Number(token('--font-code-line')) || 1.5)) });
       monaco.editor.remeasureFonts();
     };
     window.addEventListener('milo:typography', apply);

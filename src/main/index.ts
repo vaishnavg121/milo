@@ -18,7 +18,7 @@ import {
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { Repository } from './database';
 import {
@@ -65,6 +65,7 @@ import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
+import { FontLibrary } from './fontLibrary';
 import { SideChatService } from './sideChatService';
 import { HubService } from './hubService';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
@@ -106,6 +107,7 @@ let projectIntel: ProjectIntelService;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let hub: HubService;
+let fontLibrary: FontLibrary;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
@@ -889,6 +891,21 @@ async function dispatch(operation: Operation, input: any) {
       return true;
     case 'link.open': return openApplicationUrl(input.url,{external:input.external});
     case 'fonts.list': return installedFonts();
+    case 'fonts.library': return fontLibrary.library();
+    case 'fonts.catalog': return fontLibrary.catalog(Boolean(input?.refresh));
+    case 'fonts.download': return fontLibrary.download(input.id);
+    case 'fonts.downloadPack': return fontLibrary.downloadPack();
+    case 'fonts.remove': return fontLibrary.remove(input.id);
+    case 'fonts.inspect': return fontLibrary.inspect(input.family);
+    case 'fonts.import': {
+      const chosen = await dialog.showOpenDialog(mainWindow!, {
+        title: 'Import font files',
+        properties: ['openFile', 'multiSelections', 'dontAddToRecent'],
+        filters: [{ name: 'Fonts', extensions: ['ttf', 'otf', 'woff', 'woff2'] }],
+      });
+      if (chosen.canceled || !chosen.filePaths.length) return [];
+      return fontLibrary.importFiles(chosen.filePaths);
+    }
     case 'sidechat.list': return sideChats.list(input.parentId);
     case 'sidechat.create': return sideChats.create(input.parentId, input.runtime);
     case 'sidechat.configure': return sideChats.configure(input.id, { mode: input.mode, strategy: input.strategy, custom: input.custom }, input.workspaceId);
@@ -1202,6 +1219,12 @@ if (ownInstance)
         busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
         window: (chatId, runtime) => ((SIDE_RUNTIMES as readonly string[]).includes(runtime) ? cliRuntimes.contextWindow(chatId, runtime as 'codex') : null),
       });
+      fontLibrary = new FontLibrary({
+        userRoot: join(app.getPath('userData'), 'fonts'),
+        bundledRoot: app.isPackaged ? join(process.resourcesPath, 'fonts') : join(app.getAppPath(), 'build', 'fonts'),
+        fetch: (url, init) => net.fetch(url, init),
+        system: async () => (await installedFonts()).fonts,
+      });
       hub = new HubService(repository, {
         workspace: () => {
           const s = workspace.snapshot();
@@ -1234,6 +1257,15 @@ if (ownInstance)
       );
       protocol.handle('milo', async (request) => {
         try {
+          // Fonts Milo serves to its own window: bundled, downloaded/imported, and catalog previews.
+          const url = new URL(request.url);
+          const match = url.hostname === 'app' ? url.pathname.match(/^\/(user-fonts|bundled-fonts|font-preview)\/(.+)$/) : null;
+          if (match) {
+            const file = await fontLibrary.served(match[1] as 'user-fonts', decodeURIComponent(match[2]).split('/'));
+            if (!file) return new Response('Not found', { status: 404 });
+            const type = file.endsWith('.woff2') ? 'font/woff2' : file.endsWith('.woff') ? 'font/woff' : file.endsWith('.otf') ? 'font/otf' : 'font/ttf';
+            return new Response(await readFile(file), { headers: { 'content-type': type, 'cache-control': 'max-age=86400' } });
+          }
           return await net.fetch(pathToFileURL(resourcePath(request.url, rendererRoot)).href);
         } catch {
           return new Response('Not found', { status: 404 });

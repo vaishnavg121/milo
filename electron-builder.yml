@@ -8,6 +8,8 @@ files:
   - out/**/*
   - package.json
 extraResources:
+  - from: build/fonts
+    to: fonts
   - from: resources/opencode-catalog.json
     to: opencode-catalog.json
   - from: resources/brand/milo.ico

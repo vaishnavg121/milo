@@ -11,6 +11,7 @@ import type { AppInfo, Operation, Operations, Snapshot } from '../../shared/cont
 import { studioForLegacy, type ThemeStudio } from '../../shared/appearance';
 import { useAppearance } from './theme';
 import { cssFamily, normalizeTypography } from '../../shared/typography';
+import { loadFontFaces } from './fontFaces';
 
 export async function request<K extends Operation>(
   operation: K,
@@ -90,6 +91,8 @@ export function MiloProvider({ children }: { children: ReactNode }) {
       });
   }, []);
   useAppearance(studio, data.preferences.motion === 'reduced');
+  // Fonts Milo serves itself (bundled, downloaded, imported) are registered once at start.
+  useEffect(() => void loadFontFaces(), []);
   // Typography: the interface preset (General) or a chosen installed family (Appearance → Typography),
   // plus independent conversation, code and terminal fonts. Applied live through CSS variables.
   useEffect(() => {
@@ -104,14 +107,24 @@ export function MiloProvider({ children }: { children: ReactNode }) {
     const ui = t.ui ? cssFamily('ui', t.ui) : preset;
     root.style.fontFamily = ui;
     root.style.setProperty('--font-ui', ui);
-    root.style.setProperty('--font-chat', t.chat ? cssFamily('chat', t.chat) : ui);
+    const chat = t.chat ? cssFamily('chat', t.chat) : ui;
+    const mono = cssFamily('code', t.code);
+    root.style.setProperty('--font-chat', chat);
     root.style.setProperty('--font-chat-size', `${t.chatSize}px`);
     root.style.setProperty('--font-chat-line', String(t.chatLineHeight));
-    root.style.setProperty('--font-mono', cssFamily('code', t.code));
+    root.style.setProperty('--font-chat-weight', String(t.chatWeight));
+    root.style.setProperty('--font-ui-weight', String(t.uiWeight));
+    root.style.fontWeight = String(t.uiWeight);
+    // Side Chat and the editor follow Main Chat and the code font unless chosen separately.
+    root.style.setProperty('--font-side-chat', t.sideChat ? cssFamily('sideChat', t.sideChat) : chat);
+    root.style.setProperty('--font-side-chat-size', `${t.sideChatSize ?? t.chatSize}px`);
+    root.style.setProperty('--font-mono', mono);
+    root.style.setProperty('--font-editor', t.editor ? cssFamily('editor', t.editor) : mono);
     root.style.setProperty('--font-code-line', String(t.codeLineHeight));
+    root.style.setProperty('--code-ligatures', t.codeLigatures ? 'normal' : 'none');
     root.style.setProperty('--font-terminal', cssFamily('terminal', t.terminal));
     root.style.setProperty('--font-terminal-line', String(t.terminalLineHeight));
-    root.dataset.typography = [t.ui, t.chat, t.code, t.terminal].some(Boolean) ? 'custom' : 'default';
+    root.dataset.typography = [t.ui, t.chat, t.sideChat, t.code, t.editor, t.terminal].some(Boolean) ? 'custom' : 'default';
     window.dispatchEvent(new CustomEvent('milo:typography'));
   }, [data.preferences.fontFamily, JSON.stringify(data.preferences.typography || null)]);
   const [toast, setToast] = useState<{ message: string; error: boolean; key: number } | null>(null);

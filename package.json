@@ -12,7 +12,7 @@
   },
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "pnpm native:verify && electron-vite build",
+    "build": "pnpm native:verify && node scripts/bundle-fonts.mjs && electron-vite build",
     "start": "electron-vite preview",
     "brand": "node scripts/brand.mjs",
     "typecheck": "tsc --noEmit",
@@ -49,6 +49,10 @@
   },
   "devDependencies": {
     "@electron/rebuild": "4.2.1",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/source-serif-4": "^5.3.1",
+    "@fontsource/comic-neue": "^5.3.0",
     "@playwright/test": "1.65.0",
     "@tailwindcss/vite": "4.3.4",
     "@types/node": "^24.0.0",
