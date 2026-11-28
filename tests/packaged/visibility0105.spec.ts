@@ -3,7 +3,7 @@
 // artifacts/v0.10.5-verification/packaged/.
 import { expect, test, _electron as electron } from '@playwright/test';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -49,7 +49,7 @@ test('packaged 0.10.5: Workspace Hub pop-up, Build with Milo Side Chat, plugins 
     }
   };
   try {
-    expect(await app.evaluate(({ app }) => app.getVersion())).toBe('0.10.5');
+    expect(await app.evaluate(({ app }) => app.getVersion())).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version);
     // The packaged resources carry the bundled fonts with their licenses.
     const resources = await app.evaluate(() => process.resourcesPath);
     expect(existsSync(path.join(resources, 'fonts', 'inter', 'LICENSE'))).toBe(true);
@@ -113,6 +113,9 @@ test('packaged 0.10.5: Workspace Hub pop-up, Build with Milo Side Chat, plugins 
     for (let i = 0; i < 3 && (await picker.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
     const main = page.locator('.chat-view');
     await expect(main.getByRole('heading', { name: 'Build with Milo' })).toBeVisible();
+    // v0.10.6: the Hub shows this conversation's project; Work mode makes the open folder its project.
+    await main.getByRole('button', { name: 'Work', exact: true }).click();
+    await expect(main.getByRole('button', { name: /^Project: project\. Change project$/ })).toBeVisible({ timeout: 15000 });
     await expect(main.getByRole('button', { name: /^Plugins for this conversation/ })).toBeVisible();
     await page.getByRole('button', { name: 'Workspace hub', exact: true }).click();
     const hub = page.getByRole('dialog', { name: 'Workspace Hub' });

@@ -2,7 +2,7 @@
 // not the development build). STUB CLIs, disposable Git project. Screenshots: artifacts/v0.10.4-verification/packaged/.
 import { expect, test, _electron as electron } from '@playwright/test';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -35,7 +35,7 @@ test('packaged 0.10.4: fonts (Comic Sans MS), Side Chat with its own picker and 
     await writeFile(`${out}/${name}.png`, Buffer.from(png, 'base64'));
   };
   try {
-    expect(await app.evaluate(({ app }) => app.getVersion())).toBe('0.10.5');
+    expect(await app.evaluate(({ app }) => app.getVersion())).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version);
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     }, project);
@@ -77,6 +77,9 @@ test('packaged 0.10.4: fonts (Comic Sans MS), Side Chat with its own picker and 
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     const main = page.locator('.chat-view');
+    // v0.10.6: Work mode makes the open folder this conversation's project (shown on its chip).
+    await main.getByRole('button', { name: 'Work', exact: true }).click();
+    await expect(main.getByRole('button', { name: /^Project: project\. Change project$/ })).toBeVisible({ timeout: 15000 });
     await main.getByLabel('Codex draft message').fill('Summarise app.py.');
     await main.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(main).toContainText('Done with the request.', { timeout: 30000 });

@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,7 +13,7 @@ test('packaged 0.10.1: Jev settings, Playground and the non-executing Auto Mode 
   const app = await electron.launch({ executablePath: exe(), env: environment(data) });
   const page = await app.firstWindow();
   try {
-    expect(await app.evaluate(({ app }) => app.getVersion())).toBe('0.10.5');
+    expect(await app.evaluate(({ app }) => app.getVersion())).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
     const jev = page.locator('#jev-management');
