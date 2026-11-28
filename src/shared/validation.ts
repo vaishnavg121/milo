@@ -1,6 +1,53 @@
 import type { DockNode } from './dock';
 import { z } from 'zod';
 const id = z.uuid();
+// ---------------------------------------------------------------- plugins (v0.10.5)
+const pluginId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
+const pluginRuntime = z.enum(['claude-code', 'codex', 'cursor', 'opencode', 'antigravity']);
+const settingName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/);
+const pluginSetting = z.strictObject({ name: settingName, secret: z.boolean(), value: z.string().max(4096).optional() });
+const pluginCapability = z.enum(['read-files', 'modify-files', 'execute-commands', 'network', 'read-repositories', 'modify-repositories', 'read-databases', 'modify-databases', 'send-messages', 'browser', 'deploy', 'documentation', 'design']);
+const pluginScope = z.union([z.strictObject({ kind: z.literal('global') }), z.strictObject({ kind: z.literal('project'), workspaceId: id, name: z.string().max(200) })]);
+const pluginRuntimes = z.strictObject({ 'claude-code': z.boolean().optional(), codex: z.boolean().optional(), cursor: z.boolean().optional(), opencode: z.boolean().optional(), antigravity: z.boolean().optional() });
+const pluginDraft = z.strictObject({
+  name: z.string().min(1).max(60),
+  transport: z.enum(['stdio', 'http']),
+  command: z.string().max(1024).nullable().optional(),
+  args: z.array(z.string().max(1000)).max(40).optional(),
+  cwd: z.string().max(1024).nullable().optional(),
+  url: z.string().max(2048).nullable().optional(),
+  env: z.array(pluginSetting).max(40).optional(),
+  headers: z.array(pluginSetting).max(40).optional(),
+  scope: pluginScope.optional(),
+  runtimes: pluginRuntimes.optional(),
+  capabilities: z.array(pluginCapability).max(20).optional(),
+  catalogId: z.string().regex(/^[a-z0-9-]{1,40}$/).nullable().optional(),
+  description: z.string().max(400).optional(),
+});
+const pluginSecretsInput = z.record(z.string().regex(/^(env|header):[A-Za-z_][A-Za-z0-9_-]{0,63}$/), z.string().max(8192));
+const toolNames = z.array(z.string().max(120)).max(200);
+const pluginSchemas = {
+  'plugins.list': z.strictObject({ workspaceId: id.optional() }).optional(),
+  'plugins.catalog': z.undefined(),
+  'plugins.preview': z.strictObject({ draft: pluginDraft }),
+  'plugins.install': z.strictObject({ draft: pluginDraft, secrets: pluginSecretsInput.optional() }),
+  'plugins.update': z.strictObject({
+    id: pluginId,
+    change: z.strictObject({ name: z.string().min(2).max(60).optional(), runtimes: pluginRuntimes.optional(), sideChat: z.boolean().optional(), enabled: z.boolean().optional(), capabilities: z.array(pluginCapability).max(20).optional(), disabledTools: toolNames.optional(), readOnlyTools: toolNames.optional(), scope: pluginScope.optional(), args: z.array(z.string().max(1000)).max(40).optional(), cwd: z.string().max(1024).nullable().optional(), url: z.string().max(2048).optional() }),
+    secrets: pluginSecretsInput.optional(),
+  }),
+  'plugins.remove': z.strictObject({ id: pluginId }),
+  'plugins.test': z.strictObject({ id: pluginId }),
+  'plugins.call': z.strictObject({ id: pluginId, tool: z.string().min(1).max(120), args: z.record(z.string(), z.unknown()), confirmWrite: z.boolean().optional() }),
+  'plugins.cancel': z.strictObject({ id: pluginId }),
+  'plugins.logs': z.strictObject({ id: pluginId.optional() }),
+  'plugins.calls': z.strictObject({ chatId: id.optional(), pluginId: pluginId.optional() }).optional(),
+  'plugins.external': z.strictObject({ workspaceId: id.optional() }).optional(),
+  'plugins.import': z.strictObject({ runtime: pluginRuntime, file: z.string().min(1).max(1024), name: z.string().min(1).max(80) }),
+  'plugins.forChat': z.strictObject({ chatId: id, runtime: pluginRuntime.optional() }),
+  'plugins.setForChat': z.strictObject({ chatId: id, pluginId, on: z.boolean() }),
+  'plugins.capabilities': z.undefined(),
+};
 /** A font family name safe inside a quoted CSS value (see shared/typography SAFE_FAMILY). */
 const fontFamilyName = z.string().regex(/^[\p{L}\p{N} .,&'()+_-]{1,80}$/u);
 const name = z
@@ -567,6 +614,7 @@ export const schemas = {
   'fonts.remove': z.strictObject({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/) }),
   'fonts.import': z.undefined(),
   'fonts.inspect': z.strictObject({ family: fontFamilyName }),
+  ...pluginSchemas,
   'sidechat.list': z.strictObject({ parentId: id }),
   'sidechat.create': z.strictObject({ parentId: id, runtime: z.enum(['codex', 'claude-code', 'cursor']) }),
   'sidechat.configure': z.strictObject({

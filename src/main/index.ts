@@ -66,6 +66,8 @@ import { ProjectIntelService } from './projectIntelService';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
+import { PluginService } from './pluginService';
+import { PluginSecrets } from './pluginSecrets';
 import { SideChatService } from './sideChatService';
 import { HubService } from './hubService';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
@@ -108,6 +110,7 @@ let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let hub: HubService;
 let fontLibrary: FontLibrary;
+let plugins: PluginService;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
@@ -890,6 +893,25 @@ async function dispatch(operation: Operation, input: any) {
       await clipboard.writeText(input.text);
       return true;
     case 'link.open': return openApplicationUrl(input.url,{external:input.external});
+    case 'plugins.list': return plugins.list(input?.workspaceId);
+    case 'plugins.catalog': return plugins.catalog();
+    case 'plugins.preview': return plugins.preview(input.draft);
+    case 'plugins.install': return plugins.install(input.draft, input.secrets);
+    case 'plugins.update': return plugins.update(input.id, input.change as never, input.secrets);
+    case 'plugins.remove': return plugins.remove(input.id);
+    case 'plugins.test': return plugins.test(input.id);
+    case 'plugins.call': return plugins.call(input.id, input.tool, input.args, input.confirmWrite);
+    case 'plugins.cancel': return plugins.cancel(input.id);
+    case 'plugins.logs': return plugins.logsFor(input.id);
+    case 'plugins.calls': return plugins.calls(input || {});
+    case 'plugins.external': return plugins.external(input?.workspaceId);
+    case 'plugins.import': return plugins.importExternal(input.runtime, input.file, input.name);
+    case 'plugins.forChat': {
+      const runtime = (input.runtime || antigravity.runtime(input.chatId)) as never;
+      return plugins.forChat(input.chatId, runtime, SideChatService.isSide(repository, input.chatId));
+    }
+    case 'plugins.setForChat': return plugins.setForChat(input.chatId, input.pluginId, input.on);
+    case 'plugins.capabilities': return plugins.capabilities();
     case 'fonts.list': return installedFonts();
     case 'fonts.library': return fontLibrary.library();
     case 'fonts.catalog': return fontLibrary.catalog(Boolean(input?.refresh));
@@ -1219,6 +1241,18 @@ if (ownInstance)
         busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
         window: (chatId, runtime) => ((SIDE_RUNTIMES as readonly string[]).includes(runtime) ? cliRuntimes.contextWindow(chatId, runtime as 'codex') : null),
       });
+      plugins = new PluginService(repository, {
+        secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'plugins')),
+        workspace: () => {
+          const s = workspace.snapshot();
+          const w = s.recent.find((x) => x.id === s.activeId);
+          return w ? { id: w.id, name: w.name, path: w.path } : null;
+        },
+        // Remote servers use Chromium's network stack (proxy settings, IPv4/IPv6 fallback).
+        fetch: (url, init) => net.fetch(String(url), init as never),
+        // Local servers Milo starts for a test get a minimal environment (no Milo secrets).
+        baseEnv: () => Object.fromEntries(['PATH', 'Path', 'SystemRoot', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'HOMEDRIVE', 'HOMEPATH', 'PATHEXT', 'ComSpec', 'ProgramFiles', 'ProgramFiles(x86)', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS'].filter((k) => process.env[k]).map((k) => [k, process.env[k] as string])),
+      });
       fontLibrary = new FontLibrary({
         userRoot: join(app.getPath('userData'), 'fonts'),
         bundledRoot: app.isPackaged ? join(process.resourcesPath, 'fonts') : join(app.getAppPath(), 'build', 'fonts'),
@@ -1397,6 +1431,8 @@ app.on('before-quit', (event) => {
 app.on('will-quit', () => {
   antigravity?.close();
   cliRuntimes?.close();
+  // Plugin connections Milo opened itself (tests, direct calls) end with the app.
+  void plugins?.close();
   // An orderly quit: turns were saved as interrupted above, so their leases are not crash evidence.
   leases?.releaseAll();
   approvalServer.close();
