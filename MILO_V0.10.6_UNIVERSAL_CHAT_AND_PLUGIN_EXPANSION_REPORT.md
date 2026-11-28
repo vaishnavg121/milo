@@ -191,7 +191,7 @@ Screenshots: `artifacts/v0.10.6-verification/` (projects, packaged). They are no
 | `60c737d` | Give each conversation its own project and make chat general-purpose |
 | `be6f460` | Add the MCP Registry and a larger reviewed plugin catalog with guided setup |
 | `7b682c4` | Describe general task kinds for Auto Mode readiness and add the 0.10.6 user guide |
-| (release) | Release Milo 0.10.6 (this report, version, packaged checks) |
+| `d7dfb05` | Release Milo 0.10.6 (this report, version, packaged checks) |
 
 None carry an AI co-author trailer. Each was pushed with an ordinary fast-forward and verified on the remote.
 
