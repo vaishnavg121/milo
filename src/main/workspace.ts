@@ -71,6 +71,19 @@ export class WorkspaceService {
     this.persist();
     return this.snapshot();
   }
+  /** Add a folder chosen for one conversation to the recent list, without opening it in the tools. */
+  remember(directory: string) {
+    const root = selectedDirectory(directory);
+    const existing = this.state.recent.find((w) => same(w.path, root));
+    if (existing) return existing;
+    const workspace = { id: randomUUID(), path: root, name: path.basename(root) || root, openedAt: new Date().toISOString() };
+    const active = this.state.recent.find((w) => w.id === this.state.activeId);
+    const rest = this.state.recent.filter((w) => w.id !== this.state.activeId);
+    // The open folder always stays in the list.
+    this.state.recent = (active ? [active, workspace, ...rest] : [workspace, ...rest]).slice(0, 10);
+    this.persist();
+    return workspace;
+  }
   reopen(id: string) {
     const recent = this.state.recent.find((w) => w.id === id);
     if (!recent) throw new Error('Choose a recent workspace or open a folder.');

@@ -63,6 +63,7 @@ evidence/v0.7.1-complete/*
 /Microsoft/
 artifacts/v0.10.4-verification/
 artifacts/v0.10.5-verification/
+artifacts/v0.10.6-verification/
 
 # Bundled fonts copied from the official Fontsource packages at build time (scripts/bundle-fonts.mjs)
 /build/fonts/

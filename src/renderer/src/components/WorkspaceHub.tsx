@@ -5,6 +5,7 @@ import type { DockTab as ToolTab } from '../../../shared/dock';
 import { request, useMilo } from '../state';
 import { requestOpenFile } from '../openFile';
 import { Button, IconButton } from './ui';
+import { PROJECT_CHANGED } from './ProjectPicker';
 
 const STATE_LABEL: Record<HubAgentState, string> = {
   idle: 'Idle',
@@ -52,16 +53,16 @@ const remembered = (): HubView => {
   }
 };
 
-/** A small diff preview: the first lines of `git diff` for one file, coloured by +/-. */
-function DiffPreview({ workspaceId, path }: { workspaceId: string; path: string }) {
+/** A small diff preview: the first lines of `git diff` for one file of this conversation's project. */
+function DiffPreview({ chatId, path }: { chatId: string; path: string }) {
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void request('workspace.gitDiff', { workspaceId, path })
+    void request('hub.diff', { chatId, path })
       .then((d) => live && setText(d || 'No textual difference (new, binary or staged-only file).'))
       .catch((e) => live && setText((e as Error).message));
     return () => void (live = false);
-  }, [workspaceId, path]);
+  }, [chatId, path]);
   if (text === null) return <p className="muted hub-diff">Reading the diff…</p>;
   const lines = text.split(/\r?\n/);
   return (
@@ -125,6 +126,12 @@ export function WorkspaceHub({
   const [confirm, setConfirm] = useState<{ branch: string; remote: boolean } | null>(null);
   const [switching, setSwitching] = useState(false);
   const lastGit = useRef(0);
+  // Stale answers are ignored: each request is numbered, and an answer for another conversation or
+  // project (or older than one already shown) is dropped, so nothing from a previous project appears.
+  const seq = useRef(0);
+  const shown = useRef(0);
+  const scopeFor = useRef(chatId);
+  scopeFor.current = chatId;
   const setView = (v: HubView) => {
     setViewState(v);
     try {
@@ -132,20 +139,36 @@ export function WorkspaceHub({
     } catch {}
   };
   const load = async (git: boolean) => {
+    const n = ++seq.current;
+    const asked = chatId;
     try {
       const next = await request('hub.state', { chatId, git });
+      if (asked !== scopeFor.current || n < shown.current) return;
+      shown.current = n;
       if (git) lastGit.current = Date.now();
-      setHub((prev) => (git || !prev ? next : { ...next, git: prev.git }));
+      // Git from an earlier answer is kept only while the project is the same.
+      setHub((prev) => (git || !prev || prev.scope?.key !== next.scope?.key ? next : { ...next, git: prev.git }));
       onAttention?.(next.pending.length);
       setError('');
     } catch (e) {
-      setError((e as Error).message);
+      if (asked === scopeFor.current) setError((e as Error).message);
     }
   };
   // Live while open: agents, tabs and terminals every 3 s (in memory, cheap); Git on open, on
   // Refresh, when the window regains focus, and at most every 20 s. Nothing runs when closed.
   useEffect(() => {
+    setHub(null);
+    setDiff(null);
+    setConfirm(null);
     void load(true);
+    const changed = (e: Event) => {
+      if ((e as CustomEvent<{ chatId: string }>).detail?.chatId !== chatId) return;
+      setHub(null);
+      setDiff(null);
+      setConfirm(null);
+      void load(true);
+    };
+    window.addEventListener(PROJECT_CHANGED, changed);
     const tick = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       void load(Date.now() - lastGit.current > 20000);
@@ -156,6 +179,7 @@ export function WorkspaceHub({
     return () => {
       clearInterval(tick);
       window.removeEventListener('focus', focus);
+      window.removeEventListener(PROJECT_CHANGED, changed);
     };
   }, [chatId]);
   useEffect(() => {
@@ -194,7 +218,7 @@ export function WorkspaceHub({
     if (!confirm) return;
     setSwitching(true);
     try {
-      const git = await request('hub.switchBranch', { branch: confirm.branch, remote: confirm.remote });
+      const git = await request('hub.switchBranch', { chatId, branch: confirm.branch, remote: confirm.remote });
       setHub((h) => (h ? { ...h, git } : h));
       notify(`Switched to ${git.branch}.`);
       setConfirm(null);
@@ -211,10 +235,31 @@ export function WorkspaceHub({
   const terminalTabs = toolTabs.filter((t) => t.kind === 'terminal');
   const git = hub?.git;
   const live = hub?.agents.filter((a) => LIVE.includes(a.state)) || [];
+  const scope = hub?.scope;
+  // The conversation's project; without a conversation scope, the folder open in the tools.
+  const projectName = scope ? scope.name : hub?.workspace?.name || 'No folder open';
+  const noProject = scope?.kind === 'none';
+  const missing = scope?.kind === 'folder' && !scope.available;
+  const gitEmpty = noProject
+    ? 'No project selected. Select a project to view Git status.'
+    : missing
+      ? scope!.error || 'This project’s folder is missing.'
+      : !scope && !hub?.workspace
+        ? 'Open a folder to see its Git state.'
+        : 'Reading Git…';
+  const canOpenFiles = !scope || scope.inTools;
+  const toolsName = hub?.workspace?.name || null;
+  const showInTools = () =>
+    void attempt(async () => {
+      if (await request('project.showInTools', { chatId })) {
+        notify(`${projectName} is open in the tools.`);
+        await load(false);
+      }
+    });
 
   const head = (
     <div className="hub-bar">
-      <strong title={hub?.workspace?.path}>{hub ? hub.workspace?.name || 'No folder open' : 'Workspace'}</strong>
+      <strong title={scope ? scope.path || 'This conversation has no project' : hub?.workspace?.path}>{hub ? projectName : 'Workspace'}</strong>
       {git?.repository ? <span className="hub-branch-chip" title="Current branch">{git.branch}</span> : null}
       <span className="hub-bar-actions">
         <IconButton label="Refresh workspace hub" onClick={() => void load(true)}>
@@ -330,7 +375,7 @@ export function WorkspaceHub({
             </span>
           </button>
         ) : (
-          <p className="muted">{git ? git.error || 'Not a Git repository.' : hub.workspace ? 'Reading Git…' : 'Open a folder to see its Git state.'}</p>
+          <p className="muted">{git ? git.error || 'Not a Git repository.' : gitEmpty}</p>
         )}
       </Section>
       <Section label="Workspace summary" title="Workspace">
@@ -375,7 +420,7 @@ export function WorkspaceHub({
             {hub.project.freshness === 'stale' && <p className="muted">The profile is out of date: a manifest changed since it was made.</p>}
           </>
         ) : (
-          <p className="muted">Open a folder to see project facts.</p>
+          <p className="muted">{noProject ? 'No project selected. Select a project to see its facts.' : 'Open a folder to see project facts.'}</p>
         )}
         <p className="muted hub-usage">
           {hub.usage
@@ -391,12 +436,47 @@ export function WorkspaceHub({
     ['Changed', (f) => !f.staged && f.status !== '??'],
     ['Untracked', (f) => f.status === '??'],
   ];
+  const nestedList = git?.nested.length ? (
+    <Section label="Nested repositories" title="Repositories inside this folder" count={git.nested.length}>
+      <ul aria-label="Nested repositories">
+        {git.nested.map((n) => (
+          <li key={n} className="hub-line">
+            <code className="hub-path">{n}</code>
+          </li>
+        ))}
+      </ul>
+      <p className="muted">Choose one of them as the project (Open folder… in the project picker) to see its Git state.</p>
+    </Section>
+  ) : null;
   const gitView = !git ? (
-    <p className="muted hub-empty">{hub.workspace ? 'Reading Git…' : 'Open a folder to see its Git state.'}</p>
+    <p className="muted hub-empty">{gitEmpty}</p>
   ) : !git.repository ? (
-    <p className="muted hub-empty">{git.error || 'Not a Git repository.'}</p>
+    <>
+      <p className="muted hub-empty">{git.error || 'Not a Git repository.'}</p>
+      {nestedList}
+    </>
   ) : (
     <>
+      {git.operation || git.conflicts || git.branch === 'detached' ? (
+        <p className="hub-state-warning" role="status" aria-label="Repository state">
+          {git.operation ? `A ${git.operation} is in progress. Finish or abort it in Git before switching branches. ` : ''}
+          {git.conflicts ? `${git.conflicts} file${git.conflicts === 1 ? ' has' : 's have'} merge conflicts. ` : ''}
+          {git.branch === 'detached' ? `Detached HEAD at ${git.head || 'an unknown commit'}: commits here are not on a branch.` : ''}
+        </p>
+      ) : null}
+      {scope?.kind === 'folder' && (git.subfolder || !canOpenFiles) ? (
+        <p className="muted hub-scope-note" aria-label="Project and repository">
+          {git.subfolder ? `${scope.name} is the folder ${git.subfolder} inside the repository at ${git.root}. ` : ''}
+          {!canOpenFiles ? (
+            <>
+              The tools show {toolsName || 'no folder'}.{' '}
+              <button type="button" className="hub-link" onClick={showInTools}>
+                Show {scope.name} in tools
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       <Section label="Git status" title="Status">
         <p className="hub-git-head">
           {gitLine}
@@ -408,7 +488,7 @@ export function WorkspaceHub({
           {hub.unsaved ? ` · ${hub.unsaved} unsaved in the editor` : ''}
         </p>
         <div className="hub-actions">
-          <Button onClick={() => tool('git')}>Open Git view</Button>
+          {canOpenFiles ? <Button onClick={() => tool('git')}>Open Git view</Button> : <Button onClick={showInTools}>Show in tools</Button>}
         </div>
       </Section>
       {git.files.length > 0 && (
@@ -425,7 +505,7 @@ export function WorkspaceHub({
                   {files.slice(0, 40).map((f) => (
                     <li key={`${name}-${f.path}`}>
                       <div className="hub-file">
-                        <button type="button" className="hub-row is-compact" title={`Open ${f.path}`} onClick={() => (requestOpenFile(f.path), variant === 'popover' && onClose?.())}>
+                        <button type="button" className="hub-row is-compact" title={canOpenFiles ? `Open ${f.path}` : `${f.path} (show the project in the tools to open it)`} disabled={!canOpenFiles} onClick={() => (requestOpenFile(git.subfolder && f.path.startsWith(`${git.subfolder}/`) ? f.path.slice(git.subfolder.length + 1) : f.path), variant === 'popover' && onClose?.())}>
                           <code className="hub-status">{f.status}</code> <span className="hub-path">{f.path}</span>
                         </button>
                         {f.status !== '??' && (
@@ -434,7 +514,7 @@ export function WorkspaceHub({
                           </button>
                         )}
                       </div>
-                      {diff === f.path && hub.workspace && <DiffPreview workspaceId={hub.workspace.id} path={f.path} />}
+                      {diff === f.path && <DiffPreview chatId={chatId} path={git.subfolder && f.path.startsWith(`${git.subfolder}/`) ? f.path.slice(git.subfolder.length + 1) : f.path} />}
                     </li>
                   ))}
                 </ul>
@@ -448,7 +528,7 @@ export function WorkspaceHub({
         {confirm && (
           <div className="hub-confirm" role="group" aria-label="Confirm branch switch">
             <p>
-              Switch this folder to <strong>{confirm.branch}</strong>
+              Switch <strong>{projectName}</strong> from <strong>{git.branch}</strong> to <strong>{confirm.branch}</strong>
               {confirm.remote ? ' as a new local tracking branch' : ''}? Milo refuses if anything is uncommitted or unsaved, or an agent is working; it never stashes or discards.
             </p>
             <div className="hub-actions">
@@ -514,19 +594,44 @@ export function WorkspaceHub({
               {w.current ? (
                 <small className="muted">this folder</small>
               ) : (
-                <button type="button" className="hub-mini" aria-label={`Open worktree ${w.path}`} onClick={() => void attempt(async () => { if (await request('hub.openWorktree', { path: w.path })) await load(true); })}>
-                  Open
+                <button
+                  type="button"
+                  className="hub-mini"
+                  aria-label={`Use worktree ${w.path} for this conversation`}
+                  title="Use this worktree as this conversation’s project (refused while its agent works)"
+                  onClick={() =>
+                    void attempt(async () => {
+                      if (await request('hub.openWorktree', { chatId, path: w.path })) {
+                        window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId } }));
+                        notify('This conversation now uses that worktree.');
+                      }
+                    })
+                  }
+                >
+                  Use here
                 </button>
               )}
             </li>
           ))}
         </ul>
       </Section>
+      {nestedList}
     </>
   );
 
   const workspaceView = (
     <section className="hub-section" aria-label="Open tools">
+      <p className="muted hub-scope-note" aria-label="Tools scope">
+        Shared tools{toolsName ? ` · ${toolsName}` : ' · no folder open'}. Files, editor and terminals belong to the folder open in the tools{scope?.kind === 'folder' && !scope.inTools ? `, not to ${scope.name}` : ''}; browser tabs are shared by every conversation.
+        {scope?.kind === 'folder' && scope.available && !scope.inTools ? (
+          <>
+            {' '}
+            <button type="button" className="hub-link" onClick={showInTools}>
+              Show {scope.name} in tools
+            </button>
+          </>
+        ) : null}
+      </p>
       <h3>
         <span>Editor files</span>
         {editors.length ? <span className="hub-count">{editors.length}</span> : null}

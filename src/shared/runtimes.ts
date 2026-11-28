@@ -161,7 +161,7 @@ export interface CliRuntimeOperations {
     input: CliChatRequest & { model?: string; effort?: string; route?: CliRoute };
     output: CliRuntimeState;
   };
-  'cliRuntime.send': { input: CliChatRequest & { text: string }; output: CliRuntimeState };
+  'cliRuntime.send': { input: CliChatRequest & { text: string; attachments?: string[] }; output: CliRuntimeState };
   'cliRuntime.stop': { input: CliChatRequest; output: CliRuntimeState };
   /** Answer (or dismiss, with `answers: null`) a native question; only the runtime and session that asked it. */
   'cliRuntime.answer': { input: CliChatRequest & { questionId: string; answers: QuestionAnswers | null }; output: CliRuntimeState };

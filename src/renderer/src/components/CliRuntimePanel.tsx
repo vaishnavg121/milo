@@ -14,6 +14,7 @@ import { ConnectionRecovery } from './ConnectionRecovery';
 import { CliConnect } from './CliConnect';
 import { Check, Puzzle, Star } from 'lucide-react';
 import { PluginControl } from './PluginControl';
+import { AttachmentTray, attachmentsChanged } from './AttachmentTray';
 import { modelKeys, type RuntimeControl } from './SessionToolbar';
 import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
 import { AccountFooter, useAccounts } from './AccountPanel';
@@ -449,6 +450,8 @@ export function CliRuntimePanel({
   const [localText, setLocalText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Files attached to the next message (v0.10.6): text is included, PDFs and images are named.
+  const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
   const text = draft ?? localText,
     setText = onDraft || setLocalText;
   const live = state ? isLive(state.turn) : false;
@@ -505,8 +508,9 @@ export function CliRuntimePanel({
     act(async () => {
       lastPrompt.current = message;
       await control.beforeSend?.();
-      const next = await request('cliRuntime.send', { ...input, text: message });
+      const next = await request('cliRuntime.send', { ...input, text: message, ...(attachmentIds.length ? { attachments: attachmentIds } : {}) });
       if (message === text) setText('');
+      if (attachmentIds.length) attachmentsChanged();
       void refresh();
       return next;
     });
@@ -708,6 +712,7 @@ export function CliRuntimePanel({
             }}
           />
           <PluginControl chatId={control.chatId} runtime={runtime} disabled={busy} />
+          <AttachmentTray chatId={control.chatId} onChange={setAttachmentIds} disabled={busy || live} />
           <span className="cli-usage" title="Reported by the runtime for the last turn">
             {usage?.contextWindow && usage.inputTokens !== null
               ? `${Math.round((usage.inputTokens / usage.contextWindow) * 100)}% context`

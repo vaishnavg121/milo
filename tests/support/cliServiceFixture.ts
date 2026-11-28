@@ -7,7 +7,7 @@ import { CliRuntimeService } from '../../src/main/cliRuntimeService';
 import type { AccountStatus } from '../../src/shared/accounts';
 import type { CliAccount, CliDetection, CliModel, CliRuntimeId } from '../../src/shared/runtimes';
 
-export type FakeClaude = { sent?: string; start: (t: string) => void; stop: () => void; stopped: boolean; event: (e: any) => void; exit: (code: number | null, gotResult: boolean) => void };
+export type FakeClaude = { sent?: string; cwd?: string; start: (t: string) => void; stop: () => void; stopped: boolean; event: (e: any) => void; exit: (code: number | null, gotResult: boolean) => void };
 
 /**
  * The real CliRuntimeService and database with STUB runtimes: no CLI process starts. Sign-in,
@@ -70,7 +70,7 @@ export async function cliServiceFixture(extra: Partial<ConstructorParameters<typ
   };
   const service = new CliRuntimeService(
     repo,
-    { root: () => root } as never,
+    { root: () => root, snapshot: () => ({ recent: [{ id: 'ws', path: root, name: path.basename(root), openedAt: '' }], activeId: 'ws', tabs: [], activeFile: null }) } as never,
     {
       has: (r) => keys.has(r),
       get: async (r) => keys.get(r) || null,
@@ -85,7 +85,7 @@ export async function cliServiceFixture(extra: Partial<ConstructorParameters<typ
       publish: (status) => published.push(status),
       claudeStatus: async () => ({ ...account(stub.claudeSignedIn), method: stub.claudeSignedIn ? 'claude.ai' : 'none', plan: stub.claudeSignedIn ? 'pro' : null }),
       makeClaudeTurn: (_exe, _cred, _opts, _cwd, onEvent, onExit) => {
-        const turn: FakeClaude = { stopped: false, start: (t: string) => void (turn.sent = t), stop: () => {}, event: onEvent, exit: onExit };
+        const turn: FakeClaude = { cwd: _cwd, stopped: false, start: (t: string) => void (turn.sent = t), stop: () => {}, event: onEvent, exit: onExit };
         claudes.push(turn);
         return turn as never;
       },
@@ -119,7 +119,7 @@ export async function cliServiceFixture(extra: Partial<ConstructorParameters<typ
     throw Error('models never settled');
   };
   return {
-    service, repo, claudes, codex, stub, published, keys, chat, assistant, settled,
+    root, service, repo, claudes, codex, stub, published, keys, chat, assistant, settled,
     crashCodex: (reason: string) => codexClosed(reason),
     close: async () => {
       service.close();

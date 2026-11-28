@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MoreHorizontal, Plus, Send } from 'lucide-react';
-import { SIDE_RUNTIME_REASON, sideFinding, type SideChatSummary, type SideContextMode, type SideContextPreview, type SideRuntime } from '../../../shared/sideChat';
+import { ASK_PROMPTS, SIDE_RUNTIME_REASON, appendToDraft, askSideText, sideFinding, type SideChatSummary, type SideContextMode, type SideContextPreview, type SideRuntime } from '../../../shared/sideChat';
 import { runtimeLabel } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
@@ -9,6 +9,7 @@ import { useAccounts } from './AccountPanel';
 import { Button, IconButton } from './ui';
 import type { RuntimeControl } from './SessionToolbar';
 import type { Message } from '../../../shared/contracts';
+import { ChatScope } from '../chatScope';
 
 const MODES: [SideContextMode, string, string][] = [
   ['follow', 'Follow Main Chat', 'Before each question, what is new in the main conversation is added.'],
@@ -18,7 +19,19 @@ const MODES: [SideContextMode, string, string][] = [
 ];
 const UNAVAILABLE: RuntimeControl['unavailable'] = { opencode: SIDE_RUNTIME_REASON.opencode, antigravity: SIDE_RUNTIME_REASON.antigravity };
 const SIDE_ORDER: SideRuntime[] = ['claude-code', 'codex', 'cursor'];
-const SUGGESTIONS = ['What is the main agent doing right now?', 'Review the plan so far for risks', 'Explain the latest change in plain words', 'What should I check before approving?'];
+// Suggestions follow what the main conversation is about (v0.10.6): project work, a general
+// conversation, or nothing yet. Choosing one only fills the draft.
+const PROJECT_SUGGESTIONS = ['What is the main agent doing right now?', 'Review the plan so far for risks', 'Explain the latest change in plain words', 'What should I check before approving?'];
+const GENERAL_SUGGESTIONS = ['Explain the last answer more simply', 'Give me an example of the main idea', 'Check the last answer for mistakes', 'What should I learn first to follow this?'];
+const FRESH_SUGGESTIONS = ['Explain a concept step by step', 'Help me plan a study session', 'Summarise a document I attach', 'Compare two options with pros and cons'];
+
+/** Excerpts sent from Main Chat before the panel was open: picked up when it opens. */
+const queuedAsks: { parentId: string; excerpt: string; source: string }[] = [];
+/** "Ask Side Chat": prepare an excerpt (with its source) in the Side Chat draft. Nothing is sent. */
+export function askSideChat(detail: { parentId: string; excerpt: string; source: string }) {
+  queuedAsks.push(detail);
+  window.dispatchEvent(new CustomEvent('milo:ask-side', { detail }));
+}
 /** The agent a new side conversation starts with: the last one you used, else the first signed in. */
 function lastSideRuntime(): SideRuntime | null {
   try {
@@ -53,6 +66,32 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
   const [parentMessages, setParentMessages] = useState<{ id: string; role: string; content: string }[]>([]);
   const [error, setError] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
+  // The excerpt waiting in the draft (from "Ask Side Chat"), for the quick prompts.
+  const [ask, setAsk] = useState<{ excerpt: string; source: string } | null>(null);
+  const [parentProject, setParentProject] = useState<'none' | 'folder' | null>(null);
+  const draftReady = useRef(false);
+  useEffect(() => {
+    let live = true;
+    void request('project.forChat', { chatId: parentId })
+      .then((p) => live && setParentProject(p.kind))
+      .catch(() => {});
+    return () => void (live = false);
+  }, [parentId]);
+  const takeAsks = () => {
+    const mine = queuedAsks.filter((q) => q.parentId === parentId);
+    if (!mine.length) return;
+    for (const q of mine) queuedAsks.splice(queuedAsks.indexOf(q), 1);
+    const last = mine.at(-1)!;
+    setAsk({ excerpt: last.excerpt, source: last.source });
+    setDraft((current) => mine.reduce((d, q) => appendToDraft(d, askSideText(q.excerpt, q.source)), current));
+  };
+  useEffect(() => {
+    const handler = (e: Event) => {
+      if ((e as CustomEvent<{ parentId: string }>).detail?.parentId === parentId && draftReady.current) takeAsks();
+    };
+    window.addEventListener('milo:ask-side', handler);
+    return () => window.removeEventListener('milo:ask-side', handler);
+  }, [parentId]);
   const history = useRef<HTMLDivElement>(null);
   const activeId = data.preferences.sideChatActive?.[parentId];
   const active = list?.find((s) => s.id === activeId) || list?.[0] || null;
@@ -106,7 +145,14 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
   useEffect(() => {
     if (!active) return;
     let live = true;
-    void request('chat.get', { id: active.id }).then((d) => live && setDraft(d.draft || ''));
+    draftReady.current = false;
+    void request('chat.get', { id: active.id }).then((d) => {
+      if (!live) return;
+      setDraft(d.draft || '');
+      draftReady.current = true;
+      // An excerpt sent while the panel was opening lands after the saved draft, never replacing it.
+      takeAsks();
+    });
     setPreview(null);
     return () => void (live = false);
   }, [active?.id]);
@@ -284,8 +330,8 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
             <p className="muted">Preparing Side Chat…</p>
           ) : (
             <>
-              <p>Ask a separate agent about this conversation while {mainLabel} keeps working.</p>
-              <p className="muted">It gets the main conversation through Milo’s context engine and runs read-only: it can read the project but not change it.</p>
+              <p>Ask a separate agent about this conversation: explanations, research, checks or a second opinion.</p>
+              <p className="muted">It gets the main conversation (and its attached documents) through Milo’s context engine and changes nothing{parentProject === 'folder' ? ': it can read the project, not edit it' : ''}.</p>
               <div className="settings-actions">
                 {SIDE_ORDER.map((r) => (
                   <Button key={r} onClick={() => create(r)}>Ask {runtimeLabel[r]}</Button>
@@ -341,7 +387,31 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
               {preview.text && <pre className="side-preview-text">{preview.text}</pre>}
             </div>
           )}
+          {ask && (
+            <div className="side-ask" role="group" aria-label="Ask about the excerpt">
+              <span className="muted">Excerpt from {ask.source} is in the draft. Ask:</span>
+              {ASK_PROMPTS.map(([label, prompt]) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="side-ask-chip"
+                  onClick={() => {
+                    // Replace the prepared excerpt with the prompt plus the excerpt (still not sent).
+                    const plain = askSideText(ask.excerpt, ask.source);
+                    setDraft((current) => (current.includes(plain) ? current.replace(plain, askSideText(ask.excerpt, ask.source, prompt)) : appendToDraft(current, askSideText(ask.excerpt, ask.source, prompt))));
+                    setAsk(null);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              <button type="button" className="hub-link" onClick={() => setAsk(null)}>
+                Write my own
+              </button>
+            </div>
+          )}
           <div className="side-chat-history" ref={history}>
+            <ChatScope.Provider value={active.id}>
             <AgentPanel
               key={active.id}
               chatId={active.id}
@@ -352,16 +422,22 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
               beforeSend={beforeSend}
               unavailable={UNAVAILABLE}
               welcome={{
-                lead: `Ask about “${mainTitle}” while ${mainLabel} keeps working. ${active.mode === 'independent' ? 'This side chat is not linked to it.' : 'The latest main conversation is included with each question.'}`,
-                suggestions: active.mode === 'independent' ? SUGGESTIONS.slice(2) : SUGGESTIONS,
-                note: 'Read-only: it can read the project but not change it.',
+                lead:
+                  active.mode === 'independent'
+                    ? 'An independent conversation: it does not read the main one. Ask anything.'
+                    : mainTitle !== 'this conversation'
+                      ?`Ask about “${mainTitle}” without interrupting it. The latest main conversation is included with each question.`
+                      : 'Ask anything without interrupting Main Chat.',
+                suggestions: active.mode === 'independent' ? FRESH_SUGGESTIONS : parentProject === 'folder' ? PROJECT_SUGGESTIONS : mainTitle === 'this conversation' ? FRESH_SUGGESTIONS : GENERAL_SUGGESTIONS,
+                note: parentProject === 'folder' ? 'Read-only: it can read the project but not change it.' : 'It answers, explains and researches; it changes nothing.',
               }}
               openChat={openFull}
               archivedMessages={messages}
             />
+            </ChatScope.Provider>
           </div>
           <div className="side-chat-foot">
-            <span className="muted">Read-only · {runtimeLabel[active.runtime as 'codex'] || active.runtime} · separate from Main Chat ({mainLabel})</span>
+            <span className="muted">{parentProject === 'folder' ? 'Read-only' : 'Changes nothing'} · {runtimeLabel[active.runtime as 'codex'] || active.runtime} · separate from Main Chat ({mainLabel})</span>
             <Button onClick={() => void sendToMain()} title="Adds the selected text (or the last reply) to the Main Chat draft, quoted. Nothing is sent.">
               <Send size={14} /> Send to Main Chat
             </Button>

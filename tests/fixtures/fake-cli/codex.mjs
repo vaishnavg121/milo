@@ -60,6 +60,7 @@ if (args[0] === '--version') {
         const id = `thread-${threads.size + 1}`;
         threads.set(id, m.params);
         log(`thread/start:${m.params.sandbox}:${m.params.approvalPolicy}:${JSON.stringify(m.params.config)}`);
+        log(`cwd:${m.params.cwd}`);
         return reply({ thread: { id } });
       }
       case 'thread/resume':

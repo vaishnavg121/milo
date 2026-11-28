@@ -117,7 +117,8 @@ test('Side Chat (D, E, G, H): another agent answers about the running Main Chat,
     // read-only tools, and the main agent is still working.
     const log = s.fakes.claudeState().log.join('\n');
     expect(log).toMatch(/sidecontext:Implement token refresh in auth\.py/);
-    expect(log).toMatch(/turn:[^\n]*--tools[^\n]*mode=plan/);
+    // v0.10.6: Side Chat is read-only by its tool list, not Plan mode.
+    expect(log).toMatch(/turn:[^\n]*--tools[^\n]*mode=manual/);
     await expect(main.getByRole('button', { name: 'Stop', exact: true }).first()).toBeVisible();
     await expect(main).not.toContainText('Claude stub reply.');
     await capture(app, 'E-04-side-reply-main-still-working');

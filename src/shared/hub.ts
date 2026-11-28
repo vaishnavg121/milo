@@ -6,6 +6,16 @@
 export type HubGit = {
   repository: boolean;
   error: string;
+  /** The repository's top folder (the project folder may be a subfolder of it). */
+  root: string;
+  /** The project folder relative to the repository root ('' when they are the same). */
+  subfolder: string;
+  /** An operation Git is in the middle of: say so before anything else. */
+  operation: 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'bisect' | null;
+  /** Files with merge conflicts. */
+  conflicts: number;
+  /** Git repositories inside the project folder (first level), relative paths. */
+  nested: string[];
   branch: string;
   head: string | null;
   headSubject: string;
@@ -67,8 +77,24 @@ export type HubPending = {
   runtime: string;
 };
 
+/** What the Hub describes: the conversation's own project (v0.10.6), never the last folder opened. */
+export type HubScope = {
+  /** Scope key: a response for another key is ignored. */
+  key: string;
+  kind: 'none' | 'folder';
+  name: string;
+  path: string;
+  available: boolean;
+  error: string;
+  /** True when the shared tools (files, editor, terminals, OpenCode) show this same folder. */
+  inTools: boolean;
+  source: string;
+};
+
 export type HubState = {
   at: string;
+  /** The conversation's project (null only for a Hub opened without a conversation). */
+  scope: HubScope | null;
   workspace: { id: string; name: string; path: string } | null;
   git: HubGit | null;
   browserTabs: { id: string; title: string; host: string; loading: boolean; error: string; favicon: string | null }[];
@@ -104,9 +130,11 @@ export interface HubOperations {
    * Switch the open folder to another branch, only when you asked for it here: never with
    * uncommitted changes, unsaved editor files or an agent at work; never forced, stashed or merged.
    */
-  'hub.switchBranch': { input: { branch: string; remote?: boolean }; output: HubGit };
-  /** Open one of this repository's own worktrees (from `git worktree list`) as the workspace. */
-  'hub.openWorktree': { input: { path: string }; output: boolean };
+  'hub.switchBranch': { input: { chatId?: string; branch: string; remote?: boolean }; output: HubGit };
+  /** Use one of this repository's own worktrees (from `git worktree list`) for this conversation. */
+  'hub.openWorktree': { input: { chatId?: string; path: string }; output: boolean };
+  /** The diff of one changed file in this conversation's project. */
+  'hub.diff': { input: { chatId: string; path: string }; output: string };
 }
 
 /** A branch name Milo will pass to Git: no options, no `..`, no control characters. */

@@ -3,6 +3,7 @@ import { Check, Circle, CircleDot, Copy, Maximize2, X } from 'lucide-react';
 import type { AgentEvent } from '../../../shared/agentEvents';
 import { request } from '../state';
 import { useAgent } from '../agentState';
+import { relativeTo, useChatScope, useConversationRoot } from '../chatScope';
 
 /** Terminal colour and cursor codes are removed; the text itself is kept. */
 export const stripAnsi = (text: string) => text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07/g, '');
@@ -26,6 +27,7 @@ export function DiffBlock({ diff }: { diff: string }) {
 /** An image from inside the open folder, loaded through the workspace service (never a raw file path). */
 export function WorkspaceImage({ path, caption }: { path: string; caption?: string }) {
   const { workspace } = useAgent();
+  const chatId = useChatScope();
   const [image, setImage] = useState<{ dataUrl: string; path: string; bytes: number } | null>(null);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(false);
@@ -34,15 +36,16 @@ export function WorkspaceImage({ path, caption }: { path: string; caption?: stri
     let live = true;
     setImage(null);
     setError('');
-    if (!workspace) {
+    // In a conversation: its own folder. Elsewhere: the folder open in the tools.
+    if (!chatId && !workspace) {
       setError('Open the conversation’s folder to see this image.');
       return;
     }
-    void request('workspace.image', { workspaceId: workspace.id, path })
+    void (chatId ? request('project.image', { chatId, path }) : request('workspace.image', { workspaceId: workspace!.id, path }))
       .then((r) => live && setImage(r))
       .catch((e) => live && setError((e as Error).message));
     return () => void (live = false);
-  }, [path, workspace?.id]);
+  }, [path, workspace?.id, chatId]);
   if (error)
     return (
       <p className="event-image-missing" role="note">
@@ -78,12 +81,9 @@ const STEP_ICON = { completed: Check, in_progress: CircleDot, pending: Circle };
 export function AgentEventView({ event }: { event: AgentEvent }) {
   const [copied, setCopied] = useState(false);
   const { workspace } = useAgent();
-  // Paths inside the open folder are shown relative to it.
-  const relative = (p: string) => {
-    const root = workspace?.path?.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
-    const normal = p.replace(/\\/g, '/');
-    return root && normal.toLowerCase().startsWith(`${root}/`) ? normal.slice(root.length + 1) : p;
-  };
+  const conversationRoot = useConversationRoot(useChatScope());
+  // Paths inside the conversation's folder (or the open folder) are shown relative to it.
+  const relative = (p: string) => relativeTo(p, conversationRoot, workspace?.path);
   if (event.kind === 'question')
     return (
       <div className="event-decision" role="note" aria-label="Decision">

@@ -21,6 +21,8 @@ type Deps = {
   busy: (chatId: string) => string | null;
   /** The context window the side runtime reported for the side conversation's model. */
   window: (chatId: string, runtime: CodingRuntime) => { tokens: number; source: string } | null;
+  /** v0.10.6: documents attached in the main conversation (their content, not just their names). */
+  documents?: (messages: { contextRefs?: unknown }[]) => Promise<{ block: string; files: string[] }>;
 };
 
 const LABEL: Record<string, string> = { codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity' };
@@ -118,19 +120,27 @@ export class SideChatService {
     const runtime = this.deps.runtimeOf(id);
     const all = this.repo.chat(parent).messages.filter((m) => m.role === 'user' || m.role === 'assistant');
     const window = this.deps.window(id, runtime);
-    if (c.mode === 'custom' && c.custom)
-      return this.deps.handoffs.sideContext(parent, workspaceId, runtime, window, { strategy: 'custom', messageIds: c.custom.messageIds, layers: c.custom.layers });
-    if (followUp) {
+    let pkg: Awaited<ReturnType<Deps['handoffs']['sideContext']>>;
+    let used = all;
+    if (c.mode === 'custom' && c.custom) {
+      pkg = await this.deps.handoffs.sideContext(parent, workspaceId, runtime, window, { strategy: 'custom', messageIds: c.custom.messageIds, layers: c.custom.layers });
+      used = c.custom.layers.includes('attachments') ? all.filter((m) => c.custom!.messageIds.includes(m.id)) : [];
+    } else if (followUp) {
       const from = c.syncedMessageId ? all.findIndex((m) => m.id === c.syncedMessageId) : -1;
-      const fresh = all.slice(from + 1).map((m) => m.id);
-      return this.deps.handoffs.sideContext(parent, workspaceId, runtime, window, {
+      used = all.slice(from + 1);
+      pkg = await this.deps.handoffs.sideContext(parent, workspaceId, runtime, window, {
         strategy: 'custom',
-        messageIds: fresh,
+        messageIds: used.map((m) => m.id),
         layers: ['history', 'checkpoint', 'project', 'evidence'],
         followUp: true,
       });
-    }
-    return this.deps.handoffs.sideContext(parent, workspaceId, runtime, window, { strategy: c.strategy });
+    } else pkg = await this.deps.handoffs.sideContext(parent, workspaceId, runtime, window, { strategy: c.strategy });
+    // The documents themselves (text, and read-only copies of PDFs and images), not only their names.
+    const docs = used.length && this.deps.documents ? await this.deps.documents(used).catch(() => null) : null;
+    if (docs?.files.length) this.repo.saveSetting(`chat.readableFiles/${id}`, [...new Set([...this.repo.setting<string[]>(`chat.readableFiles/${id}`, []), ...docs.files])].slice(-100));
+    if (!docs?.block) return pkg;
+    const text = `${pkg.text}\n\n${docs.block}`;
+    return { ...pkg, text, tokens: Math.ceil(text.length / 4) };
   }
 
   /** What the next question would carry, without queuing it. */

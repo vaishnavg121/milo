@@ -122,7 +122,8 @@ test('Side Chat: Build with Milo welcome, shared composer, own runtime, linked c
     expect(s.fakes.claudeState().log.find((l) => l.startsWith('write-decision:'))).toBe('write-decision:deny');
     expect(existsSync(path.join(s.project, 'notes.md'))).toBe(false);
     await expect(side.getByRole('region', { name: 'Claude Code approval request' })).toHaveCount(0);
-    expect(s.fakes.claudeState().log.filter((l) => l.startsWith('turn:')).every((l) => /--tools/.test(l) && /mode=plan/.test(l))).toBe(true);
+    // v0.10.6: Side Chat is not Plan mode. It asks first (manual) and has only read-only and web tools.
+    expect(s.fakes.claudeState().log.filter((l) => l.startsWith('turn:')).every((l) => /--tools/.test(l) && /mode=manual/.test(l))).toBe(true);
 
     // Separate drafts: one in each composer, both kept across a restart.
     await expect(side).toContainText('Claude stub reply.', { timeout: 30000 });

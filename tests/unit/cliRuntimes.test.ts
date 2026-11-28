@@ -57,11 +57,13 @@ test('no argument or policy builder can produce a dangerous mode', () => {
           for (const effort of [null, 'low', 'max', 'bogus']) {
             const a = claudeArguments({ route, mode, model, effort, sessionId: '0d8f8a52-3c1d-4c29-9a4a-1e0f3b1c2d3e', resume, mcpConfig: '{}' });
             assert.ok(!a.some((x) => FORBIDDEN.test(x)), a.join(' '));
-            assert.equal(a[a.indexOf('--permission-mode') + 1], mode === 'work' ? 'manual' : 'plan');
+            // v0.10.6: Chat mode is not Plan mode; it is read-only by its tool list.
+            assert.equal(a[a.indexOf('--permission-mode') + 1], 'manual');
             assert.equal(a[a.indexOf('--setting-sources') + 1], '');
             assert.ok(a.includes('--strict-mcp-config'));
             assert.equal(a.includes('--bare'), route === 'api-key');
-            assert.equal(a.includes('Read,Grep,Glob'), mode === 'chat');
+            assert.equal(a.includes('Read,Grep,Glob,WebSearch,WebFetch'), mode === 'chat');
+            if (mode === 'chat') assert.ok(!/Edit|Write|Bash|Notebook/.test(a[a.indexOf('--tools') + 1]));
             assert.ok(!a.includes('bogus'));
           }
     }

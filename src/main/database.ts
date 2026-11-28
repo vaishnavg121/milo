@@ -546,6 +546,10 @@ export class Repository {
   runtimeSessions(chatId: string): RuntimeSessionRow[] {
     return this.all<RuntimeSessionRow>('SELECT * FROM runtime_sessions WHERE chatId=? ORDER BY createdAt', chatId);
   }
+  /** Forget this conversation's native sessions (its project changed: the next turn starts new ones). */
+  forgetRuntimeSessions(chatId: string) {
+    this.run('DELETE FROM runtime_sessions WHERE chatId=?', chatId);
+  }
   saveRuntimeSession(row: Omit<RuntimeSessionRow, 'createdAt' | 'updatedAt'>) {
     const at = new Date().toISOString();
     this.run(

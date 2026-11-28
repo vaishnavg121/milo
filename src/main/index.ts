@@ -15,10 +15,10 @@ import {
   session,
   shell,
 } from 'electron';
-import { join, dirname } from 'node:path';
+import { join, dirname, isAbsolute, normalize, resolve, relative, extname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { Repository } from './database';
 import {
@@ -67,6 +67,8 @@ import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
 import { PluginService } from './pluginService';
+import { ConversationProjects } from './conversationProjects';
+import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
 import { SideChatService } from './sideChatService';
 import { HubService } from './hubService';
@@ -111,6 +113,7 @@ let sideChats: SideChatService;
 let hub: HubService;
 let fontLibrary: FontLibrary;
 let plugins: PluginService;
+let conversationProjects: ConversationProjects;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
@@ -190,6 +193,7 @@ async function agentDispatch(operation: Operation, input: any) {
       return input.afterRevision === agents.version ? null : agents.snapshot(input.workspaceId);
     case 'agent.create':
       if (input.chatId && antigravity.runtime(input.chatId) !== 'opencode') throw Error('This conversation belongs to Antigravity. Start a new OpenCode chat.');
+      // The first prompt is kept even when starting fails, so a retry does not lose it.
       if (input.chatId && input.firstPrompt)
         repository.submitDraft(input.chatId, input.firstPrompt, true, {
           providerId: input.providerId,
@@ -197,6 +201,21 @@ async function agentDispatch(operation: Operation, input: any) {
           agentId: input.agentId,
           variantId: input.variantId || null,
         });
+      if (input.chatId) {
+        // OpenCode runs in the folder open in the tools: it must be this conversation's project (v0.10.6).
+        let open: string | null = null;
+        try {
+          open = workspace.root(input.workspaceId);
+        } catch {
+          /* OpenCode reports the missing folder itself */
+        }
+        const p = conversationProjects.get(input.chatId);
+        if (p.kind === 'none' && p.source === 'explicit')
+          throw Error('OpenCode works inside a project folder. Choose a project for this conversation, or use Codex, Claude Code or Cursor without a project.');
+        if (open && p.kind === 'folder' && p.path.toLowerCase() !== open.toLowerCase())
+          throw Error(`OpenCode works in the folder open in the tools (${open}), but this conversation’s project is ${p.name}. Choose “Show in tools” in the project picker first.`);
+        if (open && p.kind === 'none') conversationProjects.set(input.chatId, { kind: 'path', path: open });
+      }
       return agents.create(input);
     case 'agent.resume':
       return agents.resume(input.workspaceId, input.id);
@@ -369,6 +388,37 @@ function saveWindow() {
       : mainWindow.getBounds();
   repository.saveSetting('window', { ...bounds, maximized: mainWindow.isMaximized() });
 }
+/** A conversation's project as the renderer shows it: plus the folder open in the tools and a scope key. */
+function projectView(chatId: string) {
+  const p = conversationProjects.get(chatId);
+  return { ...p, toolsPath: conversationProjects.toolsPath(), key: projectKey(p) };
+}
+/** An image inside `root` (after resolving links), for display only. */
+async function readImageIn(root: string, requested: string) {
+  const types: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp' };
+  const base = await realpath(root);
+  const absolute = isAbsolute(requested) ? normalize(requested) : resolve(base, requested);
+  const mime = types[extname(absolute).toLowerCase()];
+  if (!mime) throw new Error('Milo shows PNG, JPEG, GIF, WebP and BMP images only.');
+  const real = await realpath(absolute).catch(() => {
+    throw new Error('Image not found in this conversation’s folder.');
+  });
+  const rel = relative(base, real);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('This image is outside this conversation’s folder, so Milo does not open it.');
+  const info = await stat(real);
+  if (!info.isFile()) throw new Error('Not a file.');
+  if (info.size > 12 * 1024 * 1024) throw new Error(`This image is ${(info.size / 1048576).toFixed(1)} MiB; Milo shows images up to 12 MiB.`);
+  const data = await readFile(real);
+  return { path: rel.split(sep).join('/'), mime, dataUrl: `data:${mime};base64,${data.toString('base64')}`, bytes: data.length };
+}
+/** The tools' workspace ID when it is the conversation's own project (else none). */
+function sideWorkspace(chatId: string) {
+  const p = conversationProjects.get(chatId);
+  if (p.kind !== 'folder') return undefined;
+  const s = workspace.snapshot();
+  const open = s.recent.find((w) => w.id === s.activeId);
+  return open && open.path.toLowerCase() === p.path.toLowerCase() ? open.id : undefined;
+}
 function takeDirectory(token?: string): string | undefined {
   if (!token) return undefined;
   const grant = directoryGrants.get(token);
@@ -467,7 +517,11 @@ async function dispatch(operation: Operation, input: any) {
       }
       case 'cliRuntime.state': return cliRuntimes.state(input.runtime, input.chatId);
       case 'cliRuntime.configure': return cliRuntimes.configure(input.runtime, input.chatId, input);
-      case 'cliRuntime.send': return cliRuntimes.send(input.runtime, input.chatId, input.workspaceId, input.text);
+      case 'cliRuntime.send': {
+        // Attachments (v0.10.6): prepared before anything is sent; refused attachments send nothing.
+        const prepared = input.attachments?.length ? await attachments.forAgent(input.chatId, input.attachments) : null;
+        return cliRuntimes.send(input.runtime, input.chatId, input.workspaceId, input.text, prepared ? { block: prepared.block, files: prepared.files, saved: (messageId) => attachments.sentWith(input.chatId, messageId, prepared.refs) } : undefined);
+      }
       case 'cliRuntime.stop': await cliRuntimes.stop(input.chatId); return cliRuntimes.state(input.runtime, input.chatId);
       case 'cliRuntime.approve': return cliRuntimes.approve(input.runtime, input.chatId, input.approvalId, input.decision);
       case 'cliRuntime.answer': return cliRuntimes.answer(input.runtime, input.chatId, input.questionId, input.answers);
@@ -765,6 +819,19 @@ async function dispatch(operation: Operation, input: any) {
       if (input.mode === 'work' && SideChatService.isSide(repository, input.id))
         throw Error('Side Chat is advisory: it stays in read-only Chat mode. Promote it to a main conversation to work in the project.');
       repository.saveSetting(`chat.mode/${input.id}`, input.mode);
+      // Choosing Work in a conversation that never chose a project uses the folder open in the tools,
+      // recorded in the conversation and shown on its project chip (it can be changed there).
+      if (input.mode === 'work') {
+        const p = conversationProjects.get(input.id);
+        const open = conversationProjects.toolsPath();
+        if (p.kind === 'none' && p.source === 'default' && open && !cliRuntimes.busy(input.id))
+          try {
+            workspace.root(workspace.snapshot().activeId || '');
+            conversationProjects.set(input.id, { kind: 'path', path: open });
+          } catch {
+            /* the open folder is gone: the conversation keeps no project */
+          }
+      }
       return true;
     }
     case 'chat.draft':
@@ -932,18 +999,94 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'sidechat.list': return sideChats.list(input.parentId);
     case 'sidechat.create': return sideChats.create(input.parentId, input.runtime);
-    case 'sidechat.configure': return sideChats.configure(input.id, { mode: input.mode, strategy: input.strategy, custom: input.custom }, input.workspaceId);
-    case 'sidechat.inspect': return sideChats.inspect(input.id, input.workspaceId);
-    case 'sidechat.prepare': return sideChats.prepare(input.id, input.workspaceId);
+    // The main conversation's own project (v0.10.6): project facts and Git only when it has one and
+    // the tools show it; a conversation without a project sends none.
+    case 'sidechat.configure': return sideChats.configure(input.id, { mode: input.mode, strategy: input.strategy, custom: input.custom }, sideWorkspace(input.id));
+    case 'sidechat.inspect': return sideChats.inspect(input.id, sideWorkspace(input.id));
+    case 'sidechat.prepare': return sideChats.prepare(input.id, sideWorkspace(input.id));
     case 'sidechat.promote': return sideChats.promote(input.id);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
+    case 'project.forChat': return projectView(input.chatId);
+    case 'project.choices': return conversationProjects.choices();
+    case 'project.setForChat': {
+      if (input.target.kind === 'path') workspace.remember(input.target.path);
+      conversationProjects.set(input.chatId, input.target);
+      return projectView(input.chatId);
+    }
+    case 'project.chooseFolder': {
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose this conversation’s project folder', properties: ['openDirectory', 'dontAddToRecent'] });
+      if (chosen.canceled || !chosen.filePaths[0]) return null;
+      workspace.remember(chosen.filePaths[0]);
+      conversationProjects.set(input.chatId, { kind: 'path', path: chosen.filePaths[0] });
+      return projectView(input.chatId);
+    }
+    case 'project.image': {
+      // The conversation's own folder; conversations from before v0.10.6 may have used the shared chat folder.
+      const roots = [conversationProjects.root(input.chatId).root];
+      const legacy = join(app.getPath('userData'), 'cli-runtimes', 'chat-only');
+      if (repository.runtimeSessions(input.chatId).some((r) => r.directory?.toLowerCase() === legacy.toLowerCase())) roots.push(legacy);
+      let last: Error | null = null;
+      for (const root of roots)
+        try {
+          return await readImageIn(root, input.path);
+        } catch (e) {
+          last = e as Error;
+        }
+      throw last || new Error('Image not found.');
+    }
+    case 'project.showInTools': {
+      const p = conversationProjects.get(input.chatId);
+      if (p.kind !== 'folder') throw new Error('This conversation has no project.');
+      if (!p.available) throw new Error(p.error);
+      const open = workspace.snapshot();
+      if (open.recent.some((w) => w.id === open.activeId && w.path.toLowerCase() === p.path.toLowerCase())) return true;
+      if (agents.running) throw new Error('Stop the active OpenCode task before switching the folder open in the tools.');
+      if (dirtyFiles || terminals.count) {
+        const result = await dialog.showMessageBox(mainWindow!, {
+          type: 'warning',
+          title: 'Open in the tools?',
+          message: `Open ${p.name} in the files, editor and terminals?`,
+          detail: `${dirtyFiles} unsaved file(s) and ${terminals.count} terminal(s) in the folder open now. Unsaved changes are discarded and shells stop. Conversations keep their own projects.`,
+          buttons: ['Keep the open folder', `Open ${p.name}`],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        });
+        if (result.response !== 1) return false;
+      }
+      await agents.disconnect();
+      workspace.select(p.path);
+      dirtyFiles = 0;
+      terminals.closeAll();
+      return true;
+    }
     case 'hub.switchBranch': {
-      const root = workspace.root(workspace.snapshot().activeId || '');
+      // The conversation's own project (v0.10.6); without a conversation, the folder open in the tools.
+      const scope = input.chatId ? hub.scope(input.chatId) : null;
+      if (scope && scope.kind !== 'folder') throw new Error('No project selected. Select a project to switch its branch.');
+      if (scope && !scope.available) throw new Error(scope.error);
+      const root = scope ? scope.path : workspace.root(workspace.snapshot().activeId || '');
       const running = cliRuntimes.activeRuns().find((r) => r.running);
       const busy = agents?.running ? 'OpenCode is working.' : running ? `${running.runtime === 'claude-code' ? 'Claude Code' : running.runtime === 'codex' ? 'Codex' : 'Cursor'} is working.` : null;
-      return hub.switchBranch(root, input.branch, Boolean(input.remote), { busy, unsaved: dirtyFiles });
+      return hub.switchBranch(root, input.branch, Boolean(input.remote), { busy, unsaved: !scope || scope.inTools ? dirtyFiles : 0 });
+    }
+    case 'hub.diff': {
+      const scope = hub.scope(input.chatId);
+      if (!scope || scope.kind !== 'folder' || !scope.available) throw new Error('No project selected. Select a project to view its changes.');
+      return hub.diff(scope.path, input.path);
     }
     case 'hub.openWorktree': {
+      if (input.chatId) {
+        // Use the worktree for this conversation (its project changes, visibly; the tools stay as they are).
+        const scope = hub.scope(input.chatId);
+        if (!scope || scope.kind !== 'folder' || !scope.available) throw new Error('No project selected.');
+        const target = await hub.worktree(scope.path, input.path);
+        if (!target) throw new Error('That folder is not one of this repository’s worktrees.');
+        if (target.current) return true;
+        workspace.remember(target.path);
+        conversationProjects.set(input.chatId, { kind: 'path', path: target.path });
+        return true;
+      }
       const s = workspace.snapshot();
       const active = s.recent.find((x) => x.id === s.activeId);
       if (!active) throw new Error('Open a folder first.');
@@ -1207,6 +1350,7 @@ if (ownInstance)
         leases,
         // Created later in startup; read on each turn.
         plugins: () => plugins ?? null,
+        projects: () => conversationProjects ?? null,
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),
@@ -1244,6 +1388,17 @@ if (ownInstance)
         runtimeOf: (chatId) => antigravity.runtime(chatId),
         busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
         window: (chatId, runtime) => ((SIDE_RUNTIMES as readonly string[]).includes(runtime) ? cliRuntimes.contextWindow(chatId, runtime as 'codex') : null),
+        documents: (messages) => attachments.documents(messages),
+      });
+      conversationProjects = new ConversationProjects(repository, {
+        dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
+        recent: () => workspace.snapshot().recent,
+        toolsPath: () => {
+          const s = workspace.snapshot();
+          return s.recent.find((x) => x.id === s.activeId)?.path || null;
+        },
+        busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
+        detach: (chatId) => repository.forgetRuntimeSessions(chatId),
       });
       plugins = new PluginService(repository, {
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'plugins')),
@@ -1272,6 +1427,7 @@ if (ownInstance)
           return w ? { id: w.id, name: w.name, path: w.path } : null;
         },
         cli: cliRuntimes,
+        project: (chatId) => projectView(chatId),
         openCode: () => agents?.activeTurn() || null,
         browserTabs: () => preview.list(),
         terminals: () => terminals.list(),

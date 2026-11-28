@@ -37,10 +37,14 @@ export type ClaudeTurnOptions = {
 /**
  * Arguments for one headless turn. Containment on Windows relies on these rules and Milo's
  * approval tool, not on an OS sandbox:
- * - `manual` (ask first) in Work mode, `plan` plus read-only tools in Chat mode;
+ * - `manual` (ask first) in both modes; Chat mode (v0.10.6: a general assistant, not Plan mode) has
+ *   only read-only tools plus web search and fetch, each of which Milo asks you about first;
  * - no user or project settings, so `apiKeyHelper`, hooks and allow rules cannot load;
  * - only Milo's approval MCP server; every prompt goes to Milo.
  */
+/** Chat mode and Side Chat: nothing that writes files or runs commands. */
+export const CLAUDE_CHAT_TOOLS = ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'];
+
 export function claudeArguments(o: ClaudeTurnOptions) {
   const args = [
     '-p',
@@ -48,14 +52,14 @@ export function claudeArguments(o: ClaudeTurnOptions) {
     '--input-format', 'stream-json',
     '--verbose',
     '--include-partial-messages',
-    '--permission-mode', o.mode === 'work' ? 'manual' : 'plan',
+    '--permission-mode', 'manual',
     '--permission-prompts', 'host',
     '--permission-prompt-tool', `mcp__${APPROVAL_SERVER}__${APPROVAL_TOOL}`,
     '--mcp-config', o.mcpConfig,
     '--strict-mcp-config',
     '--setting-sources', '',
     ...(o.route === 'api-key' ? ['--bare'] : []),
-    ...(o.mode === 'chat' ? ['--tools', 'Read,Grep,Glob'] : []),
+    ...(o.mode === 'chat' ? ['--tools', CLAUDE_CHAT_TOOLS.join(',')] : []),
     ...(o.model && o.model !== 'default' ? ['--model', o.model] : []),
     ...(o.effort && CLAUDE_EFFORTS.includes(o.effort) ? ['--effort', o.effort] : []),
     ...(o.resume ? ['--resume', o.sessionId] : ['--session-id', o.sessionId]),

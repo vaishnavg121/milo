@@ -13,9 +13,12 @@ import {
   LayoutDashboard,
 } from 'lucide-react';
 import { RightDock, type DockTab } from '../components/RightDock';
-import { SideChatPanel } from '../components/SideChatPanel';
+import { SideChatPanel, askSideChat } from '../components/SideChatPanel';
+import { AskSideSelection } from '../components/AskSideSelection';
+import { ChatScope } from '../chatScope';
 import { WorkspaceHub } from '../components/WorkspaceHub';
 import { AnchoredPopover } from '../components/AnchoredPopover';
+import { PROJECT_CHANGED, ProjectChip } from '../components/ProjectPicker';
 import { appendToDraft } from '../../../shared/sideChat';
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { ChatDetail } from '../../../shared/contracts';
@@ -61,6 +64,8 @@ export function ChatView({
   const [panel, setPanel] = useState<{ open: boolean; tab: DockTab }>({ open: Boolean(panelPref?.open), tab: panelPref?.tab || 'side' });
   const [mainRuntime, setMainRuntime] = useState('opencode');
   const [attention, setAttention] = useState(0);
+  // The conversation area, for the "Ask Side Chat" selection action.
+  const [viewEl, setViewEl] = useState<HTMLDivElement | null>(null);
   // Workspace Hub is a pop-up anchored to its toolbar button: nothing behind it moves or resizes.
   const hubButton = useRef<HTMLButtonElement>(null);
   const [hubOpen, setHubOpen] = useState(false);
@@ -163,6 +168,8 @@ export function ChatView({
     try {
       await request('chat.mode', { id, mode: next });
       setMode(next);
+      // Work may have given a conversation without a project the open folder: refresh the chip and Hub.
+      window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId: id } }));
       if (next === 'chat') openTool?.(null);
     } catch (e) {
       setError((e as Error).message);
@@ -207,7 +214,14 @@ export function ChatView({
         }
       }}
     >
-      <div className="chat-view">
+      <div className="chat-view" ref={setViewEl}>
+        <AskSideSelection
+          root={viewEl}
+          onAsk={(excerpt, source) => {
+            if (!(panel.open && panel.tab === 'side')) showPanel({ open: true, tab: 'side' });
+            askSideChat({ parentId: id, excerpt, source });
+          }}
+        />
         <header className="chat-header">
           <div>
             <h1 title={chat.title}>
@@ -227,21 +241,25 @@ export function ChatView({
               </small>
             ) : (
               <div className="chat-context-line">
-                <select
-                  aria-label="Project"
-                  value={chat.projectId || ''}
-                  title={useAI ? workspace?.path : 'Conversation project'}
-                  onChange={(e) =>
-                    void attempt(() => update({ projectId: e.target.value || null }))
-                  }
-                >
-                  <option value="">{useAI && workspace ? workspace.name : 'Personal space'}</option>
-                  {data.projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                {useAI ? (
+                  <ProjectChip chatId={id} mode={mode} />
+                ) : (
+                  <select
+                    aria-label="Project"
+                    value={chat.projectId || ''}
+                    title="Conversation project"
+                    onChange={(e) =>
+                      void attempt(() => update({ projectId: e.target.value || null }))
+                    }
+                  >
+                    <option value="">Personal space</option>
+                    {data.projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {!useAI && (
                   <Button
                     aria-label="OpenCode"
@@ -257,10 +275,11 @@ export function ChatView({
               </div>
             )}
           </div>
-          <div className="interface-mode" aria-label="Milo interface mode">
+          <div className="interface-mode" role="group" aria-label="Milo interface mode">
             <Button
               disabled={busy}
               aria-pressed={mode === 'chat'}
+              title="Chat: ask, study, research and write. Agents answer without changing files. (Milo’s mode; an agent’s own modes, like OpenCode Build or Plan, stay in the composer.)"
               onClick={() => void switchMode('chat')}
             >
               Chat
@@ -268,6 +287,7 @@ export function ChatView({
             <Button
               disabled={busy}
               aria-pressed={mode === 'work'}
+              title="Work: agents may edit files and run commands in this conversation’s project, with your approval. (Milo’s mode; an agent’s own modes stay in the composer.)"
               onClick={() => void switchMode('work')}
             >
               Work
@@ -408,17 +428,19 @@ export function ChatView({
           </p>
         )}
         {chat.agentSessionId || useAI ? (
-          <AgentPanel
-            initialChoice={detail.pendingConfiguration || undefined}
-            chatId={id}
-            interfaceMode={mode}
-            draft={text}
-            onDraft={setText}
-            openSettings={openSettings}
-            reopenPicker={reopenPicker}
-            openChat={opened}
-            archivedMessages={messages}
-          />
+          <ChatScope.Provider value={id}>
+            <AgentPanel
+              initialChoice={detail.pendingConfiguration || undefined}
+              chatId={id}
+              interfaceMode={mode}
+              draft={text}
+              onDraft={setText}
+              openSettings={openSettings}
+              reopenPicker={reopenPicker}
+              openChat={opened}
+              archivedMessages={messages}
+            />
+          </ChatScope.Provider>
         ) : (
           <>
             <div className="message-scroll">

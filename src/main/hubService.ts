@@ -1,7 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { existsSync, readdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import nodePath from 'node:path';
+import type { ConversationProject } from '../shared/conversationProject';
 import type { Repository } from './database';
-import { safeBranchName, safeHost, type HubAgent, type HubAgentState, type HubGit, type HubPending, type HubState } from '../shared/hub';
+import { safeBranchName, safeHost, type HubAgent, type HubAgentState, type HubGit, type HubPending, type HubScope, type HubState } from '../shared/hub';
 import type { CliRuntimeService } from './cliRuntimeService';
 import type { ProjectIntelService } from './projectIntelService';
 import type { TelemetryService } from './telemetryService';
@@ -24,9 +28,13 @@ type Deps = {
   unsaved: () => number;
   /** Plugins (v0.10.5), absent in tests that do not need them. */
   plugins?: () => { list: () => Promise<{ plugins: import('../shared/plugins').PluginRecord[] }>; calls: (f: { chatId?: string }) => import('../shared/plugins').PluginToolCall[] } | null;
+  /** The conversation's own project (v0.10.6); absent in tests that do not need it. */
+  project?: (chatId: string) => ConversationProject & { key: string };
   /** Test seam. */
   git?: (root: string, args: string[]) => Promise<string>;
 };
+
+const norm = (p: string) => nodePath.resolve(p).toLowerCase().replace(/\\/g, '/').replace(/\/+$/, '');
 
 const LABEL: Record<string, string> = { codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity', milo: 'tried in Milo' };
 
@@ -48,15 +56,35 @@ export class HubService {
   }
 
   async gitState(root: string): Promise<HubGit> {
-    const empty: HubGit = { repository: false, error: '', branch: '', head: null, headSubject: '', upstream: null, ahead: null, behind: null, staged: 0, unstaged: 0, untracked: 0, files: [], truncated: false, commits: [], branches: [], remoteBranches: [], worktrees: [] };
+    const empty: HubGit = { repository: false, error: '', root: '', subfolder: '', operation: null, conflicts: 0, nested: [], branch: '', head: null, headSubject: '', upstream: null, ahead: null, behind: null, staged: 0, unstaged: 0, untracked: 0, files: [], truncated: false, commits: [], branches: [], remoteBranches: [], worktrees: [] };
+    // Repositories inside the project folder (first level only; dependencies and hidden folders skipped).
+    const nested: string[] = [];
     try {
-      const top = (await this.git(root, ['rev-parse', '--show-toplevel'])).trim();
-      if (!top) return { ...empty, error: 'Not a Git repository.' };
+      for (const d of readdirSync(root, { withFileTypes: true })) {
+        if (!d.isDirectory() || d.name.startsWith('.') || d.name === 'node_modules') continue;
+        if (existsSync(nodePath.join(root, d.name, '.git'))) nested.push(d.name);
+        if (nested.length >= 20) break;
+      }
+    } catch {
+      /* unreadable folder: reported by Git below */
+    }
+    let top = '';
+    try {
+      top = (await this.git(root, ['rev-parse', '--show-toplevel'])).trim();
+      if (!top) return { ...empty, nested, error: 'Not a Git repository.' };
     } catch (e) {
       const missing = (e as NodeJS.ErrnoException).code === 'ENOENT';
-      return { ...empty, error: missing ? 'Git is not installed.' : 'Not a Git repository.' };
+      return { ...empty, nested, error: missing ? 'Git is not installed.' : nested.length ? 'This folder is not a Git repository; it contains repositories (listed below).' : 'Not a Git repository.' };
     }
-    const g: HubGit = { ...empty, repository: true };
+    const g: HubGit = { ...empty, repository: true, nested, root: nodePath.resolve(top) };
+    const rel = nodePath.relative(nodePath.resolve(top), nodePath.resolve(root));
+    g.subfolder = rel && !rel.startsWith('..') ? rel.replace(/\\/g, '/') : '';
+    // A merge, rebase, cherry-pick, revert or bisect in progress.
+    const gitDir = (await this.git(root, ['rev-parse', '--absolute-git-dir']).catch(() => '')).trim();
+    if (gitDir) {
+      const has = (f: string) => existsSync(nodePath.join(gitDir, f));
+      g.operation = has('rebase-merge') || has('rebase-apply') ? 'rebase' : has('MERGE_HEAD') ? 'merge' : has('CHERRY_PICK_HEAD') ? 'cherry-pick' : has('REVERT_HEAD') ? 'revert' : has('BISECT_LOG') ? 'bisect' : null;
+    }
     // Branch, upstream and ahead/behind in one porcelain v2 status.
     const status = await this.git(root, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal']).catch(() => '');
     const entries = status.split('\0');
@@ -73,6 +101,7 @@ export class HubService {
         g.untracked++;
         if (g.files.length < 200) g.files.push({ path: line.slice(2), status: '??', staged: false });
       } else if (line[0] === '1' || line[0] === '2' || line[0] === 'u') {
+        if (line[0] === 'u') g.conflicts++;
         const parts = line.split(' ');
         const xy = parts[1] || '..';
         const path = line[0] === '2' ? parts.slice(9).join(' ') : line[0] === 'u' ? parts.slice(10).join(' ') : parts.slice(8).join(' ');
@@ -143,10 +172,26 @@ export class HubService {
     return this.gitState(root);
   }
 
+  /** The diff of one changed file (relative to the project folder), read-only. */
+  async diff(root: string, relative: string) {
+    const parts = relative.split(/[\\/]/);
+    if (!relative || nodePath.isAbsolute(relative) || parts.some((p) => p === '..' || p === '.git' || /^\.env(?:\.|$)/i.test(p))) throw new Error('That file’s diff is not available.');
+    const g = await this.gitState(root);
+    if (!g.repository) throw new Error(g.error || 'Not a Git repository.');
+    const changed = g.files.find((f) => f.path === relative || (g.subfolder && f.path === `${g.subfolder}/${relative}`));
+    if (!changed) return 'No changes reported for this file.';
+    const full = nodePath.join(g.root, changed.path);
+    if (!norm(full).startsWith(norm(g.root) + '/')) throw new Error('That file is outside the repository.');
+    if (changed.status === '??') {
+      const text = await readFile(full, 'utf8').catch(() => '');
+      return `Untracked file: ${changed.path}\n\n${text.slice(0, 200_000)}`;
+    }
+    return (await this.git(g.root, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', g.head ? 'HEAD' : '--cached', '--', changed.path]).catch((e) => (e as Error).message)).slice(0, 400_000);
+  }
+
   /** The worktree at `target`, if `git worktree list` for this repository names it. */
   async worktree(root: string, target: string) {
     const g = await this.gitState(root);
-    const norm = (p: string) => p.toLowerCase().replace(/\\/g, '/').replace(/\/+$/, '');
     return g.worktrees.find((w) => norm(w.path) === norm(target)) || null;
   }
 
@@ -174,8 +219,21 @@ export class HubService {
     }
   }
 
+  /** The conversation's project as the Hub shows it. */
+  scope(chatId?: string): HubScope | null {
+    if (!chatId || !this.deps.project) return null;
+    const p = this.deps.project(chatId);
+    const tools = this.deps.workspace();
+    if (p.kind === 'none') return { key: p.key, kind: 'none', name: 'No project', path: '', available: true, error: '', inTools: false, source: p.source };
+    return { key: p.key, kind: 'folder', name: p.name, path: p.path, available: p.available, error: p.error, inTools: Boolean(tools && norm(tools.path) === norm(p.path)), source: p.source };
+  }
+
   async state(chatId?: string, includeGit = true): Promise<HubState> {
-    const workspace = this.deps.workspace();
+    const tools = this.deps.workspace();
+    const scope = this.scope(chatId);
+    // Project-scoped data follows the conversation's project; the tools' folder is used only without one.
+    const workspace = scope ? (scope.kind === 'folder' && scope.inTools ? tools : null) : tools;
+    const gitRoot = scope ? (scope.kind === 'folder' && scope.available ? scope.path : null) : tools?.path || null;
     const parentOf = (id: string) => this.repo.setting<string | null>(`sidechat.parent/${id}`, null);
     // Agents: every Milo-managed turn that is running or waiting, main and side conversations alike.
     const agents: HubAgent[] = this.deps.cli.activeRuns().map((r) => ({
@@ -229,8 +287,9 @@ export class HubService {
 
     let project: HubState['project'] = null;
     let git: HubGit | null = null;
+    if (gitRoot && includeGit) git = await this.gitState(gitRoot);
+    if (scope?.kind === 'folder' && !workspace) project = { name: scope.name, facts: [], freshness: 'missing', lastCheck: null };
     if (workspace) {
-      if (includeGit) git = await this.gitState(workspace.path);
       const profile = this.deps.intel.profile(workspace.id);
       const freshness = profile ? (await this.deps.intel.freshness(workspace.id, profile)).status : 'missing';
       const recent = this.deps.telemetry.summary({ workspaceId: workspace.id }).recent;
@@ -249,7 +308,7 @@ export class HubService {
     let pluginCalls: HubState['pluginCalls'] = [];
     const service = this.deps.plugins?.();
     if (service) {
-      const list = (await service.list().catch(() => ({ plugins: [] }))).plugins.filter((p) => p.scope.kind === 'global' || p.scope.workspaceId === workspace?.id);
+      const list = (await service.list().catch(() => ({ plugins: [] }))).plugins.filter((p) => p.scope.kind === 'global' || (Boolean(workspace) && p.scope.workspaceId === workspace?.id));
       for (const p of list) {
         plugins.push({ id: p.id, name: p.name, state: p.enabled ? p.health.state : 'disabled', enabled: p.enabled, agents: Object.entries(p.runtimes).filter(([, on]) => on).map(([r]) => LABEL[r] || r), tools: p.discovery?.tools.length || 0, error: p.health.error });
         // A plugin an agent should use but cannot is something only you can fix.
@@ -274,7 +333,8 @@ export class HubService {
     }
     return {
       at: new Date().toISOString(),
-      workspace,
+      scope,
+      workspace: tools,
       git,
       browserTabs: this.deps.browserTabs().map((t) => ({ id: t.id, title: (t.title || safeHost(t.url) || 'New tab').slice(0, 120), host: safeHost(t.url), loading: t.loading, error: t.error, favicon: t.favicon || null })),
       terminals: this.deps.terminals(),

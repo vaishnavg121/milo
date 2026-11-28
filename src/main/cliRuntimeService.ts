@@ -36,6 +36,7 @@ import type { ExecutionOutcome } from '../shared/telemetry';
 import { withContext } from '../shared/handoff';
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
+import { same, type ConversationProjects } from './conversationProjects';
 
 /**
  * CLI versions whose live restriction checks all passed (docs: MILO_CODEX_CLAUDE_CODE_INTEGRATION_REPORT.md).
@@ -83,6 +84,8 @@ type ChatRun = {
   pluginTools?: Map<string, string[] | null>;
   /** When each plugin tool call started (for its duration). */
   pluginStarted: Map<string, number>;
+  /** Milo's read-only copies of PDFs and images attached in this conversation (Claude Code may Read them). */
+  attachedFiles: Set<string>;
   codexTurn: { threadId: string; turnId: string; server: CodexAppServer } | null;
   claudeTurn: ClaudeTurn | null;
   cursorTurn: { acp: CursorAcp; sessionId: string; tools: number } | null;
@@ -211,6 +214,8 @@ export class CliRuntimeService {
       leases?: ExecutionLeases;
       /** Plugins (v0.10.5): the servers each conversation hands to its runtime, and call attribution. */
       plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null;
+      /** Conversation projects (v0.10.6): each conversation's own folder, or none. */
+      projects?: () => Pick<ConversationProjects, 'get' | 'set' | 'root'> | null;
     },
   ) {}
 
@@ -708,6 +713,7 @@ export class CliRuntimeService {
       },
       pending: new Map(),
       pluginStarted: new Map(),
+      attachedFiles: new Set(),
       questions: new Map(),
       codexTurn: null,
       claudeTurn: null,
@@ -809,6 +815,34 @@ export class CliRuntimeService {
     return this.state(runtime, chatId);
   }
 
+  /**
+   * Where this conversation's agent runs (v0.10.6): the conversation's own project folder, or an
+   * isolated Milo-owned folder when it has none. The folder open in the shared tools is used only
+   * when a conversation that never chose a project starts Work mode, and that choice is recorded
+   * visibly in the conversation. The tools' workspace ID is attached only when it is the same folder.
+   */
+  private conversationRoot(chatId: string, workspaceId: string | undefined, mode: 'chat' | 'work') {
+    const projects = this.deps.projects?.();
+    if (!projects) return { ...this.root(workspaceId, mode), isolated: false };
+    let project = projects.get(chatId);
+    if (project.kind === 'none' && project.source === 'default' && mode === 'work' && workspaceId) {
+      let open: string | null = null;
+      try {
+        open = this.workspace.root(workspaceId);
+      } catch {
+        /* nothing open in the tools */
+      }
+      if (open) project = projects.set(chatId, { kind: 'path', path: open });
+    }
+    const { root, isolated } = projects.root(chatId);
+    // Before v0.10.6, conversations without a folder shared one neutral folder: keep their sessions there.
+    const legacy = path.join(this.deps.dataRoot, 'chat-only');
+    if (isolated && this.repo.runtimeSessions(chatId).some((r) => r.directory && same(r.directory, legacy))) return { root: legacy, workspaceId: null, isolated };
+    const tools = this.workspace.snapshot();
+    const open = tools.recent.find((w) => w.id === tools.activeId);
+    return { root, workspaceId: !isolated && open && same(open.path, root) ? open.id : null, isolated };
+  }
+
   private root(workspaceId: string | undefined, mode: 'chat' | 'work') {
     if (workspaceId) {
       try {
@@ -821,7 +855,13 @@ export class CliRuntimeService {
     return { root: path.join(this.deps.dataRoot, 'chat-only'), workspaceId: null };
   }
 
-  async send(runtime: CliRuntimeId, chatId: string, workspaceId: string | undefined, text: string) {
+  async send(
+    runtime: CliRuntimeId,
+    chatId: string,
+    workspaceId: string | undefined,
+    text: string,
+    attached?: { block: string; files: string[]; saved: (messageId: string) => void },
+  ) {
     const run = this.run(runtime, chatId);
     const s = run.state;
     if (isLive(s.turn)) throw Error('Wait for the current run, or stop it.');
@@ -830,11 +870,11 @@ export class CliRuntimeService {
     if (!s.gate.executionEnabled) throw Error(s.gate.reason);
     const mode = this.mode(chatId);
     if (mode === 'work' && !s.gate.workEnabled) throw Error(s.gate.workReason);
-    const { root, workspaceId: usedWorkspace } = this.root(workspaceId, mode);
+    const { root, workspaceId: usedWorkspace, isolated } = this.conversationRoot(chatId, workspaceId, mode);
     if (!usedWorkspace) await mkdir(root, { recursive: true });
     const row = this.repo.runtimeSession(chatId, runtime);
-    if (row?.directory && row.directory !== root)
-      throw Error('Open this conversation’s original folder to continue it.');
+    if (row?.directory && !same(row.directory, root))
+      throw Error('This conversation’s agent session belongs to another folder. Choose that project again, or start a new conversation.');
     // Fresh evidence before every run: the account must match the chosen route.
     const { account } = await this.status(runtime, true, s.route);
     if (!account.signedIn)
@@ -849,14 +889,15 @@ export class CliRuntimeService {
         throw Error(`${runtimeLabel[runtime]} no longer offers ${s.model}. Choose another model in the picker. Nothing was sent.`);
     }
     // One work-mode writer per folder: refuse before anything is saved or sent.
-    const lease = mode === 'work' && usedWorkspace && this.deps.leases ? ProjectIntelService.key(root) : null;
+    const lease = mode === 'work' && !isolated && (usedWorkspace || this.deps.projects) && this.deps.leases ? ProjectIntelService.key(root) : null;
     if (lease) {
       const claim = this.deps.leases!.acquire(lease, chatId, runtime, { persist: false, workspaceId: usedWorkspace });
       if (!claim.ok) throw Error(claim.reason);
     }
     run.lease = lease;
     try {
-      this.repo.addRuntimeMessage(chatId, 'user', text, { runtime });
+      const saved = this.repo.addRuntimeMessage(chatId, 'user', text, { runtime });
+      if (attached) attached.saved(saved.id);
       // Saved now (a new conversation was only a draft): the lease can be recorded as crash evidence.
       if (lease) this.deps.leases!.persist(lease);
     } catch (e) {
@@ -873,7 +914,9 @@ export class CliRuntimeService {
     run.streamed.clear();
     // An approved handoff rides along with this message (the saved message stays the user's own words).
     const context = HandoffService.consume(this.repo, chatId, runtime);
-    const sent = context ? withContext(context, text) : text;
+    for (const f of [...(attached?.files || []), ...this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, [])]) run.attachedFiles.add(path.resolve(f).toLowerCase());
+    const body = attached?.block ? `${text}\n\n${attached.block}` : text;
+    const sent = context ? withContext(context, body) : body;
     try {
       run.carriesHandoff = Boolean(context);
       if (runtime === 'codex') await this.sendCodex(run, root, usedWorkspace, sent);
@@ -1316,8 +1359,22 @@ export class CliRuntimeService {
       const decision = await this.ask(run, { id: randomUUID(), kind: 'tool', title: `Use ${plugin?.name || pluginCall[1]}: ${pluginCall[2]}`, detail: `${JSON.stringify(redactArgs(input)).slice(0, 600)}`, paths: [], choices: ['accept', 'decline'] });
       return decision === 'decline' ? { behavior: 'deny' as const, message: 'The user declined this in Milo.' } : { behavior: 'allow' as const };
     }
+    // Web research leaves this computer: asked every time, with the query or address shown.
+    if (/^(WebSearch|WebFetch)$/.test(toolName)) {
+      const target = String(input.query || input.url || '').slice(0, 300);
+      const decision = await this.ask(run, { id: randomUUID(), kind: 'tool', title: toolName === 'WebSearch' ? `Search the web: ${target}` : `Fetch a web page: ${target}`, detail: 'Claude Code sends this to the internet. Nothing from your files is attached unless it is in the query.', paths: [], choices: ['accept', 'decline'] });
+      return decision === 'decline' ? { behavior: 'deny' as const, message: 'The user declined this in Milo.' } : { behavior: 'allow' as const };
+    }
     if (run.state.mode === 'chat' && !/^(Read|Grep|Glob)$/.test(toolName))
       return { behavior: 'deny' as const, message: 'Chat mode is read-only. Switch to Work mode to make changes.' };
+    // Reading an attached PDF or image (Milo's read-only copy) is allowed in either mode.
+    const readTarget = ['file_path', 'path'].map((k) => input[k]).find((v): v is string => typeof v === 'string' && v.length > 0);
+    if (toolName === 'Read' && readTarget && run.attachedFiles.has(path.resolve(root, readTarget).toLowerCase())) return { behavior: 'allow' as const };
+    // Reading in Chat mode needs no approval, only the folder check.
+    if (run.state.mode === 'chat') {
+      if (readTarget && !(await acpResourceAllowed(root, path.resolve(root, readTarget)))) return { behavior: 'deny' as const, message: 'That path is outside this conversation’s folder.' };
+      return { behavior: 'allow' as const };
+    }
     const paths = ['file_path', 'notebook_path', 'path']
       .map((k) => input[k])
       .filter((v): v is string => typeof v === 'string' && v.length > 0)
