@@ -19,6 +19,10 @@ type Session = TerminalInfo & {
 };
 export class TerminalService {
   private sessions = new Map<string, Session>();
+  /** Running terminals (id, folder, process id) for the Workspace Hub. */
+  list() {
+    return [...this.sessions.values()].filter((s) => !s.exited).map((s) => ({ id: s.id, cwd: s.cwd, pid: s.pid }));
+  }
   get count() {
     return [...this.sessions.values()].filter((s) => !s.exited).length;
   }

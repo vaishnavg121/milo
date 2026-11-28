@@ -1,0 +1,99 @@
+/**
+ * Workspace Hub (v0.10.4): one read-only view of what is happening in the open folder, built from
+ * the services Milo already has (Git, browser tabs, terminals, runtimes, project intelligence,
+ * telemetry). Nothing here stages, commits, pushes, pulls, resets, checks out, merges or deletes.
+ */
+export type HubGit = {
+  repository: boolean;
+  error: string;
+  branch: string;
+  head: string | null;
+  headSubject: string;
+  upstream: string | null;
+  ahead: number | null;
+  behind: number | null;
+  staged: number;
+  unstaged: number;
+  untracked: number;
+  files: { path: string; status: string; staged: boolean }[];
+  truncated: boolean;
+  commits: { hash: string; subject: string; author: string; at: string }[];
+  branches: { name: string; current: boolean; upstream: string | null }[];
+  worktrees: { path: string; branch: string | null; current: boolean }[];
+};
+
+export type HubAgentState =
+  | 'idle'
+  | 'thinking'
+  | 'streaming'
+  | 'executing'
+  | 'running-tests'
+  | 'waiting-for-user'
+  | 'waiting-for-permission'
+  | 'cancelling'
+  | 'completed'
+  | 'stopped'
+  | 'failed';
+
+export type HubAgent = {
+  chatId: string;
+  /** The main conversation a side conversation belongs to. */
+  parentId: string | null;
+  title: string;
+  runtime: string;
+  /** The runtime id (codex, claude-code, cursor, opencode), for Stop. */
+  runtimeId: string;
+  model: string | null;
+  effort: string | null;
+  mode: 'chat' | 'work';
+  state: HubAgentState;
+  startedAt: string | null;
+  /** The runtime's latest reported activity (no invented progress). */
+  current: string | null;
+  approvals: number;
+  questions: number;
+};
+
+export type HubPending = {
+  kind: 'question' | 'permission' | 'authentication' | 'failed' | 'interrupted';
+  chatId: string | null;
+  parentId: string | null;
+  title: string;
+  detail: string;
+  runtime: string;
+};
+
+export type HubState = {
+  at: string;
+  workspace: { id: string; name: string; path: string } | null;
+  git: HubGit | null;
+  browserTabs: { id: string; title: string; host: string; loading: boolean; error: string }[];
+  terminals: { id: string; cwd: string; pid: number }[];
+  /** Unsaved editor buffers right now. */
+  unsaved: number;
+  agents: HubAgent[];
+  pending: HubPending[];
+  project: {
+    name: string;
+    facts: string[];
+    freshness: 'fresh' | 'stale' | 'missing';
+    lastCheck: { at: string; status: string; reason: string; afterLaterChanges: boolean } | null;
+  } | null;
+  usage: { runtime: string; inputTokens: number | null; outputTokens: number | null; contextWindow: number | null; source: string } | null;
+};
+
+export interface HubOperations {
+  /** `git: false` skips Git (the frequent light refresh); Git is read on open, on Refresh and occasionally. */
+  'hub.state': { input: { chatId?: string; git?: boolean }; output: HubState };
+}
+
+/** A browser address shown without its query string, fragment or credentials (sign-in links carry secrets there). */
+export function safeHost(url: string) {
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'about:') return url.slice(0, 40);
+    return `${u.host}${u.pathname === '/' ? '' : u.pathname}`.slice(0, 120);
+  } catch {
+    return '';
+  }
+}

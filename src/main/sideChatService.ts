@@ -28,7 +28,7 @@ const LABEL: Record<string, string> = { codex: 'Codex', 'claude-code': 'Claude C
 /**
  * Side conversations linked to a main conversation. Each one is an ordinary conversation (its own
  * id, native sessions, model, draft and history) that the sidebar does not list, pinned to Chat
- * mode (the runtime's read-only mode, outside the project folder). Before each question the main
+ * mode (the runtime's own read-only mode: it can read the project, never change it). Before each question the main
  * conversation's context is queued for it through the same path handoffs use.
  */
 export class SideChatService {

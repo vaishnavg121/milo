@@ -1,0 +1,305 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { MoreHorizontal, Plus, Send } from 'lucide-react';
+import { SIDE_RUNTIME_REASON, sideFinding, type SideChatSummary, type SideContextMode, type SideContextPreview, type SideRuntime } from '../../../shared/sideChat';
+import { runtimeLabel } from '../../../shared/runtimes';
+import { request, useMilo } from '../state';
+import { useAgent } from '../agentState';
+import { AgentPanel } from './AgentPanel';
+import { Button, IconButton } from './ui';
+import type { RuntimeControl } from './SessionToolbar';
+import type { Message } from '../../../shared/contracts';
+
+const MODES: [SideContextMode, string, string][] = [
+  ['follow', 'Follow Main Chat', 'Before each question, what is new in the main conversation is added.'],
+  ['snapshot', 'Snapshot', 'The main conversation as it is now, frozen and sent once.'],
+  ['custom', 'Custom', 'Only the main-conversation messages you pick, sent once.'],
+  ['independent', 'Independent', 'No main-conversation context.'],
+];
+const UNAVAILABLE: RuntimeControl['unavailable'] = { opencode: SIDE_RUNTIME_REASON.opencode, antigravity: SIDE_RUNTIME_REASON.antigravity };
+
+/**
+ * Side Chat: a separate conversation about the main one, with its own agent and model. Advisory:
+ * it runs in the runtime's read-only Chat mode (it can read the project, not change it); the main agent keeps working.
+ */
+export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: { parentId: string; mainLabel: string; openSettings?: RuntimeControl['setup']; openFull: (id: string) => void }) {
+  const { data, refresh, notify, attempt } = useMilo();
+  const { workspace } = useAgent();
+  const [list, setList] = useState<SideChatSummary[] | null>(null);
+  const [preview, setPreview] = useState<SideContextPreview | null>(null);
+  const [inspecting, setInspecting] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [picking, setPicking] = useState<string[] | null>(null);
+  const [parentMessages, setParentMessages] = useState<{ id: string; role: string; content: string }[]>([]);
+  const [error, setError] = useState('');
+  const [messages, setMessages] = useState<Message[]>([]);
+  const history = useRef<HTMLDivElement>(null);
+  const activeId = data.preferences.sideChatActive?.[parentId];
+  const active = list?.find((s) => s.id === activeId) || list?.[0] || null;
+  const ws = workspace?.id;
+
+  const load = useCallback(async () => {
+    try {
+      setList(await request('sidechat.list', { parentId }));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [parentId]);
+  useEffect(() => void load(), [load]);
+  // Draft per side conversation, kept like the main draft.
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    void request('chat.get', { id: active.id }).then((d) => live && setDraft(d.draft || ''));
+    setPreview(null);
+    return () => void (live = false);
+  }, [active?.id]);
+  useEffect(() => {
+    if (active) void request('chat.draft', { id: active.id, text: draft }).catch(() => {});
+  }, [draft, active?.id]);
+  // The side conversation's saved messages (it is not in the main snapshot): refreshed while open,
+  // re-rendered only when something changed.
+  useEffect(() => {
+    if (!active) return setMessages([]);
+    let live = true;
+    let last = '';
+    const read = () =>
+      void request('chat.get', { id: active.id })
+        .then((d) => {
+          const key = `${d.messages.length}:${d.messages.at(-1)?.id || ''}:${d.messages.at(-1)?.content.length || 0}`;
+          if (live && key !== last) {
+            last = key;
+            setMessages(d.messages);
+          }
+        })
+        .catch(() => {});
+    read();
+    const t = setInterval(() => document.visibilityState === 'visible' && read(), 1500);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [active?.id]);
+
+  const select = (id: string) =>
+    void attempt(async () => {
+      await request('preferences.update', { sideChatActive: { ...(data.preferences.sideChatActive || {}), [parentId]: id } });
+      await refresh();
+    });
+  const create = (runtime: SideRuntime) =>
+    void attempt(async () => {
+      setCreating(false);
+      const s = await request('sidechat.create', { parentId, runtime });
+      await load();
+      await request('preferences.update', { sideChatActive: { ...(data.preferences.sideChatActive || {}), [parentId]: s.id } });
+      await refresh();
+    });
+  const inspect = async () => {
+    if (!active) return;
+    try {
+      setPreview(await request('sidechat.inspect', { id: active.id, ...(ws ? { workspaceId: ws } : {}) }));
+      setInspecting(true);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const setMode = (mode: SideContextMode) =>
+    void attempt(async () => {
+      if (!active) return;
+      if (mode === 'custom') {
+        const d = await request('chat.get', { id: parentId });
+        setParentMessages(d.messages.filter((m) => m.role === 'user' || m.role === 'assistant').map((m) => ({ id: m.id, role: m.role, content: m.content })));
+        setPicking(d.messages.filter((m) => m.role === 'user').map((m) => m.id));
+        return;
+      }
+      await request('sidechat.configure', { id: active.id, mode, ...(ws ? { workspaceId: ws } : {}) });
+      await load();
+      if (inspecting) await inspect();
+    });
+  const applyCustom = () =>
+    void attempt(async () => {
+      if (!active || !picking) return;
+      await request('sidechat.configure', { id: active.id, mode: 'custom', custom: { messageIds: picking, layers: ['objective', 'history', 'project', 'evidence'] }, ...(ws ? { workspaceId: ws } : {}) });
+      setPicking(null);
+      await load();
+      await inspect();
+    });
+  /** Queue the main conversation's context just before the side question is sent. */
+  const beforeSend = useCallback(async () => {
+    if (!active) return;
+    const p = await request('sidechat.prepare', { id: active.id, ...(ws ? { workspaceId: ws } : {}) });
+    setPreview(p);
+    // The conversation needs the room once a question is on its way.
+    setInspecting(false);
+  }, [active?.id, ws]);
+
+  /** Send selected side text (or the last reply) to the main composer, appended, not sent. */
+  const sendToMain = async () => {
+    if (!active) return;
+    const selection = window.getSelection();
+    let text = selection && history.current && selection.rangeCount && history.current.contains(selection.anchorNode) ? selection.toString() : '';
+    if (!text.trim()) {
+      const d = await request('chat.get', { id: active.id });
+      text = [...d.messages].reverse().find((m) => m.role === 'assistant')?.content || '';
+    }
+    if (!text.trim()) return notify('Nothing to send yet: select text in Side Chat or wait for a reply.', true);
+    window.dispatchEvent(new CustomEvent('milo:append-draft', { detail: { chatId: parentId, text: sideFinding(text, runtimeLabel[active.runtime as 'codex'] || active.runtime) } }));
+    notify('Added to the Main Chat draft. Review it there; nothing was sent.');
+  };
+
+  const remove = () =>
+    void attempt(async () => {
+      setMenu(false);
+      if (!active) return;
+      if (await request('chat.remove', { id: active.id })) await load();
+    });
+  const promote = () =>
+    void attempt(async () => {
+      setMenu(false);
+      if (!active) return;
+      await request('sidechat.promote', { id: active.id });
+      await refresh();
+      openFull(active.id);
+    });
+  const rename = () =>
+    void attempt(async () => {
+      setMenu(false);
+      if (!active) return;
+      const title = window.prompt('Side chat name', active.title)?.trim();
+      if (!title) return;
+      await request('chat.update', { id: active.id, title: title.slice(0, 100) });
+      await load();
+    });
+
+  if (!list) return <div className="side-chat" aria-label="Side Chat"><p className="muted side-chat-empty">Loading…</p></div>;
+  return (
+    <div className="side-chat" aria-label="Side Chat">
+      <div className="side-chat-bar">
+        {list.length > 0 && active ? (
+          <select aria-label="Side conversations" value={active.id} onChange={(e) => select(e.target.value)}>
+            {list.map((s) => (
+              <option key={s.id} value={s.id}>{s.title}</option>
+            ))}
+          </select>
+        ) : (
+          <strong className="side-chat-title">Side Chat</strong>
+        )}
+        <div className="menu-container">
+          <IconButton label="New side chat" aria-expanded={creating} onClick={() => setCreating(!creating)}>
+            <Plus size={16} />
+          </IconButton>
+          {creating && (
+            <>
+              <div className="menu-dismiss" onClick={() => setCreating(false)} />
+              <div className="dropdown-menu" role="menu" aria-label="Agent for the new side chat">
+                {(['claude-code', 'codex', 'cursor'] as SideRuntime[]).map((r) => (
+                  <button key={r} role="menuitem" onClick={() => create(r)}>{runtimeLabel[r]}</button>
+                ))}
+                <p className="menu-note">OpenCode and Antigravity cannot run a side session here.</p>
+              </div>
+            </>
+          )}
+        </div>
+        {active && (
+          <div className="menu-container">
+            <IconButton label="Side chat actions" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+              <MoreHorizontal size={16} />
+            </IconButton>
+            {menu && (
+              <>
+                <div className="menu-dismiss" onClick={() => setMenu(false)} />
+                <div className="dropdown-menu" role="menu">
+                  <button role="menuitem" onClick={rename}>Rename</button>
+                  <button role="menuitem" onClick={() => (setMenu(false), openFull(active.id))}>Open in full conversation</button>
+                  <button role="menuitem" onClick={promote}>Promote to main conversation</button>
+                  <button role="menuitem" onClick={remove}>Delete…</button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {error && <p role="alert" className="inline-error">{error}</p>}
+      {!active ? (
+        <div className="side-chat-empty">
+          <p>Ask a separate agent about this conversation while {mainLabel} keeps working.</p>
+          <p className="muted">It gets the main conversation through Milo’s context engine and runs read-only: it can read the project but not change it.</p>
+          <div className="settings-actions">
+            {(['claude-code', 'codex', 'cursor'] as SideRuntime[]).map((r) => (
+              <Button key={r} onClick={() => create(r)}>Ask {runtimeLabel[r]}</Button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="side-context" role="group" aria-label="Main Chat context">
+            <select aria-label="Context mode" value={active.mode} onChange={(e) => setMode(e.target.value as SideContextMode)} title={MODES.find((m) => m[0] === active.mode)?.[2]}>
+              {MODES.map(([id, label]) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </select>
+            <span className="side-context-state" role="status">
+              {active.mode === 'independent' ? 'Not linked' : active.syncedAt ? `Linked · synced ${new Date(active.syncedAt).toLocaleTimeString()}` : `Linked to ${mainLabel}’s conversation`}
+            </span>
+            <Button variant="ghost" onClick={() => (inspecting ? setInspecting(false) : void inspect())} aria-expanded={inspecting}>
+              {inspecting ? 'Hide context' : 'Inspect context'}
+            </Button>
+            {inspecting && <Button variant="ghost" onClick={() => void inspect()}>Refresh</Button>}
+          </div>
+          {picking && (
+            <div className="side-pick" role="group" aria-label="Pick main-conversation messages">
+              <p className="muted">Pick the messages the side agent gets (sent once with your next question).</p>
+              <ul>
+                {parentMessages.map((m) => (
+                  <li key={m.id}>
+                    <label className="check-row">
+                      <input type="checkbox" checked={picking.includes(m.id)} onChange={(e) => setPicking(e.target.checked ? [...picking, m.id] : picking.filter((x) => x !== m.id))} />
+                      <span><strong>{m.role === 'user' ? 'You' : mainLabel}</strong> · {m.content.slice(0, 120)}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <div className="settings-actions">
+                <Button variant="primary" disabled={!picking.length} onClick={applyCustom}>Use {picking.length} message{picking.length === 1 ? '' : 's'}</Button>
+                <Button variant="ghost" onClick={() => setPicking(null)}>Cancel</Button>
+              </div>
+            </div>
+          )}
+          {inspecting && preview && (
+            <div className="side-preview" aria-label="Prepared context">
+              <p>
+                {preview.summary} {preview.text ? `About ${preview.tokens.toLocaleString('en-US')} tokens${preview.budgetTokens ? ` of a ${preview.budgetTokens.toLocaleString('en-US')}-token budget` : ''}.` : ''}
+              </p>
+              {preview.mainBusy && <p className="muted">{mainLabel} is still working; its current turn is added when it finishes.</p>}
+              {preview.warnings.map((w) => (
+                <p key={w} className="muted">{w}</p>
+              ))}
+              {preview.text && <pre className="side-preview-text">{preview.text}</pre>}
+            </div>
+          )}
+          <div className="side-chat-history" ref={history}>
+            <AgentPanel
+              key={active.id}
+              chatId={active.id}
+              interfaceMode="chat"
+              draft={draft}
+              onDraft={setDraft}
+              openSettings={openSettings}
+              beforeSend={beforeSend}
+              unavailable={UNAVAILABLE}
+              openChat={openFull}
+              archivedMessages={messages}
+            />
+          </div>
+          <div className="side-chat-foot">
+            <span className="muted">Read-only · {runtimeLabel[active.runtime as 'codex'] || active.runtime} · separate from {mainLabel}</span>
+            <Button onClick={() => void sendToMain()} title="Adds the selected text (or the last reply) to the Main Chat draft, quoted. Nothing is sent.">
+              <Send size={14} /> Send to Main Chat
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

@@ -35,6 +35,10 @@ export type RuntimeControl = {
   adopt?: (runtime: CodingRuntime) => void;
   /** Put a request to continue the unfinished task in the composer (the user sends it). */
   continueTask?: () => void;
+  /** Runs just before a message is sent (Side Chat queues the main conversation's context here). */
+  beforeSend?: () => Promise<void>;
+  /** Runtimes this conversation may not use, with the reason (Side Chat: OpenCode, Antigravity). */
+  unavailable?: Partial<Record<CodingRuntime, string>>;
 };
 
 type Row = {

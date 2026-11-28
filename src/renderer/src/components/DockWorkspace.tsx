@@ -261,6 +261,21 @@ export function DockWorkspace({
     window.addEventListener('milo:open-file', take);
     return () => window.removeEventListener('milo:open-file', take);
   }, []);
+  // Workspace Hub: bring an existing tab (editor file, terminal, browser) to the front of its pane.
+  useEffect(() => {
+    const focus = (e: Event) => {
+      const id = (e as CustomEvent<{ id: string }>).detail?.id;
+      const layout = current.current;
+      const pane = layout.panes.findIndex((p) => p.tabs.includes(id));
+      if (pane < 0) return;
+      setActivePane(pane);
+      update({ ...layout, panes: layout.panes.map((p, n) => (n === pane ? { ...p, active: id } : p)) });
+      const tab = layout.tabs.find((t) => t.id === id);
+      if (tab?.path) work.setActive(tab.path);
+    };
+    window.addEventListener('milo:focus-tab', focus);
+    return () => window.removeEventListener('milo:focus-tab', focus);
+  }, []);
   async function close(id: string, confirmed = false) {
     const tab = current.current.tabs.find((t) => t.id === id);
     if (!tab) return;

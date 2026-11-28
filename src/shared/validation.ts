@@ -564,6 +564,7 @@ export const schemas = {
   'sidechat.inspect': z.strictObject({ id, workspaceId: id.optional() }),
   'sidechat.prepare': z.strictObject({ id, workspaceId: id.optional() }),
   'sidechat.promote': z.strictObject({ id }),
+  'hub.state': z.strictObject({ chatId: id.optional(), git: z.boolean().optional() }),
   'app.info': empty,
   'app.openFolder': z.strictObject({ target: z.enum(['data', 'logs']) }),
   'app.diagnostics': empty,

@@ -9,7 +9,14 @@ import {
   Folder,
   Globe,
   GitBranch,
+  MessagesSquare,
+  LayoutDashboard,
 } from 'lucide-react';
+import { RightDock, type DockTab } from '../components/RightDock';
+import { SideChatPanel } from '../components/SideChatPanel';
+import { WorkspaceHub } from '../components/WorkspaceHub';
+import { appendToDraft } from '../../../shared/sideChat';
+import { runtimeLabel } from '../../../shared/runtimes';
 import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from '../components/AttachmentTray';
@@ -48,6 +55,35 @@ export function ChatView({
     [useAI, setAI] = useState(true),
     [mode, setMode] = useState<'chat' | 'work'>('chat');
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
+  // The right-hand panel (Side Chat, Workspace Hub): open state and tab are remembered.
+  const panelPref = data.preferences.rightPanel;
+  const [panel, setPanel] = useState<{ open: boolean; tab: DockTab }>({ open: Boolean(panelPref?.open), tab: panelPref?.tab || 'side' });
+  const [mainRuntime, setMainRuntime] = useState('opencode');
+  const [attention, setAttention] = useState(0);
+  const showPanel = (next: { open: boolean; tab: DockTab }) => {
+    setPanel(next);
+    void request('preferences.update', { rightPanel: { open: next.open, tab: next.tab, width: data.preferences.rightPanel?.width || 420 } }).catch(() => {});
+  };
+  const togglePanel = (tab: DockTab) => showPanel(panel.open && panel.tab === tab ? { open: false, tab } : { open: true, tab });
+  useEffect(() => {
+    let live = true;
+    void request('runtime.get', { chatId: id }).then((r) => live && setMainRuntime(r)).catch(() => {});
+    return () => void (live = false);
+  }, [id, data.chats.find((c) => c.id === id)?.updatedAt]);
+  useEffect(() => {
+    const toggle = (e: Event) => togglePanel((e as CustomEvent<{ tab: DockTab }>).detail.tab);
+    // Side Chat findings land in this conversation's draft, appended (never sent, never replacing it).
+    const append = (e: Event) => {
+      const { chatId, text: addition } = (e as CustomEvent<{ chatId: string; text: string }>).detail;
+      if (chatId === id) setText((current) => appendToDraft(current, addition));
+    };
+    window.addEventListener('milo:toggle-panel', toggle);
+    window.addEventListener('milo:append-draft', append);
+    return () => {
+      window.removeEventListener('milo:toggle-panel', toggle);
+      window.removeEventListener('milo:append-draft', append);
+    };
+  });
   const draftInitialized = useRef(false);
   const submitting = useRef(false);
   const updatedAt = data.chats.find((c) => c.id === id)?.updatedAt;
@@ -126,7 +162,7 @@ export function ChatView({
   const { chat, messages } = detail;
   return (
     <div
-      className="chat-layout clean-conversation"
+      className={`chat-layout clean-conversation${panel.open ? ' has-right-dock' : ''}`}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         if (useAI || chat.agentSessionId) return;
@@ -209,6 +245,25 @@ export function ChatView({
             </Button>
           </div>
           <div className="chat-header-actions">
+            <IconButton
+              label="Side chat"
+              title="Side chat (Ctrl+Shift+J): ask another agent about this conversation"
+              aria-pressed={panel.open && panel.tab === 'side'}
+              className="toolbar-panel-button"
+              onClick={() => togglePanel('side')}
+            >
+              <MessagesSquare size={16} />
+            </IconButton>
+            <IconButton
+              label="Workspace hub"
+              title="Workspace hub (Ctrl+Shift+B): Git, tabs, terminals, agents and what needs you"
+              aria-pressed={panel.open && panel.tab === 'hub'}
+              className="toolbar-panel-button"
+              onClick={() => togglePanel('hub')}
+            >
+              <LayoutDashboard size={16} />
+              {attention > 0 && <span className="toolbar-attention" aria-label={`${attention} waiting for you`} />}
+            </IconButton>
             {mode === 'chat' && <IconButton label="Open browser" onClick={()=>openTool?.('browser')}><Globe size={16}/></IconButton>}
             {mode === 'work' && (
               <Button
@@ -419,6 +474,24 @@ export function ChatView({
           </Dialog>
         )}
       </div>
+      {panel.open && (
+        <RightDock
+          tab={panel.tab}
+          tabs={[
+            ['side', 'Side Chat'],
+            ['hub', 'Workspace Hub'],
+          ]}
+          attention={{ hub: attention }}
+          onTab={(tab) => showPanel({ open: true, tab })}
+          onClose={() => showPanel({ open: false, tab: panel.tab })}
+        >
+          {panel.tab === 'side' ? (
+            <SideChatPanel parentId={id} mainLabel={runtimeLabel[mainRuntime as 'codex'] || 'OpenCode'} openSettings={openSettings} openFull={opened} />
+          ) : (
+            <WorkspaceHub chatId={id} openTool={openTool} openChat={opened} onAttention={setAttention} />
+          )}
+        </RightDock>
+      )}
     </div>
   );
 }

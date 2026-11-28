@@ -278,7 +278,7 @@ function CliPicker({
               </div>
             ) : (
               <>
-                <RuntimeSwitch current={runtime} disabled={live} onSelect={(id) => void switchTo(id)} />
+                <RuntimeSwitch current={runtime} disabled={live} unavailable={control.unavailable} onSelect={(id) => void switchTo(id)} />
                 {handoff ? null : !ready ? (
                   <div className="quick-empty">
                     <p role="status">
@@ -493,6 +493,7 @@ export function CliRuntimePanel({
   const sendText = (message: string) =>
     act(async () => {
       lastPrompt.current = message;
+      await control.beforeSend?.();
       const next = await request('cliRuntime.send', { ...input, text: message });
       if (message === text) setText('');
       void refresh();

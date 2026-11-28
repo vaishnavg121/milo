@@ -66,6 +66,7 @@ import { ProjectIntelService } from './projectIntelService';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
 import { SideChatService } from './sideChatService';
+import { HubService } from './hubService';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
@@ -104,6 +105,7 @@ let telemetry: TelemetryService;
 let projectIntel: ProjectIntelService;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
+let hub: HubService;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
@@ -748,7 +750,7 @@ async function dispatch(operation: Operation, input: any) {
         await agents.interfaceMode(session.workspaceId, session.id, input.mode);
       }
       if (input.mode === 'work' && SideChatService.isSide(repository, input.id))
-        throw Error('Side Chat is advisory: it stays in Chat mode, read-only and outside the project. Promote it to a main conversation to work in the project.');
+        throw Error('Side Chat is advisory: it stays in read-only Chat mode. Promote it to a main conversation to work in the project.');
       repository.saveSetting(`chat.mode/${input.id}`, input.mode);
       return true;
     }
@@ -885,6 +887,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'sidechat.inspect': return sideChats.inspect(input.id, input.workspaceId);
     case 'sidechat.prepare': return sideChats.prepare(input.id, input.workspaceId);
     case 'sidechat.promote': return sideChats.promote(input.id);
+    case 'hub.state': return hub.state(input.chatId, input.git !== false);
   }
 }
 
@@ -1157,6 +1160,21 @@ if (ownInstance)
         runtimeOf: (chatId) => antigravity.runtime(chatId),
         busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
         window: (chatId, runtime) => ((SIDE_RUNTIMES as readonly string[]).includes(runtime) ? cliRuntimes.contextWindow(chatId, runtime as 'codex') : null),
+      });
+      hub = new HubService(repository, {
+        workspace: () => {
+          const s = workspace.snapshot();
+          const w = s.recent.find((x) => x.id === s.activeId);
+          return w ? { id: w.id, name: w.name, path: w.path } : null;
+        },
+        cli: cliRuntimes,
+        openCode: () => agents?.activeTurn() || null,
+        browserTabs: () => preview.list(),
+        terminals: () => terminals.list(),
+        intel: projectIntel,
+        telemetry,
+        accounts: () => accountHub.snapshot(),
+        unsaved: () => dirtyFiles,
       });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));

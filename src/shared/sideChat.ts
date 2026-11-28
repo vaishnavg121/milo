@@ -1,8 +1,8 @@
 /**
  * Side Chat (v0.10.4): a separate conversation linked to a main conversation, with its own agent,
  * model, native session, draft and history. It reads the main conversation through Milo's context
- * engine and runs advisory only: the runtime's own read-only (Chat) mode, in a folder outside the
- * project. Nothing it says goes to the main conversation unless you send it there.
+ * engine and runs advisory only, in the runtime's own read-only (Chat) mode: it can read the project
+ * but not change it. Nothing it says goes to the main conversation unless you send it there.
  */
 import type { HandoffLayer } from './handoff';
 

@@ -187,6 +187,16 @@ export class AgentService {
     return model?.contextLimit ? { tokens: model.contextLimit, model: model.id, source: `reported by OpenCode for ${model.id}` } : null;
   }
 
+  /** The OpenCode turn that is running or waiting, for the Workspace Hub. */
+  activeTurn() {
+    const s = this.selected;
+    if (!s || !['running', 'permission', 'stopping'].includes(s.state)) return null;
+    let title = 'OpenCode conversation';
+    try {
+      title = this.repo.chat(s.chatId).chat.title;
+    } catch {}
+    return { chatId: s.chatId, state: s.state, model: s.modelId ? `${s.providerId}/${s.modelId}` : null, title };
+  }
   /** The conversation the selected session belongs to, when `id` is the selected session. */
   sessionChat(id: string) {
     return this.selected?.id === id ? this.selected.chatId : null;

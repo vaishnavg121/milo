@@ -13,6 +13,7 @@ import './styles/accounts.css';
 import './styles/interaction.css';
 import './styles/settings-system.css';
 import './styles/typography.css';
+import './styles/panels.css';
 import { App } from './App';
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

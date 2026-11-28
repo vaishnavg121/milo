@@ -712,7 +712,8 @@ export class CliRuntimeService {
   }
 
   private mode(chatId: string): 'chat' | 'work' {
-    // A side conversation (v0.10.4) is advisory: always the runtime's read-only Chat mode, outside the project.
+    // A side conversation (v0.10.4) is advisory: always the runtime's read-only Chat mode (it may read the
+    // project; Codex's read-only sandbox, Claude Code's read-only tools and Cursor's declined permissions stop writes).
     if (this.repo.setting<string | null>(`sidechat.parent/${chatId}`, null)) return 'chat';
     return this.repo.setting<'chat' | 'work'>(`chat.mode/${chatId}`, 'chat');
   }
@@ -1489,6 +1490,34 @@ export class CliRuntimeService {
     const model = this.choice(chatId, runtime).model || 'default';
     const tokens = this.repo.setting<number | null>(`cliRuntime.window/${runtime}/${model}`, null);
     return tokens ? { tokens, model, source: `reported by ${runtimeLabel[runtime]} for ${model === 'default' ? 'its default model' : model}` } : null;
+  }
+
+  /**
+   * Turns that are running or waiting on the user, and recent ends, for the Workspace Hub: only what
+   * the runtime reported (no progress is invented).
+   */
+  activeRuns() {
+    const out: { chatId: string; runtime: CliRuntimeId; model: string | null; effort: string | null; mode: 'chat' | 'work'; turn: string; startedAt: number | null; current: string | null; approvals: number; questions: number; issue: string | null; running: boolean }[] = [];
+    for (const run of this.runs.values()) {
+      const s = run.state;
+      const last = [...s.activity].reverse().find((a) => a.kind === 'command' || a.kind === 'file' || a.kind === 'tool');
+      if (!isLive(s.turn) && !run.pending.size && !run.questions.size && s.turn !== 'error') continue;
+      out.push({
+        chatId: s.chatId,
+        runtime: s.runtime,
+        model: s.model,
+        effort: s.effort,
+        mode: this.mode(s.chatId),
+        turn: s.turn,
+        startedAt: s.clock.startedAt,
+        current: last ? `${last.kind === 'command' ? 'Running' : last.kind === 'file' ? 'Editing' : 'Using'} ${(last.command || last.title).slice(0, 120)}${last.status ? ` (${last.status})` : ''}` : s.text ? 'Writing a reply' : null,
+        approvals: run.pending.size,
+        questions: run.questions.size,
+        issue: s.turn === 'error' ? s.issue?.message || s.error || 'The turn failed.' : null,
+        running: isLive(s.turn),
+      });
+    }
+    return out;
   }
 
   /** Why this conversation cannot switch runtime right now, or null. */

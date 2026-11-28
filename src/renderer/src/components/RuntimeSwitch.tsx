@@ -58,10 +58,13 @@ export function RuntimeSwitch({
   current,
   disabled,
   onSelect,
+  unavailable = {},
 }: {
   current: CodingRuntime;
   disabled?: boolean;
   onSelect: (runtime: CodingRuntime) => void;
+  /** Runtimes this conversation cannot use, with the reason (shown, not hidden). */
+  unavailable?: Partial<Record<CodingRuntime, string>>;
 }) {
   const availability = useRuntimeAvailability();
   const { snapshot } = useAccounts();
@@ -81,7 +84,7 @@ export function RuntimeSwitch({
       ],
     };
   };
-  const notes = RUNTIME_NAMES.filter(([id]) => id !== current && availability[id].problem);
+  const notes = RUNTIME_NAMES.filter(([id]) => id !== current && availability[id].problem && !unavailable[id]);
   const act = (id: CodingRuntime, action: Availability['action']) => {
     // Install and Connect happen in the picker of that runtime; only explanations open Settings.
     if (action === 'connect' || action === 'reconnect' || action === 'install') onSelect(id);
@@ -95,9 +98,9 @@ export function RuntimeSwitch({
             key={id}
             type="button"
             aria-pressed={id === current}
-            disabled={disabled}
-            data-availability={availability[id].level}
-            title={availability[id].problem ? `${title}: ${availability[id].problem}` : title}
+            disabled={disabled || Boolean(unavailable[id])}
+            data-availability={unavailable[id] ? 'off' : availability[id].level}
+            title={unavailable[id] ? `${title}: ${unavailable[id]}` : availability[id].problem ? `${title}: ${availability[id].problem}` : title}
             onClick={() => id !== current && onSelect(id)}
           >
             <ReadyDot readiness={readiness(id)} />
