@@ -6,6 +6,7 @@
  */
 import type { AccountStatus } from './accounts';
 import type { CliModel } from './runtimes';
+import { capabilityLabel, type PluginCapability, type PluginCapabilityRecord } from './plugins';
 
 export type CandidateRuntime = 'codex' | 'claude-code' | 'cursor' | 'opencode' | 'antigravity';
 
@@ -42,6 +43,11 @@ export type TaskRequirements = {
   minContextTokens: number | null;
   /** Runtimes the user excluded for this task. */
   excluded: CandidateRuntime[];
+  /**
+   * v0.10.5: capabilities the task needs from plugins (documentation, repositories, browser…).
+   * A runtime qualifies only if a ready, signed-in plugin with that capability is allowed for it.
+   */
+  needsCapabilities?: PluginCapability[];
 };
 
 /** Facts Milo already has about one runtime right now (accounts, gates, catalog). */
@@ -66,8 +72,16 @@ export type Candidate = {
   models: number;
 };
 
+/**
+ * The plugins that could serve one capability for one runtime right now: enabled, ready, signed in
+ * and allowed for that runtime. Facts only; Milo still asks before each tool that changes something.
+ */
+export function pluginsFor(capability: PluginCapability, runtime: CandidateRuntime, plugins: PluginCapabilityRecord[]) {
+  return plugins.filter((p) => p.health === 'ready' && p.authReady && p.runtimes.includes(runtime) && p.capabilities.includes(capability)).map((p) => p.id);
+}
+
 /** Deterministic: the same requirements and facts always give the same answer, in a fixed order. */
-export function eligibleCandidates(task: TaskRequirements, facts: RuntimeFacts[]): Candidate[] {
+export function eligibleCandidates(task: TaskRequirements, facts: RuntimeFacts[], plugins: PluginCapabilityRecord[] = []): Candidate[] {
   const order: CandidateRuntime[] = ['codex', 'claude-code', 'cursor', 'opencode', 'antigravity'];
   return order.map((runtime) => {
     const cap = RUNTIME_CAPABILITIES[runtime];
@@ -87,6 +101,8 @@ export function eligibleCandidates(task: TaskRequirements, facts: RuntimeFacts[]
     if (runtime !== 'antigravity' && f && f.installed && f.connected && f.models.length === 0) reasons.push('No models available.');
     if (task.minContextTokens && f?.contextTokens && f.contextTokens < task.minContextTokens)
       reasons.push(`Context window ${f.contextTokens.toLocaleString()} is below ${task.minContextTokens.toLocaleString()} tokens.`);
+    for (const need of task.needsCapabilities || [])
+      if (!pluginsFor(need, runtime, plugins).length) reasons.push(`No ready plugin to ${capabilityLabel[need].toLowerCase()} is allowed for ${cap.label}.`);
     return { runtime, label: cap.label, eligible: reasons.length === 0, reasons: [...new Set(reasons)], models: f?.models.length || 0 };
   });
 }

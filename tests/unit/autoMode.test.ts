@@ -37,3 +37,22 @@ test('Auto Mode eligibility is deterministic and lists every reason', () => {
 test('Jev is not a coding runtime candidate', () => {
   assert.ok(!Object.keys(RUNTIME_CAPABILITIES).some((k) => /jev|typesafe/i.test(k)));
 });
+
+test('plugin capabilities (v0.10.5): a task that needs one is eligible only where a ready, signed-in plugin is allowed', async () => {
+  const { eligibleCandidates, pluginsFor } = await import('../../src/shared/autoMode');
+  const ready = { installed: true, connected: true, executionBlocked: '', workBlocked: '', models: [{ id: 'm', name: 'M', images: true, verified: true }], contextTokens: 200000 };
+  const facts = (['codex', 'claude-code', 'cursor'] as const).map((runtime) => ({ runtime, ...ready }));
+  const plugins = [
+    { id: 'docs', name: 'Docs', trust: 'official' as const, capabilities: ['documentation' as const, 'network' as const], runtimes: ['codex' as const], tools: [], authReady: true, health: 'ready' as const, scope: 'global' as const, requiresApproval: true, sideChatTools: [], calls: { total: 0, failed: 0, medianMs: null } },
+    { id: 'gh', name: 'GitHub', trust: 'official' as const, capabilities: ['read-repositories' as const], runtimes: ['claude-code' as const, 'codex' as const], tools: [], authReady: false, health: 'auth-required' as const, scope: 'global' as const, requiresApproval: true, sideChatTools: [], calls: { total: 0, failed: 0, medianMs: null } },
+  ];
+  const task = { needsWork: false, needsImages: false, minContextTokens: null, excluded: [], needsCapabilities: ['documentation' as const] };
+  const r = eligibleCandidates(task, facts, plugins);
+  assert.equal(r.find((c) => c.runtime === 'codex')?.eligible, true);
+  assert.match(r.find((c) => c.runtime === 'claude-code')!.reasons.join(' '), /No ready plugin to look up documentation is allowed for Claude Code/);
+  // A plugin that needs sign-in does not count; the same input always gives the same answer.
+  assert.deepEqual(pluginsFor('read-repositories', 'codex', plugins), []);
+  assert.deepEqual(eligibleCandidates(task, facts, plugins), r);
+  // Without plugin needs nothing changes for existing callers.
+  assert.equal(eligibleCandidates({ ...task, needsCapabilities: [] }, facts).filter((c) => c.eligible).length, 3);
+});
