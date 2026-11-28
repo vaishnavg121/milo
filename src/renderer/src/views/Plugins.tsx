@@ -13,6 +13,9 @@ import {
   stateLabel,
   type ExternalServer,
   type PluginDraft,
+  type PluginOperations,
+  type PluginDependency,
+  dependencyFor,
   type PluginLogLine,
   type PluginRecord,
   type PluginRuntime,
@@ -29,7 +32,7 @@ const TABS: [PluginsTab, string][] = [
   ['runtimes', 'Runtimes'],
   ['diagnostics', 'Diagnostics'],
 ];
-const trustLabel = { official: 'Official', reference: 'MCP reference', 'third-party': 'Third party', custom: 'Added by you' } as const;
+const trustLabel = { official: 'Official', reference: 'MCP reference', 'third-party': 'Third party', community: 'Community (not reviewed)', custom: 'Added by you' } as const;
 const authLabel = { none: 'No account', 'api-key': 'API key', token: 'Access token', oauth: 'Sign in (OAuth)', 'cli-login': 'Its own CLI sign-in' } as const;
 
 function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'good' | 'warn' | 'bad' | 'official'; children: ReactNode }) {
@@ -121,35 +124,96 @@ function draftFrom(entry: CatalogEntry, workspace: { id: string; name: string } 
 // ---------------------------------------------------------------- Discover
 
 function Discover({ installed, add }: { installed: Set<string | null>; add: (e: CatalogEntry) => void }) {
+  const [source, setSource] = useState<'reviewed' | 'registry'>('reviewed');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CatalogCategory | 'all'>('all');
+  const [noAccount, setNoAccount] = useState(false);
+  const [onlyInstalled, setOnlyInstalled] = useState(false);
+  const [registry, setRegistry] = useState<PluginOperations['plugins.registry']['output'] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const asked = useRef(0);
   const needle = query.trim().toLowerCase();
-  const list = PLUGIN_CATALOG.filter((e) => (category === 'all' || e.category === category) && (!needle || `${e.name} ${e.publisher} ${e.description}`.toLowerCase().includes(needle)));
+  // The registry is searched live (debounced); an answer for an older search is ignored.
+  useEffect(() => {
+    if (source !== 'registry') return;
+    const n = ++asked.current;
+    setLoading(true);
+    const t = setTimeout(() => {
+      void request('plugins.registry', { query: query.trim() })
+        .then((r) => n === asked.current && setRegistry(r))
+        .catch((e) => n === asked.current && setRegistry({ entries: [], next: null, at: '', stale: true, error: (e as Error).message, skipped: 0 }))
+        .finally(() => n === asked.current && setLoading(false));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [source, query]);
+  const more = () => {
+    if (!registry?.next) return;
+    const n = ++asked.current;
+    setLoading(true);
+    void request('plugins.registry', { query: query.trim(), cursor: registry.next })
+      .then((r) => n === asked.current && setRegistry((prev) => ({ ...r, entries: [...(prev?.entries || []), ...r.entries.filter((e) => !prev?.entries.some((p) => p.id === e.id))] })))
+      .finally(() => n === asked.current && setLoading(false));
+  };
+  const pool = source === 'reviewed' ? PLUGIN_CATALOG : registry?.entries || [];
+  const list = pool.filter(
+    (e) =>
+      (category === 'all' || e.category === category) &&
+      (!noAccount || e.auth === 'none') &&
+      (!onlyInstalled || installed.has(e.id)) &&
+      (source === 'registry' || !needle || `${e.name} ${e.publisher} ${e.description} ${catalogCategoryLabel[e.category]}`.toLowerCase().includes(needle)),
+  );
+  const categories = (Object.keys(catalogCategoryLabel) as CatalogCategory[]).filter((c) => pool.some((e) => e.category === c));
   return (
     <section aria-label="Plugin catalog" className="plugins-section">
       <div className="plugins-toolbar">
+        <div className="font-filters" role="group" aria-label="Plugin source">
+          <button type="button" aria-pressed={source === 'reviewed'} onClick={() => setSource('reviewed')} title="Plugins Milo checked before listing">
+            Reviewed by Milo
+          </button>
+          <button type="button" aria-pressed={source === 'registry'} onClick={() => setSource('registry')} title="Live from the official MCP Registry; not reviewed by Milo">
+            MCP Registry
+          </button>
+        </div>
         <label className="plugins-search">
           <Search size={14} aria-hidden="true" />
-          <input type="search" aria-label="Search plugins" placeholder="Search plugins…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" aria-label="Search plugins" placeholder={source === 'registry' ? 'Search the MCP Registry…' : 'Search plugins…'} value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <div className="font-filters" role="group" aria-label="Plugin categories">
-          {(['all', ...Object.keys(catalogCategoryLabel)] as (CatalogCategory | 'all')[]).map((c) => (
+          {(['all', ...categories] as (CatalogCategory | 'all')[]).map((c) => (
             <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}>
               {c === 'all' ? 'All' : catalogCategoryLabel[c]}
             </button>
           ))}
         </div>
+        <div className="font-filters" role="group" aria-label="Plugin filters">
+          <button type="button" aria-pressed={noAccount} onClick={() => setNoAccount(!noAccount)}>
+            No account needed
+          </button>
+          <button type="button" aria-pressed={onlyInstalled} onClick={() => setOnlyInstalled(!onlyInstalled)}>
+            Installed
+          </button>
+        </div>
       </div>
-      <p className="muted plugins-note">
-        Each entry was checked on {PLUGIN_CATALOG[0].verified.at} (live connection, its sign-in challenge, or its npm package). “Official” means published by the service itself; “MCP reference” are the protocol project’s own servers. Listing is not installing: nothing runs until you add it.
-      </p>
-      <ul className="plugin-list" aria-label="Catalog">
+      {source === 'reviewed' ? (
+        <p className="muted plugins-note">
+          Milo checked each entry before listing it (a live connection, its sign-in challenge, or its npm or PyPI package; the date is on each). “Official” means published by the service itself; “MCP reference” are the protocol project’s own servers; “Third party” are community projects Milo checked. Listing is not installing: nothing runs until you add it.
+        </p>
+      ) : (
+        <p className="muted plugins-note" role="status" aria-label="Registry status">
+          {registry?.stale
+            ? `${registry.error} ${registry.entries.length ? `Showing the last list from ${new Date(registry.at).toLocaleString()}.` : 'Try again later, or use the reviewed catalog.'}`
+            : registry
+              ? `Live from the official MCP Registry (${new Date(registry.at).toLocaleTimeString()}). Community listings are not reviewed by Milo: check the publisher before adding one. Milo builds each launch itself from the listed package and version and shows it before anything runs.`
+              : 'Searching the MCP Registry…'}
+        </p>
+      )}
+      <ul className="plugin-list" aria-label="Catalog" aria-busy={loading}>
         {list.map((e) => (
           <li key={e.id} className={`plugin-row${e.availability === 'unavailable' ? ' is-unavailable' : ''}`} aria-label={e.name}>
             <div className="plugin-row-main">
               <div className="plugin-row-title">
                 <strong>{e.name}</strong>
-                <Badge tone={e.trust === 'official' ? 'official' : 'neutral'}>{trustLabel[e.trust]}</Badge>
+                <Badge tone={e.trust === 'official' ? 'official' : e.trust === 'community' ? 'warn' : 'neutral'}>{trustLabel[e.trust]}</Badge>
                 <span className="muted">{e.publisher}</span>
               </div>
               <p>{e.description}</p>
@@ -161,11 +225,12 @@ function Discover({ installed, add }: { installed: Set<string | null>; add: (e: 
               {e.note && <small className="plugin-warn">{e.note}</small>}
               <small className="muted plugin-verified" title={e.verified.how}>
                 <ShieldCheck size={12} /> {e.verified.how}
+                {e.trust !== 'community' && e.verified.at ? ` (${e.verified.at})` : ''}
               </small>
             </div>
             <div className="plugin-row-actions">
               {e.availability === 'unavailable' ? (
-                <Badge tone="bad">Not available</Badge>
+                <Badge tone="bad">{e.trust === 'community' ? 'Manual setup' : 'Not available'}</Badge>
               ) : installed.has(e.id) ? (
                 <Badge tone="good">Installed</Badge>
               ) : (
@@ -180,12 +245,77 @@ function Discover({ installed, add }: { installed: Set<string | null>; add: (e: 
           </li>
         ))}
       </ul>
-      {!list.length && <p className="muted">No plugin matches. Add any MCP server under Custom.</p>}
+      {source === 'registry' && registry?.next && !registry.stale && (
+        <Button disabled={loading} onClick={more}>
+          {loading ? 'Loading…' : 'Load more'}
+        </Button>
+      )}
+      {!list.length && !loading && <p className="muted">{source === 'registry' && !registry?.stale ? 'Nothing in the registry matches.' : 'No plugin matches.'} Try the other source, or add any MCP server under Custom.</p>}
     </section>
   );
 }
 
 // ---------------------------------------------------------------- Setup (preview, secrets, runtimes, confirm)
+
+/**
+ * The program a local server needs (Node.js for npx, uv for uvx, Docker…): found or not, and how to
+ * get it. Node.js and uv can be installed with winget after you confirm; nothing installs by itself.
+ */
+function DependencyCheck({ command }: { command: string | null | undefined }) {
+  const needed = dependencyFor(command);
+  const [deps, setDeps] = useState<PluginDependency[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const check = () =>
+    void request('plugins.dependencies', undefined)
+      .then(setDeps)
+      .catch(() => setDeps([]));
+  useEffect(() => {
+    if (needed) check();
+  }, [needed]);
+  if (!needed || !deps) return null;
+  const dep = deps.find((d) => d.id === needed);
+  if (!dep) return null;
+  return (
+    <section aria-label="Required program" className="plugin-preview">
+      <h3>Needs {dep.label}</h3>
+      {dep.found ? (
+        <p className="muted">
+          <CheckCircle2 size={13} /> {dep.label} is installed{dep.version ? ` (version ${dep.version})` : ''}.
+        </p>
+      ) : (
+        <>
+          <p className="plugin-warn">
+            <TriangleAlert size={13} /> {dep.label} was not found on this computer, so this server cannot start yet.
+          </p>
+          <div className="settings-actions">
+            {dep.winget && (dep.id === 'node' || dep.id === 'uv') ? (
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  void request('plugins.installDependency', { id: dep.id as 'node' | 'uv' })
+                    .then((r) => setNote(r.status === 'started' ? 'Installing in a terminal tab. When it finishes, choose Check again.' : r.status === 'present' ? '' : 'Not installed.'))
+                    .catch((e) => setNote((e as Error).message))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                Install {dep.label}…
+              </Button>
+            ) : null}
+            <a className="button button-secondary" href={dep.url} target="_blank" rel="noreferrer">
+              Official download page
+            </a>
+            <Button variant="ghost" onClick={check}>
+              Check again
+            </Button>
+          </div>
+          {note && <p className="muted" role="status">{note}</p>}
+        </>
+      )}
+    </section>
+  );
+}
 
 function SetupDialog({ entry, draft: initial, support, close, done }: { entry: CatalogEntry | null; draft: PluginDraft; support: RuntimeSupport[]; close: () => void; done: (p: PluginRecord) => void }) {
   const { workspace } = useAgent();
@@ -242,10 +372,26 @@ function SetupDialog({ entry, draft: initial, support, close, done }: { entry: C
             </p>
           ))}
         </section>
+        {draft.transport === 'stdio' && <DependencyCheck command={draft.command} />}
         {settings.length > 0 && (
           <section aria-label="Keys and settings" className="plugin-preview">
             <h3>{entry ? authLabel[entry.auth] : 'Settings'}</h3>
             {entry?.authNote && <p className="muted">{entry.authNote}</p>}
+            {entry?.keyUrl && (
+              <p className="muted">
+                Get it here:{' '}
+                <a href={entry.keyUrl} target="_blank" rel="noreferrer">
+                  {(() => {
+                    try {
+                      return new URL(entry.keyUrl).host;
+                    } catch {
+                      return entry.keyUrl;
+                    }
+                  })()}
+                </a>{' '}
+                (opens in your browser). Give it only the access agents need.
+              </p>
+            )}
             {settings.map((s) => {
               const d = described.find((x) => x.name === s.name);
               return (
@@ -267,7 +413,7 @@ function SetupDialog({ entry, draft: initial, support, close, done }: { entry: C
           <h3>Agents that may use it</h3>
           <div className="plugin-runtimes">
             {support.map((r) => (
-              <label key={r.runtime} className="check-row" title={r.status === 'unsupported' ? 'Not connected in this release' : r.mechanism}>
+              <label key={r.runtime} className="check-row" title={r.status === 'unsupported' ? r.applies : r.mechanism}>
                 <input type="checkbox" aria-label={`Allow ${pluginRuntimeLabel[r.runtime]}`} disabled={r.status === 'unsupported' || (draft.transport === 'http' && !r.transports.includes('http'))} checked={Boolean(draft.runtimes?.[r.runtime]) && r.status !== 'unsupported'} onChange={(e) => setDraft({ ...draft, runtimes: { ...draft.runtimes, [r.runtime]: e.target.checked } })} />
                 <span>
                   {pluginRuntimeLabel[r.runtime]}
@@ -469,7 +615,7 @@ function PluginCard({ p, support, reload, open }: { p: PluginRecord; support: Ru
             <section aria-label={`${p.name} agents`}>
               <h4>Agents</h4>
               {support.map((r) => (
-                <label key={r.runtime} className="check-row" title={r.status === 'unsupported' ? 'Not connected in this release' : `${r.mechanism}. ${r.applies}.`}>
+                <label key={r.runtime} className="check-row" title={r.status === 'unsupported' ? r.applies : `${r.mechanism}. ${r.applies}.`}>
                   <input type="checkbox" aria-label={`${p.name} for ${pluginRuntimeLabel[r.runtime]}`} disabled={r.status === 'unsupported' || (p.transport === 'http' && !r.transports.includes('http'))} checked={Boolean(view.runtimes[r.runtime]) && r.status !== 'unsupported'} onChange={(e) => void change({ runtimes: { [r.runtime]: e.target.checked } })} />
                   <span>
                     {pluginRuntimeLabel[r.runtime]}

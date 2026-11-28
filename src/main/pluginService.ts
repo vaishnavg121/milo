@@ -8,6 +8,9 @@ import type { PluginSecrets } from './pluginSecrets';
 import { externalServers } from './pluginImport';
 import { MiloOAuthProvider, loopback } from './pluginOAuth';
 import { PLUGIN_CATALOG } from '../shared/pluginCatalog';
+import type { PluginRegistry } from './pluginRegistry';
+import type { PluginDependency } from '../shared/plugins';
+import { execFile } from 'node:child_process';
 import {
   PLUGIN_ID,
   PLUGIN_RUNTIMES,
@@ -42,6 +45,22 @@ type Deps = {
   timeoutMs?: number;
   /** Opens an OAuth sign-in page in the system browser. */
   openUrl?: (url: string) => Promise<void>;
+  /** v0.10.6: the official MCP Registry (community listings). */
+  registry?: Pick<PluginRegistry, 'search' | 'entry'>;
+  /** Test seam: a program's version line. */
+  version?: (file: string, args: string[]) => Promise<string>;
+};
+
+const DEPENDENCIES: Omit<PluginDependency, 'found' | 'version'>[] = [
+  { id: 'node', label: 'Node.js', provides: ['node', 'npx'], url: 'https://nodejs.org/en/download', winget: 'winget install --id OpenJS.NodeJS.LTS --exact --source winget' },
+  { id: 'uv', label: 'uv (Python tools)', provides: ['uv', 'uvx'], url: 'https://docs.astral.sh/uv/getting-started/installation/', winget: 'winget install --id astral-sh.uv --exact --source winget' },
+  { id: 'python', label: 'Python', provides: ['python'], url: 'https://www.python.org/downloads/windows/', winget: null },
+  { id: 'docker', label: 'Docker Desktop', provides: ['docker'], url: 'https://docs.docker.com/desktop/setup/install/windows-install/', winget: null },
+  { id: 'git', label: 'Git', provides: ['git'], url: 'https://git-scm.com/downloads/win', winget: null },
+];
+export const dependencyInstall: Record<'node' | 'uv', string> = {
+  node: 'winget install --id OpenJS.NodeJS.LTS --exact --source winget --accept-source-agreements',
+  uv: 'winget install --id astral-sh.uv --exact --source winget --accept-source-agreements',
 };
 
 const KEY = 'plugins.registry';
@@ -155,6 +174,36 @@ export class PluginService {
     return { plugins: workspaceId ? withPresence.filter((p) => this.inScope(p, workspaceId)) : withPresence, support: PLUGIN_RUNTIMES.map((r) => RUNTIME_SUPPORT[r]) };
   }
 
+  /** A catalog entry by id: Milo's reviewed catalog, or a registry listing shown in this session. */
+  catalogEntry(id: string | null | undefined) {
+    if (!id) return null;
+    return PLUGIN_CATALOG.find((c) => c.id === id) || (id.startsWith('registry:') ? this.deps.registry?.entry(id) || null : null);
+  }
+
+  registrySearch(query: string, cursor?: string | null) {
+    if (!this.deps.registry) return Promise.resolve({ entries: [], next: null, at: '', stale: true, error: 'The MCP Registry is not available here.', skipped: 0 });
+    return this.deps.registry.search(query, cursor);
+  }
+
+  /** Which launchers are on this computer, with their versions (for guided setup). */
+  async dependencies(): Promise<PluginDependency[]> {
+    const run =
+      this.deps.version ||
+      ((file: string, args: string[]) =>
+        new Promise<string>((resolve) => {
+          const shell = /\.(cmd|bat)$/i.test(file);
+          execFile(shell ? process.env.ComSpec || 'cmd.exe' : file, shell ? ['/d', '/c', file, ...args] : args, { windowsHide: true, timeout: 8000 }, (error, stdout, stderr) => resolve(error ? '' : `${stdout}${stderr}`.trim().split(/\r?\n/)[0] || ''));
+        }));
+    return Promise.all(
+      DEPENDENCIES.map(async (d) => {
+        const file = resolveProgram(d.provides[0]) || resolveProgram(d.provides.at(-1)!);
+        const raw = file ? await run(file, ['--version']) : '';
+        const version = raw.match(/\d+\.\d+(\.\d+)?/)?.[0] || null;
+        return { ...d, found: Boolean(file), version };
+      }),
+    );
+  }
+
   catalog() {
     return PLUGIN_CATALOG;
   }
@@ -183,7 +232,7 @@ export class PluginService {
     const { problems } = this.preview(draft);
     if (problems.length) throw new Error(problems.join(' '));
     const taken = new Set([...this.all().map((p) => p.id), ...RESERVED]);
-    const catalog = draft.catalogId ? PLUGIN_CATALOG.find((c) => c.id === draft.catalogId) : null;
+    const catalog = this.catalogEntry(draft.catalogId);
     if (catalog?.availability === 'unavailable') throw new Error(catalog.note || 'This catalog entry is not available.');
     const id = pluginIdFrom(draft.catalogId || draft.name, taken);
     const scope = draft.scope?.kind === 'project' ? draft.scope : { kind: 'global' as const };

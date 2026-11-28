@@ -12,7 +12,7 @@ export const PLUGIN_RUNTIMES: PluginRuntime[] = ['claude-code', 'codex', 'cursor
 export const pluginRuntimeLabel: Record<PluginRuntime, string> = { 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity' };
 
 export type PluginTransport = 'stdio' | 'http';
-export type PluginTrust = 'official' | 'reference' | 'third-party' | 'custom';
+export type PluginTrust = 'official' | 'reference' | 'third-party' | 'community' | 'custom';
 export type PluginKind = 'mcp-server' | 'native-plugin' | 'skill' | 'connector';
 
 /** What a plugin can reach, declared by its catalog entry or by you; shown, and used to gate Side Chat and Jev. */
@@ -194,10 +194,10 @@ export const RUNTIME_SUPPORT: Record<PluginRuntime, RuntimeSupport> = {
   },
   opencode: {
     runtime: 'opencode',
-    mechanism: 'OpenCode\'s experimental server API (mcp.add) on the running OpenCode server',
+    mechanism: 'OpenCode\'s server API (mcp.add, mcp.connect, mcp.list) on the running OpenCode server',
     transports: ['stdio', 'http'],
     status: 'unsupported',
-    applies: 'Not connected in this release',
+    applies: 'Blocked in this release: OpenCode 2.0.32 can load MCP servers through its API, but Milo has not verified that OpenCode asks before each MCP tool call, so it does not hand plugins to OpenCode yet. Use Codex, Claude Code or Cursor for plugins.',
     scope: 'workspace',
     permissions: 'OpenCode\'s own permission rules',
     nativeConfig: 'opencode.json(c): mcp.servers (global ~/.config/opencode, project)',
@@ -208,7 +208,7 @@ export const RUNTIME_SUPPORT: Record<PluginRuntime, RuntimeSupport> = {
     mechanism: 'ACP session/new mcpServers',
     transports: ['stdio'],
     status: 'unsupported',
-    applies: 'Not connected in this release',
+    applies: 'Blocked: coding with Antigravity stays off in Milo until its workspace and tool restrictions are verified for the installed version, so plugins cannot run there either.',
     scope: 'conversation',
     permissions: 'Antigravity policies; Milo would decline in Side Chat',
     nativeConfig: '~/.gemini/config/mcp_config.json and <workspace>/.agents/mcp_config.json',
@@ -330,6 +330,30 @@ export type ExternalServer = {
   alreadyInMilo: string | null;
 };
 
+export type PluginDependency = {
+  id: 'node' | 'uv' | 'python' | 'docker' | 'git';
+  label: string;
+  /** Launchers it provides. */
+  provides: string[];
+  found: boolean;
+  version: string | null;
+  /** The official download page. */
+  url: string;
+  /** A winget command Milo can run for you (after you confirm), when there is one that needs no administrator rights. */
+  winget: string | null;
+};
+
+/** Which dependency a launcher needs. */
+export function dependencyFor(command: string | null | undefined): PluginDependency['id'] | null {
+  const c = (command || '').toLowerCase().replace(/\.(exe|cmd)$/, '');
+  if (c === 'npx' || c === 'node' || c === 'npm' || c === 'pnpm') return 'node';
+  if (c === 'uvx' || c === 'uv') return 'uv';
+  if (c === 'python' || c === 'py' || c === 'python3') return 'python';
+  if (c === 'docker') return 'docker';
+  if (c === 'git') return 'git';
+  return null;
+}
+
 export type PluginLogLine = { at: string; pluginId: string; level: 'info' | 'warn' | 'error'; text: string };
 
 export interface PluginOperations {
@@ -357,4 +381,13 @@ export interface PluginOperations {
   'plugins.setForChat': { input: { chatId: string; pluginId: string; on: boolean }; output: boolean };
   /** Facts for future orchestration (no credentials). */
   'plugins.capabilities': { input: undefined; output: PluginCapabilityRecord[] };
+  /** The official MCP Registry, searched live (community listings, not reviewed by Milo). */
+  'plugins.registry': {
+    input: { query: string; cursor?: string | null };
+    output: { entries: import('./pluginCatalog').CatalogEntry[]; next: string | null; at: string; stale: boolean; error: string; skipped: number };
+  };
+  /** Programs local servers need (Node.js, uv, Python, Docker): found or not, and how to get them. */
+  'plugins.dependencies': { input: undefined; output: PluginDependency[] };
+  /** Install Node.js or uv with winget, in a terminal tab you can watch (after you confirm). */
+  'plugins.installDependency': { input: { id: 'node' | 'uv' }; output: { status: 'started' | 'cancelled' | 'present'; tabId: string | null } };
 }

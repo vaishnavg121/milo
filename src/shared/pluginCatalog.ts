@@ -10,7 +10,7 @@
  */
 import type { PluginCapability, PluginSetting, PluginTransport, PluginTrust } from './plugins';
 
-export type CatalogCategory = 'development' | 'documentation' | 'browser' | 'research' | 'design' | 'database' | 'deployment' | 'productivity' | 'testing';
+export type CatalogCategory = 'development' | 'documentation' | 'browser' | 'research' | 'academic' | 'design' | 'database' | 'deployment' | 'productivity' | 'finance' | 'knowledge' | 'testing';
 export type CatalogEntry = {
   id: string;
   name: string;
@@ -25,6 +25,8 @@ export type CatalogEntry = {
   /** none: works without an account; api-key / token: a key you paste (kept in Windows DPAPI storage); oauth: sign in through the service. */
   auth: 'none' | 'api-key' | 'token' | 'oauth' | 'cli-login';
   authNote: string;
+  /** Where to get the key or token (the service's own page). */
+  keyUrl?: string;
   capabilities: PluginCapability[];
   /** What must already be on this computer. */
   requires?: string;
@@ -33,15 +35,51 @@ export type CatalogEntry = {
   verified: { at: string; how: string };
 };
 
+/**
+ * Plugin suggestions from what you are writing (v0.10.6): a reviewed catalog entry whose subject the
+ * draft clearly names, when no installed plugin covers it. A hint with a link to Plugins only;
+ * nothing is installed, enabled or sent.
+ */
+const INTENTS: [RegExp, string][] = [
+  [/\bfigma\b/i, 'figma'],
+  [/\barxiv\b|\b(research|scientific|academic) papers?\b|\bpreprints?\b/i, 'arxiv'],
+  [/\bpubmed\b|\bsemantic scholar\b|\bbiorxiv\b|\bmedrxiv\b/i, 'paper-search'],
+  [/\bzotero\b/i, 'zotero'],
+  [/\bgithub\b.*\b(issues?|pull requests?|prs?|repos?|repositor(y|ies))\b|\b(issues?|pull requests?)\b.*\bgithub\b/i, 'github'],
+  [/\bnotion\b/i, 'notion'],
+  [/\b(jira|confluence)\b/i, 'atlassian'],
+  [/\blinear (issues?|tickets?)\b/i, 'linear'],
+  [/\bmongo(db)?\b/i, 'mongodb'],
+  [/\bsupabase\b/i, 'supabase'],
+  [/\bstripe\b/i, 'stripe'],
+  [/\bsentry\b/i, 'sentry'],
+  [/\b(library|framework|package) docs\b|\blatest docs\b|\bup-to-date documentation\b/i, 'context7'],
+  [/\bhugging ?face\b/i, 'huggingface'],
+  [/\btodoist\b/i, 'todoist'],
+  [/\bcanva\b/i, 'canva'],
+];
+export function suggestPlugins(text: string, installed: Set<string | null>, limit = 2): CatalogEntry[] {
+  const out: CatalogEntry[] = [];
+  for (const [re, id] of INTENTS) {
+    if (out.length >= limit || !re.test(text) || installed.has(id)) continue;
+    const entry = PLUGIN_CATALOG.find((e) => e.id === id && e.availability === 'available');
+    if (entry && !out.includes(entry)) out.push(entry);
+  }
+  return out;
+}
+
 export const catalogCategoryLabel: Record<CatalogCategory, string> = {
   development: 'Development',
   documentation: 'Documentation',
   browser: 'Browser',
   research: 'Research',
+  academic: 'Academic',
   design: 'Design',
   database: 'Database',
   deployment: 'Deployment',
   productivity: 'Productivity',
+  finance: 'Finance',
+  knowledge: 'Knowledge',
   testing: 'Testing',
 };
 
@@ -49,6 +87,10 @@ const AT = '2026-11-28';
 const live = (tools: string) => ({ at: AT, how: `Connected with the MCP SDK; listed tools: ${tools}` });
 const oauth = { at: AT, how: 'Answered 401 with an OAuth challenge (resource_metadata), as MCP authorization requires' };
 const npm = (pkg: string, version: string, license: string) => ({ at: AT, how: `npm registry: ${pkg}@${version}, ${license}` });
+const AT2 = '2026-11-29';
+const V2 = (how: string) => ({ at: AT2, how });
+const oauth2 = { at: AT2, how: 'Answered 401 with an OAuth challenge (resource_metadata), as MCP authorization requires' };
+const pypi = (pkg: string, version: string, license: string) => ({ at: AT2, how: `PyPI: ${pkg} ${version}, ${license}` });
 
 export const PLUGIN_CATALOG: CatalogEntry[] = [
   // ------------------------------------------------------------------ development
@@ -57,7 +99,7 @@ export const PLUGIN_CATALOG: CatalogEntry[] = [
     description: 'Repositories, issues, pull requests, code search and Actions through GitHub’s remote MCP server.',
     homepage: 'https://github.com/github/github-mcp-server', repository: 'https://github.com/github/github-mcp-server', license: 'MIT',
     install: { transport: 'http', url: 'https://api.githubcopilot.com/mcp/', headers: [{ name: 'Authorization', secret: true, required: true, description: 'Bearer followed by a GitHub personal access token (fine-grained, with only the repositories it needs).' }] },
-    auth: 'token', authNote: 'A fine-grained personal access token, sent as “Bearer <token>”. Give it read-only scopes unless agents should change repositories.',
+    auth: 'token', authNote: 'A fine-grained personal access token, sent as “Bearer <token>”. Give it read-only scopes unless agents should change repositories.', keyUrl: 'https://github.com/settings/personal-access-tokens/new',
     capabilities: ['read-repositories', 'modify-repositories', 'network'], availability: 'available', verified: { at: AT, how: 'Answered 401 Bearer (token required)' },
   },
   {
@@ -139,7 +181,7 @@ export const PLUGIN_CATALOG: CatalogEntry[] = [
     description: 'Web, news and image search with the Brave Search API.',
     homepage: 'https://github.com/brave/brave-search-mcp-server', license: 'MIT',
     install: { transport: 'stdio', command: 'npx', args: ['-y', '@brave/brave-search-mcp-server@2.2.0'], env: [{ name: 'BRAVE_API_KEY', secret: true, required: true, description: 'Your Brave Search API key.' }] },
-    auth: 'api-key', authNote: 'A Brave Search API key (from the Brave Search API dashboard).',
+    auth: 'api-key', authNote: 'A Brave Search API key (from the Brave Search API dashboard).', keyUrl: 'https://api-dashboard.search.brave.com/app/keys',
     capabilities: ['network'], requires: 'Node.js (npx)', availability: 'available', verified: npm('@brave/brave-search-mcp-server', '2.2.0', 'MIT'),
   },
   // ------------------------------------------------------------------ design
@@ -278,5 +320,174 @@ export const PLUGIN_CATALOG: CatalogEntry[] = [
     install: { transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-everything@2.4.0'] },
     auth: 'none', authNote: 'No account.',
     capabilities: [], requires: 'Node.js (npx)', availability: 'available', verified: npm('@modelcontextprotocol/server-everything', '2.4.0', 'MIT'),
+  },
+  // ------------------------------------------------------------------ v0.10.6 additions (checked 2026-11-29)
+  {
+    id: 'huggingface', name: 'Hugging Face', publisher: 'Hugging Face', trust: 'official', category: 'research',
+    description: 'Search models, datasets, Spaces and papers on the Hugging Face Hub.',
+    homepage: 'https://huggingface.co/settings/mcp',
+    install: { transport: 'http', url: 'https://huggingface.co/mcp', headers: [{ name: 'Authorization', secret: true, required: false, description: 'Optional: “Bearer” followed by a Hugging Face access token (read) for your own and gated repositories.' }] },
+    auth: 'none', authNote: 'Works without an account for public data. An optional read token adds your own repositories.', keyUrl: 'https://huggingface.co/settings/tokens',
+    capabilities: ['documentation', 'network'], availability: 'available', verified: V2('Answered initialize without an account (200)'),
+  },
+  {
+    id: 'astro-docs', name: 'Astro Docs', publisher: 'Astro', trust: 'official', category: 'documentation',
+    description: 'Search the current Astro framework documentation.',
+    homepage: 'https://docs.astro.build/en/guides/build-with-ai/',
+    install: { transport: 'http', url: 'https://mcp.docs.astro.build/mcp' },
+    auth: 'none', authNote: 'No account needed.',
+    capabilities: ['documentation', 'network'], availability: 'available', verified: V2('Answered initialize without an account (200)'),
+  },
+  {
+    id: 'arxiv', name: 'arXiv', publisher: 'Joseph Blazick (community)', trust: 'third-party', category: 'academic',
+    description: 'Search arXiv papers by topic, author or date, download them and read their full text.',
+    homepage: 'https://github.com/blazickjp/arxiv-mcp-server', repository: 'https://github.com/blazickjp/arxiv-mcp-server', license: 'Apache-2.0',
+    install: { transport: 'stdio', command: 'uvx', args: ['arxiv-mcp-server@0.8.2'] },
+    auth: 'none', authNote: 'No account. Downloaded papers are saved in its own folder in your user profile.',
+    capabilities: ['network', 'modify-files'], requires: 'uv (uvx)', availability: 'available', verified: pypi('arxiv-mcp-server', '0.8.2', 'Apache-2.0'),
+  },
+  {
+    id: 'paper-search', name: 'Paper Search', publisher: 'OpenAGS (community)', trust: 'third-party', category: 'academic',
+    description: 'Search and download papers from arXiv, PubMed, bioRxiv, medRxiv, Semantic Scholar and more.',
+    homepage: 'https://github.com/openags/paper-search-mcp', repository: 'https://github.com/openags/paper-search-mcp', license: 'MIT',
+    install: { transport: 'stdio', command: 'uvx', args: ['paper-search-mcp@0.1.4'] },
+    auth: 'none', authNote: 'No account for the open sources it searches.',
+    capabilities: ['network', 'modify-files'], requires: 'uv (uvx)', availability: 'available', verified: pypi('paper-search-mcp', '0.1.4', 'MIT'),
+  },
+  {
+    id: 'zotero', name: 'Zotero', publisher: '54yyyu (community)', trust: 'third-party', category: 'academic',
+    description: 'Search, read and annotate your Zotero library (the desktop app’s local API, or the web API).',
+    homepage: 'https://github.com/54yyyu/zotero-mcp', repository: 'https://github.com/54yyyu/zotero-mcp', license: 'MIT AND AGPL-3.0-or-later',
+    install: { transport: 'stdio', command: 'uvx', args: ['zotero-mcp-server@0.17.4', 'serve'], env: [{ name: 'ZOTERO_LOCAL', secret: false, required: false, value: 'true', description: 'true: read from the Zotero desktop app (Zotero 7, local API enabled in Settings → Advanced). false: use the web API key below.' }, { name: 'ZOTERO_API_KEY', secret: true, required: false, description: 'Only for the web API: a key from zotero.org/settings/keys.' }, { name: 'ZOTERO_LIBRARY_ID', secret: false, required: false, description: 'Only for the web API: your user or group library ID.' }] },
+    auth: 'none', authNote: 'With the desktop app no key is needed. The web API needs a Zotero key.', keyUrl: 'https://www.zotero.org/settings/keys',
+    capabilities: ['network', 'read-files'], requires: 'uv (uvx)', availability: 'available', verified: pypi('zotero-mcp-server', '0.17.4', 'MIT AND AGPL-3.0-or-later'),
+  },
+  {
+    id: 'tavily', name: 'Tavily', publisher: 'Tavily', trust: 'official', category: 'research',
+    description: 'Web search, extraction and crawling built for research agents.',
+    homepage: 'https://docs.tavily.com/documentation/mcp', repository: 'https://github.com/tavily-ai/tavily-mcp', license: 'MIT',
+    install: { transport: 'stdio', command: 'npx', args: ['-y', 'tavily-mcp@0.2.22'], env: [{ name: 'TAVILY_API_KEY', secret: true, required: true, description: 'Your Tavily API key (free tier available).' }] },
+    auth: 'api-key', authNote: 'A Tavily API key from the Tavily dashboard. The free plan has a monthly search allowance.', keyUrl: 'https://app.tavily.com/home',
+    capabilities: ['network'], requires: 'Node.js (npx)', availability: 'available', verified: npm('tavily-mcp', '0.2.22', 'MIT'),
+  },
+  {
+    id: 'firecrawl', name: 'Firecrawl', publisher: 'Firecrawl', trust: 'official', category: 'browser',
+    description: 'Scrape, crawl and extract web pages as clean Markdown or structured data.',
+    homepage: 'https://docs.firecrawl.dev/mcp-server', repository: 'https://github.com/firecrawl/firecrawl-mcp-server', license: 'MIT',
+    install: { transport: 'stdio', command: 'npx', args: ['-y', 'firecrawl-mcp@3.42.0'], env: [{ name: 'FIRECRAWL_API_KEY', secret: true, required: true, description: 'Your Firecrawl API key (starts with fc-).' }] },
+    auth: 'api-key', authNote: 'A Firecrawl API key. The free plan includes a limited number of pages.', keyUrl: 'https://www.firecrawl.dev/app/api-keys',
+    capabilities: ['network', 'browser'], requires: 'Node.js (npx)', availability: 'available', verified: npm('firecrawl-mcp', '3.42.0', 'MIT'),
+  },
+  {
+    id: 'mongodb', name: 'MongoDB', publisher: 'MongoDB', trust: 'official', category: 'database',
+    description: 'Query and inspect MongoDB databases and Atlas clusters. Added read-only; remove --readOnly to allow writes.',
+    homepage: 'https://github.com/mongodb-js/mongodb-mcp-server', repository: 'https://github.com/mongodb-js/mongodb-mcp-server', license: 'Apache-2.0',
+    install: { transport: 'stdio', command: 'npx', args: ['-y', 'mongodb-mcp-server@3.4.0', '--readOnly'], env: [{ name: 'MDB_MCP_CONNECTION_STRING', secret: true, required: true, description: 'A connection string (mongodb:// or mongodb+srv://) for a user with only the access agents need.' }] },
+    auth: 'api-key', authNote: 'A connection string for the database. Use a read-only database user unless agents should change data.', keyUrl: 'https://www.mongodb.com/docs/manual/reference/connection-string/',
+    capabilities: ['read-databases', 'network'], requires: 'Node.js (npx)', availability: 'available', verified: npm('mongodb-mcp-server', '3.4.0', 'Apache-2.0'),
+  },
+  {
+    id: 'aws-docs', name: 'AWS Documentation', publisher: 'AWS Labs', trust: 'official', category: 'documentation',
+    description: 'Search and read the AWS documentation and get recommendations for related pages.',
+    homepage: 'https://awslabs.github.io/mcp/servers/aws-documentation-mcp-server', repository: 'https://github.com/awslabs/mcp', license: 'Apache-2.0',
+    install: { transport: 'stdio', command: 'uvx', args: ['awslabs.aws-documentation-mcp-server@1.2.7'] },
+    auth: 'none', authNote: 'No AWS account needed (public documentation).',
+    capabilities: ['documentation', 'network'], requires: 'uv (uvx)', availability: 'available', verified: pypi('awslabs.aws-documentation-mcp-server', '1.2.7', 'Apache-2.0'),
+  },
+  {
+    id: 'azure', name: 'Azure', publisher: 'Microsoft', trust: 'official', category: 'deployment',
+    description: 'Work with Azure resources (storage, Cosmos DB, monitoring, App Service and more). A beta release.',
+    homepage: 'https://github.com/microsoft/mcp', repository: 'https://github.com/microsoft/mcp', license: 'MIT',
+    install: { transport: 'stdio', command: 'npx', args: ['-y', '@azure/mcp@4.0.0-beta.11', 'server', 'start', '--read-only'] },
+    auth: 'cli-login', authNote: 'Uses your Azure sign-in (az login in a terminal). Milo never sees it. Added read-only.',
+    capabilities: ['deploy', 'network'], requires: 'Node.js (npx) and the Azure CLI signed in', availability: 'available', verified: npm('@azure/mcp', '4.0.0-beta.11', 'MIT'),
+  },
+  {
+    id: 'kubernetes', name: 'Kubernetes', publisher: 'Flux159 (community)', trust: 'third-party', category: 'deployment',
+    description: 'Inspect and manage Kubernetes clusters with your kubeconfig.',
+    homepage: 'https://github.com/Flux159/mcp-server-kubernetes', repository: 'https://github.com/Flux159/mcp-server-kubernetes', license: 'MIT',
+    install: { transport: 'stdio', command: 'npx', args: ['-y', 'mcp-server-kubernetes@4.2.3'], env: [{ name: 'ALLOW_ONLY_NON_DESTRUCTIVE_TOOLS', secret: false, required: false, value: 'true', description: 'true keeps delete and similar tools off.' }] },
+    auth: 'cli-login', authNote: 'Uses your current kubeconfig context (kubectl). Milo never reads it.',
+    capabilities: ['deploy', 'execute-commands', 'network'], requires: 'Node.js (npx) and kubectl', availability: 'available', verified: npm('mcp-server-kubernetes', '4.2.3', 'MIT'),
+  },
+  {
+    id: 'cloudflare-bindings', name: 'Cloudflare Workers', publisher: 'Cloudflare', trust: 'official', category: 'deployment',
+    description: 'Workers, KV, R2 and D1 in your Cloudflare account.',
+    homepage: 'https://github.com/cloudflare/mcp-server-cloudflare',
+    install: { transport: 'http', url: 'https://bindings.mcp.cloudflare.com/mcp' },
+    auth: 'oauth', authNote: 'Sign in with Cloudflare in your browser.',
+    capabilities: ['deploy', 'network'], availability: 'available', verified: oauth2,
+  },
+  {
+    id: 'netlify', name: 'Netlify', publisher: 'Netlify', trust: 'official', category: 'deployment',
+    description: 'Create, deploy and manage Netlify sites.',
+    homepage: 'https://docs.netlify.com/build/build-with-ai/netlify-mcp-server/',
+    install: { transport: 'http', url: 'https://netlify-mcp.netlify.app/mcp' },
+    auth: 'oauth', authNote: 'Sign in with Netlify in your browser.',
+    capabilities: ['deploy', 'network'], availability: 'available', verified: oauth2,
+  },
+  {
+    id: 'stripe', name: 'Stripe', publisher: 'Stripe', trust: 'official', category: 'finance',
+    description: 'Customers, payments, invoices and Stripe documentation. Use a test-mode or restricted key.',
+    homepage: 'https://docs.stripe.com/mcp',
+    install: { transport: 'http', url: 'https://mcp.stripe.com' },
+    auth: 'oauth', authNote: 'Sign in with Stripe in your browser. Agents ask before every change; prefer a sandbox account.',
+    capabilities: ['network', 'send-messages'], availability: 'available', verified: oauth2,
+  },
+  {
+    id: 'todoist', name: 'Todoist', publisher: 'Doist', trust: 'official', category: 'productivity',
+    description: 'Read and organise your Todoist tasks and projects.',
+    homepage: 'https://www.todoist.com/help/articles/use-the-todoist-mcp-server',
+    install: { transport: 'http', url: 'https://ai.todoist.net/mcp' },
+    auth: 'oauth', authNote: 'Sign in with Todoist in your browser.',
+    capabilities: ['network', 'send-messages'], availability: 'available', verified: oauth2,
+  },
+  {
+    id: 'canva', name: 'Canva', publisher: 'Canva', trust: 'official', category: 'design',
+    description: 'Search, create and edit Canva designs.',
+    homepage: 'https://www.canva.dev/docs/connect/canva-mcp-server-setup/',
+    install: { transport: 'http', url: 'https://mcp.canva.com/mcp' },
+    auth: 'oauth', authNote: 'Sign in with Canva in your browser.',
+    capabilities: ['design', 'network'], availability: 'available', verified: oauth2,
+  },
+  {
+    id: 'memory', name: 'Memory (knowledge graph)', publisher: 'Model Context Protocol', trust: 'reference', category: 'knowledge',
+    description: 'A local knowledge graph agents can add facts to and recall across conversations.',
+    homepage: 'https://github.com/modelcontextprotocol/servers/tree/main/src/memory', license: 'MIT',
+    install: { transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory@2.2.2'] },
+    auth: 'none', authNote: 'No account. Facts are stored in a file on this computer.',
+    capabilities: ['modify-files'], requires: 'Node.js (npx)', availability: 'available', verified: npm('@modelcontextprotocol/server-memory', '2.2.2', 'MIT (repository LICENSE)'),
+  },
+  {
+    id: 'sequential-thinking', name: 'Sequential Thinking', publisher: 'Model Context Protocol', trust: 'reference', category: 'knowledge',
+    description: 'A structured step-by-step reasoning tool for planning and analysis.',
+    homepage: 'https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking', license: 'MIT',
+    install: { transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-sequential-thinking@2.2.0'] },
+    auth: 'none', authNote: 'No account; nothing leaves this computer.',
+    capabilities: [], requires: 'Node.js (npx)', availability: 'available', verified: npm('@modelcontextprotocol/server-sequential-thinking', '2.2.0', 'MIT (repository LICENSE)'),
+  },
+  {
+    id: 'fetch', name: 'Fetch', publisher: 'Model Context Protocol', trust: 'reference', category: 'research',
+    description: 'Fetch a web page and convert it to Markdown for the agent to read.',
+    homepage: 'https://github.com/modelcontextprotocol/servers/tree/main/src/fetch', license: 'MIT',
+    install: { transport: 'stdio', command: 'uvx', args: ['mcp-server-fetch@2026.11.27'] },
+    auth: 'none', authNote: 'No account.',
+    capabilities: ['network'], requires: 'uv (uvx)', availability: 'available', verified: pypi('mcp-server-fetch', '2026.11.27', 'MIT'),
+  },
+  {
+    id: 'git', name: 'Git', publisher: 'Model Context Protocol', trust: 'reference', category: 'development',
+    description: 'Read history, diffs and status of local Git repositories, and stage or commit when you approve.',
+    homepage: 'https://github.com/modelcontextprotocol/servers/tree/main/src/git', license: 'MIT',
+    install: { transport: 'stdio', command: 'uvx', args: ['mcp-server-git@2026.11.27'] },
+    auth: 'none', authNote: 'No account. Agents ask before each change.',
+    capabilities: ['read-repositories', 'modify-repositories'], requires: 'uv (uvx) and Git', availability: 'available', verified: pypi('mcp-server-git', '2026.11.27', 'MIT'),
+  },
+  {
+    id: 'time', name: 'Time', publisher: 'Model Context Protocol', trust: 'reference', category: 'productivity',
+    description: 'Current time and time-zone conversions.',
+    homepage: 'https://github.com/modelcontextprotocol/servers/tree/main/src/time', license: 'MIT',
+    install: { transport: 'stdio', command: 'uvx', args: ['mcp-server-time@2026.11.27'] },
+    auth: 'none', authNote: 'No account; nothing leaves this computer.',
+    capabilities: [], requires: 'uv (uvx)', availability: 'available', verified: pypi('mcp-server-time', '2026.11.27', 'MIT'),
   },
 ];

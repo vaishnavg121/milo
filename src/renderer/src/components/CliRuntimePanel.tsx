@@ -15,6 +15,7 @@ import { CliConnect } from './CliConnect';
 import { Check, Puzzle, Star } from 'lucide-react';
 import { PluginControl } from './PluginControl';
 import { AttachmentTray, attachmentsChanged } from './AttachmentTray';
+import { suggestPlugins } from '../../../shared/pluginCatalog';
 import { modelKeys, type RuntimeControl } from './SessionToolbar';
 import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
 import { AccountFooter, useAccounts } from './AccountPanel';
@@ -452,6 +453,14 @@ export function CliRuntimePanel({
   const [busy, setBusy] = useState(false);
   // Files attached to the next message (v0.10.6): text is included, PDFs and images are named.
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
+  // Plugin hints from the draft (v0.10.6): only reviewed entries, only when nothing installed covers it.
+  const [installedPlugins, setInstalledPlugins] = useState<Set<string | null> | null>(null);
+  const [dismissedHints, setDismissedHints] = useState<string[]>([]);
+  useEffect(() => {
+    void request('plugins.list', undefined)
+      .then((r) => setInstalledPlugins(new Set(r.plugins.map((p) => p.catalogId))))
+      .catch(() => setInstalledPlugins(null));
+  }, [control.chatId]);
   const text = draft ?? localText,
     setText = onDraft || setLocalText;
   const live = state ? isLive(state.turn) : false;
@@ -726,6 +735,21 @@ export function CliRuntimePanel({
             disabled={busy || !text.trim() || !gate?.executionEnabled || (state?.mode === 'work' && !gate.workEnabled) || signedOut}
           />
         </div>
+        {installedPlugins &&
+          (() => {
+            const hint = suggestPlugins(text, installedPlugins, 1).find((e) => !dismissedHints.includes(e.id));
+            return hint ? (
+              <p className="plugin-hint" role="note" aria-label="Plugin suggestion">
+                <Puzzle size={13} aria-hidden="true" /> The {hint.name} plugin could help with this ({hint.description.replace(/\.$/, '').toLowerCase()}). Nothing is installed unless you add it.
+                <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('milo:open-plugins', { detail: { tab: 'discover' } }))}>
+                  View in Plugins
+                </button>
+                <button type="button" aria-label={`Dismiss the ${hint.name} suggestion`} onClick={() => setDismissedHints([...dismissedHints, hint.id])}>
+                  Dismiss
+                </button>
+              </p>
+            ) : null;
+          })()}
         <ComposerStatus text={status.text} tone={status.tone} actions={status.actions} />
       </form>
       {connecting && (

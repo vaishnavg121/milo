@@ -66,7 +66,8 @@ import { ProjectIntelService } from './projectIntelService';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
-import { PluginService } from './pluginService';
+import { PluginService, dependencyInstall } from './pluginService';
+import { PluginRegistry } from './pluginRegistry';
 import { ConversationProjects } from './conversationProjects';
 import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
@@ -981,6 +982,39 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'plugins.setForChat': return plugins.setForChat(input.chatId, input.pluginId, input.on);
     case 'plugins.capabilities': return plugins.capabilities();
+    case 'plugins.registry': return plugins.registrySearch(input.query, input.cursor);
+    case 'plugins.dependencies': return plugins.dependencies();
+    case 'plugins.installDependency': {
+      // Node.js or uv from winget's official packages, after you confirm, in a terminal tab you can watch.
+      const label = input.id === 'node' ? 'Node.js (LTS)' : 'uv';
+      const present = (await plugins.dependencies()).find((d) => d.id === input.id)?.found;
+      if (present) return { status: 'present', tabId: null };
+      const key = `plugin-dependency:${input.id}`;
+      const existing = cliTabs.get(key);
+      if (existing && terminals.isRunning(existing.terminal.id)) {
+        toolLaunches.add({ id: existing.tabId, request: randomUUID(), kind: 'terminal', title: `Install ${label}`, profile: 'cli-install', terminal: existing.terminal });
+        return { status: 'started', tabId: existing.tabId };
+      }
+      const answer = await dialog.showMessageBox(mainWindow!, {
+        type: 'question',
+        title: `Install ${label}?`,
+        message: `Install ${label} with winget?`,
+        detail: `Milo runs this command in a terminal tab you can watch:\n\n${dependencyInstall[input.id as 'node' | 'uv']}\n\nIt installs the publisher’s official package from the winget repository. ${input.id === 'node' ? 'Windows may ask for administrator approval; you can decline there.' : 'It installs for your Windows user only.'} When it finishes, choose Check again in Milo.`,
+        buttons: ['Cancel', 'Install'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (answer.response !== 1) return { status: 'cancelled', tabId: null };
+      const cwd = join(app.getPath('userData'), 'cli-signin');
+      await mkdir(cwd, { recursive: true });
+      const shell = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      // A fixed command only; never text from the renderer.
+      const terminal = terminals.startProgram(shell, ['-NoProfile', '-Command', dependencyInstall[input.id as 'node' | 'uv']], cwd, 120, 30, Object.fromEntries(['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PATHEXT', 'ComSpec', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'HOMEDRIVE', 'HOMEPATH', 'OS', 'PROCESSOR_ARCHITECTURE'].filter((k) => process.env[k]).map((k) => [k, process.env[k] as string])));
+      const tabId = `terminal:plugin-dependency:${randomUUID()}`;
+      cliTabs.set(key, { tabId, terminal });
+      toolLaunches.add({ id: tabId, request: randomUUID(), kind: 'terminal', title: `Install ${label}`, profile: 'cli-install', terminal });
+      return { status: 'started', tabId };
+    }
     case 'fonts.list': return installedFonts();
     case 'fonts.library': return fontLibrary.library();
     case 'fonts.catalog': return fontLibrary.catalog(Boolean(input?.refresh));
@@ -1409,6 +1443,8 @@ if (ownInstance)
         },
         // Sign-in pages open in the system browser (never inside Milo).
         openUrl: (url) => shell.openExternal(url),
+        // The official MCP Registry, read with Chromium's network stack; its last list is cached.
+        registry: new PluginRegistry({ fetch: (url, init) => net.fetch(url, init as never) as never, cacheFile: join(app.getPath('userData'), 'plugins', 'registry-cache.json') }),
         // Remote servers use Chromium's network stack (proxy settings, IPv4/IPv6 fallback).
         fetch: (url, init) => net.fetch(String(url), init as never),
         // Local servers Milo starts for a test get a minimal environment (no Milo secrets).

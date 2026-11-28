@@ -1,4 +1,4 @@
-# Plugin and MCP architecture (Milo v0.10.5)
+# Plugin and MCP architecture (Milo v0.10.6)
 
 Milo keeps one registry of tools (“plugins”) and hands each one to the coding agents you allow, through each agent’s own documented per-session interface. You install a server once; you never configure it five times. The agents’ own configuration files are read for import and never written.
 
@@ -73,6 +73,57 @@ Server names given to agents are `milo-<id>`, so tool calls (`mcp__milo-<id>__<t
 - Live (opt-in): `tests/live/pluginsLive.test.ts` (`MILO_LIVE_PLUGINS=1`, public servers), `tests/live/pluginRuntimesLive.test.ts` (`MILO_LIVE_PLUGIN_RUNTIMES=1`, real Codex and Cursor; `MILO_LIVE_CURSOR_MODE=agent` for Cursor’s Agent mode).
 - Fixture: `tests/fixtures/mcp/fixture-server.mjs` (official SDK server; tools echo, add, write_note, slow, fail, pixel; a resource; a prompt; bearer-token and OAuth modes; a call log).
 
-## 9. Not in this release
+## 9. Added in v0.10.6
 
-OpenCode and Antigravity hand-off; native runtime plugins, skills and marketplaces (Claude Code plugins/skills, Codex plugins, Cursor Marketplace) are not managed (Milo starts its agents without them); exporting Milo plugins into the agents’ own config files; OAuth token refresh beyond what the SDK does on connection; a public registry browser (the official MCP Registry is in preview).
+### Two sources
+
+| Source | File | Trust | How entries get there |
+| --- | --- | --- | --- |
+| Reviewed catalog | `src/shared/pluginCatalog.ts` | official, MCP reference, third party | Checked by hand before listing; each entry carries the date and how. Added on 2026-11-29: Hugging Face, Astro Docs (live initialize); Cloudflare Workers, Netlify, Stripe, Todoist, Canva (OAuth challenge); arXiv, Paper Search, Zotero, AWS Documentation, Fetch, Git, Time (PyPI); Tavily, Firecrawl, MongoDB, Azure (beta), Kubernetes, Memory, Sequential Thinking (npm) |
+| Official MCP Registry | `src/main/pluginRegistry.ts` | community (“not reviewed by Milo”) | Searched live (`/v0/servers?version=latest&search=…`, 40 per page, cursor paging); inactive listings skipped |
+
+### Registry safety
+
+- Milo never runs a command the registry supplies.
+- It builds the launch from validated fields only:
+  - npm: `npx -y <package>@<version>`
+  - PyPI: `uvx <package>@<version>`
+  - OCI: `docker run -i --rm -e NAME… <image>:<tag>`
+  - Remote: an https address with no user info, Streamable HTTP only.
+- Names, versions, variable and header names are checked against strict patterns, and control characters are removed from what is shown.
+- Arguments you would have to fill in, or templated values, make the entry “Manual setup” (use Custom).
+- The last unfiltered list is cached as the registry’s own JSON and mapped again on load, so a modified cache cannot add a command. When the registry is unreachable, the cached list is shown with the reason.
+- Install uses exactly the entry shown in this session (`PluginRegistry.entry`), through the same preview and confirmation as the reviewed catalog.
+
+### Guided setup
+
+- **Program check** (`plugins.dependencies`): Node.js/npx, uv/uvx, Python, Docker and Git, found on PATH with their versions.
+- **Installing a program**: Node.js (`OpenJS.NodeJS.LTS`) and uv (`astral-sh.uv`) can be installed with winget, after a confirmation that shows the exact command, in a terminal tab you can watch. Python and Docker link to their official pages.
+- **Keys**: catalog entries link to where to get the key (`keyUrl`, https only).
+
+### Discovery
+
+- Filters: source, categories (now with Academic, Finance and Knowledge), “No account needed”, “Installed”.
+- Composer hints (`suggestPlugins`): a reviewed, available entry whose subject the draft clearly names (for example arXiv papers, a Figma file, GitHub issues), when nothing installed covers it. It links to Plugins and installs nothing.
+
+### Runtime matrix
+
+Codex, Claude Code and Cursor are unchanged from v0.10.5. Both of these stay **blocked**, with the reason shown in the Runtimes tab:
+
+- **OpenCode**: 2.0.32 exposes `mcp.add/connect/list` on its server, but Milo has not verified that OpenCode asks before each MCP tool call.
+- **Antigravity**: coding stays off until its restrictions are verified.
+
+### Chat mode with plugins
+
+Claude Code’s Chat mode (and Side Chat) is no longer Plan mode. It runs with `--permission-mode manual` and only Read, Grep, Glob, WebSearch and WebFetch. Every web search or fetch is a Milo approval that shows the query or address. Plugin tools in Chat mode remain limited to tools you confirmed read-only.
+
+## 10. Not in this release
+
+Not in this release:
+
+- OpenCode and Antigravity hand-off (blocked, see above).
+- Native runtime plugins, skills and marketplaces (Claude Code plugins and skills, Codex plugins, Cursor Marketplace) are not managed: Milo starts its agents without them.
+- Exporting Milo plugins into the agents’ own config files.
+- OAuth token refresh beyond what the SDK does on connection.
+- Installing Docker or Python for you.
+- Registry listings that need typed-in arguments (use Custom).
