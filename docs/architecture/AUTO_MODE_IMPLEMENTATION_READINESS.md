@@ -1,4 +1,4 @@
-# Auto Mode implementation readiness (v0.10.3)
+# Auto Mode implementation readiness (v0.10.4)
 
 Purpose: the facts for the next discussion, before any Auto Mode logic is written. Everything marked **implemented** exists on `main`; everything marked **proposed** does not. Nothing in Milo routes, delegates or executes automatically.
 
@@ -146,7 +146,15 @@ Plans show as one checklist that updates in place, with no fabricated percentage
 | Jev interface | `jevProjectState(profile)` | Facts only, marked `untrusted-repository-data` | Not sent anywhere yet; a future Jev request would include it only when you choose to |
 | Worktree facts | `ProjectIntelService.worktrees()` | Git version, whether the folder is a linked worktree, the worktree list, uncommitted changes, plain notes | Read-only: Milo creates, merges and deletes no worktree |
 
-## 12. Decisions for the next discussion (alternatives only; nothing chosen)
+## 12. Added in v0.10.4 (manually controlled; not orchestration)
+
+| Piece | Where | What it gives Auto Mode | Limits |
+| --- | --- | --- | --- |
+| Side Chat | `sideChatService.ts`, `SideChatPanel.tsx` | A second, independent agent conversation linked to a main one: its own native session, model and history, with the main conversation's context from the context engine (Follow, Snapshot, Custom, Independent). This is the mechanism a future "reviewer" or "planner" role would use | Started by you; never by Milo. Runs only in each runtime's read-only mode (Codex read-only sandbox, Claude Code read-only tools and plan mode, Cursor declined permissions). Codex, Claude Code and Cursor only: OpenCode keeps one active session per folder here. Nothing it says reaches the main conversation unless you send it |
+| Workspace Hub | `hubService.ts`, `WorkspaceHub.tsx` | One read-only view of agents (main and side), what is waiting for the user, Git state, open tools and the last reported check, with "files changed since" stated | Read-only; refreshes only while open (Git at most every 20 s) |
+| Typography | `shared/typography.ts`, `fonts.ts` | — | Installed fonts only; nothing downloaded |
+
+## 13. Decisions for the next discussion (alternatives only; nothing chosen)
 
 | Topic | Realistic alternatives |
 | --- | --- |

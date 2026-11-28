@@ -71,13 +71,22 @@ export function TypographySettings() {
   // Quick successive changes merge into the latest value (not the one from the last render),
   // so choosing several fonts in a row never loses an earlier choice.
   const latest = useRef(t);
+  const pending = useRef(0);
   const saved = JSON.stringify(t);
-  useEffect(() => void (latest.current = JSON.parse(saved)), [saved]);
+  // Adopt the stored value only when no save of ours is still on its way (it may be older than ours).
+  useEffect(() => {
+    if (!pending.current) latest.current = JSON.parse(saved);
+  }, [saved]);
   const update = (typography: Typography) => {
     latest.current = typography;
+    pending.current++;
     void attempt(async () => {
-      await request('preferences.update', { typography });
-      await refresh();
+      try {
+        await request('preferences.update', { typography });
+      } finally {
+        pending.current--;
+      }
+      if (!pending.current) await refresh();
     });
   };
   const save = (change: Partial<Typography>) => update({ ...latest.current, ...change });

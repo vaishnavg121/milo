@@ -35,6 +35,10 @@ test('typography: Comic Sans MS for interface and conversation, Consolas for cod
     await group.getByLabel('Code font family').selectOption('Consolas');
     if (families.includes('Courier New')) await group.getByLabel('Terminal font family').selectOption('Courier New');
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontFamily)).toContain('Comic Sans MS');
+    // All four choices are saved (quick successive changes never lose one).
+    if (families.includes('Courier New'))
+      await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--font-terminal'))).toContain('Courier New');
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--font-mono'))).toContain('Consolas');
     const vars = await page.evaluate(() => {
       const s = getComputedStyle(document.documentElement);
       return { chat: s.getPropertyValue('--font-chat'), mono: s.getPropertyValue('--font-mono'), terminal: s.getPropertyValue('--font-terminal'), nav: getComputedStyle(document.querySelector('.settings-categories button')!).fontFamily };
