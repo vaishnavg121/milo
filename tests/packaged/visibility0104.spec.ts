@@ -35,7 +35,7 @@ test('packaged 0.10.4: fonts (Comic Sans MS), Side Chat with its own picker and 
     await writeFile(`${out}/${name}.png`, Buffer.from(png, 'base64'));
   };
   try {
-    expect(await app.evaluate(({ app }) => app.getVersion())).toBe('0.10.4');
+    expect(await app.evaluate(({ app }) => app.getVersion())).toBe('0.10.5');
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     }, project);

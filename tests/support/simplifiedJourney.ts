@@ -28,7 +28,7 @@ export async function simplifiedJourney(
     let page = await app.firstWindow();
     await mkdir(evidence, { recursive: true });
     await page.screenshot({ path: `${evidence}/home.png` });
-    await expect(page.locator('.primary-nav button')).toHaveCount(3);
+    await expect(page.locator('.primary-nav button')).toHaveCount(4); // New chat, Projects, Plugins (v0.10.5), Search
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
     await page.getByRole('button', { name: 'Local notes', exact: true }).click();
     const draft = page.getByLabel('Write a local note');
