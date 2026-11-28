@@ -156,34 +156,40 @@ test('Workspace Hub (F): Git branch, commits, changed files, branches, browser t
     await expect(page.getByRole('region', { name: 'Codex approval request' })).toBeVisible({ timeout: 20000 });
     const hubButton = page.getByRole('button', { name: 'Workspace hub', exact: true });
     await expect(hubButton).toBeVisible();
+    // v0.10.5: the Hub is a pop-up anchored to this button.
     await hubButton.click();
-    const hub = page.getByLabel('Workspace Hub');
-    await expect(hub.getByLabel('Git')).toContainText('main', { timeout: 15000 });
-    await expect(hub.getByLabel('Git')).toContainText('Start the auth module');
-    await expect(hub.getByLabel('Changed files')).toContainText('auth.py');
-    await expect(hub.getByLabel('Changed files')).toContainText('notes.md');
-    await hub.getByText(/^Branches \(/).click();
-    await expect(hub.getByLabel('Branches')).toContainText('feature/refresh');
-    await hub.getByText(/^Recent commits \(/).click();
-    await expect(hub.getByLabel('Recent commits')).toContainText('Start the auth module');
-    await expect(hub.getByLabel('Active agents')).toContainText('Codex');
+    const hub = page.getByRole('dialog', { name: 'Workspace Hub' });
+    await expect(hub.getByLabel('Active agents')).toContainText('Codex', { timeout: 15000 });
     await expect(hub.getByLabel('Active agents')).toContainText('Waiting for approval');
     await expect(hub.getByLabel('Needs you')).toContainText('Codex is waiting for your approval');
-    await expect(hub.getByLabel('Browser tabs')).toBeVisible();
+    await hub.getByRole('tab', { name: 'Git' }).click();
+    await expect(hub.getByLabel('Git status')).toContainText('main', { timeout: 15000 });
+    await expect(hub.getByLabel('Git status')).toContainText('Start the auth module');
+    await expect(hub.getByLabel('Changed files')).toContainText('auth.py');
+    await expect(hub.getByLabel('Changed files')).toContainText('notes.md');
+    await expect(hub.getByLabel('Local branches')).toContainText('feature/refresh');
+    await expect(hub.getByLabel('Commit history')).toContainText('Start the auth module');
     await capture(app, 'F-01-hub');
-    await hub.getByLabel('Open tools').scrollIntoViewIfNeeded();
+    await hub.getByRole('tab', { name: 'Workspace' }).click();
+    await expect(hub.getByLabel('Browser tabs')).toBeVisible();
     await capture(app, 'F-02-hub-tools');
-    // Navigation: a changed file opens in the existing editor.
-    await hub.getByLabel('Changed files').getByRole('button', { name: /auth\.py/ }).click();
+    // Navigation: a changed file opens in the existing editor (and the pop-up closes).
+    await hub.getByRole('tab', { name: 'Git' }).click();
+    await hub.getByLabel('Changed files').getByRole('button', { name: /auth\.py/ }).first().click();
     await expect(page.locator('.monaco-editor').first()).toBeVisible({ timeout: 20000 });
     // Live: approving removes the pending item.
     await page.getByRole('region', { name: 'Codex approval request' }).getByRole('button', { name: 'Approve once', exact: true }).click();
+    await hubButton.click();
+    await hub.getByRole('tab', { name: 'Activity' }).click();
     await expect(hub.getByLabel('Needs you')).toContainText('Nothing is waiting for you', { timeout: 15000 });
+    await page.keyboard.press('Escape');
     // The Hub changed nothing in Git.
     const status = execFileSync('git', ['-C', s.project, 'status', '--porcelain'], { encoding: 'utf8' });
     expect(status).toMatch(/auth\.py/);
     expect(execFileSync('git', ['-C', s.project, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim()).toBe('main');
-    // Both panels as tabs of the same dock.
+    // The full view and Side Chat share the dock.
+    await hubButton.click();
+    await hub.getByRole('button', { name: 'Open full view' }).first().click();
     await page.getByRole('tab', { name: 'Side Chat' }).click();
     await expect(page.getByRole('complementary', { name: 'Side Chat panel' })).toBeVisible();
     await capture(app, 'G-01-dock-tabs');

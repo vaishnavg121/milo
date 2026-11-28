@@ -565,6 +565,8 @@ export const schemas = {
   'sidechat.prepare': z.strictObject({ id, workspaceId: id.optional() }),
   'sidechat.promote': z.strictObject({ id }),
   'hub.state': z.strictObject({ chatId: id.optional(), git: z.boolean().optional() }),
+  'hub.switchBranch': z.strictObject({ branch: z.string().min(1).max(200).regex(/^[A-Za-z0-9._/@+-]+$/), remote: z.boolean().optional() }),
+  'hub.openWorktree': z.strictObject({ path: z.string().min(1).max(1024) }),
   'app.info': empty,
   'app.openFolder': z.strictObject({ target: z.enum(['data', 'logs']) }),
   'app.diagnostics': empty,

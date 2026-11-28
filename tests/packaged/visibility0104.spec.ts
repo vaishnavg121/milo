@@ -95,15 +95,17 @@ test('packaged 0.10.4: fonts (Comic Sans MS), Side Chat with its own picker and 
     await capture('H-03-side-chat');
 
     // 8–14: Workspace Hub with Git, changed files, commits, tabs and agents.
-    await page.getByRole('tab', { name: 'Workspace Hub' }).click();
-    const hub = page.getByLabel('Workspace Hub');
-    await expect(hub.getByLabel('Git')).toContainText('main', { timeout: 15000 });
+    await page.getByRole('button', { name: 'Workspace hub', exact: true }).click();
+    const hub = page.getByRole('dialog', { name: 'Workspace Hub' });
+    await expect(hub.getByLabel('Active agents')).toBeVisible({ timeout: 15000 });
+    await hub.getByRole('tab', { name: 'Git' }).click();
+    await expect(hub.getByLabel('Git status')).toContainText('main', { timeout: 15000 });
     await expect(hub.getByLabel('Changed files')).toContainText('app.py');
-    await hub.getByText(/^Recent commits \(/).click();
-    await expect(hub.getByLabel('Recent commits')).toContainText('Packaged fixture commit');
+    await expect(hub.getByLabel('Commit history')).toContainText('Packaged fixture commit');
+    await hub.getByRole('tab', { name: 'Workspace' }).click();
     await expect(hub.getByLabel('Open tools')).toContainText('Browser tabs');
     await expect(hub.getByLabel('Open tools')).toContainText('Terminals');
-    await expect(hub.getByLabel('Active agents')).toBeVisible();
+    await hub.getByRole('tab', { name: 'Activity' }).click();
     await expect(hub.getByLabel('Needs you')).toBeVisible();
     await capture('H-04-workspace-hub');
   } finally {

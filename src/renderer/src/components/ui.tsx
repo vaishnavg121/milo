@@ -20,7 +20,7 @@ export function IconButton({
   label,
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; ref?: React.Ref<HTMLButtonElement> }) {
   return (
     <button className={className ? `icon-button ${className}` : 'icon-button'} aria-label={label} title={label} {...props}>
       {children}

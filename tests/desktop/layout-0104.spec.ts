@@ -111,6 +111,8 @@ test('combined layout: toolbar buttons, Side Chat and Workspace Hub at every siz
         problems.push(...closed.issues.map((i) => `${tag} (closed): ${i}`));
         for (const tab of ['Side chat', 'Workspace hub']) {
           await page.getByRole('button', { name: tab, exact: true }).click();
+          // v0.10.5: Workspace Hub is a pop-up; its full view is the panel.
+          if (tab === 'Workspace hub') await page.getByRole('dialog', { name: 'Workspace Hub' }).getByRole('button', { name: 'Open full view' }).first().click();
           await page.locator('.right-dock').waitFor();
           await page.waitForTimeout(400);
           const open = await measure(page);

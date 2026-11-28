@@ -4,7 +4,7 @@ import { previewURL } from './policy';
 import { applicationURL, restorableBrowserURL, browserAddress } from './urlRouting';
 import type { PreviewState, PreviewOperations } from '../shared/browser';
 type SavedTab = { id: string; url: string; title: string; zoom: number; closed?: boolean };
-type Tab = { view: WebContentsView; error: string; attached: boolean; popupURL: string | null; httpOrigins: Set<string> };
+type Tab = { view: WebContentsView; error: string; attached: boolean; popupURL: string | null; httpOrigins: Set<string>; favicon: string | null; faviconFor: string };
 type Options = {
   open?: (url: string, id?: string) => Promise<boolean>;
   openTab?: (url: string) => Promise<boolean>;
@@ -48,7 +48,7 @@ export class BrowserPreview {
       this.isolated = isolated;
     }
     const view = new WebContentsView({ webPreferences: { session:this.isolated,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,allowRunningInsecureContent:false,navigateOnDragDrop:false,backgroundThrottling:true } });
-    const tab: Tab = {view,error:'',attached:false,popupURL:null,httpOrigins:new Set()};
+    const tab: Tab = {view,error:'',attached:false,popupURL:null,httpOrigins:new Set(),favicon:null,faviconFor:''};
     this.tabs.set(id,tab);
     const wc = view.webContents;
     wc.setZoomFactor(this.options.initialZoom?.() || 1);
@@ -81,6 +81,8 @@ export class BrowserPreview {
     wc.on('did-navigate',()=>this.remember(id));
     wc.on('did-navigate-in-page',()=>this.remember(id));
     wc.on('page-title-updated',()=>this.remember(id));
+    wc.on('did-start-navigation',(_e,_url,inPlace,main)=>{if(main&&!inPlace){tab.favicon=null;tab.faviconFor='';}});
+    wc.on('page-favicon-updated',(_event,icons)=>void this.favicon(tab,icons));
     wc.on('login',(event,_details,_authInfo,callback)=>{event.preventDefault();callback();tab.error='This page requires authentication. Use Open in External Browser.';});
     wc.on('before-input-event',(event,input)=>{
       if(input.type!=='keyDown'||!(input.control||input.meta)||!['+','=','-','0'].includes(input.key))return;
@@ -104,10 +106,26 @@ export class BrowserPreview {
     void tab.view.webContents.loadURL(route.url).catch(()=>{});
     return this.state(id);
   }
+  /** A page icon as a data URL: http(s) or data images only, at most 64 KB, through the tab's own session. */
+  private async favicon(tab: Tab, icons: string[]) {
+    const url = icons.find((u) => /^(https?:|data:image\/)/i.test(u));
+    if (!url || url === tab.faviconFor) return;
+    tab.faviconFor = url;
+    try {
+      if (url.startsWith('data:')) { tab.favicon = url.length <= 90_000 ? url : null; return; }
+      const response = await this.isolated!.fetch(url, { signal: AbortSignal.timeout(4000), redirect: 'follow' });
+      const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!response.ok || !/^image\/(png|x-icon|vnd\.microsoft\.icon|gif|jpeg|webp|svg\+xml)$/.test(type)) return;
+      const body = Buffer.from(await response.arrayBuffer());
+      if (body.length > 65_536 || tab.faviconFor !== url) return;
+      // SVG is shown through <img> only, where scripts never run.
+      tab.favicon = `data:${type};base64,${body.toString('base64')}`;
+    } catch { /* no icon: the tab shows a generic one */ }
+  }
   state(id='browser'): PreviewState {
     const tab=this.tabs.get(id),wc=tab?.view.webContents;
     const live=wc&&!wc.isDestroyed()?wc:null;
-    return {id,url:live?.getURL()||'',title:live?.getTitle()||'',zoom:live?.getZoomFactor()||1,popupURL:tab?.popupURL||null,loading:live?.isLoading()||false,error:tab?.error||'',canBack:live?.navigationHistory.canGoBack()||false,canForward:live?.navigationHistory.canGoForward()||false};
+    return {id,url:live?.getURL()||'',title:live?.getTitle()||'',zoom:live?.getZoomFactor()||1,popupURL:tab?.popupURL||null,loading:live?.isLoading()||false,error:tab?.error||'',canBack:live?.navigationHistory.canGoBack()||false,canForward:live?.navigationHistory.canGoForward()||false,favicon:tab?.favicon||null};
   }
   async action(action: PreviewOperations['preview.action']['input']['action'],url?:string,id='browser') {
     if(action==='hide'){const t=this.tabs.get(id);if(t?.view.webContents.isFocused())this.host()?.webContents.focus();t?.view.setVisible(false);return this.state(id);}

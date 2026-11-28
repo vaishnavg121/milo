@@ -888,6 +888,39 @@ async function dispatch(operation: Operation, input: any) {
     case 'sidechat.prepare': return sideChats.prepare(input.id, input.workspaceId);
     case 'sidechat.promote': return sideChats.promote(input.id);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
+    case 'hub.switchBranch': {
+      const root = workspace.root(workspace.snapshot().activeId || '');
+      const running = cliRuntimes.activeRuns().find((r) => r.running);
+      const busy = agents?.running ? 'OpenCode is working.' : running ? `${running.runtime === 'claude-code' ? 'Claude Code' : running.runtime === 'codex' ? 'Codex' : 'Cursor'} is working.` : null;
+      return hub.switchBranch(root, input.branch, Boolean(input.remote), { busy, unsaved: dirtyFiles });
+    }
+    case 'hub.openWorktree': {
+      const s = workspace.snapshot();
+      const active = s.recent.find((x) => x.id === s.activeId);
+      if (!active) throw new Error('Open a folder first.');
+      const target = await hub.worktree(active.path, input.path);
+      if (!target) throw new Error('That folder is not one of this repository’s worktrees.');
+      if (target.current) return true;
+      if (agents.running || cliRuntimes.activeRuns().some((r) => r.running)) throw new Error('Stop the agent at work before switching folders.');
+      if (dirtyFiles || terminals.count) {
+        const result = await dialog.showMessageBox(mainWindow!, {
+          type: 'warning',
+          title: 'Open worktree?',
+          message: 'Open this worktree and close the current folder’s terminals?',
+          detail: `${dirtyFiles} unsaved file(s). Discard unsaved changes and stop active shell processes only if you are ready.`,
+          buttons: ['Stay here', 'Open worktree'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        });
+        if (result.response !== 1) return false;
+      }
+      await agents.disconnect();
+      workspace.select(target.path);
+      dirtyFiles = 0;
+      terminals.closeAll();
+      return true;
+    }
   }
 }
 

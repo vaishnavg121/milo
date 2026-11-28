@@ -15,6 +15,7 @@ import {
 import { RightDock, type DockTab } from '../components/RightDock';
 import { SideChatPanel } from '../components/SideChatPanel';
 import { WorkspaceHub } from '../components/WorkspaceHub';
+import { AnchoredPopover } from '../components/AnchoredPopover';
 import { appendToDraft } from '../../../shared/sideChat';
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { ChatDetail } from '../../../shared/contracts';
@@ -60,6 +61,30 @@ export function ChatView({
   const [panel, setPanel] = useState<{ open: boolean; tab: DockTab }>({ open: Boolean(panelPref?.open), tab: panelPref?.tab || 'side' });
   const [mainRuntime, setMainRuntime] = useState('opencode');
   const [attention, setAttention] = useState(0);
+  // Workspace Hub is a pop-up anchored to its toolbar button: nothing behind it moves or resizes.
+  const hubButton = useRef<HTMLButtonElement>(null);
+  const [hubOpen, setHubOpen] = useState(false);
+  const closeHub = (reason?: 'escape' | 'outside') => {
+    setHubOpen(false);
+    if (reason !== 'outside') hubButton.current?.focus({ preventScroll: true });
+  };
+  // The attention dot stays current while the pop-up is closed (a light, in-memory read; no Git).
+  useEffect(() => {
+    if (hubOpen) return;
+    let live = true;
+    const read = () => {
+      if (document.visibilityState !== 'visible') return;
+      void request('hub.state', { chatId: id, git: false })
+        .then((s) => live && setAttention(s.pending.length))
+        .catch(() => {});
+    };
+    read();
+    const t = setInterval(read, 5000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [id, hubOpen]);
   const showPanel = (next: { open: boolean; tab: DockTab }) => {
     setPanel(next);
     void request('preferences.update', { rightPanel: { open: next.open, tab: next.tab, width: data.preferences.rightPanel?.width || 420 } }).catch(() => {});
@@ -71,7 +96,11 @@ export function ChatView({
     return () => void (live = false);
   }, [id, data.chats.find((c) => c.id === id)?.updatedAt]);
   useEffect(() => {
-    const toggle = (e: Event) => togglePanel((e as CustomEvent<{ tab: DockTab }>).detail.tab);
+    const toggle = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab: DockTab }>).detail.tab;
+      if (tab === 'hub') setHubOpen((open) => !open);
+      else togglePanel(tab);
+    };
     // Side Chat findings land in this conversation's draft, appended (never sent, never replacing it).
     const append = (e: Event) => {
       const { chatId, text: addition } = (e as CustomEvent<{ chatId: string; text: string }>).detail;
@@ -255,11 +284,14 @@ export function ChatView({
               <MessagesSquare size={16} />
             </IconButton>
             <IconButton
+              ref={hubButton}
               label="Workspace hub"
               title="Workspace hub (Ctrl+Shift+B): Git, tabs, terminals, agents and what needs you"
-              aria-pressed={panel.open && panel.tab === 'hub'}
+              aria-pressed={hubOpen || (panel.open && panel.tab === 'hub')}
+              aria-expanded={hubOpen}
+              aria-haspopup="dialog"
               className="toolbar-panel-button"
-              onClick={() => togglePanel('hub')}
+              onClick={() => setHubOpen((open) => !open)}
             >
               <LayoutDashboard size={16} />
               {attention > 0 && <span className="toolbar-attention" aria-label={`${attention} waiting for you`} />}
@@ -474,6 +506,22 @@ export function ChatView({
           </Dialog>
         )}
       </div>
+      {hubOpen && hubButton.current && (
+        <AnchoredPopover anchor={hubButton.current} close={closeHub} label="Workspace Hub" width={420} className="hub-popover">
+          <WorkspaceHub
+            variant="popover"
+            chatId={id}
+            openTool={openTool}
+            openChat={opened}
+            onAttention={setAttention}
+            onClose={() => closeHub()}
+            onOpenFull={() => {
+              setHubOpen(false);
+              showPanel({ open: true, tab: 'hub' });
+            }}
+          />
+        </AnchoredPopover>
+      )}
       {panel.open && (
         <RightDock
           tab={panel.tab}
@@ -488,7 +536,7 @@ export function ChatView({
           {panel.tab === 'side' ? (
             <SideChatPanel parentId={id} mainLabel={runtimeLabel[mainRuntime as 'codex'] || 'OpenCode'} openSettings={openSettings} openFull={opened} />
           ) : (
-            <WorkspaceHub chatId={id} openTool={openTool} openChat={opened} onAttention={setAttention} />
+            <WorkspaceHub variant="full" chatId={id} openTool={openTool} openChat={opened} onAttention={setAttention} />
           )}
         </RightDock>
       )}

@@ -19,6 +19,8 @@ export type HubGit = {
   truncated: boolean;
   commits: { hash: string; subject: string; author: string; at: string }[];
   branches: { name: string; current: boolean; upstream: string | null }[];
+  /** Remote-tracking branches (`origin/feature`), newest first; `HEAD` aliases left out. */
+  remoteBranches: { name: string; local: string | null }[];
   worktrees: { path: string; branch: string | null; current: boolean }[];
 };
 
@@ -67,7 +69,7 @@ export type HubState = {
   at: string;
   workspace: { id: string; name: string; path: string } | null;
   git: HubGit | null;
-  browserTabs: { id: string; title: string; host: string; loading: boolean; error: string }[];
+  browserTabs: { id: string; title: string; host: string; loading: boolean; error: string; favicon: string | null }[];
   terminals: { id: string; cwd: string; pid: number }[];
   /** Unsaved editor buffers right now. */
   unsaved: number;
@@ -85,6 +87,18 @@ export type HubState = {
 export interface HubOperations {
   /** `git: false` skips Git (the frequent light refresh); Git is read on open, on Refresh and occasionally. */
   'hub.state': { input: { chatId?: string; git?: boolean }; output: HubState };
+  /**
+   * Switch the open folder to another branch, only when you asked for it here: never with
+   * uncommitted changes, unsaved editor files or an agent at work; never forced, stashed or merged.
+   */
+  'hub.switchBranch': { input: { branch: string; remote?: boolean }; output: HubGit };
+  /** Open one of this repository's own worktrees (from `git worktree list`) as the workspace. */
+  'hub.openWorktree': { input: { path: string }; output: boolean };
+}
+
+/** A branch name Milo will pass to Git: no options, no `..`, no control characters. */
+export function safeBranchName(name: string) {
+  return /^[A-Za-z0-9._/@+-]{1,200}$/.test(name) && !name.startsWith('-') && !name.includes('..') && !name.endsWith('/') && !name.endsWith('.lock') && !name.includes('@{');
 }
 
 /** A browser address shown without its query string, fragment or credentials (sign-in links carry secrets there). */

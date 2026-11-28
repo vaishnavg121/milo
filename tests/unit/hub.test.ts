@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { HubService } from '../../src/main/hubService';
-import { safeHost } from '../../src/shared/hub';
+import { safeBranchName, safeHost } from '../../src/shared/hub';
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.email=fixture@example.invalid', '-c', 'user.name=Fixture', ...a], { encoding: 'utf8' });
 
@@ -57,4 +57,43 @@ test('browser addresses lose query strings, fragments and credentials', () => {
   assert.equal(safeHost('https://user:pw@accounts.example.com/o/oauth2/auth?code=SECRET&state=x#frag'), 'accounts.example.com/o/oauth2/auth');
   assert.equal(safeHost('https://example.com/'), 'example.com');
   assert.equal(safeHost('not a url'), '');
+});
+
+test('branch switching (v0.10.5): names are validated, every guard refuses without touching Git, a clean switch tracks a remote', async () => {
+  for (const ok of ['main', 'feature/refresh', 'release-1.2', 'origin/remote-only']) assert.equal(safeBranchName(ok), true, ok);
+  for (const bad of ['-f', '--force', 'a..b', 'x.lock', 'a b', 'a;rm', 'a@{1}', 'end/', '']) assert.equal(safeBranchName(bad), false, bad);
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-hub-switch-'));
+  const remote = path.join(root, 'remote.git');
+  const work = path.join(root, 'work');
+  try {
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
+    execFileSync('git', ['clone', '-q', remote, work], { stdio: 'ignore' });
+    await writeFile(path.join(work, 'a.py'), 'a = 1\n');
+    git(work, 'add', '-A');
+    git(work, 'commit', '-q', '-m', 'one');
+    git(work, 'push', '-q', '-u', 'origin', 'main');
+    git(work, 'branch', 'side');
+    git(work, 'push', '-q', 'origin', 'side:shared');
+    const hub = new HubService({} as never, {} as never);
+    const head = () => git(work, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
+    await assert.rejects(hub.switchBranch(work, 'side', false, { busy: 'Codex is working.', unsaved: 0 }), /Codex is working/);
+    await assert.rejects(hub.switchBranch(work, 'side', false, { busy: null, unsaved: 2 }), /2 unsaved/);
+    await writeFile(path.join(work, 'a.py'), 'a = 2\n');
+    await assert.rejects(hub.switchBranch(work, 'side', false, { busy: null, unsaved: 0 }), /uncommitted change/);
+    assert.equal(head(), 'main');
+    assert.match(git(work, 'status', '--porcelain'), /a\.py/, 'the change is left exactly as it was');
+    git(work, 'checkout', '--', 'a.py');
+    await assert.rejects(hub.switchBranch(work, 'nope', false, { busy: null, unsaved: 0 }), /no longer listed/);
+    await assert.rejects(hub.switchBranch(work, '--orphan', false, { busy: null, unsaved: 0 }), /not a branch name/);
+    const g = await hub.gitState(work);
+    assert.deepEqual(g.remoteBranches.map((b) => b.name).sort(), ['origin/main', 'origin/shared']);
+    assert.equal(g.remoteBranches.find((b) => b.name === 'origin/main')?.local, 'main');
+    await assert.rejects(hub.switchBranch(work, 'origin/main', true, { busy: null, unsaved: 0 }), /already exists/);
+    const after = await hub.switchBranch(work, 'origin/shared', true, { busy: null, unsaved: 0 });
+    assert.equal(after.branch, 'shared');
+    assert.equal(git(work, 'rev-parse', '--abbrev-ref', '@{u}').trim(), 'origin/shared');
+    assert.equal((await hub.switchBranch(work, 'main', false, { busy: null, unsaved: 0 })).branch, 'main');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

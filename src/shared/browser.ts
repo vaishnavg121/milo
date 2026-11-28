@@ -8,6 +8,8 @@ export type PreviewState = {
   error: string;
   canBack: boolean;
   canForward: boolean;
+  /** The page's own icon as a small image data URL, fetched once per page by Milo (or null). */
+  favicon?: string | null;
 };
 export interface PreviewOperations {
   'preview.tabs': { input: undefined; output: PreviewState[] };

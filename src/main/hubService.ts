@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Repository } from './database';
-import { safeHost, type HubAgent, type HubAgentState, type HubGit, type HubPending, type HubState } from '../shared/hub';
+import { safeBranchName, safeHost, type HubAgent, type HubAgentState, type HubGit, type HubPending, type HubState } from '../shared/hub';
 import type { CliRuntimeService } from './cliRuntimeService';
 import type { ProjectIntelService } from './projectIntelService';
 import type { TelemetryService } from './telemetryService';
@@ -46,7 +46,7 @@ export class HubService {
   }
 
   async gitState(root: string): Promise<HubGit> {
-    const empty: HubGit = { repository: false, error: '', branch: '', head: null, headSubject: '', upstream: null, ahead: null, behind: null, staged: 0, unstaged: 0, untracked: 0, files: [], truncated: false, commits: [], branches: [], worktrees: [] };
+    const empty: HubGit = { repository: false, error: '', branch: '', head: null, headSubject: '', upstream: null, ahead: null, behind: null, staged: 0, unstaged: 0, untracked: 0, files: [], truncated: false, commits: [], branches: [], remoteBranches: [], worktrees: [] };
     try {
       const top = (await this.git(root, ['rev-parse', '--show-toplevel'])).trim();
       if (!top) return { ...empty, error: 'Not a Git repository.' };
@@ -92,6 +92,16 @@ export class HubService {
       const [name, head, upstream] = l.split('\x1f');
       return { name, current: head === '*', upstream: upstream || null };
     });
+    const remotes = await this.git(root, ['for-each-ref', '--count=80', '--sort=-committerdate', '--format=%(refname:short)', 'refs/remotes']).catch(() => '');
+    const locals = new Set(g.branches.map((b) => b.name));
+    g.remoteBranches = remotes
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !l.endsWith('/HEAD') && l.includes('/'))
+      .map((name) => {
+        const short = name.slice(name.indexOf('/') + 1);
+        return { name, local: locals.has(short) ? short : null };
+      });
     const wt = await this.git(root, ['worktree', 'list', '--porcelain']).catch(() => '');
     g.worktrees = wt
       .split(/\r?\n\r?\n/)
@@ -102,6 +112,40 @@ export class HubService {
         return { path, branch: l.find((x) => x.startsWith('branch '))?.slice(7).replace(/^refs\/heads\//, '') || null, current: path.toLowerCase().replace(/\\/g, '/') === root.toLowerCase().replace(/\\/g, '/') };
       });
     return g;
+  }
+
+  /**
+   * Switch branches on your request. Refuses (and changes nothing) when there are staged or unstaged
+   * changes, unsaved editor files or an agent at work; never forces, stashes, resets or merges. A
+   * remote branch becomes a local tracking branch only when no local branch has its name.
+   */
+  async switchBranch(root: string, branch: string, remote: boolean, guard: { busy: string | null; unsaved: number }) {
+    if (!safeBranchName(branch)) throw new Error('That is not a branch name Milo can switch to.');
+    if (guard.busy) throw new Error(`${guard.busy} Stop it before switching branches.`);
+    if (guard.unsaved) throw new Error(`Save or close ${guard.unsaved} unsaved editor file${guard.unsaved === 1 ? '' : 's'} before switching branches.`);
+    const g = await this.gitState(root);
+    if (!g.repository) throw new Error(g.error || 'Not a Git repository.');
+    if (g.staged || g.unstaged)
+      throw new Error(`This folder has ${g.staged + g.unstaged} uncommitted change${g.staged + g.unstaged === 1 ? '' : 's'}. Commit or stash them yourself first; Milo never stashes, discards or carries them over.`);
+    if (remote) {
+      const entry = g.remoteBranches.find((b) => b.name === branch);
+      if (!entry) throw new Error('That remote branch is no longer listed. Refresh and try again.');
+      if (entry.local) throw new Error(`A local branch “${entry.local}” already exists; switch to it instead.`);
+      await this.git(root, ['switch', '--track', branch]);
+    } else {
+      const entry = g.branches.find((b) => b.name === branch);
+      if (!entry) throw new Error('That branch is no longer listed. Refresh and try again.');
+      if (entry.current) return g;
+      await this.git(root, ['switch', branch]);
+    }
+    return this.gitState(root);
+  }
+
+  /** The worktree at `target`, if `git worktree list` for this repository names it. */
+  async worktree(root: string, target: string) {
+    const g = await this.gitState(root);
+    const norm = (p: string) => p.toLowerCase().replace(/\\/g, '/').replace(/\/+$/, '');
+    return g.worktrees.find((w) => norm(w.path) === norm(target)) || null;
   }
 
   private agentState(turn: string, approvals: number, questions: number, current: string | null): HubAgentState {
@@ -210,7 +254,7 @@ export class HubService {
       at: new Date().toISOString(),
       workspace,
       git,
-      browserTabs: this.deps.browserTabs().map((t) => ({ id: t.id, title: (t.title || safeHost(t.url) || 'New tab').slice(0, 120), host: safeHost(t.url), loading: t.loading, error: t.error })),
+      browserTabs: this.deps.browserTabs().map((t) => ({ id: t.id, title: (t.title || safeHost(t.url) || 'New tab').slice(0, 120), host: safeHost(t.url), loading: t.loading, error: t.error, favicon: t.favicon || null })),
       terminals: this.deps.terminals(),
       unsaved: this.deps.unsaved(),
       agents,
