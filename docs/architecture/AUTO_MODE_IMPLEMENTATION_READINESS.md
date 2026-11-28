@@ -166,7 +166,18 @@ Plans show as one checklist that updates in place, with no fabricated percentage
 
 Jev may later recommend plugins from these facts. Milo alone decides which tools an agent receives and every permission. Jev has no path to install a plugin, grant a permission or read a credential. See `PLUGIN_AND_MCP_ARCHITECTURE.md`.
 
-## 14. Decisions for the next discussion (alternatives only; nothing chosen)
+## 14. Added in v0.10.6 (general tasks and conversation projects; not orchestration)
+
+| Piece | Where | What it gives Auto Mode | Limits |
+| --- | --- | --- | --- |
+| Task kinds | `TaskKind`, `TASK_KINDS`, `requirementsFor` in `shared/autoMode.ts` | General question, study, research, document, finance, coding help, project work, tool use, each with whether it needs Work mode, a project, and plugin capabilities it may benefit from | Descriptions only; nothing is classified, picked or installed |
+| Project-aware eligibility | `TaskRequirements.project` | Project work without a project, or with a missing folder, names the reason. OpenCode needs a project folder | Deterministic; starts nothing |
+| Conversation projects | `main/conversationProjects.ts` | Each conversation’s own folder (or none), isolated folders for no project, changes refused while an agent works, native sessions never moved | The tools (files, editor, terminals, OpenCode) still show one folder at a time |
+| Project-scoped Hub | `hubService.ts` `scope`, `hub.diff` | Git facts for the conversation’s own repository: subfolder, nested repositories, conflicts, merge/rebase in progress, detached HEAD | Read-only except the confirmed branch switch |
+| Universal Side Chat | `SideChatService` with `documents` | Main-conversation documents (text and read-only copies of PDFs and images) in the side context; general suggestions without a project | Advisory; changes nothing |
+| Plugin sources | `pluginRegistry.ts`, `suggestPlugins` | Live registry listings (community) and grounded hints | Never installed or enabled automatically; Jev has no path to either |
+
+## 15. Decisions for the next discussion (alternatives only; nothing chosen)
 
 | Topic | Realistic alternatives |
 | --- | --- |

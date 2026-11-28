@@ -48,7 +48,33 @@ export type TaskRequirements = {
    * A runtime qualifies only if a ready, signed-in plugin with that capability is allowed for it.
    */
   needsCapabilities?: PluginCapability[];
+  /** v0.10.6: what kind of task this is (general questions as well as coding), and its project. */
+  kind?: TaskKind;
+  /** The conversation's project: Work tasks on a project need a runtime that can run in that folder. */
+  project?: { kind: 'none' } | { kind: 'folder'; available: boolean };
 };
+
+/**
+ * v0.10.6: task kinds for a general-purpose Milo (not only coding). These describe a task so a future
+ * Auto Mode can explain eligibility; nothing here picks a runtime, installs a plugin or grants access.
+ */
+export type TaskKind = 'general-question' | 'study' | 'research' | 'document' | 'finance' | 'coding' | 'project-work' | 'tool-use';
+
+export const TASK_KINDS: Record<TaskKind, { label: string; work: boolean; needsProject: boolean; suggests: PluginCapability[] }> = {
+  'general-question': { label: 'A general question', work: false, needsProject: false, suggests: [] },
+  study: { label: 'Studying or explaining', work: false, needsProject: false, suggests: ['documentation'] },
+  research: { label: 'Research with sources', work: false, needsProject: false, suggests: ['network'] },
+  document: { label: 'Reading or writing a document', work: false, needsProject: false, suggests: [] },
+  finance: { label: 'Finance or data analysis', work: false, needsProject: false, suggests: ['network'] },
+  coding: { label: 'Coding help (answers only)', work: false, needsProject: false, suggests: ['documentation'] },
+  'project-work': { label: 'Changing a project', work: true, needsProject: true, suggests: ['read-repositories'] },
+  'tool-use': { label: 'Using a plugin tool', work: false, needsProject: false, suggests: [] },
+};
+
+/** The requirements a task kind implies (the user can still change any of them). */
+export function requirementsFor(kind: TaskKind, base: Omit<TaskRequirements, 'needsWork' | 'kind'>): TaskRequirements {
+  return { ...base, kind, needsWork: TASK_KINDS[kind].work };
+}
 
 /** Facts Milo already has about one runtime right now (accounts, gates, catalog). */
 export type RuntimeFacts = {
@@ -101,6 +127,9 @@ export function eligibleCandidates(task: TaskRequirements, facts: RuntimeFacts[]
     if (runtime !== 'antigravity' && f && f.installed && f.connected && f.models.length === 0) reasons.push('No models available.');
     if (task.minContextTokens && f?.contextTokens && f.contextTokens < task.minContextTokens)
       reasons.push(`Context window ${f.contextTokens.toLocaleString()} is below ${task.minContextTokens.toLocaleString()} tokens.`);
+    if (task.needsWork && task.kind && TASK_KINDS[task.kind].needsProject && task.project?.kind === 'none') reasons.push('Choose a project for this conversation first (Work on a project).');
+    if (task.needsWork && task.project?.kind === 'folder' && !task.project.available) reasons.push('This conversation’s project folder is missing.');
+    if (runtime === 'opencode' && task.project?.kind === 'none') reasons.push('OpenCode needs a project folder.');
     for (const need of task.needsCapabilities || [])
       if (!pluginsFor(need, runtime, plugins).length) reasons.push(`No ready plugin to ${capabilityLabel[need].toLowerCase()} is allowed for ${cap.label}.`);
     return { runtime, label: cap.label, eligible: reasons.length === 0, reasons: [...new Set(reasons)], models: f?.models.length || 0 };

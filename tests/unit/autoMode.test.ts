@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RUNTIME_CAPABILITIES, cliFacts, eligibleCandidates, type RuntimeFacts } from '../../src/shared/autoMode';
+import { RUNTIME_CAPABILITIES, TASK_KINDS, cliFacts, eligibleCandidates, requirementsFor, type RuntimeFacts } from '../../src/shared/autoMode';
 import type { AccountStatus } from '../../src/shared/accounts';
 
 const account = (runtime: AccountStatus['runtime'], state: AccountStatus['state'], extra: Partial<AccountStatus> = {}): AccountStatus => ({
@@ -55,4 +55,18 @@ test('plugin capabilities (v0.10.5): a task that needs one is eligible only wher
   assert.deepEqual(eligibleCandidates(task, facts, plugins), r);
   // Without plugin needs nothing changes for existing callers.
   assert.equal(eligibleCandidates({ ...task, needsCapabilities: [] }, facts).filter((c) => c.eligible).length, 3);
+});
+
+test('v0.10.6 task kinds: general tasks need no project or Work mode; project work needs a project; nothing is picked or granted', () => {
+  assert.deepEqual(Object.keys(TASK_KINDS), ['general-question', 'study', 'research', 'document', 'finance', 'coding', 'project-work', 'tool-use']);
+  const base = { needsImages: false, minContextTokens: null, excluded: [] };
+  const study = requirementsFor('study', { ...base, project: { kind: 'none' } });
+  assert.equal(study.needsWork, false);
+  const facts: RuntimeFacts[] = (['codex', 'claude-code', 'cursor', 'opencode'] as const).map((runtime) => ({ runtime, installed: true, connected: true, executionBlocked: null, workBlocked: null, models: ['m'], contextTokens: null }) as unknown as RuntimeFacts);
+  const general = eligibleCandidates(study, facts);
+  assert.ok(general.find((c) => c.runtime === 'codex')!.eligible, 'a study question runs without a project');
+  assert.match(general.find((c) => c.runtime === 'opencode')!.reasons.join(' '), /needs a project folder/);
+  const work = eligibleCandidates(requirementsFor('project-work', { ...base, project: { kind: 'none' } }), facts);
+  assert.ok(work.every((c) => !c.eligible));
+  assert.match(work.find((c) => c.runtime === 'codex')!.reasons.join(' '), /Choose a project/);
 });
