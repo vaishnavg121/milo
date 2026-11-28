@@ -6,6 +6,7 @@ import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotoc
 import type { Repository } from './database';
 import type { PluginSecrets } from './pluginSecrets';
 import { externalServers } from './pluginImport';
+import { MiloOAuthProvider, loopback } from './pluginOAuth';
 import { PLUGIN_CATALOG } from '../shared/pluginCatalog';
 import {
   PLUGIN_ID,
@@ -38,6 +39,8 @@ type Deps = {
   now?: () => number;
   /** Test seam: how long a connection may take. */
   timeoutMs?: number;
+  /** Opens an OAuth sign-in page in the system browser. */
+  openUrl?: (url: string) => Promise<void>;
 };
 
 const KEY = 'plugins.registry';
@@ -96,6 +99,7 @@ const CMD_UNSAFE = /[&|<>^%"\r\n]/;
  */
 export class PluginService {
   private active = new Map<string, { client: Client; abort: AbortController; started: number }>();
+  private signIns = new Map<string, { cancel: () => void }>();
   private tests = new Map<string, Promise<PluginRecord>>();
   private logs: PluginLogLine[] = [];
   constructor(private repo: Repository, private deps: Deps) {}
@@ -144,6 +148,7 @@ export class PluginService {
         ...p,
         env: await Promise.all(p.env.map(async (s) => (s.secret ? { ...s, value: undefined, set: await this.deps.secrets.has(p.id, `env:${s.name}`) } : s))),
         headers: await Promise.all(p.headers.map(async (s) => (s.secret ? { ...s, value: undefined, set: await this.deps.secrets.has(p.id, `header:${s.name}`) } : s))),
+        ...(p.auth === 'oauth' ? { oauth: await MiloOAuthProvider.status(this.deps.secrets, p.id) } : {}),
       })),
     );
     return { plugins: workspaceId ? withPresence.filter((p) => this.inScope(p, workspaceId)) : withPresence, support: PLUGIN_RUNTIMES.map((r) => RUNTIME_SUPPORT[r]) };
@@ -193,6 +198,7 @@ export class PluginService {
       source: catalog ? 'catalog' : 'custom',
       importedFrom: null,
       transport: draft.transport,
+      auth: catalog?.auth === 'oauth' ? 'oauth' : (draft.env || []).length || (draft.headers || []).length ? 'headers' : 'none',
       command: draft.transport === 'stdio' ? (draft.command || '').trim() : null,
       args: draft.transport === 'stdio' ? (draft.args || []).slice(0, 40) : [],
       cwd: draft.cwd || null,
@@ -259,6 +265,7 @@ export class PluginService {
   async remove(id: string) {
     this.get(id);
     this.active.get(id)?.abort.abort();
+    this.signIns.get(id)?.cancel();
     await this.active.get(id)?.client.close().catch(() => {});
     this.active.delete(id);
     await this.deps.secrets.removeAll(id);
@@ -283,6 +290,11 @@ export class PluginService {
       if (v) headers[s.name] = v;
       else if (s.required) missing.push(s.name);
     }
+    if (p.auth === 'oauth' && p.transport === 'http') {
+      const token = await MiloOAuthProvider.accessToken(this.deps.secrets, p.id);
+      if (token?.token) headers.Authorization = `Bearer ${token.token}`;
+      else missing.push('sign-in');
+    }
     return { env, headers, missing, secrets: [...Object.values(env), ...Object.values(headers)] };
   }
 
@@ -291,8 +303,11 @@ export class PluginService {
     return p.cwd ? path.resolve(root, p.cwd) : root;
   }
 
-  private async open(p: PluginRecord, signal: AbortSignal) {
-    const { env, headers, missing, secrets } = await this.values(p);
+  private async open(p: PluginRecord, signal: AbortSignal, provider?: MiloOAuthProvider) {
+    const { env, headers, missing: allMissing, secrets } = await this.values(p);
+    // With OAuth the SDK itself sends (and refreshes) the token; a missing sign-in surfaces as 401.
+    const missing = allMissing.filter((m) => m !== 'sign-in');
+    if (p.auth === 'oauth') delete headers.Authorization;
     if (missing.length) {
       const e = new Error(`Add ${missing.join(', ')} first.`) as Error & { state: PluginState };
       e.state = 'auth-required';
@@ -312,11 +327,13 @@ export class PluginService {
     } else {
       const transport = new StreamableHTTPClientTransport(new URL(p.url!), {
         requestInit: { headers },
+        ...(p.auth === 'oauth' ? { authProvider: provider || new MiloOAuthProvider(p.id, this.deps.secrets, null) } : {}),
         ...(this.deps.fetch ? { fetch: this.deps.fetch as never } : {}),
       });
       await client.connect(transport, { signal, timeout: this.deps.timeoutMs ?? 30000 });
+      return { client, secrets, transport };
     }
-    return { client, secrets };
+    return { client, secrets, transport: null };
   }
 
   private stateFor(e: unknown): PluginState {
@@ -397,6 +414,62 @@ export class PluginService {
     }
     const state = this.stateFor(lastError);
     return this.put({ ...this.get(id), health: { state, at: this.iso(), error: redactPluginText(String((lastError as Error)?.message || lastError)).slice(0, 400), attempts } });
+  }
+
+  /**
+   * OAuth sign-in: the service's own page in your system browser; the result returns to a one-time
+   * loopback address; the SDK checks the issuer, uses PKCE and registers Milo as a client if needed.
+   */
+  async signIn(id: string) {
+    const p = this.get(id);
+    if (p.transport !== 'http') throw new Error('Only remote servers sign in with OAuth.');
+    if (!this.deps.openUrl) throw new Error('Sign-in is not available here.');
+    this.signIns.get(id)?.cancel();
+    const back = await loopback();
+    this.signIns.set(id, back);
+    const provider = new MiloOAuthProvider(id, this.deps.secrets, back.redirect, async (url) => {
+      if (url.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(url.hostname)) throw new Error('The sign-in address is not https; Milo will not open it.');
+      this.log(id, 'info', `Opening the sign-in page of ${url.host} in your browser.`);
+      await this.deps.openUrl!(url.toString());
+    });
+    this.put({ ...p, auth: 'oauth', health: { ...p.health, state: 'connecting', error: '' } });
+    const abort = new AbortController();
+    try {
+      let needed = false;
+      let transport: StreamableHTTPClientTransport | null = null;
+      try {
+        const opened = await this.open({ ...p, auth: 'oauth' }, abort.signal, provider);
+        transport = opened.transport;
+        await opened.client.close().catch(() => {});
+      } catch (e) {
+        if (!/unauthori[sz]ed|401/i.test(String((e as Error)?.message || e)) && (e as Error)?.name !== 'UnauthorizedError') throw e;
+        needed = true;
+      }
+      if (needed) {
+        const params = await back.result;
+        if (params.get('error')) throw new Error(`The service declined the sign-in (${redactPluginText(params.get('error') || '')}).`);
+        if (!provider.checkState(params.get('state'))) throw new Error('The sign-in answer did not match this request, so it was ignored.');
+        const finish = new StreamableHTTPClientTransport(new URL(p.url!), { authProvider: provider, ...(this.deps.fetch ? { fetch: this.deps.fetch as never } : {}) });
+        await finish.finishAuth(params);
+        this.log(id, 'info', 'Signed in. Tokens are kept with Windows encryption.');
+      } else back.cancel();
+      void transport;
+      return this.test(id);
+    } catch (e) {
+      back.cancel();
+      const state = this.stateFor(e) === 'failed' ? 'auth-required' : this.stateFor(e);
+      return this.put({ ...this.get(id), health: { state, at: this.iso(), error: redactPluginText(String((e as Error)?.message || e)).slice(0, 300), attempts: 1 } });
+    } finally {
+      this.signIns.delete(id);
+    }
+  }
+
+  async signOut(id: string) {
+    const p = this.get(id);
+    this.signIns.get(id)?.cancel();
+    await MiloOAuthProvider.signOut(this.deps.secrets, id);
+    this.log(id, 'info', 'Signed out: tokens deleted from this computer. The service may keep its own record of the authorization.');
+    return this.put({ ...p, health: { state: 'auth-required', at: this.iso(), error: '', attempts: 0 } });
   }
 
   /** Call one tool directly from the plugin page. Read-only tools only, unless you confirmed this call. */
@@ -559,6 +632,11 @@ export class PluginService {
     const acp: { name: string; command: string; args: string[]; env: { name: string; value: string }[] }[] = [];
     const included: { id: string; server: string; tools: string[] | null }[] = [];
     for (const p of plugins) {
+      if (p.auth === 'oauth') {
+        const t = await MiloOAuthProvider.accessToken(this.deps.secrets, p.id);
+        // A token that expires within a minute is refreshed first (through a short connection).
+        if (t?.expiresAt && t.expiresAt - this.now() < 60_000) await this.test(p.id).catch(() => {});
+      }
       const { env, headers, missing } = await this.values(p);
       if (missing.length) continue;
       const server = PluginService.serverName(p.id);

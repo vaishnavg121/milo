@@ -54,8 +54,56 @@ function build() {
 const [mode, port] = process.argv.slice(2);
 if (mode === 'http') {
   const token = process.env.FIXTURE_TOKEN || '';
+  // FIXTURE_OAUTH=1: a minimal OAuth 2.1 authorization server in front of /mcp, as MCP authorization
+  // describes it (protected resource metadata, server metadata, dynamic registration, PKCE S256,
+  // refresh tokens). /authorize approves at once (there is no user here).
+  const oauth = process.env.FIXTURE_OAUTH === '1';
+  const codes = new Map();
+  const tokens = new Set();
+  let counter = 0;
+  const body = (req) => new Promise((resolve) => { let d = ''; req.on('data', (c) => (d += c)); req.on('end', () => resolve(d)); });
+  const json = (res, status, obj, headers = {}) => res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(obj));
   const http = createServer(async (req, res) => {
-    if (!req.url?.startsWith('/mcp')) return res.writeHead(404).end();
+    const base = `http://127.0.0.1:${http.address().port}`;
+    const url = new URL(req.url || '/', base);
+    if (oauth) {
+      if (url.pathname.startsWith('/.well-known/oauth-protected-resource')) return json(res, 200, { resource: `${base}/mcp`, authorization_servers: [base], bearer_methods_supported: ['header'] });
+      if (url.pathname === '/.well-known/oauth-authorization-server' || url.pathname === '/.well-known/openid-configuration')
+        return json(res, 200, { issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, registration_endpoint: `${base}/register`, response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'], code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none'] });
+      if (url.pathname === '/register' && req.method === 'POST') {
+        const meta = JSON.parse(await body(req));
+        log('oauth register');
+        return json(res, 201, { ...meta, client_id: `fixture-client-${++counter}`, client_id_issued_at: Math.floor(Date.now() / 1000) });
+      }
+      if (url.pathname === '/authorize') {
+        const code = `code-${++counter}`;
+        codes.set(code, { challenge: url.searchParams.get('code_challenge'), redirect: url.searchParams.get('redirect_uri'), client: url.searchParams.get('client_id') });
+        log(`oauth authorize method=${url.searchParams.get('code_challenge_method')} resource=${url.searchParams.get('resource') || ''}`);
+        const back = new URL(url.searchParams.get('redirect_uri'));
+        back.searchParams.set('code', code);
+        if (url.searchParams.get('state')) back.searchParams.set('state', url.searchParams.get('state'));
+        return res.writeHead(302, { location: back.toString() }).end();
+      }
+      if (url.pathname === '/token' && req.method === 'POST') {
+        const form = new URLSearchParams(await body(req));
+        if (form.get('grant_type') === 'authorization_code') {
+          const c = codes.get(form.get('code'));
+          const { createHash } = await import('node:crypto');
+          const ok = c && c.redirect === form.get('redirect_uri') && createHash('sha256').update(form.get('code_verifier') || '').digest('base64url') === c.challenge;
+          codes.delete(form.get('code'));
+          if (!ok) return json(res, 400, { error: 'invalid_grant' });
+        } else if (form.get('grant_type') !== 'refresh_token' || !String(form.get('refresh_token')).startsWith('refresh-')) return json(res, 400, { error: 'invalid_grant' });
+        const access = `access-${++counter}`;
+        tokens.add(access);
+        log(`oauth token ${form.get('grant_type')}`);
+        return json(res, 200, { access_token: access, token_type: 'Bearer', expires_in: Number(process.env.FIXTURE_EXPIRES || 3600), refresh_token: `refresh-${counter}` });
+      }
+    }
+    if (!url.pathname.startsWith('/mcp')) return res.writeHead(404).end();
+    if (oauth && !tokens.has(String(req.headers.authorization || '').replace(/^Bearer /, ''))) {
+      log('unauthorized');
+      return json(res, 401, { error: 'invalid_token' }, { 'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"` });
+    }
     if (token && req.headers.authorization !== `Bearer ${token}`) {
       log('unauthorized');
       return res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'unauthorized' }));

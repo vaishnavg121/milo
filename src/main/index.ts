@@ -902,6 +902,8 @@ async function dispatch(operation: Operation, input: any) {
     case 'plugins.test': return plugins.test(input.id);
     case 'plugins.call': return plugins.call(input.id, input.tool, input.args, input.confirmWrite);
     case 'plugins.cancel': return plugins.cancel(input.id);
+    case 'plugins.signIn': return plugins.signIn(input.id);
+    case 'plugins.signOut': return plugins.signOut(input.id);
     case 'plugins.logs': return plugins.logsFor(input.id);
     case 'plugins.calls': return plugins.calls(input || {});
     case 'plugins.external': return plugins.external(input?.workspaceId);
@@ -1250,6 +1252,8 @@ if (ownInstance)
           const w = s.recent.find((x) => x.id === s.activeId);
           return w ? { id: w.id, name: w.name, path: w.path } : null;
         },
+        // Sign-in pages open in the system browser (never inside Milo).
+        openUrl: (url) => shell.openExternal(url),
         // Remote servers use Chromium's network stack (proxy settings, IPv4/IPv6 fallback).
         fetch: (url, init) => net.fetch(String(url), init as never),
         // Local servers Milo starts for a test get a minimal environment (no Milo secrets).

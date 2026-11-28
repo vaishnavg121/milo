@@ -115,6 +115,10 @@ export type PluginRecord = {
   /** Where an imported entry came from (the runtime's own config file), kept for your reference. */
   importedFrom: { runtime: PluginRuntime; file: string; name: string } | null;
   transport: PluginTransport;
+  /** How it authenticates: nothing, headers/variables you set, or OAuth sign-in (remote servers). */
+  auth: 'none' | 'headers' | 'oauth';
+  /** OAuth sign-in facts (never the token), filled when listed. */
+  oauth?: { signedIn: boolean; expiresAt: string | null; refreshable: boolean };
   command: string | null;
   args: string[];
   cwd: string | null;
@@ -336,6 +340,9 @@ export interface PluginOperations {
   /** Call one tool directly (from the plugin page; read-only tools only unless you confirm). */
   'plugins.call': { input: { id: string; tool: string; args: Record<string, unknown>; confirmWrite?: boolean }; output: { content: unknown[]; isError: boolean; structured: unknown; durationMs: number } };
   'plugins.cancel': { input: { id: string }; output: boolean };
+  /** OAuth sign-in in the system browser (remote servers); returns after the connection is tested. */
+  'plugins.signIn': { input: { id: string }; output: PluginRecord };
+  'plugins.signOut': { input: { id: string }; output: PluginRecord };
   'plugins.logs': { input: { id?: string }; output: PluginLogLine[] };
   'plugins.calls': { input: { chatId?: string; pluginId?: string } | undefined; output: PluginToolCall[] };
   'plugins.external': { input: { workspaceId?: string } | undefined; output: ExternalServer[] };

@@ -534,3 +534,20 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.plugin-oauth {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--hover);
+  font-size: 12.5px;
+}
+.plugin-oauth > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 260px;
+  min-width: 0;
+}

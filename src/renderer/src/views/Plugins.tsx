@@ -429,6 +429,40 @@ function PluginCard({ p, support, reload, open }: { p: PluginRecord; support: Ru
         </span>
       </div>
       {p.health.error && <p className="plugin-warn">{p.health.error}</p>}
+      {p.transport === 'http' && (p.auth === 'oauth' || (p.health.state === 'auth-required' && !p.headers.some((h) => h.secret && h.set))) && (
+        <div className="plugin-oauth" role="group" aria-label={`${p.name} sign-in`}>
+          <span>
+            {p.oauth?.signedIn ? (
+              <>
+                <CheckCircle2 size={13} /> Signed in{p.oauth.expiresAt ? ` · token valid until ${new Date(p.oauth.expiresAt).toLocaleString()}` : ''}
+                {p.oauth.refreshable ? ' · renews automatically' : ''}
+              </>
+            ) : (
+              'Sign in with this service in your browser (OAuth). Milo keeps the token with Windows encryption.'
+            )}
+          </span>
+          <Button
+            disabled={Boolean(busy)}
+            onClick={() => {
+              setBusy('Signing in…');
+              void request('plugins.signIn', { id: p.id })
+                .then(async (r) => {
+                  notify(r.health.state === 'ready' ? `${p.name}: signed in, ${r.discovery?.tools.length || 0} tools.` : `${p.name}: ${stateLabel[r.health.state]}. ${r.health.error}`, r.health.state !== 'ready');
+                  await reload();
+                })
+                .catch((e) => notify((e as Error).message, true))
+                .finally(() => setBusy(''));
+            }}
+          >
+            {busy === 'Signing in…' ? 'Waiting for the browser…' : p.oauth?.signedIn ? 'Reconnect' : 'Sign in'}
+          </Button>
+          {p.oauth?.signedIn && (
+            <Button variant="ghost" onClick={() => void request('plugins.signOut', { id: p.id }).then(reload)}>
+              Sign out
+            </Button>
+          )}
+        </div>
+      )}
       {expanded && (
         <div className="plugin-card-body">
           <div className="plugin-grid">

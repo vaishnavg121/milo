@@ -40,6 +40,8 @@ const pluginSchemas = {
   'plugins.test': z.strictObject({ id: pluginId }),
   'plugins.call': z.strictObject({ id: pluginId, tool: z.string().min(1).max(120), args: z.record(z.string(), z.unknown()), confirmWrite: z.boolean().optional() }),
   'plugins.cancel': z.strictObject({ id: pluginId }),
+  'plugins.signIn': z.strictObject({ id: pluginId }),
+  'plugins.signOut': z.strictObject({ id: pluginId }),
   'plugins.logs': z.strictObject({ id: pluginId.optional() }),
   'plugins.calls': z.strictObject({ chatId: id.optional(), pluginId: pluginId.optional() }).optional(),
   'plugins.external': z.strictObject({ workspaceId: id.optional() }).optional(),

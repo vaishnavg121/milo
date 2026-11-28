@@ -216,3 +216,61 @@ test('redaction of logs and arguments', () => {
   assert.deepEqual(redactArgs({ query: 'react hooks', apiKey: 'k', nested: { password: 'p' } }), { query: 'react hooks', apiKey: '[secret]', nested: { password: '[secret]' } });
   assert.ok(existsSync(fixture));
 });
+
+test('OAuth sign-in (fixture authorization server): discovery, registration, PKCE, state check, token use, sign-out', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-plugins-oauth-'));
+  const repo = new Repository(path.join(root, 'milo.sqlite3'));
+  const secrets = new PluginSecrets(path.join(root, 'secrets'), fakeCrypto);
+  const log = path.join(root, 'oauth.log');
+  const opened: string[] = [];
+  const service = new PluginService(repo, {
+    secrets,
+    workspace: () => null,
+    timeoutMs: 20000,
+    // The "browser": follows the sign-in page's redirect back to Milo's loopback address.
+    openUrl: async (url) => {
+      opened.push(url);
+      await fetch(url, { redirect: 'follow' });
+    },
+  });
+  const server = spawn(process.execPath, [fixture, 'http', '0'], { env: { ...process.env, FIXTURE_OAUTH: '1', FIXTURE_LOG: log } });
+  try {
+    const port = await new Promise<number>((resolve) => server.stdout.on('data', (d) => { const m = String(d).match(/listening (\d+)/); if (m) resolve(Number(m[1])); }));
+    const p = await service.install({ name: 'OAuth fixture', transport: 'http', url: `http://127.0.0.1:${port}/mcp` });
+    // Before sign-in: a 401 with an OAuth challenge → authentication required; no browser opened.
+    assert.equal((await service.test(p.id)).health.state, 'auth-required');
+    assert.equal(opened.length, 0);
+    const signed = await service.signIn(p.id);
+    assert.equal(signed.health.state, 'ready', signed.health.error);
+    assert.equal(signed.discovery?.tools.length, 6);
+    assert.equal(opened.length, 1);
+    const authUrl = new URL(opened[0]);
+    assert.equal(authUrl.searchParams.get('code_challenge_method'), 'S256');
+    assert.ok(authUrl.searchParams.get('state'));
+    assert.match(authUrl.searchParams.get('redirect_uri') || '', /^http:\/\/127\.0\.0\.1:\d+\/callback$/);
+    assert.match(readFileSync(log, 'utf8'), /oauth register[\s\S]*oauth authorize method=S256[\s\S]*oauth token authorization_code/);
+    const listed = (await service.list()).plugins.find((x) => x.id === p.id)!;
+    assert.equal(listed.auth, 'oauth');
+    assert.equal(listed.oauth?.signedIn, true);
+    assert.equal(listed.oauth?.refreshable, true);
+    assert.ok(!JSON.stringify(listed).includes('access-'), 'the token is never listed');
+    // Agents get the token as a per-turn header (Codex in-memory config; Claude through ${VAR}).
+    await service.update(p.id, { runtimes: { codex: true, 'claude-code': true } });
+    const chat = repo.createChat('c').id;
+    const codex = await service.forRuntime(chat, 'codex', 'work');
+    assert.match(JSON.stringify(codex.codex), /"Authorization":"Bearer access-\d+"/);
+    const claude = await service.forRuntime(chat, 'claude-code', 'work');
+    assert.ok(!JSON.stringify(claude.claude).includes('access-'));
+    assert.ok(Object.values(claude.claudeEnv).some((v) => /^Bearer access-\d+$/.test(v)));
+    // Sign-out deletes the tokens; the next check needs sign-in again.
+    const out = await service.signOut(p.id);
+    assert.equal(out.health.state, 'auth-required');
+    assert.equal((await service.list()).plugins[0].oauth?.signedIn, false);
+    assert.deepEqual((await service.forRuntime(chat, 'codex', 'work')).included, [], 'no token, no hand-off');
+  } finally {
+    server.kill();
+    await service.close();
+    repo.close();
+    await rm(root, { recursive: true, force: true }).catch(() => {});
+  }
+});
