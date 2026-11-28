@@ -65,6 +65,8 @@ import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
+import { SideChatService } from './sideChatService';
+import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
 
@@ -101,6 +103,7 @@ let jev: JevService;
 let telemetry: TelemetryService;
 let projectIntel: ProjectIntelService;
 let leases: ExecutionLeases;
+let sideChats: SideChatService;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
@@ -335,7 +338,7 @@ const directoryGrants = new Map<string, { path: string; at: number }>();
 const devURL = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
 const rendererRoot = join(here, '../renderer');
 
-function shortcut(action: 'search' | 'new-chat' | 'home' | 'settings') {
+function shortcut(action: 'search' | 'new-chat' | 'home' | 'settings' | 'side-chat' | 'workspace-hub') {
   mainWindow?.webContents.send('milo:shortcut', action);
 }
 function changeZoom(action: 'in' | 'out' | 'reset') {
@@ -553,7 +556,11 @@ async function dispatch(operation: Operation, input: any) {
   if (operation.startsWith('antigravity.') || operation.startsWith('runtime.')) {
     switch (operation) {
       case 'runtime.get': return antigravity.runtime(input.chatId);
-      case 'runtime.select': return antigravity.select(input.chatId, input.runtime);
+      case 'runtime.select':
+        // Side conversations run only where independent sessions exist (Codex, Claude Code, Cursor).
+        if (SideChatService.isSide(repository, input.chatId) && !(SIDE_RUNTIMES as readonly string[]).includes(input.runtime))
+          throw Error(SIDE_RUNTIME_REASON[input.runtime as 'opencode' | 'antigravity'] || 'Side Chat runs on Codex, Claude Code or Cursor.');
+        return antigravity.select(input.chatId, input.runtime);
       case 'antigravity.detect': return antigravity.detect();
       case 'antigravity.cliAccount': {
         if (input.action === 'state') return antigravitySetup.snapshot();
@@ -740,6 +747,8 @@ async function dispatch(operation: Operation, input: any) {
         if (!session) throw Error('Open the original workspace first.');
         await agents.interfaceMode(session.workspaceId, session.id, input.mode);
       }
+      if (input.mode === 'work' && SideChatService.isSide(repository, input.id))
+        throw Error('Side Chat is advisory: it stays in Chat mode, read-only and outside the project. Promote it to a main conversation to work in the project.');
       repository.saveSetting(`chat.mode/${input.id}`, input.mode);
       return true;
     }
@@ -782,6 +791,15 @@ async function dispatch(operation: Operation, input: any) {
         noLink: true,
       });
       if (result.response !== 1) return false;
+      // Its side conversations go with it; a side conversation is unlinked from its parent.
+      for (const child of sideChats.childrenOf(input.id)) {
+        await cliRuntimes.stop(child).catch(() => {});
+        sideChats.forget(child);
+        try {
+          repository.removeChat(child);
+        } catch {}
+      }
+      sideChats.forget(input.id);
       await agents.forgetChat(input.id);
       antigravity.forget(input.id);
       return repository.removeChat(input.id);
@@ -861,6 +879,12 @@ async function dispatch(operation: Operation, input: any) {
       return true;
     case 'link.open': return openApplicationUrl(input.url,{external:input.external});
     case 'fonts.list': return installedFonts();
+    case 'sidechat.list': return sideChats.list(input.parentId);
+    case 'sidechat.create': return sideChats.create(input.parentId, input.runtime);
+    case 'sidechat.configure': return sideChats.configure(input.id, { mode: input.mode, strategy: input.strategy, custom: input.custom }, input.workspaceId);
+    case 'sidechat.inspect': return sideChats.inspect(input.id, input.workspaceId);
+    case 'sidechat.prepare': return sideChats.prepare(input.id, input.workspaceId);
+    case 'sidechat.promote': return sideChats.promote(input.id);
   }
 }
 
@@ -1128,6 +1152,12 @@ if (ownInstance)
           return { blocked: null, contextWindow: null, mode: status.gate.workEnabled ? null : 'chat' };
         },
       });
+      sideChats = new SideChatService(repository, {
+        handoffs,
+        runtimeOf: (chatId) => antigravity.runtime(chatId),
+        busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
+        window: (chatId, runtime) => ((SIDE_RUNTIMES as readonly string[]).includes(runtime) ? cliRuntimes.contextWindow(chatId, runtime as 'codex') : null),
+      });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
       leases.liveness(['opencode'], (chatId) => Boolean(agents?.busyFor(chatId)));
@@ -1216,6 +1246,8 @@ if (ownInstance)
               { label: 'New chat', accelerator: 'CmdOrCtrl+N', click: () => shortcut('new-chat') },
               { label: 'Search', accelerator: 'CmdOrCtrl+K', click: () => shortcut('search') },
               { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => shortcut('settings') },
+              { label: 'Side chat', accelerator: 'CmdOrCtrl+Shift+J', click: () => shortcut('side-chat') },
+              { label: 'Workspace hub', accelerator: 'CmdOrCtrl+Shift+B', click: () => shortcut('workspace-hub') },
               { type: 'separator' },
               { role: 'quit' },
             ],

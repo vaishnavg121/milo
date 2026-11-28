@@ -640,6 +640,7 @@ export class Repository {
     });
   }
   snapshot(): Snapshot {
+    const side = new Set(this.setting<string[]>('sidechat.all', []));
     let route = this.setting<SavedRoute>('ui.route', { page: 'home' });
     if (
       (route.page === 'chat' && !this.get('SELECT id FROM chats WHERE id=?', route.id)) ||
@@ -655,9 +656,12 @@ export class Repository {
       projects: this.all<Project>('SELECT * FROM projects ORDER BY updatedAt DESC, rowid DESC').map(
         (p) => ({ ...p, pinned: this.setting<string[]>('ui.pinnedProjects', []).includes(p.id) }),
       ),
+      // Side conversations (v0.10.4) belong to their main conversation, not the sidebar.
       chats: this.all<Chat>(
         'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount, (SELECT id FROM agent_sessions a WHERE a.chatId=c.id) AS agentSessionId FROM chats c ORDER BY pinned DESC,updatedAt DESC,c.rowid DESC',
-      ).map((c) => ({ ...c, pinned: Boolean(c.pinned) })),
+      )
+        .filter((c) => !side.has(c.id))
+        .map((c) => ({ ...c, pinned: Boolean(c.pinned) })),
       activity: this.all<Activity>('SELECT * FROM activity ORDER BY id DESC LIMIT 30'),
       preferences: this.preferences(),
     };
@@ -670,14 +674,16 @@ export class Repository {
       pattern,
       pattern,
     );
+    // Side conversations are found through their main conversation, not in search.
+    const side = new Set(this.setting<string[]>('sidechat.all', []));
     const chats = this.all<Chat>(
-      "SELECT * FROM chats WHERE title LIKE ? ESCAPE '!' ORDER BY updatedAt DESC LIMIT 12",
+      "SELECT * FROM chats WHERE title LIKE ? ESCAPE '!' ORDER BY updatedAt DESC LIMIT 24",
       pattern,
-    );
+    ).filter((c) => !side.has(c.id)).slice(0, 12);
     const messages = this.all<{ id: string; chatId: string; title: string; content: string }>(
-      "SELECT m.id,m.chatId,c.title,m.content FROM messages m JOIN chats c ON c.id=m.chatId WHERE m.content LIKE ? ESCAPE '!' ORDER BY m.createdAt DESC LIMIT 20",
+      "SELECT m.id,m.chatId,c.title,m.content FROM messages m JOIN chats c ON c.id=m.chatId WHERE m.content LIKE ? ESCAPE '!' ORDER BY m.createdAt DESC LIMIT 40",
       pattern,
-    );
+    ).filter((m) => !side.has(m.chatId)).slice(0, 20);
     return [
       ...projects.map((p) => ({
         kind: 'project' as const,

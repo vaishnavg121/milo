@@ -712,6 +712,8 @@ export class CliRuntimeService {
   }
 
   private mode(chatId: string): 'chat' | 'work' {
+    // A side conversation (v0.10.4) is advisory: always the runtime's read-only Chat mode, outside the project.
+    if (this.repo.setting<string | null>(`sidechat.parent/${chatId}`, null)) return 'chat';
     return this.repo.setting<'chat' | 'work'>(`chat.mode/${chatId}`, 'chat');
   }
 

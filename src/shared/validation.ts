@@ -456,6 +456,8 @@ export const schemas = {
       .optional(),
     fontFamily: z.enum(['system', 'segoe', 'arial']).optional(),
     sidebarWidth: z.number().int().min(170).max(320).optional(),
+    rightPanel: z.strictObject({ open: z.boolean(), tab: z.enum(['side', 'hub']), width: z.number().int().min(300).max(900) }).optional(),
+    sideChatActive: z.record(id, id).optional(),
     dockSize: z.number().min(30).max(70).optional(),
     dockLayouts: z
       .record(
@@ -550,6 +552,18 @@ export const schemas = {
       .optional(),
   }),
   'fonts.list': z.undefined(),
+  'sidechat.list': z.strictObject({ parentId: id }),
+  'sidechat.create': z.strictObject({ parentId: id, runtime: z.enum(['codex', 'claude-code', 'cursor']) }),
+  'sidechat.configure': z.strictObject({
+    id,
+    mode: z.enum(['follow', 'snapshot', 'custom', 'independent']).optional(),
+    strategy: z.enum(['maximum', 'smart']).optional(),
+    custom: z.strictObject({ messageIds: z.array(id).max(500), layers: z.array(z.enum(['objective', 'history', 'checkpoint', 'project', 'evidence', 'attachments', 'sync'])).max(7) }).optional(),
+    workspaceId: id.optional(),
+  }),
+  'sidechat.inspect': z.strictObject({ id, workspaceId: id.optional() }),
+  'sidechat.prepare': z.strictObject({ id, workspaceId: id.optional() }),
+  'sidechat.promote': z.strictObject({ id }),
   'app.info': empty,
   'app.openFolder': z.strictObject({ target: z.enum(['data', 'logs']) }),
   'app.diagnostics': empty,

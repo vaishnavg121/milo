@@ -6,6 +6,7 @@ import type { RecoveryOperations } from './recovery';
 import type { TelemetryOperations } from './telemetry';
 import type { ProjectOperations } from './projectIntel';
 import type { FontOperations, Typography } from './typography';
+import type { SideChatOperations } from './sideChat';
 import type { ConnectionOperations } from './connections';
 import type { AntigravityOperations } from './antigravity';
 import type { ToolOperations } from './tools';
@@ -74,6 +75,10 @@ export type Preferences = {
   themeStudio?: ThemeStudio;
   workspaceLayout?: WorkspaceLayout;
   workspaceTools?: { editorFontSize: number; terminalFontSize: number; wordWrap: boolean };
+  /** v0.10.4: the right-hand panel beside a conversation (Side Chat, Workspace Hub). */
+  rightPanel?: { open: boolean; tab: 'side' | 'hub'; width: number };
+  /** v0.10.4: the side conversation last open for each main conversation. */
+  sideChatActive?: Record<string, string>;
   /** v0.10.4: independent interface, conversation, code and terminal fonts. */
   typography?: Typography;
 };
@@ -127,7 +132,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations {
+  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, SideChatOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };
@@ -187,7 +192,7 @@ export interface MiloBridge {
   ): Promise<Result<Operations[K]['output']>>;
   dropAttachments(chatId: string, files: File[]): Promise<Result<Attachment[]>>;
   onShortcut(
-    listener: (action: 'search' | 'new-chat' | 'home' | 'settings' | 'preferences') => void,
+    listener: (action: 'search' | 'new-chat' | 'home' | 'settings' | 'preferences' | 'side-chat' | 'workspace-hub') => void,
   ): () => void;
   /** Account status pushed by main whenever it changes. */
   onAccounts(listener: (snapshot: AccountSnapshot) => void): () => void;

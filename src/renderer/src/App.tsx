@@ -195,6 +195,11 @@ function Desktop() {
           void refresh();
           return;
         }
+        if (action === 'side-chat' || action === 'workspace-hub') {
+          // The open conversation's right-hand panel handles these (Side Chat, Workspace Hub).
+          window.dispatchEvent(new CustomEvent('milo:toggle-panel', { detail: { tab: action === 'side-chat' ? 'side' : 'hub' } }));
+          return;
+        }
         if (action === 'search') setSearch(true);
         else if (action === 'new-chat') newChat();
         else if (action === 'home') openConversation();
