@@ -883,6 +883,7 @@ export function DockWorkspace({
                     )}
                     <Suspense fallback={<p>Loading local editor…</p>}>
                       <CodeEditor
+                        visible={visible && active}
                         files={[file]}
                         active={file.path}
                         edit={work.edit}

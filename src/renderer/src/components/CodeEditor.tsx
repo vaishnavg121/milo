@@ -47,53 +47,72 @@ const languages: Record<string, string> = {
 const language = (p: string) => languages[p.split('.').pop()?.toLowerCase() || ''] || 'plaintext';
 export const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-export function observeEditorTheme() {
-  const update = () => {
-    monaco.editor.defineTheme('milo', {
-      base: document.documentElement.dataset.theme === 'light' ? 'vs' : 'vs-dark',
-      inherit: true,
-      rules: [
-        { token: 'keyword', foreground: token('--syntax-keyword').slice(1) },
-        { token: 'string', foreground: token('--syntax-string').slice(1) },
-        { token: 'number', foreground: token('--syntax-number').slice(1) },
-        { token: 'comment', foreground: token('--muted').slice(1) },
-      ],
-      colors: {
-        'editor.background': token('--code-bg'),
-        'editor.foreground': token('--text'),
-        'editorLineNumber.foreground': token('--faint'),
-        'editorCursor.foreground': token('--accent-text'),
-        'editor.lineHighlightBackground': token('--surface'),
-        'editor.selectionBackground': token('--raised'),
-        'editorWidget.background': token('--surface'),
-        'editorWidget.border': token('--raised'),
-        'editorSuggestWidget.background': token('--surface'),
-        'editorSuggestWidget.foreground': token('--text'),
-        'input.background': token('--bg'),
-        'input.foreground': token('--text'),
-        focusBorder: token('--accent-text'),
-      },
-    });
-    monaco.editor.setTheme('milo');
+let visibleThemeUsers = 0;
+let themeObserver: MutationObserver | undefined;
+let appliedTheme = '';
+
+function updateEditorTheme() {
+  const style = getComputedStyle(document.documentElement);
+  const color = (name: string) => style.getPropertyValue(name).trim();
+  const theme: monaco.editor.IStandaloneThemeData = {
+    base: document.documentElement.dataset.theme === 'light' ? 'vs' : 'vs-dark',
+    inherit: true,
+    rules: [
+      { token: 'keyword', foreground: color('--syntax-keyword').slice(1) },
+      { token: 'string', foreground: color('--syntax-string').slice(1) },
+      { token: 'number', foreground: color('--syntax-number').slice(1) },
+      { token: 'comment', foreground: color('--muted').slice(1) },
+    ],
+    colors: {
+      'editor.background': color('--code-bg'),
+      'editor.foreground': color('--text'),
+      'editorLineNumber.foreground': color('--faint'),
+      'editorCursor.foreground': color('--accent-text'),
+      'editor.lineHighlightBackground': color('--surface'),
+      'editor.selectionBackground': color('--raised'),
+      'editorWidget.background': color('--surface'),
+      'editorWidget.border': color('--raised'),
+      'editorSuggestWidget.background': color('--surface'),
+      'editorSuggestWidget.foreground': color('--text'),
+      'input.background': color('--bg'),
+      'input.foreground': color('--text'),
+      focusBorder: color('--accent-text'),
+    },
   };
-  update();
-  const observer = new MutationObserver(update);
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme', 'style'],
-  });
-  return () => observer.disconnect();
+  const signature = JSON.stringify(theme);
+  if (signature === appliedTheme) return;
+  monaco.editor.defineTheme('milo', theme);
+  monaco.editor.setTheme('milo');
+  appliedTheme = signature;
+}
+
+function observeEditorTheme() {
+  // Monaco has one global theme. Keep the editor models mounted while hidden, but
+  // avoid forcing a document-wide style calculation on their behalf in Settings.
+  if (visibleThemeUsers++ === 0) {
+    updateEditorTheme();
+    themeObserver = new MutationObserver(updateEditorTheme);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'style'],
+    });
+  }
+  return () => {
+    if (--visibleThemeUsers === 0) themeObserver?.disconnect();
+  };
 }
 export default function CodeEditor({
   files,
   active,
   edit,
   save,
+  visible,
 }: {
   files: BufferFile[];
   active: string | null;
   edit: (path: string, value: string) => void;
   save: () => void;
+  visible: boolean;
 }) {
   const { data } = useMilo();
   const tools = data.preferences.workspaceTools;
@@ -114,8 +133,8 @@ export default function CodeEditor({
     callbacks = useRef({ edit, save });
   const namespace = useRef(crypto.randomUUID());
   callbacks.current = { edit, save };
+  useEffect(() => (visible ? observeEditorTheme() : undefined), [visible]);
   useEffect(() => {
-    const disposeTheme = observeEditorTheme();
     const instance = monaco.editor.create(host.current!, {
       model: null,
       theme: 'milo',
@@ -146,7 +165,6 @@ export default function CodeEditor({
       }
       models.current.clear();
       previous.current = null;
-      disposeTheme();
     };
   }, []);
   useEffect(() => {
@@ -230,6 +248,7 @@ export default function CodeEditor({
 export function CompareEditor({ disk, local }: { disk: string; local: string }) {
   const diskHost = useRef<HTMLDivElement>(null),
     localHost = useRef<HTMLDivElement>(null);
+  useEffect(observeEditorTheme, []);
   useEffect(() => {
     // Independent read-only views keep comparison reliable when a modal opens/closes
     // rapidly under React's development lifecycle; no asynchronous diff job outlives it.

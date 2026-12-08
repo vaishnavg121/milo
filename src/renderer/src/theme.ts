@@ -66,32 +66,37 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
   useLayoutEffect(() => {
     const root = document.documentElement,
       resolved = resolveTheme(studio, systemLight);
-    root.dataset.theme = resolved.base;
-    root.dataset.palette = studio.palette;
-    root.dataset.background = studio.background;
-    root.dataset.glass = studio.glass;
-    root.dataset.motion = legacyReduced || systemReduced ? 'off' : studio.motion;
     // Separate from Theme Studio's background motion: only the user's or Windows'
     // reduced-motion preference removes movement from interface feedback.
-    root.dataset.reducedMotion = legacyReduced || systemReduced ? 'true' : 'false';
+    const reduced = legacyReduced || systemReduced;
     for (const [key, value] of Object.entries({
-      bg: resolved.background,
-      sidebar: resolved.sidebar,
-      surface: resolved.surface,
-      raised: resolved.raised,
-      'code-bg': resolved.code,
-    }))
-      root.style.setProperty(`--${key}`, value);
-    root.style.setProperty('--accent', resolved.primary);
-    root.style.setProperty('--accent-2', resolved.secondary);
-    root.style.setProperty('--accent-3', resolved.tertiary);
-    root.style.setProperty('--accent-text', resolved.accentText);
-    root.style.setProperty('--sage-text', readableAccent(resolved.secondary, resolved.surface));
-    root.style.setProperty('--on-accent', resolved.onAccent);
-    root.style.setProperty(
-      '--gradient-opacity',
-      String(Math.sqrt(studio.gradientIntensity / 100) * (resolved.base === 'light' ? 0.26 : 0.44)),
-    );
-    root.style.setProperty('--ambient-duration', `${ambientDuration(studio.animationSpeed)}s`);
+      theme: resolved.base,
+      palette: studio.palette,
+      background: studio.background,
+      glass: studio.glass,
+      motion: reduced ? 'off' : studio.motion,
+      reducedMotion: String(reduced),
+    })) {
+      if (root.dataset[key] !== value) root.dataset[key] = value;
+    }
+    for (const [key, value] of Object.entries({
+      '--bg': resolved.background,
+      '--sidebar': resolved.sidebar,
+      '--surface': resolved.surface,
+      '--raised': resolved.raised,
+      '--code-bg': resolved.code,
+      '--accent': resolved.primary,
+      '--accent-2': resolved.secondary,
+      '--accent-3': resolved.tertiary,
+      '--accent-text': resolved.accentText,
+      '--sage-text': readableAccent(resolved.secondary, resolved.surface),
+      '--on-accent': resolved.onAccent,
+      '--gradient-opacity': String(
+        Math.sqrt(studio.gradientIntensity / 100) * (resolved.base === 'light' ? 0.26 : 0.44),
+      ),
+      '--ambient-duration': `${ambientDuration(studio.animationSpeed)}s`,
+    })) {
+      if (root.style.getPropertyValue(key) !== value) root.style.setProperty(key, value);
+    }
   }, [studio, systemLight, systemReduced, legacyReduced]);
 }

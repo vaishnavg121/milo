@@ -531,6 +531,7 @@ export function WorkingMode({
                 <Suspense fallback={<p className="panel-help">Loading local Monaco editor…</p>}>
                   <CodeEditor
                     key={workspace?.id}
+                    visible={visible && !contextTool}
                     files={work.files}
                     active={work.active}
                     edit={work.edit}

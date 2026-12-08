@@ -47,6 +47,19 @@ test('functional workspace: real explorer, Monaco, conflicts, PowerShell, Git, a
       'aria-valuenow',
       '31',
     );
+    await page.getByRole('tab', { name: 'second.py', exact: true }).click();
+    const editor = page.locator('.monaco-editor:visible').first();
+    await expect(editor).toHaveClass(/(?:^|\s)vs(?:\s|$)/);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await page
+      .getByRole('group', { name: 'Appearance mode' })
+      .getByRole('button', { name: 'Dark', exact: true })
+      .click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.keyboard.press('Control+Shift+W');
+    await expect(editor).toHaveClass(/\bvs-dark\b/);
+    await expect(page.getByRole('tab', { name: 'second.py', exact: true })).toBeVisible();
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setBounds({ width: 900, height: 640 }),
     );
