@@ -82,14 +82,14 @@ export const palettes: {
 export const defaultStudio: ThemeStudio = {
   version: 1,
   base: 'dark',
-  palette: 'obsidian',
-  accentMode: 'single',
-  colors: [...palettes[6].colors],
-  background: 'solid',
+  palette: 'aurora',
+  accentMode: 'triple',
+  colors: [...palettes[0].colors],
+  background: 'aurora',
   glass: 'off',
-  motion: 'off',
-  gradientIntensity: 0,
-  animationSpeed: 35,
+  motion: 'normal',
+  gradientIntensity: 26,
+  animationSpeed: 30,
 };
 // Keep the persisted slider compatible while giving each setting a useful movement period.
 export function ambientDuration(speed: number): number {
@@ -108,7 +108,16 @@ export const defaultLayout: WorkspaceLayout = {
 export function studioForLegacy(theme: 'obsidian' | 'warm', studio?: ThemeStudio): ThemeStudio {
   if (studio) return studio;
   return theme === 'warm'
-    ? { ...defaultStudio, palette: 'sunset', colors: [...palettes[3].colors] }
+    ? {
+        ...defaultStudio,
+        palette: 'sunset',
+        colors: [...palettes[3].colors],
+        accentMode: 'single',
+        background: 'solid',
+        motion: 'off',
+        gradientIntensity: 0,
+        animationSpeed: 35,
+      }
     : defaultStudio;
 }
 function channels(hex: string) {

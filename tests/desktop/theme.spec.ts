@@ -11,6 +11,8 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     let page = await app.firstWindow();
     await mkdir('evidence/local/072/themes', { recursive: true });
     await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'aurora');
+    await expect(page.locator('html')).toHaveAttribute('data-background', 'aurora');
     await page.screenshot({
       path: 'evidence/local/072/themes/home-aurora.png',
       animations: 'disabled',

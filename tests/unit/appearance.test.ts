@@ -40,9 +40,12 @@ test('single, dual, triple accents and System resolution stay independent', () =
   assert.equal(resolveTheme({ ...defaultStudio, base: 'system' }, true).base, 'light');
   assert.equal(resolveTheme({ ...defaultStudio, base: 'system' }, false).base, 'dark');
 });
-test('legacy preferences remain compatible and new default is neutral and restrained', () => {
-  assert.equal(studioForLegacy('obsidian').palette, 'obsidian');
+test('unset studio preferences use animated Aurora and saved themes take precedence', () => {
+  assert.equal(studioForLegacy('obsidian'), defaultStudio);
+  assert.equal(defaultStudio.background, 'aurora');
+  assert.equal(defaultStudio.motion, 'normal');
   assert.equal(studioForLegacy('warm').palette, 'sunset');
+  assert.equal(studioForLegacy('warm').motion, 'off');
   const custom = { ...defaultStudio, base: 'light' as const };
   assert.equal(studioForLegacy('warm', custom), custom);
 });

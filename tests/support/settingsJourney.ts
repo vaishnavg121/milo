@@ -118,7 +118,8 @@ export async function settingsEverydayJourney(
     await expect(page.getByLabel('Background style')).toHaveValue('mesh');
     await page.getByRole('button', { name: 'Reset theme', exact: true }).click();
     await page.getByRole('button', { name: 'Restore default theme', exact: true }).click();
-    await expect(page.getByLabel('Background style')).toHaveValue('solid');
+    await expect(page.getByLabel('Background style')).toHaveValue('aurora');
+    await expect(page.getByRole('button', { name: 'Aurora palette', exact: true })).toHaveAttribute('aria-pressed', 'true');
     const prefs = await page.evaluate(async () => {
       const r = await window.milo.invoke('snapshot', undefined);
       return r.ok ? r.value.preferences : null;
@@ -130,6 +131,8 @@ export async function settingsEverydayJourney(
     await app.close();
     app = await launch(data);
     page = await app.firstWindow();
+    await expect(page.locator('html')).toHaveAttribute('data-background', 'aurora');
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Appearance', exact: true })).toHaveAttribute(
       'aria-pressed',

@@ -19,6 +19,7 @@ test('theme surfaces and controlled ambient animation are visible and reduced mo
     await page.getByRole('button', { name: 'Forest palette', exact: true }).click();
     await expect.poll(sidebar).not.toBe(before);
     await page.getByText('Advanced Appearance', { exact: true }).click();
+    await page.getByLabel('Background style').selectOption('solid');
     await expect(page.getByLabel('Ambient motion', { exact: true })).toBeDisabled();
     await page.getByLabel('Background style').selectOption('aurora');
     await page.getByLabel('Ambient motion', { exact: true }).selectOption('normal');

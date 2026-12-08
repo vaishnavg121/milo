@@ -162,6 +162,29 @@
     will-change: auto;
   }
 }
+:root[data-palette='aurora'][data-background='aurora'] .clean-conversation :is(.chat-composer, .agent-composer, .agent-setup) {
+  position: relative;
+}
+:root[data-palette='aurora'][data-background='aurora'] .clean-conversation :is(.chat-composer, .agent-composer, .agent-setup)::after {
+  position: absolute;
+  inset: auto auto -1px 38%;
+  width: 24%;
+  height: 1px;
+  content: '';
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent-3), var(--accent), var(--accent-2), transparent);
+  opacity: 0.36;
+}
+:root[data-palette='aurora'][data-background='aurora']:not([data-motion='off']) .clean-conversation :is(.chat-composer, .agent-composer, .agent-setup):focus-within::after {
+  animation: composer-aurora var(--ambient-duration) ease-in-out infinite;
+}
+:root[data-paused='true'] .clean-conversation :is(.chat-composer, .agent-composer, .agent-setup):focus-within::after {
+  animation-play-state: paused;
+}
+@keyframes composer-aurora {
+  0%, 100% { transform: translateX(-22%); opacity: 0.45; }
+  50% { transform: translateX(22%); opacity: 0.84; }
+}
 .sidebar {
   background: color-mix(in srgb, var(--sidebar) var(--glass-opacity), transparent);
   backdrop-filter: blur(var(--glass-blur));
