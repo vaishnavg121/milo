@@ -14,7 +14,14 @@ export async function sidebarJourney(
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByLabel('Sidebar mode').selectOption('hover');
     await page.mouse.move(800, 300);
+    await expect(page.locator('.sidebar')).toHaveAttribute('data-sidebar-mode', 'hover');
     await expect(page.locator('.sidebar')).toHaveAttribute('data-peek', 'false');
+    // The transition into hover mode changes the rail width. Compare the subsequent
+    // overlay with the settled rail, so the assertion measures only the hover action.
+    await page.locator('.desktop-shell').evaluate(async (shell) => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await Promise.allSettled(shell.getAnimations().filter((animation) => animation instanceof CSSTransition).map((animation) => animation.finished));
+    });
     const geometry = await page.locator('.desktop-main').boundingBox();
     await page.locator('.sidebar .brand-home').hover();
     await expect(page.locator('.sidebar')).toHaveAttribute('data-peek', 'true');

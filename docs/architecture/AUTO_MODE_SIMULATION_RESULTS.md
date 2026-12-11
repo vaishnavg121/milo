@@ -6,6 +6,8 @@ The local runner replays all 30 synthetic scenarios under one Balanced profile, 
 
 Each replay compares the proposed action with deterministic capability and authorization checks. A verified outcome is a synthetic independent evidence result. The runner does not start an agent, apply a permission, contact tools, move real context, or execute user work. A successful artifact in a fixture does not demonstrate real agent capability.
 
+Run `node --import tsx --test tests/unit/autoLab.test.ts` from Milo's repository to check the cases and repeatability. The `replayLab()` function in `src/shared/autoLabScenarios.ts` returns one row per scenario, strategy, and method for further analysis.
+
 ## Strategy comparison
 
 | Balanced strategy | Runs | Completed | Verified | Blocked | Partial | Uncertain | Proposals blocked | Specialist assignments | Switches | Estimated context tokens |
