@@ -93,6 +93,24 @@ test('Settings → AI & Agents → Jev: key, test connection, Playground and a n
     expect((await calls()).length).toBe(before + 1);
     await page.screenshot({ path: `${out}/auto-mode-preview.png`, fullPage: true });
 
+    const lab = jev.getByRole('region', { name: 'Auto Mode Lab', exact: true });
+    await lab.getByLabel('Routing method').selectOption('direct');
+    const requestCount = (await calls()).length;
+    await lab.getByRole('button', { name: 'Run simulation', exact: true }).click();
+    expect((await calls()).length).toBe(requestCount);
+    await lab.getByText('One live Jev evaluation', { exact: true }).click();
+    const evaluate = lab.getByRole('button', { name: 'Evaluate once with Jev', exact: true });
+    await expect(evaluate).toBeDisabled();
+    await lab.getByLabel('Authorize this single billed evaluation').check();
+    await evaluate.click();
+    await expect(lab.getByRole('status')).toContainText('Live Jev decision with simulated execution · completed');
+    await expect(evaluate).toBeDisabled();
+    const labCalls = await calls();
+    expect(labCalls).toHaveLength(requestCount + 1);
+    expect(JSON.parse(labCalls.at(-1)!.body.state).objective).toBe('What is a leap year?');
+    expect(labCalls.at(-1)!.body.questions).toHaveProperty('route');
+    expect(JSON.stringify(labCalls.at(-1)!.body)).not.toMatch(/failing login test|Speed up startup/);
+
     // The key is stored encrypted, not in the database or settings.
     const files = await readdir(data, { recursive: true });
     for (const f of files) {
