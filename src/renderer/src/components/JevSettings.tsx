@@ -4,6 +4,7 @@ import { request } from '../state';
 import { Button } from './ui';
 import { SettingsGroup } from './SettingsControls';
 import { AutoModePreview } from './AutoModePreview';
+import { AutoModeLab } from './AutoModeLab';
 
 const pct = (p: number) => `${Math.round(p * 1000) / 10}%`;
 
@@ -336,6 +337,7 @@ export function JevSettings() {
         {message && <p role="status">{message}</p>}
         {error && <p role="alert" className="inline-error">{error}</p>}
         <Playground status={status} />
+        <AutoModeLab jev={status} />
         <AutoModePreview jev={status} />
       </div>
     </SettingsGroup>
