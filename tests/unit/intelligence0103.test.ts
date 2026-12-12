@@ -374,6 +374,9 @@ test('handoff layer D carries the project profile: full for Maximum, key facts f
     const inc = await handoffs.prepare(id, 'ws', 'claude-code', { strategy: 'incremental' });
     assert.equal(inc.checkpoint.projectProfile, null);
     assert.ok(inc.omitted.some((o) => /Project profile unchanged/.test(o)));
+    f.repo.saveRuntimeSession({ chatId: id, runtime: 'claude-code', route: 'subscription', nativeId: 'replacement', workspaceId: 'ws', directory: root, model: null, effort: null });
+    const replacement = await handoffs.prepare(id, 'ws', 'claude-code', { strategy: 'incremental' });
+    assert.equal(replacement.checkpoint.projectProfile?.fingerprint, max.checkpoint.projectProfile?.fingerprint, 'a new native session needs the current project profile');
     await writeFile(path.join(root, 'package.json'), '{"scripts":{"test":"jest"}}');
     const stale = await handoffs.prepare(id, 'ws', 'claude-code', { strategy: 'maximum' });
     assert.equal(stale.checkpoint.projectProfile!.stale, true);

@@ -77,6 +77,7 @@ export function classifyCursorText(text: string, toolCalls: number): ConnectionI
 const APPROVAL_TIMEOUT_MS = 15 * 60_000;
 
 type PendingApproval = CliApproval & { resolve: (decision: 'accept' | 'acceptForSession' | 'decline') => void };
+type TurnDispatch = { submitted: boolean };
 type ChatRun = {
   state: CliRuntimeState;
   pending: Map<string, PendingApproval>;
@@ -105,6 +106,7 @@ type ChatRun = {
   /** The workspace lease this work-mode turn holds. */
   lease?: string | null;
   awaitingStopConfirmation?: boolean;
+  dispatch?: TurnDispatch;
 };
 
 export type SecretStore = {
@@ -921,20 +923,27 @@ export class CliRuntimeService {
     for (const f of [...(attached?.files || []), ...this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, [])]) run.attachedFiles.add(path.resolve(f).toLowerCase());
     const body = attached?.block ? `${text}\n\n${attached.block}` : text;
     const sent = context ? withContext(context, body) : body;
+    const dispatch: TurnDispatch = { submitted: false };
+    run.dispatch = dispatch;
     try {
       run.carriesHandoff = Boolean(context);
-      if (runtime === 'codex') await this.sendCodex(run, root, usedWorkspace, sent);
-      else if (runtime === 'cursor') await this.sendCursor(run, root, usedWorkspace, sent);
-      else await this.sendClaude(run, root, usedWorkspace, sent);
+      if (runtime === 'codex') await this.sendCodex(run, dispatch, root, usedWorkspace, sent);
+      else if (runtime === 'cursor') await this.sendCursor(run, dispatch, root, usedWorkspace, sent);
+      else await this.sendClaude(run, dispatch, root, usedWorkspace, sent);
     } catch (e) {
-      this.finish(run, { type: 'failed' }, issue('runtime', `${runtimeLabel[runtime]} could not start`, (e as Error).message));
+      if (run.dispatch === dispatch) this.finish(run, { type: 'failed' }, issue('runtime', `${runtimeLabel[runtime]} could not start`, (e as Error).message));
     }
     return this.state(runtime, chatId);
   }
 
-  private async sendCodex(run: ChatRun, root: string, workspaceId: string | null, text: string) {
+  private canPrepare(run: ChatRun, dispatch: TurnDispatch) {
+    return run.dispatch === dispatch && run.state.turn === 'running';
+  }
+
+  private async sendCodex(run: ChatRun, dispatch: TurnDispatch, root: string, workspaceId: string | null, text: string) {
     const s = run.state;
     const server = await this.codex(s.route);
+    if (!this.canPrepare(run, dispatch)) return;
     const row = this.repo.runtimeSession(s.chatId, s.runtime);
     const events = {
       notification: (method: string, params: any) => this.codexEvent(run, method, params),
@@ -964,6 +973,7 @@ export class CliRuntimeService {
     };
     let threadId = row?.nativeId || null;
     const plugins = (await this.deps.plugins?.()?.forRuntime(s.chatId, 'codex', s.mode)) || null;
+    if (!this.canPrepare(run, dispatch)) return;
     const pluginServers = plugins?.codex || {};
     const signature = JSON.stringify(Object.keys(pluginServers).sort().map((k) => [k, (pluginServers[k] as { enabled_tools?: string[] }).enabled_tools || null]));
     // A changed plugin list reaches an open thread by reloading it with the new configuration.
@@ -972,18 +982,24 @@ export class CliRuntimeService {
       try {
         await server.resumeThread(threadId, root, s.mode, s.model, events, pluginServers);
       } catch {
+        if (!this.canPrepare(run, dispatch)) return;
         // The provider no longer has the session: say so, keep history, start a new thread.
         s.activity.push({ id: randomUUID(), kind: 'notice', title: 'Started a new Codex session', text: 'Codex could not reopen the previous session. Milo’s saved history is unchanged.' });
         threadId = null;
       }
     }
     if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers);
+    if (!this.canPrepare(run, dispatch)) return;
     this.codexPlugins.set(threadId, signature);
     if (plugins?.included.length) this.activity(run, { id: 'plugins', kind: 'notice', title: `Plugins: ${plugins.included.map((p) => p.id).join(', ')}`, text: s.mode === 'chat' ? 'Read-only tools only.' : 'Codex asks Milo before each plugin tool.' });
     s.nativeId = threadId;
     this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'codex', route: s.route, nativeId: threadId, workspaceId, directory: root, model: s.model, effort: s.effort });
+    dispatch.submitted = true;
     const turnId = await server.startTurn(threadId, text, s.mode, s.model, s.effort);
+    if (run.dispatch !== dispatch) return;
     run.codexTurn = { threadId, turnId, server };
+    if (s.turn === 'stopping' || run.awaitingStopConfirmation)
+      await server.interrupt(threadId, turnId).catch(() => this.stopUnconfirmed(run));
   }
 
   private activity(run: ChatRun, item: CliActivity) {
@@ -1117,27 +1133,33 @@ export class CliRuntimeService {
     }
   }
 
-  private async sendCursor(run: ChatRun, root: string, workspaceId: string | null, text: string) {
+  private async sendCursor(run: ChatRun, dispatch: TurnDispatch, root: string, workspaceId: string | null, text: string) {
     const s = run.state;
     const acp = await this.cursor(s.route);
+    if (!this.canPrepare(run, dispatch)) return;
     const row = this.repo.runtimeSession(s.chatId, s.runtime);
     const events = { update: (u: any) => this.cursorUpdate(run, u), permission: (p: any) => this.cursorPermission(run, root, p) };
     let sessionId = row?.nativeId || null;
     const cursorPlugins = (await this.deps.plugins?.()?.forRuntime(s.chatId, 'cursor', s.mode))?.acp || [];
+    if (!this.canPrepare(run, dispatch)) return;
     if (sessionId && !acp.hasSession(sessionId)) {
       try {
         await acp.loadSession(sessionId, root, events, cursorPlugins);
       } catch {
+        if (!this.canPrepare(run, dispatch)) return;
         s.activity.push({ id: randomUUID(), kind: 'notice', title: 'Started a new Cursor session', text: 'Cursor could not reopen the previous session. Milo’s saved history is unchanged.' });
         sessionId = null;
       }
     }
     if (!sessionId) sessionId = (await acp.newSession(root, events, cursorPlugins)).sessionId;
+    if (!this.canPrepare(run, dispatch)) return;
     s.nativeId = sessionId;
     this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'cursor', route: s.route, nativeId: sessionId, workspaceId, directory: root, model: s.model, effort: null });
     // Chat mode uses Cursor's own read-only Ask mode; Agent mode only where Work is enabled.
     await acp.setOption(sessionId, 'mode', s.mode === 'work' && s.gate.workEnabled ? 'agent' : 'ask');
+    if (!this.canPrepare(run, dispatch)) return;
     if (s.model) await acp.setOption(sessionId, 'model', s.model);
+    if (!this.canPrepare(run, dispatch)) return;
     const turn = { acp, sessionId, tools: 0 };
     run.cursorTurn = turn;
     const askMode = !(s.mode === 'work' && s.gate.workEnabled);
@@ -1147,15 +1169,16 @@ export class CliRuntimeService {
         // Cursor reports a dropped connection to its own service as a "RetriableError" reply. In
         // read-only Ask mode, before any tool ran, one retry cannot repeat any action.
         const retriable = /RetriableError|read ECONNRESET/i.test(s.text) && s.text.trim().length < 400;
-        if (!retried && askMode && retriable && turn.tools === 0 && reason !== 'cancelled' && run.cursorTurn === turn && !run.stopTimer) {
+        if (!retried && askMode && retriable && turn.tools === 0 && reason !== 'cancelled' && run.cursorTurn === turn && s.turn === 'running') {
           retried = true;
           s.text = '';
           this.activity(run, { id: 'cursor-retry', kind: 'notice', title: 'Retried once', text: 'Cursor lost its connection to its service before answering; Milo asked again (read-only Ask mode).' });
           await new Promise((r) => setTimeout(r, 1500));
-          if (run.cursorTurn === turn) return attempt();
+          if (run.cursorTurn === turn && s.turn === 'running') return attempt();
         }
         return reason;
       });
+    dispatch.submitted = true;
     void attempt()
       .then((reason) => {
         if (run.cursorTurn !== turn) return;
@@ -1242,7 +1265,7 @@ export class CliRuntimeService {
     return decision === 'decline' ? reject?.optionId || null : allowOnce?.optionId || null;
   }
 
-  private async sendClaude(run: ChatRun, root: string, workspaceId: string | null, text: string) {
+  private async sendClaude(run: ChatRun, dispatch: TurnDispatch, root: string, workspaceId: string | null, text: string) {
     const s = run.state;
     const detection = this.detections.get('claude-code')!;
     const row = this.repo.runtimeSession(s.chatId, s.runtime);
@@ -1250,7 +1273,12 @@ export class CliRuntimeService {
     const resume = Boolean(row?.nativeId);
     const registered = await this.deps.approvals.register((request) => this.claudePermission(run, root, request));
     const { release } = registered;
-    const plugins = (await this.deps.plugins?.()?.forRuntime(s.chatId, 'claude-code', s.mode)) || null;
+    if (!this.canPrepare(run, dispatch)) { release(); return; }
+    const [plugins, credential] = await Promise.all([
+      this.deps.plugins?.()?.forRuntime(s.chatId, 'claude-code', s.mode),
+      this.credential('claude-code', s.route),
+    ]).catch((error) => { release(); throw error; });
+    if (!this.canPrepare(run, dispatch)) { release(); return; }
     run.pluginTools = new Map((plugins?.included || []).map((p) => [p.server, p.tools]));
     const config = plugins?.included.length ? JSON.stringify({ mcpServers: { ...JSON.parse(registered.config).mcpServers, ...plugins.claude } }) : registered.config;
     s.nativeId = sessionId;
@@ -1259,7 +1287,7 @@ export class CliRuntimeService {
     const make = this.deps.makeClaudeTurn || ((...args) => new ClaudeTurn(...args));
     const turn = make(
       detection.path!,
-      await this.credential('claude-code', s.route),
+      credential,
       { route: s.route, mode: s.mode, model: s.model, effort: s.effort, sessionId, resume, mcpConfig: config, pluginEnv: plugins?.claudeEnv },
       root,
       (event: ClaudeEvent) => {
@@ -1343,6 +1371,7 @@ export class CliRuntimeService {
       },
     );
     run.claudeTurn = turn;
+    dispatch.submitted = true;
     turn.start(text);
   }
 
@@ -1492,6 +1521,10 @@ export class CliRuntimeService {
     run.stopReason = reason;
     this.signal(run, { type: 'stop', at: Date.now() });
     this.denyAll(run);
+    if (run.dispatch && !run.dispatch.submitted) {
+      this.finish(run, { type: 'exit' });
+      return;
+    }
     const codex = run.codexTurn;
     if (run.stopTimer) clearTimeout(run.stopTimer);
     run.stopTimer = setTimeout(() => this.stopUnconfirmed(run), this.deps.timing?.stopConfirmMs ?? STOP_CONFIRM_MS[run.state.runtime]);
@@ -1521,6 +1554,7 @@ export class CliRuntimeService {
   private confirmLateStop(run: ChatRun) {
     if (!run.awaitingStopConfirmation) return false;
     run.awaitingStopConfirmation = false;
+    run.dispatch = undefined;
     this.releaseLease(run);
     return true;
   }
@@ -1563,7 +1597,7 @@ export class CliRuntimeService {
       this.repo.addRuntimeMessage(s.chatId, 'assistant', content, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity), state: 'error' });
       // Only a turn the runtime actually worked on counts as seen; a refused turn keeps the
       // queued context for the next message and the sync marker where it was.
-      const accepted = Boolean(s.nativeId && (s.text || s.activity.length));
+      const accepted = Boolean(s.nativeId && run.dispatch?.submitted && (s.text || s.activity.some((item) => item.kind !== 'notice')));
       if (accepted) this.accepted(run);
       this.endTurn(run, accepted ? 'error' : 'refused', shown.kind);
       return;
@@ -1574,7 +1608,9 @@ export class CliRuntimeService {
         ? `\n\n_${run.stopReason}_`
         : after.phase === 'stopped'
         ? after.unconfirmedStop
-          ? `\n\n_Stopped by you. ${runtimeLabel[s.runtime]} did not confirm it stopped. ${run.awaitingStopConfirmation ? 'This project remains reserved until the runtime confirms it ended.' : 'Milo ignores any later output.'}_`
+          ? run.awaitingStopConfirmation
+            ? `\n\n_Stopped by you. ${runtimeLabel[s.runtime]} did not confirm it stopped. This project remains reserved until the runtime confirms it ended._`
+            : `\n\n_Stopped by you. ${runtimeLabel[s.runtime]} did not confirm it stopped; Milo ignored any later output._`
           : '\n\n_Stopped by you._'
         : '';
     if (s.text || s.activity.length || note)
@@ -1601,7 +1637,10 @@ export class CliRuntimeService {
     const s = run.state;
     const m = run.metrics;
     run.metrics = undefined;
-    if (!run.awaitingStopConfirmation) this.releaseLease(run);
+    if (!run.awaitingStopConfirmation) {
+      run.dispatch = undefined;
+      this.releaseLease(run);
+    }
     if (!m || !this.deps.telemetry) return;
     try {
       this.deps.telemetry.record({

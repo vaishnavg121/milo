@@ -109,6 +109,65 @@ test('service: an uncertain Work stop holds the project and does not mark an uns
   }
 });
 
+test('service: a refused Codex interrupt holds Work until the matching native turn ends', async () => {
+  let leases!: ExecutionLeases;
+  const f = await fixture({ leases: {
+    acquire: (...args) => leases.acquire(...args),
+    release: (...args) => leases.release(...args),
+    persist: (...args) => leases.persist(...args),
+  } });
+  try {
+    leases = new ExecutionLeases(f.repo);
+    leases.liveness(['codex'], (id) => Boolean(f.service.busy(id)));
+    const chat = f.chat();
+    f.repo.saveSetting(`chat.mode/${chat}`, 'work');
+    await f.service.send('codex', chat, 'ws', 'Continue');
+    f.codex.interruptRefused = true;
+    await f.service.stop(chat);
+    const workspaceKey = ProjectIntelService.key(f.root);
+    assert.equal(leases.holder(workspaceKey)?.chatId, chat);
+    await assert.rejects(f.service.send('codex', chat, 'ws', 'Restart'), /has not confirmed it stopped/);
+    f.codex.events!.notification('turn/completed', { turn: { id: 'stale-turn', status: 'completed' } });
+    assert.equal(leases.holder(workspaceKey)?.chatId, chat);
+    f.codex.events!.notification('turn/completed', { turn: { id: 'turn-1', status: 'interrupted' } });
+    assert.equal(leases.holder(workspaceKey), null);
+    assert.equal(f.assistant(chat).length, 1);
+  } finally {
+    await f.close();
+  }
+});
+
+test('service: Stop during CLI preparation cannot submit after its asynchronous setup resolves', async () => {
+  let registered!: () => void;
+  const registering = new Promise<void>((resolve) => { registered = resolve; });
+  let unblock!: () => void;
+  const blocked = new Promise<void>((resolve) => { unblock = resolve; });
+  let releases = 0;
+  const f = await fixture({ approvals: {
+    register: async () => {
+      registered();
+      await blocked;
+      return { config: '{}', release: () => { releases++; } };
+    },
+  } as never });
+  try {
+    const chat = f.chat();
+    const send = f.service.send('claude-code', chat, undefined, 'Continue');
+    await registering;
+    await f.service.stop(chat);
+    unblock();
+    const state = await send;
+    assert.equal(f.claudes.length, 0, 'Stopped startup must never spawn the turn');
+    assert.equal(state.turn, 'stopped');
+    assert.equal(state.clock.unconfirmedStop, false);
+    assert.equal(releases, 1);
+    assert.equal(f.repo.runtimeSession(chat, 'claude-code'), null);
+  } finally {
+    unblock();
+    await f.close();
+  }
+});
+
 test('service: a completed turn is saved once, however many end signals arrive', async () => {
   const f = await fixture();
   try {

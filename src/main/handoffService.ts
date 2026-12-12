@@ -232,7 +232,7 @@ export class HandoffService {
           const known = this.deps.projectProfile ? await this.deps.projectProfile(workspaceId).catch(() => null) : null;
           if (known) {
             const sent = this.repo.setting<string | null>(`handoff.profileSent/${chatId}/${destination}`, null);
-            if (strategy === 'incremental' && sent === known.profile.fingerprint) omitted.push('Project profile unchanged since that session last received it: not repeated.');
+            if (strategy === 'incremental' && since && sent === known.profile.fingerprint) omitted.push('Project profile unchanged since that session last received it: not repeated.');
             else {
               projectProfile = { fingerprint: known.profile.fingerprint, generatedAt: known.profile.generatedAt, stale: known.stale, lines: profileSummary(known.profile, strategy === 'smart' || strategy === 'incremental', known.user) };
               if (known.stale) warnings.push('The project profile is out of date (a manifest changed since it was made). Refresh it under Project intelligence for current facts.');
