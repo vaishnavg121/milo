@@ -11,6 +11,8 @@ import {
   type TurnSignal,
 } from '../../src/shared/turnLifecycle';
 import { cliServiceFixture } from '../support/cliServiceFixture';
+import { ExecutionLeases } from '../../src/main/executionLeases';
+import { ProjectIntelService } from '../../src/main/projectIntelService';
 
 const run = (signals: TurnSignal[], from: TurnClock = idleClock()) => signals.reduce(nextTurn, from);
 
@@ -69,6 +71,43 @@ test('turn notice: quiet only after the documented timeout, never while an appro
 // ---------- the service: stand-in runtimes, real lifecycle, real database ----------
 
 const fixture = cliServiceFixture;
+
+test('service: an uncertain Work stop holds the project and does not mark an unseen handoff delivered', async () => {
+  let leases!: ExecutionLeases;
+  const f = await fixture({ leases: {
+    acquire: (...args) => leases.acquire(...args),
+    release: (...args) => leases.release(...args),
+    persist: (...args) => leases.persist(...args),
+  } });
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    leases = new ExecutionLeases(f.repo);
+    leases.liveness(['claude-code'], (id) => Boolean(f.service.busy(id)));
+    const chat = f.chat();
+    const competitor = f.chat();
+    for (const id of [chat, competitor]) f.repo.saveSetting(`chat.mode/${id}`, 'work');
+    const key = `chat.pendingContext/${chat}/claude-code`;
+    const context = { handoffId: 'reviewed-example', text: 'Reviewed project context' };
+    f.repo.saveSetting(key, context);
+    await f.service.send('claude-code', chat, 'ws', 'Continue');
+    assert.match(f.claudes[0].sent!, /Reviewed project context/);
+    await f.service.stop(chat);
+    mock.timers.tick(STOP_CONFIRM_MS['claude-code']);
+    assert.deepEqual(f.repo.setting(key, null), context);
+    assert.equal(f.repo.runtimeSession(chat, 'claude-code')?.syncedAt, null);
+    assert.equal(leases.holder(ProjectIntelService.key(f.root))?.chatId, chat);
+    await assert.rejects(f.service.send('claude-code', competitor, 'ws', 'Start'), /another conversation/);
+    f.claudes[0].event({ type: 'text', delta: 'late' });
+    f.claudes[0].exit(null, false);
+    assert.equal(leases.holder(ProjectIntelService.key(f.root)), null);
+    assert.equal(f.assistant(chat).length, 1);
+    await f.service.send('claude-code', competitor, 'ws', 'Start');
+    assert.equal(f.claudes.length, 2);
+  } finally {
+    mock.timers.reset();
+    await f.close();
+  }
+});
 
 test('service: a completed turn is saved once, however many end signals arrive', async () => {
   const f = await fixture();

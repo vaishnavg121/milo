@@ -6,7 +6,10 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 
-const out = 'evidence/local/091/handoff-desktop';
+const packaged = process.env.MILO_PACKAGED_EXE;
+const out = process.env.MILO_RELIABILITY_ARTIFACTS === '1'
+  ? `artifacts/runtime-reliability-verification/${packaged ? 'packaged' : 'desktop'}-handoff`
+  : 'evidence/local/091/handoff-desktop';
 
 test('one conversation: Codex → Claude Code (reviewed handoff) → back to Codex with an update (STUB CLIs)', async () => {
   test.setTimeout(300000);
@@ -17,12 +20,14 @@ test('one conversation: Codex → Claude Code (reviewed handoff) → back to Cod
   const fakes = installFakeClis(root);
   writeFileSync(path.join(fakes.claudeDir, 'claude-state.json'), JSON.stringify({ loggedIn: true, log: [] }));
   const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir, fakes.claudeDir, fakes.cursorDir]), MILO_VERIFY_CLI_EXECUTION: '1' };
-  const app = await electron.launch({ args: ['.'], env });
+  const launch = () => electron.launch(packaged ? { executablePath: packaged, env } : { args: ['.'], env });
+  const app = await launch();
   const page = await app.firstWindow();
   const codexLog = () => fakes.codexState().log.join('\n');
   const claudeLog = () => fakes.claudeState().log.join('\n');
   const history = page.locator('.history-scroll');
   try {
+    expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(Boolean(packaged));
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
       dialog.showMessageBox = (async () => ({ response: 1, checkboxChecked: false })) as any;
@@ -91,7 +96,7 @@ test('one conversation: Codex → Claude Code (reviewed handoff) → back to Cod
 
     // 4. Restart: the conversation, its runtime and both native sessions come back.
     await app.close();
-    const again = await electron.launch({ args: ['.'], env });
+    const again = await launch();
     const page2: Page = await again.firstWindow();
     try {
       await page2.getByRole('button', { name: /Please edit calc\.py/ }).first().click();

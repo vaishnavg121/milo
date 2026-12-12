@@ -366,8 +366,9 @@ test('handoff layer D carries the project profile: full for Maximum, key facts f
     await handoffs.approve(max.id, max.text);
     assert.equal(metrics.length, 1);
     assert.equal(metrics[0].strategy, 'maximum');
-    f.repo.markRuntimeSynced(id, 'claude-code');
+    assert.equal(f.repo.setting(`handoff.profileSent/${id}/claude-code`, null), null, 'review approval is not delivery');
     f.repo.saveRuntimeSession({ chatId: id, runtime: 'claude-code', route: 'subscription', nativeId: 'n1', workspaceId: 'ws', directory: root, model: null, effort: null });
+    HandoffService.delivered(f.repo, id, 'claude-code');
     f.repo.markRuntimeSynced(id, 'claude-code');
     f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
     const inc = await handoffs.prepare(id, 'ws', 'claude-code', { strategy: 'incremental' });

@@ -163,6 +163,7 @@ export class AgentService {
   private lastSerialized = '';
   private workspaceId: string | null = null;
   private busy = false;
+  private promptPreparation: AbortController | null = null;
   private reconnecting = false;
   private reconnectAttempts = 0;
   private wanted = false;
@@ -206,7 +207,7 @@ export class AgentService {
   }
   get running() {
     return (
-      this.testing ||
+      this.testing || this.promptPreparation !== null ||
       Boolean(this.selected && ['running', 'permission', 'stopping'].includes(this.selected.state))
     );
   }
@@ -558,6 +559,7 @@ export class AgentService {
   }
   async resume(workspaceId: string, id: string) {
     const session = this.scope(workspaceId, id);
+    if (this.promptPreparation) throw new Error('Wait for the current prompt preparation, or stop it first.');
     if (this.running && session.id !== this.selected?.id)
       throw new Error('Stop the current task before changing sessions.');
     if (!this.connection.connected || this.workspaceId !== workspaceId || this.phase !== 'ready')
@@ -615,8 +617,25 @@ export class AgentService {
     if (session.id !== this.selected?.id)
       throw new Error('Resume this session before sending a prompt.');
     if (this.running || this.busy) throw new Error('Wait for the current task, or stop it first.');
-    const requested = expected || session;
+    const preparation = new AbortController();
+    this.promptPreparation = preparation;
+    try {
+      return await this.submitPrompt(client, session, text, expected || session, attachmentIds, preparation);
+    } finally {
+      if (this.promptPreparation === preparation) this.promptPreparation = null;
+    }
+  }
+
+  private async submitPrompt(
+    client: OpenCodeClient,
+    session: AgentSession,
+    text: string,
+    requested: Pick<AgentSession, 'providerId' | 'modelId' | 'agentId' | 'variantId'>,
+    attachmentIds: string[],
+    preparation: AbortController,
+  ) {
     const actual = await client.session.get({ sessionID: session.remoteId });
+    preparation.signal.throwIfAborted();
     this.assertRemoteDirectory(actual, session.directory);
     if (!this.sameConfiguration(actual, requested)) {
       this.adoptConfiguration(this.selected!, actual);
@@ -636,12 +655,17 @@ export class AgentService {
         ...this.agents.find((a) => a.id === session.agentId)!.permissions,
       ]),
     });
+    preparation.signal.throwIfAborted();
     if (attachmentIds.length && !this.attachments) throw Error('Attachments are unavailable.');
     const attached = (await this.attachments?.promptFiles(
       session.chatId,
       attachmentIds,
       this.modelCatalogue.get(session.providerId, session.modelId)?.capabilities.input || [],
     )) || { files: [], refs: [] };
+    preparation.signal.throwIfAborted();
+    if (this.selected?.id !== session.id || this.client !== client)
+      throw Error('The OpenCode session changed during preparation. No prompt was submitted.');
+    this.promptPreparation = null;
     this.providerNotice = '';
     this.selected!.state = 'running';
     this.selected!.lastEventAt = Date.now();
@@ -681,6 +705,10 @@ export class AgentService {
     const session = this.scope(workspaceId, id),
       client = this.ready();
     if (this.selected?.id !== id) throw new Error('Select the running session before stopping it.');
+    if (this.promptPreparation) {
+      this.promptPreparation.abort(new Error('OpenCode stopped while preparing the prompt. Nothing was submitted.'));
+      return true;
+    }
     if (this.selected.state === 'stopping') return false; // Already stopping: no second interrupt.
     this.selected.state = 'stopping';
     this.selected.stopRequestedAt = Date.now();

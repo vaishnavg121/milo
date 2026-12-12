@@ -104,6 +104,7 @@ type ChatRun = {
   metrics?: { startedAt: number; usageAtStart: CliUsage | null; firstEventAt: number | null; waiting: { permissionMs: number; inputMs: number }; approvals: { asked: number; approved: number; declined: number }; questions: number; handoffId: string | null; workspaceId: string | null };
   /** The workspace lease this work-mode turn holds. */
   lease?: string | null;
+  awaitingStopConfirmation?: boolean;
 };
 
 export type SecretStore = {
@@ -211,7 +212,7 @@ export class CliRuntimeService {
       /** Local execution telemetry (v0.10.3); absent in tests that do not need it. */
       telemetry?: Pick<TelemetryService, 'record' | 'event'>;
       /** Workspace execution ownership: one work-mode writer per folder. */
-      leases?: ExecutionLeases;
+      leases?: Pick<ExecutionLeases, 'acquire' | 'persist' | 'release'>;
       /** Plugins (v0.10.5): the servers each conversation hands to its runtime, and call attribution. */
       plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null;
       /** Conversation projects (v0.10.6): each conversation's own folder, or none. */
@@ -864,7 +865,8 @@ export class CliRuntimeService {
   ) {
     const run = this.run(runtime, chatId);
     const s = run.state;
-    if (isLive(s.turn)) throw Error('Wait for the current run, or stop it.');
+    const busy = this.busy(chatId);
+    if (busy) throw Error(busy);
     await this.detect(runtime);
     s.gate = this.gate(runtime);
     if (!s.gate.executionEnabled) throw Error(s.gate.reason);
@@ -888,6 +890,8 @@ export class CliRuntimeService {
       if (offered.length && !offered.some((m) => m.id === s.model))
         throw Error(`${runtimeLabel[runtime]} no longer offers ${s.model}. Choose another model in the picker. Nothing was sent.`);
     }
+    const block = this.busy(chatId);
+    if (block) throw Error(block);
     // One work-mode writer per folder: refuse before anything is saved or sent.
     const lease = mode === 'work' && !isolated && (usedWorkspace || this.deps.projects) && this.deps.leases ? ProjectIntelService.key(root) : null;
     if (lease) {
@@ -992,8 +996,15 @@ export class CliRuntimeService {
 
   private codexEvent(run: ChatRun, method: string, p: any) {
     const s = run.state;
+    const completedTurnId = method === 'turn/completed' ? p?.turn?.id ?? p?.turnId : null;
+    if (run.awaitingStopConfirmation && completedTurnId && completedTurnId === run.codexTurn?.turnId) {
+      run.codexTurn = null;
+      this.confirmLateStop(run);
+      return;
+    }
     if (!isLive(s.turn)) return; // The turn already ended: late output is ignored.
-    if (p?.turnId && (run.abandoned.has(String(p.turnId)) || (run.codexTurn && p.turnId !== run.codexTurn.turnId))) return; // Late events from an old turn.
+    const eventTurnId = completedTurnId || p?.turnId;
+    if (eventTurnId && (run.abandoned.has(String(eventTurnId)) || (run.codexTurn && eventTurnId !== run.codexTurn.turnId))) return;
     this.signal(run, { type: 'event', at: Date.now() });
     switch (method) {
       case 'item/agentMessage/delta':
@@ -1149,6 +1160,7 @@ export class CliRuntimeService {
       .then((reason) => {
         if (run.cursorTurn !== turn) return;
         run.cursorTurn = null;
+        if (this.confirmLateStop(run)) return;
         const problem = classifyCursorText(s.text, turn.tools);
         if (reason === 'cancelled') this.finish(run, { type: 'interrupted' });
         else if (problem) this.finish(run, { type: 'failed' }, problem);
@@ -1322,6 +1334,7 @@ export class CliRuntimeService {
         release();
         if (run.claudeTurn !== turn) return;
         run.claudeTurn = null;
+        if (this.confirmLateStop(run)) return;
         this.denyAll(run);
         // After Stop, the exit is the confirmation. Otherwise a missing result or a failure exit is an error.
         if (s.turn === 'stopping' || turn.stopped) this.finish(run, { type: 'exit' });
@@ -1483,7 +1496,7 @@ export class CliRuntimeService {
     if (run.stopTimer) clearTimeout(run.stopTimer);
     run.stopTimer = setTimeout(() => this.stopUnconfirmed(run), this.deps.timing?.stopConfirmMs ?? STOP_CONFIRM_MS[run.state.runtime]);
     if (codex) {
-      // A refused interrupt means Codex no longer runs this turn: end it now, honestly labelled.
+      // A refused interrupt does not prove the turn ended.
       await codex.server.interrupt(codex.threadId, codex.turnId).catch(() => this.stopUnconfirmed(run));
     }
     run.claudeTurn?.stop();
@@ -1491,14 +1504,25 @@ export class CliRuntimeService {
     if (run.cursorTurn) run.cursorTurn.acp.cancel(run.cursorTurn.sessionId);
   }
 
-  /** Stop was not confirmed in time: end the turn here and ignore anything the runtime sends later. */
+  /** End the visible turn while retaining a Work lease until native termination is known. */
   private stopUnconfirmed(run: ChatRun) {
     if (run.state.turn !== 'stopping') return;
-    if (run.codexTurn) run.abandoned.add(run.codexTurn.turnId);
-    run.codexTurn = null;
-    run.claudeTurn = null;
-    run.cursorTurn = null;
+    if (run.lease) {
+      run.awaitingStopConfirmation = true;
+    } else {
+      if (run.codexTurn) run.abandoned.add(run.codexTurn.turnId);
+      run.codexTurn = null;
+      run.claudeTurn = null;
+      run.cursorTurn = null;
+    }
     this.finish(run, { type: 'stop-timeout' });
+  }
+
+  private confirmLateStop(run: ChatRun) {
+    if (!run.awaitingStopConfirmation) return false;
+    run.awaitingStopConfirmation = false;
+    this.releaseLease(run);
+    return true;
   }
 
   /** Evidence of an expired session: a run failed to authenticate while the status said signed in. */
@@ -1550,7 +1574,7 @@ export class CliRuntimeService {
         ? `\n\n_${run.stopReason}_`
         : after.phase === 'stopped'
         ? after.unconfirmedStop
-          ? `\n\n_Stopped by you. ${runtimeLabel[s.runtime]} did not confirm it stopped; Milo ignored any later output._`
+          ? `\n\n_Stopped by you. ${runtimeLabel[s.runtime]} did not confirm it stopped. ${run.awaitingStopConfirmation ? 'This project remains reserved until the runtime confirms it ended.' : 'Milo ignores any later output.'}_`
           : '\n\n_Stopped by you._'
         : '';
     if (s.text || s.activity.length || note)
@@ -1562,9 +1586,14 @@ export class CliRuntimeService {
       const answered = this.repo.setting<string[]>(key, []);
       if (!answered.includes(model)) this.repo.saveSetting(key, [...answered, model].slice(-200));
     }
-    this.accepted(run);
+    if (after.phase === 'complete') this.accepted(run);
     const interrupted = after.phase === 'stopped' && Boolean(run.stopReason?.startsWith('Interrupted:'));
     this.endTurn(run, interrupted ? 'interrupted' : after.phase === 'stopped' ? (after.unconfirmedStop ? 'stop-unconfirmed' : 'stopped') : 'complete', null);
+  }
+
+  private releaseLease(run: ChatRun) {
+    if (run.lease) this.deps.leases?.release(run.lease, run.state.chatId);
+    run.lease = null;
   }
 
   /** Telemetry and the workspace lease at the single end of a turn. Telemetry never breaks a turn. */
@@ -1572,8 +1601,7 @@ export class CliRuntimeService {
     const s = run.state;
     const m = run.metrics;
     run.metrics = undefined;
-    if (run.lease) this.deps.leases?.release(run.lease, s.chatId);
-    run.lease = null;
+    if (!run.awaitingStopConfirmation) this.releaseLease(run);
     if (!m || !this.deps.telemetry) return;
     try {
       this.deps.telemetry.record({
@@ -1655,8 +1683,9 @@ export class CliRuntimeService {
   /** Why this conversation cannot switch runtime right now, or null. */
   busy(chatId: string) {
     const run = this.liveRun(chatId);
-    if (!run) return null;
-    return `${runtimeLabel[run.state.runtime]} is still working on this conversation. Let it finish, or stop it, then switch.`;
+    if (run) return `${runtimeLabel[run.state.runtime]} is still working on this conversation. Let it finish, or stop it, then switch.`;
+    const pending = [...this.runs.values()].find((candidate) => candidate.state.chatId === chatId && candidate.awaitingStopConfirmation);
+    return pending ? `${runtimeLabel[pending.state.runtime]} has not confirmed it stopped. Milo is holding the project until the runtime ends.` : null;
   }
 
   private closed = false;

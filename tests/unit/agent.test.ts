@@ -183,6 +183,43 @@ function fixture() {
     },
   };
 }
+
+test('OpenCode reserves a prompt before asynchronous preflight and does not submit a duplicate', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.workspaceId);
+    const session = await f.create();
+    const get = f.api.session.get;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    f.api.session.get = async () => { await gate; return get(); };
+    const first = f.service.prompt(f.workspaceId, session.id, 'first');
+    const second = f.service.prompt(f.workspaceId, session.id, 'duplicate');
+    const result = Promise.allSettled([first, second]);
+    release();
+    assert.deepEqual((await result).map((entry) => entry.status), ['fulfilled', 'rejected']);
+    assert.equal(f.calls.filter(([kind]) => kind === 'prompt').length, 1);
+  } finally { await f.close(); }
+});
+
+test('stopping OpenCode during preflight prevents native submission without sending an interrupt', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.workspaceId);
+    const session = await f.create();
+    const get = f.api.session.get;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    f.api.session.get = async () => { await gate; return get(); };
+    const stopped = assert.rejects(f.service.prompt(f.workspaceId, session.id, 'synthetic question'), /Nothing was submitted/);
+    assert.equal(f.service.busyFor(session.chatId), true);
+    assert.equal(await f.service.stop(f.workspaceId, session.id), true);
+    release();
+    await stopped;
+    assert.equal(f.service.busyFor(session.chatId), false);
+    assert.equal(f.calls.filter(([kind]) => kind === 'prompt' || kind === 'interrupt').length, 0);
+  } finally { await f.close(); }
+});
 test('missing executable and incompatible connection have actionable errors', async () => {
   assert.deepEqual(await detectOpenCode(''), { installed: false, version: '', compatible: false });
   const root = mkdtempSync(path.join(tmpdir(), 'milo-agent-detect-'));
