@@ -1,3 +1,0 @@
-
-> milo-desktop@0.1.0 typecheck C:\Users\gvnag\Documents\ChatGPT\Milo
-> tsc --noEmit

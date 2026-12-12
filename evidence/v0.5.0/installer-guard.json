@@ -1,7 +1,0 @@
-{
-  "stage": "Install",
-  "attempted": true,
-  "installed": false,
-  "removedExistingSoftware": false,
-  "reason": "An existing Milo installation, shortcut, or test target exists. Refusing to overwrite it."
-}
