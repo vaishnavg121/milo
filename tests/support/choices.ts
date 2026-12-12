@@ -1,4 +1,16 @@
 import { expect, type Locator } from '@playwright/test';
+
+export async function openCliModelPicker(chip: Locator) {
+  const picker = chip.page().getByRole('dialog', { name: 'Choose model', exact: true });
+  await expect(chip).toBeVisible();
+  // A runtime switch can transfer an open picker to the new trigger.
+  await expect(async () => {
+    if ((await chip.getAttribute('aria-expanded')) === 'false') await chip.click({ timeout: 2000 });
+    await expect(chip).toHaveAttribute('aria-expanded', 'true', { timeout: 1000 });
+    await expect(picker).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
+  return picker;
+}
 export async function openConfiguration(scope: Locator, _step: 'effort') {
   await scope.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
   const pop = scope.page().getByRole('dialog', { name: 'Choose model', exact: true });

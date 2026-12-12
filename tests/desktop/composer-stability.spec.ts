@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { openCliModelPicker } from '../support/choices';
 
 const out = 'evidence/local/082/composer';
 
@@ -41,11 +42,11 @@ async function launch(root: string) {
   await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
   await page.getByRole('dialog', { name: 'Choose model', exact: true }).getByRole('button', { name: 'Codex', exact: true }).click();
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
-  await chip.click();
-  await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: 'Connect Codex', exact: true }).click();
+  const picker = await openCliModelPicker(chip);
+  await picker.getByLabel('Codex account').getByRole('button', { name: 'Manage', exact: true }).click();
   await page.getByRole('dialog', { name: 'Connect Codex' }).getByRole('button', { name: 'Use this sign-in', exact: true }).click();
-  await chip.click();
-  await page.getByRole('dialog', { name: 'Choose model' }).getByRole('option', { name: /Stub Model/ }).click();
+  await openCliModelPicker(chip);
+  await picker.getByRole('option', { name: /Stub Model/ }).click();
   await page.keyboard.press('Escape');
   return { app, page };
 }

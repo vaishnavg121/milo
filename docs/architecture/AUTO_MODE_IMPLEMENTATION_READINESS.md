@@ -1,4 +1,24 @@
-# Auto Mode implementation readiness (v0.10.5)
+# Auto Mode implementation readiness
+
+## v0.10.8 adversarial audit on Stage A
+
+**Not ready for supervised Auto Mode execution.** Keep existing Stage A decision evaluation and dry-run replay separate from execution. The audit verified shared execution behavior in fixtures and one live OpenCode Study route. It still lacks live cross-runtime evidence and durable native ownership reconciliation.
+
+| Capability | Shared product owner | Current evidence and remaining gate |
+| --- | --- | --- |
+| Resolve runtime, account and model | `CliRuntimeService`, `AgentService`, runtime gates and account providers | Native runtime discovery and account status succeeded. One exact approved OpenCode model answered. Eligibility and actual inference remain separate. No automatic route fallback was validated. |
+| Submit and authenticate | CLI preparation claim, per-runtime adapter and OpenCode send | Cancellation, duplicate refusal and stale mode are fixture tested. Live OpenCode accepted three Study prompts. No verified idempotency across uncertain provider acceptance. Keep automatic sends excluded. |
+| Create or resume a native session | Runtime adapters and `Repository` native bindings | Live OpenCode retained its native session across reopen. Fixture exchange and restart passed for Codex and Claude Code. Provider session expiry and recovery remain runtime-specific. |
+| Prepare, approve and deliver context | `HandoffService` and adapter-specific acceptance | Simulated destination change, cancellation and SQL failure are rejected without changing conversation history. All four strategies covered. No live cross-runtime acceptance or provider compaction proof. Read-only preparation is the verified boundary. |
+| Authorize project access and ownership | `ConversationProjects`, `WorkspaceService`, `ExecutionLeases` | Fixtures hold Work ownership after uncertain cancellation and prevent competing writers. No durable provider fencing after a hard restart. No automatic takeover. |
+| Select and use plugins | `PluginService`, runtime policies and human consent | Conversation project and disablement checked during config generation. Local MCP checks passed. Immediate native revocation and third-party write behavior remain unverified. |
+| Observe execution, request human input, approve operations | Runtime adapters, pending request maps, `agentEvents` and execution events | Typed state and fixture question and permission answers. Simultaneous live cross-runtime requests and binding recovery not established. The user retains approval authority. |
+| Stop and recover | Native adapter, CLI state machine and persisted interruption evidence | Seeded state transitions, preflight Stop, and fixture crash/restart checks. Live OpenCode managed reconnect verified without inference. Cross-runtime provider termination is unverified. |
+| Verify completion and enforce budgets | Telemetry plus project and native evidence | Fixture distinguishes reported commands and outcomes. Readiness requires independent verification and explicit per-task usage limits. Model output, catalogue prices and adapter acceptance alone do not establish completion. |
+
+The practical boundaries and remaining defects are recorded in the [architecture hardening review](ARCHITECTURE_HARDENING_REVIEW.md) and [defect ledger](../testing/ADVERSARIAL_DEFECT_LEDGER.md).
+
+## Historical implementation assessment (v0.10.5)
 
 Purpose: the facts for the next discussion, before any Auto Mode logic is written. Everything marked **implemented** exists on `main`; everything marked **proposed** does not. Nothing in Milo routes, delegates or executes automatically.
 

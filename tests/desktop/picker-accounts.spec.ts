@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { openCliModelPicker } from '../support/choices';
 
 const out = 'evidence/local/082/picker-accounts';
 
@@ -57,16 +58,13 @@ test('model picker: loading, error and Retry, favorites, recents, search across 
   test.setTimeout(300000);
   const { app, page, setCodex } = await launch();
   try {
+    // Install the failure before native status triggers the first catalogue read.
+    setCodex({ modelsFailOnce: true });
     const chip = await toCodex(page);
     const picker = page.getByRole('dialog', { name: 'Choose model' });
     // Runtimes that cannot run say why, in one line, with one action.
-    await chip.click();
+    await openCliModelPicker(chip);
     await expect(picker.getByRole('list', { name: 'Runtimes that need attention' }).getByText(/Antigravity · Coding not available yet/)).toBeVisible();
-    await picker.getByRole('button', { name: 'Connect Codex', exact: true }).click();
-    // The first model list fails once: the picker says so and Retry loads it.
-    setCodex({ modelsFailOnce: true });
-    await page.getByRole('dialog', { name: 'Connect Codex' }).getByRole('button', { name: 'Use this sign-in', exact: true }).click();
-    await chip.click();
     await expect(picker.getByRole('alert')).toContainText('Codex did not return its model list', { timeout: 20000 });
     await page.screenshot({ path: `${out}/models-error.png` });
     await picker.getByRole('button', { name: 'Retry', exact: true }).click();
@@ -129,9 +127,8 @@ test('accounts: one status everywhere, sign-out confirmed and verified, change a
   const { app, page } = await launch();
   try {
     const chip = await toCodex(page);
-    await chip.click();
-    const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Connect Codex', exact: true }).click();
+    const picker = await openCliModelPicker(chip);
+    await picker.getByLabel('Codex account').getByRole('button', { name: 'Manage', exact: true }).click();
     await page.getByRole('dialog', { name: 'Connect Codex' }).getByRole('button', { name: 'Use this sign-in', exact: true }).click();
 
     // Settings shows the same evidence the picker footer shows.
@@ -155,7 +152,7 @@ test('accounts: one status everywhere, sign-out confirmed and verified, change a
     // The picker (another view) shows the same status without being refreshed by hand.
     await page.getByRole('button', { name: 'New chat', exact: false }).first().click();
     const again = await toCodex(page);
-    await again.click();
+    await openCliModelPicker(again);
     await expect(picker.getByLabel('Codex account')).toContainText('Signed out');
     await expect(picker.getByRole('button', { name: 'Connect Codex', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');

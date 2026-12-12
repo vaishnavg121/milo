@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { openCliModelPicker } from '../support/choices';
 
 const out = 'evidence/local/0100/picker-readiness';
 
@@ -37,7 +38,7 @@ test('picker readiness: per-model dots from the account registry, ready vs answe
     await expect(picker.getByRole('button', { name: 'Antigravity', exact: true }).locator('.ready-dot')).toHaveAttribute('data-level', 'restricted');
     await codexTab.click();
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
-    if (!(await picker.isVisible().catch(() => false))) await chip.click();
+    await openCliModelPicker(chip);
     const option = picker.getByRole('option', { name: /Stub Model/ }).first();
     await expect(option).toBeVisible({ timeout: 20000 });
     await expect(codexTab.locator('.ready-dot')).toHaveAttribute('data-level', 'ready');
