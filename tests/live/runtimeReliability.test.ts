@@ -9,6 +9,7 @@ import { Repository } from '../../src/main/database';
 import { WorkspaceService } from '../../src/main/workspace';
 import { AgentService } from '../../src/main/agentService';
 import { redactSecrets } from '../../src/main/secretRedaction';
+import type { AgentSession } from '../../src/shared/agent';
 import { selectLiveModel } from '../support/liveSelection';
 
 const enabled = process.env.MILO_RELIABILITY_LIVE === '1';
@@ -29,7 +30,8 @@ test('authorized OpenCode study continuity through the production adapter and a 
   let workspace = new WorkspaceService(repo);
   const workspaceId = workspace.select(root).activeId!;
   let adapter = new AgentService(repo, workspace);
-  const attempts: { turn: number; status: 'submitted' | 'response' | 'failed'; firstResponseMs?: number; completionMs?: number; properAttribution?: boolean; match?: boolean; usage?: unknown }[] = [];
+  type Attempt = { turn: number; status: 'submitted' | 'response' | 'failed'; firstResponseMs?: number; completionMs?: number; properAttribution?: boolean; match?: boolean; cumulativeUsage?: AgentSession['usage'] };
+  const attempts: Attempt[] = [];
   const evidence: { environment: string; runtime: string; model: string; version?: string; attempts: typeof attempts; resumed?: boolean; failure?: string; status: 'blocked' | 'failed' | 'passed' } = {
     environment: 'disposable study database', runtime: 'opencode', model: process.env.MILO_LIVE_MODEL, attempts, status: 'blocked',
   };
@@ -54,7 +56,7 @@ test('authorized OpenCode study continuity through the production adapter and a 
       }
       signal.throwIfAborted();
       const previouslySeen = new Set(adapter.snapshot(workspaceId).messages.map((message) => message.id));
-      const timing = { turn: index + 1, status: 'submitted' as 'submitted' | 'response' | 'failed', completionMs: 0, firstResponseMs: undefined as number | undefined, properAttribution: false, match: false, usage: undefined as unknown };
+      const timing: Attempt = { turn: index + 1, status: 'submitted', properAttribution: false, match: false };
       attempts.push(timing);
       evidence.status = 'failed';
       await checkpoint();
@@ -74,6 +76,7 @@ test('authorized OpenCode study continuity through the production adapter and a 
       timing.status = answer ? 'response' : 'failed';
       timing.properAttribution = answer?.execution?.modelId === choice.modelId && answer.execution.providerId === choice.providerId;
       timing.match = Boolean(answer && turn.expected.test(answer.content) && (index === 0 || !/\b(?:4|four)\s+sides\b/i.test(answer.content)));
+      timing.cumulativeUsage = state.selected?.usage ?? null;
       await checkpoint();
       assert.equal(state.selected?.state, 'idle', state.selected?.error);
       assert.ok(timing.properAttribution && timing.match, 'Expected study facts and native model attribution');
@@ -100,7 +103,7 @@ test('authorized OpenCode calculator writes one file with a scoped permission de
   const workspaceId = workspace.select(project).activeId!;
   const adapter = new AgentService(repo, workspace);
   const calculator = path.join(project, 'calculator.py');
-  const evidence = { model: approvedModel, status: 'blocked', requests: 0, editApprovals: 0, denials: 0, calculatorCreated: false, assertionsPassed: 0, onlyExpectedFile: false, completionMs: null as number | null, failure: null as string | null };
+  const evidence = { model: approvedModel, status: 'blocked', requests: 0, editApprovals: 0, denials: 0, calculatorCreated: false, assertionsPassed: 0, onlyExpectedFile: false, completionMs: null as number | null, cumulativeUsage: null as AgentSession['usage'], failure: null as string | null };
   try {
     const ready = await adapter.connect(workspaceId);
     assert.equal(ready.phase, 'ready', ready.error);
@@ -127,6 +130,7 @@ test('authorized OpenCode calculator writes one file with a scoped permission de
     }
     if (['running', 'permission', 'stopping'].includes(state.selected?.state ?? '')) await adapter.stop(workspaceId, session.id);
     evidence.completionMs = Date.now() - start;
+    evidence.cumulativeUsage = state.selected?.usage ?? null;
     assert.equal(state.selected?.state, 'idle', state.selected?.error);
     assert.equal(evidence.editApprovals, 1, 'The provider must have requested the scoped edit');
     const source = await readFile(calculator, 'utf8');

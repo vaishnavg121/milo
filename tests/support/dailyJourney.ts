@@ -229,7 +229,12 @@ export async function dailyJourney(
     await page.getByRole('tab', { name: /a.py/ }).click();
     await tabAction(page, 'a.py', 'Split Right');
     await page.getByRole('tab', { name: /a.py/ }).click();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const retainedEditor = page.locator('.dock-pane-content.tool-editor').filter({
+      has: page.locator('.dock-editor-actions [title="a.py"]'),
+    });
+    await expect(retainedEditor).toBeVisible();
+    await expect(retainedEditor.locator('.monaco-editor')).toContainText('retained edit');
+    await retainedEditor.getByRole('button', { name: 'Save', exact: true }).click();
     await expect
       .poll(() => readFile(path.join(folder, 'a.py'), 'utf8'))
       .toBe('print("retained edit")');
