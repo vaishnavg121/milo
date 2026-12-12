@@ -4,6 +4,7 @@ out/
 release/
 playwright-report/
 artifacts/local/
+artifacts/runtime-reliability-verification/
 artifacts/ui-polish/
 artifacts/native-agent-experience/
 artifacts/v0.10.3-verification/

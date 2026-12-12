@@ -557,7 +557,10 @@ export class Repository {
        VALUES(?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(chatId,runtime) DO UPDATE SET route=excluded.route, nativeId=excluded.nativeId, workspaceId=excluded.workspaceId,
          directory=excluded.directory, model=excluded.model, effort=excluded.effort,
-         syncedAt=coalesce(excluded.syncedAt, runtime_sessions.syncedAt), updatedAt=excluded.updatedAt`,
+         syncedAt=CASE WHEN runtime_sessions.nativeId=excluded.nativeId AND runtime_sessions.route=excluded.route
+           AND runtime_sessions.directory=excluded.directory AND runtime_sessions.workspaceId IS excluded.workspaceId
+           THEN coalesce(excluded.syncedAt, runtime_sessions.syncedAt) ELSE excluded.syncedAt END,
+         updatedAt=excluded.updatedAt`,
       row.chatId, row.runtime, row.route, row.nativeId, row.workspaceId, row.directory, row.model, row.effort, row.syncedAt ?? null, at, at,
     );
   }
@@ -572,11 +575,15 @@ export class Repository {
   }
   /** Mark a handoff event as delivered (its context went with a message). */
   markHandoffDelivered(chatId: string, handoffId: string) {
+    this.markHandoffStatus(chatId, handoffId, 'delivered');
+  }
+
+  markHandoffStatus(chatId: string, handoffId: string, status: 'delivered' | 'discarded') {
     for (const row of this.all<{ id: string; toolEvents: string }>("SELECT id, toolEvents FROM messages WHERE chatId=? AND agentId='milo:handoff'", chatId)) {
       const events = JSON.parse(row.toolEvents) as { id?: string; status?: string; detail?: string }[];
       if (events[0]?.id !== handoffId) continue;
       const detail = JSON.parse(events[0].detail || '{}');
-      events[0] = { ...events[0], status: 'delivered', detail: JSON.stringify({ ...detail, status: 'delivered' }) };
+      events[0] = { ...events[0], status, detail: JSON.stringify({ ...detail, status }) };
       this.run('UPDATE messages SET toolEvents=? WHERE id=?', JSON.stringify(events), row.id);
     }
   }

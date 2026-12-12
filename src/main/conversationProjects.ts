@@ -3,6 +3,8 @@ import path from 'node:path';
 import type { Repository } from './database';
 import { selectedDirectory } from './policy';
 import type { ConversationProject, ProjectChoice, ProjectTarget } from '../shared/conversationProject';
+import { HandoffService } from './handoffService';
+import { DEFAULT_SIDE_CONFIG, type SideChatConfig } from '../shared/sideChat';
 
 type Deps = {
   /** Milo-owned data folder: isolated session folders for conversations without a project live here. */
@@ -97,6 +99,9 @@ export class ConversationProjects {
       projectId = this.repo.snapshot().projects.find((p) => p.directory && same(p.directory, (next as { path: string }).path))?.id || null;
     }
     const changed = before.kind !== next.kind || (before.kind === 'folder' && next.kind === 'folder' && !same(before.path, next.path));
+    const sideChats = changed ? this.repo.setting<string[]>(`sidechat.children/${chatId}`, []) : [];
+    if (sideChats.some((id) => this.deps.busy(id)))
+      throw new Error('A Side Chat is still using this project. Let it finish or stop it before changing projects.');
     this.repo.saveSetting(KEY(chatId), next);
     // The Milo project link follows the folder (metadata; the folder stays the source of truth).
     try {
@@ -105,6 +110,15 @@ export class ConversationProjects {
       /* a draft conversation is linked when it is saved */
     }
     if (changed) {
+      HandoffService.invalidateProjectContext(this.repo, chatId);
+      for (const id of sideChats) {
+        HandoffService.invalidateProjectContext(this.repo, id);
+        const key = `sidechat.config/${id}`;
+        const config = this.repo.setting<SideChatConfig>(key, DEFAULT_SIDE_CONFIG);
+        this.repo.saveSetting(key, { ...config, frozen: null, syncedMessageId: null, syncedAt: null, pendingSyncTo: null });
+        this.repo.saveSetting(`chat.readableFiles/${id}`, []);
+        this.deps.detach(id);
+      }
       // An agent session is bound to the folder it started in: the next turn starts a new one here.
       if (this.repo.runtimeSessions(chatId).length) this.deps.detach(chatId);
       const now = this.get(chatId);

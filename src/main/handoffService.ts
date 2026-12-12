@@ -48,6 +48,8 @@ export type HandoffDeps = {
   busy: (chatId: string) => string | null;
   /** Unsaved editor buffers right now. */
   unsaved: () => number;
+  /** Canonical conversation binding, independent of the tools folder supplied by the renderer. */
+  projectScope?: (chatId: string) => { key: string; workspaceId?: string };
   /**
    * Why the destination cannot take a handoff (not installed, gated, …), or null; plus the context
    * window its runtime reported for the model this conversation uses with it, when known.
@@ -178,6 +180,8 @@ export class HandoffService {
     budgetTokens: number,
     options: HandoffOptions = {},
   ) {
+    const scope = this.deps.projectScope?.(chatId);
+    if (scope) workspaceId = scope.workspaceId;
     const detail = this.repo.chat(chatId);
     const source = this.deps.runtimeOf(chatId);
     const mode = this.repo.setting<'chat' | 'work'>(`chat.mode/${chatId}`, detail.chat.agentSessionId ? 'work' : 'chat');
@@ -417,7 +421,9 @@ export class HandoffService {
     for (const layer of HANDOFF_LAYERS) if (!has(layer) && layer !== 'history') omitted.push(`${HANDOFF_LAYER_LABEL[layer]} is not included.`);
     checkpoint.recent = recent;
     checkpoint.redactions = redactions;
-    const fingerprint = JSON.stringify({ git: git?.files, head: git?.head, unsaved, last: all.at(-1)?.id || null });
+    if (scope && this.deps.projectScope?.(chatId).key !== scope.key)
+      throw Error('The project or conversation changed while preparing context. Review the handoff again.');
+    const fingerprint = JSON.stringify({ project: scope?.key, mode, source, dest, root, git, profile: projectProfile?.fingerprint, unsaved, last: all.at(-1)?.id || null });
     return { checkpoint, omitted, fingerprint };
   }
 
@@ -584,13 +590,19 @@ export class HandoffService {
     const to = p.checkpoint.destination.runtime;
     const busy = this.deps.busy(p.chatId);
     if (busy) throw Error(busy);
+    const destination = await this.deps.destination(to, p.chatId);
+    if (destination.blocked) throw Error(destination.blocked);
     const fresh = await this.capture(p.chatId, p.workspaceId, to, p.strategy, p.checkpoint.layers, p.estimate.budgetTokens, p.options);
-    if (fresh.fingerprint !== p.fingerprint) throw Error('The project or conversation changed after this preview. Review the handoff again.');
+    if (this.deps.busy(p.chatId) || this.deps.runtimeOf(p.chatId) !== p.checkpoint.source.runtime || fresh.fingerprint !== p.fingerprint)
+      throw Error('The project or conversation changed after this preview. Review the handoff again.');
     const text = redactSecrets(editedText.slice(0, 200_000), this.deps.redact).text;
     const from = p.checkpoint.source.runtime;
     this.repo.saveSetting(`chat.runtime/${p.chatId}`, to);
     this.repo.saveSetting(`chat.activeRuntime/${p.chatId}`, to);
-    this.repo.saveSetting(`chat.pendingContext/${p.chatId}/${to}`, { handoffId: id, text, createdAt: new Date().toISOString() });
+    this.repo.saveSetting(`chat.pendingContext/${p.chatId}/${to}`, {
+      handoffId: id, text, createdAt: new Date().toISOString(),
+      profile: editedText === p.text ? p.checkpoint.projectProfile?.fingerprint : undefined,
+    });
     const record: HandoffRecord = {
       id,
       at: new Date().toISOString(),
@@ -604,7 +616,6 @@ export class HandoffService {
     };
     const history = this.repo.setting<HandoffRecord[]>(`handoff.history/${p.chatId}`, []);
     this.repo.saveSetting(`handoff.history/${p.chatId}`, [...history, record].slice(-50));
-    if (p.checkpoint.projectProfile) this.repo.saveSetting(`handoff.profileSent/${p.chatId}/${to}`, p.checkpoint.projectProfile.fingerprint);
     try {
       this.deps.metrics?.({ id, chatId: p.chatId, at: record.at, from, to, strategy: p.strategy, estimateTokens: record.estimateTokens, budgetTokens: p.budget.tokens, budgetSource: p.budget.source, omitted: p.omitted.length, edited: editedText !== p.text });
     } catch {}
@@ -640,12 +651,30 @@ export class HandoffService {
   }
 
   static delivered(repo: Repository, chatId: string, runtime: CodingRuntime) {
-    const pending = repo.setting<{ handoffId: string } | null>(`chat.pendingContext/${chatId}/${runtime}`, null);
+    const pending = repo.setting<{ handoffId: string; profile?: string } | null>(`chat.pendingContext/${chatId}/${runtime}`, null);
     if (!pending) return;
     repo.saveSetting(`chat.pendingContext/${chatId}/${runtime}`, null);
     const history = repo.setting<HandoffRecord[]>(`handoff.history/${chatId}`, []);
     repo.saveSetting(`handoff.history/${chatId}`, history.map((h) => (h.id === pending.handoffId ? { ...h, status: 'delivered' } : h)));
     repo.markHandoffDelivered(chatId, pending.handoffId);
+    if (pending.profile) repo.saveSetting(`handoff.profileSent/${chatId}/${runtime}`, pending.profile);
+  }
+
+  static invalidateProjectContext(repo: Repository, chatId: string) {
+    const history = repo.setting<HandoffRecord[]>(`handoff.history/${chatId}`, []);
+    const discarded = new Set<string>();
+    for (const runtime of Object.keys(LABEL) as CodingRuntime[]) {
+      const key = `chat.pendingContext/${chatId}/${runtime}`;
+      const pending = repo.setting<{ handoffId: string } | null>(key, null);
+      if (pending) {
+        repo.saveSetting(key, null);
+        discarded.add(pending.handoffId);
+        repo.markHandoffStatus(chatId, pending.handoffId, 'discarded');
+      }
+      repo.saveSetting(`handoff.profileSent/${chatId}/${runtime}`, null);
+    }
+    if (discarded.size) repo.saveSetting(`handoff.history/${chatId}`, history.map((entry) => discarded.has(entry.id) ? { ...entry, status: 'discarded' } : entry));
+    repo.saveSetting(`chat.syncedAt/${chatId}/opencode`, null);
   }
 }
 

@@ -139,7 +139,7 @@ export type HandoffRecord = {
   resumed: boolean;
   strategy?: HandoffStrategy;
   estimateTokens: number;
-  status: 'pending' | 'delivered';
+  status: 'pending' | 'delivered' | 'discarded';
 };
 
 export interface HandoffOperations {

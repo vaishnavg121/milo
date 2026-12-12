@@ -24,7 +24,7 @@ function HandoffEvent({ message }: { message: Message }) {
         <small>
           {' · '}
           {detail?.incremental ? 'update since its last turn' : 'task context'}
-          {detail?.status === 'delivered' ? ' delivered' : ' goes with your next message'}
+          {detail?.status === 'delivered' ? ' delivered' : detail?.status === 'discarded' ? ' discarded after the project changed' : ' goes with your next message'}
         </small>
       </summary>
       <dl>

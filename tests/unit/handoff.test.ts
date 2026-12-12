@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HandoffService } from '../../src/main/handoffService';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { HandoffService, type HandoffDeps } from '../../src/main/handoffService';
 import { redactSecrets, sensitivePath } from '../../src/main/secretRedaction';
 import { HANDOFF_MARKER, withoutContext } from '../../src/shared/handoff';
 import type { CodingRuntime } from '../../src/shared/antigravity';
 import { cliServiceFixture } from '../support/cliServiceFixture';
 
 /** The real CLI service and handoff service on one database, with STUB runtimes and Git. */
-async function setup(options: { files?: { path: string; status: string }[] } = {}) {
+async function setup(options: { files?: { path: string; status: string }[]; scope?: HandoffDeps['projectScope'] } = {}) {
   const f = await cliServiceFixture();
   const git = { files: options.files ?? [{ path: 'calc.py', status: 'M' }, { path: 'test_calc.py', status: '??' }, { path: '.env', status: 'M' }] };
   let unsaved = 0;
@@ -24,10 +26,50 @@ async function setup(options: { files?: { path: string; status: string }[] } = {
         ? { blocked: 'Coding with Antigravity is not available yet in Milo.', contextWindow: null, mode: null }
         : { blocked: null, contextWindow: null, mode: runtime === 'cursor' ? 'chat' : null },
     openCodeSession: () => null,
+    projectScope: options.scope,
     gitHead: async () => 'abc1234 Add calculator',
   });
   return { f, handoffs, git, setUnsaved: (n: number) => (unsaved = n) };
 }
+
+test('handoff and Side Chat use the conversation project, and project changes invalidate a reviewed preview', async () => {
+  const scope: ReturnType<NonNullable<HandoffDeps['projectScope']>> = { key: 'none' };
+  const { f, handoffs } = await setup({ scope: () => ({ ...scope }) });
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.mode/${id}`, 'work');
+    f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
+    const noProject = await handoffs.prepare(id, 'unrelated-active-project', 'claude-code');
+    assert.equal(noProject.checkpoint.git, null);
+    assert.equal((await handoffs.sideContext(id, 'unrelated-active-project', 'claude-code', null)).checkpoint.git, null);
+    scope.key = 'folder:alpha';
+    scope.workspaceId = 'alpha';
+    const alpha = await handoffs.prepare(id, 'unrelated-active-project', 'claude-code');
+    assert.ok(alpha.checkpoint.git);
+    scope.key = 'folder:beta';
+    await assert.rejects(handoffs.approve(alpha.id, alpha.text), /project or conversation changed/);
+    assert.equal(HandoffService.consume(f.repo, id, 'claude-code'), null);
+    const beta = await handoffs.prepare(id, 'alpha', 'claude-code');
+    await handoffs.approve(beta.id, beta.text);
+    HandoffService.invalidateProjectContext(f.repo, id);
+    assert.equal(HandoffService.consume(f.repo, id, 'claude-code'), null);
+    assert.equal(f.repo.setting<{ status: string }[]>(`handoff.history/${id}`, []).at(-1)?.status, 'discarded');
+  } finally { await f.close(); }
+});
+
+test('a replacement native session does not inherit the old conversation sync boundary', async () => {
+  const { f } = await setup();
+  try {
+    const chatId = f.chat();
+    const binding = { chatId, runtime: 'codex', route: 'subscription', nativeId: 'native-alpha', workspaceId: 'alpha', directory: 'C:\\alpha', model: null, effort: null } as const;
+    f.repo.saveRuntimeSession(binding);
+    f.repo.markRuntimeSynced(chatId, 'codex', '2026-12-01T00:00:00.000Z');
+    f.repo.saveRuntimeSession({ ...binding, effort: 'supported-effort' });
+    assert.ok(f.repo.runtimeSession(chatId, 'codex')?.syncedAt);
+    f.repo.saveRuntimeSession({ ...binding, nativeId: 'native-beta' });
+    assert.equal(f.repo.runtimeSession(chatId, 'codex')?.syncedAt, null);
+  } finally { await f.close(); }
+});
 
 /** A finished Codex turn in a Work-mode conversation. */
 async function codexTurn(f: Awaited<ReturnType<typeof cliServiceFixture>>, id: string, text: string, answer: string) {
@@ -229,35 +271,46 @@ test('secret redaction and sensitive paths', () => {
   for (const p of ['calc.py', 'environment.md', 'src/keyboard.ts']) assert.ok(!sensitivePath(p), p);
 });
 
-test('every directed runtime pair: allowed pairs queue context for the destination; blocked ones share nothing', async () => {
+test('all 80 directed pair and strategy cells validate scope, corrections and the approval queue', async () => {
   const runtimes: CodingRuntime[] = ['opencode', 'antigravity', 'codex', 'claude-code', 'cursor'];
   const { f, handoffs } = await setup();
-  const results: string[] = [];
+  const results: { id: string; from: CodingRuntime; to: CodingRuntime; strategy: string; expected: string; actual: string; result: string; environment: string; live: boolean; preparedTokens: number }[] = [];
   try {
     for (const from of runtimes)
       for (const to of runtimes) {
         if (from === to) continue;
+        for (const strategy of ['maximum', 'smart', 'incremental', 'custom'] as const) {
         const id = f.chat();
         f.repo.saveSetting(`chat.runtime/${id}`, from);
         f.repo.saveSetting(`chat.activeRuntime/${id}`, from);
         f.repo.addRuntimeMessage(id, 'user', `Task for ${from}. Do not delete anything.`, { runtime: 'codex' });
-        const p = await handoffs.prepare(id, undefined, to);
+        f.repo.addRuntimeMessage(id, 'user', 'Actually use the ALPHA-CORRECTION fixture value.', { runtime: 'codex' });
+        const messageIds = f.repo.chat(id).messages.map((m) => m.id);
+        const p = await handoffs.prepare(id, undefined, to, { strategy, ...(strategy === 'custom' ? { messageIds } : {}) });
+        const cell = { id: `${from}:${to}:${strategy}`, from, to, strategy, environment: 'disposable production HandoffService and SQLite with fixture runtime gates', live: false, preparedTokens: p.estimate.tokens };
         if (to === 'antigravity') {
           assert.match(String(p.blocked), /not available yet/, `${from}->${to}`);
           assert.equal(f.repo.setting(`chat.pendingContext/${id}/${to}`, null), null);
-          results.push(`${from}->${to}:blocked`);
+          results.push({ ...cell, expected: 'Destination stays gated; no payload queued', actual: 'Destination blocked, queue empty', result: 'blocked' });
           continue;
         }
         assert.equal(p.blocked, null, `${from}->${to}`);
+        assert.match(p.text, /ALPHA-CORRECTION/);
         assert.ok(p.checkpoint.constraints.includes('Do not delete anything.'), `${from}->${to} keeps the instruction`);
         await handoffs.approve(p.id, p.text);
         assert.equal(f.repo.chat(id).runtime, to, `${from}->${to} active runtime`);
         assert.ok(HandoffService.consume(f.repo, id, to)?.includes('Task for'), `${from}->${to} queued once for ${to}`);
         assert.equal(HandoffService.consume(f.repo, id, from), null);
-        results.push(`${from}->${to}:ok`);
+        results.push({ ...cell, expected: 'Approved payload only queued for destination', actual: 'Correction present, destination queue set, source queue empty', result: 'passed' });
+        }
       }
-    assert.equal(results.length, 20);
-    assert.equal(results.filter((r) => r.endsWith(':ok')).length, 16);
+    assert.equal(results.length, 80);
+    assert.equal(results.filter((row) => row.result === 'passed').length, 64);
+    if (process.env.MILO_RELIABILITY_ARTIFACTS === '1') {
+      const folder = path.resolve('artifacts/runtime-reliability-verification');
+      await mkdir(folder, { recursive: true });
+      await writeFile(path.join(folder, 'fixture-switching-matrix.json'), JSON.stringify({ version: 1, coverage: 'context preparation and approval queue only', results }, null, 2) + '\n');
+    }
   } finally {
     await f.close();
   }

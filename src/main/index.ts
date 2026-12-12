@@ -68,7 +68,7 @@ import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
 import { PluginService, dependencyInstall } from './pluginService';
 import { PluginRegistry } from './pluginRegistry';
-import { ConversationProjects } from './conversationProjects';
+import { ConversationProjects, same as sameDirectory } from './conversationProjects';
 import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
 import { SideChatService } from './sideChatService';
@@ -1396,6 +1396,13 @@ if (ownInstance)
       await jev.load();
       handoffs = new HandoffService(repository, workspace, {
         runtimeOf: (chatId) => antigravity.runtime(chatId),
+        projectScope: (chatId) => {
+          const project = conversationProjects.get(chatId);
+          const state = workspace.snapshot();
+          const active = state.recent.find((item) => item.id === state.activeId);
+          const key = projectKey(project);
+          return { key, workspaceId: project.kind === 'folder' && project.available && active && sameDirectory(project.path, active.path) ? active.id : undefined };
+        },
         busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation. Let it finish, or stop it, then switch.' : null),
         unsaved: () => dirtyFiles,
         redact: (text) => antigravityCredentials.redact(text),
@@ -1405,7 +1412,7 @@ if (ownInstance)
           return profile ? { profile, stale: (await projectIntel.freshness(workspaceId, profile)).status !== 'fresh', user: projectIntel.user(workspaceId) } : null;
         },
         metrics: (m) => telemetry.handoffApproved(m),
-        destination: async (runtime) => {
+        destination: async (runtime, chatId) => {
           if (runtime === 'antigravity')
             return { blocked: 'Coding with Antigravity is not available yet in Milo (its tool restrictions are not verified, and Google does not allow personal sign-in for third-party apps).', contextWindow: null, mode: null };
           if (runtime === 'opencode') return { blocked: null, contextWindow: null, mode: null };
@@ -1414,7 +1421,8 @@ if (ownInstance)
           if (!status.gate.executionEnabled) return { blocked: status.gate.reason, contextWindow: null, mode: null };
           if (!status.account.signedIn && !status.keyPresent)
             return { blocked: `${runtimeLabel[runtime]} is not connected. Choose it in the model picker and Connect first; nothing was shared.`, contextWindow: null, mode: null };
-          return { blocked: null, contextWindow: null, mode: status.gate.workEnabled ? null : 'chat' };
+          const window = cliRuntimes.contextWindow(chatId, runtime);
+          return { blocked: null, contextWindow: window?.tokens ?? null, windowSource: window?.source, mode: status.gate.workEnabled ? null : 'chat' };
         },
       });
       sideChats = new SideChatService(repository, {
