@@ -519,9 +519,10 @@ async function dispatch(operation: Operation, input: any) {
       case 'cliRuntime.state': return cliRuntimes.state(input.runtime, input.chatId);
       case 'cliRuntime.configure': return cliRuntimes.configure(input.runtime, input.chatId, input);
       case 'cliRuntime.send': {
-        // Attachments (v0.10.6): prepared before anything is sent; refused attachments send nothing.
-        const prepared = input.attachments?.length ? await attachments.forAgent(input.chatId, input.attachments) : null;
-        return cliRuntimes.send(input.runtime, input.chatId, input.workspaceId, input.text, prepared ? { block: prepared.block, files: prepared.files, saved: (messageId) => attachments.sentWith(input.chatId, messageId, prepared.refs) } : undefined);
+        return cliRuntimes.send(input.runtime, input.chatId, input.workspaceId, input.text, input.attachments?.length ? async () => {
+          const prepared = await attachments.forAgent(input.chatId, input.attachments);
+          return { block: prepared.block, files: prepared.files, saved: (messageId) => attachments.sentWith(input.chatId, messageId, prepared.refs) };
+        } : undefined);
       }
       case 'cliRuntime.stop': await cliRuntimes.stop(input.chatId); return cliRuntimes.state(input.runtime, input.chatId);
       case 'cliRuntime.approve': return cliRuntimes.approve(input.runtime, input.chatId, input.approvalId, input.decision);
@@ -1444,6 +1445,11 @@ if (ownInstance)
       });
       plugins = new PluginService(repository, {
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'plugins')),
+        conversationWorkspaceId: (chatId) => {
+          const project = conversationProjects.get(chatId);
+          if (project.kind !== 'folder' || !project.available) return null;
+          return workspace.snapshot().recent.find((folder) => sameDirectory(folder.path, project.path))?.id ?? null;
+        },
         workspace: () => {
           const s = workspace.snapshot();
           const w = s.recent.find((x) => x.id === s.activeId);

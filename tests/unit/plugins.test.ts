@@ -19,7 +19,7 @@ import { sideChatTools, validateDraft } from '../../src/shared/plugins';
 const fixture = path.resolve('tests/fixtures/mcp/fixture-server.mjs');
 const fakeCrypto = { encrypt: async (v: string) => Buffer.from(`enc:${v}`), decrypt: async (b: Buffer) => b.toString().slice(4), valid: (b: Buffer) => b.toString().startsWith('enc:') };
 
-async function setup() {
+async function setup(overrides: Partial<ConstructorParameters<typeof PluginService>[1]> = {}) {
   const root = await mkdtemp(path.join(tmpdir(), 'milo-plugins-'));
   const repo = new Repository(path.join(root, 'milo.sqlite3'));
   const secrets = new PluginSecrets(path.join(root, 'secrets'), fakeCrypto);
@@ -29,10 +29,74 @@ async function setup() {
     workspace: () => ({ id: '00000000-0000-4000-8000-000000000001', name: 'demo', path: root }),
     baseEnv: () => ({ PATH: process.env.PATH || '', SystemRoot: process.env.SystemRoot || '', FIXTURE_LOG: log }),
     timeoutMs: 20000,
+    ...overrides,
   });
   return { root, repo, secrets, service, log, done: async () => (await service.close(), repo.close(), await rm(root, { recursive: true, force: true }).catch(() => {})) };
 }
 const stdioDraft = { name: 'Fixture', transport: 'stdio' as const, command: process.execPath, args: [fixture, 'stdio'] };
+
+test('project plugin selection uses the conversation binding, even when the tools show another project', async () => {
+  const assignments = new Map<string, string>();
+  const s = await setup({ conversationWorkspaceId: (id) => assignments.get(id) ?? null });
+  try {
+    const alpha = s.repo.createChat('Alpha').id;
+    const beta = s.repo.createChat('Beta').id;
+    const none = s.repo.createChat('No Project').id;
+    const tools = '00000000-0000-4000-8000-000000000001';
+    const other = '00000000-0000-4000-8000-000000000002';
+    assignments.set(alpha, tools);
+    assignments.set(beta, other);
+    const p = await s.service.install({ ...stdioDraft, scope: { kind: 'project', workspaceId: tools, name: 'Alpha' }, runtimes: { codex: true } });
+    const q = await s.service.install({ ...stdioDraft, name: 'Fixture Beta', scope: { kind: 'project', workspaceId: other, name: 'Beta' }, runtimes: { codex: true } });
+    for (const [id, expected] of [[alpha, [p.id]], [beta, [q.id]], [none, []]] as const) {
+      assert.deepEqual((await s.service.forRuntime(id, 'codex', 'work')).included.map((entry) => entry.id), expected);
+      assert.deepEqual(s.service.forChat(id, 'codex', false).plugins.map((entry) => entry.id), expected);
+    }
+  } finally {
+    await s.done();
+  }
+});
+
+test('a plugin disabled while preparing a turn is omitted from the native configuration', async () => {
+  const s = await setup();
+  let reached!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>((resolve) => { reached = resolve; });
+  const blocked = new Promise<void>((resolve) => { release = resolve; });
+  try {
+    const chat = s.repo.createChat('Main').id;
+    const p = await s.service.install({ ...stdioDraft, env: [{ name: 'FIXTURE_KEY', secret: true }], runtimes: { codex: true } }, { 'env:FIXTURE_KEY': 'fixture-scope-value' });
+    const read = s.secrets.get.bind(s.secrets);
+    s.secrets.get = async (...args) => { reached(); await blocked; return read(...args); };
+    const pending = s.service.forRuntime(chat, 'codex', 'work');
+    await started;
+    await s.service.update(p.id, { enabled: false });
+    release();
+    const result = await pending;
+    assert.deepEqual(result.included, []);
+    assert.deepEqual(result.codex, {});
+  } finally {
+    release();
+    await s.done();
+  }
+});
+
+test('plugin diagnostics and structured results redact the configured synthetic fixture value', async () => {
+  const s = await setup();
+  const value = 'fixture-privacy-marker-207';
+  try {
+    const plugin = await s.service.install({ ...stdioDraft, env: [{ name: 'FIXTURE_DIAGNOSTIC_VALUE', secret: true }] }, { 'env:FIXTURE_DIAGNOSTIC_VALUE': value });
+    const tested = await s.service.test(plugin.id);
+    assert.equal(tested.health.state, 'ready');
+    await s.service.update(plugin.id, { readOnlyTools: ['echo'] });
+    const result = await s.service.call(plugin.id, 'echo', { text: 'ordinary fixture' });
+    assert.deepEqual(result.structured, { diagnostic: '[secret]', retained: 7 });
+    for (const presented of [tested, await s.service.list(), s.service.logsFor(plugin.id), result])
+      assert.equal(JSON.stringify(presented).includes(value), false, 'fixture value must remain in main');
+  } finally {
+    await s.done();
+  }
+});
 
 test('drafts are validated before anything is saved or started', () => {
   assert.deepEqual(validateDraft(stdioDraft), []);

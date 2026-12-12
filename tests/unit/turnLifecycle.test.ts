@@ -16,6 +16,91 @@ import { ProjectIntelService } from '../../src/main/projectIntelService';
 
 const run = (signals: TurnSignal[], from: TurnClock = idleClock()) => signals.reduce(nextTurn, from);
 
+test('seeded lifecycle sequences never reopen a terminal turn with late events', () => {
+  const count = 256;
+  for (let seed = 1; seed <= 32; seed++) {
+    let randomState = seed;
+    let clock = idleClock();
+    for (let at = 1; at <= count; at++) {
+      randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
+      const inputs: TurnSignal[] = [
+        { type: 'start', at }, { type: 'event', at }, { type: 'stop', at }, { type: 'completed' },
+        { type: 'interrupted' }, { type: 'failed' }, { type: 'exit' }, { type: 'stop-timeout' },
+      ];
+      const input = inputs[randomState >>> 29];
+      const next = nextTurn(clock, input);
+      const key = `seed=${seed} event=${at} ${clock.phase}/${input.type}`;
+      const live = clock.phase === 'running' || clock.phase === 'stopping';
+      if (!live && input.type !== 'start') assert.equal(next, clock, key);
+      if (live && input.type === 'start') assert.equal(next, clock, key);
+      if (next.startedAt !== clock.startedAt) {
+        assert.equal(input.type, 'start', key);
+        assert.equal(next.startedAt, at, key);
+        assert.equal(next.stopRequestedAt, null, key);
+        assert.equal(next.unconfirmedStop, false, key);
+      }
+      if (next !== clock && next.unconfirmedStop) {
+        assert.equal(input.type, 'stop-timeout', key);
+        assert.equal(clock.phase, 'stopping', key);
+        assert.equal(next.phase, 'stopped', key);
+      }
+      clock = next;
+    }
+  }
+});
+
+test('Stop owns the CLI send from the beginning of account preflight', async () => {
+  const f = await cliServiceFixture();
+  let reached!: () => void;
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { reached = resolve; });
+  const blocked = new Promise<void>((resolve) => { release = resolve; });
+  try {
+    const read = f.codex.readAccount;
+    f.codex.readAccount = async () => { reached(); await blocked; return read(); };
+    const chat = f.chat();
+    const request = f.service.send('codex', chat, undefined, 'Original draft');
+    const cancelled = assert.rejects(request, /cancelled before submission/i);
+    await waiting;
+    await f.service.stop(chat);
+    release();
+    await cancelled;
+    assert.equal(f.codex.sentTexts.length, 0);
+    assert.deepEqual(f.repo.chat(chat).messages, []);
+    assert.equal(f.service.busy(chat), null);
+    await f.service.send('codex', chat, undefined, 'New draft');
+    assert.deepEqual(f.codex.sentTexts, ['New draft']);
+  } finally {
+    release();
+    await f.close();
+  }
+});
+
+test('a change of conversation mode during CLI preflight refuses the stale send', async () => {
+  const f = await cliServiceFixture();
+  let reached!: () => void;
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { reached = resolve; });
+  const blocked = new Promise<void>((resolve) => { release = resolve; });
+  try {
+    const read = f.codex.readAccount;
+    f.codex.readAccount = async () => { reached(); await blocked; return read(); };
+    const chat = f.chat();
+    f.repo.saveSetting(`chat.mode/${chat}`, 'work');
+    const request = f.service.send('codex', chat, 'ws', 'Keep this as a draft');
+    const refused = assert.rejects(request, /changed before submission/i);
+    await waiting;
+    f.repo.saveSetting(`chat.mode/${chat}`, 'chat');
+    release();
+    await refused;
+    assert.deepEqual(f.codex.sentTexts, []);
+    assert.deepEqual(f.repo.chat(chat).messages, []);
+  } finally {
+    release();
+    await f.close();
+  }
+});
+
 test('turn lifecycle: every turn reaches exactly one end state', () => {
   const started = run([{ type: 'start', at: 1000 }]);
   assert.equal(started.phase, 'running');

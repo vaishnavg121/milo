@@ -11,7 +11,7 @@ import { WorkspaceService } from '../../src/main/workspace';
 test('installed runtime inventory reads native status without sending inference', {
   skip: process.env.MILO_RELIABILITY_INVENTORY !== '1', timeout: 180_000,
 }, async () => {
-  const output = path.resolve('artifacts/runtime-reliability-verification');
+  const output = path.resolve(process.env.MILO_RELIABILITY_OUTPUT || 'artifacts/runtime-reliability-verification');
   await mkdir(output, { recursive: true });
   const root = await mkdtemp(path.join(tmpdir(), 'milo-runtime-inventory-'));
   const repo = new Repository(path.join(root, 'milo.sqlite3'));

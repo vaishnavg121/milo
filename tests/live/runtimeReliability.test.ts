@@ -14,6 +14,7 @@ import { selectLiveModel } from '../support/liveSelection';
 
 const enabled = process.env.MILO_RELIABILITY_LIVE === '1';
 const approvedModel = 'nvidia/nvidia/nemotron-3.5-lightning-30b-a3b';
+const artifactPath = () => path.resolve(process.env.MILO_RELIABILITY_OUTPUT || 'artifacts/runtime-reliability-verification');
 const work = [
   { text: 'A synthetic study note: the lab code is R7-LIME and the example has 4 sides. Remember both facts. Reply with the lab code alone.', expected: /\bR7-LIME\b/ },
   { text: 'Correction: the example now has 6 sides. What is the lab code and the current number of sides? Reply on one line.', expected: /(?=.*\bR7-LIME\b)(?=.*\b(?:6|six)\b)/is },
@@ -22,7 +23,7 @@ const work = [
 
 test('authorized OpenCode study continuity through the production adapter and a database reopen', { skip: !enabled, timeout: 230_000 }, async ({ signal }) => {
   assert.equal(process.env.MILO_LIVE_MODEL, approvedModel);
-  const output = path.resolve('artifacts/runtime-reliability-verification');
+  const output = artifactPath();
   await mkdir(output, { recursive: true });
   const root = await mkdtemp(path.join(tmpdir(), 'milo-live-study-'));
   const database = path.join(root, 'milo.sqlite3');
@@ -92,7 +93,7 @@ test('authorized OpenCode study continuity through the production adapter and a 
 
 test('authorized OpenCode calculator writes one file with a scoped permission decision', { skip: !enabled || process.env.MILO_RELIABILITY_WORK !== '1', timeout: 120_000 }, async ({ signal }) => {
   assert.equal(process.env.MILO_LIVE_MODEL, approvedModel);
-  const output = path.resolve('artifacts/runtime-reliability-verification');
+  const output = artifactPath();
   await mkdir(output, { recursive: true });
   const root = await mkdtemp(path.join(tmpdir(), 'milo-live-calculator-'));
   const project = path.join(root, 'project');

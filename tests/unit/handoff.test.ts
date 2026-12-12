@@ -9,7 +9,7 @@ import type { CodingRuntime } from '../../src/shared/antigravity';
 import { cliServiceFixture } from '../support/cliServiceFixture';
 
 /** The real CLI service and handoff service on one database, with STUB runtimes and Git. */
-async function setup(options: { files?: { path: string; status: string }[]; scope?: HandoffDeps['projectScope'] } = {}) {
+async function setup(options: { files?: { path: string; status: string }[]; scope?: HandoffDeps['projectScope']; destination?: HandoffDeps['destination'] } = {}) {
   const f = await cliServiceFixture();
   const git = { files: options.files ?? [{ path: 'calc.py', status: 'M' }, { path: 'test_calc.py', status: '??' }, { path: '.env', status: 'M' }] };
   let unsaved = 0;
@@ -21,16 +21,72 @@ async function setup(options: { files?: { path: string; status: string }[]; scop
     runtimeOf: (chatId) => f.repo.chat(chatId).runtime as CodingRuntime,
     busy: (chatId) => f.service.busy(chatId),
     unsaved: () => unsaved,
-    destination: async (runtime) =>
+    destination: options.destination ?? (async (runtime) =>
       runtime === 'antigravity'
         ? { blocked: 'Coding with Antigravity is not available yet in Milo.', contextWindow: null, mode: null }
-        : { blocked: null, contextWindow: null, mode: runtime === 'cursor' ? 'chat' : null },
+        : { blocked: null, contextWindow: null, mode: runtime === 'cursor' ? 'chat' : null }),
     openCodeSession: () => null,
     projectScope: options.scope,
     gitHead: async () => 'abc1234 Add calculator',
   });
   return { f, handoffs, git, setUnsaved: (n: number) => (unsaved = n) };
 }
+
+test('cancelled handoff approval leaves runtime, queue, and history unchanged', async () => {
+  let reached!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>((resolve) => { reached = resolve; });
+  const blocked = new Promise<void>((resolve) => { release = resolve; });
+  let pause = false;
+  const { f, handoffs } = await setup({ destination: async () => {
+    if (pause) { reached(); await blocked; }
+    return { blocked: null, contextWindow: null, mode: null };
+  } });
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
+    const preview = await handoffs.prepare(id, undefined, 'claude-code');
+    pause = true;
+    const approving = handoffs.approve(preview.id, preview.text);
+    const refused = assert.rejects(approving, /cancelled/i);
+    await started;
+    await assert.rejects(handoffs.approve(preview.id, preview.text));
+    handoffs.cancel(preview.id);
+    release();
+    await refused;
+    assert.equal(f.repo.chat(id).runtime, 'codex');
+    assert.equal(HandoffService.consume(f.repo, id, 'claude-code'), null);
+    assert.deepEqual(f.repo.chat(id).messages, []);
+  } finally { release(); await f.close(); }
+});
+
+test('handoff approval rolls back the switch and context queue if writing its history fails', async () => {
+  const { f, handoffs } = await setup();
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
+    const preview = await handoffs.prepare(id, undefined, 'claude-code');
+    f.repo.addHandoffEvent = () => { throw Error('fixture history write failed'); };
+    await assert.rejects(handoffs.approve(preview.id, preview.text), /fixture history write failed/);
+    assert.equal(f.repo.chat(id).runtime, 'codex');
+    assert.equal(HandoffService.consume(f.repo, id, 'claude-code'), null);
+    assert.deepEqual(f.repo.setting(`handoff.history/${id}`, []), []);
+  } finally { await f.close(); }
+});
+
+test('a changed destination context window invalidates a reviewed handoff', async () => {
+  let window = 100_000;
+  const { f, handoffs } = await setup({ destination: async () => ({ blocked: null, contextWindow: window, mode: null }) });
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
+    const preview = await handoffs.prepare(id, undefined, 'claude-code');
+    window = 4_000;
+    await assert.rejects(handoffs.approve(preview.id, preview.text), /changed after this preview/i);
+    assert.equal(f.repo.chat(id).runtime, 'codex');
+    assert.equal(HandoffService.consume(f.repo, id, 'claude-code'), null);
+  } finally { await f.close(); }
+});
 
 test('handoff and Side Chat use the conversation project, and project changes invalidate a reviewed preview', async () => {
   const scope: ReturnType<NonNullable<HandoffDeps['projectScope']>> = { key: 'none' };
@@ -47,7 +103,7 @@ test('handoff and Side Chat use the conversation project, and project changes in
     const alpha = await handoffs.prepare(id, 'unrelated-active-project', 'claude-code');
     assert.ok(alpha.checkpoint.git);
     scope.key = 'folder:beta';
-    await assert.rejects(handoffs.approve(alpha.id, alpha.text), /project or conversation changed/);
+    await assert.rejects(handoffs.approve(alpha.id, alpha.text), /changed after this preview/);
     assert.equal(HandoffService.consume(f.repo, id, 'claude-code'), null);
     const beta = await handoffs.prepare(id, 'alpha', 'claude-code');
     await handoffs.approve(beta.id, beta.text);

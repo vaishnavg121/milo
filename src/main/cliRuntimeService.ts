@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
+import { mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import type { Repository } from './database';
 import type { WorkspaceService } from './workspace';
@@ -187,6 +188,7 @@ export class CliRuntimeService {
   private cursorServers = new Map<CliRoute, CursorAcp>();
   private claudeVerified = new Set<string>();
   private runs = new Map<string, ChatRun>();
+  private preparations = new Map<string, { runtime: CliRuntimeId; route: CliRoute; cancel: AbortController }>();
   /** The plugin list each open Codex thread was started with (a change reloads the thread). */
   private codexPlugins = new Map<string, string>();
 
@@ -787,20 +789,22 @@ export class CliRuntimeService {
 
   async configure(runtime: CliRuntimeId, chatId: string, input: { model?: string; effort?: string; route?: CliRoute }) {
     const run = this.run(runtime, chatId);
-    if (isLive(run.state.turn)) throw Error('Stop the current run first.');
+    const busy = this.busy(chatId);
+    if (busy) throw Error(busy);
     const row = this.repo.runtimeSession(chatId, runtime);
     if (input.route && row?.nativeId && input.route !== row.route)
       throw Error('This conversation keeps its original sign-in route. Start a new chat to use another one.');
     const choice = { ...this.choice(chatId, runtime), ...input };
+    const route = input.route || run.state.route;
     if (input.route) {
-      run.state.route = input.route;
-      run.state.models = [];
       // Fresh evidence for the chosen route before anything is shown as connected.
-      const { account } = await this.status(runtime, true, input.route);
+      const { account } = await this.status(runtime, true, route);
       if (!account.signedIn)
         throw Error(account.error || `${runtimeLabel[runtime]} is not signed in for this route.`);
     }
-    const models = await this.models(runtime, run.state.route).catch(() => [] as CliModel[]);
+    const models = await this.models(runtime, route).catch(() => [] as CliModel[]);
+    const block = this.busy(chatId);
+    if (block) throw Error(block);
     if (input.model && models.length && !models.some((m) => m.id === input.model))
       throw Error('That model is not offered by this runtime.');
     // A different model starts at its own default thinking level, unless one is given with it.
@@ -809,6 +813,7 @@ export class CliRuntimeService {
     // A thinking level the model does not offer is dropped, never silently replaced.
     if (choice.effort && model && !model.efforts.includes(choice.effort)) choice.effort = undefined;
     this.repo.saveSetting(`cliRuntime.choice/${chatId}/${runtime}`, choice);
+    run.state.route = route;
     run.state.model = choice.model ?? run.state.model;
     run.state.effort = choice.effort ?? null;
     run.state.models = models;
@@ -863,37 +868,56 @@ export class CliRuntimeService {
     chatId: string,
     workspaceId: string | undefined,
     text: string,
-    attached?: { block: string; files: string[]; saved: (messageId: string) => void },
+    prepareAttachments?: () => Promise<{ block: string; files: string[]; saved: (messageId: string) => void }>,
   ) {
     const run = this.run(runtime, chatId);
     const s = run.state;
     const busy = this.busy(chatId);
     if (busy) throw Error(busy);
-    await this.detect(runtime);
-    s.gate = this.gate(runtime);
-    if (!s.gate.executionEnabled) throw Error(s.gate.reason);
     const mode = this.mode(chatId);
-    if (mode === 'work' && !s.gate.workEnabled) throw Error(s.gate.workReason);
+    const { route, model, effort } = s;
+    const activeRuntime = () => this.repo.setting<string | null>(`chat.activeRuntime/${chatId}`, null) || this.repo.setting<string | null>(`chat.runtime/${chatId}`, null);
+    const selectedRuntime = activeRuntime();
+    const cancel = new AbortController();
+    this.preparations.set(chatId, { runtime, route, cancel });
+    const check = () => {
+      cancel.signal.throwIfAborted();
+      const accountAction = this.accountBusy.get(`${runtime}:${route}`);
+      if (accountAction === 'signing-out' || accountAction === 'changing-account') throw Error('The account is changing. Nothing was sent.');
+      if (this.mode(chatId) !== mode || s.route !== route || s.model !== model || s.effort !== effort || activeRuntime() !== selectedRuntime)
+        throw Error('The conversation settings changed before submission. Nothing was sent.');
+    };
+    let attached: Awaited<ReturnType<NonNullable<typeof prepareAttachments>>> | undefined;
+    try {
+      await this.detect(runtime);
+      check();
+      s.gate = this.gate(runtime);
+      if (!s.gate.executionEnabled) throw Error(s.gate.reason);
+      if (mode === 'work' && !s.gate.workEnabled) throw Error(s.gate.workReason);
+      const { account } = await this.status(runtime, true, route);
+      check();
+      if (!account.signedIn) throw Error(runtime === 'codex'
+        ? 'Codex is not signed in. Choose Connect to sign in with ChatGPT or add an API key.'
+        : `${runtimeLabel[runtime]} is not signed in. Choose Connect to sign in or add an API key.`);
+      if (model && runtime !== 'claude-code') {
+        const offered = await this.models(runtime, route).catch(() => [] as CliModel[]);
+        check();
+        if (offered.length && !offered.some((m) => m.id === model))
+          throw Error(`${runtimeLabel[runtime]} no longer offers ${model}. Choose another model in the picker. Nothing was sent.`);
+      }
+      attached = await prepareAttachments?.();
+      check();
+    } finally {
+      if (this.preparations.get(chatId)?.cancel === cancel) this.preparations.delete(chatId);
+    }
+    // Resolve the project and claim Work in the same synchronous step as committing the turn.
+    const block = this.busy(chatId);
+    if (block) throw Error(block);
     const { root, workspaceId: usedWorkspace, isolated } = this.conversationRoot(chatId, workspaceId, mode);
-    if (!usedWorkspace) await mkdir(root, { recursive: true });
+    if (!usedWorkspace) mkdirSync(root, { recursive: true });
     const row = this.repo.runtimeSession(chatId, runtime);
     if (row?.directory && !same(row.directory, root))
       throw Error('This conversation’s agent session belongs to another folder. Choose that project again, or start a new conversation.');
-    // Fresh evidence before every run: the account must match the chosen route.
-    const { account } = await this.status(runtime, true, s.route);
-    if (!account.signedIn)
-      throw Error(
-        runtime === 'codex'
-          ? 'Codex is not signed in. Choose Connect to sign in with ChatGPT or add an API key.'
-          : `${runtimeLabel[runtime]} is not signed in. Choose Connect to sign in or add an API key.`,
-      );
-    if (s.model && runtime !== 'claude-code') {
-      const offered = await this.models(runtime, s.route).catch(() => [] as CliModel[]);
-      if (offered.length && !offered.some((m) => m.id === s.model))
-        throw Error(`${runtimeLabel[runtime]} no longer offers ${s.model}. Choose another model in the picker. Nothing was sent.`);
-    }
-    const block = this.busy(chatId);
-    if (block) throw Error(block);
     // One work-mode writer per folder: refuse before anything is saved or sent.
     const lease = mode === 'work' && !isolated && (usedWorkspace || this.deps.projects) && this.deps.leases ? ProjectIntelService.key(root) : null;
     if (lease) {
@@ -972,7 +996,7 @@ export class CliRuntimeService {
       },
     };
     let threadId = row?.nativeId || null;
-    const plugins = (await this.deps.plugins?.()?.forRuntime(s.chatId, 'codex', s.mode)) || null;
+    const plugins = (await this.deps.plugins?.()?.forRuntime(s.chatId, 'codex', s.mode, root)) || null;
     if (!this.canPrepare(run, dispatch)) return;
     const pluginServers = plugins?.codex || {};
     const signature = JSON.stringify(Object.keys(pluginServers).sort().map((k) => [k, (pluginServers[k] as { enabled_tools?: string[] }).enabled_tools || null]));
@@ -1140,7 +1164,7 @@ export class CliRuntimeService {
     const row = this.repo.runtimeSession(s.chatId, s.runtime);
     const events = { update: (u: any) => this.cursorUpdate(run, u), permission: (p: any) => this.cursorPermission(run, root, p) };
     let sessionId = row?.nativeId || null;
-    const cursorPlugins = (await this.deps.plugins?.()?.forRuntime(s.chatId, 'cursor', s.mode))?.acp || [];
+    const cursorPlugins = (await this.deps.plugins?.()?.forRuntime(s.chatId, 'cursor', s.mode, root))?.acp || [];
     if (!this.canPrepare(run, dispatch)) return;
     if (sessionId && !acp.hasSession(sessionId)) {
       try {
@@ -1275,7 +1299,7 @@ export class CliRuntimeService {
     const { release } = registered;
     if (!this.canPrepare(run, dispatch)) { release(); return; }
     const [plugins, credential] = await Promise.all([
-      this.deps.plugins?.()?.forRuntime(s.chatId, 'claude-code', s.mode),
+      this.deps.plugins?.()?.forRuntime(s.chatId, 'claude-code', s.mode, root),
       this.credential('claude-code', s.route),
     ]).catch((error) => { release(); throw error; });
     if (!this.canPrepare(run, dispatch)) { release(); return; }
@@ -1516,6 +1540,12 @@ export class CliRuntimeService {
   }
 
   async stop(chatId: string, reason: string | null = null) {
+    const preparation = this.preparations.get(chatId);
+    if (preparation) {
+      this.preparations.delete(chatId);
+      preparation.cancel.abort(Error('Cancelled before submission. Nothing was sent.'));
+      return;
+    }
     const run = this.liveRun(chatId);
     if (!run || run.state.turn !== 'running') return;
     run.stopReason = reason;
@@ -1721,6 +1751,8 @@ export class CliRuntimeService {
 
   /** Why this conversation cannot switch runtime right now, or null. */
   busy(chatId: string) {
+    const preparation = this.preparations.get(chatId);
+    if (preparation) return `${runtimeLabel[preparation.runtime]} is preparing this message. Let it finish, or stop it first.`;
     const run = this.liveRun(chatId);
     if (run) return `${runtimeLabel[run.state.runtime]} is still working on this conversation. Let it finish, or stop it, then switch.`;
     const pending = [...this.runs.values()].find((candidate) => candidate.state.chatId === chatId && candidate.awaitingStopConfirmation);
@@ -1730,6 +1762,7 @@ export class CliRuntimeService {
   private closed = false;
 
   close() {
+    for (const id of this.preparations.keys()) void this.stop(id);
     // A turn still running when Milo closes is saved as interrupted, with its partial output,
     // so after a restart the conversation says exactly where it stopped.
     for (const run of this.runs.values())

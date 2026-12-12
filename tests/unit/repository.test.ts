@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { migration1, migration2, Repository } from '../../src/main/database';
+import { migration1, migration2, migration3, migration4, migration5, migration6, migration7, Repository } from '../../src/main/database';
 import { schemas } from '../../src/shared/validation';
 import {
   externalURL,
@@ -326,6 +326,35 @@ test('v2 to v3 preserves sessions, old response metadata and user preferences', 
     assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 8);
   } finally {
     repo.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('migration 8 preserves a v7 reviewed queue and isolated conversation bindings after reopen', () => {
+  const root = mkdtempSync(join(tmpdir(), 'milo-v7-qa-'));
+  const file = join(root, 'legacy.sqlite3');
+  const legacy = new DatabaseSync(file);
+  legacy.exec(migration1 + migration2 + migration3 + migration4 + migration5 + migration6 + migration7);
+  legacy.exec(`INSERT INTO chats VALUES('qa-main','Saved requirements',NULL,0,'2026-01-01','2026-01-01');
+    INSERT INTO messages(id,chatId,content,role,createdAt) VALUES('qa-message','qa-main','Use the corrected requirement.','user','2026-01-01');
+    PRAGMA user_version=7;`);
+  const save = legacy.prepare('INSERT INTO settings VALUES(?,?)');
+  const reviewed = { text: 'Use the corrected requirement.', handoffId: 'qa-review' };
+  save.run('chat.pendingContext/qa-main/claude-code', JSON.stringify(reviewed));
+  save.run('chat.project/qa-main', JSON.stringify({ kind: 'none' }));
+  legacy.close();
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const repo = new Repository(file);
+      try {
+        assert.equal(repo.db.prepare('PRAGMA user_version').get()?.user_version, 8);
+        assert.equal(repo.db.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
+        assert.equal(repo.chat('qa-main').messages[0].content, reviewed.text);
+        assert.deepEqual(repo.setting('chat.pendingContext/qa-main/claude-code', null), reviewed);
+        assert.deepEqual(repo.setting('chat.project/qa-main', null), { kind: 'none' });
+      } finally { repo.close(); }
+    }
+  } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });

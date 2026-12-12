@@ -36,6 +36,8 @@ type Deps = {
   secrets: PluginSecrets;
   /** The open folder (project scope and the `.` argument of local servers). */
   workspace: () => { id: string; name: string; path: string } | null;
+  /** Workspace ID of a conversation's own project, even when the tools show another folder. */
+  conversationWorkspaceId?: (chatId: string) => string | null;
   /** The network stack for remote servers (Electron's in the app). */
   fetch?: Fetch;
   /** A secret-free environment for local servers Milo starts itself. */
@@ -78,6 +80,19 @@ export function redactPluginText(text: string, secrets: string[] = []) {
     .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,})\b/g, '[secret]')
     .replace(/([?&](?:token|key|api_key|access_token|code)=)[^&\s]+/gi, '$1[secret]')
     .slice(0, 2000);
+}
+
+/** Structured tool output is shown in the renderer, so apply the same redaction as text results. */
+function redactStructuredOutput(value: unknown, secrets: string[]) {
+  let remaining = 400;
+  const visit = (item: unknown, depth: number): unknown => {
+    if (--remaining < 0 || depth > 12) return '[truncated]';
+    if (typeof item === 'string') return redactPluginText(item, secrets);
+    if (Array.isArray(item)) return item.slice(0, remaining).map((entry) => visit(entry, depth + 1));
+    if (item && typeof item === 'object') return Object.fromEntries(Object.entries(item).slice(0, remaining).map(([key, entry]) => [redactPluginText(key, secrets), visit(entry, depth + 1)]));
+    return item;
+  };
+  return visit(value, 0);
 }
 
 /** Redact argument values whose names suggest secrets, and long values, for display and history. */
@@ -156,8 +171,12 @@ export class PluginService {
   }
 
   /** Whether the plugin applies to the open folder. */
-  private inScope(p: PluginRecord, workspaceId = this.deps.workspace()?.id) {
+  private inScope(p: PluginRecord, workspaceId: string | null | undefined = this.deps.workspace()?.id) {
     return p.scope.kind === 'global' || p.scope.workspaceId === workspaceId;
+  }
+
+  private conversationScope(chatId: string) {
+    return this.deps.conversationWorkspaceId ? this.deps.conversationWorkspaceId(chatId) : this.deps.workspace()?.id ?? null;
   }
 
   async list(workspaceId?: string) {
@@ -348,8 +367,7 @@ export class PluginService {
     return { env, headers, missing, secrets: [...Object.values(env), ...Object.values(headers)] };
   }
 
-  private cwdFor(p: PluginRecord) {
-    const root = this.deps.workspace()?.path || process.cwd();
+  private cwdFor(p: PluginRecord, root = this.deps.workspace()?.path || process.cwd()) {
     return p.cwd ? path.resolve(root, p.cwd) : root;
   }
 
@@ -419,14 +437,14 @@ export class PluginService {
           const tools: DiscoveredTool[] = caps.tools
             ? (await client.listTools(undefined, { signal: abort.signal })).tools.slice(0, 200).map((t) => ({
                 name: t.name.slice(0, 120),
-                title: t.title?.slice(0, 120),
-                description: redactPluginText(String(t.description || '')).slice(0, 600),
+                title: t.title ? redactPluginText(t.title, secrets).slice(0, 120) : undefined,
+                description: redactPluginText(String(t.description || ''), secrets).slice(0, 600),
                 annotations: { readOnlyHint: t.annotations?.readOnlyHint, destructiveHint: t.annotations?.destructiveHint, idempotentHint: t.annotations?.idempotentHint, openWorldHint: t.annotations?.openWorldHint },
                 inputs: Object.keys((t.inputSchema as { properties?: object })?.properties || {}).slice(0, 30),
-              }))
+              })).filter((tool) => redactPluginText(tool.name, secrets) === tool.name)
             : [];
-          const resources = caps.resources ? (await client.listResources(undefined, { signal: abort.signal }).catch(() => ({ resources: [] }))).resources.slice(0, 100).map((r) => ({ uri: r.uri.slice(0, 300), name: String(r.name || r.uri).slice(0, 120) })) : [];
-          const prompts = caps.prompts ? (await client.listPrompts(undefined, { signal: abort.signal }).catch(() => ({ prompts: [] }))).prompts.slice(0, 100).map((q) => ({ name: q.name.slice(0, 120), title: q.title?.slice(0, 120) })) : [];
+          const resources = caps.resources ? (await client.listResources(undefined, { signal: abort.signal }).catch(() => ({ resources: [] }))).resources.slice(0, 100).map((r) => ({ uri: redactPluginText(r.uri, secrets).slice(0, 300), name: redactPluginText(String(r.name || r.uri), secrets).slice(0, 120) })) : [];
+          const prompts = caps.prompts ? (await client.listPrompts(undefined, { signal: abort.signal }).catch(() => ({ prompts: [] }))).prompts.slice(0, 100).map((q) => ({ name: redactPluginText(q.name, secrets).slice(0, 120), title: q.title ? redactPluginText(q.title, secrets).slice(0, 120) : undefined })) : [];
           const version = client.getServerVersion();
           p = this.get(id);
           // Tools you confirmed read-only stay confirmed only if the server still has them.
@@ -436,8 +454,8 @@ export class PluginService {
             readOnlyTools: p.readOnlyTools.filter((t) => known.has(t)),
             discovery: {
               at: this.iso(),
-              serverName: String(version?.name || '').slice(0, 120),
-              serverVersion: String(version?.version || '').slice(0, 60),
+              serverName: redactPluginText(String(version?.name || ''), secrets).slice(0, 120),
+              serverVersion: redactPluginText(String(version?.version || ''), secrets).slice(0, 60),
               protocolVersion: client.getNegotiatedProtocolVersion() || '',
               capabilities: Object.keys(caps).slice(0, 20),
               instructions: redactPluginText(client.getInstructions() || '', secrets).slice(0, 1200),
@@ -448,7 +466,7 @@ export class PluginService {
             },
             health: { state: 'ready', at: this.iso(), error: '', attempts },
           });
-          this.log(id, 'info', `Connected to ${version?.name || 'the server'} ${version?.version || ''} (protocol ${client.getNegotiatedProtocolVersion()}): ${tools.length} tools, ${resources.length} resources, ${prompts.length} prompts.`);
+          this.log(id, 'info', `Connected to ${version?.name || 'the server'} ${version?.version || ''} (protocol ${client.getNegotiatedProtocolVersion()}): ${tools.length} tools, ${resources.length} resources, ${prompts.length} prompts.`, secrets);
           return p;
         } finally {
           this.active.delete(id);
@@ -546,7 +564,7 @@ export class PluginService {
         this.recordCall({ ...record, durationMs, status: result.isError ? 'error' : 'ok', error: result.isError ? 'The tool reported an error.' : '' });
         this.log(id, result.isError ? 'warn' : 'info', `${tool} ${result.isError ? 'returned an error' : 'answered'} in ${durationMs} ms.`, secrets);
         const content = (result.content || []).slice(0, 40).map((c) => (c.type === 'text' ? { ...c, text: redactPluginText(String(c.text).slice(0, 20000), secrets) } : c.type === 'image' && String(c.data).length > 2_000_000 ? { type: 'text', text: '[image larger than 2 MB not shown]' } : c));
-        return { content, isError: Boolean(result.isError), structured: result.structuredContent ?? null, durationMs };
+        return { content, isError: Boolean(result.isError), structured: redactStructuredOutput(result.structuredContent ?? null, secrets), durationMs };
       } finally {
         this.active.delete(id);
         await opened.client.close().catch(() => {});
@@ -622,18 +640,20 @@ export class PluginService {
   /** Work: all allowed plugins (each tool asks first). Chat mode: tools you confirmed read-only. Side Chat: stricter still. */
   private chosen(chatId: string, runtime: PluginRuntime, level: 'work' | 'chat' | 'side') {
     const overrides = this.repo.setting<Record<string, boolean>>(`chat.plugins/${chatId}`, {});
-    return this.all().filter((p) => p.enabled && this.inScope(p) && p.runtimes[runtime] && overrides[p.id] !== false && (level === 'work' || (level === 'side' ? sideChatTools(p) : readOnlyTools(p)).length > 0));
+    const scope = this.conversationScope(chatId);
+    return this.all().filter((p) => p.enabled && this.inScope(p, scope) && p.runtimes[runtime] && overrides[p.id] !== false && (level === 'work' || (level === 'side' ? sideChatTools(p) : readOnlyTools(p)).length > 0));
   }
 
   forChat(chatId: string, runtime: PluginRuntime, sideChat: boolean) {
     const overrides = this.repo.setting<Record<string, boolean>>(`chat.plugins/${chatId}`, {});
     const support = RUNTIME_SUPPORT[runtime];
+    const scope = this.conversationScope(chatId);
     return {
       runtime,
       applies: support.applies,
       scope: support.scope === 'conversation' ? 'This conversation only' : 'Every conversation with this agent in this folder',
       plugins: this.all()
-        .filter((p) => this.inScope(p))
+        .filter((p) => this.inScope(p, scope))
         .map((p) => {
           const reason = support.status === 'unsupported' ? `${support.runtime === 'opencode' ? 'OpenCode' : 'Antigravity'} cannot use plugins in this release.` : !p.enabled ? 'Turned off.' : !p.runtimes[runtime] ? 'Not allowed for this agent (Plugins page).' : sideChat && !sideChatTools(p).length ? 'Not available in Side Chat (no tools confirmed read-only).' : p.health.state === 'auth-required' ? 'Needs sign-in or a key.' : '';
           return { id: p.id, name: p.name, state: p.health.state, on: overrides[p.id] !== false, available: !reason, reason, tools: p.discovery?.tools.length || 0, trust: p.trust };
@@ -673,7 +693,7 @@ export class PluginService {
    * Servers for one agent turn, in the runtime's own format. Values for secrets go only into this
    * turn (Claude: child environment referenced as ${VAR}; Codex/ACP: in-memory session config).
    */
-  async forRuntime(chatId: string, runtime: PluginRuntime, mode: 'chat' | 'work') {
+  async forRuntime(chatId: string, runtime: PluginRuntime, mode: 'chat' | 'work', root?: string) {
     const sideChat = mode === 'chat' && Boolean(this.repo.setting(`sidechat.parent/${chatId}`, null));
     // Chat mode (main or side) is read-only: only plugins with tools you confirmed read-only.
     const level = mode === 'work' ? 'work' : sideChat ? 'side' : 'chat';
@@ -683,21 +703,29 @@ export class PluginService {
     const codex: Record<string, unknown> = {};
     const acp: { name: string; command: string; args: string[]; env: { name: string; value: string }[] }[] = [];
     const included: { id: string; server: string; tools: string[] | null }[] = [];
+    const credentials = new Map<string, Awaited<ReturnType<PluginService['values']>>>();
     for (const p of plugins) {
       if (p.auth === 'oauth') {
         const t = await MiloOAuthProvider.accessToken(this.deps.secrets, p.id);
         // A token that expires within a minute is refreshed first (through a short connection).
         if (t?.expiresAt && t.expiresAt - this.now() < 60_000) await this.test(p.id).catch(() => {});
       }
-      const { env, headers, missing } = await this.values(p);
-      if (missing.length) continue;
+      credentials.set(p.id, await this.values(p));
+    }
+    // Permission and project membership can change while reading credentials or refreshing OAuth.
+    const launchFields = ({ auth, transport, command, args, cwd, url, env, headers }: PluginRecord) => JSON.stringify({ auth, transport, command, args, cwd, url, env, headers });
+    const prepared = new Map(plugins.map((p) => [p.id, launchFields(p)]));
+    for (const p of this.chosen(chatId, runtime, level)) {
+      const values = credentials.get(p.id);
+      if (!values || values.missing.length || prepared.get(p.id) !== launchFields(p)) continue;
+      const { env, headers } = values;
       const server = PluginService.serverName(p.id);
       const allowed = level === 'side' ? sideChatTools(p) : level === 'chat' ? readOnlyTools(p) : null;
       const ref = (kind: string, name: string) => `MILO_P_${p.id.replace(/-/g, '_').toUpperCase()}_${kind}_${name.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}`.slice(0, 120);
       if (p.transport === 'stdio') {
         const launch = this.launchFor(p);
         if (!launch) continue;
-        const cwd = this.cwdFor(p);
+        const cwd = this.cwdFor(p, root);
         if (runtime === 'claude-code') {
           const envRefs: Record<string, string> = {};
           for (const [k, v] of Object.entries(env)) {
