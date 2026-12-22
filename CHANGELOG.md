@@ -7,7 +7,7 @@
 - Keep text you type while the previous message is still being sent. It used to be cleared together with the sent message.
 - Retry a file save for a moment when another program has the file open, instead of failing at once. A save requested during another save now runs after it instead of being ignored.
 - Read all of Claude Code's output before ending a turn, so the end of a reply is no longer lost and reported as an error.
-- Limit how long Milo waits for its services and window when closing.
+- End Milo as soon as everything is saved and closed. Sometimes it crashed or hung unseen in the background after its window had closed.
 - Make several tests independent of timer speed and opening animations, and report the first error when a workspace test fails.
 - Bring the README, changelog and agent instructions up to date.
 

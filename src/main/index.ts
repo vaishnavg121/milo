@@ -1630,26 +1630,20 @@ app.on('second-instance', () => {
 });
 app.on('window-all-closed', () => app.quit());
 const SHUTDOWN_LIMIT_MS = 20_000;
-const WINDOW_CLOSE_LIMIT_MS = 5_000;
 app.on('before-quit', (event) => {
   if (shutdownFinished) return;
   if (mainWindow && !approvedClose && (dirtyFiles || terminals.count || agents?.running)) return;
   event.preventDefault();
   if (shutdownStarted) return;
   shutdownStarted = true;
-  // Closing always finishes: stopping services gets a limited time, and so does the window after it.
+  // The process ends at once in 'quit', so page storage is written out here.
+  session.defaultSession.flushStorageData();
+  // Stopping services gets a limited time, so closing always goes on.
   const limit = new Promise((resolve) => setTimeout(resolve, SHUTDOWN_LIMIT_MS, 'late'));
   void Promise.race([Promise.allSettled([agents?.disconnect(), antigravitySetup?.shutdown()]), limit])
     .then((result) => {
       if (result === 'late') console.warn('Milo: services did not stop in time; closing anyway.');
       shutdownFinished = true;
-      setTimeout(() => {
-        // Never skip the question about unsaved work: that window is waiting for an answer.
-        if (!mainWindow || (dirtyFiles && !approvedClose)) return;
-        console.warn('Milo: the window did not close in time; closing it now.');
-        mainWindow.destroy();
-        app.quit();
-      }, WINDOW_CLOSE_LIMIT_MS);
       app.quit();
     });
 });
@@ -1665,4 +1659,9 @@ app.on('will-quit', () => {
   preview.close();
   terminals.closeAll();
   repository?.close();
+});
+app.on('quit', () => {
+  // Everything is saved and closed by now. Electron's own teardown after this point sometimes crashes
+  // or hangs on Windows, which left Milo running unseen, so end the process without it.
+  if (shutdownFinished) process.kill(process.pid, 'SIGKILL');
 });
