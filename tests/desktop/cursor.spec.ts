@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { openCliModelPicker } from '../support/choices';
 
 const out = 'evidence/local/090/cursor-desktop';
 
@@ -35,8 +36,9 @@ test('Cursor: connect, models with fixed effort, Chat (Ask) turn, Work blocked, 
     const picker = page.getByRole('dialog', { name: 'Choose model' });
     await picker.getByRole('button', { name: 'Cursor', exact: true }).click();
     const chip = page.getByRole('button', { name: 'Choose Cursor model', exact: true });
-    await chip.click();
-    await picker.getByRole('button', { name: 'Connect Cursor', exact: true }).click();
+    // Milo checks an existing sign-in by itself, so Connect can go away at any moment; Manage stays.
+    await openCliModelPicker(chip);
+    await picker.getByLabel('Cursor account').getByRole('button', { name: 'Manage', exact: true }).click();
     const connect = page.getByRole('dialog', { name: 'Connect Cursor' });
     await expect(connect.getByText('Cursor 2026.11.22-e9042b2 found')).toBeVisible({ timeout: 20000 });
     await expect(connect.getByText(/Signed in · Cursor Free · stub@example\.invalid/)).toBeVisible({ timeout: 20000 });
