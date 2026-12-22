@@ -1,9 +1,0 @@
-{
-  "modelSource": "synthetic UI fixture, not live inference",
-  "inferenceRequests": 0,
-  "freshStartupChats": 1,
-  "chatsAfterShortcut": 2,
-  "lastConversationRestored": true,
-  "unsavedEditorRetained": true,
-  "terminalSurvivedDockClose": true
-}

@@ -3,7 +3,7 @@
   "version": "0.11.0-stage-a.4",
   "private": true,
   "description": "Milo — a local home for your development ideas",
-  "author": "Venkatanaga Vaishnav Gadamsetty <gvnagavaishnav@gmail.com>",
+  "author": "Venkatanaga Vaishnav Gadamsetty",
   "main": "out/main/index.js",
   "type": "module",
   "packageManager": "pnpm@10.32.1",

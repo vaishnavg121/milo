@@ -40,7 +40,7 @@ import { redactArgs, redactPluginText, type PluginService } from './pluginServic
 import { same, type ConversationProjects } from './conversationProjects';
 
 /**
- * CLI versions whose live restriction checks all passed (docs: MILO_CODEX_CLAUDE_CODE_INTEGRATION_REPORT.md).
+ * CLI versions whose live restriction checks all passed (docs/reports/MILO_CODEX_CLAUDE_CODE_INTEGRATION_REPORT.md).
  * Any other version keeps execution blocked until it is verified.
  */
 export const VERIFIED_EXECUTION: Record<CliRuntimeId, string[]> = {
