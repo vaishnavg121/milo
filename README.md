@@ -6,7 +6,7 @@ Milo is a local-first Windows workspace for developing software with an assistan
 
 ## Install and run
 
-Run the versioned Windows x64 installer built in `release/`. The current local installer is `Milo-Setup-0.7.5-x64.exe`. To run the packaged app without installing, keep `release/v0.7.5/win-unpacked/` together and start its `Milo.exe`. Local installers are unsigned. Milo also runs from the source checkout using the commands below.
+Run the versioned Windows x64 installer built in `release/`. It is named `Milo-Setup-<version>-x64.exe`, where the version is the one in `package.json`. Building an installer does not update an installed copy; Settings shows the version you are running. To run the packaged app without installing, keep the matching `win-unpacked/` folder together and start its `Milo.exe`. Local installers are unsigned. Milo also runs from the source checkout using the commands below.
 
 Milo stores conversation history, projects, settings, attachments and drafts locally. Opening a workspace grants access to its folder. A linked project stays a reference until you open it, and removing that reference preserves its files and conversations.
 
@@ -15,11 +15,26 @@ Milo stores conversation history, projects, settings, attachments and drafts loc
 | Runtime | What works in Milo |
 | --- | --- |
 | OpenCode v2.0.x | Coding through the separately installed CLI. Connect it, choose a model and compatible Build or Plan agent, and review work-mode tool requests. The picker shows project-available model IDs, favorites, recents and supported thinking levels. [OpenCode setup](https://opencode.ai/docs/) |
+| Codex | Chat and Work through the official CLI, with your ChatGPT sign-in or an API key. Work mode is sandboxed and asks before edits and commands. |
+| Claude Code | Chat and Work through the official CLI, with its own sign-in or an API key. Work mode asks before edits and commands. |
+| Cursor | Chat only, through the official CLI. Work mode is blocked because Cursor's edit tool can write outside the open folder without asking. |
 | Antigravity ACP | Approved Gemini API-key setup, native model and thinking discovery, session configuration and resumption. Antigravity inference and tools inside Milo remain disabled pending verification of workspace and tool containment. [Authorization report](MILO_ANTIGRAVITY_AUTHORIZATION_COMPLETION_REPORT.md) |
 
 Use **Settings → AI & Agents → Antigravity runtime → Connect Google Account in CLI** to open the official standalone CLI. Milo skips installation when a compatible CLI is present. If installation is needed, Milo asks permission, verifies the download and continues automatically. Use the CLI’s own system-browser flow when it asks for Google sign-in. **Sign Out in CLI** and **Change Google Account in CLI** guide you to the native `/logout` command. The Google account stays in Antigravity’s own applications.
 
 For model discovery in Milo, use **Antigravity → Connect Antigravity** in the composer and a separately approved Gemini API key. **Return to model picker** reopens the original conversation after verification. Choose the model and open its thinking options to pick a level advertised by the runtime.
+
+Running Codex, Claude Code or Cursor from Milo is enabled per CLI version, after its restriction checks pass on that version.
+
+## Conversations
+
+- **Switching agents:** a reviewed handoff shows what the next agent will receive. You can edit it before it goes with your next message.
+- **Projects:** each conversation has its own project folder, or no project at all.
+- **Side Chat** (Ctrl+Shift+J): ask Codex, Claude Code or Cursor a separate question about the main conversation. It changes nothing.
+- **Workspace Hub** (Ctrl+Shift+B): Git, agents, tabs, terminals and anything waiting for you, for the conversation's project.
+- **Plugins:** install an MCP server once and allow it for Codex, Claude Code or Cursor. OpenCode and Antigravity do not receive plugins.
+- **Jev** (optional): an evaluator you can try in Settings. It never runs anything.
+- **Auto Mode Lab:** replays sample scenarios to show routing decisions. It does not run agents.
 
 ## Workspaces
 

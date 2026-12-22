@@ -19,7 +19,13 @@ credential (API keys come from DPAPI storage, to that child only). Never use Cod
 with its sandbox, `untrusted` approvals, app connectors, plugins and user MCP servers off; Claude Code
 runs with no setting sources, Milo's approval MCP tool and a workspace path check. Each runtime's
 execution stays blocked per CLI version until its live restriction checks pass (see
-`VERIFIED_EXECUTION`). No Jev integration.
+`VERIFIED_EXECUTION`). v0.9 additionally permits the official Cursor CLI over ACP under the same rules,
+in Chat mode only: its Work mode stays blocked (`WORK_BLOCKED`) because its edit tool can write
+outside the open folder without asking. v0.10 additionally permits Jev as an optional evaluator that
+never executes anything (its key stays in DPAPI storage, and its requests carry no secrets), and
+user-installed MCP plugins handed to each agent per session. Auto Mode is a simulator only: do not
+make it run agents until the owner approves the choices in
+`docs/architecture/AUTO_MODE_DECISIONS_FOR_APPROVAL.md`.
 Keep terminal/agent sessions out of untrusted content and use disposable test repositories.
 Run type checking, repository tests, and Electron
 journey tests before committing functional changes. Keep generated data and release binaries

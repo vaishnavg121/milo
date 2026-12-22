@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.11.0-stage-a.5
+
+- Fix the Workspace Hub ignoring Refresh when a quicker background update finished first: new Git information now always appears, and answers for a previous project or branch are dropped.
+- Keep a workspace error on screen until you dismiss it or start something else. An automatic Git refresh used to clear it.
+- Make two tests independent of timer speed and opening animations.
+- Bring the README, changelog and agent instructions up to date.
+
+## 0.11.0-stage-a.4
+
+- Stop pressed while a message is still being prepared now cancels it before anything is sent.
+- Refuse a message when its mode, project, model or account changed while it was being prepared.
+- Tighten plugin scope and handoff approval, and record an adversarial test pass (`docs/testing/`).
+
+## 0.11.0-stage-a.1 to a.3
+
+- Add Auto Mode Lab, a simulator that replays scenarios and never runs an agent.
+- Bind reviewed handoffs to the conversation's project, and keep a folder reserved when an agent's stop is unconfirmed.
+- Make animated Aurora the default theme.
+
+## 0.10.6
+
+- Give each conversation its own project, or none, with guarded switching.
+- Let Codex, Claude Code and Cursor take attachments. Add Ask Side Chat for selected text.
+- Grow the reviewed plugin catalog to 48 entries and add MCP Registry search and guided setup.
+
+## 0.10.5
+
+- Add plugins (MCP servers) for Codex, Claude Code and Cursor, with OAuth sign-in.
+- Turn the Workspace Hub into a pop-up and Side Chat into a full conversation.
+- Add a font library and six separate font settings.
+
+## 0.10.4
+
+- Add Side Chat and the Workspace Hub, and use one layout system in Settings.
+
+## 0.10.3
+
+- Connect OpenCode and its providers inside the model picker instead of opening Settings.
+- Add project intelligence, usage records, one-writer-per-folder protection and crash recovery notices.
+
+## 0.10.2
+
+- Show rich replies (tables, math, diagrams, images, diffs, plans) and answer agents' structured questions.
+
+## 0.10.1
+
+- Make layout, spacing and button feedback consistent.
+
+## 0.10.0
+
+- Add Jev as an optional evaluator, and Maximum, Smart, Incremental and Custom handoffs.
+
 ## 0.9.1
 
 - Switch agents within one conversation. Choosing another runtime shows a short handoff of what will be passed on (objective, your instructions verbatim, recent messages, changed files, recorded tool results, possibly incomplete operations), with the exact text to review or edit; it goes once, with your next message. Returning to an earlier agent resumes its own session with only what changed since.
