@@ -1,0 +1,100 @@
+{
+  "version": "0.4.1",
+  "date": "2026-11-07",
+  "status": "implemented; live NVIDIA inference remains unverified",
+  "typecheck": "passed",
+  "unit": {
+    "tests": 46,
+    "pass": 46,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "installedOpenCode": {
+    "tests": 3,
+    "pass": 3,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "desktop": {
+    "expected": 9,
+    "unexpected": 0,
+    "flaky": 0,
+    "skipped": 0,
+    "duration": 68557.17599999999
+  },
+  "development": {
+    "expected": 2,
+    "unexpected": 0,
+    "flaky": 0,
+    "skipped": 0,
+    "duration": 38628.651999999995
+  },
+  "packaged": {
+    "expected": 3,
+    "unexpected": 0,
+    "flaky": 0,
+    "skipped": 0,
+    "duration": 35463.471
+  },
+  "nativeRuntime": {
+    "electron": "45.2.3",
+    "node": "24.22.2",
+    "abi": 150,
+    "napi": 10,
+    "nodePty": "1.1.0",
+    "prebuiltConptyBindingLoaded": true,
+    "sourceRebuildClaimed": false
+  },
+  "catalogue": {
+    "snapshotModels": 8943,
+    "projectModels": 103,
+    "combinedModels": 8830,
+    "publicSnapshotPackaged": true,
+    "packagedDigestMatches": true
+  },
+  "artifacts": [
+    {
+      "path": "release/Milo-Setup-0.4.1-x64.exe",
+      "bytes": 153457384,
+      "sha256": "a9793f3e03e239a60382309459faa15d4032c09948ae8ead3684db2fb1e21d72"
+    },
+    {
+      "path": "release/win-unpacked/resources/app.asar",
+      "bytes": 216215229,
+      "sha256": "ae263a050c94d9b81e62e116d8f1bb315274b0b6e568c0b9f81dcc642f711b94"
+    },
+    {
+      "path": "release/win-unpacked/resources/opencode-catalog.json",
+      "bytes": 1798762,
+      "sha256": "2bc06971ab9f7ab6fffffcfb217c01f962248d1189d1492be24bdc47b2f0c92b"
+    }
+  ],
+  "installer": {
+    "stage": "Install",
+    "attempted": true,
+    "installed": false,
+    "removedExistingSoftware": false,
+    "reason": "An existing Milo installation, shortcut, or test target exists. Refusing to overwrite it."
+  },
+  "inference": {
+    "state": "CONNECTION_ERROR",
+    "kind": "network",
+    "error": "Provider connection failed or timed out. Authentication was not disproved.",
+    "at": "2026-11-07T15:46:03.404Z",
+    "variantId": "none",
+    "connectionSignature": "0:cred_14ea44193001u0zkSU5OmSEupt:false",
+    "lastVerifiedAt": null
+  },
+  "mockWire": "real OpenCode runtime and tools, local HTTP mock; not live NVIDIA inference",
+  "nativeAuth": "CLI syntax inspected; mocked handoff/cancel/return verified; human sign-in and account switching not performed",
+  "tlsBypass": false,
+  "otherRuntimeAgents": false,
+  "git": {
+    "branch": "master",
+    "remoteConfigured": false,
+    "pushed": false,
+    "sourceCommit": "640ac1434dfa05f5042aa254de266b43302b617d"
+  }
+}

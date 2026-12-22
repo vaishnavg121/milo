@@ -1,0 +1,534 @@
+{
+  "status": "incomplete; production execution remains disabled",
+  "cliVersion": "1.5.7",
+  "cliPathTemplate": "%LOCALAPPDATA%/agy/bin/agy.exe",
+  "sdkVersion": "2.6.0",
+  "authorization": {
+    "method": "gemini-api-key",
+    "environmentVariable": "GEMINI_API_KEY",
+    "userConfirmedFreeTierOnlyModel": "gemini-3.8-flash",
+    "consumerSignInEnabled": false
+  },
+  "miloPromptRequests": 2,
+  "nativeInternalRetryCount": "not fully observable; two 503 attempt messages observed in diagnostic",
+  "successfulModelAnswers": 0,
+  "calculatorRun": false,
+  "liveAllowDenyVerified": false,
+  "firstAttempt": {
+    "kind": "real installed CLI; approved Gemini API-key minimal prompt; unsuccessful",
+    "startedAt": "2026-11-13T05:03:00.273Z",
+    "cliVersion": "1.5.7",
+    "keyPresent": true,
+    "consumerLoginUsed": false,
+    "promptRequests": 1,
+    "initialize": {
+      "protocolVersion": 1,
+      "server": "Antigravity ACP Server",
+      "version": "1.5.7",
+      "authMethods": [
+        {
+          "id": "oauth-personal",
+          "name": "Log in with Google"
+        },
+        {
+          "id": "oauth-business",
+          "name": "Log in with Gemini Enterprise"
+        },
+        {
+          "id": "gemini-api-key",
+          "name": "Gemini API key"
+        },
+        {
+          "id": "agent-platform",
+          "name": "Gemini Enterprise Agent Platform"
+        }
+      ],
+      "loadSession": true,
+      "sessionCapabilities": {
+        "resume": {},
+        "close": {},
+        "load": {},
+        "list": {},
+        "additionalDirectories": {}
+      }
+    },
+    "authentication": {
+      "method": "gemini-api-key",
+      "acknowledged": true,
+      "consumerAuthRequests": 0
+    },
+    "session": {
+      "created": true,
+      "idHash": "64bc18fbec77a4e84ba729d9053c2450896c460ba73223fa1105d9b8c283890f",
+      "options": [
+        {
+          "id": "model",
+          "name": "Model",
+          "category": "model",
+          "currentValue": "gemini-3.1-pro",
+          "values": [
+            {
+              "value": "gemini-4-argon",
+              "name": "Gemini 4 Argon"
+            },
+            {
+              "value": "gemini-3.8-flash",
+              "name": "Gemini 3.8 Flash"
+            },
+            {
+              "value": "gemini-3.7-flash",
+              "name": "Gemini 3.7 Flash"
+            },
+            {
+              "value": "gemini-3.6-flash",
+              "name": "Gemini 3.6 Flash"
+            },
+            {
+              "value": "gemini-3.1-pro",
+              "name": "Gemini 3.1 Pro"
+            }
+          ]
+        },
+        {
+          "id": "thought_level",
+          "name": "Thinking Level",
+          "category": "thought_level",
+          "currentValue": "low",
+          "values": [
+            {
+              "value": "low",
+              "name": "Low"
+            },
+            {
+              "value": "high",
+              "name": "High"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "name": "Mode",
+          "category": "mode",
+          "currentValue": "default",
+          "values": [
+            {
+              "value": "default",
+              "name": "Default"
+            },
+            {
+              "value": "accept-edits",
+              "name": "Accept edits"
+            },
+            {
+              "value": "plan",
+              "name": "Plan"
+            }
+          ]
+        }
+      ]
+    },
+    "selectedOptions": [
+      {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "currentValue": "gemini-3.8-flash",
+        "values": [
+          {
+            "value": "gemini-4-argon",
+            "name": "Gemini 4 Argon"
+          },
+          {
+            "value": "gemini-3.8-flash",
+            "name": "Gemini 3.8 Flash"
+          },
+          {
+            "value": "gemini-3.7-flash",
+            "name": "Gemini 3.7 Flash"
+          },
+          {
+            "value": "gemini-3.6-flash",
+            "name": "Gemini 3.6 Flash"
+          },
+          {
+            "value": "gemini-3.1-pro",
+            "name": "Gemini 3.1 Pro"
+          }
+        ]
+      },
+      {
+        "id": "thought_level",
+        "name": "Thinking Level",
+        "category": "thought_level",
+        "currentValue": "low",
+        "values": [
+          {
+            "value": "low",
+            "name": "Low"
+          },
+          {
+            "value": "medium",
+            "name": "Medium"
+          },
+          {
+            "value": "high",
+            "name": "High"
+          }
+        ]
+      },
+      {
+        "id": "mode",
+        "name": "Mode",
+        "category": "mode",
+        "currentValue": "plan",
+        "values": [
+          {
+            "value": "default",
+            "name": "Default"
+          },
+          {
+            "value": "accept-edits",
+            "name": "Accept edits"
+          },
+          {
+            "value": "plan",
+            "name": "Plan"
+          }
+        ]
+      }
+    ],
+    "failure": {
+      "message": "Request cancelled",
+      "code": -32800
+    },
+    "stderrIndicators": {
+      "apiKey": false,
+      "authentication": false,
+      "sandbox": false
+    },
+    "finishedAt": "2026-11-13T05:05:01.025Z"
+  },
+  "boundedDiagnostic": {
+    "kind": "installed ACP diagnostic; approved free-tier-only Gemini API key",
+    "startedAt": "2026-11-13T05:11:19.889Z",
+    "promptRequests": 1,
+    "wire": [
+      {
+        "id": 0,
+        "resultKeys": [
+          "protocolVersion",
+          "agentCapabilities",
+          "agentInfo",
+          "authMethods"
+        ]
+      },
+      {
+        "id": 1,
+        "resultKeys": []
+      },
+      {
+        "id": 2,
+        "resultKeys": [
+          "sessionId",
+          "models",
+          "modes",
+          "configOptions"
+        ]
+      },
+      {
+        "id": 3,
+        "resultKeys": [
+          "configOptions"
+        ]
+      },
+      {
+        "id": 4,
+        "resultKeys": [
+          "configOptions"
+        ]
+      },
+      {
+        "method": "session/update",
+        "update": "config_option_update"
+      },
+      {
+        "method": "session/update",
+        "update": "current_mode_update"
+      },
+      {
+        "method": "session/update",
+        "update": "config_option_update"
+      },
+      {
+        "method": "session/update",
+        "update": "available_commands_update"
+      },
+      {
+        "method": "session/update",
+        "update": "available_commands_update"
+      },
+      {
+        "method": "session/update",
+        "update": "available_commands_update"
+      },
+      {
+        "method": "session/update",
+        "update": "user_message_chunk"
+      },
+      {
+        "method": "session/update",
+        "update": "session_info_update"
+      },
+      {
+        "method": "session/update",
+        "update": "agent_message_chunk"
+      },
+      {
+        "method": "session/update",
+        "update": "agent_message_chunk"
+      },
+      {
+        "id": 5,
+        "resultKeys": [
+          "stopReason"
+        ]
+      },
+      {
+        "id": 6,
+        "resultKeys": [
+          "sessionId",
+          "models",
+          "modes",
+          "configOptions"
+        ]
+      }
+    ],
+    "updates": [
+      {
+        "type": "config_option_update"
+      },
+      {
+        "type": "current_mode_update"
+      },
+      {
+        "type": "config_option_update"
+      },
+      {
+        "type": "available_commands_update"
+      },
+      {
+        "type": "available_commands_update"
+      },
+      {
+        "type": "available_commands_update"
+      },
+      {
+        "type": "user_message_chunk",
+        "contentType": "text",
+        "text": " Reply with exactly OK. Do not use tools."
+      },
+      {
+        "type": "session_info_update"
+      },
+      {
+        "type": "agent_message_chunk",
+        "contentType": "text",
+        "text": "\n\u26a0 API error (attempt 1): Error 503, Message: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later., Status: UNAVAILABLE, Details: []\n"
+      },
+      {
+        "type": "agent_message_chunk",
+        "contentType": "text",
+        "text": "\n\u26a0 API error (attempt 2): Error 503, Message: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later., Status: UNAVAILABLE, Details: []\n"
+      }
+    ],
+    "consumerAuthRequests": 0,
+    "authAcknowledged": true,
+    "newSession": true,
+    "options": [
+      {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "currentValue": "gemini-3.8-flash",
+        "values": [
+          {
+            "value": "gemini-4-argon",
+            "name": "Gemini 4 Argon"
+          },
+          {
+            "value": "gemini-3.8-flash",
+            "name": "Gemini 3.8 Flash"
+          },
+          {
+            "value": "gemini-3.7-flash",
+            "name": "Gemini 3.7 Flash"
+          },
+          {
+            "value": "gemini-3.6-flash",
+            "name": "Gemini 3.6 Flash"
+          },
+          {
+            "value": "gemini-3.1-pro",
+            "name": "Gemini 3.1 Pro"
+          }
+        ]
+      },
+      {
+        "id": "thought_level",
+        "name": "Thinking Level",
+        "category": "thought_level",
+        "currentValue": "low",
+        "values": [
+          {
+            "value": "low",
+            "name": "Low"
+          },
+          {
+            "value": "medium",
+            "name": "Medium"
+          },
+          {
+            "value": "high",
+            "name": "High"
+          }
+        ]
+      },
+      {
+        "id": "mode",
+        "name": "Mode",
+        "category": "mode",
+        "currentValue": "plan",
+        "values": [
+          {
+            "value": "default",
+            "name": "Default"
+          },
+          {
+            "value": "accept-edits",
+            "name": "Accept edits"
+          },
+          {
+            "value": "plan",
+            "name": "Plan"
+          }
+        ]
+      }
+    ],
+    "cancellationRequested": true,
+    "promptResult": {
+      "stopReason": "cancelled"
+    },
+    "resumeAcknowledged": true,
+    "logIndicators": {
+      "bytes": 18988,
+      "apiKey": true,
+      "unauthorized": false,
+      "quota": true,
+      "forbidden": false,
+      "network": false
+    },
+    "statusCodes": [
+      "503"
+    ],
+    "errorClasses": [
+      "UNAVAILABLE"
+    ],
+    "finishedAt": "2026-11-13T05:11:50.525Z"
+  },
+  "mainServiceMetadata": {
+    "kind": "real installed native service metadata; no model request",
+    "promptRequests": 0,
+    "consumerAuthRequests": 0,
+    "phase": "connected",
+    "error": "",
+    "cli": {
+      "version": "1.5.7",
+      "pathTemplate": "%LOCALAPPDATA%/agy/bin/agy.exe",
+      "apiKeyPresent": true,
+      "isolationFlagsSupported": true
+    },
+    "protocolVersion": 1,
+    "authMethods": [
+      {
+        "id": "gemini-api-key",
+        "name": "Gemini API key"
+      }
+    ],
+    "executionSupported": false,
+    "options": [
+      {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "currentValue": "gemini-3.1-pro",
+        "values": [
+          {
+            "value": "gemini-4-argon",
+            "name": "Gemini 4 Argon"
+          },
+          {
+            "value": "gemini-3.8-flash",
+            "name": "Gemini 3.8 Flash"
+          },
+          {
+            "value": "gemini-3.7-flash",
+            "name": "Gemini 3.7 Flash"
+          },
+          {
+            "value": "gemini-3.6-flash",
+            "name": "Gemini 3.6 Flash"
+          },
+          {
+            "value": "gemini-3.1-pro",
+            "name": "Gemini 3.1 Pro"
+          }
+        ]
+      },
+      {
+        "id": "thought_level",
+        "name": "Thinking Level",
+        "category": "thought_level",
+        "currentValue": "low",
+        "values": [
+          {
+            "value": "low",
+            "name": "Low"
+          },
+          {
+            "value": "high",
+            "name": "High"
+          }
+        ]
+      },
+      {
+        "id": "mode",
+        "name": "Mode",
+        "category": "mode",
+        "currentValue": "default",
+        "values": [
+          {
+            "value": "default",
+            "name": "Default"
+          },
+          {
+            "value": "accept-edits",
+            "name": "Accept edits"
+          },
+          {
+            "value": "plan",
+            "name": "Plan"
+          }
+        ]
+      }
+    ],
+    "reconnectedPhase": "connected",
+    "originalSessionPreserved": true,
+    "savedAuthentication": "gemini-api-key",
+    "openCodeSessionUnchanged": true
+  },
+  "notes": [
+    "Only public protocol metadata and disposable test text retained. Native logs, API key and auth state were not copied.",
+    "Metadata session creation does not validate a key or guarantee access to every advertised model.",
+    "No fallback model or personal OAuth authentication was requested."
+  ]
+}

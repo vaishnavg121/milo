@@ -1,0 +1,32 @@
+{
+  "firstDesktopRun": {
+    "startTime": "2026-11-14T19:21:53.937Z",
+    "duration": 205826.57,
+    "expected": 34,
+    "skipped": 0,
+    "unexpected": 3,
+    "flaky": 0
+  },
+  "failures": [
+    {
+      "test": "Settings diagnostics",
+      "cause": "ambiguous status query after adding a second runtime",
+      "resolution": "scoped to Model catalog region"
+    },
+    {
+      "test": "Theme Studio",
+      "cause": "old six-second Fast expectation",
+      "resolution": "assert new 3.5-second requirement"
+    },
+    {
+      "test": "Natural docking",
+      "cause": "traced buttonless native pointermove changed held drag preview",
+      "resolution": "only held primary pointer can retarget; targeted regression added"
+    }
+  ],
+  "olderSaveAfterDocking": {
+    "report": "MILO_V0.7.1_ANTIGRAVITY_COMPLETION_REPORT.md",
+    "rootCause": "not established",
+    "manualRecheckRequired": true
+  }
+}

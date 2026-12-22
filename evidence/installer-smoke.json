@@ -1,0 +1,12 @@
+{
+    "perUserRegistration":  true,
+    "installed":  true,
+    "optionalDesktopDefaultAbsent":  true,
+    "startMenuTargetVerified":  true,
+    "installDirectory":  "C:\\Users\\gvnag\\Documents\\ChatGPT\\Milo\\artifacts\\local\\installer-Milo",
+    "installerExitCode":  0,
+    "uninstallerExitCode":  0,
+    "uninstalled":  true,
+    "userDataPreserved":  true,
+    "sourceSentinelPreserved":  true
+}

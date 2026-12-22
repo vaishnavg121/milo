@@ -1,0 +1,10 @@
+{
+  "name": "Milo",
+  "version": "0.6.5",
+  "packaged": true,
+  "webPreferences": {
+    "sandbox": true,
+    "nodeIntegration": false,
+    "contextIsolation": true
+  }
+}

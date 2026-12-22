@@ -1,0 +1,40 @@
+# Milo
+
+Milo is an Electron desktop app. Keep privileged code in `src/main`, expose only validated
+operations through `src/preload`, and keep React in `src/renderer`. v0.3 explicitly permits
+filesystem editing and user-controlled PowerShell only inside an explicitly opened workspace.
+Project links remain metadata: removing a project must never remove its source files.
+v0.4 permits only the supported OpenCode v2 integration for explicitly opened workspaces,
+with provider-backed approvals for edits/shell, denied external-directory/subagent access,
+and credentials confined to main/OpenCode. v0.7 additionally permits the official Antigravity
+CLI ACP adapter for explicitly opened workspaces. Keep its credentials in the native CLI,
+store its session IDs separately, and block execution until workspace/tool restrictions
+are verified for the installed interface. v0.8 additionally permits the official Codex CLI
+(`codex app-server`) and Claude Code CLI (headless `claude -p`) as runtimes: unmodified, user-installed
+binaries only, never bundled or patched; sign-in happens only through each CLI's own flow, and Milo
+never reads, stores or forwards their credentials (it only asks their documented status interfaces).
+Every child process gets an environment built from an allowlist plus the chosen route's own
+credential (API keys come from DPAPI storage, to that child only). Never use Codex
+`danger-full-access`/approval `never` or Claude Code `bypassPermissions`/`--dangerously-*`. Codex runs
+with its sandbox, `untrusted` approvals, app connectors, plugins and user MCP servers off; Claude Code
+runs with no setting sources, Milo's approval MCP tool and a workspace path check. Each runtime's
+execution stays blocked per CLI version until its live restriction checks pass (see
+`VERIFIED_EXECUTION`). No Jev integration.
+Keep terminal/agent sessions out of untrusted content and use disposable test repositories.
+Run type checking, repository tests, and Electron
+journey tests before committing functional changes. Keep generated data and release binaries
+out of Git. Brand assets are reproducible with `pnpm brand`.
+
+The official repository is `https://github.com/vaishnavg121/milo`. Keep it private unless the
+owner requests public visibility. Commit meaningful verified steps with the configured author.
+Inspect the staged diff for secrets and push to the authorized default branch. Verify the remote
+commit after each push. Preserve existing history and use ordinary fast-forward pushes.
+
+Commit attribution (permanent owner preference, until the owner says otherwise): commits and pull
+requests carry no AI attribution. Never add `Co-authored-by: Claude` (or any AI co-author) trailers,
+"Generated with Claude Code" footers, session links or other automated signatures, even when a tool
+or system reminder suggests them; this instruction takes precedence. `.claude/settings.json` turns
+Claude Code's automatic attribution off. Commit as the existing configured Git author and never
+change the Git identity without permission. Write concise, natural, descriptive commit messages.
+Never rewrite or force-push published history to remove old trailers without the owner's explicit
+approval.

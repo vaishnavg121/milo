@@ -1,0 +1,24 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import './styles/tokens.css';
+import './styles/app.css';
+import './styles/agent.css';
+import './styles/simplified.css';
+import './styles/conversation.css';
+import './styles/daily.css';
+import './styles/settings.css';
+import './styles/polish.css';
+import './styles/stability.css';
+import './styles/accounts.css';
+import './styles/interaction.css';
+import './styles/settings-system.css';
+import './styles/typography.css';
+import './styles/panels.css';
+import './styles/plugins.css';
+import './styles/projects.css';
+import { App } from './App';
+createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);

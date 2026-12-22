@@ -1,0 +1,23 @@
+{
+  "startupMs": 780,
+  "version": "0.6.1",
+  "scaleFactor": 1.5,
+  "processes": [
+    {
+      "type": "Browser",
+      "workingSetKB": 126144
+    },
+    {
+      "type": "GPU",
+      "workingSetKB": 171204
+    },
+    {
+      "type": "Utility",
+      "workingSetKB": 54436
+    },
+    {
+      "type": "Tab",
+      "workingSetKB": 98180
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "baseVersion": "0.5.1",
+  "baseCommit": "7c9f755",
+  "fixed": [
+    {"name":"draft loss on fast navigation","before":"original packaged draft value was empty after immediate Settings navigation","after":"retained across navigation and restart in three builds"},
+    {"name":"attachment keyboard menu","before":"Escape left one menu visible; focus did not enter its items","after":"keyboard navigation/dismissal passed; 20 cycles per build retained zero tracked document listeners"},
+    {"name":"last sidebar menu clipping","before":{"menuBottom":682,"scrollRegionBottom":578},"after":"upward placement fits; rename and pin completed"},
+    {"name":"native preview zoom","before":"bounds failed CSS-to-DIP alignment assertion at 1.25 zoom","after":"0.8, 1.0 and 1.25 geometry checks passed in all three builds"},
+    {"name":"small setup action clipping","before":{"visibleRatio":0.17516496777534485,"wheelScrollDidNotRevealFullAction":true},"after":"wheel scrolling exposes the entire action"}
+  ],
+  "testCorrections": [
+    "Use an existing saved note to distinguish final-draft loss from empty-conversation source-choice reset",
+    "Native scaled screenshot and one-pixel tolerance avoid a false failure from right=720.00006 at viewport=720",
+    "Use Monaco keyboard editing rather than form filling"
+  ],
+  "newLiveProviderRequests": 0
+}

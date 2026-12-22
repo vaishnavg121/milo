@@ -1,0 +1,39 @@
+# Milo Auto Mode Stage A design
+
+## Responsibilities
+
+Jev evaluates bounded questions about supplied facts. It can classify mixed objectives, score explicit rubrics, and propose a route or abstain. It does not produce answers, plans, code, summaries, or verification evidence. Milo owns policy, eligibility, approval, session ownership, cancellation, accounting, and stopping. Generative agents do the work in the future design. The Stage A simulator has no runtime or tool execution adapter.
+
+TypeSafe documents Choice as a named result and distribution, Score as a result over an ordered rubric, and Noul as the probability of a statement. A provider's confidence measures properties of its answer distribution and never establishes correctness. TypeSafe also documents Box for image grounding behind opt-in headers. Stage A's text endpoint uses only Choice, Score and Noul. It neither sends assets nor opts into extended context. Vercel's gateway uses its separate, documented compatible endpoint and authentication. [TypeSafe documentation](https://docs.typesafe.ai/introduction) · [TypeSafe OpenAPI contract](https://api.typesafe.ai/openapi.json) · [Vercel TypeSafe gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe)
+
+## Task representation
+
+`src/shared/autoLab.ts` defines strict versioned task, candidate, plugin, event, and action schemas. A task can carry multiple categories, with complexity and risk recorded separately. It includes the objective, latest requirements, acceptance check IDs, mode, explicit project association or No Project, attachment/intelligence/checkpoint references, tool requirements, permission state, plan dependencies and cost limit. Candidate and plugin snapshots remain adjacent to the task. The replay result holds the primary route, specialist proposals, evidence and outstanding decision trace. The lab creates no new production database tables.
+
+Chat is a first-class path for discussion, teaching, research, and analysis with or without a project. Work with writes needs an available selected project, a Work-capable runtime, no competing writer, and a separately granted permission in the fixture. Context references outside the selected project are removed, including when no project is selected. A sanitized replay adapter projects existing execution event types onto the lab event schema after matching the exact conversation and project. It drops event text, identities and details. A production completion event becomes a claim until independent evidence is supplied.
+
+## Routing and effort
+
+The simulator preserves the distinction between the runtime's integration policy and a provider model's per-route properties. It inspects installation, sign-in, mode gates, model verification, enabled providers, workspace readiness, modality, minimum known context, cost, quota, and relevant plugin availability. A required context capacity or cost without evidence can exclude a route. An unknown quota appears as an advisory. Every exclusion is listed. Model IDs and effort IDs cannot be reconstructed from a vendor name or a generic Low/Medium/High assumption.
+
+The baseline uses session continuity, recent category-specific verified evidence where present, cost, and a stable ID. The development rules treat fewer than five outcomes or observations older than 60 days as insufficient for the experimental evidence heuristic. These are study parameters. The direct form offers supported model-and-effort combinations. The hierarchical form asks about the route and exposes separate bounded model-specific effort questions in a single request. The shortlist form caps candidate evaluation and chooses heuristically supported effort. Every route is represented by an opaque choice key. Exact key membership and the deterministic eligibility result constrain semantic proposals. The interface can reverse candidate order to examine sensitivity and compare separate runs.
+
+## Plugins and planning
+
+Required capabilities are matched against a runtime-compatible, ready, authenticated plugin with discovered tools, explicit task permission to use it and matching scope. Changes require simulated Work authorization and a free writer slot. The lab never installs a plugin, authenticates an account, issues a tool call, or grants permission. Existing Milo MCP, plugin discovery, health and permission services are the intended sources for a later read-only projection of actual availability. When metadata says a tool is merely present, Stage B should still verify the selected native route can call it.
+
+The planning experiment recommends a plan for complex, elevated-risk or dependent work, and allows direct responses for ordinary conversation. Plan validation rejects repeated IDs, missing dependencies and forward edges. A specialist proposal carries an eligible route, a role, a scoped plan step and acceptance checks inherited from that step. The simulator can show dependency and budget decisions; independently isolated execution, result attribution, and artifact return need a production design. Prefer a scoped result and verified artifact reference over automatic transfer of entire specialist conversations.
+
+## Context, events and verification
+
+Maximum, Smart, Incremental, and Custom are named context strategies already supported by the handoff service. The simulator checks a transfer budget and whether incremental context has an existing destination session. It demonstrates Smart and Incremental selection and records the proposal. In a production adapter use the existing HandoffService and ContextCheckpoint representation. Estimate the destination fit, preserve original constraints, exclude unrelated data, and retain native session continuity. Keep summarization in the appropriate generative agent, with user review of transfers as required.
+
+Scene boundaries in the replay represent discrete events, including questions, permissions, limits, failures, resumption, and a claimed completion. Repeated event IDs are coalesced. Duration, estimated cost, attempts, simulated usage, context transfer, switches, specialists and no-progress cycles are bounded. A replay can stop with partial results when effects are uncertain, and it pauses on restart until saved state can be reconciled. A failed independent mandatory check survives later conflicting assertions. Code and analysis can use test or calculation checks, research can require source coverage, and ordinary conversation can use proportionate checks or finish without a formal verification claim. A simulator outcome only describes its input evidence.
+
+## Production interface proposal
+
+Place Auto beside the manual model picker in Main Chat and Side Chat. Show the selected model, runtime, effort and simple status with progressive disclosure. Keep plan, context budget, plugin access, approvals, primary ownership, specialist work and verification in an expandable trace and the existing Workspace Hub pop-up. Preview pause, resume, stop, manual takeover, model override and disable delegation in Stage A. These controls are disabled in the lab. Chat/Work and selected project stay explicit and separate from profile choice. Fast, Balanced, and Quality change experimental orchestration limits while keeping task authorization and cost policy separate.
+
+## Isolation
+
+The shared simulator consumes data and produces a trace. It imports no main-process services, IPC, networking, filesystem, command, account, or tool APIs. The renderer can submit exactly one separately confirmed synthetic evaluation via Milo's existing validated Jev IPC, and can cancel that request. Custom objectives stay local. Simulation runs are held in panel memory, separate from actual telemetry and permission records. The existing Jev journal governs any authorized live response. No new ability to start an agent, modify a production workspace, or send private histories is added by Stage A.

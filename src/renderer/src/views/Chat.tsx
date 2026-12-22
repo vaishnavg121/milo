@@ -1,0 +1,567 @@
+import { useEffect, useState, useRef } from 'react';
+import {
+  MoreHorizontal,
+  Pin,
+  PinOff,
+  Copy,
+  Download,
+  TerminalSquare,
+  Folder,
+  Globe,
+  GitBranch,
+  MessagesSquare,
+  LayoutDashboard,
+} from 'lucide-react';
+import { RightDock, type DockTab } from '../components/RightDock';
+import { SideChatPanel, askSideChat } from '../components/SideChatPanel';
+import { AskSideSelection } from '../components/AskSideSelection';
+import { ChatScope } from '../chatScope';
+import { WorkspaceHub } from '../components/WorkspaceHub';
+import { AnchoredPopover } from '../components/AnchoredPopover';
+import { PROJECT_CHANGED, ProjectChip } from '../components/ProjectPicker';
+import { appendToDraft } from '../../../shared/sideChat';
+import { runtimeLabel } from '../../../shared/runtimes';
+import type { ChatDetail } from '../../../shared/contracts';
+import { Button, Dialog, IconButton } from '../components/ui';
+import { AttachmentTray, attachmentsChanged, dropped, pasted } from '../components/AttachmentTray';
+import { AutoTextarea } from '../components/AutoTextarea';
+import { AgentPanel } from '../components/AgentPanel';
+import type { RuntimeControl } from '../components/SessionToolbar';
+import { ConversationMessage } from '../components/ConversationMessage';
+import { request, useMilo } from '../state';
+import { useAgent } from '../agentState';
+export function ChatView({
+  id,
+  removed,
+  opened,
+  openTool,
+  openSettings,
+  reopenPicker,
+  activeTool,
+}: {
+  id: string;
+  removed: () => void;
+  opened: (id: string) => void;
+  openTool?: (tool: string | null) => void;
+  openSettings?: RuntimeControl['setup'];
+  reopenPicker?: () => void;
+  activeTool?: string | null;
+}) {
+  const { data, attempt, refresh, notify } = useMilo();
+  const { workspace } = useAgent();
+  const [detail, setDetail] = useState<ChatDetail | null>(null),
+    [text, setText] = useState(''),
+    [error, setError] = useState(''),
+    [menu, setMenu] = useState(false),
+    [renaming, setRenaming] = useState(false),
+    [title, setTitle] = useState(''),
+    [busy, setBusy] = useState(false),
+    [useAI, setAI] = useState(true),
+    [mode, setMode] = useState<'chat' | 'work'>('chat');
+  const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
+  // The right-hand panel (Side Chat, Workspace Hub): open state and tab are remembered.
+  const panelPref = data.preferences.rightPanel;
+  const [panel, setPanel] = useState<{ open: boolean; tab: DockTab }>({ open: Boolean(panelPref?.open), tab: panelPref?.tab || 'side' });
+  const [mainRuntime, setMainRuntime] = useState('opencode');
+  const [attention, setAttention] = useState(0);
+  // The conversation area, for the "Ask Side Chat" selection action.
+  const [viewEl, setViewEl] = useState<HTMLDivElement | null>(null);
+  // Workspace Hub is a pop-up anchored to its toolbar button: nothing behind it moves or resizes.
+  const hubButton = useRef<HTMLButtonElement>(null);
+  const [hubOpen, setHubOpen] = useState(false);
+  const closeHub = (reason?: 'escape' | 'outside') => {
+    setHubOpen(false);
+    if (reason !== 'outside') hubButton.current?.focus({ preventScroll: true });
+  };
+  // The attention dot stays current while the pop-up is closed (a light, in-memory read; no Git).
+  useEffect(() => {
+    if (hubOpen) return;
+    let live = true;
+    const read = () => {
+      if (document.visibilityState !== 'visible') return;
+      void request('hub.state', { chatId: id, git: false })
+        .then((s) => live && setAttention(s.pending.length))
+        .catch(() => {});
+    };
+    read();
+    const t = setInterval(read, 5000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [id, hubOpen]);
+  const showPanel = (next: { open: boolean; tab: DockTab }) => {
+    setPanel(next);
+    void request('preferences.update', { rightPanel: { open: next.open, tab: next.tab, width: data.preferences.rightPanel?.width || 420 } }).catch(() => {});
+  };
+  const togglePanel = (tab: DockTab) => showPanel(panel.open && panel.tab === tab ? { open: false, tab } : { open: true, tab });
+  useEffect(() => {
+    let live = true;
+    void request('runtime.get', { chatId: id }).then((r) => live && setMainRuntime(r)).catch(() => {});
+    return () => void (live = false);
+  }, [id, data.chats.find((c) => c.id === id)?.updatedAt]);
+  useEffect(() => {
+    const toggle = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab: DockTab }>).detail.tab;
+      if (tab === 'hub') setHubOpen((open) => !open);
+      else togglePanel(tab);
+    };
+    // Side Chat findings land in this conversation's draft, appended (never sent, never replacing it).
+    const append = (e: Event) => {
+      const { chatId, text: addition } = (e as CustomEvent<{ chatId: string; text: string }>).detail;
+      if (chatId === id) setText((current) => appendToDraft(current, addition));
+    };
+    window.addEventListener('milo:toggle-panel', toggle);
+    window.addEventListener('milo:append-draft', append);
+    return () => {
+      window.removeEventListener('milo:toggle-panel', toggle);
+      window.removeEventListener('milo:append-draft', append);
+    };
+  });
+  const draftInitialized = useRef(false);
+  const submitting = useRef(false);
+  const updatedAt = data.chats.find((c) => c.id === id)?.updatedAt;
+  const mapping = data.chats.find((c) => c.id === id)?.agentSessionId;
+  useEffect(() => {
+    let live = true;
+    void request('chat.get', { id })
+      .then((d) => {
+        if (live) {
+          setDetail(d);
+          if (!draftInitialized.current) {
+            draftInitialized.current = true;
+            setText(d.draft || '');
+            setAI(
+              Boolean(d.chat.agentSessionId) || (Boolean(d.runtime) && d.runtime !== 'opencode') || Boolean(d.pendingAgent) || d.messages.length === 0,
+            );
+            setMode(d.interfaceMode || 'chat');
+          } else if (d.chat.agentSessionId || d.antigravitySessionId) setAI(true);
+        }
+      })
+      .catch((e) => setError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [id, mapping, updatedAt]);
+  useEffect(() => {
+    if (!detail) return;
+    // Persist each committed edit. A debounce cancelled on unmount silently lost
+    // the final keystrokes when navigating away from a conversation.
+    void request('chat.draft', { id, text }).catch((e) => setError(e.message));
+  }, [id, text, Boolean(detail)]);
+  async function update(input: { title?: string; pinned?: boolean; projectId?: string | null }) {
+    await request('chat.update', { id, ...input });
+    setDetail(await request('chat.get', { id }));
+    await refresh();
+  }
+  useEffect(() => {
+    // Another part of Milo (for example an Antigravity CLI launch) moved this chat to Work mode.
+    const changed = (event: Event) => {
+      const detail = (event as CustomEvent<{ id: string; mode: 'chat' | 'work' }>).detail;
+      if (detail?.id === id) setMode(detail.mode);
+    };
+    window.addEventListener('milo:interface-mode', changed);
+    return () => window.removeEventListener('milo:interface-mode', changed);
+  }, [id]);
+  async function switchMode(next: 'chat' | 'work') {
+    setBusy(true);
+    try {
+      await request('chat.mode', { id, mode: next });
+      setMode(next);
+      // Work may have given a conversation without a project the open folder: refresh the chip and Hub.
+      window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId: id } }));
+      if (next === 'chat') openTool?.(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function save() {
+    if (!text.trim() || busy || submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    try {
+      await request('message.save', { chatId: id, content: text, attachments: attachmentIds });
+      setDetail(await request('chat.get', { id }));
+      setText('');
+      attachmentsChanged();
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+  if (!detail) return <div className="view-loading">{error || 'Opening conversation…'}</div>;
+  const { chat, messages } = detail;
+  return (
+    <div
+      className={`chat-layout clean-conversation${panel.open ? ' has-right-dock' : ''}`}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        if (useAI || chat.agentSessionId) return;
+        e.preventDefault();
+        void dropped(id, Array.from(e.dataTransfer.files)).catch((e) => setError(e.message));
+      }}
+      onPaste={(e) => {
+        if (useAI || chat.agentSessionId) return;
+        const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
+        if (file) {
+          e.preventDefault();
+          void pasted(id, file).catch((e) => setError(e.message));
+        }
+      }}
+    >
+      <div className="chat-view" ref={setViewEl}>
+        <AskSideSelection
+          root={viewEl}
+          onAsk={(excerpt, source) => {
+            if (!(panel.open && panel.tab === 'side')) showPanel({ open: true, tab: 'side' });
+            askSideChat({ parentId: id, excerpt, source });
+          }}
+        />
+        <header className="chat-header">
+          <div>
+            <h1 title={chat.title}>
+              {chat.title === 'Untitled chat'
+                ? chat.agentSessionId
+                  ? messages
+                      .find((m) => m.role === 'user')
+                      ?.content.split(/\r?\n/)[0]
+                      .slice(0, 80) || 'OpenCode conversation'
+                  : 'New chat'
+                : chat.title}
+            </h1>
+            {chat.agentSessionId ? (
+              <small className="project-context" title={useAI ? workspace?.path : undefined}>
+                {data.projects.find((p) => p.id === chat.projectId)?.name ||
+                  (useAI && workspace ? workspace.name : 'Personal space')}
+              </small>
+            ) : (
+              <div className="chat-context-line">
+                {useAI ? (
+                  <ProjectChip chatId={id} mode={mode} />
+                ) : (
+                  <select
+                    aria-label="Project"
+                    value={chat.projectId || ''}
+                    title="Conversation project"
+                    onChange={(e) =>
+                      void attempt(() => update({ projectId: e.target.value || null }))
+                    }
+                  >
+                    <option value="">Personal space</option>
+                    {data.projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {!useAI && (
+                  <Button
+                    aria-label="OpenCode"
+                    disabled={messages.length > 0}
+                    onClick={() => setAI(true)}
+                  >
+                    Use AI
+                  </Button>
+                )}
+                <Button aria-label="Local notes" aria-pressed={!useAI} onClick={() => setAI(false)}>
+                  {useAI ? 'Local notes' : 'Notes'}
+                </Button>
+              </div>
+            )}
+          </div>
+          <div className="interface-mode" role="group" aria-label="Milo interface mode">
+            <Button
+              disabled={busy}
+              aria-pressed={mode === 'chat'}
+              title="Chat: ask, study, research and write. Agents answer without changing files. (Milo’s mode; an agent’s own modes, like OpenCode Build or Plan, stay in the composer.)"
+              onClick={() => void switchMode('chat')}
+            >
+              Chat
+            </Button>
+            <Button
+              disabled={busy}
+              aria-pressed={mode === 'work'}
+              title="Work: agents may edit files and run commands in this conversation’s project, with your approval. (Milo’s mode; an agent’s own modes stay in the composer.)"
+              onClick={() => void switchMode('work')}
+            >
+              Work
+            </Button>
+          </div>
+          <div className="chat-header-actions">
+            <IconButton
+              label="Side chat"
+              title="Side chat (Ctrl+Shift+J): ask another agent about this conversation"
+              aria-pressed={panel.open && panel.tab === 'side'}
+              className="toolbar-panel-button"
+              onClick={() => togglePanel('side')}
+            >
+              <MessagesSquare size={16} />
+            </IconButton>
+            <IconButton
+              ref={hubButton}
+              label="Workspace hub"
+              title="Workspace hub (Ctrl+Shift+B): Git, tabs, terminals, agents and what needs you"
+              aria-pressed={hubOpen || (panel.open && panel.tab === 'hub')}
+              aria-expanded={hubOpen}
+              aria-haspopup="dialog"
+              className="toolbar-panel-button"
+              onClick={() => setHubOpen((open) => !open)}
+            >
+              <LayoutDashboard size={16} />
+              {attention > 0 && <span className="toolbar-attention" aria-label={`${attention} waiting for you`} />}
+            </IconButton>
+            {mode === 'chat' && <IconButton label="Open browser" onClick={()=>openTool?.('browser')}><Globe size={16}/></IconButton>}
+            {mode === 'work' && (
+              <Button
+                className="tools-trigger"
+                aria-expanded={Boolean(activeTool)}
+                onClick={() => openTool?.(activeTool ? null : 'dock')}
+              >
+                <Folder size={14} />
+                Tools
+              </Button>
+            )}
+            <IconButton
+              label="Copy conversation"
+              onClick={() =>
+                void request('clipboard.write', {
+                  text: messages.map((m) => `${m.role}: ${m.content}`).join('\n\n'),
+                }).then(() => notify('Conversation copied.'))
+              }
+            >
+              <Copy size={16} />
+            </IconButton>
+            <IconButton
+              label="Export conversation"
+              onClick={() =>
+                void attempt(async () => {
+                  await request('chat.export', { id, format: 'markdown' });
+                })
+              }
+            >
+              <Download size={16} />
+            </IconButton>
+            <IconButton
+              label={chat.pinned ? 'Unpin chat' : 'Pin chat'}
+              onClick={() => void attempt(() => update({ pinned: !chat.pinned }))}
+            >
+              {chat.pinned ? <PinOff size={16} /> : <Pin size={16} />}
+            </IconButton>
+            <div className="menu-container">
+              <IconButton label="Chat actions" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+                <MoreHorizontal size={18} />
+              </IconButton>
+              {menu && (
+                <>
+                  <div className="menu-dismiss" onClick={() => setMenu(false)} />
+                  <div className="dropdown-menu" role="menu">
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        void request('clipboard.write', {
+                          text: messages.map((m) => `${m.role}: ${m.content}`).join('\n\n'),
+                        }).then(() => notify('Conversation copied.'));
+                      }}
+                    >
+                      Copy conversation
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        void attempt(async () => {
+                          await request('chat.export', { id, format: 'markdown' });
+                        });
+                      }}
+                    >
+                      Export conversation
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        void attempt(() => update({ pinned: !chat.pinned }));
+                      }}
+                    >
+                      {chat.pinned ? 'Unpin chat' : 'Pin chat'}
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        setTitle(chat.title);
+                        setRenaming(true);
+                        setMenu(false);
+                      }}
+                    >
+                      Rename chat
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        void attempt(async () => {
+                          if (await request('chat.remove', { id })) {
+                            await refresh();
+                            removed();
+                          }
+                        });
+                      }}
+                    >
+                      Delete chat
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </header>
+        {error && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        )}
+        {chat.agentSessionId || useAI ? (
+          <ChatScope.Provider value={id}>
+            <AgentPanel
+              initialChoice={detail.pendingConfiguration || undefined}
+              chatId={id}
+              interfaceMode={mode}
+              draft={text}
+              onDraft={setText}
+              openSettings={openSettings}
+              reopenPicker={reopenPicker}
+              openChat={opened}
+              archivedMessages={messages}
+            />
+          </ChatScope.Provider>
+        ) : (
+          <>
+            <div className="message-scroll">
+              {messages.length ? (
+                messages.map((m) => <ConversationMessage key={m.id} message={m} />)
+              ) : (
+                <div className="conversation-empty">
+                  <h2>A place to think.</h2>
+                  <p>
+                    Local notes stay on this device. Choose OpenCode in a new empty conversation for
+                    AI.
+                  </p>
+                </div>
+              )}
+            </div>
+            <div className="composer-area">
+              <form
+                className="chat-composer"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void save();
+                }}
+              >
+                <AutoTextarea
+                  aria-label="Write a local note"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="Write a local note…"
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      !e.nativeEvent.isComposing &&
+                      (e.ctrlKey || (data.preferences.sendWithEnter && !e.shiftKey))
+                    ) {
+                      e.preventDefault();
+                      void save();
+                    }
+                  }}
+                />
+                <div className="composer-toolbar">
+                  <AttachmentTray chatId={id} onChange={setAttachmentIds} disabled={busy} />
+
+                  <small>Local note · Markdown supported</small>
+                  <Button
+                    variant="primary"
+                    aria-label="Save local note"
+                    disabled={busy || !text.trim()}
+                  >
+                    Save
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </>
+        )}
+        {renaming && (
+          <Dialog title="Rename conversation" close={() => setRenaming(false)}>
+            <form
+              className="dialog-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void attempt(async () => {
+                  await update({ title });
+                  setRenaming(false);
+                });
+              }}
+            >
+              <label>
+                Chat title
+                <input
+                  autoFocus
+                  value={title}
+                  maxLength={100}
+                  required
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </label>
+              <div className="dialog-actions">
+                <Button type="button" onClick={() => setRenaming(false)}>
+                  Cancel
+                </Button>
+                <Button variant="primary">Save title</Button>
+              </div>
+            </form>
+          </Dialog>
+        )}
+      </div>
+      {hubOpen && hubButton.current && (
+        <AnchoredPopover anchor={hubButton.current} close={closeHub} label="Workspace Hub" width={420} className="hub-popover">
+          <WorkspaceHub
+            variant="popover"
+            chatId={id}
+            openTool={openTool}
+            openChat={opened}
+            onAttention={setAttention}
+            onClose={() => closeHub()}
+            onOpenFull={() => {
+              setHubOpen(false);
+              showPanel({ open: true, tab: 'hub' });
+            }}
+          />
+        </AnchoredPopover>
+      )}
+      {panel.open && (
+        <RightDock
+          tab={panel.tab}
+          tabs={[
+            ['side', 'Side Chat'],
+            ['hub', 'Workspace Hub'],
+          ]}
+          attention={{ hub: attention }}
+          onTab={(tab) => showPanel({ open: true, tab })}
+          onClose={() => showPanel({ open: false, tab: panel.tab })}
+        >
+          {panel.tab === 'side' ? (
+            <SideChatPanel parentId={id} mainLabel={runtimeLabel[mainRuntime as 'codex'] || 'OpenCode'} openSettings={openSettings} openFull={opened} />
+          ) : (
+            <WorkspaceHub variant="full" chatId={id} openTool={openTool} openChat={opened} onAttention={setAttention} />
+          )}
+        </RightDock>
+      )}
+    </div>
+  );
+}

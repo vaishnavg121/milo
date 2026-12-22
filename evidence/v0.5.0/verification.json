@@ -1,0 +1,113 @@
+{
+  "version": "0.5.0",
+  "date": "2026-11-08",
+  "recordedAt": "2026-11-07T21:40:25.943069+00:00",
+  "status": "implemented; live NVIDIA inference remains unverified",
+  "typecheck": "passed",
+  "unit": {
+    "tests": 56,
+    "pass": 56,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "installedOpenCode": {
+    "tests": 2,
+    "pass": 2,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "desktop": {
+    "startTime": "2026-11-07T21:35:20.497Z",
+    "duration": 59487.153999999995,
+    "expected": 12,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "development": {
+    "startTime": "2026-11-07T21:34:42.191Z",
+    "duration": 37279.046,
+    "expected": 4,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "packaged": {
+    "startTime": "2026-11-07T21:34:06.439Z",
+    "duration": 34771.193,
+    "expected": 5,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "totalAutomatedChecks": 79,
+  "nativeRuntime": {
+    "electron": "45.2.3",
+    "node": "24.22.2",
+    "abi": 150,
+    "napi": 10,
+    "nodePty": "1.1.0",
+    "prebuiltConptyBindingLoaded": true,
+    "sourceRebuildClaimed": false
+  },
+  "catalogue": {
+    "snapshotModels": 8943,
+    "projectModels": 103,
+    "combinedModels": 8830,
+    "providerIntegrations": 239,
+    "configuredEnabled": 51,
+    "health": {
+      "SETUP_REQUIRED": 8779,
+      "CONFIGURED": 50,
+      "ERROR": 1
+    },
+    "publicSnapshotPackaged": true,
+    "packagedDigestMatches": true
+  },
+  "artifacts": [
+    {
+      "path": "release/Milo-Setup-0.5.0-x64.exe",
+      "bytes": 153468535,
+      "sha256": "2acdddfea2fc560c51127478699eb252e88ecd29b994a0568ebcff8a79eecd13"
+    },
+    {
+      "path": "release/win-unpacked/resources/app.asar",
+      "bytes": 216270251,
+      "sha256": "dd53bb7ae7f02a57ffb283eff4857df5b91ab16386021e98371bd97f17e8eed2"
+    },
+    {
+      "path": "release/win-unpacked/resources/opencode-catalog.json",
+      "bytes": 1798762,
+      "sha256": "2bc06971ab9f7ab6fffffcfb217c01f962248d1189d1492be24bdc47b2f0c92b"
+    }
+  ],
+  "installer": {
+    "stage": "Install",
+    "attempted": true,
+    "installed": false,
+    "removedExistingSoftware": false,
+    "reason": "An existing Milo installation, shortcut, or test target exists. Refusing to overwrite it."
+  },
+  "inference": {
+    "evidence": "free-nvidia-comparison.json",
+    "provider": "nvidia",
+    "model": "google/gemma-4-31b-it#none",
+    "promptSubmissions": 3,
+    "result": "Milo/API Build, native CLI Plan and equivalent native CLI Build each timed out after 60 seconds",
+    "otherModelsInvoked": false,
+    "billingVerified": false,
+    "noAdditionalLiveRequestsDuringReleaseVerification": true
+  },
+  "mockWire": "real OpenCode 2.0.32 runtime and tools, local HTTP mock; not live NVIDIA inference",
+  "nativeAuth": "mocked handoff/cancel/return verified; human sign-in and account switching not performed",
+  "tlsBypass": false,
+  "otherRuntimeAgents": false,
+  "git": {
+    "branch": "master",
+    "remoteConfigured": false,
+    "pushed": false,
+    "sourceCommit": "4fdcabdeb00504afcd1833f3c3bd03e22cb1d81c"
+  }
+}

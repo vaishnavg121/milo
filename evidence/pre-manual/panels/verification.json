@@ -1,0 +1,15 @@
+{
+  "version": "0.5.2",
+  "appAsarSha256": "398f964bc59c4993357895d6be5671386bf220e915e16051c70eecf73c6b94ba",
+  "root": "C:\\Users\\gvnag\\AppData\\Local\\Temp\\milo-qa-dock-BHxWL0",
+  "promptSubmissions": 0,
+  "terminal": {
+    "id": "3ecb38b0-634a-4f6d-b46c-12fc56fbfb39",
+    "pid": 41180,
+    "cwd": "C:\\Users\\gvnag\\AppData\\Local\\Temp\\milo-qa-dock-BHxWL0\\workspace"
+  },
+  "terminalAliveAfter15DockCycles": true,
+  "unsavedEditorPreserved": true,
+  "rendererErrors": [],
+  "terminalClosedWithApp": true
+}

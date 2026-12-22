@@ -1,0 +1,163 @@
+import { BrowserWindow, WebContentsView, session, Menu } from 'electron';
+import { randomUUID } from 'node:crypto';
+import { previewURL } from './policy';
+import { applicationURL, restorableBrowserURL, browserAddress } from './urlRouting';
+import type { PreviewState, PreviewOperations } from '../shared/browser';
+type SavedTab = { id: string; url: string; title: string; zoom: number; closed?: boolean };
+type Tab = { view: WebContentsView; error: string; attached: boolean; popupURL: string | null; httpOrigins: Set<string>; favicon: string | null; faviconFor: string };
+type Options = {
+  open?: (url: string, id?: string) => Promise<boolean>;
+  openTab?: (url: string) => Promise<boolean>;
+  read?: () => SavedTab[];
+  save?: (tabs: SavedTab[]) => void;
+  restore?: () => boolean;
+  initialZoom?: () => number;
+};
+export class BrowserPreview {
+  private tabs = new Map<string, Tab>();
+  private stored: SavedTab[] | null = null;
+  private isolated: Electron.Session | null = null;
+  constructor(private host: () => BrowserWindow | null, private options: Options = {}) {}
+  private records() { return this.stored ||= (this.options.read?.() || []).slice(0,24); }
+  private remember(id: string, closed = false) {
+    const tab = this.tabs.get(id), wc = tab?.view.webContents;
+    if (!wc || wc.isDestroyed()) return;
+    const url = restorableBrowserURL(wc.getURL());
+    const rest = this.records().filter(t => t.id !== id);
+    this.stored = url ? [...rest, {id,url,title:wc.getTitle().slice(0,100),zoom:wc.getZoomFactor(),closed}].slice(-24) : rest;
+    try { this.options.save?.(this.stored); } catch { tab!.error='This browser address could not be saved. Reloading the page is still available.'; }
+  }
+  private ensure(id: string) {
+    const existing = this.tabs.get(id);
+    if (existing && !existing.view.webContents.isDestroyed()) return existing;
+    if(existing)this.tabs.delete(id);
+    if (this.tabs.size >= 8) throw Error('Close a browser tab before opening another (maximum eight).');
+    if (!this.isolated) {
+      const isolated = session.fromPartition('milo-preview');
+      isolated.setPermissionRequestHandler((_wc,_p,callback)=>callback(false));
+      isolated.setPermissionCheckHandler(()=>false);
+      isolated.setDevicePermissionHandler(()=>false);
+      isolated.setDisplayMediaRequestHandler((_request,callback)=>callback({}));
+      isolated.on('will-download', event=>event.preventDefault());
+      isolated.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(details,callback)=>{
+        let blocked=false;
+        try {blocked=applicationURL(details.url).kind==='authentication';}catch{blocked=true;}
+        if(blocked){const tab=[...this.tabs.values()].find(t=>t.view.webContents.id===details.webContentsId);if(tab)tab.error='Authentication requires the system browser. Use Open in External Browser.';}
+        callback({cancel:blocked});
+      });
+      this.isolated = isolated;
+    }
+    const view = new WebContentsView({ webPreferences: { session:this.isolated,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,allowRunningInsecureContent:false,navigateOnDragDrop:false,backgroundThrottling:true } });
+    const tab: Tab = {view,error:'',attached:false,popupURL:null,httpOrigins:new Set(),favicon:null,faviconFor:''};
+    this.tabs.set(id,tab);
+    const wc = view.webContents;
+    wc.setZoomFactor(this.options.initialZoom?.() || 1);
+    wc.setWindowOpenHandler(({url})=>{
+      try { tab.popupURL = applicationURL(url).url; } catch { tab.error='Blocked unsupported popup.'; }
+      return {action:'deny'};
+    });
+    const guard=(event: Electron.Event,url:string)=>{
+      try {
+        const route=applicationURL(previewURL(url));
+        if (route.kind==='authentication' || (route.kind==='insecure'&&!tab.httpOrigins.has(new URL(url).origin))) {
+          event.preventDefault();
+          tab.error = route.kind==='authentication' ? 'Authentication requires the system browser.' : 'This HTTP page needs confirmation.';
+          void this.options.open?.(route.url,id).catch(()=>{tab.error='Navigation could not be completed.';});
+        }
+      } catch { event.preventDefault();tab.error='Blocked unsupported browser navigation.'; }
+    };
+    wc.on('will-navigate',guard);wc.on('will-redirect',guard);
+    wc.on('will-frame-navigate',event=>{
+      if (event.isMainFrame || event.url==='about:blank') return;
+      try { if(applicationURL(previewURL(event.url)).kind==='authentication') event.preventDefault(); }
+      catch { event.preventDefault(); }
+    });
+    wc.on('context-menu',(_event,params)=>{
+      if (!params.linkURL) return;
+      try { const url=applicationURL(params.linkURL).url;Menu.buildFromTemplate([{label:'Open link in new Milo tab',click:()=>{void this.options.openTab?.(url).catch(()=>{tab.error='The new browser tab could not be opened. Close a tab and try again.';});}}]).popup({window:this.host()||undefined}); } catch {}
+    });
+    wc.on('did-fail-load',(_event,code,_desc,_url,main)=>{if(main&&code!==-3)tab.error=`Navigation failed (${code}). Check the address or server, then reload.`;});
+    wc.on('render-process-gone',()=>{tab.error='Browser renderer stopped. Reload to retry.';});
+    wc.on('did-navigate',()=>this.remember(id));
+    wc.on('did-navigate-in-page',()=>this.remember(id));
+    wc.on('page-title-updated',()=>this.remember(id));
+    wc.on('did-start-navigation',(_e,_url,inPlace,main)=>{if(main&&!inPlace){tab.favicon=null;tab.faviconFor='';}});
+    wc.on('page-favicon-updated',(_event,icons)=>void this.favicon(tab,icons));
+    wc.on('login',(event,_details,_authInfo,callback)=>{event.preventDefault();callback();tab.error='This page requires authentication. Use Open in External Browser.';});
+    wc.on('before-input-event',(event,input)=>{
+      if(input.type!=='keyDown'||!(input.control||input.meta)||!['+','=','-','0'].includes(input.key))return;
+      event.preventDefault();void this.action(input.key==='0'?'zoom-reset':input.key==='-'?'zoom-out':'zoom-in',undefined,id).catch(()=>{tab.error='Page zoom could not be changed.';});
+    });
+    view.setVisible(false);
+    const saved=this.options.restore?.()!==false ? this.records().find(t=>t.id===id) : undefined;
+    if(saved) {
+      try { const safe=restorableBrowserURL(saved.url);if(safe){wc.setZoomFactor(Math.max(.5,Math.min(2.5,saved.zoom||1)));void wc.loadURL(safe).catch(()=>{});} } catch {}
+    }
+    return tab;
+  }
+  create() { const id=`browser:${randomUUID()}`;this.ensure(id);return this.state(id); }
+  list() { return [...this.tabs.keys()].map(id=>this.state(id)); }
+  httpApproved(id: string | undefined,url:string) {return !!id&&!!this.tabs.get(id)?.httpOrigins.has(new URL(url).origin);}
+  navigate(id:string,url:string) {
+    const route=applicationURL(previewURL(url));
+    if(route.kind==='authentication')throw Error('Authentication must use the system browser.');
+    const tab=this.ensure(id);tab.error='';
+    if(route.kind==='insecure')tab.httpOrigins.add(new URL(route.url).origin);
+    void tab.view.webContents.loadURL(route.url).catch(()=>{});
+    return this.state(id);
+  }
+  /** A page icon as a data URL: http(s) or data images only, at most 64 KB, through the tab's own session. */
+  private async favicon(tab: Tab, icons: string[]) {
+    const url = icons.find((u) => /^(https?:|data:image\/)/i.test(u));
+    if (!url || url === tab.faviconFor) return;
+    tab.faviconFor = url;
+    try {
+      if (url.startsWith('data:')) { tab.favicon = url.length <= 90_000 ? url : null; return; }
+      const response = await this.isolated!.fetch(url, { signal: AbortSignal.timeout(4000), redirect: 'follow' });
+      const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!response.ok || !/^image\/(png|x-icon|vnd\.microsoft\.icon|gif|jpeg|webp|svg\+xml)$/.test(type)) return;
+      const body = Buffer.from(await response.arrayBuffer());
+      if (body.length > 65_536 || tab.faviconFor !== url) return;
+      // SVG is shown through <img> only, where scripts never run.
+      tab.favicon = `data:${type};base64,${body.toString('base64')}`;
+    } catch { /* no icon: the tab shows a generic one */ }
+  }
+  state(id='browser'): PreviewState {
+    const tab=this.tabs.get(id),wc=tab?.view.webContents;
+    const live=wc&&!wc.isDestroyed()?wc:null;
+    return {id,url:live?.getURL()||'',title:live?.getTitle()||'',zoom:live?.getZoomFactor()||1,popupURL:tab?.popupURL||null,loading:live?.isLoading()||false,error:tab?.error||'',canBack:live?.navigationHistory.canGoBack()||false,canForward:live?.navigationHistory.canGoForward()||false,favicon:tab?.favicon||null};
+  }
+  async action(action: PreviewOperations['preview.action']['input']['action'],url?:string,id='browser') {
+    if(action==='hide'){const t=this.tabs.get(id);if(t?.view.webContents.isFocused())this.host()?.webContents.focus();t?.view.setVisible(false);return this.state(id);}
+    const tab=this.ensure(id),wc=tab.view.webContents;
+    if(action==='state')return this.state(id);
+    tab.error='';
+    if(action==='open') { const target=browserAddress(url||'');if(this.options.open)await this.options.open(target,id);else this.navigate(id,target); }
+    else if(action==='reload')wc.reload();
+    else if(action==='stop')wc.stop();
+    else if(action==='back'&&wc.navigationHistory.canGoBack())wc.navigationHistory.goBack();
+    else if(action==='forward'&&wc.navigationHistory.canGoForward())wc.navigationHistory.goForward();
+    else if(action==='popup'&&tab.popupURL){const popup=tab.popupURL;tab.popupURL=null;await this.options.openTab?.(popup);}
+    else if(action.startsWith('zoom-')) {const levels=[.5,.75,.9,1,1.1,1.25,1.5,1.75,2,2.5],current=wc.getZoomFactor();const next=action==='zoom-reset'?1:action==='zoom-in'?(levels.find(v=>v>current+.01)||2.5):([...levels].reverse().find(v=>v<current-.01)||.5);wc.setZoomFactor(next);this.remember(id);}
+    return this.state(id);
+  }
+  bounds(rect: PreviewOperations['preview.bounds']['input']) {
+    const host=this.host(),tab=this.tabs.get(rect.id||'browser');if(!host||!tab)return false;
+    if(!tab.attached){host.contentView.addChildView(tab.view);tab.attached=true;}
+    const zoom=host.webContents.getZoomFactor(),[w,h]=host.getContentSize();
+    const x=Math.max(0,Math.min(w,Math.round(rect.x*zoom))),y=Math.max(Math.round(48*zoom),Math.min(h,Math.round(rect.y*zoom)));
+    const width=Math.max(0,Math.min(w-x,Math.round(rect.width*zoom))),height=Math.max(0,Math.min(h-y,Math.round(rect.height*zoom)));
+    tab.view.setBounds({x,y,width,height});
+    if(!rect.visible&&tab.view.webContents.isFocused())host.webContents.focus();
+    tab.view.setVisible(rect.visible&&width>=50&&height>=40&&host.isVisible()&&!host.isMinimized());
+    return true;
+  }
+  closeTab(id:string,closed=true) {
+    const tab=this.tabs.get(id);if(!tab)return true;
+    this.remember(id,closed);
+    if(tab.attached&&this.host()&&!this.host()!.isDestroyed())this.host()!.contentView.removeChildView(tab.view);
+    if(!tab.view.webContents.isDestroyed())tab.view.webContents.close({waitForBeforeUnload:false});
+    this.tabs.delete(id);return true;
+  }
+  close() {for(const id of [...this.tabs.keys()])this.closeTab(id,false);}
+}

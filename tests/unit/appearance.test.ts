@@ -1,0 +1,118 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  contrast,
+  defaultStudio,
+  defaultLayout,
+  palettes,
+  readableAccent,
+  resolveTheme,
+  studioForLegacy,
+} from '../../src/shared/appearance';
+import { schemas } from '../../src/shared/validation';
+import { Repository } from '../../src/main/database';
+
+test('all base themes and palette accents produce readable foregrounds', () => {
+  assert.equal(contrast('#000000', '#ffffff'), 21);
+  assert.equal(contrast('#777777', '#777777'), 1);
+  for (const palette of palettes)
+    for (const base of ['dark', 'light', 'black'] as const) {
+      const resolved = resolveTheme({ ...defaultStudio, base, colors: palette.colors });
+      assert.ok(contrast(resolved.accentText, resolved.surface) >= 4.5, `${palette.name}/${base}`);
+      assert.ok(contrast(resolved.onAccent, resolved.primary) >= 4.5, `${palette.name} button`);
+    }
+  for (const color of ['#000000', '#ffffff', '#777777', '#ff0000', '#0000ff', '#00ff00'])
+    for (const background of ['#20212b', '#ffffff', '#111116'])
+      assert.ok(contrast(readableAccent(color, background), background) >= 4.5);
+});
+test('single, dual, triple accents and System resolution stay independent', () => {
+  const single = resolveTheme({ ...defaultStudio, accentMode: 'single' });
+  assert.equal(single.secondary, single.primary);
+  assert.equal(single.tertiary, single.primary);
+  const dual = resolveTheme({...defaultStudio,accentMode:'dual'});
+  assert.notEqual(dual.secondary, dual.primary);
+  assert.equal(dual.tertiary, dual.primary);
+  const triple = resolveTheme({ ...defaultStudio, accentMode: 'triple' });
+  assert.equal(triple.tertiary, defaultStudio.colors[2]);
+  assert.equal(resolveTheme({ ...defaultStudio, base: 'system' }, true).base, 'light');
+  assert.equal(resolveTheme({ ...defaultStudio, base: 'system' }, false).base, 'dark');
+});
+test('unset studio preferences use animated Aurora and saved themes take precedence', () => {
+  assert.equal(studioForLegacy('obsidian'), defaultStudio);
+  assert.equal(defaultStudio.background, 'aurora');
+  assert.equal(defaultStudio.motion, 'normal');
+  assert.equal(studioForLegacy('warm').palette, 'sunset');
+  assert.equal(studioForLegacy('warm').motion, 'off');
+  const custom = { ...defaultStudio, base: 'light' as const };
+  assert.equal(studioForLegacy('warm', custom), custom);
+});
+test('theme and panel IPC extensions reject CSS injection and unsafe values', () => {
+  const valid = schemas['preferences.update'].safeParse({
+    themeStudio: defaultStudio,
+    workspaceLayout: defaultLayout,
+    chatHistoryCollapsed: true,
+  });
+  assert.ok(valid.success);
+  for (const patch of [
+    { colors: ['url(https://evil.example)', '#ffffff', '#000000'] },
+    { gradientIntensity: 101 },
+    { animationSpeed: 0 },
+    { motion: 'ignore-system' },
+    { extra: 'no' },
+  ])
+    assert.equal(
+      schemas['preferences.update'].safeParse({ themeStudio: { ...defaultStudio, ...patch } })
+        .success,
+      false,
+    );
+  assert.equal(
+    schemas['preferences.update'].safeParse({ workspaceLayout: { ...defaultLayout, explorer: 90 } })
+      .success,
+    false,
+  );
+  assert.equal(
+    schemas['preferences.update'].safeParse({
+      workspaceLayout: { ...defaultLayout, projectId: '../outside' },
+    }).success,
+    false,
+  );
+});
+test('appearance and workspace settings survive reopen without migrating or changing project data', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'milo-appearance-')),
+    filename = join(directory, 'milo.sqlite3');
+  let repo = new Repository(filename);
+  try {
+    const project = repo.createProject('Existing source', 'Preserve me', null);
+    const chat = repo.createChat('Existing conversation', project.id);
+    repo.saveMessage(chat.id, 'Keep this content.');
+    const theme = {
+      ...defaultStudio,
+      base: 'black' as const,
+      palette: 'cosmic' as const,
+      colors: palettes[4].colors,
+      accentMode: 'triple' as const,
+    };
+    const layout = { ...defaultLayout, projectId: project.id, focus: true, agent: 34 };
+    repo.updatePreferences({
+      themeStudio: theme,
+      workspaceLayout: layout,
+      chatHistoryCollapsed: true,
+    });
+    repo.close();
+    repo = new Repository(filename);
+    assert.deepEqual(repo.preferences().themeStudio, theme);
+    assert.deepEqual(repo.preferences().workspaceLayout, layout);
+    assert.equal(repo.chat(chat.id).messages[0].content, 'Keep this content.');
+    assert.equal(repo.project(project.id).description, 'Preserve me');
+    assert.equal(
+      (repo.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version,
+      8,
+    );
+  } finally {
+    repo.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

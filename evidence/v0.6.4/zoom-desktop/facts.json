@@ -1,0 +1,13 @@
+{
+  "nativeZoom": true,
+  "plus": true,
+  "equal": true,
+  "minus": true,
+  "reset": true,
+  "picker": true,
+  "search": true,
+  "settings": true,
+  "persisted": 2,
+  "noDuplicateSteps": true,
+  "externalInference": 0
+}

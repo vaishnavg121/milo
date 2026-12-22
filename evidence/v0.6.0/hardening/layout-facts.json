@@ -1,0 +1,53 @@
+{
+  "width": 900,
+  "controls": [
+    {
+      "name": "OpenCode",
+      "x": 336.3333435058594,
+      "right": 375.3750114440918,
+      "bottom": 98.83333587646484
+    },
+    {
+      "name": "Local notes",
+      "x": 380.375,
+      "right": 417.1979179382324,
+      "bottom": 98.83333587646484
+    },
+    {
+      "name": "Chat",
+      "x": 718.9479370117188,
+      "right": 765.2396049499512,
+      "bottom": 88.94791793823242
+    },
+    {
+      "name": "Work",
+      "x": 767.2396240234375,
+      "right": 817.3333740234375,
+      "bottom": 88.94791793823242
+    },
+    {
+      "name": "Copy conversation",
+      "x": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    {
+      "name": "Export conversation",
+      "x": 828,
+      "right": 853,
+      "bottom": 88.08333587646484
+    },
+    {
+      "name": "Pin chat",
+      "x": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    {
+      "name": "Chat actions",
+      "x": 855,
+      "right": 880,
+      "bottom": 86.08333587646484
+    }
+  ]
+}

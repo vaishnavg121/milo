@@ -1,0 +1,13 @@
+> milo-desktop@0.3.0 test:packaged C:\Users\gvnag\Documents\ChatGPT\Milo
+> playwright test -c playwright.packaged.config.ts
+
+
+Running 2 tests using 1 worker
+
+(node:114944) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\packaged\application.spec.ts:6:1 › packaged Milo runs locally, keeps data across restart, and handles close (4.1s)
+
+  ok 2 tests\packaged\workspace.spec.ts:9:1 › packaged workspace bundles Monaco workers and native ConPTY; real edits, shell, Git and restart work offline (18.8s)
+
+  2 passed (23.5s)

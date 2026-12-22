@@ -1,0 +1,231 @@
+/* Shared geometry uses the existing live Theme Studio palette. */
+.button,
+.icon-button,
+.nav-item,
+.recent-item,
+.dock-tab,
+.choice-select {
+  border-radius: var(--radius-sm);
+}
+.button {
+  font-size: 13px;
+  min-height: 36px;
+}
+.icon-button {
+  min-width: 32px;
+  min-height: 32px;
+}
+.button-primary {
+  background: var(--accent);
+}
+.dialog,
+.composer-popover,
+.dropdown-menu,
+.choice-menu {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+.toast {
+  border-radius: var(--radius);
+  background: var(--raised);
+  border: 1px solid var(--border-strong);
+  font-size: 13px;
+}
+.project-card,
+.search-dialog {
+  border-radius: var(--radius);
+}
+.sidebar .eyebrow,
+.sidebar-section-label {
+  font-size: var(--text-sm);
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+button:disabled {
+  cursor: default;
+}
+.composer-popover {
+  overflow: hidden;
+}
+.selection-stage {
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.selection-model-list {
+  max-height: min(260px, 40vh) !important;
+}
+.selection-model-list [role='option'] {
+  margin-bottom: 3px;
+}
+.model-chip > svg {
+  flex-shrink: 0;
+}
+.dialog {
+  max-width: calc(100vw - 24px);
+}
+.zoom-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.zoom-controls select {
+  max-width: 100px;
+}
+@media (max-width: 780px) {
+  .button {
+    white-space: normal;
+  }
+  .chat-header {
+    flex-wrap: wrap;
+  }
+}
+
+.picker-actions,
+.picker-filters {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.picker-filters select {
+  min-width: 0;
+  flex: 1;
+  max-width: 50%;
+  height: 34px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.selection-stage {
+  padding: 3px;
+}
+
+.context-chip {
+  font-size: 12px;
+  gap: 6px;
+  min-height: 34px;
+}
+.context-ring {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  fill: none;
+  stroke-width: 2.5;
+}
+.context-track {
+  stroke: var(--border-strong);
+}
+.context-fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+.context-ring[data-tone='warning'] .context-fill {
+  stroke: var(--context-warning, #cda55f);
+}
+.context-ring[data-tone='danger'] .context-fill {
+  stroke: var(--danger);
+}
+.composer-popover progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}
+
+.theme-live-preview {
+  position: relative;
+  isolation: isolate;
+  background: var(--bg);
+  overflow: hidden;
+}
+.preview-sidebar {
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.preview-composer {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+/* The preview shares the app background layers and geometry. */
+/* Surface tokens are shared by the shell, menus and workspace controls. */
+* {
+  scrollbar-color: var(--border-strong) var(--bg);
+  scrollbar-width: thin;
+}
+
+.desktop-main {
+  grid-column: 2;
+}
+.sidebar[data-sidebar-mode='hover'] {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 60;
+  width: 68px;
+  transition: width var(--fast) var(--ease);
+  box-shadow: none;
+}
+.sidebar[data-sidebar-mode='hover'][data-peek='true'] {
+  width: min(var(--sidebar-position), calc(100vw - 32px));
+  box-shadow: var(--shadow);
+}
+.sidebar-layout-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  background: var(--raised);
+  border: 1px solid var(--border-strong);
+}
+.sidebar-layout-menu button {
+  min-height: 36px;
+  text-align: left;
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+.sidebar-layout-menu button:hover,
+.sidebar-layout-menu button[aria-checked='true'] {
+  background: var(--selected);
+}
+
+/* Context details remain scrollable while their header stays visible. */
+.composer-popover:has(.context-details) {overflow-y:auto;}
+.composer-popover:has(.context-details) > header {position:sticky;top:0;background:var(--surface);z-index:1;}
+.composer-popover:has(.context-details) > :not(header) {flex-shrink:0;}
+
+.context-details {display:grid;grid-template-columns:minmax(100px,0.85fr) minmax(0,1.15fr);gap:7px 12px;align-items:start;margin:4px 0;}
+.context-details dt {font-size:12px;margin:0;line-height:1.45;}
+.context-details dd {font-size:12px;margin:0;line-height:1.45;overflow-wrap:anywhere;}
+.composer-popover:has(.context-details) > p {font-size:12px;}
+.composer-popover progress {appearance:none;border:0;border-radius:4px;overflow:hidden;}
+.composer-popover progress::-webkit-progress-bar {background:var(--border-strong);}
+.composer-popover progress::-webkit-progress-value {background:var(--accent);}
+
+/* Picker rows own their geometry; flex items must never collapse into each other. */
+.picker-search-input {display:block;width:100%;min-width:0;box-sizing:border-box;padding:10px 12px;min-height:40px;margin-bottom:8px;}
+.provider-options {gap:6px;padding:3px;scrollbar-gutter:stable;overscroll-behavior:contain;}
+.composer-popover .provider-options button {display:flex;flex-direction:column;align-items:stretch;justify-content:center;flex:0 0 auto;min-height:58px;width:100%;padding:10px 12px;gap:4px;white-space:normal;line-height:1.4;}
+.provider-title {display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere;}
+.provider-options small {font-size:12px;line-height:1.4;}
+.selection-options > button {flex-shrink:0;}
+.model-chip {cursor:pointer;}
+.model-chip:hover {background:var(--hover);}
+.model-chip:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+
+:root[data-background='solid'] .ambient-background i,
+:root[data-background='solid'] .preview-atmosphere i { animation: none; will-change: auto; }

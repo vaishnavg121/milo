@@ -1,0 +1,279 @@
+/* Shared account panel, picker footer and runtime notes (0.8.2). */
+
+.account-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.account-status-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.account-status-line .account-evidence {
+  margin: 0;
+  flex: 1 1 12em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.account-status-line small {
+  color: var(--muted);
+}
+.account-state {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint, var(--muted));
+}
+.account-state.is-signed-in {
+  background: #8db69b;
+}
+.account-state.is-signed-out,
+.account-state.is-unchecked {
+  background: var(--faint, var(--muted));
+}
+.account-state.is-checking {
+  background: var(--accent);
+}
+.account-state.is-expired,
+.account-state.is-error {
+  background: var(--danger);
+}
+.account-note {
+  margin: 0;
+  font-size: 12px;
+}
+.account-guide {
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.account-guide ol {
+  margin: 0 0 8px;
+  padding-left: 1.2em;
+  line-height: 1.6;
+  font-size: 13px;
+}
+.account-key {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.account-key p {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+/* "Signed in · Manage" at the bottom of a model picker. */
+.account-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 2px 0;
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+.account-footer-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-footer button {
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: 12px;
+  color: var(--accent-text);
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.account-footer button:focus-visible,
+.runtime-notes button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* One line per runtime that can't run, with one action. */
+.runtime-switch button[data-availability='off'] {
+  opacity: 0.72;
+}
+.runtime-switch button[data-availability]:not([data-availability='ok'])::after {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 5px;
+  border-radius: 50%;
+  vertical-align: middle;
+  background: var(--muted);
+}
+.runtime-switch button[data-availability='warn']::after {
+  background: var(--danger);
+}
+.runtime-notes {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.runtime-notes li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.runtime-note-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.runtime-notes button {
+  flex: 0 0 auto;
+  font: inherit;
+  color: var(--accent-text);
+  background: none;
+  border: 0;
+  padding: 0 4px;
+  cursor: pointer;
+}
+.model-chip[data-unavailable] .model-choice-label {
+  color: var(--danger);
+}
+
+/* Small widths and 200% zoom: popover rows truncate instead of overflowing. */
+.quick-model-row > button[role='option'] {
+  min-width: 0;
+}
+.quick-model-row > button[role='option'] strong,
+.quick-model-row > button[role='option'] small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-footer button,
+  .runtime-notes button {
+    transition: none;
+  }
+}
+
+/* Handoffs between agents in one conversation (0.9.1). */
+.handoff-panel {
+  border-top: 1px solid var(--border);
+  margin-top: 8px;
+  padding-top: 8px;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.handoff-panel h3 {
+  margin: 0;
+  font-size: 13px;
+}
+.handoff-panel p {
+  margin: 0;
+  line-height: 1.5;
+}
+.handoff-warnings,
+.handoff-omitted {
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--muted);
+}
+.handoff-review label {
+  display: grid;
+  gap: 4px;
+}
+.handoff-review textarea {
+  width: 100%;
+  min-height: 160px;
+  max-height: 40vh;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--code-bg);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 8px;
+}
+.handoff-event {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto 24px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.handoff-event summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.handoff-event summary small {
+  color: var(--faint, var(--muted));
+}
+.handoff-event dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 6px 0 0 18px;
+}
+.handoff-event dt {
+  color: var(--faint, var(--muted));
+}
+.handoff-event dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* v0.10.0: per-model connection readiness (tooltip lists each layer). */
+.ready-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  background: transparent;
+}
+.ready-dot[data-level='verified'] { background: var(--success); border-color: var(--success); }
+.ready-dot[data-level='ready'] { border-color: var(--success); }
+.ready-dot[data-level='pending'] { border-color: var(--accent-text); border-style: dashed; }
+.ready-dot[data-level='auth'] { background: var(--accent-text); border-color: var(--accent-text); }
+.ready-dot[data-level='unavailable'] { background: var(--danger); border-color: var(--danger); }
+.ready-dot[data-level='restricted'],
+.ready-dot[data-level='not-installed'] { border-color: var(--muted); opacity: 0.7; }
+.ready-dot[data-level='connecting'] { border-color: var(--muted); animation: ready-dot-pulse 1.2s ease-in-out infinite; }
+@keyframes ready-dot-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .ready-dot[data-level='connecting'] { animation: none; } }
+.quick-model-row [role='option'] > span:not(.ready-dot) { flex: 1; }
+.quick-picker .quick-model-row .ready-dot { flex: 0 0 8px; width: 8px; height: 8px; }
+/* The readiness dot replaces the older trailing availability mark. */
+.runtime-switch button[data-availability]::after { content: none !important; }
+.runtime-switch button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.provider-setup { display: grid; gap: 6px; }
+.quick-picker .provider-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 4px 6px; }
+.provider-row .provider-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.provider-row .provider-name > span:last-child { min-width: 0; }
+.provider-connect { display: grid; gap: 8px; }
+.provider-connect .connect-key { display: flex; gap: 8px; }
+.provider-connect .connect-key input { flex: 1; min-width: 0; }
+.provider-heading { display: flex; align-items: center; gap: 8px; margin: 0; }

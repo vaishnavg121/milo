@@ -1,0 +1,673 @@
+import { zoomSteps } from '../../../shared/zoom';
+import { useState, useEffect, useRef } from 'react';
+import { ModelDiagnostics } from '../components/ModelDiagnostics';
+import { AntigravitySettings } from '../components/AntigravitySettings';
+import { CliRuntimeSettings } from '../components/CliRuntimeSettings';
+import { JevSettings } from '../components/JevSettings';
+import { PerformanceSettings } from '../components/PerformanceSettings';
+import { ProjectIntelSettings } from '../components/ProjectIntelSettings';
+import { TypographySettings } from '../components/TypographySettings';
+import { PluginSettings } from '../components/PluginSettings';
+import { ConnectionManager } from '../components/ConnectionManager';
+import {
+  ActiveConnection,
+  ProviderInformation,
+  UsageSettings,
+} from '../components/RuntimeSettings';
+import type { CodingRuntime } from '../../../shared/antigravity';
+import { ThemeStudioView } from '../components/ThemeStudio';
+import type { Preferences } from '../../../shared/contracts';
+import { Button, PageHeader, Dialog } from '../components/ui';
+import { request, useMilo } from '../state';
+import { SettingsGroup, SettingsRow } from '../components/SettingsControls';
+import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
+import { defaultLayout } from '../../../shared/appearance';
+import { resetDockLayout } from '../../../shared/dock';
+import { NumberSetting } from '../components/NumberSetting';
+import { AdvancedSettings, DataPrivacySettings } from '../components/DataSettings';
+import { settingsSections, findSettings, type SettingsSection } from '../settingsRegistry';
+export function SettingsView({
+  openWorkspace,
+  initialSection,
+  initialTarget,
+  sectionConsumed,
+  chatId,
+  connectRuntime,
+  returnToPicker,
+  finishAntigravity,
+}: {
+  openWorkspace?: () => void;
+  initialSection?: string;
+  /** A selector inside that section to reveal (for example `#codex-management`). */
+  initialTarget?: string;
+  sectionConsumed?: () => void;
+  chatId?: string;
+  connectRuntime?: CodingRuntime;
+  returnToPicker?: () => void;
+  finishAntigravity?: (profileId: string, workspaceId: string) => Promise<void>;
+}) {
+  const { data, info, refresh, attempt, notify } = useMilo();
+  const [section, setSection] = useState<SettingsSection>(
+    () => (initialSection || data.preferences.settingsSection || 'general') as SettingsSection,
+  );
+  const [query, setQuery] = useState('');
+  const [profileId, setProfileId] = useState<string>();
+  const [preferredProfile, setPreferredProfile] = useState<string>();
+  useEffect(() => {
+    if (!chatId) return;
+    let live = true;
+    void request('runtime.get', { chatId })
+      .then(async (runtime) =>
+        runtime === 'antigravity' ? request('connections.current', { chatId }) : undefined,
+      )
+      .then((id) => {
+        if (live) setPreferredProfile(id);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [chatId]);
+  const [resetLayout, setResetLayout] = useState(false);
+  const results = findSettings(query);
+  const scroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (initialSection) navigate(initialSection as SettingsSection, initialTarget);
+    sectionConsumed?.();
+  }, [initialSection, initialTarget]);
+  const revealing = useRef<(() => void) | undefined>(undefined);
+  /**
+   * Bring a section into view once it is actually rendered and laid out (sections mount after the
+   * category switch, and some load data first): watch the content until the target appears, then
+   * scroll it to the top of the content area, focus it and highlight it briefly.
+   */
+  function reveal(selector: string) {
+    revealing.current?.();
+    const container = scroll.current;
+    if (!container) return;
+    const show = (target: HTMLElement) => {
+      let parent = target.parentElement;
+      while (parent) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+        parent = parent.parentElement;
+      }
+      // Two frames: the first lets the section finish layout, the second measures it.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          target.scrollIntoView({ block: 'start' });
+          target.focus({ preventScroll: true });
+          target.classList.remove('settings-target');
+          void target.offsetWidth;
+          target.classList.add('settings-target');
+          target.addEventListener('animationend', () => target.classList.remove('settings-target'), { once: true });
+        }),
+      );
+    };
+    const found = container.querySelector<HTMLElement>(selector);
+    if (found && found.offsetParent) return show(found);
+    const observer = new MutationObserver(() => {
+      const target = container.querySelector<HTMLElement>(selector);
+      if (target && target.offsetParent) {
+        stop();
+        show(target);
+      }
+    });
+    const stop = () => {
+      observer.disconnect();
+      container.removeEventListener('wheel', stop);
+      revealing.current = undefined;
+    };
+    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    // The user scrolling first wins: stop waiting.
+    container.addEventListener('wheel', stop, { once: true });
+    revealing.current = stop;
+  }
+  useEffect(() => () => revealing.current?.(), []);
+  function navigate(next: SettingsSection, selector?: string) {
+    const changed = next !== section;
+    setSection(next);
+    setQuery('');
+    void attempt(async () => {
+      await request('preferences.update', { settingsSection: next });
+      await refresh();
+    });
+    // A different section starts at its top; a target is revealed when it is ready.
+    if (changed || !selector) scroll.current?.scrollTo(0, 0);
+    if (selector) reveal(selector);
+  }
+
+  const [pending, setPending] = useState<Partial<Preferences>>({});
+  const preferences = { ...data.preferences, ...pending };
+  const tools = preferences.workspaceTools || {
+    editorFontSize: 14,
+    terminalFontSize: 14,
+    wordWrap: false,
+  };
+  const save = (value: Partial<Preferences>) => {
+    setPending((current) => ({ ...current, ...value }));
+    void attempt(async () => {
+      try {
+        await request('preferences.update', value);
+        await refresh();
+      } finally {
+        setPending((current) => {
+          const next = { ...current };
+          for (const key of Object.keys(value) as (keyof Preferences)[])
+            if (current[key] === value[key]) delete next[key];
+          return next;
+        });
+      }
+    });
+  };
+  return (
+    <div className="settings-page page-enter">
+      <PageHeader
+        eyebrow="MILO"
+        title="Settings"
+        description="Appearance, models, workspace tools and local data."
+        action={returnToPicker && <Button onClick={returnToPicker}>Back to conversation</Button>}
+      />
+      <div className="settings-control-center">
+        <aside className="settings-navigation">
+          <label className="settings-find">
+            <span>Find a Setting</span>
+            <input
+              type="search"
+              aria-label="Find a Setting"
+              placeholder="Search settings…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          {query && (
+            <div className="settings-search-results" aria-label="Settings search results">
+              {results.length ? (
+                results.map((result) => (
+                  <button
+                    key={result.label}
+                    onClick={() => navigate(result.section, result.selector)}
+                  >
+                    <strong>{result.label}</strong>
+                    <small>{settingsSections.find((s) => s[0] === result.section)?.[1]}</small>
+                  </button>
+                ))
+              ) : (
+                <p>No matching settings.</p>
+              )}
+            </div>
+          )}
+          <nav className="settings-categories" aria-label="Settings sections">
+            {settingsSections.map(([id, label]) => (
+              <Button key={id} aria-pressed={section === id} onClick={() => navigate(id)}>
+                {label}
+              </Button>
+            ))}
+          </nav>
+          <select
+            aria-label="Settings section"
+            className="settings-mobile-navigation"
+            value={section}
+            onChange={(e) => navigate(e.target.value as SettingsSection)}
+          >
+            {settingsSections.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </aside>
+        <div className="settings-content" ref={scroll}>
+          <div hidden={section !== 'models'}>
+            <ModelDiagnostics startConnecting={connectRuntime === 'opencode'} />
+            {section === 'models' && (
+              <AntigravitySettings
+                profileId={profileId}
+                manageConnections={() => navigate('accounts')}
+              />
+            )}
+            {section === 'models' && <CliRuntimeSettings runtime="codex" />}
+            {section === 'models' && <CliRuntimeSettings runtime="claude-code" />}
+            {section === 'models' && <CliRuntimeSettings runtime="cursor" />}
+            {section === 'models' && <PluginSettings />}
+            {section === 'models' && <PerformanceSettings />}
+            {section === 'models' && <JevSettings />}
+
+          </div>
+          {section === 'accounts' && (
+            <div>
+              <ConnectionManager
+                onSelect={setProfileId}
+                startSetup={connectRuntime === 'antigravity'}
+                preferredProfile={preferredProfile}
+                onReady={finishAntigravity}
+              />
+              <ActiveConnection chatId={chatId} />
+              <div className="settings-actions">
+                <Button onClick={() => navigate('models', '#antigravity-management')}>
+                  Runtime and installation settings
+                </Button>
+                {returnToPicker && <Button onClick={returnToPicker}>Return to conversation</Button>}
+              </div>
+            </div>
+          )}
+          {section === 'usage' && (
+            <div>
+              <UsageSettings chatId={chatId} />
+            </div>
+          )}
+          {section === 'about' && (
+            <div>
+              <ProviderInformation />
+            </div>
+          )}
+          <div hidden={section !== 'workspace'}>
+            {section === 'workspace' && <ProjectIntelSettings onOpenFile={openWorkspace} />}
+            <SettingsGroup
+              title="Editor"
+              description="Preferences apply to the existing Monaco editor."
+            >
+              <SettingsRow title="Editor font size" description="11–22 pixels.">
+                <NumberSetting
+                  label="Editor font size"
+                  min={11}
+                  max={22}
+                  value={tools.editorFontSize}
+                  change={(n) => save({ workspaceTools: { ...tools, editorFontSize: n } })}
+                />
+              </SettingsRow>
+              <SettingsRow
+                title="Wrap editor lines"
+                description="Wrap long lines to the width of the editor."
+              >
+                <input
+                  role="switch"
+                  aria-label="Wrap editor lines"
+                  type="checkbox"
+                  checked={tools.wordWrap}
+                  onChange={(e) =>
+                    save({ workspaceTools: { ...tools, wordWrap: e.target.checked } })
+                  }
+                />
+              </SettingsRow>
+              <SettingsRow
+                title="Restore editor defaults"
+                description="14px text with word wrap off."
+              >
+                <Button
+                  onClick={() =>
+                    save({ workspaceTools: { ...tools, editorFontSize: 14, wordWrap: false } })
+                  }
+                >
+                  Restore editor defaults
+                </Button>
+              </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="Terminal">
+              <SettingsRow
+                title="Terminal font size"
+                description="10–22 pixels. Uses the installed PowerShell shell."
+              >
+                <NumberSetting
+                  label="Terminal font size"
+                  min={10}
+                  max={22}
+                  value={tools.terminalFontSize}
+                  change={(n) => save({ workspaceTools: { ...tools, terminalFontSize: n } })}
+                />
+              </SettingsRow>
+              <SettingsRow
+                title="Session behavior"
+                description="Hiding or moving a terminal keeps it running. Closing a running terminal asks for confirmation."
+              >
+                <span className="settings-status">Protected close</span>
+              </SettingsRow>
+              <SettingsRow
+                title="Restore terminal default"
+                description="Restore terminal text to 14px."
+              >
+                <Button
+                  onClick={() => save({ workspaceTools: { ...tools, terminalFontSize: 14 } })}
+                >
+                  Restore terminal default
+                </Button>
+              </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="Panels and layout" id="workspace-layout">
+              <SettingsRow
+                title="Saved workspace layout"
+                description="Resize dividers, move tabs and split panes in Work. Layouts are saved per workspace."
+              >
+                <Button onClick={() => setResetLayout(true)}>Reset saved workspace layout</Button>
+              </SettingsRow>
+              <SettingsRow title="Open work tools" description="Return to your active workspace.">
+                <Button onClick={openWorkspace}>Open work tools</Button>
+              </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="Browser and Git" id="workspace-browser">
+              <SettingsRow
+                title="Browser preview"
+                description="Sandboxed browser tabs share the dock with Editor and Terminal. Remote pages have no Milo privileges."
+              >
+                <span className="settings-status">Sandbox enabled</span>
+              </SettingsRow>
+              <SettingsRow
+                title="Open ordinary links"
+                description="Applies only to links opened by Milo. OAuth uses the system browser."
+              >
+                <select
+                  aria-label="Open ordinary links"
+                  value={preferences.browserLinks || 'internal'}
+                  onChange={(e) =>
+                    save({ browserLinks: e.target.value as 'internal' | 'external' })
+                  }
+                >
+                  <option value="internal">In Milo</option>
+                  <option value="external">System browser</option>
+                </select>
+              </SettingsRow>
+              <SettingsRow
+                title="Restore browser pages"
+                description="Restore safe page addresses and zoom. Authentication pages, query strings and fragments are not saved."
+              >
+                <input
+                  aria-label="Restore browser pages"
+                  role="switch"
+                  type="checkbox"
+                  checked={preferences.browserRestore !== false}
+                  onChange={(e) => save({ browserRestore: e.target.checked })}
+                />
+              </SettingsRow>
+              <SettingsRow
+                title="Default browser zoom"
+                description="Page zoom is separate from Milo’s application zoom."
+              >
+                <select
+                  aria-label="Default browser zoom"
+                  value={preferences.browserZoom || 1}
+                  onChange={(e) => save({ browserZoom: Number(e.target.value) })}
+                >
+                  {[0.75, 1, 1.25, 1.5, 2].map((n) => (
+                    <option key={n} value={n}>
+                      {n * 100}%
+                    </option>
+                  ))}
+                </select>
+              </SettingsRow>
+              <SettingsRow
+                title="Git awareness"
+                description="View status and diffs. Milo does not stage, commit or push from the Git pane."
+              >
+                <span className="settings-status">Read-only</span>
+              </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="Permissions">
+              <SettingsRow
+                title="Chat and Work"
+                description="Chat denies agent tools. Work follows native OpenCode rules and asks for approvals. Build and Plan are separate primary-agent choices."
+              >
+                <span className="settings-status">Provider-enforced</span>
+              </SettingsRow>
+              <details className="permission-reference" id="permission-rules">
+                <summary>View Permission Rules</summary>
+                <ul>
+                  <li>Only the explicitly opened workspace is attached.</li>
+                  <li>Existing OpenCode denies remain enforced.</li>
+                  <li>External directories and subagent execution are denied.</li>
+                  <li>Approve or deny provider requests in the conversation.</li>
+                  <li>Build/Plan choice does not bypass Chat/Work permissions.</li>
+                </ul>
+              </details>
+            </SettingsGroup>
+          </div>
+          <div hidden={section !== 'appearance'}>
+            <ThemeStudioView />
+            {section === 'appearance' && <TypographySettings />}
+          </div>
+          <div hidden={section !== 'general'}>
+            <SettingsGroup title="Startup and defaults">
+              <SettingsRow title="When Milo opens">
+                <select
+                  aria-label="Startup behavior"
+                  value={preferences.startup || 'restore'}
+                  onChange={(event) =>
+                    save({ startup: event.target.value as 'restore' | 'new-chat' })
+                  }
+                >
+                  <option value="restore">Restore last conversation</option>
+                  <option value="new-chat">Open a new conversation</option>
+                </select>
+              </SettingsRow>
+              <SettingsRow
+                title="Default project"
+                description="Use a linked project folder for new conversations."
+              >
+                <select
+                  aria-label="Default project"
+                  value={
+                    data.projects.some((p) => p.id === preferences.defaultProjectId)
+                      ? preferences.defaultProjectId!
+                      : ''
+                  }
+                  onChange={(event) => save({ defaultProjectId: event.target.value || null })}
+                >
+                  <option value="">No project</option>
+                  {data.projects
+                    .filter((p) => p.directory)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </SettingsRow>
+              <SettingsRow title="Default chat mode">
+                <select
+                  aria-label="Default chat mode"
+                  value={preferences.defaultChatMode || 'chat'}
+                  onChange={(event) =>
+                    save({ defaultChatMode: event.target.value as 'chat' | 'work' })
+                  }
+                >
+                  <option value="chat">Chat</option>
+                  <option value="work">Work</option>
+                </select>
+              </SettingsRow>
+              <SettingsRow title="Automatic chat naming">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Automatic chat naming"
+                  checked={preferences.automaticChatNames !== false}
+                  onChange={(event) => save({ automaticChatNames: event.target.checked })}
+                />
+              </SettingsRow>
+              <SettingsRow title="Default browser">
+                <select
+                  aria-label="Default browser"
+                  value={preferences.browserLinks || 'internal'}
+                  onChange={(event) =>
+                    save({ browserLinks: event.target.value as 'internal' | 'external' })
+                  }
+                >
+                  <option value="internal">Milo browser</option>
+                  <option value="external">System browser</option>
+                </select>
+              </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="Interface" description="Make Milo comfortable on your display.">
+              <SettingsRow
+                title="Interface font"
+                description="Use system fonts available on Windows."
+              >
+                <select
+                  aria-label="Interface font"
+                  value={preferences.fontFamily || 'system'}
+                  onChange={(e) =>
+                    save({
+                      fontFamily: e.target.value as Preferences['fontFamily'],
+                      // A preset replaces a custom interface font chosen under Appearance → Typography.
+                      ...(preferences.typography?.ui ? { typography: { ...preferences.typography, ui: null } } : {}),
+                    })
+                  }
+                >
+                  <option value="system">System UI</option>
+                  <option value="segoe">Segoe UI</option>
+                  <option value="arial">Arial</option>
+                </select>
+              </SettingsRow>
+              <SettingsRow
+                title="Application zoom"
+                description="Ctrl+Plus and Ctrl+Minus adjust zoom; Ctrl+0 resets it."
+              >
+                <div className="zoom-controls">
+                  <Button
+                    type="button"
+                    aria-label="Zoom out"
+                    disabled={(preferences.zoomFactor || 1) <= 0.8}
+                    onClick={() =>
+                      void attempt(async () => {
+                        await request('app.zoom', { action: 'out' });
+                        await refresh();
+                      })
+                    }
+                  >
+                    −
+                  </Button>
+                  <select
+                    aria-label="Application zoom"
+                    value={preferences.zoomFactor || 1}
+                    onChange={(e) => save({ zoomFactor: Number(e.target.value) })}
+                  >
+                    {zoomSteps.map((z) => (
+                      <option key={z} value={z}>
+                        {z * 100}%
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    aria-label="Zoom in"
+                    disabled={(preferences.zoomFactor || 1) >= 2}
+                    onClick={() =>
+                      void attempt(async () => {
+                        await request('app.zoom', { action: 'in' });
+                        await refresh();
+                      })
+                    }
+                  >
+                    +
+                  </Button>
+                  <Button
+                    type="button"
+                    aria-label="Reset application zoom"
+                    onClick={() =>
+                      void attempt(async () => {
+                        await request('app.zoom', { action: 'reset' });
+                        await refresh();
+                      })
+                    }
+                  >
+                    Reset
+                  </Button>
+                </div>
+              </SettingsRow>
+              <SettingsRow
+                title="Sidebar behavior"
+                description="Pin it open, use an icon rail, or expand temporarily on hover."
+              >
+                <select
+                  aria-label="Sidebar mode"
+                  value={
+                    preferences.sidebarMode ||
+                    (preferences.sidebarCollapsed ? 'collapsed' : 'expanded')
+                  }
+                  onChange={(e) =>
+                    save({ sidebarMode: e.target.value as 'expanded' | 'collapsed' | 'hover' })
+                  }
+                >
+                  <option value="expanded">Expanded</option>
+                  <option value="collapsed">Collapsed</option>
+                  <option value="hover">Expand on Hover</option>
+                </select>
+              </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="Conversation behavior">
+              <SettingsRow
+                title="Send with Enter"
+                description="Enter sends an AI message or saves a local note. Shift+Enter adds a line. Ctrl+Enter always submits."
+              >
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Send with Enter"
+                  checked={preferences.sendWithEnter}
+                  onChange={(e) => save({ sendWithEnter: e.target.checked })}
+                />
+              </SettingsRow>
+              <SettingsRow
+                title="Draft retention"
+                description="Unsent conversation drafts are saved locally as you type, including when switching views."
+              >
+                <span className="settings-status">Always enabled</span>
+              </SettingsRow>
+            </SettingsGroup>
+            <KeyboardShortcuts />
+          </div>
+          <div hidden={section !== 'privacy'}>
+            <DataPrivacySettings />
+            <SettingsGroup
+              title="Connection privacy"
+              description="Conversations and settings are stored locally. When you send a prompt, the selected runtime and provider receive its content and any selected context."
+            />
+            <SettingsGroup
+              title="API-key storage"
+              description="Milo protects saved Gemini API keys with Windows encryption tied to your Windows user. OpenCode manages its own credentials."
+            />
+            <SettingsGroup
+              title="Browser and agent access"
+              description="The preview browser runs in a separate session. OpenCode follows workspace access rules and requests approval for supported actions. Antigravity coding is disabled."
+            />
+          </div>
+          <div hidden={section !== 'advanced'}>
+            <AdvancedSettings active={section === 'advanced'} />
+          </div>
+          {resetLayout && (
+            <Dialog title="Reset workspace layout?" close={() => setResetLayout(false)}>
+              <p>
+                Return saved panels to their default sizes and group open tool tabs together. Open
+                files, unsaved edits, terminal processes, browser sessions and conversations are
+                kept.
+              </p>
+              <div className="dialog-actions">
+                <Button onClick={() => setResetLayout(false)}>Keep layout</Button>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    const layouts = Object.fromEntries(
+                      Object.entries(data.preferences.dockLayouts || {}).map(([id, l]) => [
+                        id,
+                        resetDockLayout(l),
+                      ]),
+                    );
+                    save({
+                      dockLayouts: layouts,
+                      dockSize: 50,
+                      workspaceLayout: {
+                        ...defaultLayout,
+                        projectId: data.preferences.workspaceLayout?.projectId || null,
+                      },
+                      layoutResetRevision: (data.preferences.layoutResetRevision || 0) + 1,
+                    });
+                    setResetLayout(false);
+                  }}
+                >
+                  Reset layout
+                </Button>
+              </div>
+            </Dialog>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

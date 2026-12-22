@@ -1,0 +1,41 @@
+{
+  "width": 900,
+  "controls": [
+    {
+      "name": "Chat",
+      "x": 451.66668701171875,
+      "right": 499.9583549499512,
+      "bottom": 96.86458969116211
+    },
+    {
+      "name": "Work",
+      "x": 501.9583435058594,
+      "right": 554.0520935058594,
+      "bottom": 96.86458969116211
+    },
+    {
+      "name": "Copy conversation",
+      "x": 768,
+      "right": 796,
+      "bottom": 97.5
+    },
+    {
+      "name": "Export conversation",
+      "x": 798,
+      "right": 826,
+      "bottom": 97.5
+    },
+    {
+      "name": "Pin chat",
+      "x": 828,
+      "right": 856,
+      "bottom": 97.5
+    },
+    {
+      "name": "Chat actions",
+      "x": 858,
+      "right": 888,
+      "bottom": 98.5
+    }
+  ]
+}

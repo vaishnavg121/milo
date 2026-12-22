@@ -1,0 +1,53 @@
+{
+  "kind": "synthetic UI metadata; real Electron rendering",
+  "virtualized": true,
+  "singleCombinedChip": true,
+  "noWizardTabs": true,
+  "providerSearch": true,
+  "configuredProviderCatalogueDiscoverable": true,
+  "oneStepAtATime": true,
+  "automaticFinalCommit": true,
+  "backPreservesPending": true,
+  "dismissalPreservesDraft": true,
+  "contextSource": "last-response fixture; not session totals",
+  "popupZooms": [
+    0.8,
+    1,
+    1.25,
+    1.5
+  ],
+  "reducedMotion": true,
+  "narrowWindow": [
+    900,
+    640
+  ],
+  "connectAttempts": 2,
+  "nativeAuthLaunches": 1,
+  "inferenceRequests": 0,
+  "configurations": [
+    {
+      "workspaceId": "461fcc6e-5786-4cae-86ec-e6a9e29dc286",
+      "id": "11111111-1111-4111-a111-111111111111",
+      "providerId": "fixture",
+      "modelId": "plain",
+      "agentId": "plan",
+      "variantId": null
+    },
+    {
+      "workspaceId": "461fcc6e-5786-4cae-86ec-e6a9e29dc286",
+      "id": "11111111-1111-4111-a111-111111111111",
+      "providerId": "setup",
+      "modelId": "needs-setup",
+      "agentId": "plan",
+      "variantId": null
+    },
+    {
+      "workspaceId": "461fcc6e-5786-4cae-86ec-e6a9e29dc286",
+      "id": "11111111-1111-4111-a111-111111111111",
+      "providerId": "setup",
+      "modelId": "needs-setup",
+      "agentId": "plan",
+      "variantId": null
+    }
+  ]
+}

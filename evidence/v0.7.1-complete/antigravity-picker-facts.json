@@ -1,0 +1,110 @@
+{
+  "source": "real installed agy via packaged Milo main/preload/renderer; native dialog choices automated",
+  "inferenceRequests": 0,
+  "consumerSignInEnabled": false,
+  "absoluteExecutableSelection": true,
+  "detectedVersion": "1.5.8",
+  "protocolVersion": 1,
+  "server": "Antigravity ACP Server",
+  "nativeOptions": [
+    {
+      "id": "model",
+      "name": "Model",
+      "category": "model",
+      "currentValue": "gemini-3.8-flash",
+      "values": [
+        {
+          "value": "gemini-4-carbon",
+          "name": "Gemini 4 Carbon"
+        },
+        {
+          "value": "gemini-4-hydrogen",
+          "name": "Gemini 4 Hydrogen"
+        },
+        {
+          "value": "gemini-4-argon",
+          "name": "Gemini 4 Argon"
+        },
+        {
+          "value": "gemini-3.8-flash",
+          "name": "Gemini 3.8 Flash"
+        },
+        {
+          "value": "gemini-3.7-flash",
+          "name": "Gemini 3.7 Flash"
+        },
+        {
+          "value": "gemini-3.6-flash",
+          "name": "Gemini 3.6 Flash"
+        },
+        {
+          "value": "gemini-3.1-pro",
+          "name": "Gemini 3.1 Pro"
+        }
+      ]
+    },
+    {
+      "id": "thought_level",
+      "name": "Thinking Level",
+      "category": "thought_level",
+      "currentValue": "medium",
+      "values": [
+        {
+          "value": "low",
+          "name": "Low"
+        },
+        {
+          "value": "medium",
+          "name": "Medium"
+        },
+        {
+          "value": "high",
+          "name": "High"
+        }
+      ]
+    },
+    {
+      "id": "mode",
+      "name": "Mode",
+      "category": "mode",
+      "currentValue": "plan",
+      "values": [
+        {
+          "value": "default",
+          "name": "Default"
+        },
+        {
+          "value": "accept-edits",
+          "name": "Accept edits"
+        },
+        {
+          "value": "plan",
+          "name": "Plan"
+        }
+      ]
+    }
+  ],
+  "dynamicThinking": [
+    "low",
+    "medium",
+    "high"
+  ],
+  "authenticationMethods": [
+    {
+      "id": "gemini-api-key",
+      "name": "Gemini API key"
+    }
+  ],
+  "executionSupported": false,
+  "restartSameSession": true,
+  "sessionIdHash": "01b7db55da1be34a6ad8a77ffbd197335115b96c3f1acfcc33cc0776998fc1a5",
+  "modelAfterRestart": "gemini-3.8-flash",
+  "thinkingAfterRestart": "medium",
+  "modeAfterRestart": "plan",
+  "cliVersion": "1.5.8",
+  "beforeFixObservation": {
+    "sameSession": true,
+    "modelResetTo": "gemini-3.1-pro"
+  },
+  "passed": true
+}

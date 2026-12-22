@@ -1,0 +1,15 @@
+{
+  "verification": "partial",
+  "runtime": "installed OpenCode 2.0.32 through Milo AgentService and first-party v2 client",
+  "workspace": "new disposable temporary folder; removed after disconnect",
+  "attempts": [
+    {"provider":"nvidia","model":"minimaxai/minimax-m3.1-flash","catalogueInputCost":0,"catalogueOutputCost":0,"prompt":"Reply with exactly MILO_LIVE_READY. Do not use tools or access any files.","deadlineSeconds":60,"result":"Prompt accepted; no completed assistant response before deadline; real interrupt requested."},
+    {"provider":"google","modelSelection":"first discovered Gemma model whose reported input/output prices were both zero","prompt":"Reply with exactly MILO_LIVE_READY. Do not use tools or access any files.","deadlineSeconds":45,"result":"Real assistant message started with empty content; repeated session.retry.scheduled events; no completed response.","providerErrorType":"provider.transport","providerError":"SELF_SIGNED_CERT_IN_CHAIN: self signed certificate in certificate chain","cleanup":"Real interrupt requested, managed service disconnected, disposable folder removed."}
+  ],
+  "certificateValidationDisabled": false,
+  "paidFallbackUsed": false,
+  "otherRuntimeAgentUsed": false,
+  "liveApprovedFileModificationVerified": false,
+  "successfulLiveFollowupVerified": false,
+  "secretsCaptured": false
+}

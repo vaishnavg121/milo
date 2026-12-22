@@ -1,0 +1,46 @@
+{
+  "runs": [
+    {
+      "label": "normal",
+      "first": {
+        "wallTime": 1794524295218,
+        "time": 54.49999999999999,
+        "duration": 12000,
+        "transform": "matrix(0.99027, -0.139162, 0.139162, 0.99027, -40.9552, 0.00206689)",
+        "playState": "running"
+      },
+      "second": {
+        "wallTime": 1794524297549,
+        "time": 2375.5999999999995,
+        "duration": 12000,
+        "transform": "matrix(0.993291, -0.115642, 0.115642, 0.993291, -31.1343, 4.23156)",
+        "playState": "running"
+      },
+      "progress": 0.19342499999999996
+    },
+    {
+      "label": "fast",
+      "first": {
+        "wallTime": 1794524298544,
+        "time": 24.199999999999555,
+        "duration": 6000,
+        "transform": "matrix(0.990269, -0.139164, 0.139164, 0.990269, -40.9562, 0.00162973)",
+        "playState": "running"
+      },
+      "second": {
+        "wallTime": 1794524300775,
+        "time": 2254.3999999999996,
+        "duration": 6000,
+        "transform": "matrix(0.998626, -0.0524024, 0.0524024, 0.998626, -4.84639, 15.5528)",
+        "playState": "running"
+      },
+      "progress": 0.37170000000000003
+    }
+  ],
+  "fastProgressRatio": 1.9216750678557586,
+  "solidPixelIdentical": true,
+  "solidAnimations": 0,
+  "reducedMotion": true,
+  "restart": true,
+  "externalInference": 0
+}

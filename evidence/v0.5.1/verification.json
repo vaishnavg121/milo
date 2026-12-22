@@ -1,0 +1,133 @@
+{
+  "version": "0.5.1",
+  "recordedAt": "2026-11-08T08:12:05.764382+00:00",
+  "typecheck": "passed",
+  "unit": {
+    "tests": 59,
+    "pass": 59,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "installedOpenCode": {
+    "tests": 2,
+    "pass": 2,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "desktop": {
+    "startTime": "2026-11-08T08:05:16.313Z",
+    "duration": 71171.347,
+    "expected": 12,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "development": {
+    "startTime": "2026-11-08T08:04:35.581Z",
+    "duration": 39405.572,
+    "expected": 4,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "packaged": {
+    "startTime": "2026-11-08T08:03:54.999Z",
+    "duration": 39327.714,
+    "expected": 5,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "totalAutomatedChecks": 82,
+  "live": {
+    "provider": "nvidia",
+    "modelId": "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "variantId": null,
+    "promptSubmissions": 10,
+    "otherModelsInvoked": false,
+    "reportedInputPrice": 0,
+    "reportedOutputPrice": 0,
+    "mainBaselineMs": 1327,
+    "developmentCompletionMs": 1145,
+    "packagedBaselineMs": 1070,
+    "finalPackagedVersion": "0.5.1",
+    "sessionID": "ses_e45d8913effe0a0fXu6WL4kMFG",
+    "codingToolsVerified": true,
+    "initialCalculatorTestsPassed": 4,
+    "finalCalculatorTestsPassed": 6,
+    "independentPythonExitCode": 0,
+    "finalCodingApprovals": 3,
+    "modifiedFiles": [
+      "calculator.py",
+      "test_calculator.py"
+    ],
+    "buildPlanSameSession": true,
+    "followup": true,
+    "restartSameSession": true,
+    "readDenialVerified": true,
+    "cancellation": "interrupted",
+    "fileDigestsUnchangedDuringNegativeTests": true,
+    "nativeCliShared": "user-verified OK; not needlessly repeated",
+    "nativeCliStandalone": "user-verified OK; not needlessly repeated",
+    "interactiveApplication": "not independently operated",
+    "billingGuaranteeClaimed": false
+  },
+  "metadata": {
+    "discoverable": 8830,
+    "configured": 51,
+    "nvidiaConfigured": 22,
+    "googleConfigured": 29,
+    "promptsSentDuringEnumeration": 0
+  },
+  "diagnosticRegression": {
+    "before": "CONNECTION_ERROR despite recoverable native retry",
+    "after": "VERIFIED",
+    "promptSubmissions": 1,
+    "fixture": "local unit mock; no live provider call",
+    "deadlineLimitsChanged": false
+  },
+  "nativeRuntime": {
+    "electron": "45.2.3",
+    "node": "24.22.2",
+    "abi": 150,
+    "napi": 10,
+    "nodePty": "1.1.0",
+    "sourceRebuildClaimed": false
+  },
+  "artifacts": [
+    {
+      "path": "release/Milo-Setup-0.5.1-x64.exe",
+      "bytes": 153468800,
+      "sha256": "e322b9a158aa7c7a2ca9851d54dce56250998d91963c2660854e1616bfa761d2"
+    },
+    {
+      "path": "release/win-unpacked/resources/app.asar",
+      "bytes": 216270742,
+      "sha256": "1e4a3934866cecb8bd41837a4cdbee149161f8721abadcb36b3b8a4892f56687"
+    },
+    {
+      "path": "release/win-unpacked/resources/opencode-catalog.json",
+      "bytes": 1798762,
+      "sha256": "2bc06971ab9f7ab6fffffcfb217c01f962248d1189d1492be24bdc47b2f0c92b"
+    }
+  ],
+  "packagedCatalogueDigestMatches": true,
+  "installer": {
+    "stage": "Install",
+    "removedExistingSoftware": false,
+    "attempted": true,
+    "installed": false,
+    "reason": "An existing Milo installation, shortcut, or test target exists. Refusing to overwrite it."
+  },
+  "tlsBypass": false,
+  "normalUserDataChanged": false,
+  "additionalRuntimeAgents": false,
+  "git": {
+    "branch": "master",
+    "sourceCommit": "ed6d54a9bce51d8e8a5da6c6186a4cbeebdf2bf5",
+    "remoteConfigured": false,
+    "pushed": false
+  }
+}

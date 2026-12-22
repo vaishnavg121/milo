@@ -1,0 +1,172 @@
+{
+  "auditMilestone": "0.7.1",
+  "status": "incomplete; native execution remains disabled",
+  "appVersion": "0.7.0",
+  "baselineCommit": "15fbc99",
+  "testedSourceCommit": "8c5c902577ac4b171fd19c1be8f8e316d991b54d",
+  "recordedAt": "2026-11-13T05:43:00.251Z",
+  "typecheck": "passed",
+  "productionBuild": "passed",
+  "unit": {
+    "tests": 102,
+    "pass": 102,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "installedOpenCode": {
+    "tests": 2,
+    "pass": 2,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "suites": {
+    "desktop": {
+      "startTime": "2026-11-13T05:29:27.742Z",
+      "duration": 147715.885,
+      "expected": 35,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "development": {
+      "startTime": "2026-11-13T05:31:56.369Z",
+      "duration": 122931.071,
+      "expected": 21,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "packaged": {
+      "startTime": "2026-11-13T05:40:43.547Z",
+      "duration": 106499.729,
+      "expected": 23,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    }
+  },
+  "totalAutomatedChecks": 183,
+  "additionalRealPackagedMetadataJourney": {
+    "source": "real installed agy 1.5.7 via packaged Milo main/preload/renderer; native dialog choices automated",
+    "inferenceRequests": 0,
+    "consumerSignInEnabled": false,
+    "absoluteExecutableSelection": true,
+    "dynamicThinking": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "authenticationMethods": [
+      {
+        "id": "gemini-api-key",
+        "name": "Gemini API key"
+      }
+    ],
+    "executionSupported": false,
+    "restartSameSession": true,
+    "sessionIdHash": "0f30b138a81d306c57b79e899d3a336410e1396f4d52819a60a5a68dbbc81b99",
+    "modelAfterRestart": "gemini-3.8-flash",
+    "thinkingAfterRestart": "medium",
+    "cliVersion": "1.5.7",
+    "beforeFixObservation": {
+      "sameSession": true,
+      "modelResetTo": "gemini-3.1-pro"
+    },
+    "passed": true
+  },
+  "matchedCandidateFiles": 106,
+  "candidateTestedAfterBuild": true,
+  "candidateArtifact": {
+    "path": "C:\\Users\\gvnag\\Documents\\ChatGPT\\Milo\\artifacts\\local\\v071-candidate\\win-unpacked\\resources\\app.asar",
+    "bytes": 219874801,
+    "sha256": "b2cc7d3b1fd433d75c2a8902886f0ddadf067c00cd762043b0e99f21439023e5"
+  },
+  "packagedIdentity": {
+    "name": "Milo",
+    "version": "0.7.0",
+    "packaged": true,
+    "webPreferences": {
+      "sandbox": true,
+      "nodeIntegration": false,
+      "contextIsolation": true
+    }
+  },
+  "unchangedRelease": [
+    {
+      "path": "release/Milo-Setup-0.7.0-x64.exe",
+      "bytes": 153637104,
+      "sha256": "f319418bf4a84ed558de132af6708dc5193fa3694b8019042a8e18e6f817f786",
+      "unchanged": true
+    },
+    {
+      "path": "release/win-unpacked/Milo.exe",
+      "bytes": 249832448,
+      "sha256": "32c5e32c03b3325328c05a50a97f46a014dbb781c707833e2e6bfc9df651461b",
+      "unchanged": true
+    },
+    {
+      "path": "release/win-unpacked/resources/app.asar",
+      "bytes": 219866316,
+      "sha256": "d9dc8794efba2d7dbf6def33bef1eb4175fff8411f7bf48fb8c025241f57d5cd",
+      "unchanged": true
+    },
+    {
+      "path": "release/win-unpacked/resources/opencode-catalog.json",
+      "bytes": 1798762,
+      "sha256": "2bc06971ab9f7ab6fffffcfb217c01f962248d1189d1492be24bdc47b2f0c92b",
+      "unchanged": true
+    }
+  ],
+  "antigravity": {
+    "cliInstalled": true,
+    "cliVersion": "1.5.7",
+    "consumerSignInEnabled": false,
+    "apiKeyMethodAcknowledged": true,
+    "inferenceModel": "gemini-3.8-flash",
+    "userConfirmedFreeTierOnly": true,
+    "promptCalls": 2,
+    "successfulAnswers": 0,
+    "observedProviderError": "503 UNAVAILABLE",
+    "cancelAndResume": true,
+    "liveCoding": false,
+    "liveNativeAllowDeny": false,
+    "productionExecutionEnabled": false
+  },
+  "regressionHistory": {
+    "earlierPackagedRun": {
+      "startTime": "2026-11-13T05:34:00.147Z",
+      "duration": 111695.24100000001,
+      "expected": 22,
+      "skipped": 0,
+      "unexpected": 1,
+      "flaky": 0
+    },
+    "failure": {
+      "test": "packaged daily dock, tabs and zoom",
+      "check": "Save retained edit after docking",
+      "expected": "print(\"retained edit\")",
+      "received": "original print(\"first\") file content",
+      "rootCause": "not established"
+    },
+    "unchangedIsolatedRecheck": {
+      "startTime": "2026-11-13T05:39:40.914Z",
+      "duration": 17186.321,
+      "expected": 1,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "editorProductCodeChanged": false,
+    "manualSaveAfterDockingCheckRemaining": true
+  },
+  "normalUserDataUsed": false,
+  "newReleaseProduced": false,
+  "git": {
+    "branch": "master",
+    "author": "Venkatanaga Vaishnav Gadamsetty",
+    "remoteConfigured": false,
+    "pushed": false
+  }
+}

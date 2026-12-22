@@ -1,0 +1,7 @@
+{
+ "issue":"OpenCode briefly returns empty projected model/agent catalogues immediately after a service restart.",
+ "fix":"Bounded discovery retries for up to five seconds; resume waits for the exact saved provider/model. No model substitution or prompt replay.",
+ "beforeFix":{"repetitions":3,"passed":1,"failed":2},
+ "afterFix":{"repetitions":3,"passed":3,"failed":0,"durationSeconds":32.1},
+ "mode":"real installed OpenCode CLI and real native Milo UI; empty sessions, no model prompts"
+}

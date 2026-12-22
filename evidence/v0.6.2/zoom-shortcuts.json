@@ -1,0 +1,11 @@
+{
+  "version": "0.6.2",
+  "packaged": true,
+  "appAsarSha256": "2e98ee9778b7b6c930af7ab89bfc2a60add561e8c483c10ee12bba70b75f8c75",
+  "ctrlMinus": 0.9,
+  "ctrlPlus": 1,
+  "ctrlZero": 1,
+  "ctrlWheel": 1.1,
+  "persisted": 1.1,
+  "inferenceRequests": 0
+}
