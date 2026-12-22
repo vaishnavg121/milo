@@ -14,7 +14,7 @@ Date: 6 November 2026. Version: **0.1.0**. Status: **implemented and verified lo
 
 ## Architecture decisions
 
-The existing empty repository at `C:\Users\gvnag\Documents\ChatGPT\Milo` was reused. The preferred `C:\dev\jev-forge` directory did not contain an existing repository, so no duplicate project was created.
+The existing empty repository at `C:\Users\<user>\Documents\ChatGPT\Milo` was reused. The preferred `C:\dev\jev-forge` directory did not contain an existing repository, so no duplicate project was created.
 
 Next proxies same-origin API requests to the loopback FastAPI service. SQLite and local disposable files supply the complete persistent context. A partial SQLite unique index enforces one active task; an OS lifetime lock prevents competing backend owners. An asyncio task performs each execution, with cooperative adapter cancellation and process termination for verification. The frontend polls real persisted evidence. The supported recipe is deliberately deterministic and exact after simple normalization. Further requests are retained with an unsupported-task explanation.
 
@@ -25,7 +25,7 @@ See `ARCHITECTURE.md` for module boundaries and `SECURITY.md` for the explicit i
 Dependencies are installed in this checkout. From PowerShell:
 
 ```powershell
-cd C:\Users\gvnag\Documents\ChatGPT\Milo
+cd C:\Users\<user>\Documents\ChatGPT\Milo
 .\scripts\dev.ps1
 ```
 

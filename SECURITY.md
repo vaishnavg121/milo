@@ -1,6 +1,6 @@
 # Milo desktop security
 
-Milo 0.4 retains explicitly selected workspace files, Monaco editing, user-controlled PowerShell and read-only Git. It adds one OpenCode coding agent, explicit prompts, provider-backed tool approvals and provider-reported session usage. No other runtime agent, account pooling or orchestration is enabled.
+Milo runs coding agents only through their own command-line tools, with your approval before edits and commands. OpenCode, Codex and Claude Code can chat and work. Cursor is chat only, and Antigravity cannot run prompts inside Milo. Auto Mode is a simulator and never runs an agent. The sections below were written as each part was added; where an older section says fewer agents exist, this paragraph is current.
 
 Theme colors are validated six-digit hex values; bases, effects, and palettes are allowlisted; numeric effect and panel ranges are bounded. Existing SQLite schema/data/preferences remain intact. The typed invocation API gains strict workspace/terminal operations; no raw Node or filesystem object is exposed. Electron isolation and sandboxing remain enabled.
 
@@ -16,7 +16,7 @@ Theme colors are validated six-digit hex values; bases, effects, and palettes ar
 - SQLite uses prepared statements, transactions, WAL, foreign keys, versioned migrations, and bounded search/activity results. No provider secrets are logged or stored. Errors avoid leaking SQL and low-level filesystem details.
 - Native deletion dialogs default to cancellation. Deleting a chat removes its saved local notes. Removing a project preserves all filesystem contents and retains its chats in personal space.
 - The NSIS installer defaults to per-user installation without elevation. A desktop shortcut is opt-in. Uninstall retains Milo user data and does not inspect or delete project directories. Only a shortcut recorded as created by this product is removed by the custom shortcut cleanup.
-- Source control excludes databases, temporary application data, dependencies, build output, and release executables. Original brand assets, tests, and non-secret evidence are included.
+- Source control excludes databases, temporary application data, dependencies, build output, and release executables. Original brand assets and tests are included; test captures stay local.
 
 These defaults follow Electron's [security recommendations](https://www.electronjs.org/docs/latest/tutorial/security). Sender checks, malicious Markdown, resource boundaries, payload rejection, project-file preservation, and packaged preferences are exercised by tests.
 
@@ -42,7 +42,7 @@ Path checks are not an OS security sandbox against another process running as th
 
 ## OpenCode / 0.4
 
-OpenCode is the only enabled coding runtime. Antigravity metadata/setup is available, but its agent execution remains disabled. Nine strict IPC operations expose discovery/state, connect/disconnect, explicit create/resume, prompt, interrupt and pending-permission replies. They expose no arbitrary URL, executable, HTTP proxy, credential or shell-execution parameter. The existing owning-webContents/main-frame/URL checks cover these operations. OpenCode authentication stays in main; provider secrets remain OpenCode-managed. Raw service stderr/configuration is never relayed or persisted. Credential-like error/tool strings are redacted defensively; arbitrary user/code content is not a secret vault.
+OpenCode was the only enabled coding runtime when this section was written. Antigravity metadata/setup is available, but its agent execution remains disabled. Nine strict IPC operations expose discovery/state, connect/disconnect, explicit create/resume, prompt, interrupt and pending-permission replies. They expose no arbitrary URL, executable, HTTP proxy, credential or shell-execution parameter. The existing owning-webContents/main-frame/URL checks cover these operations. OpenCode authentication stays in main; provider secrets remain OpenCode-managed. Raw service stderr/configuration is never relayed or persisted. Credential-like error/tool strings are redacted defensively; arbitrary user/code content is not a secret vault.
 
 The owned service binds 127.0.0.1 on a dynamic port, requires a random password, rejects anonymous health requests, verifies its PID/version and rejects redirects or origin changes. Milo never attaches to or kills another user's OpenCode server. TLS validation remains enabled. A certificate trust error is surfaced and requires proper host/provider trust configuration, never a silent validation bypass.
 

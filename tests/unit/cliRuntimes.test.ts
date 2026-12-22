@@ -217,7 +217,7 @@ test('Codex adapter: tool isolation, route check and workspace containment for a
 
 test('recorded Codex 0.172.0 turn (fixture, secrets scrubbed) reaches only its own thread', async () => {
   const lines = (await readFile('tests/fixtures/codex/recorded-turn-0.172.0.jsonl', 'utf8')).trim().split('\n').map((l) => JSON.parse(l));
-  assert.ok(!/sk-[a-z0-9]{10}|eyJ[A-Za-z0-9]{10}|@gmail|Users[\\/]+gvnag/i.test(JSON.stringify(lines)));
+  assert.ok(!/sk-[a-z0-9]{10}|eyJ[A-Za-z0-9]{10}|@gmail|Users[\\/]+(?!<user>)\w/i.test(JSON.stringify(lines)));
   const notes = lines.filter((l) => l.method);
   const threadId = notes.find((n) => n.params?.threadId)?.params.threadId;
   const child = fakeCodex({ type: 'chatgpt', planType: 'plus' }, () => {});

@@ -1,50 +1,50 @@
-# Milo
+<p align="center"><img src="resources/brand/milo-128.png" width="88" alt="Milo's dinosaur logo"></p>
 
-Milo is a local-first Windows workspace for developing software with an assistant. It keeps conversations, project folders, a code editor, terminals, and browser previews in one desktop app.
+<h1 align="center">Milo</h1>
 
-![Milo Settings and Theme Studio](evidence/v0.7.0/settings-packaged/appearance.png)
+<p align="center">A Windows desktop workspace for the coding agents you already use.<br>Chats, project files, an editor, terminals and browser previews in one app, stored on your computer.</p>
 
-## Install and run
+![Milo's home screen](docs/images/home.png)
 
-Run the versioned Windows x64 installer built in `release/`. It is named `Milo-Setup-<version>-x64.exe`, where the version is the one in `package.json`. Building an installer does not update an installed copy; Settings shows the version you are running. To run the packaged app without installing, keep the matching `win-unpacked/` folder together and start its `Milo.exe`. Local installers are unsigned. Milo also runs from the source checkout using the commands below.
+> **Early preview.** Milo is under active development at version 0.11.0-stage-a. There is no public installer yet, so you run it from source on Windows 11.
 
-Milo stores conversation history, projects, settings, attachments and drafts locally. Opening a workspace grants access to its folder. A linked project stays a reference until you open it, and removing that reference preserves its files and conversations.
+## What it does
 
-## Choose a runtime
+- **One place for several agents.** Talk to OpenCode, Codex, Claude Code or Cursor through their own official command-line tools, with your own accounts.
+- **Handoffs you can read.** Switch agents in the middle of a conversation. Milo shows what the next agent will receive, and you can edit it before it is sent.
+- **Approvals before changes.** In Work mode, agents ask before they edit files or run commands. Chat mode is for questions and makes no changes.
+- **A project per conversation.** Each conversation has its own folder, or none at all.
+- **Real tools beside the chat.** Monaco editor, PowerShell terminals, Git status and browser tabs in a dockable layout.
+- **Side Chat** (Ctrl+Shift+J). Ask a second question about the main conversation without interrupting it.
+- **Workspace Hub** (Ctrl+Shift+B). See Git, agents, terminals and anything waiting for you.
+- **Plugins.** Add an MCP server once and allow it for Codex, Claude Code or Cursor.
+- **Themes and fonts.** Presets, custom palettes and separate font settings.
 
-| Runtime | What works in Milo |
-| --- | --- |
-| OpenCode v2.0.x | Coding through the separately installed CLI. Connect it, choose a model and compatible Build or Plan agent, and review work-mode tool requests. The picker shows project-available model IDs, favorites, recents and supported thinking levels. [OpenCode setup](https://opencode.ai/docs/) |
-| Codex | Chat and Work through the official CLI, with your ChatGPT sign-in or an API key. Work mode is sandboxed and asks before edits and commands. |
-| Claude Code | Chat and Work through the official CLI, with its own sign-in or an API key. Work mode asks before edits and commands. |
-| Cursor | Chat only, through the official CLI. Work mode is blocked because Cursor's edit tool can write outside the open folder without asking. |
-| Antigravity ACP | Approved Gemini API-key setup, native model and thinking discovery, session configuration and resumption. Antigravity inference and tools inside Milo remain disabled pending verification of workspace and tool containment. [Authorization report](MILO_ANTIGRAVITY_AUTHORIZATION_COMPLETION_REPORT.md) |
+## What works with each agent
 
-Use **Settings → AI & Agents → Antigravity runtime → Connect Google Account in CLI** to open the official standalone CLI. Milo skips installation when a compatible CLI is present. If installation is needed, Milo asks permission, verifies the download and continues automatically. Use the CLI’s own system-browser flow when it asks for Google sign-in. **Sign Out in CLI** and **Change Google Account in CLI** guide you to the native `/logout` command. The Google account stays in Antigravity’s own applications.
+| Agent | Chat | Work (edits and commands) | Notes |
+| --- | --- | --- | --- |
+| OpenCode 2.0.x | Yes | Yes, with approvals | Does not receive Milo plugins |
+| Codex | Yes | Yes, with approvals | ChatGPT sign-in or API key |
+| Claude Code | Yes | Yes, with approvals | Its own sign-in or API key |
+| Cursor | Yes | No | Chat only: its edit tool can write outside the open folder without asking |
+| Antigravity | No | No | Setup and model listing only; it cannot run prompts inside Milo |
 
-For model discovery in Milo, use **Antigravity → Connect Antigravity** in the composer and a separately approved Gemini API key. **Return to model picker** reopens the original conversation after verification. Choose the model and open its thinking options to pick a level advertised by the runtime.
+Install each agent's CLI separately. Milo runs Codex, Claude Code and Cursor only on CLI versions whose safety checks have passed. Those are currently Codex 0.172.0, Claude Code 2.1.332 and Cursor 2026.11.22, so other versions stay blocked until they are checked.
 
-Running Codex, Claude Code or Cursor from Milo is enabled per CLI version, after its restriction checks pass on that version.
+## Known limits
 
-## Conversations
+- **Auto Mode is a simulator.** The Auto Mode Lab replays sample scenarios to show how work might be routed. It never runs an agent.
+- **Jev is optional.** It is an evaluator you can try in Settings, and it never runs anything.
+- Handoffs between real agents have been tested live only between Codex and Cursor. Other pairs are covered by automated tests with stand-in agents.
+- An approved command runs with your normal Windows permissions. Approvals are not a sandbox.
+- Installers are unsigned, and there is no automatic update.
 
-- **Switching agents:** a reviewed handoff shows what the next agent will receive. You can edit it before it goes with your next message.
-- **Projects:** each conversation has its own project folder, or no project at all.
-- **Side Chat** (Ctrl+Shift+J): ask Codex, Claude Code or Cursor a separate question about the main conversation. It changes nothing.
-- **Workspace Hub** (Ctrl+Shift+B): Git, agents, tabs, terminals and anything waiting for you, for the conversation's project.
-- **Plugins:** install an MCP server once and allow it for Codex, Claude Code or Cursor. OpenCode and Antigravity do not receive plugins.
-- **Jev** (optional): an evaluator you can try in Settings. It never runs anything.
-- **Auto Mode Lab:** replays sample scenarios to show routing decisions. It does not run agents.
+See [known runtime limitations](docs/testing/KNOWN_RUNTIME_LIMITATIONS.md) for details.
 
-## Workspaces
+## Run from source
 
-- Write local notes, search saved chats and projects, and attach files before submitting a prompt.
-- Use the bundled Monaco editor, PowerShell terminals, Git status and browser tabs in the dockable Work view. Chat mode blocks agent tools. Approved shell commands run with your Windows user permissions.
-- Set theme, sidebar, zoom and layout preferences in Settings. Ordinary application links open inside Milo by default. Authentication links use the system browser.
-
-## Develop and contribute
-
-Use Windows 11, Node.js 24.9 or later, and the pnpm version pinned in `package.json`. Run from the repository root.
+You need Windows 11, Node.js 24.9 or later, and the pnpm version pinned in `package.json`.
 
 ```powershell
 pnpm.cmd install --frozen-lockfile
@@ -52,28 +52,28 @@ pnpm.cmd exec install-electron --no
 pnpm.cmd dev
 ```
 
+To build an installer in `release/`, run `pnpm.cmd package`. See [packaging](PACKAGING.md).
+
+## Your data
+
+Conversations, projects, settings and drafts stay in a local database under `%APPDATA%\Milo`. The database is not encrypted. API keys you give Milo are encrypted with your Windows account. Each agent manages its own sign-in, and what you send to an agent goes to that agent's provider. See [security](SECURITY.md).
+
+## Development
+
 ```powershell
 pnpm.cmd typecheck
-pnpm.cmd test
+pnpm.cmd test           # unit tests
 pnpm.cmd build
-pnpm.cmd test:desktop
-pnpm.cmd test:development
-pnpm.cmd test:opencode
-pnpm.cmd package
-pnpm.cmd test:packaged
+pnpm.cmd test:desktop   # Electron journeys with disposable profiles
+pnpm.cmd test:packaged  # needs a packaged build
 ```
 
-`test:opencode` uses the real local OpenCode service and a mock HTTP provider. Desktop tests use disposable workspaces and profiles. To verify the versioned Windows build, set `MILO_PACKAGED_EXE` to the executable in its `win-unpacked` directory. See [packaging and installer smoke testing](PACKAGING.md).
+| Folder | Contents |
+| --- | --- |
+| `src/main` | Database, workspace access, terminals, browser and agent adapters |
+| `src/preload` | The validated bridge between the app window and the main process |
+| `src/renderer` | The React interface |
+| `src/shared` | Typed contracts and validation rules |
+| `tests` | Unit, desktop, packaged and opt-in live tests |
 
-- `src/main` owns SQLite, workspace access, the isolated browser, terminal processes and runtime adapters.
-- `src/preload` exposes validated requests to the trusted application renderer.
-- `src/renderer` holds the React UI. `src/shared` holds the typed contracts and validation rules.
-- `tests` covers unit logic, desktop journeys, packaged behavior and separately gated integration checks.
-
-Use the configured Git author and commit each meaningful change after the relevant tests and a staged secret check. Push to the authorized default branch and verify its remote tip. Keep local databases, credentials, diagnostic captures and release binaries out of Git. See [AGENTS.md](AGENTS.md) and the [changelog](CHANGELOG.md).
-
-## Data and roadmap
-
-Normal user data lives under `%APPDATA%\Milo`. OpenCode manages its own credentials. Milo encrypts its optional Gemini API keys with Windows user-bound storage. Google OAuth credentials and authorization codes stay with the official Antigravity CLI and the system browser. See [architecture](ARCHITECTURE.md) and [security boundaries](SECURITY.md).
-
-The next Antigravity gates are to verify supported workspace and tool restrictions on the installed CLI and test authorized execution in disposable projects. Enterprise authentication and consumer OAuth integration remain unavailable in Milo. Release signing and an update channel remain future work.
+More reading: [architecture](ARCHITECTURE.md), [user guide](docs/USER_GUIDE_0.10.6.md), [Auto Mode design](docs/architecture/AUTO_MODE_V0.11_DESIGN.md), [changelog](CHANGELOG.md) and [development reports](docs/reports/README.md).
