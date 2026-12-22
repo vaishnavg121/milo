@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeftRight, ExternalLink, Globe, Maximize2, RefreshCw, X } from 'lucide-react';
-import type { HubAgentState, HubState } from '../../../shared/hub';
+import { mergeHubAnswer, type HubAgentState, type HubOrder, type HubState } from '../../../shared/hub';
 import type { DockTab as ToolTab } from '../../../shared/dock';
 import { request, useMilo } from '../state';
 import { requestOpenFile } from '../openFile';
@@ -128,8 +128,11 @@ export function WorkspaceHub({
   const lastGit = useRef(0);
   // Stale answers are ignored: each request is numbered, and an answer for another conversation or
   // project (or older than one already shown) is dropped, so nothing from a previous project appears.
+  // Git answers are ordered apart from the light ones, which can overtake them.
   const seq = useRef(0);
-  const shown = useRef(0);
+  const shown = useRef<HubOrder>({ live: 0, git: 0 });
+  const latest = useRef<HubState | null>(null);
+  latest.current = hub;
   const scopeFor = useRef(chatId);
   scopeFor.current = chatId;
   const setView = (v: HubView) => {
@@ -143,11 +146,15 @@ export function WorkspaceHub({
     const asked = chatId;
     try {
       const next = await request('hub.state', { chatId, git });
-      if (asked !== scopeFor.current || n < shown.current) return;
-      shown.current = n;
-      if (git) lastGit.current = Date.now();
-      // Git from an earlier answer is kept only while the project is the same.
-      setHub((prev) => (git || !prev || prev.scope?.key !== next.scope?.key ? next : { ...next, git: prev.git }));
+      if (asked !== scopeFor.current) return;
+      const merged = mergeHubAnswer(latest.current, shown.current, n, git, next);
+      if (!merged) return;
+      if (merged.order.git === n) lastGit.current = Date.now();
+      shown.current = merged.order;
+      // Kept at once: another answer can arrive before the next render.
+      latest.current = merged.hub;
+      setHub(merged.hub);
+      if (merged.order.live !== n) return;
       onAttention?.(next.pending.length);
       setError('');
     } catch (e) {
@@ -157,16 +164,19 @@ export function WorkspaceHub({
   // Live while open: agents, tabs and terminals every 3 s (in memory, cheap); Git on open, on
   // Refresh, when the window regains focus, and at most every 20 s. Nothing runs when closed.
   useEffect(() => {
-    setHub(null);
-    setDiff(null);
-    setConfirm(null);
-    void load(true);
-    const changed = (e: Event) => {
-      if ((e as CustomEvent<{ chatId: string }>).detail?.chatId !== chatId) return;
+    // Also drops answers still on their way for the previous conversation or project.
+    const restart = () => {
+      latest.current = null;
+      shown.current = { live: seq.current + 1, git: seq.current + 1 };
       setHub(null);
       setDiff(null);
       setConfirm(null);
       void load(true);
+    };
+    restart();
+    const changed = (e: Event) => {
+      if ((e as CustomEvent<{ chatId: string }>).detail?.chatId !== chatId) return;
+      restart();
     };
     window.addEventListener(PROJECT_CHANGED, changed);
     const tick = setInterval(() => {
@@ -219,6 +229,8 @@ export function WorkspaceHub({
     setSwitching(true);
     try {
       const git = await request('hub.switchBranch', { chatId, branch: confirm.branch, remote: confirm.remote });
+      // A Git answer asked for before the switch must not bring the old branch back.
+      shown.current = { ...shown.current, git: seq.current + 1 };
       setHub((h) => (h ? { ...h, git } : h));
       notify(`Switched to ${git.branch}.`);
       setConfirm(null);

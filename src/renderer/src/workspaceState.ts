@@ -27,6 +27,14 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
       setError((e as Error).message);
     }
   }, []);
+  /** Work Milo starts by itself: it reports a failure but never clears an error you have not read. */
+  const background = useCallback(async (work: () => Promise<void>) => {
+    try {
+      await work();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
   useEffect(() => {
     const activeWorkspace = current.current.state.recent.find(
       (w) => w.id === current.current.state.activeId,
@@ -240,6 +248,7 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
     comparison,
     setComparison,
     operation,
+    background,
     openWorkspace,
     openFile,
     closeFiles,

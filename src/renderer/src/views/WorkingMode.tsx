@@ -154,7 +154,7 @@ export function WorkingMode({
   }
   useEffect(() => {
     setGit(null);
-    if (workspace) void work.operation(refreshGit);
+    if (workspace) void work.background(refreshGit);
   }, [workspace?.id, agent.state?.filesRevision]);
   function begin(event: PointerEvent<HTMLDivElement>, axis: Dimension) {
     event.preventDefault();

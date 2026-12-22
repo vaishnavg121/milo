@@ -35,16 +35,19 @@ export async function agentConnectionJourney(
   expect(model).toBeTruthy();
   await panel.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
-  const triggerBox = await panel
-    .getByRole('button', { name: 'Choose OpenCode model', exact: true })
-    .boundingBox();
-  const popupBox = await picker.boundingBox();
-  expect(
-    Math.min(
-      Math.abs(popupBox!.y - (triggerBox!.y + triggerBox!.height + 8)),
-      Math.abs(popupBox!.y + popupBox!.height - (triggerBox!.y - 8)),
-    ),
-  ).toBeLessThan(2);
+  // Measured until it rests: the picker moves a few pixels while it opens.
+  await expect(async () => {
+    const triggerBox = await panel
+      .getByRole('button', { name: 'Choose OpenCode model', exact: true })
+      .boundingBox();
+    const popupBox = await picker.boundingBox();
+    expect(
+      Math.min(
+        Math.abs(popupBox!.y - (triggerBox!.y + triggerBox!.height + 8)),
+        Math.abs(popupBox!.y + popupBox!.height - (triggerBox!.y - 8)),
+      ),
+    ).toBeLessThan(2);
+  }).toPass({ timeout: 5000 });
   await expect(picker).toBeInViewport({ ratio: 1 });
 
   await picker.getByLabel('Search models').fill(model.id);

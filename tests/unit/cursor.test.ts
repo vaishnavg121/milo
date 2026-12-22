@@ -198,7 +198,8 @@ async function cursorFixture() {
     return id;
   };
   const settle = async (id: string) => {
-    for (let i = 0; i < 100; i++) {
+    // Longer than Milo's own wait before a retry, whatever the timer resolution of the system.
+    for (const end = performance.now() + 10_000; performance.now() < end; ) {
       const s = await service.state('cursor', id);
       if (s.turn !== 'running' && s.turn !== 'stopping') return s;
       await new Promise((r) => setTimeout(r, 5));

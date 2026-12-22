@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { HubService } from '../../src/main/hubService';
-import { safeBranchName, safeHost } from '../../src/shared/hub';
+import { mergeHubAnswer, safeBranchName, safeHost, type HubState } from '../../src/shared/hub';
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.email=fixture@example.invalid', '-c', 'user.name=Fixture', ...a], { encoding: 'utf8' });
 
@@ -96,4 +96,23 @@ test('branch switching (v0.10.5): names are validated, every guard refuses witho
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('Hub answers: a slow Git answer overtaken by a light refresh is still shown; older and other-project answers are not', () => {
+  const answer = (at: string, branch: string | null, key = 'p') => ({ at, scope: { key }, git: branch ? { branch } : null }) as unknown as HubState;
+  const start = { live: 1, git: 1 };
+  const shown = answer('1', 'old');
+  // Refresh (2) asks for Git; the light poll (3) answers first.
+  const light = mergeHubAnswer(shown, start, 3, false, answer('3', null))!;
+  assert.equal(light.hub.git?.branch, 'old', 'the last known Git stays until the new one arrives');
+  const git = mergeHubAnswer(light.hub, light.order, 2, true, answer('2', 'new'))!;
+  assert.equal(git.hub.git?.branch, 'new');
+  assert.equal(git.hub.at, '3', 'the newer agents and tabs stay');
+  assert.deepEqual(git.order, { live: 3, git: 2 });
+  // Out of date in every part.
+  assert.equal(mergeHubAnswer(git.hub, git.order, 1, true, answer('1', 'old')), null);
+  assert.equal(mergeHubAnswer(git.hub, git.order, 2, false, answer('2', null)), null);
+  // A late Git answer for the previous project never appears, and a new project never keeps the old Git.
+  assert.equal(mergeHubAnswer(git.hub, git.order, 2, true, answer('2', 'other', 'q')), null);
+  assert.equal(mergeHubAnswer(git.hub, git.order, 4, false, answer('4', null, 'q'))!.hub.git, null);
 });

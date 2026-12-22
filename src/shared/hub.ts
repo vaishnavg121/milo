@@ -91,6 +91,25 @@ export type HubScope = {
   source: string;
 };
 
+/** The newest request each half of the Hub has shown: Git is slower than the rest, so they are ordered apart. */
+export type HubOrder = { live: number; git: number };
+
+/**
+ * Decide what one answer may change. A light refresh (agents, tabs, terminals) can overtake a slower
+ * Git one; the Git answer must still be shown, without bringing back older agents. Returns null when
+ * the answer is out of date in every part.
+ */
+export function mergeHubAnswer(prev: HubState | null, order: HubOrder, n: number, git: boolean, next: HubState): { hub: HubState; order: HubOrder } | null {
+  const live = n >= order.live;
+  const newerGit = git && n >= order.git;
+  if (!live && !newerGit) return null;
+  const sameProject = prev?.scope?.key === next.scope?.key;
+  if (!live && prev) return sameProject ? { hub: { ...prev, git: next.git }, order: { ...order, git: n } } : null;
+  // Git from an earlier answer is kept only while the project is the same.
+  const hub = prev && sameProject && !newerGit ? { ...next, git: prev.git } : next;
+  return { hub, order: { live: n, git: newerGit ? n : order.git } };
+}
+
 export type HubState = {
   at: string;
   /** The conversation's project (null only for a Hub opened without a conversation). */
