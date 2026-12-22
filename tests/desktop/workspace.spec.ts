@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, chmod, access } from 'node:fs/
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { launch } from './helpers';
+import { closeMilo, launch } from './helpers';
 import { workspaceJourney } from '../support/workspaceJourney';
 
 test('functional workspace: real explorer, Monaco, conflicts, PowerShell, Git, and restart', async () => {
@@ -71,7 +71,7 @@ test('functional workspace: real explorer, Monaco, conflicts, PowerShell, Git, a
       animations: 'disabled',
     });
   } finally {
-    await app.close().catch(() => {});
+    await closeMilo(app);
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -148,7 +148,7 @@ test('workspace errors and unsaved context remain safe across missing files, per
     await page.getByLabel('Recent workspaces').selectOption(state.value.activeId!);
     await expect(page.getByRole('treeitem', { name: 'recovered.txt', exact: true })).toBeVisible();
   } finally {
-    await app.close().catch(() => {});
+    await closeMilo(app);
     await chmod(path.join(root, 'readonly.txt'), 0o666);
     await rm(directory, { recursive: true, force: true });
   }

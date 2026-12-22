@@ -4,7 +4,7 @@
 
 - Fix the Workspace Hub ignoring Refresh when a quicker background update finished first: new Git information now always appears, and answers for a previous project or branch are dropped.
 - Keep a workspace error on screen until you dismiss it or start something else. An automatic Git refresh used to clear it.
-- Make two tests independent of timer speed and opening animations.
+- Make several tests independent of timer speed and opening animations, and report the first error when a workspace test fails.
 - Bring the README, changelog and agent instructions up to date.
 
 ## 0.11.0-stage-a.4

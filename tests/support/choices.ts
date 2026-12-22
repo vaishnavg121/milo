@@ -45,3 +45,15 @@ export async function choose(scope: Locator, label: string, value: string) {
   await pop.locator(`[role=option][data-value="${value}"]`).click();
   await expect(chip).toHaveAttribute('data-variant', value);
 }
+
+/** Wait until a control stops moving (two equal positions in a row), then return where it is. */
+export async function settledBox(target: Locator) {
+  let last = '';
+  await expect(async () => {
+    const now = JSON.stringify(await target.boundingBox());
+    const same = now === last;
+    last = now;
+    expect(same && now !== 'null').toBe(true);
+  }).toPass({ intervals: [100], timeout: 10000 });
+  return (await target.boundingBox())!;
+}

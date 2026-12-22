@@ -17,3 +17,12 @@ export async function launch(data: string) {
     .toBe(true);
   return app;
 }
+/** Close Milo whatever a failed step left open: "Close workspace?" is answered with Close, so the first error is the one reported. */
+export async function closeMilo(app: Awaited<ReturnType<typeof launch>>) {
+  await app
+    .evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+    })
+    .catch(() => {});
+  await app.close().catch(() => {});
+}
