@@ -83,7 +83,9 @@ test('buttons give immediate press feedback; disabled ones do nothing; reduced m
     const b2 = (await hide.boundingBox())!;
     await page.mouse.move(b2.x + 5, b2.y + 5);
     await page.mouse.down();
-    await page.waitForTimeout(100);
+    // The hover lift that began before the switch ends first (150 ms); then nothing moves while pressed.
+    await expect.poll(() => hide.evaluate((el) => getComputedStyle(el).transform), { timeout: 2000 }).toBe('none');
+    await page.waitForTimeout(200);
     expect(await hide.evaluate((el) => getComputedStyle(el).transform)).toBe('none');
     await page.mouse.up();
   } finally {

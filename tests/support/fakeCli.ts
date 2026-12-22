@@ -25,8 +25,16 @@ export function installFakeClis(root: string) {
   const cursorVersion = make(path.join(cursorDir, 'versions', '2026.11.22-e9042b2'), 'node.exe', 'cursor.mjs');
   writeFileSync(path.join(cursorVersion, 'index.js'), '// STUB: the shim runs tests/fixtures/fake-cli/cursor.mjs\n');
   writeFileSync(path.join(cursorDir, 'cursor-agent.cmd'), '@rem STUB launcher (Milo starts versions\\<version>\\node.exe directly)\r\n');
-  const state = (dir: string, file: string) => () =>
-    existsSync(path.join(dir, file)) ? JSON.parse(readFileSync(path.join(dir, file), 'utf8')) : { log: [] };
+  const state = (dir: string, file: string) => () => {
+    // The stand-in rewrites its file in place, so a read can land while it is empty or half written.
+    for (const end = Date.now() + 2000; ; )
+      try {
+        return existsSync(path.join(dir, file)) ? JSON.parse(readFileSync(path.join(dir, file), 'utf8')) : { log: [] };
+      } catch (e) {
+        if (Date.now() > end) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      }
+  };
   return {
     codexDir,
     claudeDir,
