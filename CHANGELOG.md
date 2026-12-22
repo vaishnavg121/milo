@@ -4,6 +4,10 @@
 
 - Fix the Workspace Hub ignoring Refresh when a quicker background update finished first: new Git information now always appears, and answers for a previous project or branch are dropped.
 - Keep a workspace error on screen until you dismiss it or start something else. An automatic Git refresh used to clear it.
+- Keep text you type while the previous message is still being sent. It used to be cleared together with the sent message.
+- Retry a file save for a moment when another program has the file open, instead of failing at once. A save requested during another save now runs after it instead of being ignored.
+- Read all of Claude Code's output before ending a turn, so the end of a reply is no longer lost and reported as an error.
+- Limit how long Milo waits for its services and window when closing.
 - Make several tests independent of timer speed and opening animations, and report the first error when a workspace test fails.
 - Bring the README, changelog and agent instructions up to date.
 

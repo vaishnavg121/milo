@@ -89,7 +89,8 @@ if (args[0] === '--version') {
     for (const w of ['Claude ', 'stub ', 'reply.']) { out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: w } } }); await new Promise((r) => setTimeout(r, 30)); }
     out({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Claude stub reply.' }] } });
     out({ type: 'result', subtype: 'success', is_error: false, result: 'Claude stub reply.', session_id: sessionId, usage: { input_tokens: 900, output_tokens: 12 }, modelUsage: { stub: { contextWindow: 200000 } } });
-    process.exit(0);
+    // Pipe writes are asynchronous on Windows: exit only once everything has been handed over.
+    process.stdout.write('', () => process.exit(0));
   });
 } else if (args.length === 0) {
   console.log('Claude Code (stub). Type /exit to quit.');

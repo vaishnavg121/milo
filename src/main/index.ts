@@ -1629,15 +1629,27 @@ app.on('second-instance', () => {
   }
 });
 app.on('window-all-closed', () => app.quit());
+const SHUTDOWN_LIMIT_MS = 20_000;
+const WINDOW_CLOSE_LIMIT_MS = 5_000;
 app.on('before-quit', (event) => {
   if (shutdownFinished) return;
   if (mainWindow && !approvedClose && (dirtyFiles || terminals.count || agents?.running)) return;
   event.preventDefault();
   if (shutdownStarted) return;
   shutdownStarted = true;
-  void Promise.allSettled([agents?.disconnect(), antigravitySetup?.shutdown()])
-    .finally(() => {
+  // Closing always finishes: stopping services gets a limited time, and so does the window after it.
+  const limit = new Promise((resolve) => setTimeout(resolve, SHUTDOWN_LIMIT_MS, 'late'));
+  void Promise.race([Promise.allSettled([agents?.disconnect(), antigravitySetup?.shutdown()]), limit])
+    .then((result) => {
+      if (result === 'late') console.warn('Milo: services did not stop in time; closing anyway.');
       shutdownFinished = true;
+      setTimeout(() => {
+        // Never skip the question about unsaved work: that window is waiting for an answer.
+        if (!mainWindow || (dirtyFiles && !approvedClose)) return;
+        console.warn('Milo: the window did not close in time; closing it now.');
+        mainWindow.destroy();
+        app.quit();
+      }, WINDOW_CLOSE_LIMIT_MS);
       app.quit();
     });
 });

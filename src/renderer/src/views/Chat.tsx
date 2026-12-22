@@ -184,7 +184,7 @@ export function ChatView({
     try {
       await request('message.save', { chatId: id, content: text, attachments: attachmentIds });
       setDetail(await request('chat.get', { id }));
-      setText('');
+      setText((now) => (now === text ? '' : now));
       attachmentsChanged();
       await refresh();
     } catch (e) {

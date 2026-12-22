@@ -1,6 +1,6 @@
 import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
 import { ConnectionRecovery } from './ConnectionRecovery';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { AntigravityDetection, AntigravityState } from '../../../shared/antigravity';
 import type { RuntimeControl } from './SessionToolbar';
 import type { Message } from '../../../shared/contracts';
@@ -20,7 +20,7 @@ export function AntigravityPanel({
 }: {
   control: RuntimeControl;
   draft?: string;
-  onDraft?: (text: string) => void;
+  onDraft?: Dispatch<SetStateAction<string>>;
   archivedMessages?: Message[];
   continued?:(id:string)=>void;
 }) {

@@ -186,6 +186,9 @@ type Launch = (file: string, args: string[], env: NodeJS.ProcessEnv, cwd: string
 const launch: Launch = (file, args, env, cwd) =>
   spawn(file, args, { env, cwd, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
 
+/** How long to wait for remaining output after Claude Code has exited. */
+const OUTPUT_DRAIN_MS = 2000;
+
 /** One Claude Code turn: a child process fed one user message on stdin. */
 export class ClaudeTurn {
   private child: ChildProcessWithoutNullStreams | null = null;
@@ -209,6 +212,13 @@ export class ClaudeTurn {
     this.child = this.spawnProcess(this.executable, args, { ...runtimeEnvironment('claude-code', this.credential), ...pluginEnv }, this.cwd);
     let buffer = '';
     let gotResult = false;
+    const receive = (line: string) => {
+      if (!line || this.finished) return;
+      for (const event of this.parser.parse(line)) {
+        if (event.type === 'result') gotResult = true;
+        this.onEvent(event);
+      }
+    };
     this.child.stdout.setEncoding('utf8');
     this.child.stdout.on('data', (chunk: string) => {
       buffer += chunk;
@@ -217,16 +227,25 @@ export class ClaudeTurn {
       while ((i = buffer.indexOf('\n')) >= 0) {
         const line = buffer.slice(0, i).trim();
         buffer = buffer.slice(i + 1);
-        if (!line) continue;
-        for (const event of this.parser.parse(line)) {
-          if (event.type === 'result') gotResult = true;
-          this.onEvent(event);
-        }
+        receive(line);
       }
     });
     this.child.stderr.on('data', () => {});
+    const end = (code: number | null) => {
+      clearTimeout(drain);
+      receive(buffer.trim()); // A last line without a newline still counts.
+      buffer = '';
+      this.finish(code, gotResult);
+    };
+    let drain: NodeJS.Timeout | undefined;
     this.child.on('error', () => this.finish(null, gotResult));
-    this.child.on('exit', (code) => this.finish(code, gotResult));
+    // 'exit' can arrive before the last output has been read; 'close' follows once it has. A command
+    // Claude Code left behind can hold the output open, so the wait after an exit is limited.
+    this.child.on('exit', (code) => {
+      if (this.stopped) end(code);
+      else if (!this.finished) drain = setTimeout(() => end(code), OUTPUT_DRAIN_MS);
+    });
+    this.child.on('close', (code) => end(code));
     this.child.stdin.on('error', () => {});
     this.child.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }) + '\n');
     this.child.stdin.end();

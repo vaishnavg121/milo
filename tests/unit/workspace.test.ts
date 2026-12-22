@@ -210,3 +210,35 @@ test('Git inspection supports new repositories, untracked files, detached HEAD a
     await f.cleanup();
   }
 });
+test('a save waits out a file another program holds for a moment, and never overwrites an outside change', async () => {
+  const f = await fixture();
+  try {
+    const file = path.join(f.root, 'held.txt');
+    await fs.writeFile(file, 'old');
+    const busy = Object.assign(new Error('in use'), { code: 'EPERM' });
+    let attempts = 0;
+    const service = new WorkspaceService(f.repo, async (from, to) => {
+      if (++attempts < 3) throw busy;
+      await fs.rename(from, to);
+    });
+    const before = await service.read(f.id, 'held.txt');
+    assert.equal((await service.write(f.id, 'held.txt', 'new', before.revision)).status, 'saved');
+    assert.equal(attempts, 3);
+    assert.equal(await fs.readFile(file, 'utf8'), 'new');
+
+    const changed = new WorkspaceService(f.repo, async () => {
+      await fs.writeFile(file, 'outside');
+      throw busy;
+    });
+    const current = await changed.read(f.id, 'held.txt');
+    assert.equal((await changed.write(f.id, 'held.txt', 'mine', current.revision)).status, 'conflict');
+    assert.equal(await fs.readFile(file, 'utf8'), 'outside');
+
+    const held = new WorkspaceService(f.repo, async () => { throw busy; });
+    const latest = await held.read(f.id, 'held.txt');
+    await assert.rejects(() => held.write(f.id, 'held.txt', 'mine', latest.revision), /in use/);
+    assert.deepEqual((await fs.readdir(f.root)).filter((n) => n.includes('.milo-save-')), []);
+  } finally {
+    await f.cleanup();
+  }
+});

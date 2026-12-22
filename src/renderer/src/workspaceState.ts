@@ -13,7 +13,10 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
     [active, setActive] = useState<string | null>(null);
   const [error, setError] = useState(''),
     [ready, setReady] = useState(false),
-    [busy, setBusy] = useState(false);
+    [pending, setPending] = useState(0);
+  const busy = pending > 0;
+  const setBusy = (on: boolean) => setPending((n) => n + (on ? 1 : -1));
+  const saving = useRef<Promise<void>>(Promise.resolve());
   const [comparison, setComparison] = useState<{ path: string; disk: FileDocument | null } | null>(
     null,
   );
@@ -163,10 +166,24 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
       setActive(current.current.files.find((f) => !paths.includes(f.path))?.path || null);
     return true;
   }
-  async function save(copy = false, overwrite = false, targetPath?: string) {
-    const { state, files, active } = current.current;
-    const file = files.find((f) => f.path === (targetPath || active));
-    if (!file || !state.activeId || busy) return;
+  /** Saves run one after another. One requested during another waits for it instead of being ignored. */
+  function save(copy = false, overwrite = false, targetPath?: string) {
+    const path = targetPath || current.current.active;
+    const workspaceId = current.current.state.activeId;
+    const next = saving.current.then(() => saveNow(path, workspaceId, copy, overwrite));
+    saving.current = next.catch(() => {});
+    return next;
+  }
+  /** Updates the open files now, so a save waiting behind this one sees the new revision. */
+  function applySaved(workspaceId: string, update: (existing: BufferFile[]) => BufferFile[]) {
+    if (current.current.state.activeId !== workspaceId) return;
+    current.current = { ...current.current, files: update(current.current.files) };
+    setFiles(update);
+  }
+  async function saveNow(path: string | null, workspaceId: string | null, copy: boolean, overwrite: boolean) {
+    const { state, files } = current.current;
+    const file = files.find((f) => f.path === path);
+    if (!file || !state.activeId || state.activeId !== workspaceId) return;
     setBusy(true);
     try {
       if (copy) {
@@ -177,7 +194,7 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
           revision: file.revision,
         });
         if (document) {
-          setFiles((existing) =>
+          applySaved(workspaceId, (existing) =>
             existing.map((f) =>
               f.path === file.path ? { ...document, value: document.content } : f,
             ),
@@ -193,7 +210,7 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
         });
         if (result.status === 'conflict') setComparison({ path: file.path, disk: result.document });
         else {
-          setFiles((existing) =>
+          applySaved(workspaceId, (existing) =>
             existing.map((f) =>
               f.path === file.path ? { ...result.document, value: f.value, reset: f.reset } : f,
             ),

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { assertSafeArguments, assertSafeCodexPolicy, runtimeEnvironment } from '../../src/main/cliRuntimeEnv';
 import { codexArguments, codexPolicies, CodexAppServer, validCodexLoginUrl } from '../../src/main/codexAppServer';
-import { claudeArguments, ClaudeStreamParser, claudeModels } from '../../src/main/claudeCodeRunner';
+import { claudeArguments, ClaudeStreamParser, ClaudeTurn, claudeModels, type ClaudeEvent } from '../../src/main/claudeCodeRunner';
 import { JsonLineRpc } from '../../src/main/jsonLineRpc';
 import { ApprovalMcpServer } from '../../src/main/approvalMcp';
 import { classifyClaudeError, classifyCodexError } from '../../src/main/cliRuntimeService';
@@ -372,4 +372,41 @@ test('Codex sign-in URLs are opened only on OpenAI hosts over HTTPS', () => {
   assert.ok(validCodexLoginUrl('https://auth.openai.com/oauth/authorize?x=1'));
   for (const bad of ['http://auth.openai.com/x', 'https://auth.openai.com.evil.test/x', 'https://user@auth.openai.com/x', 'https://evil.test/x', 'javascript:alert(1)'])
     assert.equal(validCodexLoginUrl(bad), null, bad);
+});
+
+function claudeProcess() {
+  const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: () => true });
+  const events: ClaudeEvent[] = [];
+  const exits: [number | null, boolean][] = [];
+  const turn = new ClaudeTurn(
+    'claude', { route: 'subscription' }, { route: 'subscription', mode: 'chat', model: null, effort: null, sessionId: 's', resume: false, mcpConfig: '{}' }, os.tmpdir(),
+    (event) => events.push(event), (code, gotResult) => exits.push([code, gotResult]), (() => child) as never,
+  );
+  turn.start('Hello');
+  return { child, events, exits, turn };
+}
+const claudeResult = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Whole reply.' });
+
+test('Claude Code output that arrives after the process exits still completes the turn', async () => {
+  const { child, events, exits } = claudeProcess();
+  child.emit('exit', 0);
+  assert.deepEqual(exits, [], 'the turn waits for the rest of the output');
+  child.stdout.end(claudeResult); // No trailing newline either.
+  await new Promise((r) => child.stdout.once('end', r));
+  child.emit('close', 0);
+  assert.equal(events.at(-1)?.type, 'result');
+  assert.deepEqual(exits, [[0, true]]);
+});
+
+test('a Claude Code turn ends even when its output is held open, and at once after Stop', async () => {
+  const held = claudeProcess();
+  held.child.emit('exit', 1);
+  await new Promise((r) => setTimeout(r, 2300));
+  assert.deepEqual(held.exits, [[1, false]]);
+  held.child.emit('close', 1);
+  assert.equal(held.exits.length, 1);
+  const stopped = claudeProcess();
+  stopped.turn.stopped = true;
+  stopped.child.emit('exit', null);
+  assert.deepEqual(stopped.exits, [[null, false]]);
 });

@@ -4,7 +4,7 @@ import type { CodingRuntime } from '../../../shared/antigravity';
 import { AntigravityPanel } from './AntigravityPanel';
 import { CliRuntimePanel } from './CliRuntimePanel';
 import type { RuntimeControl } from './SessionToolbar';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ArrowUp, ExternalLink, Square, RefreshCw } from 'lucide-react';
 import { useAgent } from '../agentState';
 import type { Message } from '../../../shared/contracts';
@@ -43,7 +43,7 @@ function OpenCodePanel({
   };
   interfaceMode?: 'chat' | 'work';
   draft?: string;
-  onDraft?: (text: string) => void;
+  onDraft?: Dispatch<SetStateAction<string>>;
   openSettings?: RuntimeControl['setup'];
   runtimeControl?: RuntimeControl;
   openChat?: (id: string) => void;
@@ -218,7 +218,7 @@ function OpenCodePanel({
           }),
         );
         if (sent) {
-          setPrompt('');
+          setPrompt((now) => (now === prompt ? '' : now));
           attachmentsChanged();
         }
       }
@@ -253,7 +253,8 @@ function OpenCodePanel({
     );
     lastPrompt.current = text;
     if (result && text === prompt) {
-      setPrompt('');
+      // Keep anything typed while the message was being sent.
+      setPrompt((now) => (now === text ? '' : now));
       attachmentsChanged();
     }
   }

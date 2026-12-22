@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 // Streaming replies render as Markdown too (incomplete fences simply stay open until closed).
 const LiveMarkdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
 import type { CliActivity, CliModel, CliRuntimeId, CliRuntimeState } from '../../../shared/runtimes';
@@ -438,7 +438,7 @@ export function CliRuntimePanel({
 }: {
   control: RuntimeControl;
   draft?: string;
-  onDraft?: (text: string) => void;
+  onDraft?: Dispatch<SetStateAction<string>>;
   archivedMessages?: Message[];
   continued?: (id: string) => void;
 }) {
@@ -518,7 +518,8 @@ export function CliRuntimePanel({
       lastPrompt.current = message;
       await control.beforeSend?.();
       const next = await request('cliRuntime.send', { ...input, text: message, ...(attachmentIds.length ? { attachments: attachmentIds } : {}) });
-      if (message === text) setText('');
+      // Clear only what was sent: you may have typed something new while the request was on its way.
+      setText((now) => (now === message ? '' : now));
       if (attachmentIds.length) attachmentsChanged();
       void refresh();
       return next;

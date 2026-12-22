@@ -236,8 +236,13 @@ export async function dailyJourney(
     await expect(retainedEditor.locator('.monaco-editor')).toContainText('retained edit');
     await retainedEditor.getByRole('button', { name: 'Save', exact: true }).click();
     await expect
-      .poll(() => readFile(path.join(folder, 'a.py'), 'utf8'))
-      .toBe('print("retained edit")');
+      .poll(async () => {
+        const saved = await readFile(path.join(folder, 'a.py'), 'utf8');
+        // Name what Milo shows when the save did not land.
+        const shown = await page.locator('[role="alert"]:visible, [role="dialog"]:visible').allTextContents();
+        return saved === 'print("retained edit")' ? 'saved' : `${saved} | shown: ${shown.join(' / ')}`;
+      })
+      .toBe('saved');
     await app.evaluate(() => {
       (globalThis as any).dailyConfirm = 0;
     });

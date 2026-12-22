@@ -13,6 +13,8 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp' };
 const ignored = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.venv', '__pycache__']);
 const execute = promisify(execFile);
+const FILE_IN_USE = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const REPLACE_RETRY_MS = [20, 50, 100, 200, 400, 800];
 const revision = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const same = (a: string, b: string) =>
   process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
@@ -37,7 +39,10 @@ export class WorkspaceService {
   private state: WorkspaceState;
   private writing = new Set<string>();
   private documents = new Map<string, FileDocument>();
-  constructor(private repository: Pick<Repository, 'setting' | 'saveSetting'>) {
+  constructor(
+    private repository: Pick<Repository, 'setting' | 'saveSetting'>,
+    private replace: (from: string, to: string) => Promise<void> = fs.rename,
+  ) {
     this.state = repository.setting<WorkspaceState>('workspace.v1', {
       recent: [],
       activeId: null,
@@ -290,9 +295,20 @@ export class WorkspaceService {
         await handle.close();
       }
       await this.resolve(id, relative);
-      const latest = await this.read(id, relative);
-      if (latest.revision !== expected) return { status: 'conflict' as const, document: latest };
-      await fs.rename(temporary, candidate);
+      // Windows refuses to replace a file while another program (antivirus, an indexer, a build) has
+      // it open, usually for a moment. Try again briefly, checking for outside changes each time.
+      for (let attempt = 0; ; attempt++) {
+        const latest = await this.read(id, relative);
+        if (latest.revision !== expected) return { status: 'conflict' as const, document: latest };
+        try {
+          await this.replace(temporary, candidate);
+          break;
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code || '';
+          if (!FILE_IN_USE.has(code) || attempt >= REPLACE_RETRY_MS.length) throw error;
+          await new Promise((resolve) => setTimeout(resolve, REPLACE_RETRY_MS[attempt]));
+        }
+      }
       temporary = undefined;
       return { status: 'saved' as const, document: await this.read(id, relative) };
     } finally {
