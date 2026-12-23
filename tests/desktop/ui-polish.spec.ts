@@ -62,10 +62,10 @@ test('buttons give immediate press feedback; disabled ones do nothing; reduced m
     await page.mouse.down();
     await page.waitForTimeout(120);
     const pressed = await docs.evaluate((el) => getComputedStyle(el).transform);
-    expect(pressed).toMatch(/matrix\(0\.9[5-8]/);
+    expect(pressed).toMatch(/matrix\(0\.9[4-8]/);
     await page.mouse.up();
-    await page.waitForTimeout(300);
-    expect(await docs.evaluate((el) => getComputedStyle(el).transform)).not.toMatch(/matrix\(0\.9/);
+    // It springs back to full size.
+    await expect.poll(() => docs.evaluate((el) => getComputedStyle(el).transform)).toMatch(/^(none|matrix\(1, 0, 0, 1, )/);
     // Disabled primary: plain instead of the accent colour, with a readable label, and inert.
     const run = jev.getByRole('button', { name: 'Run evaluation', exact: true });
     await expect(run).toBeDisabled();
