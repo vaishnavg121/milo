@@ -10,6 +10,10 @@
 - Round the corners of the whole app a little more, on one shared scale.
 - Give buttons, menus, dialogs, switches, messages and notices a short springy movement. It plays once and stops, and it is off when you or Windows ask for reduced motion. Turning off the background's motion no longer turns these off too.
 - Include 12 more open fonts with Milo: Comic Relief, Comic Mono, Nunito, Quicksand, Fredoka, Poppins, Atkinson Hyperlegible, Lora, Shantell Sans, Caveat, Cascadia Code and Fira Code. Settings > Appearance > Typography now starts with one-click samples, Comic Sans among them. Where Comic Sans MS is not installed, Comic Relief takes its place: it has the same look and letter widths.
+- Keep long projects together. Your instructions from the whole conversation now go to the next agent as standing rules first, oldest and newest; before, only the latest 80 went, so a long project could lose its first ones without a word. The conversation record starts with all of them and with your decisions, and Milo says how many did not fit.
+- Repeat your instructions, decisions and plan to an agent after it summarised its own long session (Codex, Claude Code and OpenCode do this by themselves when their memory is full).
+- Give your project notes to every agent at the start of each conversation in that project, and again when you change them. Before, they only went along with a switch, and could be cut there. "Remember for this project" under a message you sent adds one.
+- Shorten an agent's older reply to its opening and its conclusion instead of only its first line.
 - Cancel a Codex sign-in that was left open in the browser. Until now Milo waited up to ten minutes for it.
 - Turn on Codex's Windows sandbox for added accounts and API keys, and send nothing when it is not ready. An API key used Codex without this sandbox before.
 - Make the moving background much cheaper: it now draws about 12 frames a second instead of the screen's full rate, which kept most of a processor core busy, and it rests after 20 seconds when you work in another window.

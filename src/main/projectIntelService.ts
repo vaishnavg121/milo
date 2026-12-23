@@ -140,26 +140,34 @@ export class ProjectIntelService {
 
   /** Your notes and exclusions for this folder (kept even when the profile is rebuilt). */
   user(workspaceId: string): ProjectUserKnowledge {
-    const k = this.repo.setting<Partial<ProjectUserKnowledge>>(`project.intel.user/${ProjectIntelService.key(this.deps.root(workspaceId))}`, {});
+    return this.userOf(this.deps.root(workspaceId));
+  }
+  /** The same by folder, whether or not the tools show it now. */
+  userOf(root: string): ProjectUserKnowledge {
+    const k = this.repo.setting<Partial<ProjectUserKnowledge>>(`project.intel.user/${ProjectIntelService.key(root)}`, {});
     return { notes: Array.isArray(k.notes) ? k.notes : [], excluded: Array.isArray(k.excluded) ? k.excluded : [] };
   }
-  private saveUser(workspaceId: string, k: ProjectUserKnowledge) {
-    this.repo.saveSetting(`project.intel.user/${ProjectIntelService.key(this.deps.root(workspaceId))}`, k);
+  private saveUser(root: string, k: ProjectUserKnowledge) {
+    this.repo.saveSetting(`project.intel.user/${ProjectIntelService.key(root)}`, k);
   }
   note(workspaceId: string, change: { action: 'add'; text: string } | { action: 'remove'; id: string }) {
-    const k = this.user(workspaceId);
+    this.noteFor(this.deps.root(workspaceId), change);
+  }
+  noteFor(root: string, change: { action: 'add'; text: string } | { action: 'remove'; id: string }) {
+    const k = this.userOf(root);
     if (change.action === 'add') {
       const text = this.deps.redact(change.text.trim()).slice(0, 500);
       if (!text) throw Error('Write the note first.');
+      if (k.notes.some((n) => n.text === text)) return;
       if (k.notes.length >= 50) throw Error('Up to 50 notes per folder. Remove one first.');
       k.notes.push({ id: createHash('sha256').update(`${Date.now()}:${text}`).digest('hex').slice(0, 12), text, at: new Date().toISOString() });
     } else k.notes = k.notes.filter((n) => n.id !== change.id);
-    this.saveUser(workspaceId, k);
+    this.saveUser(root, k);
   }
   exclude(workspaceId: string, factId: string, excluded: boolean) {
     const k = this.user(workspaceId);
     k.excluded = excluded ? [...new Set([...k.excluded, factId])].slice(-500) : k.excluded.filter((x) => x !== factId);
-    this.saveUser(workspaceId, k);
+    this.saveUser(this.deps.root(workspaceId), k);
   }
 
   forget(workspaceId: string) {

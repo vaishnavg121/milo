@@ -105,6 +105,8 @@ type ChatRun = {
   questions: Map<string, AgentQuestion & { resolve: (answers: QuestionAnswers | null) => void }>;
   /** This turn carries an approved handoff; it counts as delivered only once the runtime accepted the turn. */
   carriesHandoff?: boolean;
+  /** Call when the runtime accepted a turn that carried a reminder (instructions after a summary, project notes). */
+  reminded?: (() => void) | null;
   /** Local telemetry for the current turn (counts and times only). */
   metrics?: { startedAt: number; usageAtStart: CliUsage | null; firstEventAt: number | null; waiting: { permissionMs: number; inputMs: number }; approvals: { asked: number; approved: number; declined: number }; questions: number; handoffId: string | null; workspaceId: string | null };
   /** The workspace lease this work-mode turn holds. */
@@ -247,6 +249,8 @@ export class CliRuntimeService {
       projects?: () => Pick<ConversationProjects, 'get' | 'set' | 'root'> | null;
       /** The whole conversation, for an agent whose earlier session is gone (`exclude`: the message being sent). */
       recover?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, exclude: string) => Promise<{ text: string; files: string[] } | null>;
+      /** What the agent needs to hear again: instructions after its session was summarised, new project notes. */
+      remind?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, queued: string | null) => ReturnType<HandoffService['remind']>;
     },
   ) {}
 
@@ -1104,6 +1108,7 @@ export class CliRuntimeService {
         throw Error('The conversation settings changed before submission. Nothing was sent.');
     };
     let attached: Awaited<ReturnType<NonNullable<typeof prepareAttachments>>> | undefined;
+    let reminder: Awaited<ReturnType<HandoffService['remind']>> = null;
     try {
       await this.detect(runtime);
       check();
@@ -1124,6 +1129,9 @@ export class CliRuntimeService {
           throw Error(`${runtimeLabel[runtime]} no longer offers ${model}. Choose another model in the picker. Nothing was sent.`);
       }
       attached = await prepareAttachments?.();
+      check();
+      // Never a reason to lose the message: without a reminder it goes as it is, and Milo tries again next time.
+      reminder = (await this.deps.remind?.(chatId, workspaceId, runtime, HandoffService.consume(this.repo, chatId, runtime)).catch(() => null)) || null;
       check();
     } finally {
       if (this.preparations.get(chatId)?.cancel === cancel) this.preparations.delete(chatId);
@@ -1164,14 +1172,16 @@ export class CliRuntimeService {
     run.streamed.clear();
     run.newParagraph = false;
     // An approved handoff rides along with this message (the saved message stays the user's own words).
-    const context = HandoffService.consume(this.repo, chatId, runtime);
-    for (const f of [...(attached?.files || []), ...this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, [])]) run.attachedFiles.add(path.resolve(f).toLowerCase());
+    const handoff = HandoffService.consume(this.repo, chatId, runtime);
+    const context = [handoff, reminder?.text].filter(Boolean).join('\n\n');
+    for (const f of [...(attached?.files || []), ...(reminder?.files || []), ...this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, [])]) run.attachedFiles.add(path.resolve(f).toLowerCase());
     const body = run.request!.body;
     const sent = context ? withContext(context, body) : body;
     const dispatch: TurnDispatch = { submitted: false };
     run.dispatch = dispatch;
     try {
-      run.carriesHandoff = Boolean(context);
+      run.carriesHandoff = Boolean(handoff);
+      run.reminded = reminder?.delivered || null;
       if (runtime === 'codex') await this.sendCodex(run, dispatch, root, usedWorkspace, sent);
       else if (runtime === 'cursor') await this.sendCursor(run, dispatch, root, usedWorkspace, sent);
       else await this.sendClaude(run, dispatch, root, usedWorkspace, sent);
@@ -1396,8 +1406,7 @@ export class CliRuntimeService {
             ...(item.savedPath ? { image: { path: String(item.savedPath) } } : {}),
             status: item.failure ? 'failed' : String(item.status || 'completed'),
           });
-        if (item.type === 'contextCompaction' && method === 'item/completed')
-          this.activity(run, { id: String(item.id), kind: 'notice', title: 'Codex compacted its context', text: 'Older parts of this Codex session were summarised by Codex.', status: 'completed' });
+        if (item.type === 'contextCompaction' && method === 'item/completed') this.compacted(run, String(item.id));
         break;
       }
       case 'turn/plan/updated': {
@@ -1655,6 +1664,9 @@ export class CliRuntimeService {
             });
             break;
           }
+          case 'compacted':
+            this.compacted(run, randomUUID());
+            break;
           case 'toolResult': {
             // A result updates its call; it never changes what kind of call it was.
             const prev = s.activity.find((a) => a.id === event.id);
@@ -2038,11 +2050,20 @@ export class CliRuntimeService {
     } catch {}
   }
 
+  /** The agent summarised the older part of its own session: say so, and remind it of what is binding with the next message. */
+  private compacted(run: ChatRun, id: string) {
+    const name = runtimeLabel[run.state.runtime];
+    HandoffService.compacted(this.repo, run.state.chatId, run.state.runtime);
+    this.activity(run, { id, kind: 'notice', title: `${name} compacted its context`, text: `${name} summarised the older part of its session. Milo repeats your instructions and decisions to it with your next message.`, status: 'completed' });
+  }
+
   /** The runtime accepted this turn: its session has now seen the conversation up to here. */
   private accepted(run: ChatRun) {
     const s = run.state;
     if (run.carriesHandoff) HandoffService.delivered(this.repo, s.chatId, s.runtime);
     run.carriesHandoff = false;
+    run.reminded?.();
+    run.reminded = null;
     this.repo.markRuntimeSynced(s.chatId, s.runtime);
   }
 

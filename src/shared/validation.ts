@@ -647,6 +647,7 @@ export const schemas = {
   'sidechat.promote': z.strictObject({ id }),
   'hub.state': z.strictObject({ chatId: id.optional(), git: z.boolean().optional() }),
   'project.forChat': z.strictObject({ chatId: id }),
+  'project.remember': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(500) }),
   'project.choices': empty,
   'project.setForChat': z.strictObject({
     chatId: id,

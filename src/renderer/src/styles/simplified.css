@@ -341,6 +341,9 @@
   color: var(--faint);
   padding: 4px 0;
 }
+.copy-message + .copy-message {
+  margin-left: 14px;
+}
 .copy-message:hover {
   color: var(--text);
 }
