@@ -25,6 +25,7 @@ import type { ApprovalMcpServer, PermissionRequest } from './approvalMcp';
 import { answerSummary, claudeAnswerInput, claudeQuestionItems, codexQuestionItems, validateAnswers, type AgentQuestion, type QuestionAnswers } from '../shared/questions';
 import type { RouteCredential } from './cliRuntimeEnv';
 import { acpResourceAllowed } from './antigravityAdapter';
+import { claudeAction, reviewAction, type AgentAction } from './approvalPolicy';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { CursorAcp, cursorEnvironment, cursorModels, type CursorLaunch } from './cursorAcp';
@@ -973,16 +974,26 @@ export class CliRuntimeService {
     const row = this.repo.runtimeSession(s.chatId, s.runtime);
     const events = {
       notification: (method: string, params: any) => this.codexEvent(run, method, params),
-      approval: (request: { kind: 'command' | 'file' | 'tool'; params: any; paths: string[] }) => {
+      approval: async (request: { kind: 'command' | 'file' | 'tool'; params: any; paths: string[]; deletes?: boolean }): Promise<CodexApprovalDecision> => {
         if (request.kind === 'tool') {
           const server = String(request.params?.serverName || request.params?.server || '');
           const tool = String(request.params?.toolName || request.params?.tool || request.params?.message || 'a tool');
           const plugin = this.deps.plugins?.()?.pluginForServer(server);
           // A server Milo did not hand to this conversation is never approved.
-          if (!plugin) return Promise.resolve('decline' as CodexApprovalDecision);
+          if (!plugin) return 'decline';
           return this.ask(run, { id: randomUUID(), kind: 'tool', title: `Use ${plugin.name}: ${tool}`, detail: `Codex wants to call a plugin tool. ${plugin.trust === 'custom' ? 'You added this server yourself.' : `Published by ${plugin.publisher}.`}`, paths: [], choices: ['accept', 'decline'] }) as Promise<CodexApprovalDecision>;
         }
+        const { params } = request;
+        // Extra access, or a command Codex wants to run outside its own sandbox.
+        const beyond = Boolean(params.grantRoot || params.networkApprovalContext || params.additionalPermissions);
+        const verdict = await this.review(run, root, beyond
+          ? { kind: 'other' }
+          : request.kind === 'command'
+            ? { kind: 'command', command: String(params.command || ''), shell: 'unknown', cwd: params.cwd ? String(params.cwd) : undefined }
+            : { kind: 'edit', paths: request.paths, deletes: request.deletes }, Boolean(params.reason));
+        if (!verdict.ask) return 'accept';
         return this.ask(run, {
+          why: verdict.why,
           id: randomUUID(),
           kind: request.kind,
           title: request.kind === 'command' ? `Run: ${String(request.params.command || 'a command')}` : 'Edit files',
@@ -1301,7 +1312,9 @@ export class CliRuntimeService {
     const allowed = await Promise.all(paths.map((p: string) => acpResourceAllowed(root, path.resolve(root, p))));
     if (allowed.some((ok) => !ok)) return reject?.optionId || null;
     const allowOnce = options.find((o) => o.kind === 'allow_once');
-    const decision = await this.ask(run, { id: randomUUID(), kind: call.kind === 'execute' ? 'command' : call.kind === 'edit' ? 'file' : 'tool', title, detail: `Cursor in ${root}`, paths, choices: ['accept', 'decline'] });
+    const verdict = await this.review(run, root, call.kind === 'edit' ? { kind: 'edit', paths } : call.kind === 'read' && paths.length ? { kind: 'read', paths } : { kind: 'other' });
+    if (!verdict.ask && allowOnce) return allowOnce.optionId;
+    const decision = await this.ask(run, { id: randomUUID(), kind: call.kind === 'execute' ? 'command' : call.kind === 'edit' ? 'file' : 'tool', title, detail: `Cursor in ${root}`, why: verdict.why, paths, choices: ['accept', 'decline'] });
     return decision === 'decline' ? reject?.optionId || null : allowOnce?.optionId || null;
   }
 
@@ -1465,7 +1478,10 @@ export class CliRuntimeService {
     const allowed = await Promise.all(paths.map((p) => acpResourceAllowed(root, p)));
     if (allowed.some((ok) => !ok)) return { behavior: 'deny' as const, message: 'That path is outside the open folder.' };
     const command = typeof input.command === 'string' ? input.command : '';
+    const verdict = await this.review(run, root, claudeAction(toolName, input, paths));
+    if (!verdict.ask) return { behavior: 'allow' as const };
     const decision = await this.ask(run, {
+      why: verdict.why,
       id: randomUUID(),
       kind: command ? 'command' : /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(toolName) ? 'file' : 'tool',
       title: command ? `Run: ${command}` : `${toolName}${paths.length ? `: ${paths.join(', ')}` : ''}`,
@@ -1476,8 +1492,25 @@ export class CliRuntimeService {
     return decision === 'decline' ? { behavior: 'deny' as const, message: 'The user declined this in Milo.' } : { behavior: 'allow' as const };
   }
 
+  /** The approval level in Settings, read each time so a change applies at once. */
+  private async review(run: ChatRun, root: string, action: AgentAction, unsandboxed = false) {
+    const chosen = this.repo.preferences().approvalLevel || 'ask';
+    // Outside the agent's own sandbox, only commands that just read may run by themselves.
+    const level = unsandboxed && chosen === 'serious' ? 'commands' : chosen;
+    const verdict = await reviewAction(level, root, action);
+    // Settling the checks took a moment: never allow an action for a turn that was stopped meanwhile.
+    if (run.state.turn !== 'running' || run.state.mode !== 'work') return { ask: true, why: verdict.why };
+    if (!verdict.ask) {
+      this.signal(run, { type: 'event', at: Date.now() });
+      this.deps.telemetry?.event({ executionId: null, chatId: run.state.chatId, workspaceId: run.metrics?.workspaceId ?? null, actor: run.state.runtime, type: 'permission.automatic', detail: { kind: action.kind, level } });
+    }
+    return verdict;
+  }
+
   /** Wait for the user's decision. It never expires: only an answer, Stop or the end of the turn settles it. */
-  private ask(run: ChatRun, approval: CliApproval) {
+  private ask(run: ChatRun, approval: CliApproval): Promise<'accept' | 'acceptForSession' | 'decline'> {
+    // Stopped while the request was being checked: nobody is left to answer it.
+    if (run.state.turn !== 'running') return Promise.resolve('decline');
     this.signal(run, { type: 'event', at: Date.now() });
     if (run.metrics) run.metrics.approvals.asked++;
     const asked = Date.now();

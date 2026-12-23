@@ -1012,3 +1012,43 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
 .intel-group li.is-excluded .intel-label, .intel-group li.is-excluded .intel-value { opacity: 0.5; text-decoration: line-through; }
 .intel-source.link-button, .intel-exclude { font-size: 0.82em; }
 .intel-group .link-button, .intel-facts .link-button { background: none; border: 0; padding: 0; color: var(--accent-text); text-decoration: underline; font: inherit; cursor: pointer; }
+
+/* Approval levels in Settings, and the reason on a card that still asks. */
+.approval-levels {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+}
+.approval-level {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.approval-level[data-selected='true'] {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+.approval-level input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.approval-level strong,
+.approval-level small {
+  display: block;
+}
+.approval-level small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.approval-note,
+.approval-why {
+  color: var(--muted);
+  font-size: 12px;
+}

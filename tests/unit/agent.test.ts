@@ -520,3 +520,38 @@ test('a conversation switched to OpenCode keeps its history and sends the review
     await f.close();
   }
 });
+
+test('the approval level answers safe OpenCode requests, and only those (mock)', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.workspaceId);
+    const session = await f.create();
+    const request = (id: string, action: string, resources: string[], metadata?: object) => ({ id, sessionID: 'remote-1', action, resources, metadata, message: 'Asks' });
+    const settle = async (level: 'ask' | 'commands' | 'serious') => {
+      f.calls.length = 0;
+      f.repo.updatePreferences({ approvalLevel: level });
+      f.pending([
+        request('edit', 'edit', ['test.ts']), request('test', 'shell', ['node --test']), request('delete', 'shell', ['rm test.ts']),
+        request('secret', 'edit', ['.env']), request('pattern', 'shell', ['git *']),
+      ]);
+      await f.service.reconcile(true);
+      await f.service.reconcile(true);
+      return {
+        answered: f.calls.filter((c) => c[0] === 'reply').map((c) => `${c[1].requestID}:${c[1].decision}`),
+        waiting: f.service.snapshot(f.workspaceId).permissions,
+      };
+    };
+    assert.deepEqual((await settle('ask')).answered, []);
+    assert.deepEqual((await settle('commands')).answered, ['edit:once']);
+    const serious = await settle('serious');
+    assert.deepEqual(serious.answered, ['edit:once', 'test:once']);
+    assert.deepEqual(serious.waiting.map((p) => p.id), ['delete', 'secret', 'pattern']);
+    assert.match(serious.waiting[0].message!, /deletes/);
+    assert.equal(serious.waiting[1].blocked, true);
+    // Chat mode never lets a tool through, whatever the level.
+    f.repo.saveSetting(`agent.uiMode/${session.id}`, 'chat');
+    assert.deepEqual((await settle('serious')).answered, []);
+  } finally {
+    await f.close();
+  }
+});

@@ -16,6 +16,8 @@ export type CodexThreadEvents = {
     kind: 'command' | 'file' | 'tool';
     params: any;
     paths: string[];
+    /** A file change that removes or moves a file. */
+    deletes?: boolean;
   }) => Promise<CodexApprovalDecision>;
   /** A documented `item/tool/requestUserInput` question; null when the user dismissed it. */
   question?: (params: any) => Promise<Record<string, string[]> | null>;
@@ -82,7 +84,7 @@ const launch: Launch = (file, args, env) =>
 export class CodexAppServer {
   private child: ChildProcessWithoutNullStreams | null = null;
   private rpc: JsonLineRpc | null = null;
-  private threads = new Map<string, { root: string; events: CodexThreadEvents; files: Map<string, string[]> }>();
+  private threads = new Map<string, { root: string; events: CodexThreadEvents; files: Map<string, { paths: string[]; deletes: boolean }> }>();
   private loginWaiters = new Map<string, (ok: boolean, error: string) => void>();
   /** Thread config that turns off every MCP server the user configured for their own Codex use. */
   private isolation: { mcp_servers: Record<string, { enabled: false }> } | null = null;
@@ -265,7 +267,11 @@ export class CodexAppServer {
     if (method === 'item/started' && params.item?.type === 'fileChange')
       thread.files.set(
         String(params.item.id),
-        (params.item.changes || []).flatMap((c: any) => [String(c.path || ''), ...(c.kind?.move_path ? [String(c.kind.move_path)] : [])]),
+        {
+          paths: (params.item.changes || []).flatMap((c: any) => [String(c.path || ''), ...(c.kind?.move_path ? [String(c.kind.move_path)] : [])]),
+          // Only changes Codex names as adding or updating in place count as plain edits.
+          deletes: (params.item.changes || []).some((c: any) => !/^(add|update)$/.test(String(c.kind?.type ?? c.kind ?? '')) || Boolean(c.kind?.move_path)),
+        },
       );
     thread.events.notification(method, params);
   }
@@ -275,10 +281,11 @@ export class CodexAppServer {
     if (method === 'item/commandExecution/requestApproval' || method === 'item/fileChange/requestApproval') {
       if (!thread) return { decision: 'decline' };
       const kind = method.includes('commandExecution') ? 'command' : 'file';
+      const change = thread.files.get(String(params.itemId));
       const paths =
         kind === 'command'
           ? [String(params.cwd || thread.root)]
-          : [...(thread.files.get(String(params.itemId)) || []), ...(params.grantRoot ? [String(params.grantRoot)] : [])];
+          : [...(change?.paths || []), ...(params.grantRoot ? [String(params.grantRoot)] : [])];
       // Anything aimed outside the open workspace is declined before the user is asked.
       const resolved = paths.filter(Boolean).map((p) => path.resolve(thread.root, p));
       // Junction-aware: the real path of the nearest existing ancestor must stay inside too.
@@ -286,7 +293,7 @@ export class CodexAppServer {
       if (allowed.some((ok) => !ok)) return { decision: 'decline' };
       // A file change whose targets Milo has not seen cannot be checked, so it is not offered.
       if (kind === 'file' && !resolved.length) return { decision: 'decline' };
-      const decision = await thread.events.approval({ kind, params, paths: resolved });
+      const decision = await thread.events.approval({ kind, params, paths: resolved, ...(kind === 'file' ? { deletes: change?.deletes ?? true } : {}) });
       return { decision };
     }
     if (method === 'item/tool/requestUserInput') {

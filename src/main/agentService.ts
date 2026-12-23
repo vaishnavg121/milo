@@ -31,6 +31,7 @@ import type { Repository } from './database';
 import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
 import { HandoffService } from './handoffService';
 import { withContext, withoutContext } from '../shared/handoff';
+import { openCodeActions, reviewAction } from './approvalPolicy';
 
 const emptyCatalogue = (): AgentCatalogue => ({
   providers: [],
@@ -135,6 +136,8 @@ export function normalizeMessages(
     });
 }
 export class AgentService {
+  /** Why a waiting request still asks, by request id. */
+  private approvalWhy = new Map<string, string>();
   private store: AgentRepository;
   private client: OpenCodeClient | null = null;
   private agents: AgentInfo[] = [];
@@ -773,6 +776,32 @@ export class AgentService {
     await this.reconcile(true);
     return true;
   }
+  /**
+   * Answer the requests that the approval level in Settings lets through, and return the ones that
+   * wait for the user. Each still passes the same workspace checks as a click on Allow once.
+   */
+  private async withoutAutomatic(session: AgentSession, client: NonNullable<AgentService['client']>, pending: readonly PermissionRequest[]) {
+    this.approvalWhy.clear();
+    const level = this.repo.preferences().approvalLevel || 'ask';
+    if (level === 'ask' || this.repo.setting<string>(`agent.uiMode/${session.id}`, 'work') === 'chat') return [...pending];
+    const waiting: PermissionRequest[] = [];
+    for (const request of pending) {
+      let why = '';
+      if (request.sessionID === session.remoteId && !(await this.blocked(session, request))) {
+        for (const action of openCodeActions(request)) {
+          const verdict = await reviewAction(level, session.directory, action);
+          if (verdict.ask) why = verdict.why;
+        }
+        if (!why && session.state !== 'stopping' && this.selected?.id === session.id && this.client === client) {
+          await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, decision: 'once' });
+          continue;
+        }
+      }
+      if (why) this.approvalWhy.set(request.id, why);
+      waiting.push(request);
+    }
+    return waiting;
+  }
   private async canRemember(session: AgentSession, permission: PermissionRequest) {
     if (
       !['read', 'edit'].includes(permission.action) ||
@@ -986,7 +1015,7 @@ export class AgentService {
           limit: 200,
           order: 'desc',
         });
-        const pending = await client.permission.list({ sessionID: selected.remoteId });
+        const pending = await this.withoutAutomatic(selected, client, await client.permission.list({ sessionID: selected.remoteId }));
         const active = await client.session.active();
         if (this.selected?.id !== selected.id || this.client !== client) return;
         this.adoptConfiguration(selected, info);
@@ -1015,7 +1044,7 @@ export class AgentService {
               action: safeDetail(p.action, 100),
               resources: p.resources.map((r) => safeDetail(r, 3000)).slice(0, 30),
               remember: await this.canRemember(selected, p),
-              message: safeDetail(p.message),
+              message: [safeDetail(p.message), this.approvalWhy.get(p.id)].filter(Boolean).join(' '),
               blocked: await this.blocked(selected, p),
             })),
         );

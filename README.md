@@ -12,7 +12,7 @@
 
 - **One place for several agents.** Talk to OpenCode, Codex, Claude Code or Cursor through their own official command-line tools, with your own accounts.
 - **Handoffs you can read.** Switch agents in the middle of a conversation. Milo shows what the next agent will receive, and you can edit it before it is sent.
-- **Approvals before changes.** In Work mode, agents ask before they edit files or run commands. Chat mode is for questions and makes no changes.
+- **Approvals before changes.** In Work mode, agents ask before they edit files or run commands. In Settings you can let project edits and everyday commands run, and be asked only for serious things. Chat mode is for questions and makes no changes.
 - **A project per conversation.** Each conversation has its own folder, or none at all.
 - **Real tools beside the chat.** Monaco editor, PowerShell terminals, Git status and browser tabs in a dockable layout.
 - **Side Chat** (Ctrl+Shift+J). Ask a second question about the main conversation without interrupting it.
@@ -37,7 +37,7 @@ Install each agent's CLI separately. Milo runs Codex, Claude Code and Cursor onl
 - **Auto Mode is a simulator.** The Auto Mode Lab replays sample scenarios to show how work might be routed. It never runs an agent.
 - **Jev is optional.** It is an evaluator you can try in Settings, and it never runs anything.
 - Handoffs between real agents have been tested live only between Codex and Cursor. Other pairs are covered by automated tests with stand-in agents.
-- An approved command runs with your normal Windows permissions. Approvals are not a sandbox.
+- A command that runs, whether you approved it or your approval level allowed it, has your normal Windows permissions. Approvals are not a sandbox.
 - Installers are unsigned, and there is no automatic update.
 
 See [known runtime limitations](docs/testing/KNOWN_RUNTIME_LIMITATIONS.md) for details.

@@ -198,6 +198,7 @@ export function ChatView({
   }
   if (!detail) return <div className="view-loading">{error || 'Opening conversation…'}</div>;
   const { chat, messages } = detail;
+  const agentChat = messages.some((m) => m.agentId);
   return (
     <div
       className={`chat-layout clean-conversation${panel.open ? ' has-right-dock' : ''}`}
@@ -264,8 +265,9 @@ export function ChatView({
                 )}
                 {!useAI && (
                   <Button
-                    aria-label="OpenCode"
-                    disabled={messages.length > 0}
+                    aria-label="Use AI"
+                    title={agentChat || !messages.length ? undefined : 'This conversation holds local notes. Start a new chat to use an agent.'}
+                    disabled={messages.length > 0 && !agentChat}
                     onClick={() => setAI(true)}
                   >
                     Use AI

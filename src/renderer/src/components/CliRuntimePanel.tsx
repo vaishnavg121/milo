@@ -7,6 +7,7 @@ import type { CodingRuntime } from '../../../shared/antigravity';
 import type { Message } from '../../../shared/contracts';
 import { useAgent } from '../agentState';
 import { request, useMilo } from '../state';
+import { approvalLevelText } from '../../../shared/approvalLevels';
 import { AutoTextarea } from './AutoTextarea';
 import { ComposerPopover } from './ComposerPopover';
 import { ConversationMessage } from './ConversationMessage';
@@ -446,7 +447,7 @@ export function CliRuntimePanel({
   const runtime = control.runtime as CliRuntimeId;
   const name = runtimeLabel[runtime];
   const { workspace } = useAgent();
-  const { refresh } = useMilo();
+  const { refresh, data } = useMilo();
   const [state, setState] = useState<CliRuntimeState | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [localText, setLocalText] = useState('');
@@ -592,7 +593,7 @@ export function CliRuntimePanel({
                   }
               : signedOut
                 ? { text: `${name} is signed out. Use the model picker to connect.`, tone: 'muted' }
-                : { text: state?.mode === 'work' ? 'Work mode · edits and commands ask for your approval' : 'Chat mode · reads only', tone: 'muted' };
+                : { text: state?.mode === 'work' ? approvalLevelText[data.preferences.approvalLevel || 'ask'].status : 'Chat mode · reads only', tone: 'muted' };
 
   return (
     <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${name} coding agent`}>
@@ -670,6 +671,7 @@ export function CliRuntimePanel({
           <section key={a.id} className="permission-content cli-approval" aria-label={`${name} approval request`}>
             <h3>{a.title}</h3>
             {a.detail && <p>{a.detail}</p>}
+            {a.why && <p className="approval-why">{a.why}</p>}
             {Boolean(a.paths.length) && <pre>{a.paths.join('\n')}</pre>}
             <div className="settings-actions">
               {a.choices.includes('accept') && (

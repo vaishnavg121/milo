@@ -17,6 +17,7 @@ export const settingsRegistry = [
   {section:'appearance',label:'Typography',keywords:'font fonts comic sans segoe arial cascadia consolas monospace typeface conversation side chat code editor terminal size weight ligatures line spacing',selector:'#typography'},
   {section:'models',label:'Plugins',keywords:'plugins mcp servers tools extensions github context7 playwright figma notion linear connectors',selector:'#plugin-management'},
   {section:'appearance',label:'Font library',keywords:'font library download fonts google fonts fontsource inter roboto jetbrains mono fira code comic neue import ttf otf woff curated pack license',selector:'#font-library'},
+  {section:'models',label:'Approvals in Work mode',keywords:'approve approval permission level ask every time commands serious automatic safety',selector:'#approval-level'},
   {section:'models',label:'Performance',keywords:'telemetry metrics statistics outcomes verified tests duration tokens handoff retention export delete privacy',selector:'#performance-management'},
   {section:'workspace',label:'Project intelligence',keywords:'project memory profile languages scripts commands manifest refresh freshness worktree git',selector:'#project-intelligence'},
   {section:'models',label:'Jev decisions',keywords:'jev typesafe vercel gateway api key playground auto mode evaluation decision journal',selector:'#jev-management'},

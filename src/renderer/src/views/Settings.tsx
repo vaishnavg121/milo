@@ -7,6 +7,7 @@ import { JevSettings } from '../components/JevSettings';
 import { PerformanceSettings } from '../components/PerformanceSettings';
 import { ProjectIntelSettings } from '../components/ProjectIntelSettings';
 import { TypographySettings } from '../components/TypographySettings';
+import { ApprovalSettings } from '../components/ApprovalSettings';
 import { PluginSettings } from '../components/PluginSettings';
 import { ConnectionManager } from '../components/ConnectionManager';
 import {
@@ -219,6 +220,7 @@ export function SettingsView({
         <div className="settings-content" ref={scroll}>
           <div hidden={section !== 'models'}>
             <ModelDiagnostics startConnecting={connectRuntime === 'opencode'} />
+            {section === 'models' && <ApprovalSettings level={preferences.approvalLevel || 'ask'} onChange={(approvalLevel) => save({ approvalLevel })} />}
             {section === 'models' && (
               <AntigravitySettings
                 profileId={profileId}

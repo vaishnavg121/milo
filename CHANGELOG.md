@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0-stage-a.6
+
+- Add approval levels in Settings for every agent: ask every time (the default), ask for commands, or only ask for serious things such as deleting, installing, using the internet, pushing to Git or leaving the project. Commands Milo does not fully understand always ask.
+- Attach PowerPoint (.pptx) files as text with speaker notes, up to 50 files per message and 30 MiB per file.
+- Fix Claude Code dropping a question or approval after 60 seconds. Cards now wait until you answer or stop.
+- Fix OpenCode refusing to start in a conversation that already has messages, and such a conversation reopening as local notes with no model picker.
+- Offer a button that opens the conversation's folder when OpenCode has a different one open.
+- Fix attached files pushing the controls out of the message box, the page scrolling past the message box, and Jump to latest stopping short.
+- Fold an agent's steps into one scrolling list above its answer, and tidy message headers, attachments and the question card.
+- Keep dollar amounts as text instead of formulas, and separate an agent's messages with a blank line.
+- Fix renaming a side chat.
+
 ## 0.11.0-stage-a.5
 
 - Fix the Workspace Hub ignoring Refresh when a quicker background update finished first: new Git information now always appears, and answers for a previous project or branch are dropped.

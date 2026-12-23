@@ -198,6 +198,11 @@ test('after a switch to OpenCode the history stays, without a welcome, and one b
     await expect(panel).toContainText('Added the parser.', { timeout: 20000 });
     await expect(panel.locator('.handoff-event').first()).toContainText('Switched from Codex to OpenCode');
     await expect(panel).not.toContainText('What are we building?');
+    // An agent's conversation never gets stuck as local notes.
+    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await expect(page.getByPlaceholder(/local note/)).toBeVisible();
+    await page.getByRole('button', { name: 'Use AI', exact: true }).click();
+    await expect(panel).toBeVisible();
     const open = panel.locator('.composer-status').getByRole('button', { name: 'Open alpha', exact: true });
     await expect(open).toBeVisible();
     await expect(panel.getByRole('alert')).toHaveCount(0);
@@ -232,5 +237,37 @@ test('a side chat can be renamed', async () => {
     await expect(side.getByLabel('Side conversations').locator('option:checked')).toHaveText('Check the maths');
   } finally {
     await close();
+  }
+});
+
+test('the approval level is one choice in Settings, saved, and named under the message box', async () => {
+  const f = await open();
+  const { app, page } = f;
+  try {
+    const status = page.locator('.cli-runtime-panel .composer-status');
+    await expect(status).toContainText('edits and commands ask for your approval');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('navigation', { name: /settings/i }).getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    const levels = page.getByRole('radiogroup', { name: 'Approvals in Work mode' });
+    await expect(levels.getByRole('radio', { name: /Ask every time/ })).toBeChecked();
+    await expect(page.getByText('This is not a sandbox.')).toHaveCount(0);
+    await levels.getByRole('radio', { name: /Only ask for serious things/ }).check();
+    await expect(page.getByText('This is not a sandbox.')).toBeVisible();
+    await levels.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${out}/approval-levels.png` });
+    await page.reload();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('navigation', { name: /settings/i }).getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await expect(levels.getByRole('radio', { name: /Only ask for serious things/ })).toBeChecked();
+    await page.getByRole('button', { name: /Black-Scholes slides/ }).first().click();
+    await codex(app, { turn: 'running', clock: { ...idleClock(), phase: 'running', startedAt: Date.now() }, approvals: [{ id: 'a', kind: 'command', title: 'Run: rm notes.txt', detail: 'In the project', paths: [], why: 'This deletes or discards files.', choices: ['accept', 'decline'] }] });
+    await expect(page.getByRole('region', { name: 'Codex approval request' })).toContainText('This deletes or discards files.', { timeout: 10000 });
+    await page.getByRole('button', { name: /Jump to latest/ }).click({ timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${out}/approval-card.png` });
+    await codex(app, { turn: 'idle', clock: idleClock(), approvals: [] });
+    await expect(status).toContainText('only serious actions ask for your approval', { timeout: 10000 });
+  } finally {
+    await f.close();
   }
 });
