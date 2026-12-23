@@ -358,7 +358,7 @@ export async function dailyJourney(
           BrowserWindow.getAllWindows()[0].webContents.getZoomFactor(),
         ),
       )
-      .toBe(1.1);
+      .toBe(1.05);
     await page.keyboard.press('Control+-');
     await expect
       .poll(() =>

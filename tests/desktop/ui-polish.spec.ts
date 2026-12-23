@@ -66,10 +66,17 @@ test('buttons give immediate press feedback; disabled ones do nothing; reduced m
     await page.mouse.up();
     await page.waitForTimeout(300);
     expect(await docs.evaluate((el) => getComputedStyle(el).transform)).not.toMatch(/matrix\(0\.9/);
-    // Disabled primary: visibly inactive and inert.
+    // Disabled primary: plain instead of the accent colour, with a readable label, and inert.
     const run = jev.getByRole('button', { name: 'Run evaluation', exact: true });
     await expect(run).toBeDisabled();
-    expect(Number(await run.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.6);
+    const look = await run.evaluate((el) => {
+      const accent = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'background: var(--accent)' }));
+      const colours = { own: getComputedStyle(el).backgroundColor, accent: getComputedStyle(accent).backgroundColor, cursor: getComputedStyle(el).cursor };
+      accent.remove();
+      return colours;
+    });
+    expect(look.own).not.toBe(look.accent);
+    expect(look.cursor).toBe('not-allowed');
     // The release was a click: the preview opened. Keyboard activation works too (Enter closes it).
     await expect(jev.getByLabel('Request preview')).toBeVisible();
     await docs.focus();

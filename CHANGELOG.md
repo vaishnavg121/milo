@@ -9,6 +9,7 @@
 - Fix OpenCode searches that waited forever for an approval that never appeared.
 - Show interruptions, failures, agent switches and project changes as clear notes instead of italic text, and say which plugins an agent had for each message.
 - Say when an agent is waiting for the internet, and count its retries.
+- Keep the Workspace Hub pop-up inside a small window at high zoom.
 - Zoom in smaller steps, one per wheel notch, and keep touchpad pinches under control.
 - Stop Claude Code adding its own name to commits it makes.
 
