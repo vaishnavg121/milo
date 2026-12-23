@@ -16,9 +16,13 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
   await mkdir(data, { recursive: true });
   await mkdir(out, { recursive: true });
   // A site with an ordinary sign-in: a cookie that lasts.
+  let cleared = false;
+  const afterClear: string[] = [];
   const server = createServer((request, response) => {
-    if (request.url === '/login') response.setHeader('set-cookie', 'session=yes; Max-Age=86400; Path=/; HttpOnly');
-    const signedIn = request.url === '/login' || /session=yes/.test(request.headers.cookie || '');
+    if (cleared) afterClear.push(request.headers.cookie || '');
+    // A tab still on /login loads again after clearing; that must not count as a new sign-in.
+    if (request.url === '/login' && !cleared) response.setHeader('set-cookie', 'session=yes; Max-Age=86400; Path=/; HttpOnly');
+    const signedIn = (request.url === '/login' && !cleared) || /session=yes/.test(request.headers.cookie || '');
     response.setHeader('content-type', 'text/html');
     response.end(`<title>${signedIn ? 'Signed in' : 'Signed out'}</title><h1>${signedIn ? 'Signed in' : 'Signed out'}</h1>`);
   });
@@ -155,10 +159,13 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
     page.on('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.locator('.settings-categories').getByRole('button', { name: /Workspace/ }).click();
+    cleared = true;
     await page.getByRole('button', { name: 'Clear browser logins', exact: true }).click();
     await expect(page.getByText('Browser logins and site data cleared.')).toBeVisible();
     const left = await app.evaluate(({ session }) => session.fromPartition('persist:milo-browser').cookies.get({}));
     expect(left).toEqual([]);
+    await expect.poll(() => afterClear.length, 'the open page loads again').toBeGreaterThanOrEqual(1);
+    expect(afterClear.filter(Boolean), 'every page that loads again is signed out').toEqual([]);
   } finally {
     await closeMilo(app);
     server.closeAllConnections();

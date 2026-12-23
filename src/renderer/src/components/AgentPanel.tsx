@@ -76,6 +76,7 @@ function OpenCodePanel({
   const prompt = draft ?? localPrompt,
     setPrompt = onDraft || setLocalPrompt;
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
+  const [fileSlot, setFileSlot] = useState<HTMLDivElement | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const session = state?.selected;
   const matches = !chatId || session?.chatId === chatId;
@@ -628,6 +629,7 @@ function OpenCodePanel({
               authentication.
             </p>
           )}
+          {chatId && <div className="attachment-slot" ref={setFileSlot} />}
           {chatId && (
             <label className="setup-draft">
               Message
@@ -642,7 +644,7 @@ function OpenCodePanel({
           )}
           <div className="composer-bottom">
             {chatId && (
-              <AttachmentTray chatId={chatId} onChange={setAttachmentIds} disabled={busy} />
+              <AttachmentTray slot={fileSlot} chatId={chatId} onChange={setAttachmentIds} disabled={busy} />
             )}
             {chatId && controls}
             {chatId && (
@@ -764,6 +766,7 @@ function OpenCodePanel({
                 void send();
               }}
             >
+              <div className="attachment-slot" ref={setFileSlot} />
               <label className="setup-draft">
                 Message
                 <AutoTextarea
@@ -776,7 +779,7 @@ function OpenCodePanel({
                 />
               </label>
               <div className="composer-bottom">
-                <AttachmentTray chatId={session.chatId} onChange={setAttachmentIds} disabled={busy || Boolean(running)} />
+                <AttachmentTray slot={fileSlot} chatId={session.chatId} onChange={setAttachmentIds} disabled={busy || Boolean(running)} />
                 {controls}
                 <ContextIndicator session={matches ? session : null} model={selectedModel} connected={ready} draft={Boolean(prompt.trim())} />
                 <ComposerAction
@@ -798,6 +801,7 @@ function OpenCodePanel({
               void send();
             }}
           >
+            <div className="attachment-slot" ref={setFileSlot} />
             <AutoTextarea
               aria-label="OpenCode prompt"
               placeholder="Message Milo…"
@@ -809,6 +813,7 @@ function OpenCodePanel({
             />
             <div className="composer-bottom">
               <AttachmentTray
+                slot={fileSlot}
                 chatId={session.chatId}
                 onChange={setAttachmentIds}
                 disabled={busy || Boolean(running)}

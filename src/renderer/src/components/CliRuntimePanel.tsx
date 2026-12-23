@@ -480,6 +480,7 @@ export function CliRuntimePanel({
   const [busy, setBusy] = useState(false);
   // Files attached to the next message (v0.10.6): text is included, PDFs and images are named.
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
+  const [fileSlot, setFileSlot] = useState<HTMLDivElement | null>(null);
   // Plugin hints from the draft (v0.10.6): only reviewed entries, only when nothing installed covers it.
   const [installedPlugins, setInstalledPlugins] = useState<Set<string | null> | null>(null);
   const [dismissedHints, setDismissedHints] = useState<string[]>([]);
@@ -737,6 +738,7 @@ export function CliRuntimePanel({
           if (!live && !busy && text.trim()) void sendText(text);
         }}
       >
+        <div className="attachment-slot" ref={setFileSlot} />
         <label className="setup-draft">
           Message
           <AutoTextarea aria-label={`${name} draft message`} value={text} onChange={(e) => setText(e.target.value)} placeholder="Draft a message…" />
@@ -753,7 +755,7 @@ export function CliRuntimePanel({
             }}
           />
           <PluginControl chatId={control.chatId} runtime={runtime} disabled={busy} />
-          <AttachmentTray chatId={control.chatId} onChange={setAttachmentIds} disabled={busy || live} />
+          <AttachmentTray slot={fileSlot} chatId={control.chatId} onChange={setAttachmentIds} disabled={busy || live} />
           <span className="cli-usage" title="Reported by the runtime for the last turn">
             {usage?.contextWindow && usage.inputTokens !== null
               ? `${Math.round((usage.inputTokens / usage.contextWindow) * 100)}% context`

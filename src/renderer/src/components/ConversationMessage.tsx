@@ -4,6 +4,7 @@ import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
 import { ArrowLeftRight, Check, User } from 'lucide-react';
 import { Brand } from './ui';
+import { FileIcon, fileSize } from './AttachmentTray';
 import type { Attachment } from '../../../shared/attachments';
 import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
@@ -137,6 +138,20 @@ export function ConversationMessage({ message }: { message: Message }) {
             })}
           </time>
         </div>
+        {/* Files first, then what you wrote about them. */}
+        {Boolean(message.contextRefs.length) && (
+          <div className="message-attachments">
+            {(message.contextRefs as Attachment[])
+              .filter((a) => a.name && a.kind)
+              .map((a) => (
+                <span key={a.id} title={a.name}>
+                  <FileIcon kind={a.kind} />
+                  <strong>{a.name}</strong>
+                  <small>{fileSize(a.size)}</small>
+                </span>
+              ))}
+          </div>
+        )}
         {/* What the agent did comes before its answer, as it did while it was working. */}
         <AgentSteps
           steps={message.toolEvents as AgentTool[]}
@@ -171,17 +186,6 @@ export function ConversationMessage({ message }: { message: Message }) {
           <ChatNotice tone={notice.tone} title={notice.title}>
             {notice.text}
           </ChatNotice>
-        )}
-        {Boolean(message.contextRefs.length) && (
-          <div className="message-attachments">
-            {(message.contextRefs as Attachment[])
-              .filter((a) => a.name && a.kind)
-              .map((a) => (
-                <span key={a.id}>
-                  {a.name} · {a.kind} · {a.size < 1024 ? `${a.size} bytes` : `${(a.size / 1024).toFixed(1)} KB`}
-                </span>
-              ))}
-          </div>
         )}
         {message.execution && (
           <details className="execution-details">

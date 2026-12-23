@@ -5,6 +5,12 @@ import type { Attachment } from '../../../shared/attachments';
 import { request } from '../state';
 import { Button, Dialog } from './ui';
 import { useMenu } from './useMenu';
+/** A file's icon by what it is. */
+export function FileIcon({ kind }: { kind: string }) {
+  const Icon = kind === 'image' ? FileImage : kind === 'archive' ? FileArchive : FileText;
+  return <Icon size={16} aria-hidden="true" />;
+}
+export const fileSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 export function attachmentsChanged() {
   window.dispatchEvent(new Event('milo:attachments'));
 }
@@ -29,10 +35,13 @@ export function AttachmentTray({
   chatId,
   onChange,
   disabled = false,
+  slot,
 }: {
   chatId: string;
   onChange: (ids: string[]) => void;
   disabled?: boolean;
+  /** Where the files are shown: above the text of this message box. The + button stays with the tray. */
+  slot: HTMLElement | null;
 }) {
   const [items, setItems] = useState<Attachment[]>([]),
     [menu, setMenu] = useState(false),
@@ -65,42 +74,45 @@ export function AttachmentTray({
       setError((e as Error).message);
     }
   }
+  const chips = (
+    <div className="attachment-chips">
+      {items.map((item) => (
+        <div className="attachment-chip" key={item.id}>
+          <button
+            type="button"
+            disabled={disabled}
+            title={item.name}
+            onClick={() => {
+              if (item.kind === 'archive') {
+                setArchive(item);
+                setSelected([]);
+              } else
+                void request('attachment.preview', { chatId, id: item.id })
+                  .then((p) => setPreview({ item, ...p }))
+                  .catch((e) => setError(e.message));
+            }}
+          >
+            <FileIcon kind={item.kind} />
+            <span>{item.name}</span>
+            <small>{fileSize(item.size)}</small>
+          </button>
+          <button
+            type="button"
+            aria-label={`Remove ${item.name}`}
+            disabled={disabled}
+            onClick={() =>
+              void request('attachment.remove', { chatId, id: item.id }).then(reload)
+            }
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
   return (
     <div className="attachment-tray">
-      <div className="attachment-chips">
-        {items.map((item) => (
-          <div className="attachment-chip" key={item.id}>
-            <button
-              type="button"
-              disabled={disabled}
-              title={item.name}
-              onClick={() => {
-                if (item.kind === 'archive') {
-                  setArchive(item);
-                  setSelected([]);
-                } else
-                  void request('attachment.preview', { chatId, id: item.id })
-                    .then((p) => setPreview({ item, ...p }))
-                    .catch((e) => setError(e.message));
-              }}
-            >
-              {item.kind === 'image' ? <FileImage size={16} aria-hidden="true" /> : item.kind === 'archive' ? <FileArchive size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />}
-              <span>{item.name}</span>
-              <small>{item.size < 1024 * 1024 ? `${Math.max(1, Math.round(item.size / 1024))} KB` : `${(item.size / 1024 / 1024).toFixed(1)} MB`}</small>
-            </button>
-            <button
-              type="button"
-              aria-label={`Remove ${item.name}`}
-              disabled={disabled}
-              onClick={() =>
-                void request('attachment.remove', { chatId, id: item.id }).then(reload)
-              }
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
-        ))}
-      </div>
+      {slot && createPortal(chips, slot)}
       <div className="attachment-menu-container" ref={menuRoot}>
         <Button
           type="button"
