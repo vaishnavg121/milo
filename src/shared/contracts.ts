@@ -75,6 +75,8 @@ export type Preferences = {
   motion: 'system' | 'reduced';
   sidebarCollapsed: boolean;
   sendWithEnter: boolean;
+  /** v0.11.0: how often every agent stops for approval in Work mode. */
+  approvalLevel?: import('./approvalLevels').ApprovalLevel;
   chatHistoryCollapsed?: boolean;
   themeStudio?: ThemeStudio;
   workspaceLayout?: WorkspaceLayout;

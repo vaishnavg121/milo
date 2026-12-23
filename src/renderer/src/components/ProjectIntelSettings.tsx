@@ -72,12 +72,14 @@ export function ProjectIntelSettings({ onOpenFile }: { onOpenFile?: () => void }
           aria-label="Use project intelligence"
           checked={state?.enabled ?? true}
           disabled={!state}
-          onChange={(e) =>
+          onChange={(e) => {
+            const enabled = e.target.checked;
+            setState((now) => now && { ...now, enabled });
             void run(async () => {
-              await request('intel.configure', { enabled: e.target.checked });
+              await request('intel.configure', { enabled });
               return workspaceId ? request('intel.state', { workspaceId }) : undefined;
-            })
-          }
+            });
+          }}
         />
       </SettingsRow>
       {!workspaceId ? (

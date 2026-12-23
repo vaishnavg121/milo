@@ -114,7 +114,7 @@ test('per-conversation projects: No Project, two repositories, Hub isolation, ag
     await s.choose(s.beta);
     await menu.getByRole('button', { name: /Open folder/ }).click();
     await expect(projectChip(page)).toHaveAccessibleName('Project: beta. Change project');
-    await expect(main).toContainText('Project: beta.');
+    await expect(main).toContainText('Project changed to beta');
     // C. The Hub shows beta's Git although alpha is open in the tools, and says so.
     hub = await openHub(page);
     await expect(hub.locator('.hub-bar strong')).toHaveText('beta');

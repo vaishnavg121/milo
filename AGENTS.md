@@ -17,7 +17,9 @@ Every child process gets an environment built from an allowlist plus the chosen 
 credential (API keys come from DPAPI storage, to that child only). Never use Codex
 `danger-full-access`/approval `never` or Claude Code `bypassPermissions`/`--dangerously-*`. Codex runs
 with its sandbox, `untrusted` approvals, app connectors, plugins and user MCP servers off; Claude Code
-runs with no setting sources, Milo's approval MCP tool and a workspace path check. Each runtime's
+runs with no setting sources, Milo's approval MCP tool and a workspace path check. The user's approval
+level (`approvalPolicy.ts`, default: ask every time) may answer a request without a card; it fails
+closed, so anything it cannot fully parse asks, and questions are never answered for the user. Each runtime's
 execution stays blocked per CLI version until its live restriction checks pass (see
 `VERIFIED_EXECUTION`). v0.9 additionally permits the official Cursor CLI over ACP under the same rules,
 in Chat mode only: its Work mode stays blocked (`WORK_BLOCKED`) because its edit tool can write

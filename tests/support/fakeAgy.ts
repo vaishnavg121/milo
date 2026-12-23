@@ -6,8 +6,22 @@ import path from 'node:path';
 const fixtures = path.resolve('tests/fixtures/fake-agy');
 const csc = path.join(process.env.SystemRoot || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
 
+const SHELL_SHIM = `#!/bin/bash
+here="$(cd "$(dirname "$0")" && pwd)"
+{ read -r node; read -r script; } < "$here/agy-shim.txt"
+export FAKE_AGY_HOME="$here"
+exec "$node" "$script" "$@"
+`;
+
 /** Compile the test-only launcher once per source change. */
 function shim() {
+  if (process.platform !== 'win32') {
+    // The same launcher as a shell script, so these journeys also run on Linux.
+    const script = path.join(os.tmpdir(), 'milo-fake-agy-shim', 'agy.sh');
+    mkdirSync(path.dirname(script), { recursive: true });
+    writeFileSync(script, SHELL_SHIM, { mode: 0o755 });
+    return script;
+  }
   const source = path.join(fixtures, 'agy-shim.cs');
   const out = path.join(os.tmpdir(), 'milo-fake-agy-shim', 'agy.exe');
   if (!existsSync(out) || statSync(out).mtimeMs < statSync(source).mtimeMs) {

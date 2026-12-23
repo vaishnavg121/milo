@@ -41,6 +41,7 @@ if (args[0] === '--version') {
   process.stdin.on('end', async () => {
     if (authMethod() === 'none') { out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Not logged in · Please run /login', session_id: sessionId }); process.exit(1); }
     const received = JSON.parse(input.trim().split('\n')[0]).message.content[0].text;
+    writeFileSync(path.join(home, 'last-input.txt'), received); // the whole message Milo sent, for tests
     const text = received.includes('The user’s message:\n') ? received.split('The user’s message:\n').at(-1) : received;
     log('prompt:' + received.slice(0, 80).replace(/\n/g, ' ') + (received.includes('The user’s message:') ? ' |message:' + received.split('The user’s message:\n').at(-1).slice(0, 60) : ''));
     // Side Chat evidence (v0.10.4): whether a side-chat context arrived, and which objective it carried.

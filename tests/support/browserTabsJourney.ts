@@ -59,7 +59,7 @@ export async function browserTabsJourney(launch:(data:string)=>Promise<ElectronA
   await page.getByRole('button',{name:'Actions for hello.py',exact:true}).click();await page.getByRole('button',{name:'Split Right',exact:true}).click();
   await page.getByRole('tab',{name:'First document',exact:true}).click();await expect(page.locator('.monaco-editor:visible')).toHaveCount(1);await expect(page.locator('.browser-surface:visible')).toHaveCount(1);
   await page.screenshot({path:out+'/editor-browser.png',caret:'hide'});
-  await page.getByRole('button',{name:'+ Terminal',exact:true}).click();await page.getByRole('button',{name:'Start PowerShell',exact:true}).click();
+  await page.getByRole('button',{name:'Open a tool',exact:true}).click();await page.getByRole('menuitem',{name:'New terminal'}).click();await page.getByRole('button',{name:'Start PowerShell',exact:true}).click();
   const terminal=await app.evaluate(()=>(globalThis as any).terminalStarts[0]);
   await page.evaluate(async id=>window.milo.invoke('terminal.input',{id,data:"Write-Output 'MILO_BROWSER_TERMINAL'\r"}),terminal.id);
   await expect(page.locator('.xterm-accessibility:visible')).toContainText('MILO_BROWSER_TERMINAL');

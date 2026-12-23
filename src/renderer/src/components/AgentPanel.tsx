@@ -10,11 +10,14 @@ import { useAgent } from '../agentState';
 import type { Message } from '../../../shared/contracts';
 import { request, useMilo } from '../state';
 import { Brand, Button } from './ui';
+import { OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
 import { ComposerAction, ComposerStatus, HistoryFrame, useNow } from './ConversationFrame';
 import { NO_EVENT_NOTICE_MS, formatSeconds } from '../../../shared/turnLifecycle';
 import { AutoTextarea } from './AutoTextarea';
 import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
+import { PROJECT_CHANGED, type ProjectView } from './ProjectPicker';
+import { PluginControl } from './PluginControl';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
 const draftChoices = new Map<
@@ -92,10 +95,50 @@ function OpenCodePanel({
     state?.catalogue.agents.some((a) => a.id === session.agentId) &&
     (!session.variantId || selectedModel.variants.includes(session.variantId)),
   );
+  // OpenCode works in the folder open in the tools, which can differ from this conversation's project.
+  const [project, setChatProject] = useState<ProjectView | null>(null);
+  useEffect(() => {
+    if (!chatId) return;
+    let live = true;
+    const load = () =>
+      void request('project.forChat', { chatId })
+        .then((p) => live && setChatProject(p))
+        .catch(() => {});
+    const changed = (e: Event) => (e as CustomEvent<{ chatId: string }>).detail?.chatId === chatId && load();
+    load();
+    window.addEventListener(PROJECT_CHANGED, changed);
+    return () => {
+      live = false;
+      window.removeEventListener(PROJECT_CHANGED, changed);
+    };
+  }, [chatId, workspace?.id]);
+  const elsewhere =
+    chatId && project?.kind === 'folder' && project.available && project.path.toLowerCase() !== workspace?.path.toLowerCase() ? project : null;
+  const keepChoice = useRef(false);
+  /** Open this conversation's project in the tools, connect OpenCode there, and reopen its session if it has one. */
+  const openProject = () =>
+    void run(async () => {
+      keepChoice.current = true;
+      try {
+        if (!(await request('project.showInTools', { chatId: chatId! }))) return;
+        const id = (await request('workspace.state', undefined)).activeId;
+        if (!id) return;
+        await request('agent.connect', { workspaceId: id });
+        if (mapped) await request('agent.resume', { workspaceId: id, id: mapped });
+      } catch (e) {
+        keepChoice.current = false;
+        throw e;
+      }
+    });
   const priorWorkspace = useRef(workspace?.id);
   useEffect(() => {
     if (priorWorkspace.current === workspace?.id) return;
     priorWorkspace.current = workspace?.id;
+    // The model and draft chosen for this conversation stay when it opened its own project.
+    if (keepChoice.current) {
+      keepChoice.current = false;
+      return;
+    }
     setProvider('');
     setModel('');
     setAgent('');
@@ -140,9 +183,15 @@ function OpenCodePanel({
     retryAfterStop.current = null;
     void send(text);
   }, [running, session?.state]);
+  // What was said before the switch to OpenCode stays on screen; the welcome is only for an empty conversation.
+  const history = archivedMessages.filter((m) => m.chatId === chatId);
   const shownError = error || state?.error || (matches && session?.error) || '';
   const quietFor = running && session?.state === 'running' && session.lastEventAt ? now - session.lastEventAt : 0;
+  const offline = useOffline();
   const status: { text: string; tone: 'muted' | 'error' | 'warning'; actions?: import('react').ReactNode } =
+    offline && ready && (!running || session?.state === 'running')
+      ? { text: offlineStatus('OpenCode', Boolean(running)), tone: 'warning' }
+      :
     running && session?.state === 'stopping'
       ? { text: 'Stopping OpenCode…', tone: 'muted' }
       : running && session?.state === 'permission'
@@ -167,6 +216,16 @@ function OpenCodePanel({
             }
           : running
             ? { text: 'OpenCode is working…', tone: 'muted' }
+            : elsewhere
+              ? {
+                  text: `OpenCode works in the folder open in Tools. Open ${elsewhere.name} there to continue.`,
+                  tone: 'warning',
+                  actions: (
+                    <button type="button" disabled={busy} title={elsewhere.path} onClick={openProject}>
+                      Open {elsewhere.name}
+                    </button>
+                  ),
+                }
             : shownError
               ? { text: shownError, tone: 'error' }
               : { text: '', tone: 'muted' };
@@ -176,6 +235,7 @@ function OpenCodePanel({
       busy ||
       running ||
       !ready ||
+      elsewhere ||
       !providerId ||
       !modelId ||
       !agentId ||
@@ -339,6 +399,7 @@ function OpenCodePanel({
     </div>
   );
   const controls = (
+    <>
     <SessionToolbar
       runtimeControl={runtimeControl}
       value={
@@ -365,6 +426,8 @@ function OpenCodePanel({
           );
       }}
     />
+    {(chatId || session?.chatId) && <PluginControl chatId={(chatId || session?.chatId)!} runtime="opencode" disabled={busy || Boolean(running)} />}
+    </>
   );
   return (
     <div
@@ -473,27 +536,32 @@ function OpenCodePanel({
       {mapped && !matches && (
         <div className="agent-resume">
           <p>
-            Open the original workspace and resume this chat's original OpenCode session. A new
-            session will not be substituted.
+            {elsewhere
+              ? `This conversation’s OpenCode session belongs to ${elsewhere.name}, which is not the folder open in Tools.`
+              : "Open the original workspace and resume this chat's original OpenCode session. A new session will not be substituted."}
           </p>
-          <Button
-            disabled={!workspace || busy}
-            onClick={() =>
-              void run(() => request('agent.resume', { workspaceId: workspace!.id, id: mapped }))
-            }
-          >
-            Resume this session
-          </Button>
+          {elsewhere ? (
+            <Button disabled={busy} onClick={openProject}>
+              Open {elsewhere.name} and resume
+            </Button>
+          ) : (
+            <Button
+              disabled={!workspace || busy}
+              onClick={() =>
+                void run(() => request('agent.resume', { workspaceId: workspace!.id, id: mapped }))
+              }
+            >
+              Resume this session
+            </Button>
+          )}
         </div>
       )}
       {chatId && ((mapped && !matches) || showSetup) && (
         <HistoryFrame label="Conversation">
-          {archivedMessages
-            .filter((m) => m.chatId === chatId)
-            .map((message) => (
+          {history.map((message) => (
               <ConversationMessage key={message.id} message={message} />
             ))}
-          {showSetup && (
+          {showSetup && !history.length && (
             <div className="conversation-welcome">
               <Brand size={42} />
               <h2>What are we building?</h2>
@@ -501,7 +569,7 @@ function OpenCodePanel({
               {!ready && <span>Choose a workspace below, or keep a local note.</span>}
             </div>
           )}
-          {shownError && <p className="history-error" role="alert">{shownError}</p>}
+          {shownError && !elsewhere && <p className="history-error" role="alert">{shownError}</p>}
         </HistoryFrame>
       )}
       {showSetup && (
@@ -593,7 +661,7 @@ function OpenCodePanel({
               <ComposerAction
                 live={false}
                 onStop={() => {}}
-                disabled={!ready || !providerId || !modelId || !agentId || busy || Boolean(running) || !prompt.trim()}
+                disabled={!ready || Boolean(elsewhere) || !providerId || !modelId || !agentId || busy || Boolean(running) || !prompt.trim()}
               />
             ) : (
               <Button
@@ -669,6 +737,7 @@ function OpenCodePanel({
                   <small>Your next idea starts here.</small>
                 </div>
               )}
+              {offline && session.state === 'running' && <OfflineNotice name="OpenCode" />}
               {shownError && !running && <p className="history-error" role="alert">{shownError}</p>}
             </HistoryFrame>
           ) : (

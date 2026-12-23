@@ -14,6 +14,8 @@
   flex-direction: column;
 }
 .history-frame > .history-scroll {
+  /* Hidden text in messages (formulas) is positioned: it must scroll with them, not stretch the page. */
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
@@ -31,6 +33,7 @@
   flex: 1 0 auto;
 }
 .history-scroll > .cli-approval,
+.history-scroll > .question-card,
 .history-scroll > .permission-content,
 .history-scroll > .connection-recovery,
 .history-scroll > .recovery-panel,
@@ -80,6 +83,14 @@
   flex-wrap: nowrap;
   min-width: 0;
 }
+/* Attached files take their own row above the controls. */
+.has-history-frame .composer-bottom:has(.attachment-chip) {
+  flex-wrap: wrap;
+}
+.has-history-frame .composer-bottom:has(.attachment-chip) .session-toolbar {
+  flex: 1 1 0;
+  max-width: max-content;
+}
 .has-history-frame .composer-bottom .session-toolbar {
   flex: 0 1 auto;
   min-width: 0;
@@ -98,6 +109,74 @@
 .has-history-frame .composer-bottom > .context-chip,
 .has-history-frame .composer-bottom > .cli-usage {
   flex-shrink: 0;
+}
+
+/* A file: icon, name and size on one line. */
+.has-history-frame .attachment-chips:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+.has-history-frame .attachment-chip {
+  max-width: min(300px, 100%);
+  background: var(--raised);
+}
+.has-history-frame .attachment-chip > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 4px 6px 10px;
+}
+.has-history-frame .attachment-chip svg {
+  flex: none;
+}
+.has-history-frame .attachment-chip span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.has-history-frame .attachment-chip small {
+  display: inline;
+  flex: none;
+  margin: 0;
+  font-size: 11px;
+}
+.has-history-frame .attachment-chip > button:last-child {
+  display: inline-flex;
+  flex: none;
+  padding: 6px 8px;
+}
+
+/* The scrollbar sits at the edge of the chat, clear of the text; messages line up with the composer. */
+.clean-conversation .conversation-agent.has-history-frame {
+  --chat-gap: clamp(16px, 2.4vw, 36px);
+  padding-inline: var(--chat-gap);
+}
+.clean-conversation .has-history-frame > .history-frame {
+  margin-inline: calc(-1 * var(--chat-gap));
+}
+.clean-conversation .history-frame > .history-scroll {
+  padding-inline: var(--chat-gap) calc(var(--chat-gap) - 10px);
+  scrollbar-gutter: stable;
+}
+
+/* The hidden Copy row already separates messages. */
+.clean-conversation .has-history-frame .message {
+  margin-bottom: 8px;
+  padding: 10px 0;
+}
+
+/* Copy stays out of the way until you point at the message or reach it with the keyboard. */
+.has-history-frame .message .copy-message {
+  opacity: 0;
+  margin: 0;
+  transition: opacity var(--fast);
+}
+.has-history-frame .message:hover .copy-message,
+.has-history-frame .message .copy-message:focus-visible {
+  opacity: 1;
 }
 
 /* Send and Stop: one footprint. */
@@ -170,4 +249,122 @@
   .jump-latest {
     transition: none;
   }
+}
+/* Checkboxes: the system one disappears on dark and tinted backgrounds. Switches have their own style. */
+input[type='checkbox']:not([role='switch']) {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  vertical-align: -3px;
+  border: 1.5px solid var(--border-control);
+  border-radius: 4px;
+  background: var(--surface);
+  cursor: pointer;
+}
+input[type='checkbox']:not([role='switch']):checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+input[type='checkbox']:not([role='switch']):checked::before {
+  width: 10px;
+  height: 10px;
+  background: var(--on-accent);
+  clip-path: polygon(14% 44%, 0 59%, 40% 100%, 100% 22%, 85% 8%, 39% 69%);
+  content: '';
+}
+input[type='checkbox']:not([role='switch']):disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Notes from Milo in a conversation: interruptions, failures, project changes, no connection. */
+.chat-notice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--notice, var(--muted));
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.chat-notice > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--notice, var(--muted));
+}
+.chat-notice > div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.chat-notice strong {
+  font-weight: 600;
+}
+.chat-notice-text {
+  color: var(--muted);
+}
+.chat-notice-text p {
+  margin: 0 0 6px;
+}
+.chat-notice.is-interrupted,
+.chat-notice.is-offline {
+  --notice: var(--warning, var(--accent-text));
+}
+.chat-notice.is-error {
+  --notice: var(--danger);
+}
+.chat-notice.is-project,
+.chat-notice.is-info {
+  --notice: var(--accent-text);
+}
+.history-scroll > .chat-notice {
+  width: min(720px, 100%);
+  margin: 0 auto 16px;
+  flex-shrink: 0;
+}
+.handoff-event.is-project .chat-notice {
+  margin: 0;
+}
+/* An agent switch reads as a divider between two agents. */
+.handoff-event:not(.is-project) summary {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.handoff-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  color: var(--text);
+}
+.handoff-line::before,
+.handoff-line::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.handoff-line > svg {
+  color: var(--accent-text);
+}
+.handoff-line strong {
+  font-weight: 600;
 }

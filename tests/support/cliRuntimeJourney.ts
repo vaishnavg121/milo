@@ -106,7 +106,7 @@ export async function cliRuntimeJourney(
 
   // Terminal profile: the interactive CLI as a Work tools tab, in the open folder.
   await page.getByRole('button', { name: 'Tools', exact: true }).click().catch(() => {});
-  await page.getByRole('button', { name: 'Terminal profiles', exact: true }).click();
+  await page.getByRole('button', { name: 'Open a tool', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Codex CLI' }).click();
   await expect(tabs(page, 'Codex CLI')).toHaveAttribute('aria-selected', 'true', { timeout: 20000 });
   await shot(page, 'codex-terminal-profile.png');
@@ -143,7 +143,7 @@ export async function cliRuntimeJourney(
   await claudeConnect.getByRole('button', { name: 'Use this sign-in', exact: true }).click();
   await expect(claudeConnect).toBeHidden({ timeout: 20000 });
   await claudeChip.click();
-  await expect(page.getByRole('option', { name: /Opus \(alias\).*not verified yet/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Opus \(alias\).*confirmed after its first reply/ })).toBeVisible();
   await page.getByRole('option', { name: /Opus \(alias\)/ }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Work', exact: true }).click();

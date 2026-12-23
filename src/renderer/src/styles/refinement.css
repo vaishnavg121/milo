@@ -207,7 +207,7 @@
   color: var(--accent-text);
 }
 .nav-item small {
-  font-size: 8px;
+  font-size: 11px;
 }
 .recent-item {
   font-size: 11px;
@@ -221,7 +221,7 @@
   border-color: color-mix(in srgb, var(--accent-2) 17%, transparent);
 }
 .local-card small {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--muted);
 }
 .dialog,
@@ -295,7 +295,7 @@
   gap: 5px;
 }
 .chat-history header > span {
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 1px;
   color: var(--muted);
 }
@@ -336,12 +336,12 @@
 .history-items small {
   display: block;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   margin-top: 6px;
 }
 .chat-history > p {
   margin-top: auto;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.9;
   color: var(--muted);
 }
@@ -371,11 +371,11 @@
   gap: 14px;
   align-items: center;
   padding: 11px 25px;
-  font-size: 9px;
+  font-size: 11px;
   color: var(--muted);
 }
 .provider-status strong {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 450;
   color: var(--secondary);
   margin-left: 4px;
@@ -449,10 +449,10 @@
   }
   .provider-status {
     gap: 8px;
-    font-size: 8px;
+    font-size: 11px;
   }
   .provider-status strong {
-    font-size: 8px;
+    font-size: 11px;
   }
   .composer-area {
     padding-left: 17px;

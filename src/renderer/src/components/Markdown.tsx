@@ -7,6 +7,7 @@ import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, FileCode, Hash } from 'lucide-react';
 import { request, useMilo } from '../state';
+import { protectDollars } from '../../../shared/markdownText';
 import { requestOpenFile } from '../openFile';
 import { WorkspaceImage } from './AgentEventView';
 
@@ -216,7 +217,7 @@ function MarkdownView({ content }: { content: string }) {
           img: ({ src, alt }) => <MarkdownImage src={typeof src === 'string' ? src : undefined} alt={alt} />,
         }}
       >
-        {content}
+        {protectDollars(content)}
       </ReactMarkdown>
     </div>
   );

@@ -183,7 +183,10 @@ button:disabled {
 }
 .sidebar[data-sidebar-mode='hover'][data-peek='true'] {
   width: min(var(--sidebar-position), calc(100vw - 32px));
-  box-shadow: var(--shadow);
+  /* It lies over the page here, so glass would mix the page's text into its own. */
+  background: var(--sidebar);
+  backdrop-filter: none;
+  box-shadow: var(--overlay-shadow);
 }
 .sidebar-layout-menu {
   display: flex;

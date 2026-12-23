@@ -23,7 +23,7 @@
   gap: 12px;
   padding: 10px 0;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   min-width: 0;
 }
 .workspace-pathbar > span {
@@ -33,7 +33,7 @@
 }
 .workspace-pathbar select {
   max-width: 210px;
-  font-size: 10px;
+  font-size: 11px;
   padding: 5px 23px 5px 8px;
 }
 .workspace-error {
@@ -78,7 +78,7 @@
   gap: 5px;
   padding: 6px 9px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .ignored-toggle input {
   accent-color: var(--accent-text);
@@ -117,14 +117,14 @@
 .file-tree-row > small {
   margin-left: auto;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .tree-indent {
   width: 11px;
   flex-shrink: 0;
 }
 .explorer-location {
-  font-size: 9px;
+  font-size: 11px;
   padding: 6px 9px;
   color: var(--muted);
   border-top: 1px solid var(--border);
@@ -134,14 +134,14 @@
 }
 .explorer-error {
   color: var(--danger);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.6;
   padding: 8px;
   overflow-wrap: anywhere;
 }
 .git-panel {
   border-top: 1px solid var(--border);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--secondary);
   padding: 7px 9px;
   max-height: 32%;
@@ -165,7 +165,7 @@
   display: block;
   overflow-wrap: anywhere;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.6;
 }
 .git-panel > span {
@@ -197,7 +197,7 @@
   gap: 5px;
 }
 .editor-actions .button {
-  font-size: 9px;
+  font-size: 11px;
   padding: 4px 7px;
 }
 .file-tabs,
@@ -224,7 +224,7 @@
 .terminal-tabs [role='tab'] {
   padding: 9px 10px;
   color: var(--secondary);
-  font-size: 10px;
+  font-size: 11px;
 }
 .file-tabs [role='tab'][aria-selected='true'],
 .terminal-tabs [role='tab'][aria-selected='true'] {
@@ -251,7 +251,7 @@
   padding: 6px 9px;
   color: var(--muted);
   border-top: 1px solid var(--border);
-  font-size: 9px;
+  font-size: 11px;
   background: var(--code-bg);
 }
 .editor-status > span:first-child {
@@ -264,7 +264,7 @@
   gap: 8px;
   flex-wrap: wrap;
   padding: 7px 9px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--secondary);
   background: var(--selected);
 }
@@ -290,7 +290,7 @@
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   min-width: 0;
   flex: 1;
   white-space: nowrap;
@@ -298,11 +298,11 @@
 .terminal-toolbar input {
   min-width: 0;
   width: 100%;
-  font-size: 10px;
+  font-size: 11px;
   padding: 4px 7px;
 }
 .terminal-toolbar .button {
-  font-size: 9px;
+  font-size: 11px;
   padding: 5px 8px;
   flex-shrink: 0;
 }
@@ -315,7 +315,7 @@
 }
 .terminal-tabs [role='tab'] {
   padding: 5px 7px;
-  font-size: 9px;
+  font-size: 11px;
 }
 .terminal-instance {
   min-height: 0;
@@ -340,7 +340,7 @@
 }
 .terminal-error,
 .terminal-exit {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--danger);
   padding: 5px 9px;
   flex-shrink: 0;
@@ -386,7 +386,7 @@
   min-height: 0;
 }
 .functional-workspace .working-status {
-  font-size: 9px;
+  font-size: 11px;
   padding: 9px 0;
 }
 .functional-workspace .browser-placeholder {
@@ -425,26 +425,29 @@
     padding: 12px 8px;
   }
   .functional-workspace .agent-panel textarea {
-    font-size: 10px;
+    font-size: 11px;
   }
   .functional-workspace .agent-setup p {
-    font-size: 10px;
+    font-size: 11px;
   }
   .functional-workspace .working-status {
-    font-size: 8px;
+    font-size: 11px;
   }
 }
-/* Antigravity CLI terminal tabs and the + Terminal profile menu */
-.terminal-profile-menu {position:relative;display:inline-flex;}
-.terminal-profile-list {position:absolute;top:calc(100% + 4px);left:0;z-index:40;min-width:220px;display:flex;flex-direction:column;gap:2px;padding:4px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgb(0 0 0 / 0.25);}
-.terminal-profile-list>button {text-align:left;padding:7px 10px;border-radius:7px;background:transparent;border:0;color:var(--text);font:inherit;cursor:pointer;}
-.terminal-profile-list>button:hover:not(:disabled),.terminal-profile-list>button:focus-visible {background:var(--selected);outline:none;}
-.terminal-profile-list>button:disabled {color:var(--faint);cursor:not-allowed;}
-.terminal-profile-reason {margin:2px 10px 6px;font-size:11px;color:var(--muted);line-height:1.45;}
-.terminal-profile-reason button {background:none;border:0;padding:0;color:var(--accent-text);text-decoration:underline;font:inherit;cursor:pointer;}
+/* Antigravity CLI terminal tabs */
 .antigravity-terminal-toolbar {display:flex;align-items:center;gap:10px;min-width:0;}
 .antigravity-terminal-toolbar .terminal-cwd {color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
 .terminal-exit-actions {display:inline-flex;gap:6px;margin-left:10px;vertical-align:middle;}
 .terminal-idle .terminal-exit-actions {margin:8px 0 0;}
-.terminal-profile-menu {gap:2px;}
-.terminal-profile-menu .terminal-profile-toggle {padding-inline:8px;min-width:0;}
+/* The + of Work tools */
+.work-tool-menu {position:relative;margin-left:auto;}
+.work-tool-menu > .button {width:30px;min-height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;}
+.work-tool-list {position:absolute;top:calc(100% + 4px);right:0;z-index:40;width:250px;max-height:min(460px,70vh);overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:5px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgb(0 0 0 / 0.25);}
+.work-tool-list button {display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 10px;border-radius:7px;background:transparent;border:0;color:var(--text);font:inherit;font-size:13px;cursor:pointer;}
+.work-tool-list button svg {flex:none;color:var(--muted);}
+.work-tool-list button small {margin-left:auto;color:var(--muted);font-size:11px;white-space:nowrap;}
+.work-tool-list button:hover:not(:disabled),.work-tool-list button:focus-visible {background:var(--selected);outline:none;}
+.work-tool-list button:disabled {opacity:1;color:var(--faint);cursor:not-allowed;}
+.work-tool-group {display:flex;flex-direction:column;gap:2px;margin-top:4px;padding-top:4px;border-top:1px solid var(--border);}
+.work-tool-heading {padding:4px 10px 2px;font-size:11px;color:var(--muted);}
+.work-tool-list .work-tool-settings {margin-top:4px;color:var(--accent-text);font-size:12px;}

@@ -52,6 +52,6 @@ export function fakeCliEnvironment(base: Record<string, string>, dirs: string[],
     if (/^(OPENAI_|CODEX_|ANTHROPIC_|CLAUDE|CURSOR_)/i.test(key)) delete env[key];
   for (const key of Object.keys(env))
     if (key.toLowerCase() === 'path')
-      env[key] = [...dirs, ...env[key].split(';').filter((d) => !/OpenAI[\\/]Codex|\.local[\\/]bin|cursor-agent/i.test(d))].join(';');
+      env[key] = [...dirs, ...env[key].split(path.delimiter).filter((d) => !/OpenAI[\\/]Codex|\.local[\\/]bin|cursor-agent/i.test(d))].join(path.delimiter);
   return env;
 }

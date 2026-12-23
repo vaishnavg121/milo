@@ -31,7 +31,7 @@
 }
 .settings-card p {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.9;
   margin-top: 6px;
 }
@@ -96,7 +96,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 9px 5px 4px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--secondary);
 }
 .setting-row {
@@ -114,7 +114,7 @@
   padding-top: 0;
 }
 .setting-row select {
-  font-size: 10px;
+  font-size: 11px;
 }
 .switch {
   appearance: none;
@@ -156,7 +156,7 @@
   background: color-mix(in srgb, var(--shadow-color) 13.3%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 9%, transparent);
   border-radius: 6px;
-  font: 10px/1.8 var(--font-mono);
+  font: 11px/1.8 var(--font-mono);
   overflow-wrap: anywhere;
 }
 .build-facts {
@@ -168,19 +168,19 @@
   margin-top: 20px;
 }
 .build-facts > span {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--muted);
 }
 .build-facts strong {
   display: block;
   color: var(--secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 450;
   margin-top: 7px;
 }
 .build-facts small {
   display: block;
-  font-size: 7px;
+  font-size: 11px;
   color: var(--faint);
   margin-top: 5px;
 }
@@ -201,13 +201,13 @@
   color: var(--secondary);
 }
 .integration-setting p {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   line-height: 1.9;
   margin: 7px 0 13px;
 }
 .future-chips {
-  font-size: 8px;
+  font-size: 11px;
   color: var(--accent-text);
   display: flex;
   align-items: center;
@@ -224,12 +224,12 @@
   gap: 16px;
   flex-wrap: wrap;
   align-items: center;
-  font-size: 8px;
+  font-size: 11px;
   color: var(--muted);
   padding: 0 2px 16px;
 }
 .keyboard-reference kbd {
-  font: 8px var(--font-mono);
+  font: 11px var(--font-mono);
   color: var(--secondary);
   border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
   padding: 3px 4px;

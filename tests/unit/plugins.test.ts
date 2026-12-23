@@ -220,8 +220,8 @@ test('per-runtime server lists: off until allowed, secrets per turn only, chat s
     const chat = s.repo.createChat('Main').id;
     const p = await s.service.install({ ...stdioDraft, env: [{ name: 'FIXTURE_KEY', secret: true }] }, { 'env:FIXTURE_KEY': 'per-turn-secret-value' });
     assert.deepEqual((await s.service.forRuntime(chat, 'claude-code', 'work')).included, [], 'not allowed for any agent yet');
-    await s.service.update(p.id, { runtimes: { 'claude-code': true, codex: true, cursor: true } });
-    await assert.rejects(s.service.update(p.id, { runtimes: { opencode: true } }), /cannot use plugins/);
+    await s.service.update(p.id, { runtimes: { 'claude-code': true, codex: true, cursor: true, opencode: true } });
+    await assert.rejects(s.service.update(p.id, { runtimes: { antigravity: true } }), /cannot use plugins/);
     const claude = await s.service.forRuntime(chat, 'claude-code', 'work');
     const server = PluginService.serverName(p.id);
     const conf = claude.claude[server] as { env: Record<string, string>; command: string; args: string[] };
@@ -233,9 +233,12 @@ test('per-runtime server lists: off until allowed, secrets per turn only, chat s
     assert.equal((codex.codex[server] as { default_tools_approval_mode: string }).default_tools_approval_mode, 'prompt');
     const cursor = await s.service.forRuntime(chat, 'cursor', 'work');
     assert.equal(cursor.acp[0].name, server);
+    const openCode = (await s.service.forRuntime(chat, 'opencode', 'work')).opencode[server];
+    assert.equal(openCode.codemode, false, 'each tool keeps its own name, so OpenCode asks for each');
+    assert.ok(openCode.type === 'local' && openCode.environment.FIXTURE_KEY === 'per-turn-secret-value');
     // Switched off for this conversation only.
     s.service.setForChat(chat, p.id, false);
-    assert.deepEqual((await s.service.forRuntime(chat, 'claude-code', 'work')).included, []);
+    for (const runtime of ['claude-code', 'codex', 'cursor', 'opencode'] as const) assert.deepEqual((await s.service.forRuntime(chat, runtime, 'work')).included, []);
     const other = s.repo.createChat('Other').id;
     assert.equal((await s.service.forRuntime(other, 'claude-code', 'work')).included.length, 1);
     s.service.setForChat(chat, p.id, true);

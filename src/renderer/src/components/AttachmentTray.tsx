@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { FileArchive, FileImage, FileText, X } from 'lucide-react';
 import type { Attachment } from '../../../shared/attachments';
 import { request } from '../state';
 import { Button, Dialog } from './ui';
+import { useMenu } from './useMenu';
 export function attachmentsChanged() {
   window.dispatchEvent(new Event('milo:attachments'));
 }
@@ -41,41 +43,7 @@ export function AttachmentTray({
     [archive, setArchive] = useState<Attachment | null>(null),
     [selected, setSelected] = useState<string[]>([]);
   const menuRoot = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const root = menuRoot.current!;
-    const trigger = root.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
-    const entries = () => [...root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    entries()[0]?.focus();
-    const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        setMenu(false);
-        trigger.focus();
-      } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-        event.preventDefault();
-        const items = entries(),
-          index = items.indexOf(document.activeElement as HTMLButtonElement);
-        const next =
-          event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? items.length - 1
-              : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-        items[next]?.focus();
-      } else if (event.key === 'Tab') setMenu(false);
-    };
-    const outside = (event: PointerEvent) => {
-      if (!root.contains(event.target as Node)) setMenu(false);
-    };
-    document.addEventListener('keydown', key, true);
-    document.addEventListener('pointerdown', outside);
-    return () => {
-      document.removeEventListener('keydown', key, true);
-      document.removeEventListener('pointerdown', outside);
-    };
-  }, [menu]);
+  useMenu(menuRoot, menu, () => setMenu(false));
   async function reload() {
     const items = await request('attachment.list', { chatId });
     setItems(items);
@@ -116,10 +84,9 @@ export function AttachmentTray({
                     .catch((e) => setError(e.message));
               }}
             >
-              {item.kind === 'image' ? '▧' : item.kind === 'archive' ? '▤' : '▱'} {item.name}
-              <small>
-                {(item.size / 1024).toFixed(1)} KB · {item.kind}
-              </small>
+              {item.kind === 'image' ? <FileImage size={16} aria-hidden="true" /> : item.kind === 'archive' ? <FileArchive size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />}
+              <span>{item.name}</span>
+              <small>{item.size < 1024 * 1024 ? `${Math.max(1, Math.round(item.size / 1024))} KB` : `${(item.size / 1024 / 1024).toFixed(1)} MB`}</small>
             </button>
             <button
               type="button"
@@ -129,7 +96,7 @@ export function AttachmentTray({
                 void request('attachment.remove', { chatId, id: item.id }).then(reload)
               }
             >
-              ×
+              <X size={14} aria-hidden="true" />
             </button>
           </div>
         ))}

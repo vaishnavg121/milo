@@ -371,3 +371,24 @@ test('all 80 directed pair and strategy cells validate scope, corrections and th
     await f.close();
   }
 });
+
+test('text attached from the other conversation is handed over; other attachments are only listed', async () => {
+  const { f, handoffs } = await setup();
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
+    const message = f.repo.addRuntimeMessage(id, 'user', 'Apply this.', { runtime: 'codex' });
+    const refs = [
+      { id: 'a', name: 'From Side Chat (Claude Code)', kind: 'text', size: 9, mime: 'text/plain', preview: 'Cap the retries at 3.\nKey: sk-ant-api03-' + 'a'.repeat(40) },
+      { id: 'b', name: 'paper.pdf', kind: 'pdf', size: 9, mime: 'application/pdf' },
+    ];
+    f.repo.db.prepare('UPDATE messages SET contextRefs=? WHERE id=?').run(JSON.stringify(refs), message.id);
+    const preview = await handoffs.prepare(id, undefined, 'claude-code');
+    assert.match(preview.text, /From Side Chat \(Claude Code\):\n> Cap the retries at 3\.\n> Key: /);
+    assert.ok(!preview.text.includes('sk-ant-api03-aaaa'));
+    assert.match(preview.text, /## Attachments kept in Milo \(not sent\)\n- paper\.pdf \(pdf\)/);
+    assert.ok(preview.checkpoint.warnings.some((w) => /^1 attachment\(s\) stay in Milo/.test(w)));
+  } finally {
+    await f.close();
+  }
+});

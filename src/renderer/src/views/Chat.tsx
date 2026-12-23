@@ -19,7 +19,6 @@ import { ChatScope } from '../chatScope';
 import { WorkspaceHub } from '../components/WorkspaceHub';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { PROJECT_CHANGED, ProjectChip } from '../components/ProjectPicker';
-import { appendToDraft } from '../../../shared/sideChat';
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
@@ -106,16 +105,9 @@ export function ChatView({
       if (tab === 'hub') setHubOpen((open) => !open);
       else togglePanel(tab);
     };
-    // Side Chat findings land in this conversation's draft, appended (never sent, never replacing it).
-    const append = (e: Event) => {
-      const { chatId, text: addition } = (e as CustomEvent<{ chatId: string; text: string }>).detail;
-      if (chatId === id) setText((current) => appendToDraft(current, addition));
-    };
     window.addEventListener('milo:toggle-panel', toggle);
-    window.addEventListener('milo:append-draft', append);
     return () => {
       window.removeEventListener('milo:toggle-panel', toggle);
-      window.removeEventListener('milo:append-draft', append);
     };
   });
   const draftInitialized = useRef(false);
@@ -132,7 +124,9 @@ export function ChatView({
             draftInitialized.current = true;
             setText(d.draft || '');
             setAI(
-              Boolean(d.chat.agentSessionId) || (Boolean(d.runtime) && d.runtime !== 'opencode') || Boolean(d.pendingAgent) || d.messages.length === 0,
+              Boolean(d.chat.agentSessionId) || (Boolean(d.runtime) && d.runtime !== 'opencode') || Boolean(d.pendingAgent) || d.messages.length === 0
+                // Worked on by an agent before (for example, just switched to OpenCode): never plain notes.
+                || d.messages.some((m) => m.agentId),
             );
             setMode(d.interfaceMode || 'chat');
           } else if (d.chat.agentSessionId || d.antigravitySessionId) setAI(true);
@@ -196,6 +190,7 @@ export function ChatView({
   }
   if (!detail) return <div className="view-loading">{error || 'Opening conversation…'}</div>;
   const { chat, messages } = detail;
+  const agentChat = messages.some((m) => m.agentId);
   return (
     <div
       className={`chat-layout clean-conversation${panel.open ? ' has-right-dock' : ''}`}
@@ -262,8 +257,9 @@ export function ChatView({
                 )}
                 {!useAI && (
                   <Button
-                    aria-label="OpenCode"
-                    disabled={messages.length > 0}
+                    aria-label="Use AI"
+                    title={agentChat || !messages.length ? undefined : 'This conversation holds local notes. Start a new chat to use an agent.'}
+                    disabled={messages.length > 0 && !agentChat}
                     onClick={() => setAI(true)}
                   >
                     Use AI

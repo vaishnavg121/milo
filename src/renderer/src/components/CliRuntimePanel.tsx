@@ -7,6 +7,7 @@ import type { CodingRuntime } from '../../../shared/antigravity';
 import type { Message } from '../../../shared/contracts';
 import { useAgent } from '../agentState';
 import { request, useMilo } from '../state';
+import { approvalLevelText } from '../../../shared/approvalLevels';
 import { AutoTextarea } from './AutoTextarea';
 import { ComposerPopover } from './ComposerPopover';
 import { ConversationMessage } from './ConversationMessage';
@@ -24,8 +25,10 @@ import { cliModelReadiness } from '../../../shared/readiness';
 import { HandoffPanel } from './HandoffPanel';
 import { QuestionCard } from './QuestionCard';
 import { AgentEventView } from './AgentEventView';
+import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
 import { Brand, Button } from './ui';
+import { ChatNotice, OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
 import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
 import { isLive, noticeText } from '../../../shared/turnLifecycle';
 
@@ -226,7 +229,7 @@ function CliPicker({
           />
           <span>
             <strong>{m.name}</strong>
-            <small>{[m.verified ? name : `${name} · not verified yet`, m.isDefault ? 'default' : '', m.fixedEffort ? `effort ${m.fixedEffort}, fixed by ${name}` : ''].filter(Boolean).join(' · ')}</small>
+            <small>{[m.verified ? name : `${name} · confirmed after its first reply`, m.isDefault ? 'default' : '', m.fixedEffort ? `effort ${m.fixedEffort}, fixed by ${name}` : ''].filter(Boolean).join(' · ')}</small>
           </span>
           {m.id === state?.model && <Check size={15} aria-label="Current model" />}
         </button>
@@ -445,7 +448,7 @@ export function CliRuntimePanel({
   const runtime = control.runtime as CliRuntimeId;
   const name = runtimeLabel[runtime];
   const { workspace } = useAgent();
-  const { refresh } = useMilo();
+  const { refresh, data } = useMilo();
   const [state, setState] = useState<CliRuntimeState | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [localText, setLocalText] = useState('');
@@ -541,8 +544,13 @@ export function CliRuntimePanel({
   const usage = state?.usage;
   const notice = state?.notice || { kind: 'none' as const };
   const signedOut = Boolean(state?.account.checked && !state.account.signedIn);
+  const offline = useOffline();
   const status: { text: string; tone: 'muted' | 'error' | 'warning'; actions?: ReactNode } =
-    notice.kind === 'quiet'
+    offline && state?.turn !== 'stopping' && !state?.questions.length && !state?.approvals.length
+      ? { text: offlineStatus(name, live), tone: 'warning' }
+      : live && state?.turn !== 'stopping' && (state?.questions.length || state?.approvals.length)
+      ? { text: state.questions.length ? `${name} is waiting for your answer. It stays open until you answer or stop.` : `${name} is waiting for your approval.`, tone: 'muted' }
+      : notice.kind === 'quiet'
       ? {
           text: noticeText(name, notice),
           tone: 'warning',
@@ -589,7 +597,7 @@ export function CliRuntimePanel({
                   }
               : signedOut
                 ? { text: `${name} is signed out. Use the model picker to connect.`, tone: 'muted' }
-                : { text: state?.mode === 'work' ? 'Work mode · edits and commands ask for your approval' : 'Chat mode · reads only', tone: 'muted' };
+                : { text: state?.mode === 'work' ? approvalLevelText[data.preferences.approvalLevel || 'ask'].status : 'Chat mode · reads only', tone: 'muted' };
 
   return (
     <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${name} coding agent`}>
@@ -642,9 +650,7 @@ export function CliRuntimePanel({
           <article className="message agent-message cli-live" aria-label={`${name} is working`}>
             <div className="note-avatar"><Brand size={22} /></div>
             <div className="message-body">
-              {state!.activity.map((item) => (
-                <ActivityCard key={item.id} item={item} runtime={runtime} />
-              ))}
+              <AgentSteps steps={state!.activity} current={(item) => item.command || item.title} render={(item) => <ActivityCard item={item} runtime={runtime} />} />
               {state!.text ? (
                 <Suspense fallback={<p className="cli-stream">{state!.text}</p>}>
                   <div className="cli-stream">
@@ -652,11 +658,12 @@ export function CliRuntimePanel({
                   </div>
                 </Suspense>
               ) : (
-                <p className="muted">Waiting for {name}’s first output…</p>
+                <p className="muted">{state!.questions.length ? `${name} is waiting for your answer.` : state!.approvals.length ? `${name} is waiting for your approval.` : `Waiting for ${name}’s first output…`}</p>
               )}
             </div>
           </article>
         )}
+        {live && offline && <OfflineNotice name={name} />}
         {state?.questions.map((q) => (
           <QuestionCard
             key={q.id}
@@ -669,6 +676,7 @@ export function CliRuntimePanel({
           <section key={a.id} className="permission-content cli-approval" aria-label={`${name} approval request`}>
             <h3>{a.title}</h3>
             {a.detail && <p>{a.detail}</p>}
+            {a.why && <p className="approval-why">{a.why}</p>}
             {Boolean(a.paths.length) && <pre>{a.paths.join('\n')}</pre>}
             <div className="settings-actions">
               {a.choices.includes('accept') && (
@@ -688,12 +696,11 @@ export function CliRuntimePanel({
           </section>
         ))}
         {state?.issue && !live && (
-          <div className="history-error" role="alert">
-            <p>
-              <strong>{state.issue.title}.</strong> {state.issue.message}
-            </p>
+          <ChatNotice tone="error" title={`${state.issue.title}.`} role="alert">
+            {/* The same words end the failed message above; here are the ways to go on. */}
+            {!archivedMessages.at(-1)?.content.includes(state.issue.message) && <p>{state.issue.message}</p>}
             <ConnectionRecovery chatId={control.chatId} workspaceId={workspace?.id} issue={state.issue} continued={continued} />
-          </div>
+          </ChatNotice>
         )}
         {(error || (state?.error && !state.issue && !live)) && (
           <p className="history-error" role="alert">{error || state?.error}</p>

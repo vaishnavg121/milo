@@ -8,7 +8,7 @@ import { WorkspaceService } from '../../src/main/workspace';
 import { AgentService } from '../../src/main/agentService';
 import { ModelCatalogue, classifyProviderError } from '../../src/main/modelCatalogue';
 import { OpenCodeConnection } from '../../src/main/opencodeConnection';
-import { sessionRules } from '../../src/main/agentPolicy';
+import { pluginRules, readableRules, sessionRules } from '../../src/main/agentPolicy';
 import { schemas } from '../../src/shared/validation';
 import { selectLiveModel } from '../support/liveSelection';
 function fixture() {
@@ -1090,4 +1090,18 @@ test('installation state: "not checked yet" is never reported as "not installed"
   } finally {
     absent.close();
   }
+});
+
+test('plugin rules offer only this conversation’s tools, and records are readable without opening their folder', () => {
+  const offered = [{ server: 'milo-notes', readOnly: null, disabled: ['write_note'] }];
+  assert.deepEqual(pluginRules(offered, 'work'), [
+    { action: 'milo-notes_*', resource: '*', effect: 'ask' },
+    { action: 'milo-notes_write_note', resource: '*', effect: 'deny' },
+  ]);
+  assert.deepEqual(pluginRules([{ server: 'milo-notes', readOnly: ['add'], disabled: [] }], 'chat'), [{ action: 'milo-notes_add', resource: '*', effect: 'allow' }]);
+  assert.deepEqual(pluginRules([{ server: 'milo-notes', readOnly: null, disabled: [] }], 'chat'), [], 'Chat mode never offers unconfirmed tools');
+  const rules = readableRules(['C:\\Users\\me\\records\\chat\\for-opencode.md']);
+  assert.ok(rules.some((r) => r.action === 'read' && r.resource === 'C:/Users/me/records/chat/for-opencode.md'));
+  assert.ok(rules.some((r) => r.action === 'external_directory' && r.resource === 'C:/Users/me/records/chat/*'));
+  assert.ok(rules.filter((r) => r.action === 'read').every((r) => !r.resource.includes('*')));
 });

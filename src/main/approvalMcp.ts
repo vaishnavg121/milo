@@ -14,7 +14,15 @@ export const APPROVAL_TOOL = 'approve';
 export const APPROVAL_SERVER = 'milo';
 
 /**
- * A minimal MCP server (Streamable HTTP, JSON responses) bound to 127.0.0.1. Each Claude Code
+ * How long Claude Code waits for an answer, in ms. Without a per-server value it gives up after 60
+ * seconds, long before you may have read the card. Stop always ends the wait.
+ */
+export const APPROVAL_WAIT_MS = 24 * 60 * 60_000;
+/** While you decide, a comment line this often keeps the connection from looking idle. */
+const KEEP_ALIVE_MS = 15_000;
+
+/**
+ * A minimal MCP server (Streamable HTTP) bound to 127.0.0.1. Each Claude Code
  * run gets its own unguessable path; unknown paths and other methods are refused.
  */
 export class ApprovalMcpServer {
@@ -38,7 +46,7 @@ export class ApprovalMcpServer {
     const secret = randomBytes(24).toString('hex');
     this.runs.set(secret, handler);
     const config = JSON.stringify({
-      mcpServers: { [APPROVAL_SERVER]: { type: 'http', url: `http://127.0.0.1:${this.port}/mcp/${secret}` } },
+      mcpServers: { [APPROVAL_SERVER]: { type: 'http', url: `http://127.0.0.1:${this.port}/mcp/${secret}`, timeout: APPROVAL_WAIT_MS } },
     });
     return { config, release: () => this.runs.delete(secret) };
   }
@@ -66,6 +74,18 @@ export class ApprovalMcpServer {
       return;
     }
     const messages = Array.isArray(message) ? message : [message];
+    // A decision can take minutes: answer at once with an event stream and send the result when it is made.
+    if (messages.some((m) => m?.method === 'tools/call' && m.id !== undefined) && /text\/event-stream/i.test(req.headers.accept || '')) {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+      res.write(': waiting\n\n');
+      const alive = setInterval(() => res.write(': waiting\n\n'), KEEP_ALIVE_MS);
+      res.on('close', () => clearInterval(alive));
+      for (const reply of (await Promise.all(messages.map((m) => this.reply(m, handler)))).filter(Boolean))
+        if (!res.destroyed) res.write(`event: message\ndata: ${JSON.stringify(reply)}\n\n`);
+      clearInterval(alive);
+      res.end();
+      return;
+    }
     const replies = (await Promise.all(messages.map((m) => this.reply(m, handler)))).filter(Boolean);
     if (!replies.length) {
       res.writeHead(202).end();

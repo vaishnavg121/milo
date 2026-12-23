@@ -7,7 +7,7 @@
   margin-top: 2px;
 }
 .chat-context-line > select {
-  font-size: 10px;
+  font-size: 11px;
   background: transparent;
   border: 0;
   color: var(--muted);
@@ -16,7 +16,7 @@
   max-width: 160px;
 }
 .chat-context-line > .button {
-  font-size: 10px;
+  font-size: 11px;
   background: transparent;
   border: 0;
   color: var(--faint);
@@ -34,7 +34,7 @@
   align-items: center;
 }
 .conversation-agent .agent-session-facts .button {
-  font-size: 10px;
+  font-size: 11px;
   padding: 4px 8px;
   min-height: 26px;
 }
@@ -48,7 +48,7 @@
   gap: 8px;
   padding: 7px 12px;
   border-bottom: 1px solid var(--border);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
   flex-shrink: 0;
 }
@@ -58,7 +58,7 @@
   white-space: nowrap;
 }
 .context-workspace > .button {
-  font-size: 10px;
+  font-size: 11px;
   padding: 4px 7px;
   background: transparent;
   border-color: var(--border);
@@ -82,11 +82,11 @@
 }
 .clean-conversation .composer-toolbar {
   padding: 3px 0 0;
-  font-size: 10px;
+  font-size: 11px;
   min-height: 30px;
 }
 .clean-conversation .composer-toolbar .note-mode {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
 }
 .clean-conversation .attachment-menu-container > small {
@@ -149,7 +149,7 @@
   font-size: 12px;
 }
 .sidebar-label {
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.08em;
 }
 .sidebar-chat-row > .recent-item {
@@ -163,7 +163,7 @@
   border-bottom: 1px solid var(--border);
 }
 .titlebar-breadcrumb {
-  font-size: 10px;
+  font-size: 11px;
 }
 .window-controls button {
   width: 40px;
@@ -222,13 +222,14 @@
 }
 .clean-conversation .chat-header {
   padding: 16px 26px;
-  gap: 14px;
-  flex-wrap: nowrap;
+  gap: 10px 14px;
+  flex-wrap: wrap;
   min-height: 69px;
 }
+/* Beside a wide panel the controls move under the title instead of covering it. */
 .chat-header > div:first-child {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 260px;
 }
 .clean-conversation .chat-header h1 {
   font-size: 15px;
@@ -284,7 +285,7 @@
 .conversation-source label {
   margin-left: auto;
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 .conversation-source select {
   font-size: 11px;
@@ -308,7 +309,7 @@
   z-index: 1;
   display: flex;
   gap: 5px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .conversation-agent .agent-connection > div {
   display: flex;
@@ -318,7 +319,7 @@
   display: none;
 }
 .conversation-agent .agent-connection .button {
-  font-size: 10px;
+  font-size: 11px;
   padding: 4px 7px;
   border: 0;
   background: transparent;
@@ -331,7 +332,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
 }
 .connection-indicator:before {
@@ -348,7 +349,7 @@
   position: absolute;
   right: 28px;
   top: 33px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   z-index: 1;
 }
@@ -370,7 +371,7 @@
   border-bottom: 0;
 }
 .session-toolbar > .session-brand {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
   padding: 0;
   margin: 0 5px 0 0;
@@ -391,7 +392,7 @@
   white-space: nowrap;
 }
 .provider-trigger span {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
 }
 .clean-conversation .session-toolbar > button {
@@ -431,7 +432,7 @@
 }
 .conversation-agent .agent-session-facts > span:last-child {
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 .conversation-agent .agent-session-picker {
   display: none;
@@ -536,7 +537,7 @@
   overflow: auto;
 }
 .conversation-agent .attachment-chip {
-  font-size: 10px;
+  font-size: 11px;
   max-width: 220px;
 }
 .clean-conversation .conversation-agent > .agent-composer {
@@ -565,7 +566,7 @@
   min-height: 27px;
 }
 .conversation-agent .agent-composer > div:last-child > small {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
   margin-right: auto;
 }
@@ -576,7 +577,7 @@
   padding: 5px 11px;
 }
 .conversation-agent .agent-disconnect {
-  font-size: 10px;
+  font-size: 11px;
   align-self: center;
   color: var(--faint);
   margin: 6px 0 0;
@@ -624,7 +625,7 @@
   place-items: center;
 }
 .message-meta {
-  font-size: 10px;
+  font-size: 11px;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
@@ -635,7 +636,7 @@
   font-weight: 600;
 }
 .message-meta > span {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
   max-width: 60%;
   overflow: hidden;
@@ -643,7 +644,7 @@
   white-space: nowrap;
 }
 .message-meta time {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--faint);
   margin-left: auto;
 }
@@ -662,11 +663,11 @@
   line-height: 1.65;
 }
 .message .copy-message {
-  font-size: 10px;
+  font-size: 11px;
   margin-top: 5px;
 }
 .message .message-detail {
-  font-size: 9px;
+  font-size: 11px;
   opacity: 0.6;
   margin-top: 6px;
 }
@@ -674,7 +675,7 @@
   color: var(--faint);
 }
 .execution-details {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
   margin-top: 8px;
   line-height: 1.6;
@@ -691,7 +692,7 @@
 }
 .execution-details p {
   margin: 4px 0;
-  font-size: 10px;
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
 .agent-tool {
@@ -809,7 +810,7 @@
   display: block;
 }
 .quick-model-list small {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   display: block;
   margin-top: 3px;
@@ -817,7 +818,7 @@
 .quick-model-state {
   margin-left: auto;
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 .quick-model-footer {
   border-top: 1px solid var(--border);
@@ -828,7 +829,7 @@
   gap: 12px;
 }
 .quick-model-footer > .arrow-link {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
 }
 .quick-model-footer > .button {
@@ -838,7 +839,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
 }
 .quick-pagination button {
@@ -858,7 +859,7 @@
 }
 .settings-page .page-heading .eyebrow {
   letter-spacing: 0.1em;
-  font-size: 9px;
+  font-size: 11px;
 }
 .settings-page .page-heading h1 {
   font-size: 27px;
@@ -911,7 +912,7 @@
   display: none;
 }
 .contextual .work-panel > header {
-  font-size: 10px;
+  font-size: 11px;
   padding: 10px 12px;
 }
 .context-files .editor-panel,
@@ -973,10 +974,10 @@
   flex-wrap: wrap;
 }
 .contextual .terminal-toolbar .button {
-  font-size: 10px;
+  font-size: 11px;
 }
 .contextual .editor-actions .button {
-  font-size: 10px;
+  font-size: 11px;
 }
 @media (max-width: 1200px) {
   .main-content.has-dock {
@@ -1015,7 +1016,7 @@
   }
   .conversation-agent .connection-help {
     top: 34px;
-    font-size: 9px;
+    font-size: 11px;
   }
   .clean-conversation .message {
     width: 100%;

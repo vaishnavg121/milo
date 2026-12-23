@@ -716,7 +716,7 @@ export function WorkspaceHub({
         <p className="muted">No browser tabs open.</p>
       )}
       <div className="hub-actions">
-        <Button onClick={() => void attempt(async () => { await request('preview.new', undefined); tool('browser'); await load(false); })}>New browser tab</Button>
+        <Button onClick={() => tool('browser')}>Browser</Button>
         <Button onClick={() => tool('files')}>Files</Button>
         <Button onClick={() => tool('terminal')}>Terminal</Button>
       </div>

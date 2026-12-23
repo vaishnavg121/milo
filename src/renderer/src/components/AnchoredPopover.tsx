@@ -38,14 +38,18 @@ export function AnchoredPopover({
       const below = vh - b.bottom - 12;
       const above = b.top - 12;
       const useBelow = below >= 260 || below >= above;
+      const room = useBelow ? below : above;
+      // A very low window (large zoom): too little room on either side, so it may cover its button.
+      const tight = room < 200;
+      const maxHeight = Math.min(tight ? Math.min(vh - 16, 320) : room, 720);
       const ideal = align === 'end' ? b.right - w : b.left;
       const left = sheet ? 8 : Math.max(8, Math.min(ideal, vw - w - 8));
       setPlace({
         left,
         width: w,
         sheet,
-        ...(useBelow ? { top: b.bottom + 6 } : { bottom: vh - b.top + 6 }),
-        maxHeight: Math.max(160, Math.min(useBelow ? below : above, 720)),
+        ...(tight ? { top: vh - 8 - maxHeight } : useBelow ? { top: b.bottom + 6 } : { bottom: vh - b.top + 6 }),
+        maxHeight,
         origin: `${useBelow ? 'top' : 'bottom'} ${align === 'end' && !sheet ? 'right' : 'left'}`,
       });
     };

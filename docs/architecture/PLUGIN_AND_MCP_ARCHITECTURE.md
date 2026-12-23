@@ -36,10 +36,10 @@ New plugins are **off for every agent**. You allow them per agent; a conversatio
 | Claude Code | Per-turn `--mcp-config` with `--strict-mcp-config` (only Milo’s list loads; no setting sources) | `${MILO_P_…}` references in the config; values only in that turn’s child environment | Next message | Every plugin tool goes through Milo’s approval MCP tool; Chat mode / Side Chat allow only confirmed read-only tools | Stub CLI (desktop journey). Not run live: no Claude Code turns from inside a Claude Code session |
 | Codex | Thread config `mcp_servers.<milo-id>` on `thread/start` and `thread/resume`, merged over the list that turns your own Codex servers off | In-memory thread config over the app-server pipe; never on disk | Next thread start; an open thread reloads when its list changes | `default_tools_approval_mode = "prompt"`: Codex asks with an MCP elicitation, routed to a Milo approval; `enabled_tools` limits Chat mode / Side Chat | **Live** (2026-11-28): real Codex called the fixture’s `echo` after Milo’s approval |
 | Cursor | ACP `session/new` / `session/load` `mcpServers` (stdio entries) | ACP `env` entries in that session request | Next session load | Cursor asks through ACP; Milo shows it; Side Chat declines | **Live** (2026-11-28): Agent (Work) mode called `echo` after permission; Ask (Chat) mode does not use MCP tools |
-| OpenCode | Not connected in this release. Its MCP server API is under `/api/experimental/` and one OpenCode server serves a whole folder, so per-conversation isolation is not available | — | — | — | — |
+| OpenCode | `mcp.add` / `mcp.remove` on the OpenCode server Milo starts, before each message, with `codemode: false` so every tool keeps its own name; nothing is written to the user’s OpenCode configuration | In that API request, in memory | Next message | A per-session rule `milo-<id>_*` → `ask`: OpenCode asks before every plugin tool and Milo shows the plugin, tool and input. A session without the rule is not offered the tools. Chat mode allows only confirmed read-only tools. Never approved by the approval level | Real OpenCode 2.0.32 with a stand-in model (2026-12-23, `tests/live/openCodeTools.test.ts`) |
 | Antigravity | Not connected in this release (execution stays gated until its restrictions are verified) | — | — | — | — |
 
-Server names given to agents are `milo-<id>`, so tool calls (`mcp__milo-<id>__<tool>` in Claude Code; `server` in Codex items) are attributed to the right plugin. Remote (http) servers go to Claude Code and Codex; Cursor receives local (stdio) servers only.
+Server names given to agents are `milo-<id>`, so tool calls (`mcp__milo-<id>__<tool>` in Claude Code; `server` in Codex items) are attributed to the right plugin. Remote (http) servers go to Claude Code, Codex and OpenCode; Cursor receives local (stdio) servers only.
 
 ## 5. Permissions and security
 
@@ -108,9 +108,8 @@ Server names given to agents are `milo-<id>`, so tool calls (`mcp__milo-<id>__<t
 
 ### Runtime matrix
 
-Codex, Claude Code and Cursor are unchanged from v0.10.5. Both of these stay **blocked**, with the reason shown in the Runtimes tab:
+Codex, Claude Code and Cursor are unchanged from v0.10.5. OpenCode is connected since v0.11.0-stage-a.8 (section 4). This one stays **blocked**, with the reason shown in the Runtimes tab:
 
-- **OpenCode**: 2.0.32 exposes `mcp.add/connect/list` on its server, but Milo has not verified that OpenCode asks before each MCP tool call.
 - **Antigravity**: coding stays off until its restrictions are verified.
 
 ### Chat mode with plugins
@@ -121,7 +120,7 @@ Claude Code’s Chat mode (and Side Chat) is no longer Plan mode. It runs with `
 
 Not in this release:
 
-- OpenCode and Antigravity hand-off (blocked, see above).
+- Antigravity hand-off (blocked, see above).
 - Native runtime plugins, skills and marketplaces (Claude Code plugins and skills, Codex plugins, Cursor Marketplace) are not managed: Milo starts its agents without them.
 - Exporting Milo plugins into the agents’ own config files.
 - OAuth token refresh beyond what the SDK does on connection.

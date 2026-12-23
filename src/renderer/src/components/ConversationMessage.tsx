@@ -1,12 +1,15 @@
 import { lazy, Suspense } from 'react';
 import { AgentEventView } from './AgentEventView';
+import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
-import { Check, User } from 'lucide-react';
+import { ArrowLeftRight, Check, User } from 'lucide-react';
 import { Brand } from './ui';
 import type { Attachment } from '../../../shared/attachments';
 import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
 import { fullDate, request } from '../state';
+import { splitNotice } from '../../../shared/notices';
+import { ChatNotice } from './ChatNotice';
 const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
 /** "Switched from Codex to Claude Code": one quiet line, details on request. */
 function HandoffEvent({ message }: { message: Message }) {
@@ -16,14 +19,24 @@ function HandoffEvent({ message }: { message: Message }) {
   } catch {
     detail = null;
   }
+  if ((message.toolEvents[0] as any)?.status === 'project-changed' || detail?.status === 'project-changed')
+    return (
+      <div className="handoff-event is-project" id={`message-${message.id}`}>
+        <ChatNotice tone="project" title={detail?.to ? `Project changed to ${message.content.slice(9).split('. The agent')[0]}` : 'No project from here on'}>
+          {message.content.replace(/^Project: .*?\. (?=The agent)/, '')}
+        </ChatNotice>
+      </div>
+    );
   const included = detail?.included || {};
   return (
     <details className="handoff-event" id={`message-${message.id}`}>
       <summary>
-        <span aria-hidden="true">⇄</span> {message.content}
+        <span className="handoff-line">
+          <ArrowLeftRight size={14} aria-hidden="true" />
+          <strong>{message.content}</strong>
+        </span>
         <small>
-          {' · '}
-          {detail?.incremental ? 'update since its last turn' : 'task context'}
+          {detail?.incremental ? 'Update since its last turn' : 'Conversation context'}
           {detail?.status === 'delivered' ? ' delivered' : detail?.status === 'discarded' ? ' discarded after the project changed' : ' goes with your next message'}
         </small>
       </summary>
@@ -65,25 +78,33 @@ export function ConversationMessage({ message }: { message: Message }) {
     connected = Boolean(message.agentId);
   // Messages from CLI runtimes carry the runtime id as their agent.
   const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : message.agentId === 'cursor' ? 'Cursor' : null;
+  const { body, notice } = agent
+    ? message.state === 'error' && runtimeName && !/_\s*$/.test(message.content)
+      ? { body: '', notice: { tone: 'error' as const, title: `${runtimeName} could not finish`, text: message.content } }
+      : splitNotice(message.content, message.state === 'error')
+    : { body: message.content, notice: null };
   return (
     <article className={`message ${agent ? 'agent-message' : ''}`} id={`message-${message.id}`}>
       <div className="note-avatar">{agent ? <Brand size={22} /> : <User size={16} />}</div>
       <div className="message-body">
         <div className="message-meta">
           <strong>{agent ? runtimeName || 'OpenCode' : 'You'}</strong>
-          <span
-            title={
-              message.execution
-                ? `${message.execution.providerId}/${message.execution.modelId} · ${message.execution.agentId} · ${message.execution.variantId || 'Default'}`
-                : undefined
-            }
-          >
-            {runtimeName
-              ? agent ? (message.modelId || runtimeName) : runtimeName
-              : connected
-              ? `${message.execution?.agentId || message.agentId} · ${(message.execution?.modelId || message.modelId || '').split('/').at(-1)}`
-              : 'Local note'}
-          </span>
+          {/* The model that answered. Your own messages and a runtime's default model need no label. */}
+          {(!runtimeName || (agent && message.modelId)) && (
+            <span
+              title={
+                message.execution
+                  ? `${message.execution.providerId}/${message.execution.modelId} · ${message.execution.agentId} · ${message.execution.variantId || 'Default'}`
+                  : undefined
+              }
+            >
+              {runtimeName
+                ? message.modelId
+                : connected
+                ? `${message.execution?.agentId || message.agentId} · ${(message.execution?.modelId || message.modelId || '').split('/').at(-1)}`
+                : 'Local note'}
+            </span>
+          )}
           <time title={fullDate(message.createdAt)}>
             {new Date(message.createdAt).toLocaleTimeString([], {
               hour: '2-digit',
@@ -91,40 +112,51 @@ export function ConversationMessage({ message }: { message: Message }) {
             })}
           </time>
         </div>
-        <Suspense
-          fallback={
-            <p className="markdown" style={{ whiteSpace: 'pre-wrap' }}>
-              {message.content}
-            </p>
+        {/* What the agent did comes before its answer, as it did while it was working. */}
+        <AgentSteps
+          steps={message.toolEvents as AgentTool[]}
+          render={(tool) =>
+            // Runtime tools carry a kind (v0.10.2) and render by it; older OpenCode tool rows keep their plain view.
+            tool.kind ? (
+              <AgentEventView event={normalizeToolEvent(tool, message.agentId)} />
+            ) : (
+              <details className="agent-tool">
+                <summary>
+                  <span>{tool.name}</span>
+                  <small>{tool.status}</small>
+                </summary>
+                {tool.target && <pre>{tool.target}</pre>}
+                {tool.detail && <pre>{tool.detail}</pre>}
+              </details>
+            )
           }
-        >
-          <Markdown content={message.content} />
-        </Suspense>
+        />
+        {body && (
+          <Suspense
+            fallback={
+              <p className="markdown" style={{ whiteSpace: 'pre-wrap' }}>
+                {body}
+              </p>
+            }
+          >
+            <Markdown content={body} />
+          </Suspense>
+        )}
+        {notice && (
+          <ChatNotice tone={notice.tone} title={notice.title}>
+            {notice.text}
+          </ChatNotice>
+        )}
         {Boolean(message.contextRefs.length) && (
           <div className="message-attachments">
             {(message.contextRefs as Attachment[])
               .filter((a) => a.name && a.kind)
               .map((a) => (
                 <span key={a.id}>
-                  {a.name} · {a.kind} · {(a.size / 1024).toFixed(1)} KB
+                  {a.name} · {a.kind} · {a.size < 1024 ? `${a.size} bytes` : `${(a.size / 1024).toFixed(1)} KB`}
                 </span>
               ))}
           </div>
-        )}
-        {(message.toolEvents as AgentTool[]).map((tool) =>
-          // Runtime tools carry a kind (v0.10.2) and render by it; older OpenCode tool rows keep their plain view.
-          tool.kind ? (
-            <AgentEventView key={tool.id} event={normalizeToolEvent(tool, message.agentId)} />
-          ) : (
-            <details className="agent-tool" key={tool.id}>
-              <summary>
-                <span>{tool.name}</span>
-                <small>{tool.status}</small>
-              </summary>
-              {tool.target && <pre>{tool.target}</pre>}
-              {tool.detail && <pre>{tool.detail}</pre>}
-            </details>
-          ),
         )}
         {message.execution && (
           <details className="execution-details">
@@ -148,20 +180,17 @@ export function ConversationMessage({ message }: { message: Message }) {
         >
           Copy
         </button>
-        <div className="message-detail">
-          <Check size={10} />
-          {message.state === 'streaming'
-            ? 'Receiving from OpenCode…'
-            : message.state === 'error'
-              ? message.content.startsWith('_Interrupted:')
-                ? 'Interrupted turn'
-                : 'Provider error'
-              : runtimeName
-                ? `${runtimeName} conversation`
-              : connected
-                ? 'OpenCode session history'
+        {/* Only what you would not know already: a turn that failed or is still arriving, or when a note was saved. */}
+        {(!connected || message.state !== 'complete') && !notice && (
+          <div className="message-detail">
+            <Check size={10} />
+            {message.state === 'streaming'
+              ? 'Receiving from OpenCode…'
+              : message.state === 'error'
+                ? 'Provider error'
                 : `Saved ${fullDate(message.createdAt)}`}
-        </div>
+          </div>
+        )}
       </div>
     </article>
   );

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Repository } from './database';
-import type { HandoffService } from './handoffService';
+import { HandoffService } from './handoffService';
 import type { CodingRuntime } from '../shared/antigravity';
 import {
   DEFAULT_SIDE_CONFIG,
@@ -23,8 +23,14 @@ type Deps = {
   window: (chatId: string, runtime: CodingRuntime) => { tokens: number; source: string } | null;
   /** v0.10.6: documents attached in the main conversation (their content, not just their names). */
   documents?: (messages: { contextRefs?: unknown }[]) => Promise<{ block: string; files: string[] }>;
+  /** The main conversation's reply so far, while its agent is still writing it. */
+  live?: (chatId: string) => { runtime: string; text: string; doing: string | null } | null;
+  /** Writes the main conversation's full record, which the side agent may read. */
+  writeRecord?: (file: string, text: string) => Promise<void>;
 };
 
+/** How much of an unfinished reply goes with a side question (its end is the news). */
+const LIVE_LIMIT = 24_000;
 const LABEL: Record<string, string> = { codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity' };
 
 /**
@@ -105,6 +111,7 @@ export class SideChatService {
     if (change.custom) next.custom = { messageIds: change.custom.messageIds.slice(0, 500), layers: change.custom.layers };
     if (change.mode === 'snapshot' || change.mode === 'custom' || (change.custom && next.mode === 'custom')) {
       const pkg = await this.build(id, parent, next, workspaceId, false);
+      await this.store(pkg);
       next.frozen = { text: pkg.text, at: new Date().toISOString(), sent: false };
     }
     if (change.mode === 'follow' && c.mode !== 'follow') {
@@ -118,12 +125,13 @@ export class SideChatService {
 
   private async build(id: string, parent: string, c: SideChatConfig, workspaceId: string | undefined, followUp: boolean) {
     const runtime = this.deps.runtimeOf(id);
-    const all = this.repo.chat(parent).messages.filter((m) => m.role === 'user' || m.role === 'assistant');
+    const all = this.finished(parent);
     const window = this.deps.window(id, runtime);
+    const side = { record: { chatId: id, name: 'main-conversation' }, live: c.mode === 'custom' ? undefined : this.liveNote(parent) || undefined };
     let pkg: Awaited<ReturnType<Deps['handoffs']['sideContext']>>;
     let used = all;
     if (c.mode === 'custom' && c.custom) {
-      pkg = await this.deps.handoffs.sideContext(parent, workspaceId, runtime, window, { strategy: 'custom', messageIds: c.custom.messageIds, layers: c.custom.layers });
+      pkg = await this.deps.handoffs.sideContext(parent, workspaceId, runtime, window, { strategy: 'custom', messageIds: c.custom.messageIds, layers: c.custom.layers }, side);
       used = c.custom.layers.includes('attachments') ? all.filter((m) => c.custom!.messageIds.includes(m.id)) : [];
     } else if (followUp) {
       const from = c.syncedMessageId ? all.findIndex((m) => m.id === c.syncedMessageId) : -1;
@@ -133,14 +141,46 @@ export class SideChatService {
         messageIds: used.map((m) => m.id),
         layers: ['history', 'checkpoint', 'project', 'evidence'],
         followUp: true,
-      });
-    } else pkg = await this.deps.handoffs.sideContext(parent, workspaceId, runtime, window, { strategy: c.strategy });
+      }, side);
+    } else pkg = await this.deps.handoffs.sideContext(parent, workspaceId, runtime, window, { strategy: c.strategy }, side);
     // The documents themselves (text, and read-only copies of PDFs and images), not only their names.
     const docs = used.length && this.deps.documents ? await this.deps.documents(used).catch(() => null) : null;
-    if (docs?.files.length) this.repo.saveSetting(`chat.readableFiles/${id}`, [...new Set([...this.repo.setting<string[]>(`chat.readableFiles/${id}`, []), ...docs.files])].slice(-100));
+    HandoffService.readable(this.repo, id, [...(docs?.files || []), ...(pkg.record && this.deps.writeRecord ? [pkg.record.file] : [])]);
     if (!docs?.block) return pkg;
     const text = `${pkg.text}\n\n${docs.block}`;
     return { ...pkg, text, tokens: Math.ceil(text.length / 4) };
+  }
+
+  /** The main conversation's finished messages. One still being written is not counted as seen: it goes as the live note now, and whole once it is done. */
+  private finished(parent: string) {
+    return this.repo.chat(parent).messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && m.state !== 'streaming');
+  }
+
+  /** What the main agent has said and is doing in the turn it has not finished. */
+  private liveNote(parent: string) {
+    const live = this.deps.live?.(parent);
+    if (!live || (!live.text.trim() && !live.doing)) return null;
+    const text = live.text.trim();
+    const start = Math.max(0, text.length - LIVE_LIMIT);
+    return [
+      `## What ${LABEL[live.runtime] || live.runtime} is doing right now in the main conversation (unfinished: it may still change)`,
+      ...(live.doing ? [live.doing] : []),
+      ...(text ? [`Its reply so far${start ? ' (the last part)' : ''}:`, text.slice(start)] : ['It has not written any of its reply yet.']),
+    ].join('\n');
+  }
+
+  /** Everything the side agent needs again, when its own earlier session could not be reopened. */
+  async again(id: string, workspaceId?: string) {
+    const c = this.config(id);
+    if (c.mode === 'independent') return null;
+    if (c.mode !== 'follow') return c.frozen?.text || null;
+    const pkg = await this.build(id, this.parentOf(id), c, workspaceId, false);
+    await this.store(pkg);
+    return pkg.text;
+  }
+
+  private async store(pkg: { record: { file: string; text: string } | null }) {
+    if (pkg.record) await this.deps.writeRecord?.(pkg.record.file, pkg.record.text);
   }
 
   /** What the next question would carry, without queuing it. */
@@ -166,7 +206,7 @@ export class SideChatService {
       if (c.frozen && !c.frozen.sent) c = { ...c, frozen: { ...c.frozen, sent: true } };
       this.saveConfig(id, c);
     }
-    const all = this.repo.chat(parent).messages.filter((m) => m.role === 'user' || m.role === 'assistant');
+    const all = this.finished(parent);
     const last = all.at(-1) || null;
     const mainBusy = this.deps.busy(parent);
     const result = (text: string | null, summary: string, extra: Partial<SideContextPreview> = {}): SideContextPreview => ({
@@ -197,19 +237,26 @@ export class SideChatService {
     const followUp = Boolean(c.syncedMessageId);
     const fresh = followUp ? all.length - 1 - all.findIndex((m) => m.id === c.syncedMessageId) : all.length;
     if (followUp && fresh <= 0) {
+      const live = this.liveNote(parent);
+      if (live) {
+        const text = `[Milo Side Chat update: the main conversation has no finished messages since your last question.]\n\n${live}`;
+        if (queue) this.repo.saveSetting(key, { handoffId: `side:${randomUUID()}`, text, createdAt: new Date().toISOString() });
+        return result(text, 'The main agent is still working: its reply so far is included.');
+      }
       if (queue && pending) this.repo.saveSetting(key, null);
-      return result(null, `No new messages in the main conversation since ${c.syncedAt ? new Date(c.syncedAt).toLocaleString() : 'the last question'}.${mainBusy ? ' Its agent is still working; its current turn is added when it finishes.' : ''}`);
+      return result(null, `No new messages in the main conversation since ${c.syncedAt ? new Date(c.syncedAt).toLocaleString() : 'the last question'}.${mainBusy ? ' Its agent is still working and has not written anything yet.' : ''}`);
     }
     const pkg = await this.build(id, parent, c, workspaceId, followUp);
     if (queue) {
+      await this.store(pkg);
       this.repo.saveSetting(key, { handoffId: `side:${randomUUID()}`, text: pkg.text, createdAt: new Date().toISOString() });
       this.saveConfig(id, { ...c, pendingSyncTo: { messageId: last?.id || null, at: new Date().toISOString() } });
     }
     return result(
       pkg.text,
       followUp
-        ? `${fresh} new main-conversation message${fresh === 1 ? '' : 's'} since your last question, with the current project state.`
-        : `The main conversation (${c.strategy === 'smart' ? 'Smart' : 'Maximum'} context: ${pkg.checkpoint.recent.length} message${pkg.checkpoint.recent.length === 1 ? '' : 's'}${pkg.checkpoint.projectProfile ? ', project profile' : ''}${pkg.checkpoint.git ? ', Git state' : ''}).`,
+        ? `${fresh} new main-conversation message${fresh === 1 ? '' : 's'} since your last question, with the current project state${pkg.checkpoint.live ? ' and the reply being written now' : ''}.`
+        : `The main conversation (${c.strategy === 'smart' ? 'Smart' : 'Maximum'} context: ${pkg.checkpoint.recent.length} message${pkg.checkpoint.recent.length === 1 ? '' : 's'}${pkg.checkpoint.projectProfile ? ', project profile' : ''}${pkg.checkpoint.git ? ', Git state' : ''}${pkg.checkpoint.live ? ', the reply being written now' : ''}).`,
       { tokens: pkg.tokens, budgetTokens: pkg.budget.tokens, newMessages: fresh, warnings: [...pkg.checkpoint.warnings, ...pkg.omitted].slice(0, 8) },
     );
   }

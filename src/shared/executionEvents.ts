@@ -7,6 +7,8 @@ export const EXECUTION_EVENT_TYPES = [
   'execution.started',
   'execution.finished',
   'permission.requested',
+  // Allowed by the approval level in Settings, without a card.
+  'permission.automatic',
   'input.requested',
   'handoff.approved',
   'handoff.delivered',

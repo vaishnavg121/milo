@@ -18,6 +18,24 @@ test('browser restoration never saves authentication, query credentials, fragmen
   assert.equal(browserAddress('example.com/docs'),'https://example.com/docs');
   assert.equal(browserAddress('file:///C:/hello'),'file:///C:/hello');
 });
+test('the address bar opens addresses and searches for anything else',()=>{
+  for(const [typed,opened] of [
+    ['https://example.com/a b','https://example.com/a b'],['example.com?q=1','https://example.com?q=1'],['docs.python.org','https://docs.python.org'],
+    ['192.168.0.12:8080/admin','http://192.168.0.12:8080/admin'],['mypc:3000','http://mypc:3000'],['[::1]:5173','http://[::1]:5173'],
+    ['how to merge a branch','https://www.google.com/search?q=how%20to%20merge%20a%20branch'],['c++ map & filter','https://www.google.com/search?q=c%2B%2B%20map%20%26%20filter'],
+    ['error: cannot find module','https://www.google.com/search?q=error%3A%20cannot%20find%20module'],['electron','https://www.google.com/search?q=electron'],
+    ['app.tsx','https://www.google.com/search?q=app.tsx'],['is example.com down','https://www.google.com/search?q=is%20example.com%20down'],
+  ])assert.equal(browserAddress(typed),opened);
+  for(const unsafe of ['javascript:alert(1)','data:text/html,hello','file:///C:/Windows/win.ini',''])assert.throws(()=>applicationURL(browserAddress(unsafe),true));
+});
+test('in the browser, sites can sign in; Google sign-in still leaves for the system browser',()=>{
+  assert.equal(applicationURL('https://accounts.google.com/v3/signin/identifier',true).kind,'authentication');
+  for(const url of ['https://github.com/login','https://login.microsoftonline.com/common/oauth2/v2.0/authorize','https://tenant.example.com/oauth/authorize?client_id=x'])assert.equal(applicationURL(url,true).kind,'ordinary');
+  assert.equal(applicationURL('http://example.com/login',true).kind,'insecure');
+  const long=`https://example.com/sso?state=${'x'.repeat(5000)}`;
+  assert.throws(()=>applicationURL(long));assert.equal(applicationURL(long,true).kind,'ordinary');
+  assert.throws(()=>applicationURL('https://user:password@example.com/',true));
+});
 test('browser IPC accepts bounded tab operations without exposing native browser internals',()=>{
   assert.equal(schemas['preview.action'].safeParse({action:'state',id:'browser:00000000-0000-4000-a000-000000000001'}).success,true);
   assert.equal(schemas['preview.action'].safeParse({action:'open',id:'foreign',url:'https://example.com'}).success,false);

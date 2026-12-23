@@ -186,7 +186,8 @@ export async function dailyJourney(
     await page.getByRole('button', { name: 'Undo docking', exact: true }).click();
     await expect.poll(async () => (await readLayout()).panes.length).toBe(2);
     process.kill(firstTerminal.pid, 0);
-    await page.getByRole('button', { name: '+ Terminal', exact: true }).click();
+    await page.getByRole('button', { name: 'Open a tool', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'New terminal' }).click();
     await page
       .getByRole('button', { name: 'Start PowerShell', exact: true })
       .and(page.locator(':not(:disabled)'))
@@ -357,7 +358,7 @@ export async function dailyJourney(
           BrowserWindow.getAllWindows()[0].webContents.getZoomFactor(),
         ),
       )
-      .toBe(1.1);
+      .toBe(1.05);
     await page.keyboard.press('Control+-');
     await expect
       .poll(() =>

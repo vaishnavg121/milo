@@ -3,10 +3,12 @@ import { mkdir, readFile, writeFile, lstat, readdir, realpath } from 'node:fs/pr
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { inflateRawSync, crc32 } from 'node:zlib';
-import type { Attachment } from '../shared/attachments';
+import { MAX_ATTACHMENTS, type Attachment } from '../shared/attachments';
 import type { Repository } from './database';
-const maxFile = 10 * 1024 * 1024,
+const maxFile = 30 * 1024 * 1024,
+  maxDraft = 200 * 1024 * 1024,
   maxText = 2 * 1024 * 1024;
+const MAX_EXCERPT_PREVIEW = 4000;
 const textExt = new Set([
   '.txt',
   '.md',
@@ -51,7 +53,11 @@ export type ZipEntry = {
   method: number;
   checksum: number;
 };
-export function inspectZip(data: Buffer): ZipEntry[] {
+/**
+ * The entries of an archive. An Office document is one too, but with many parts and large pictures
+ * that Milo never unpacks, so there only the parts it reads are held to the size limits.
+ */
+export function inspectZip(data: Buffer, office = false): ZipEntry[] {
   let eocd = -1;
   for (let i = data.length - 22; i >= Math.max(0, data.length - 65557); i--)
     if (data.readUInt32LE(i) === 0x06054b50) {
@@ -66,7 +72,7 @@ export function inspectZip(data: Buffer): ZipEntry[] {
     data.readUInt16LE(eocd + 4) ||
     data.readUInt16LE(eocd + 6) ||
     count !== data.readUInt16LE(eocd + 8) ||
-    count > 200 ||
+    count > (office ? 10_000 : 200) ||
     offset + size > eocd
   )
     throw Error('Unsupported or oversized archive directory.');
@@ -108,9 +114,7 @@ export function inspectZip(data: Buffer): ZipEntry[] {
     if (
       flags & 1 ||
       ![0, 8].includes(method) ||
-      expanded > maxText ||
-      total > 8 * 1024 * 1024 ||
-      (expanded > 0 && expanded / Math.max(1, compressed) > 100) ||
+      (!office && (expanded > maxText || total > 8 * 1024 * 1024 || (expanded > 0 && expanded / Math.max(1, compressed) > 100))) ||
       local + 30 > offset
     )
       throw Error('Encrypted, unsupported or oversized archive entry.');
@@ -142,20 +146,71 @@ function decode(data: Buffer) {
   if (data.length > maxText || data.includes(0)) throw Error('Text is binary or exceeds 2 MiB.');
   return new TextDecoder('utf-8', { fatal: true }).decode(data);
 }
-function docxText(data: Buffer) {
-  const entries = inspectZip(data),
-    entry = entries.find((e) => e.name === 'word/document.xml');
-  if (!entry) throw Error('DOCX document text is missing.');
+/** One XML part of an Office document, or null when the document has no such part. */
+function officePart(data: Buffer, entries: ZipEntry[], name: string) {
+  const entry = entries.find((e) => e.name === name);
+  if (!entry) return null;
+  if (entry.size > maxText) throw Error('This document has too much text to attach.');
   const xml = decode(unzipSelected(data, entry));
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw Error('Unsafe DOCX XML declarations.');
-  return xml
-    .replace(/<w:tab\b[^>]*\/>/g, '\t')
-    .replace(/<\/(?:w:p|w:tr)>/g, '\n')
-    .replace(/<[^>]*>/g, '')
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw Error('Unsafe XML declarations in this document.');
+  return xml;
+}
+const unescapeXml = (text: string) =>
+  text
+    .replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (all, code: string) => {
+      const n = code[0].toLowerCase() === 'x' ? parseInt(code.slice(1), 16) : Number(code);
+      return n >= 32 && n <= 0x10ffff ? String.fromCodePoint(n) : all;
+    })
     .replace(
       /&(?:amp|lt|gt|quot|apos);/g,
       (s) => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'" })[s]!,
     );
+/** The words of one slide or notes page, a line for each paragraph and tabs between table cells. */
+const slideText = (xml: string) =>
+  unescapeXml(
+    xml
+      // The slide number and date boxes of a notes page are not content.
+      .replace(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*?<p:ph\b[^>]*type="(?:sldNum|dt|ftr|hdr)"[\s\S]*?<\/p:sp>/g, '')
+      .replace(/>\s+</g, '><')
+      .replace(/<\/a:p><\/a:txBody><\/a:tc>/g, '\t')
+      .replace(/<a:br\b[^>]*\/?>|<\/a:p>|<\/a:tr>/g, '\n')
+      .replace(/<[^>]*>/g, ''),
+  )
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+/** Slides in the order they are shown, with speaker notes. */
+function pptxText(data: Buffer) {
+  const entries = inspectZip(data, true);
+  const presentation = officePart(data, entries, 'ppt/presentation.xml');
+  if (!presentation) throw Error('This PowerPoint file has no slides Milo can read.');
+  const targets = (rels: string | null, type: string) =>
+    new Map(
+      [...(rels || '').matchAll(/<Relationship\b[^>]*>/g)]
+        .map(([tag]) => ['Id', 'Type', 'Target'].map((name) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] || ''))
+        .filter(([, kind]) => kind.endsWith(`/${type}`))
+        // Targets are relative to the part (../notesSlides/a.xml) or start at the root (/ppt/…).
+        .map(([id, , target]) => [id, `ppt/${target.replace(/^\/ppt\//, '').replace(/^\.\.\//, '')}`]),
+    );
+  const slides = targets(officePart(data, entries, 'ppt/_rels/presentation.xml.rels'), 'slide');
+  const order = [...presentation.matchAll(/<p:sldId\b[^>]*\br:id="([^"]+)"/g)].map((m) => slides.get(m[1])).filter((s): s is string => Boolean(s));
+  if (!order.length) throw Error('This PowerPoint file has no slides Milo can read.');
+  const parts = order.map((name, i) => {
+    const text = slideText(officePart(data, entries, name) || '');
+    const rels = officePart(data, entries, name.replace('slides/', 'slides/_rels/') + '.rels');
+    const notesPart = [...targets(rels, 'notesSlide').values()][0];
+    const notes = notesPart ? slideText(officePart(data, entries, notesPart) || '') : '';
+    return `## Slide ${i + 1}\n${text || '(no text)'}${notes ? `\n\nSpeaker notes:\n${notes}` : ''}`;
+  });
+  return `Text of ${order.length} slide${order.length === 1 ? '' : 's'}. Pictures and charts are not included.\n\n${parts.join('\n\n')}\n`;
+}
+function docxText(data: Buffer) {
+  const xml = officePart(data, inspectZip(data, true), 'word/document.xml');
+  if (!xml) throw Error('DOCX document text is missing.');
+  return unescapeXml(xml
+    .replace(/<w:tab\b[^>]*\/>/g, '\t')
+    .replace(/<\/(?:w:p|w:tr)>/g, '\n')
+    .replace(/<[^>]*>/g, ''));
 }
 export class AttachmentService {
   constructor(
@@ -181,8 +236,8 @@ export class AttachmentService {
   }
   async importPaths(chatId: string, paths: string[]) {
     this.repo.chat(chatId);
-    if (paths.length > 12 || this.records(chatId).length + paths.length > 12)
-      throw Error('Attach at most 12 items.');
+    if (this.records(chatId).length + paths.length > MAX_ATTACHMENTS)
+      throw Error(`Attach at most ${MAX_ATTACHMENTS} files to one message.`);
     const items: Attachment[] = [];
     for (const selected of paths) {
       const stat = await lstat(selected);
@@ -216,9 +271,9 @@ export class AttachmentService {
         continue;
       }
       if (!stat.isFile() || stat.size > maxFile)
-        throw Error('Attachment must be a regular file no larger than 10 MiB.');
+        throw Error('Attachment must be a regular file no larger than 30 MiB.');
       const data = await readFile(selected);
-      if (data.length > maxFile) throw Error('Attachment grew beyond 10 MiB.');
+      if (data.length > maxFile) throw Error('Attachment grew beyond 30 MiB.');
       items.push(await this.prepare(chatId, name, data));
     }
     return items;
@@ -240,6 +295,9 @@ export class AttachmentService {
         'text/plain',
         'text',
       );
+    if (ext === '.pptx')
+      return this.store(chatId, name + ' (text)', Buffer.from(pptxText(data)), 'text/plain', 'text');
+    if (ext === '.ppt') throw Error('Milo cannot read the older .ppt format. In PowerPoint, save it as .pptx and attach that.');
     if (ext === '.zip') {
       const entries = inspectZip(data);
       return this.store(
@@ -280,7 +338,7 @@ export class AttachmentService {
       if (!valid) throw Error('Image signature does not match its type.');
       return this.store(chatId, name, data, mime, 'image');
     }
-    throw Error('Unsupported attachment type. Use text/code, PNG/JPEG/WebP/GIF, PDF, DOCX or ZIP.');
+    throw Error('Unsupported attachment type. Use text/code, PNG/JPEG/WebP/GIF, PDF, DOCX, PPTX or ZIP.');
   }
   private async store(
     chatId: string,
@@ -289,13 +347,14 @@ export class AttachmentService {
     mime: string,
     kind: Attachment['kind'],
     entries?: Attachment['entries'],
+    preview?: string,
   ) {
     const current = this.records(chatId);
     if (
-      current.length >= 12 ||
-      current.reduce((n, a) => n + a.size, 0) + data.length > 20 * 1024 * 1024
+      current.length >= MAX_ATTACHMENTS ||
+      current.reduce((n, a) => n + a.size, 0) + data.length > maxDraft
     )
-      throw Error('Attachments exceed the 12-item / 20 MiB conversation draft limit.');
+      throw Error(`One message can carry at most ${MAX_ATTACHMENTS} files and 200 MiB.`);
     await mkdir(this.directory, { recursive: true });
     const blob =
       createHash('sha256').update(data).digest('hex') +
@@ -317,6 +376,7 @@ export class AttachmentService {
       mime,
       kind,
       entries,
+      ...(preview ? { preview } : {}),
     };
     this.repo.saveSetting(this.key(item.id), { ...item, blob });
     this.repo.saveSetting(`attachments.draft/${chatId}`, [...current, item]);
@@ -346,8 +406,8 @@ export class AttachmentService {
   }
   async extract(chatId: string, id: string, names: string[]) {
     const row = this.record(chatId, id);
-    if (row.kind !== 'archive' || !names.length || names.length > 12)
-      throw Error('Choose 1–12 supported archive entries.');
+    if (row.kind !== 'archive' || !names.length || names.length > MAX_ATTACHMENTS)
+      throw Error(`Choose 1–${MAX_ATTACHMENTS} supported archive entries.`);
     const data = await readFile(path.join(this.directory, row.blob)),
       entries = inspectZip(data),
       selected = names.map((n) => {
@@ -363,7 +423,7 @@ export class AttachmentService {
     return results;
   }
   async promptFiles(chatId: string, ids: string[], capabilities: string[]) {
-    if (ids.length > 12 || new Set(ids).size !== ids.length)
+    if (ids.length > MAX_ATTACHMENTS || new Set(ids).size !== ids.length)
       throw Error('Invalid attachment selection.');
     const refs: Attachment[] = [],
       files: { uri: string; name: string }[] = [];
@@ -387,7 +447,7 @@ export class AttachmentService {
    * of Milo's read-only copy, which Claude Code may read with its Read tool. Nothing is uploaded by Milo.
    */
   async forAgent(chatId: string, ids: string[]) {
-    if (ids.length > 12 || new Set(ids).size !== ids.length) throw Error('Invalid attachment selection.');
+    if (ids.length > MAX_ATTACHMENTS || new Set(ids).size !== ids.length) throw Error('Invalid attachment selection.');
     const rows = ids.map((id) => this.record(chatId, id));
     const archive = rows.find((r) => r.kind === 'archive');
     if (archive) throw Error(`Choose which files of ${archive.name} to use before sending.`);
@@ -442,6 +502,11 @@ export class AttachmentService {
       `attachments.draft/${chatId}`,
       this.records(chatId).filter((a) => !ids.has(a.id)),
     );
+  }
+  /** Text the user sent from one conversation to the other (Main Chat and its Side Chat). */
+  async excerpt(chatId: string, from: 'main' | 'side', source: string, text: string) {
+    const body = text.trim().replace(/\r\n/g, '\n');
+    return this.store(chatId, `From ${from === 'main' ? 'Main' : 'Side'} Chat (${source})`, Buffer.from(body), 'text/plain', 'text', undefined, body.slice(0, MAX_EXCERPT_PREVIEW));
   }
   async pasteImage(chatId: string, mime: string, base64: string) {
     if (mime !== 'image/png' || !base64 || base64.length > 7 * 1024 * 1024)

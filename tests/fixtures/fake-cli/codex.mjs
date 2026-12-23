@@ -77,6 +77,7 @@ if (args[0] === '--version') {
         const threadId = m.params.threadId;
         const turnId = `turn-${++turnSeq}`;
         const received = m.params.input[0].text;
+        writeFileSync(path.join(home, 'last-input.txt'), received); // the whole message Milo sent, for tests
         const text = received.includes('The user’s message:\n') ? received.split('The user’s message:\n').at(-1) : received;
         const cwd = threads.get(threadId)?.cwd;
         const turn = { interrupted: false };

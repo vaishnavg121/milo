@@ -81,9 +81,9 @@ export async function antigravityAccountJourney(
     await expect(page.getByLabel('Antigravity draft message')).toHaveValue(draft);
     if (evidence) await page.screenshot({ path: path.join(evidence, 'cli-work-tab.png') });
 
-    // Asking again (from + Terminal) focuses the same running tab instead of a duplicate.
+    // Asking again (from the + menu) focuses the same running tab instead of a duplicate.
     await tabs(page, 'Files').click().catch(() => {});
-    await page.getByRole('button', { name: 'Terminal profiles', exact: true }).click();
+    await page.getByRole('button', { name: 'Open a tool', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Antigravity CLI' }).click();
     await expect(tabs(page, 'Antigravity CLI')).toHaveAttribute('aria-selected', 'true');
     await expect(tabs(page, 'Antigravity CLI')).toHaveCount(1);

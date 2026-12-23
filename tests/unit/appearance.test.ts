@@ -116,3 +116,15 @@ test('appearance and workspace settings survive reopen without migrating or chan
     rmSync(directory, { recursive: true, force: true });
   }
 });
+test('every theme keeps its text readable, even on the brightest moving background', () => {
+  for (const base of ['dark', 'black', 'light'] as const)
+    for (const palette of palettes)
+      for (const gradientIntensity of [0, 26, 100]) {
+        const theme = resolveTheme({ ...defaultStudio, base, colors: palette.colors, palette: palette.id, gradientIntensity });
+        for (const background of [theme.background, theme.surface, theme.sidebar, theme.raised])
+          for (const color of [...Object.values(theme.text), theme.accentText]) assert.ok(contrast(color, background) >= 4.5, `${base} ${palette.id} ${color} on ${background}`);
+        assert.ok(contrast(theme.text.text, theme.surface) >= 7);
+      }
+  // The usual look is unchanged: colours move only as far as the background needs.
+  assert.equal(resolveTheme({ ...defaultStudio, background: 'solid' }).text.text, '#eeeff5');
+});

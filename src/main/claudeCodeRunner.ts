@@ -10,7 +10,7 @@ const execute = promisify(execFile);
 export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 /**
  * Claude Code has no model-list command. These are the aliases its help documents; they are
- * labelled "not verified yet" until a turn reports the model it actually used.
+ * labelled "confirmed after its first reply" until a turn reports the model it actually used.
  */
 export function claudeModels(verified: Set<string> = new Set()): CliModel[] {
   return [
@@ -45,6 +45,12 @@ export type ClaudeTurnOptions = {
 /** Chat mode and Side Chat: nothing that writes files or runs commands. */
 export const CLAUDE_CHAT_TOOLS = ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'];
 
+/** Said once per Chat turn, so a request to change something gets a useful answer instead of a command to run by hand. */
+const CLAUDE_CHAT_NOTE =
+  'This conversation is in Chat mode in the Milo app: you can read files but not change them or run commands. If the user asks for a change, tell them to switch the conversation to Work (the button at the top of the chat) and ask again. Do not give them commands to run by hand instead.';
+
+const NO_ATTRIBUTION = JSON.stringify({ attribution: { commit: '', pr: '' } });
+
 export function claudeArguments(o: ClaudeTurnOptions) {
   const args = [
     '-p',
@@ -58,8 +64,10 @@ export function claudeArguments(o: ClaudeTurnOptions) {
     '--mcp-config', o.mcpConfig,
     '--strict-mcp-config',
     '--setting-sources', '',
+    // Commits and pull requests are the user's: no "Co-Authored-By" or "Generated with" lines.
+    '--settings', NO_ATTRIBUTION,
     ...(o.route === 'api-key' ? ['--bare'] : []),
-    ...(o.mode === 'chat' ? ['--tools', CLAUDE_CHAT_TOOLS.join(',')] : []),
+    ...(o.mode === 'chat' ? ['--tools', CLAUDE_CHAT_TOOLS.join(','), '--append-system-prompt', CLAUDE_CHAT_NOTE] : []),
     ...(o.model && o.model !== 'default' ? ['--model', o.model] : []),
     ...(o.effort && CLAUDE_EFFORTS.includes(o.effort) ? ['--effort', o.effort] : []),
     ...(o.resume ? ['--resume', o.sessionId] : ['--session-id', o.sessionId]),
@@ -102,6 +110,8 @@ export async function claudeAccount(
 
 export type ClaudeEvent =
   | { type: 'init'; sessionId: string; model: string }
+  /** The service did not answer; Claude Code tries again by itself. */
+  | { type: 'retry'; attempt: number; of: number; status: number | null }
   | { type: 'text'; delta: string }
   | { type: 'thinking'; delta: string }
   | { type: 'tool'; id: string; name: string; input: Record<string, unknown> }
@@ -129,6 +139,8 @@ export class ClaudeStreamParser {
     if (!m || typeof m !== 'object') return [];
     if (m.type === 'system' && m.subtype === 'init')
       return [{ type: 'init', sessionId: String(m.session_id || ''), model: String(m.model || '') }];
+    if (m.type === 'system' && m.subtype === 'api_retry')
+      return [{ type: 'retry', attempt: Number(m.attempt) || 1, of: Number(m.max_retries) || 0, status: typeof m.error_status === 'number' ? m.error_status : null }];
     if (m.type === 'stream_event') {
       const e = m.event || {};
       if (e.type === 'message_start') this.currentMessage = String(e.message?.id || '');
@@ -157,7 +169,7 @@ export class ClaudeStreamParser {
           out.push({
             type: 'toolResult',
             id: String(block.tool_use_id),
-            text: (Array.isArray(block.content) ? block.content.map((c: any) => c.text || '').join('\n') : String(block.content || '')).slice(0, 20000),
+            text: (Array.isArray(block.content) ? block.content.map((c: any) => c.text || '').join('\n') : String(block.content || '')).slice(0, 200_000),
             isError: Boolean(block.is_error),
           });
       return out;
@@ -169,7 +181,7 @@ export class ClaudeStreamParser {
           type: 'result',
           ok: !m.is_error && m.subtype === 'success',
           text: typeof m.result === 'string' ? m.result : '',
-          error: m.is_error || m.subtype !== 'success' ? String(m.result || m.subtype || 'Claude Code reported an error.') : '',
+          error: m.is_error || m.subtype !== 'success' ? String(m.result || (Array.isArray(m.errors) && m.errors.join(' ')) || m.subtype || 'Claude Code reported an error.') : '',
           usage: {
             input: typeof m.usage?.input_tokens === 'number' ? m.usage.input_tokens + (m.usage.cache_read_input_tokens || 0) + (m.usage.cache_creation_input_tokens || 0) : null,
             output: typeof m.usage?.output_tokens === 'number' ? m.usage.output_tokens : null,

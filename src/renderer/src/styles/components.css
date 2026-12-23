@@ -57,7 +57,7 @@
   color: var(--text);
 }
 .eyebrow {
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 1.8px;
   font-weight: 550;
   color: var(--accent-text);
@@ -88,11 +88,11 @@
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--secondary);
 }
 .arrow-link:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .empty-state {
   padding: 55px 25px;
@@ -149,7 +149,7 @@
   gap: 8px;
 }
 .count-badge {
-  font: 9px var(--font-mono);
+  font: 11px var(--font-mono);
   color: var(--muted);
   padding: 2px 6px;
   border-radius: 4px;
@@ -196,7 +196,7 @@
   margin-top: 9px;
 }
 .dialog-header .eyebrow {
-  font-size: 7px;
+  font-size: 11px;
 }
 .dialog-form {
   display: grid;
@@ -208,7 +208,7 @@
 }
 .dialog-form label > span {
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
   padding-left: 5px;
 }
 .dialog-form input,
@@ -246,7 +246,7 @@
 }
 .directory-field small {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   margin-top: 6px;
   line-height: 1.8;
@@ -255,10 +255,10 @@
 .directory-field .button {
   justify-self: start;
   padding: 6px 10px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .form-note {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   line-height: 1.8;
   margin-top: -7px;
@@ -404,7 +404,7 @@
 }
 .search-input kbd,
 .search-footer kbd {
-  font: 8px var(--font-mono);
+  font: 11px var(--font-mono);
   color: var(--muted);
   border: 1px solid color-mix(in srgb, var(--accent) 14.5%, transparent);
   border-radius: 3px;
@@ -438,7 +438,7 @@
 }
 .search-result small {
   display: block;
-  font-size: 7px;
+  font-size: 11px;
   letter-spacing: 1.3px;
   color: var(--accent-text);
   margin-bottom: 5px;
@@ -453,7 +453,7 @@
 }
 .search-result p {
   margin-top: 6px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -486,7 +486,7 @@
   padding: 12px 23px;
   border-top: 1px solid color-mix(in srgb, var(--accent) 10.2%, transparent);
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .search-footer > span:first-child {
   display: flex;

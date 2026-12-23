@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
   ambientDuration,
-  readableAccent,
   resolveTheme,
   type ThemeStudio,
 } from '../../shared/appearance';
@@ -89,11 +88,10 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
       '--accent-2': resolved.secondary,
       '--accent-3': resolved.tertiary,
       '--accent-text': resolved.accentText,
-      '--sage-text': readableAccent(resolved.secondary, resolved.surface),
+      '--sage-text': resolved.secondaryText,
+      ...Object.fromEntries(Object.entries(resolved.text).map(([tone, color]) => [`--${tone}`, color])),
       '--on-accent': resolved.onAccent,
-      '--gradient-opacity': String(
-        Math.sqrt(studio.gradientIntensity / 100) * (resolved.base === 'light' ? 0.26 : 0.44),
-      ),
+      '--gradient-opacity': String(resolved.gradientOpacity),
       '--ambient-duration': `${ambientDuration(studio.animationSpeed)}s`,
     })) {
       if (root.style.getPropertyValue(key) !== value) root.style.setProperty(key, value);

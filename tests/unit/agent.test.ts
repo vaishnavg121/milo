@@ -483,3 +483,75 @@ test('discovery retries transient empty projections before exposing setup-requir
     await f.close();
   }
 });
+
+test('a conversation switched to OpenCode keeps its history and sends the reviewed context once (mock)', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.workspaceId);
+    const chat = f.repo.createChat('Existing work');
+    f.repo.addRuntimeMessage(chat.id, 'user', 'Add a parser.', { runtime: 'codex' });
+    f.repo.addRuntimeMessage(chat.id, 'assistant', 'Added the parser.', { runtime: 'codex' });
+    const create = () =>
+      f.service.create({ workspaceId: f.workspaceId, projectId: null, providerId: 'free', modelId: 'test', agentId: 'build', title: 'OpenCode', chatId: chat.id });
+    // Not handed to OpenCode, or handed on to someone else since: refused before anything starts.
+    await assert.rejects(create(), /switched to OpenCode/);
+    f.repo.saveSetting(`handoff.history/${chat.id}`, [{ id: 'h1', to: 'opencode' }, { id: 'h2', to: 'codex' }]);
+    await assert.rejects(create(), /switched to OpenCode/);
+    assert.equal(f.calls.filter(([kind]) => kind === 'create').length, 0);
+
+    f.repo.saveSetting(`handoff.history/${chat.id}`, [{ id: 'h3', to: 'opencode', status: 'pending' }]);
+    f.repo.saveSetting(`chat.pendingContext/${chat.id}/opencode`, { handoffId: 'h3', text: '[Milo context handoff: you (OpenCode) are continuing a conversation that started with Codex.]\nA parser was added.' });
+    const session = await create();
+    assert.equal(session.chatId, chat.id);
+    const prompt = f.api.session.prompt;
+    f.api.session.prompt = async (input: any) => { await prompt(input); return { id: 'user-1' }; };
+    assert.equal(await f.service.prompt(f.workspaceId, session.id, 'Now test it.'), true);
+    const sent = f.calls.find(([kind]) => kind === 'prompt')![1].text as string;
+    assert.match(sent, /A parser was added\./);
+    assert.match(sent, /Now test it\./);
+    assert.equal(f.repo.setting(`chat.pendingContext/${chat.id}/opencode`, 'unset'), null);
+    const messages = f.repo.chat(chat.id).messages.map((m) => m.content);
+    assert.deepEqual([...messages].sort(), ['Add a parser.', 'Added the parser.', 'Now test it.'], 'earlier messages stay; the new one is shown as typed, without the context');
+    // One OpenCode session per conversation.
+    await f.service.disconnect();
+    await f.service.connect(f.workspaceId);
+    await assert.rejects(create(), /empty conversation/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('the approval level answers safe OpenCode requests, and only those (mock)', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.workspaceId);
+    const session = await f.create();
+    const request = (id: string, action: string, resources: string[], metadata?: object) => ({ id, sessionID: 'remote-1', action, resources, metadata, message: 'Asks' });
+    const settle = async (level: 'ask' | 'commands' | 'serious') => {
+      f.calls.length = 0;
+      f.repo.updatePreferences({ approvalLevel: level });
+      f.pending([
+        request('edit', 'edit', ['test.ts']), request('test', 'shell', ['node --test']), request('delete', 'shell', ['rm test.ts']),
+        request('secret', 'edit', ['.env']), request('pattern', 'shell', ['git *']),
+      ]);
+      await f.service.reconcile(true);
+      await f.service.reconcile(true);
+      return {
+        answered: f.calls.filter((c) => c[0] === 'reply').map((c) => `${c[1].requestID}:${c[1].decision}`),
+        waiting: f.service.snapshot(f.workspaceId).permissions,
+      };
+    };
+    assert.deepEqual((await settle('ask')).answered, []);
+    assert.deepEqual((await settle('commands')).answered, ['edit:once']);
+    const serious = await settle('serious');
+    assert.deepEqual(serious.answered, ['edit:once', 'test:once']);
+    assert.deepEqual(serious.waiting.map((p) => p.id), ['delete', 'secret', 'pattern']);
+    assert.match(serious.waiting[0].message!, /deletes/);
+    assert.equal(serious.waiting[1].blocked, true);
+    // Chat mode never lets a tool through, whatever the level.
+    f.repo.saveSetting(`agent.uiMode/${session.id}`, 'chat');
+    assert.deepEqual((await settle('serious')).answered, []);
+  } finally {
+    await f.close();
+  }
+});

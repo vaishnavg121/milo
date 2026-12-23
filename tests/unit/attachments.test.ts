@@ -46,8 +46,8 @@ test('attachments snapshot explicit files, reject unsupported inputs, validate m
     await writeFile(exe, 'not an executable');
     await assert.rejects(() => f.service.importPaths(f.chat.id, [exe]), /Unsupported/);
     const huge = path.join(f.root, 'large.txt');
-    await writeFile(huge, Buffer.alloc(10 * 1024 * 1024 + 1));
-    await assert.rejects(() => f.service.importPaths(f.chat.id, [huge]), /10 MiB/);
+    await writeFile(huge, Buffer.alloc(30 * 1024 * 1024 + 1));
+    await assert.rejects(() => f.service.importPaths(f.chat.id, [huge]), /30 MiB/);
   } finally {
     await f.close();
   }
@@ -145,6 +145,54 @@ test('images and PDFs validate signatures, folder references disclose names only
     const link = path.join(f.root, 'link');
     await symlink(folder, link, 'junction');
     await assert.rejects(() => f.service.importPaths(f.chat.id, [link]), /links/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('PowerPoint slides are read in order with their notes, whatever else the file holds, and many files fit', async () => {
+  const f = await fixture();
+  try {
+    const rel = (id: string, type: string, target: string) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;
+    const shape = (text: string, ph = '') => `<p:sp><p:nvPr>${ph}</p:nvPr><p:txBody><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
+    const file = path.join(f.root, 'slides.pptx');
+    await writeFile(file, zipFixture([
+      { name: 'ppt/presentation.xml', data: Buffer.from('<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId3"/><p:sldId id="257" r:id="rId2"/></p:sldIdLst></p:presentation>') },
+      { name: 'ppt/_rels/presentation.xml.rels', data: Buffer.from(`<Relationships>${rel('rId2', 'slide', 'slides/slide1.xml')}${rel('rId3', 'slide', '/ppt/slides/slide2.xml')}</Relationships>`) },
+      { name: 'ppt/slides/slide1.xml', data: Buffer.from(`<p:sld>${shape('Second &amp; last &#8364;5')}<a:tbl><a:tr><a:tc><a:txBody><a:p><a:t>a</a:t></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:t>b</a:t></a:p></a:txBody></a:tc></a:tr></a:tbl></p:sld>`) },
+      { name: 'ppt/slides/slide2.xml', data: Buffer.from(`<p:sld>${shape('First')}</p:sld>`) },
+      { name: 'ppt/slides/_rels/slide2.xml.rels', data: Buffer.from(`<Relationships>${rel('rId1', 'notesSlide', '../notesSlides/notesSlide1.xml')}</Relationships>`) },
+      { name: 'ppt/notesSlides/notesSlide1.xml', data: Buffer.from(`<p:notes>${shape('Say hello')}${shape('7', '<p:ph type="sldNum"/>')}</p:notes>`) },
+      // Larger than a text part may be: pictures are never unpacked.
+      { name: 'ppt/media/image1.png', data: Buffer.alloc(3 * 1024 * 1024) },
+    ]));
+    const [deck] = await f.service.importPaths(f.chat.id, [file]);
+    const { text } = await f.service.preview(f.chat.id, deck.id);
+    assert.match(text!, /^Text of 2 slides\. Pictures and charts are not included\.\n\n## Slide 1\nFirst\n\nSpeaker notes:\nSay hello\n\n## Slide 2\nSecond & last €5\na\tb\n$/);
+    const old = path.join(f.root, 'old.ppt');
+    await writeFile(old, 'x');
+    await assert.rejects(() => f.service.importPaths(f.chat.id, [old]), /save it as \.pptx/);
+    const many: string[] = [];
+    for (let i = 0; i < 49; i++) await writeFile((many[i] = path.join(f.root, `note-${i}.txt`)), `note ${i}`);
+    await f.service.importPaths(f.chat.id, many);
+    assert.equal(f.service.list(f.chat.id).length, 50);
+    await assert.rejects(() => f.service.importPaths(f.chat.id, [many[0]]), /at most 50/);
+    assert.equal((await f.service.forAgent(f.chat.id, f.service.list(f.chat.id).map((a) => a.id))).refs.length, 50);
+  } finally {
+    await f.close();
+  }
+});
+test('text sent between Main Chat and Side Chat becomes an attachment with its source', async () => {
+  const f = await fixture();
+  try {
+    const item = await f.service.excerpt(f.chat.id, 'side', 'Claude Code', '\n  Cap the retries at 3.\r\nLog the status code.\n');
+    assert.equal(item.name, 'From Side Chat (Claude Code)');
+    assert.equal(item.preview, 'Cap the retries at 3.\nLog the status code.');
+    const main = await f.service.excerpt(f.chat.id, 'main', 'Codex', 'x'.repeat(9000));
+    assert.equal(main.preview!.length, 4000);
+    const ready = await f.service.forAgent(f.chat.id, [item.id, main.id]);
+    assert.match(ready.block, /### From Side Chat \(Claude Code\)\n\n```\nCap the retries at 3\.\nLog the status code\.\n```/);
+    assert.ok(ready.block.includes('x'.repeat(9000)));
   } finally {
     await f.close();
   }

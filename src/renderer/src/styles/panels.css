@@ -365,7 +365,7 @@
 .hub-link {
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font: inherit;
   font-size: 12px;
   padding: 2px 0;
@@ -429,7 +429,7 @@
   margin-top: 4px;
 }
 .hub-count {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   padding: 0 6px;
   border-radius: 8px;

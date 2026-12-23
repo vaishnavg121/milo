@@ -101,7 +101,7 @@ export function HandoffPanel({
     setBusy(true);
     setError('');
     try {
-      const result = await request('handoff.approve', { id: preview.id, text });
+      const result = await request('handoff.approve', { id: preview.id, ...(text === preview.text ? {} : { text }) });
       onDone(result.runtime, continueTask);
     } catch (e) {
       setError((e as Error).message);
@@ -126,11 +126,14 @@ export function HandoffPanel({
         c.objective.first ? 'the objective' : '',
         c.constraints.length ? `${c.constraints.length} instruction${c.constraints.length === 1 ? '' : 's'} (verbatim)` : '',
         c.recent.length ? `${c.recent.length} ${preview!.incremental ? 'new ' : ''}message${c.recent.length === 1 ? '' : 's'}${c.compression.shortened ? ` (${c.compression.shortened} shortened)` : ''}` : '',
+        c.documents ? 'attached files' : '',
+        c.workOutput?.length ? `output of ${c.workOutput.length} recent step${c.workOutput.length === 1 ? '' : 's'}` : '',
         c.git ? `${c.git.files.length} changed file${c.git.files.length === 1 ? '' : 's'}` : '',
         c.evidence.length ? `${c.evidence.length} reported result${c.evidence.length === 1 ? '' : 's'}` : '',
         c.uncertain.length ? `${c.uncertain.length} possibly incomplete operation${c.uncertain.length === 1 ? '' : 's'}` : '',
       ].filter(Boolean)
     : [];
+  const keepRecord = options.record === false ? { record: false } : {};
   return (
     <section className="handoff-panel" aria-label={`Continue with ${to}`}>
       <h3>Continue with {to}</h3>
@@ -163,7 +166,7 @@ export function HandoffPanel({
           <div className="handoff-strategy" role="radiogroup" aria-label="Context strategy">
             {HANDOFF_STRATEGIES.map((s) => (
               <label key={s.id} title={s.description}>
-                <input type="radio" name={`handoff-strategy-${chatId}`} checked={strategy === s.id} onChange={() => choose(s.id === 'custom' ? { strategy: 'custom', layers } : { strategy: s.id as HandoffStrategy })} />
+                <input type="radio" name={`handoff-strategy-${chatId}`} checked={strategy === s.id} onChange={() => choose({ ...(s.id === 'custom' ? { strategy: 'custom', layers } : { strategy: s.id as HandoffStrategy }), ...keepRecord })} />
                 {s.label}
                 {preview.suggested === s.id ? ' (suggested)' : ''}
               </label>
@@ -176,6 +179,20 @@ export function HandoffPanel({
               {review ? 'Hide context' : 'Review context'}
             </Button>
           </p>
+          {(c!.record || options.record === false) && (
+            <label className="handoff-record">
+              <input
+                type="checkbox"
+                checked={options.record !== false}
+                disabled={busy}
+                onChange={(e) => choose({ ...options, strategy, ...(strategy === 'custom' ? { layers } : {}), record: e.target.checked })}
+              />
+              <span>
+                Let {to} look up the {strategy === 'custom' && options.messageIds ? 'chosen messages' : 'whole conversation'} when it needs more
+                <small>{c!.record ? `All ${c!.record.messages} messages in full, with command output and edits, from a file Milo keeps on this PC.` : `${to} gets only the context above.`}</small>
+              </span>
+            </label>
+          )}
           {Boolean(c!.warnings.length) && (
             <ul className="handoff-warnings">
               {c!.warnings.map((w) => (
@@ -236,7 +253,7 @@ export function HandoffPanel({
               </label>
               <p className="muted">
                 {c!.redactions ? `${c!.redactions} secret-looking value${c!.redactions === 1 ? ' was' : 's were'} replaced with [redacted]. ` : ''}
-                File contents, environment variables and credentials are never included. Budget source: {preview.budget.source}.
+                Environment variables and saved credentials are never included. Editing this text does not change the conversation file above. Size limit: {preview.budget.source}.
               </p>
               {Boolean(preview.omitted.length) && (
                 <ul className="handoff-omitted" aria-label="Shortened or left out">

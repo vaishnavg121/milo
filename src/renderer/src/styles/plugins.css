@@ -103,25 +103,25 @@
   font-weight: 500;
   padding: 1px 8px;
   border-radius: 999px;
-  background: var(--hover);
+  background: color-mix(in srgb, var(--text) 5%, var(--surface));
   color: var(--muted);
   white-space: nowrap;
 }
 .plugin-badge.is-good {
   color: var(--success, #2e9d5b);
-  background: color-mix(in srgb, var(--success, #2e9d5b) 14%, transparent);
+  background: color-mix(in srgb, var(--success, #2e9d5b) 14%, var(--surface));
 }
 .plugin-badge.is-warn {
   color: var(--warning, #c58a12);
-  background: color-mix(in srgb, var(--warning, #c58a12) 14%, transparent);
+  background: color-mix(in srgb, var(--warning, #c58a12) 14%, var(--surface));
 }
 .plugin-badge.is-bad {
   color: var(--danger, #d9534f);
-  background: color-mix(in srgb, var(--danger, #d9534f) 14%, transparent);
+  background: color-mix(in srgb, var(--danger, #d9534f) 14%, var(--surface));
 }
 .plugin-badge.is-official {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
 .plugin-list {
   list-style: none;
@@ -140,7 +140,6 @@
   min-width: 0;
 }
 .plugin-row.is-unavailable {
-  opacity: 0.75;
   border-style: dashed;
 }
 .plugin-row-main {
@@ -524,8 +523,8 @@
   font-size: 11px;
   padding: 0 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent-text);
   margin-right: 6px;
 }
 .plugin-tool-name {

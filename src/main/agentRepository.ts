@@ -33,6 +33,17 @@ export class AgentRepository {
     if (!row) throw new Error('This agent session is unavailable.');
     return this.decode(row);
   }
+  /**
+   * Whether OpenCode can start its first session in this conversation: a new, empty one, or one
+   * with history that was handed to OpenCode. Its messages stay, and the reviewed context goes with
+   * the next message. Local notes alone are never turned into an agent conversation.
+   */
+  connectable({ chat, messages }: ReturnType<Repository['chat']>) {
+    if (chat.agentSessionId) return false;
+    const pending = this.repo.pendingFirst(chat.id);
+    if (messages.every((m) => m.id === pending)) return true;
+    return this.repo.setting<{ to: string }[]>(`handoff.history/${chat.id}`, []).at(-1)?.to === 'opencode';
+  }
   create(
     input: Omit<
       AgentSession,
@@ -40,13 +51,9 @@ export class AgentRepository {
     > & { chatId?: string },
   ) {
     const existing = input.chatId ? this.repo.chat(input.chatId) : null;
-    if (
-      existing &&
-      (existing.chat.agentSessionId ||
-        existing.messages.some((m) => m.id !== this.repo.pendingFirst(existing.chat.id)))
-    )
+    if (existing && !this.connectable(existing))
       throw Error(
-        'Only a new empty chat can be connected. Existing history is preserved; start a new OpenCode conversation.',
+        'Only an empty conversation, or one switched to OpenCode in the model picker, can be connected. Existing history is preserved.',
       );
     if (existing && existing.chat.projectId !== input.projectId)
       throw Error('The original conversation project must be preserved.');

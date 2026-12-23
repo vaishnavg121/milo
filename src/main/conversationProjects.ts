@@ -17,6 +17,8 @@ type Deps = {
   busy: (chatId: string) => string | null;
   /** Forget native sessions bound to the previous folder (they cannot move). */
   detach: (chatId: string) => void;
+  /** Delete the conversation records written for agents (they may hold the previous project's work). */
+  dropRecords?: (chatId: string) => void;
 };
 
 const KEY = (chatId: string) => `chat.project/${chatId}`;
@@ -111,12 +113,15 @@ export class ConversationProjects {
     }
     if (changed) {
       HandoffService.invalidateProjectContext(this.repo, chatId);
+      this.repo.saveSetting(`chat.readableFiles/${chatId}`, []);
+      this.deps.dropRecords?.(chatId);
       for (const id of sideChats) {
         HandoffService.invalidateProjectContext(this.repo, id);
         const key = `sidechat.config/${id}`;
         const config = this.repo.setting<SideChatConfig>(key, DEFAULT_SIDE_CONFIG);
         this.repo.saveSetting(key, { ...config, frozen: null, syncedMessageId: null, syncedAt: null, pendingSyncTo: null });
         this.repo.saveSetting(`chat.readableFiles/${id}`, []);
+        this.deps.dropRecords?.(id);
         this.deps.detach(id);
       }
       // An agent session is bound to the folder it started in: the next turn starts a new one here.

@@ -22,7 +22,8 @@ import type {
 import type { Message } from '../shared/contracts';
 import { OpenCodeConnection } from './opencodeConnection';
 import { AgentRepository, agentMessageId } from './agentRepository';
-import { safeDetail, sessionRules, providerError } from './agentPolicy';
+import { pluginRules, providerError, readableRules, safeDetail, sessionRules } from './agentPolicy';
+import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
 import { launchNativeAuth } from './nativeAuth';
 import { relativePath } from '../shared/validation';
@@ -31,6 +32,7 @@ import type { Repository } from './database';
 import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
 import { HandoffService } from './handoffService';
 import { withContext, withoutContext } from '../shared/handoff';
+import { openCodeActions, reviewAction } from './approvalPolicy';
 
 const emptyCatalogue = (): AgentCatalogue => ({
   providers: [],
@@ -100,7 +102,7 @@ export function normalizeMessages(
                 name: safeDetail(p.name, 120),
                 status: state.status,
                 target: safeDetail(target, 3000),
-                detail: safeDetail(detail, 3000),
+                detail: safeDetail(detail, 20_000),
               };
             })
         : [];
@@ -135,6 +137,8 @@ export function normalizeMessages(
     });
 }
 export class AgentService {
+  /** Why a waiting request still asks, by request id. */
+  private approvalWhy = new Map<string, string>();
   private store: AgentRepository;
   private client: OpenCodeClient | null = null;
   private agents: AgentInfo[] = [];
@@ -175,6 +179,8 @@ export class AgentService {
     seed = loadModelSeed(),
     private authLauncher = launchNativeAuth,
     private attachments?: AttachmentService,
+    /** Plugins (MCP servers) this conversation hands to OpenCode. */
+    private plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null,
   ) {
     this.store = new AgentRepository(repo);
     this.modelCatalogue = new ModelCatalogue(repo, seed);
@@ -183,8 +189,10 @@ export class AgentService {
   /** The context window OpenCode reports for the model this conversation's session uses, or null. */
   contextWindowFor(chatId: string): { tokens: number; model: string; source: string } | null {
     const session = this.selected?.chatId === chatId ? this.selected : this.store.byChat(chatId);
-    if (!session) return null;
-    const model = this.catalogue.models.find((m) => m.providerId === session.providerId && m.id === session.modelId);
+    // Before its first session here: the model OpenCode was last used with, which a new session offers.
+    const last = session || this.selected || (this.workspaceId ? this.store.list(this.workspaceId)[0] : null);
+    if (!last) return null;
+    const model = this.catalogue.models.find((m) => m.providerId === last.providerId && m.id === last.modelId);
     return model?.contextLimit ? { tokens: model.contextLimit, model: model.id, source: `reported by OpenCode for ${model.id}` } : null;
   }
 
@@ -197,6 +205,17 @@ export class AgentService {
       title = this.repo.chat(s.chatId).chat.title;
     } catch {}
     return { chatId: s.chatId, state: s.state, model: s.modelId ? `${s.providerId}/${s.modelId}` : null, title };
+  }
+  /** The unfinished reply in this conversation, for its Side Chat. */
+  live(chatId: string) {
+    if (!this.busyFor(chatId)) return null;
+    const writing = this.messages.filter((m) => m.role === 'assistant').at(-1);
+    const step = writing?.state === 'streaming' ? (writing.toolEvents as { name?: string; target?: string; status?: string }[]).at(-1) : null;
+    return {
+      runtime: 'opencode',
+      text: writing?.state === 'streaming' ? writing.content : '',
+      doing: this.selected?.state === 'permission' ? 'It is waiting for the user to approve a step.' : step ? `Its latest step: ${step.name} ${String(step.target || '').slice(0, 300)} [${step.status}]` : null,
+    };
   }
   /** The conversation the selected session belongs to, when `id` is the selected session. */
   sessionChat(id: string) {
@@ -300,6 +319,11 @@ export class AgentService {
     this.bump();
     try {
       const client = await this.connection.connect(directory);
+      if (this.client !== client) {
+        // A new OpenCode process knows none of the servers or requests of the last one.
+        this.servers.clear();
+        this.asked.clear();
+      }
       this.client = client;
       this.workspaceId = workspaceId;
       // Location hydration is required by v2 before listing projected configuration.
@@ -423,10 +447,85 @@ export class AgentService {
     return agent;
   }
   private rulesFor(sessionId: string, rules: PermissionRuleset): PermissionRuleset {
-    const normal = sessionRules(rules);
-    return this.repo.setting<string>(`agent.uiMode/${sessionId}`, 'work') === 'chat'
-      ? [...normal, { action: '*', resource: '*', effect: 'deny' }]
-      : normal;
+    const mode = this.repo.setting<string>(`agent.uiMode/${sessionId}`, 'work') === 'chat' ? 'chat' : 'work';
+    const chatId = this.store.get(sessionId).chatId;
+    return [
+      ...sessionRules(rules),
+      ...(mode === 'chat' ? [{ action: '*', resource: '*', effect: 'deny' as const }] : []),
+      ...pluginRules(this.offered.get(sessionId) || [], mode),
+      ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).slice(-20)),
+    ];
+  }
+  /** The plugin servers each session may use, as prepared for its latest message. */
+  private offered = new Map<string, { server: string; readOnly: string[] | null; disabled: string[] }[]>();
+  /** Servers added to the running OpenCode, with the configuration they were added with. */
+  private servers = new Map<string, string>();
+
+  /**
+   * Give OpenCode this conversation's plugins: new or changed servers are added, others removed.
+   * Returns the names of plugins that did not start; the message still goes, without them.
+   */
+  private async preparePlugins(client: OpenCodeClient, session: AgentSession, signal: AbortSignal): Promise<string[]> {
+    const service = this.plugins?.();
+    if (!service) return [];
+    const mode = this.repo.setting<string>(`agent.uiMode/${session.id}`, 'work') === 'chat' ? 'chat' : 'work';
+    const wanted = await service.forRuntime(session.chatId, 'opencode', mode, session.directory);
+    signal.throwIfAborted();
+    const location = { directory: session.directory };
+    for (const server of [...this.servers.keys()])
+      if (this.servers.get(server) !== JSON.stringify([session.directory, wanted.opencode[server]])) {
+        const [directory] = JSON.parse(this.servers.get(server)!) as [string];
+        await client.mcp.remove({ location: { directory }, server }).catch(() => {});
+        this.servers.delete(server);
+      }
+    let added = false;
+    for (const [server, config] of Object.entries(wanted.opencode))
+      if (!this.servers.has(server)) {
+        added = true;
+        await client.mcp.add({ location, server, config });
+        this.servers.set(server, JSON.stringify([session.directory, config]));
+      }
+    const names = new Set(Object.keys(wanted.opencode));
+    let ready = new Set<string>();
+    for (const end = Date.now() + 35_000; names.size; await new Promise((r) => setTimeout(r, 200))) {
+      signal.throwIfAborted();
+      const mine = (await client.mcp.list({ location })).data.filter((s) => names.has(s.name));
+      ready = new Set(mine.filter((s) => s.status.status === 'connected').map((s) => s.name));
+      if (Date.now() > end || (mine.length === names.size && mine.every((s) => s.status.status !== 'pending'))) break;
+    }
+    // OpenCode reports a server as connected about 100 ms before its tools reach the model.
+    if (added && ready.size) await new Promise((r) => setTimeout(r, 750));
+    // One that did not start is tried again with the next message.
+    for (const server of names) if (!ready.has(server)) this.servers.set(server, JSON.stringify([session.directory, 'failed']));
+    this.offered.set(session.id, wanted.included.filter((p) => ready.has(p.server)).map((p) => ({ server: p.server, readOnly: p.tools, disabled: service.pluginForServer(p.server)?.disabledTools || [] })));
+    return [...names].filter((s) => !ready.has(s)).map((s) => service.pluginForServer(s)?.name || s);
+  }
+
+  /** The plugin and tool behind an OpenCode tool name such as milo-docs_search, or null. */
+  private pluginTool(sessionId: string, name: string) {
+    const server = (this.offered.get(sessionId) || []).map((p) => p.server).sort((a, b) => b.length - a.length).find((s) => name.startsWith(`${s}_`));
+    if (!server) return null;
+    const plugin = this.plugins?.()?.pluginForServer(server);
+    return { server, id: plugin?.id || server, name: plugin?.name || server, trust: plugin?.trust, publisher: plugin?.publisher, tool: name.slice(server.length + 1) };
+  }
+
+  /**
+   * Requests waiting for a decision. OpenCode 2.0.32 cannot list a search request that names no
+   * folder (its own answer fails its check), which would leave the agent waiting for ever, so Milo
+   * also keeps the requests announced on the event stream.
+   */
+  private asked = new Map<string, PermissionRequest>();
+  private async pendingRequests(client: OpenCodeClient, sessionID: string): Promise<readonly PermissionRequest[]> {
+    try {
+      const listed = await client.permission.list({ sessionID });
+      const ids = new Set(listed.map((p) => p.id));
+      for (const [id, p] of this.asked) if (p.sessionID === sessionID && !ids.has(id)) this.asked.delete(id);
+      return listed;
+    } catch (error) {
+      if (!/Expected JSON value/.test((error as Error)?.message || '')) throw error;
+      const active = await client.session.active();
+      return active[sessionID] ? [...this.asked.values()].filter((p) => p.sessionID === sessionID) : [];
+    }
   }
   async interfaceMode(workspaceId: string, id: string, mode: 'chat' | 'work') {
     const session = this.scope(workspaceId, id),
@@ -471,13 +570,9 @@ export class AgentService {
     if (this.workspaceId !== input.workspaceId)
       throw new Error('Connect the selected workspace first.');
     const original = input.chatId ? this.repo.chat(input.chatId) : null;
-    if (
-      original &&
-      (original.chat.agentSessionId ||
-        original.messages.some((m) => m.id !== this.repo.pendingFirst(original.chat.id)))
-    )
+    if (original && !this.store.connectable(original))
       throw Error(
-        'Only a new empty conversation can be connected. Existing history was preserved.',
+        'Only an empty conversation, or one switched to OpenCode in the model picker, can be connected. Existing history was preserved.',
       );
     if (original && input.projectId && input.projectId !== original.chat.projectId)
       throw Error('Change this conversation’s project before connecting OpenCode.');
@@ -648,6 +743,8 @@ export class AgentService {
     this.adoptConfiguration(session, actual);
     this.adoptConfiguration(this.selected!, actual);
     this.model(session.providerId, session.modelId, session.agentId, session.variantId);
+    const failed = await this.preparePlugins(client, session, preparation.signal);
+    preparation.signal.throwIfAborted();
     await client.session.update({
       sessionID: session.remoteId,
       permissions: this.rulesFor(session.id, [
@@ -666,11 +763,11 @@ export class AgentService {
     if (this.selected?.id !== session.id || this.client !== client)
       throw Error('The OpenCode session changed during preparation. No prompt was submitted.');
     this.promptPreparation = null;
-    this.providerNotice = '';
+    this.providerNotice = failed.length ? `${failed.join(', ')} did not start, so OpenCode works without ${failed.length === 1 ? 'it' : 'them'} this time. Check it on the Plugins page.` : '';
     this.selected!.state = 'running';
     this.selected!.lastEventAt = Date.now();
     this.selected!.stopRequestedAt = null;
-    this.selected!.error = '';
+    this.selected!.error = this.providerNotice;
     this.error = '';
     this.bump();
     // An approved handoff rides along with this message.
@@ -750,7 +847,7 @@ export class AgentService {
       client = this.ready();
     if (this.selected?.id !== id)
       throw new Error('Permission does not belong to the selected session.');
-    const pending = (await client.permission.list({ sessionID: session.remoteId })).find(
+    const pending = (await this.pendingRequests(client, session.remoteId)).find(
       (p) => p.id === requestId && p.sessionID === session.remoteId,
     );
     if (!pending)
@@ -774,8 +871,60 @@ export class AgentService {
     if (decision === 'always' && !(await this.canRemember(session, pending)))
       throw new Error('OpenCode did not expose a persistent approval pattern for this request.');
     await client.permission.reply({ sessionID: session.remoteId, requestID: requestId, decision });
+    this.asked.delete(requestId);
     await this.reconcile(true);
     return true;
+  }
+  /**
+   * Answer the requests that the approval level in Settings lets through, and return the ones that
+   * wait for the user. Each still passes the same workspace checks as a click on Allow once.
+   */
+  private async withoutAutomatic(session: AgentSession, client: NonNullable<AgentService['client']>, pending: readonly PermissionRequest[]) {
+    this.approvalWhy.clear();
+    const level = this.repo.preferences().approvalLevel || 'ask';
+    if (level === 'ask' || this.repo.setting<string>(`agent.uiMode/${session.id}`, 'work') === 'chat') return [...pending];
+    const waiting: PermissionRequest[] = [];
+    for (const request of pending) {
+      let why = '';
+      if (request.sessionID === session.remoteId && !(await this.blocked(session, request))) {
+        for (const action of openCodeActions(request)) {
+          const verdict = await reviewAction(level, session.directory, action);
+          if (verdict.ask) why = verdict.why;
+        }
+        if (!why && session.state !== 'stopping' && this.selected?.id === session.id && this.client === client) {
+          await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, decision: 'once' });
+          this.asked.delete(request.id);
+          continue;
+        }
+      }
+      if (why) this.approvalWhy.set(request.id, why);
+      waiting.push(request);
+    }
+    return waiting;
+  }
+  /** Show plugin calls under the plugin's name, and keep them in the plugin's call list. */
+  private calls = new Map<string, { status: string; at: number }>();
+  private labelPlugins(session: AgentSession) {
+    for (const message of this.messages)
+      for (const tool of message.toolEvents as AgentTool[]) {
+        const plugin = this.pluginTool(session.id, tool.name);
+        if (!plugin) continue;
+        tool.name = `${plugin.name} · ${plugin.tool}`;
+        tool.detail = redactPluginText(tool.detail);
+        const known = this.calls.get(tool.id);
+        const status = tool.status === 'completed' ? 'ok' : tool.status === 'error' ? 'error' : 'running';
+        // Only calls seen running count: old ones are already in the list.
+        if (known ? known.status === status : status !== 'running' && session.state !== 'running') continue;
+        const at = known?.at || Date.now();
+        this.calls.set(tool.id, { status, at });
+        this.plugins?.()?.recordCall({ id: tool.id, pluginId: plugin.id, tool: plugin.tool, runtime: 'opencode', chatId: session.chatId, at: new Date(at).toISOString(), durationMs: known && status !== 'running' ? Date.now() - at : null, status, error: status === 'error' ? tool.detail.slice(0, 300) : '' });
+      }
+  }
+  /** What a request card says: for a plugin its name, tool and what it was given. */
+  private described(sessionId: string, p: PermissionRequest) {
+    const plugin = this.pluginTool(sessionId, p.action);
+    if (!plugin) return { action: safeDetail(p.action, 100), resources: p.resources.map((r) => safeDetail(r, 3000)).slice(0, 30) };
+    return { action: safeDetail(`${plugin.name}: ${plugin.tool}`, 100), resources: [safeDetail(JSON.stringify(redactArgs((p.metadata?.input as Record<string, unknown>) || {})), 600)] };
   }
   private async canRemember(session: AgentSession, permission: PermissionRequest) {
     if (
@@ -803,6 +952,7 @@ export class AgentService {
     }
   }
   private async blocked(session: AgentSession, permission: PermissionRequest) {
+    if (this.pluginTool(session.id, permission.action)) return false;
     if (
       permission.resources.length === 0 ||
       permission.resources.length > 30 ||
@@ -869,6 +1019,8 @@ export class AgentService {
           this.seen.add(raw.id);
           if (this.seen.size > 2000) this.seen.delete(this.seen.values().next().value!);
           if (raw.type === 'server.connected') this.schedule();
+          if (raw.type === 'permission.asked') this.asked.set(raw.data.id, raw.data);
+          if (raw.type === 'permission.replied') this.asked.delete(raw.data.requestID);
           if (
             [
               'config.updated',
@@ -990,7 +1142,7 @@ export class AgentService {
           limit: 200,
           order: 'desc',
         });
-        const pending = await client.permission.list({ sessionID: selected.remoteId });
+        const pending = await this.withoutAutomatic(selected, client, await this.pendingRequests(client, selected.remoteId));
         const active = await client.session.active();
         if (this.selected?.id !== selected.id || this.client !== client) return;
         this.adoptConfiguration(selected, info);
@@ -1010,16 +1162,17 @@ export class AgentService {
             if (local) local.contextRefs = refs;
           }
         }
+        this.labelPlugins(selected);
+        const wasWorking = ['running', 'permission', 'stopping'].includes(selected.state);
         this.permissions = await Promise.all(
           pending
             .filter((p) => p.sessionID === selected.remoteId)
             .map(async (p) => ({
               id: p.id,
               sessionId: selected.id,
-              action: safeDetail(p.action, 100),
-              resources: p.resources.map((r) => safeDetail(r, 3000)).slice(0, 30),
+              ...this.described(selected.id, p),
               remember: await this.canRemember(selected, p),
-              message: safeDetail(p.message),
+              message: [safeDetail(p.message), this.approvalWhy.get(p.id)].filter(Boolean).join(' '),
               blocked: await this.blocked(selected, p),
             })),
         );
@@ -1034,6 +1187,9 @@ export class AgentService {
               : info.outcome === 'failed'
                 ? 'error'
                 : 'idle';
+        // OpenCode has seen the conversation up to the end of its own turn, not only to its start.
+        if (wasWorking && ['idle', 'interrupted', 'error'].includes(selected.state) && this.repo.setting<string | null>(`chat.syncedAt/${selected.chatId}/opencode`, null))
+          this.repo.saveSetting(`chat.syncedAt/${selected.chatId}/opencode`, new Date().toISOString());
         // A message cannot still be "receiving" once OpenCode reports the run inactive.
         if (!active[selected.remoteId])
           for (const m of this.messages)

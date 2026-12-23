@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.11.0-stage-a.8
+
+- Give the next agent the whole conversation when you switch, as far as its window allows (up to 900,000 characters, before it was about 130,000), with command output, file changes and attached documents. With your permission it also gets a file with the full record, which it can search when it needs more.
+- Continue with the saved conversation when an agent's own session is gone, instead of starting from nothing.
+- Show Side Chat what the main agent is writing right now, not only its finished messages.
+- Let OpenCode use plugins. Every plugin call waits for your approval, and Chat mode gets only the tools you confirmed as read-only.
+- Fix OpenCode searches that waited forever for an approval that never appeared.
+- Show interruptions, failures, agent switches and project changes as clear notes instead of italic text, and say which plugins an agent had for each message.
+- Say when an agent is waiting for the internet, and count its retries.
+- Keep the Workspace Hub pop-up inside a small window at high zoom.
+- Zoom in smaller steps, one per wheel notch, and keep touchpad pinches under control.
+- Stop Claude Code adding its own name to commits it makes.
+
+## 0.11.0-stage-a.7
+
+- Replace + Terminal and + Browser with one + button that opens a browser, a terminal, an agent's own terminal, Files, Editor or Git.
+- Open Google in new browser tabs, search when the address bar gets words instead of an address, and select the address on click.
+- Keep browser logins after a restart, with cookies encrypted for the Windows account, and add Settings > Workspace > Clear browser logins. Sites can now sign in inside Milo's browser. Google sign-in still opens the normal browser, because Google does not allow it inside apps.
+- Attach text sent between Main Chat and Side Chat instead of pasting it into the message box, and include it when switching agents.
+- Keep all text readable in every theme: text colours now adapt to the brightest part of the moving background, nothing is smaller than 11 px, and checkboxes, borders, badges and unavailable buttons are easier to see.
+- Make the slide-out sidebar solid, and stop the Chat and Work buttons covering a conversation's title beside an open panel.
+
+## 0.11.0-stage-a.6
+
+- Add approval levels in Settings for every agent: ask every time (the default), ask for commands, or only ask for serious things such as deleting, installing, using the internet, pushing to Git or leaving the project. Commands Milo does not fully understand always ask.
+- Attach PowerPoint (.pptx) files as text with speaker notes, up to 50 files per message and 30 MiB per file.
+- Fix Claude Code dropping a question or approval after 60 seconds. Cards now wait until you answer or stop.
+- Fix OpenCode refusing to start in a conversation that already has messages, and such a conversation reopening as local notes with no model picker.
+- Offer a button that opens the conversation's folder when OpenCode has a different one open.
+- Fix attached files pushing the controls out of the message box, the page scrolling past the message box, and Jump to latest stopping short.
+- Fold an agent's steps into one scrolling list above its answer, and tidy message headers, attachments and the question card.
+- Keep dollar amounts as text instead of formulas, and separate an agent's messages with a blank line.
+- Fix renaming a side chat.
+
 ## 0.11.0-stage-a.5
 
 - Fix the Workspace Hub ignoring Refresh when a quicker background update finished first: new Git information now always appears, and answers for a previous project or branch are dropped.

@@ -215,13 +215,14 @@ test('crash recovery: a turn running when Milo is killed is reported as interrup
     await send(run.page, 'Stay silent please.');
     await expect(run.page.getByRole('button', { name: 'Stop', exact: true }).first()).toBeVisible({ timeout: 15000 });
     // A hard kill: no orderly shutdown, so the lease stays behind as evidence.
-    // The whole process tree, forcibly (Windows): no quit handlers run.
-    execFileSync('taskkill', ['/F', '/T', '/PID', String(run.app.process().pid)], { stdio: 'ignore' });
+    // The whole process tree, forcibly (on Windows): no quit handlers run.
+    if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/T', '/PID', String(run.app.process().pid)], { stdio: 'ignore' });
+    else process.kill(run.app.process().pid!, 'SIGKILL');
     await new Promise((r) => setTimeout(r, 3000));
     run = await s.start();
     const history = run.page.locator('.history-scroll');
     if (!(await history.isVisible().catch(() => false))) await run.page.getByRole('button', { name: /Stay silent please/ }).first().click();
-    await expect(history).toContainText('Interrupted: Milo closed unexpectedly while Codex was working', { timeout: 20000 });
+    await expect(history).toContainText('Milo closed unexpectedly while Codex was working', { timeout: 20000 });
     await expect(history).toContainText('were not replayed');
     await expect(history).toContainText('Interrupted turn');
     await shot(run.page, 'crash-01-interrupted');

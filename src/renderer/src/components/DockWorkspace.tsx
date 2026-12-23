@@ -22,6 +22,7 @@ import { useAgent } from '../agentState';
 import { FileExplorer } from './FileExplorer';
 import { AntigravityTerminal, WorkspaceTerminal } from './WorkspaceTerminal';
 import { BrowserPreview } from './BrowserPreview';
+import { WorkToolMenu } from './WorkToolMenu';
 import { Button, Dialog } from './ui';
 import type { ToolLaunch } from '../../../shared/tools';
 const CodeEditor = lazy(() => import('./CodeEditor'));
@@ -101,9 +102,6 @@ export function DockWorkspace({
   const terminalSeeds = useRef(new Map<string, ToolLaunch>());
   // Changing a tab's token moves keyboard focus into its terminal.
   const [focusTokens, setFocusTokens] = useState<Record<string, string>>({});
-  const [terminalMenu, setTerminalMenu] = useState(false);
-  const [agyAvailability, setAgyAvailability] = useState<{ ready: boolean; reason: string } | null>(null);
-  const [cliAvailability, setCliAvailability] = useState<Partial<Record<'codex' | 'claude-code' | 'cursor', boolean>>>({});
   useEffect(() => {
     let live=true,reading=false;
     const timer=setInterval(async()=>{
@@ -499,114 +497,25 @@ export function DockWorkspace({
             </button>
           ))}
         </nav>
-        <div className="terminal-profile-menu">
-          <Button
-            disabled={!workspace || layout.tabs.length >= 30}
-            onClick={() =>
-              update(
-                addDockTab(
-                  current.current,
-                  { id: `terminal:${crypto.randomUUID()}`, kind: 'terminal' },
-                  activePane,
-                ),
-              )
-            }
-          >
-            + Terminal
-          </Button>
-          <Button
-            className="terminal-profile-toggle"
-            aria-label="Terminal profiles"
-            title="Terminal profiles"
-            disabled={!workspace || layout.tabs.length >= 30}
-            aria-haspopup="menu"
-            aria-expanded={terminalMenu}
-            onClick={() => {
-              setTerminalMenu((v) => !v);
-              setAgyAvailability(null);
-              // Installation only (runs `--version`); no app-server or sign-in check starts.
-              void request('accounts.status', undefined)
-                .then((snapshot) => {
-                  for (const runtime of ['codex', 'claude-code', 'cursor'] as const)
-                    setCliAvailability((v) => ({ ...v, [runtime]: Boolean(snapshot.accounts.find((x) => x.runtime === runtime)?.installed) }));
-                })
-                .catch(() => setCliAvailability({ codex: false, 'claude-code': false, cursor: false }));
-              void request('antigravity.detect', undefined)
-                .then((d) =>
-                  setAgyAvailability(
-                    d.installed && d.compatible
-                      ? { ready: true, reason: '' }
-                      : {
-                          ready: false,
-                          reason: d.installed ? 'This Antigravity CLI needs an update.' : 'Antigravity CLI is not installed.',
-                        },
-                  ),
-                )
-                .catch(() => setAgyAvailability({ ready: false, reason: 'Antigravity CLI could not be checked.' }));
-            }}
-          >
-            ▾
-          </Button>
-          {terminalMenu && (
-            <div className="terminal-profile-list" role="menu" aria-label="Terminal profiles" onKeyDown={(e) => { if (e.key === 'Escape') setTerminalMenu(false); }}>
-              <button
-                role="menuitem"
-                autoFocus
-                onClick={() => {
-                  setTerminalMenu(false);
-                  const id = `terminal:${crypto.randomUUID()}`;
-                  update(addDockTab(current.current, { id, kind: 'terminal' }, activePane));
-                }}
-              >
-                PowerShell
-              </button>
-              <button
-                role="menuitem"
-                disabled={!agyAvailability?.ready}
-                onClick={() => {
-                  setTerminalMenu(false);
-                  if (!workspace) return;
-                  void work.operation(async () => {
-                    await request('antigravity.terminal', { kind: 'interactive', workspaceId: workspace.id });
-                  });
-                }}
-              >
-                Antigravity CLI
-              </button>
-              {(['codex', 'claude-code', 'cursor'] as const).map((runtime) => (
-                <button
-                  key={runtime}
-                  role="menuitem"
-                  disabled={cliAvailability[runtime] === false}
-                  title={cliAvailability[runtime] === false ? 'Not installed. See Settings → AI & Agents.' : undefined}
-                  onClick={() => {
-                    setTerminalMenu(false);
-                    if (!workspace) return;
-                    void work.operation(async () => {
-                      await request('cliRuntime.terminal', { runtime, purpose: 'interactive', workspaceId: workspace.id });
-                    });
-                  }}
-                >
-                  {runtime === 'codex' ? 'Codex CLI' : runtime === 'cursor' ? 'Cursor' : 'Claude Code'}
-                </button>
-              ))}
-              {agyAvailability && !agyAvailability.ready && (
-                <p className="terminal-profile-reason">
-                  {agyAvailability.reason}{' '}
-                  <button
-                    onClick={() => {
-                      setTerminalMenu(false);
-                      window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models' } }));
-                    }}
-                  >
-                    Installation settings
-                  </button>
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-        <Button disabled={layout.tabs.length >= 30} onClick={()=>void work.operation(async()=>{const tab=await request('preview.new',undefined);update(addDockTab(current.current,{id:tab.id,kind:'browser',title:'Browser'},activePane));})}>+ Browser</Button>
+        <WorkToolMenu
+          hasWorkspace={Boolean(workspace)}
+          full={layout.tabs.length >= 30}
+          open={open}
+          newBrowser={() =>
+            void work.operation(async () => {
+              const tab = await request('preview.new', undefined);
+              update(addDockTab(current.current, { id: tab.id, kind: 'browser', title: 'Browser' }, activePane));
+            })
+          }
+          newTerminal={() => update(addDockTab(current.current, { id: `terminal:${crypto.randomUUID()}`, kind: 'terminal' }, activePane))}
+          agentTerminal={(agent) => {
+            if (!workspace) return;
+            void work.operation(async () => {
+              if (agent === 'antigravity') await request('antigravity.terminal', { kind: 'interactive', workspaceId: workspace.id });
+              else await request('cliRuntime.terminal', { runtime: agent, purpose: 'interactive', workspaceId: workspace.id });
+            });
+          }}
+        />
       </div>
       <div className="dock-workspace-context">
         <span title={workspace?.path}>{workspace?.name || 'Choose a workspace'}</span>

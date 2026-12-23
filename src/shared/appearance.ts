@@ -167,6 +167,16 @@ function tintSurface(base: string, accent: string, amount: number) {
       .join('')
   );
 }
+/** How strongly the moving background shows. It lies behind everything that has no surface of its own. */
+export function gradientOpacity(intensity: number, light: boolean) {
+  return Math.sqrt(intensity / 100) * (light ? 0.26 : 0.44);
+}
+const TONES = {
+  light: { text: '#252837', secondary: '#42495d', muted: '#596175', faint: '#636a7d', success: '#1f7a45', warning: '#8a5a00', danger: '#a62d43' },
+  dark: { text: '#eeeff5', secondary: '#c0c3d0', muted: '#a6aabd', faint: '#969bb0', success: '#7fcf9a', warning: '#e3bd6f', danger: '#efa7ac' },
+};
+/** The contrast each kind of text keeps on every background of the theme. */
+const RATIOS = { text: 7, secondary: 5.5, muted: 4.8, faint: 4.5, success: 4.5, warning: 4.5, danger: 4.5 };
 export function resolveTheme(studio: ThemeStudio, systemLight = false) {
   const base = studio.base === 'system' ? (systemLight ? 'light' : 'dark') : studio.base;
   const surface = tintSurface(
@@ -175,32 +185,47 @@ export function resolveTheme(studio: ThemeStudio, systemLight = false) {
     studio.palette === 'obsidian' ? 0 : 0.035,
   );
   const [primary, secondary, tertiary] = studio.colors;
+  const background =
+    base === 'black'
+      ? '#000000'
+      : tintSurface(
+          base === 'light' ? '#f2f3f8' : '#17181e',
+          primary,
+          studio.palette === 'obsidian' ? 0 : 0.035,
+        );
+  const raised = tintSurface(
+    base === 'light' ? '#e6e8f1' : base === 'black' ? '#1b1c24' : '#292b36',
+    primary,
+    studio.palette === 'obsidian' ? 0 : 0.05,
+  );
+  const accents = [primary, studio.accentMode === 'single' ? primary : secondary, studio.accentMode === 'triple' ? tertiary : primary];
+  const light = base === 'light';
+  const ambient = studio.background === 'solid' ? 0 : gradientOpacity(studio.gradientIntensity, light);
+  // Where text is hardest to read: the brightest (or in light themes the darkest) spot of the moving
+  // background, also under a selected row's tint.
+  const hardest = [raised, ...accents.map((accent) => tintSurface(background, accent, ambient))]
+    .map((color) => tintSurface(color, primary, 0.13))
+    .reduce((a, b) => (luminance(a) > luminance(b) === light ? b : a));
+  const readable = (color: string, ratio: number) => readableAccent(color, hardest, ratio);
+  const tones = TONES[light ? 'light' : 'dark'];
   return {
     base,
     surface,
-    background:
-      base === 'black'
-        ? '#000000'
-        : tintSurface(
-            base === 'light' ? '#f2f3f8' : '#17181e',
-            primary,
-            studio.palette === 'obsidian' ? 0 : 0.035,
-          ),
+    background,
+    text: Object.fromEntries((Object.keys(RATIOS) as (keyof typeof RATIOS)[]).map((tone) => [tone, readable(tones[tone], RATIOS[tone])])) as Record<keyof typeof RATIOS, string>,
+    gradientOpacity: ambient,
     sidebar: tintSurface(
       base === 'light' ? '#ebedf5' : base === 'black' ? '#08090c' : '#1b1c23',
       primary,
       studio.palette === 'obsidian' ? 0 : 0.1,
     ),
-    raised: tintSurface(
-      base === 'light' ? '#e6e8f1' : base === 'black' ? '#1b1c24' : '#292b36',
-      primary,
-      studio.palette === 'obsidian' ? 0 : 0.05,
-    ),
+    raised,
     code: base === 'light' ? '#f0f2f8' : base === 'black' ? '#050609' : '#13151b',
     primary,
-    secondary: studio.accentMode === 'single' ? primary : secondary,
-    tertiary: studio.accentMode === 'triple' ? tertiary : primary,
-    accentText: readableAccent(primary, surface),
+    secondary: accents[1],
+    tertiary: accents[2],
+    accentText: readable(primary, 4.5),
+    secondaryText: readable(accents[1], 4.5),
     onAccent: contrast('#111111', primary) >= contrast('#ffffff', primary) ? '#111111' : '#ffffff',
   };
 }

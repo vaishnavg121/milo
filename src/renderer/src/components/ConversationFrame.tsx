@@ -15,12 +15,18 @@ const reducedMotion = () =>
 export function useBottomAnchor<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const pinned = useRef(true);
+  /** "Jump to latest" is on its way down: its own scroll events must not count as scrolling up. */
+  const jumping = useRef(false);
   const [below, setBelow] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const distance = () => el.scrollHeight - el.clientHeight - el.scrollTop;
     const onScroll = () => {
+      if (jumping.current) {
+        if (distance() >= PINNED_PX) return;
+        jumping.current = false;
+      }
       pinned.current = distance() < PINNED_PX;
       setBelow(!pinned.current);
     };
@@ -28,14 +34,28 @@ export function useBottomAnchor<T extends HTMLElement>() {
       if (pinned.current) el.scrollTop = el.scrollHeight;
       else setBelow(distance() >= PINNED_PX);
     };
+    // The user takes over at any time, also in the middle of a jump.
+    const takeOver = () => {
+      jumping.current = false;
+    };
+    const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+    for (const type of inputs) el.addEventListener(type, takeOver, { passive: true });
     el.addEventListener('scroll', onScroll, { passive: true });
-    const mutations = new MutationObserver(follow);
-    mutations.observe(el, { childList: true, subtree: true, characterData: true });
-    // Zoom and window size change the container itself.
+    // Zoom and window size change the container itself; images, formulas and fonts change a message after it was added.
     const sizes = new ResizeObserver(follow);
-    sizes.observe(el);
+    const watch = () => {
+      sizes.observe(el);
+      for (const child of el.children) sizes.observe(child);
+    };
+    const mutations = new MutationObserver((records) => {
+      if (records.some((r) => r.target === el)) watch();
+      follow();
+    });
+    mutations.observe(el, { childList: true, subtree: true, characterData: true });
+    watch();
     el.scrollTop = el.scrollHeight;
     return () => {
+      for (const type of inputs) el.removeEventListener(type, takeOver);
       el.removeEventListener('scroll', onScroll);
       mutations.disconnect();
       sizes.disconnect();
@@ -45,8 +65,11 @@ export function useBottomAnchor<T extends HTMLElement>() {
     const el = ref.current;
     if (!el) return;
     pinned.current = true;
+    jumping.current = true;
     setBelow(false);
-    el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion() ? 'auto' : 'smooth' });
+    // A long way down is a jump, not a ride: smooth scrolling is only for about a screen or two.
+    const far = el.scrollHeight - el.clientHeight - el.scrollTop > el.clientHeight * 2;
+    el.scrollTo({ top: el.scrollHeight, behavior: far || reducedMotion() ? 'auto' : 'smooth' });
   }, []);
   return { ref, below, jump };
 }

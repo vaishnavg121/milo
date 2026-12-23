@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Circle, CircleDot, Copy, Maximize2, X } from 'lucide-react';
+import { Check, Circle, CircleDot, Copy, Info, Maximize2, X } from 'lucide-react';
 import type { AgentEvent } from '../../../shared/agentEvents';
 import { request } from '../state';
 import { useAgent } from '../agentState';
@@ -127,8 +127,10 @@ export function AgentEventView({ event }: { event: AgentEvent }) {
   if (event.kind === 'notice')
     return (
       <p className="event-notice" role="note">
-        {event.title}
-        {event.text ? ` — ${event.text}` : ''}
+        <Info size={13} aria-hidden="true" />
+        <span>
+          <strong>{event.title}</strong> {event.text}
+        </span>
       </p>
     );
   const output = event.kind === 'command' ? stripAnsi(event.text) : event.text;

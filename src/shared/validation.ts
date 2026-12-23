@@ -1,5 +1,9 @@
+import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
 import { z } from 'zod';
+import { APPROVAL_LEVELS } from './approvalLevels';
+import { MAX_ATTACHMENTS } from './attachments';
+import { MAX_HANDOFF_CHARS } from './handoff';
 const id = z.uuid();
 // ---------------------------------------------------------------- plugins (v0.10.5)
 const pluginId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
@@ -235,11 +239,12 @@ export const schemas = {
         layers: z.array(z.enum(['objective', 'history', 'checkpoint', 'project', 'evidence', 'attachments', 'sync'])).max(7).optional(),
         budgetTokens: z.number().int().min(2000).max(2_000_000).optional(),
         messageIds: z.array(id).max(5000).optional(),
+        record: z.boolean().optional(),
         note: z.string().max(2000).optional(),
       })
       .optional(),
   }),
-  'handoff.approve': z.strictObject({ id, text: z.string().min(1).max(200_000) }),
+  'handoff.approve': z.strictObject({ id, text: z.string().min(1).max(MAX_HANDOFF_CHARS).optional() }),
   'handoff.cancel': z.strictObject({ id }),
   'jev.status': z.undefined(),
   'jev.configure': z.strictObject({ provider: z.enum(['typesafe', 'vercel-gateway']), model: z.string().regex(/^[\w./-]{1,80}$/) }),
@@ -279,7 +284,7 @@ export const schemas = {
   'accounts.status': z.strictObject({ refresh: z.enum(['antigravity', 'codex', 'claude-code', 'cursor']).optional() }).optional(),
   'cliRuntime.state': z.strictObject(cliChat),
   'cliRuntime.configure': z.strictObject({ ...cliChat, model: cliModelId.optional(), effort: z.string().trim().min(1).max(40).regex(/^[\w-]+$/).optional(), route: z.enum(['subscription', 'api-key']).optional() }),
-  'cliRuntime.send': z.strictObject({ ...cliChat, text: z.string().trim().min(1).max(60000), attachments: z.array(id).max(12).optional() }),
+  'cliRuntime.send': z.strictObject({ ...cliChat, text: z.string().trim().min(1).max(60000), attachments: z.array(id).max(MAX_ATTACHMENTS).optional() }),
   'cliRuntime.stop': z.strictObject(cliChat),
   'cliRuntime.answer': z.strictObject({
     runtime: z.enum(['codex', 'claude-code', 'cursor']),
@@ -393,7 +398,7 @@ export const schemas = {
     workspaceId: id,
     id,
     text: z.string().trim().min(1).max(30000),
-    attachments: z.array(id).max(12).optional(),
+    attachments: z.array(id).max(MAX_ATTACHMENTS).optional(),
     configuration: z.strictObject({
       providerId: z.string().min(1).max(200),
       modelId: z.string().min(1).max(200),
@@ -443,6 +448,12 @@ export const schemas = {
       .max(7 * 1024 * 1024)
       .regex(/^[A-Za-z0-9+/]+={0,2}$/),
   }),
+  'attachment.excerpt': z.strictObject({
+    chatId: id,
+    from: z.enum(['main', 'side']),
+    source: z.string().trim().min(1).max(100),
+    text: z.string().trim().min(1).max(200000),
+  }),
   'attachment.pick': z.strictObject({ chatId: id, kind: z.enum(['files', 'folder']) }),
   'attachment.list': z.strictObject({ chatId: id }),
   'attachment.remove': z.strictObject({ chatId: id, id }),
@@ -450,7 +461,7 @@ export const schemas = {
   'attachment.extract': z.strictObject({
     chatId: id,
     id,
-    names: z.array(z.string().min(1).max(500)).min(1).max(12),
+    names: z.array(z.string().min(1).max(500)).min(1).max(MAX_ATTACHMENTS),
   }),
   'chat.mode': z.strictObject({ id, mode: z.enum(['chat', 'work']) }),
   'chat.draft': z.strictObject({ id, text: z.string().max(100000) }),
@@ -472,7 +483,7 @@ export const schemas = {
   'message.save': z.strictObject({
     chatId: id,
     content: z.string().trim().min(1).max(100000),
-    attachments: z.array(id).max(12).optional(),
+    attachments: z.array(id).max(MAX_ATTACHMENTS).optional(),
   }),
   search: z.strictObject({ query: z.string().trim().max(200) }),
   'preferences.update': z.strictObject({
@@ -492,16 +503,7 @@ export const schemas = {
       providerId: acpValue, modelId: acpValue, agentId: acpValue, variantId: acpValue.nullable(),
     }).nullable().optional(),
     zoomFactor: z
-      .union([
-        z.literal(0.8),
-        z.literal(0.9),
-        z.literal(1),
-        z.literal(1.1),
-        z.literal(1.25),
-        z.literal(1.5),
-        z.literal(1.75),
-        z.literal(2),
-      ])
+      .literal([...zoomSteps])
       .optional(),
     fontFamily: z.enum(['system', 'segoe', 'arial']).optional(),
     sidebarWidth: z.number().int().min(170).max(320).optional(),
@@ -577,6 +579,7 @@ export const schemas = {
     sidebarCollapsed: z.boolean().optional(),
     sidebarMode: z.enum(['expanded', 'collapsed', 'hover']).optional(),
     sendWithEnter: z.boolean().optional(),
+    approvalLevel: z.enum(APPROVAL_LEVELS).optional(),
     chatHistoryCollapsed: z.boolean().optional(),
     themeStudio: themeStudioSchema.optional(),
     workspaceLayout: workspaceLayoutSchema.optional(),
@@ -658,6 +661,7 @@ export const schemas = {
   'link.open': z.strictObject({ url: z.string().max(2048).url(), external: z.boolean().optional() }),
   'preview.new': empty,
   'preview.tabs': empty,
+  'preview.clearData': empty,
   'preview.close': z.strictObject({ id: previewId }),
   'clipboard.write': z.strictObject({ text: z.string().max(100000) }),
 } as const;

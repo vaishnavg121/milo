@@ -43,7 +43,7 @@
   letter-spacing: -1.4px;
 }
 .wordmark-dot {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .space-label {
   margin: 0 5px 25px;
@@ -56,7 +56,7 @@
 .space-label small {
   display: block;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   margin-top: 3px;
 }
 .personal-avatar {
@@ -132,12 +132,12 @@
 }
 .nav-item kbd {
   margin-left: auto;
-  font: 9px var(--font-mono);
+  font: 11px var(--font-mono);
   color: var(--muted);
 }
 .nav-item small {
   margin-left: auto;
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 0.5px;
   color: var(--muted);
   border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
@@ -161,7 +161,7 @@
 .sidebar-label {
   display: flex;
   justify-content: space-between;
-  font: 8px var(--font-mono);
+  font: 11px var(--font-mono);
   color: var(--faint);
   letter-spacing: 1.2px;
   padding: 0 10px;
@@ -182,7 +182,7 @@
   padding: 8px 10px;
   text-align: left;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   border-radius: 6px;
 }
 .recent-item > span {
@@ -220,14 +220,14 @@
   border-radius: 8px;
   padding: 11px 9px;
   color: var(--secondary);
-  font-size: 10px;
+  font-size: 11px;
   margin: 0 3px 15px;
 }
 .local-card small {
   display: block;
   margin-top: 4px;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .settings-nav {
   min-height: 34px;
@@ -291,7 +291,7 @@
   align-items: center;
   gap: 9px;
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
   min-width: 0;
 }
 .titlebar-breadcrumb strong {
@@ -311,7 +311,7 @@
   border-radius: 5px;
   background: color-mix(in srgb, var(--accent) 2.4%, transparent);
   padding: 5px 8px;
-  font-size: 8px;
+  font-size: 11px;
   color: var(--secondary);
 }
 .mode-pill > span {
@@ -370,7 +370,7 @@
   letter-spacing: -2px;
 }
 .boot-screen h1 span {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .boot-screen p,
 .fatal-error p {
@@ -401,12 +401,12 @@
     display: none;
   }
   .local-card {
-    font-size: 9px;
+    font-size: 11px;
     padding-left: 7px;
     gap: 7px;
   }
   .local-card small {
-    font-size: 7px;
+    font-size: 11px;
   }
   .titlebar {
     padding-left: 20px;

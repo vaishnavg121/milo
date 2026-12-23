@@ -78,6 +78,8 @@ export type CliApproval = {
   title: string;
   detail: string;
   paths: string[];
+  /** Why this one still asks, when the approval level lets other actions run. */
+  why?: string;
   /** What this runtime supports for this request. */
   choices: ('accept' | 'acceptForSession' | 'decline')[];
 };

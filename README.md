@@ -6,25 +6,33 @@
 
 ![Milo's home screen](docs/images/home.png)
 
-> **Early preview.** Milo is under active development at version 0.11.0-stage-a. There is no public installer yet, so you run it from source on Windows 11.
+> **Early preview.** Milo is under active development. The current version is 0.11.0-stage-a.8, for Windows 11 (64-bit).
+
+## Download
+
+**[Download the Milo installer](https://github.com/vaishnavg121/milo/releases/download/v0.11.0-stage-a.8/Milo-Setup-0.11.0-stage-a.8-x64.exe)** (about 180 MB), or see [all releases](https://github.com/vaishnavg121/milo/releases).
+
+1. Open the file. It is not signed yet, so Windows may say it does not know the publisher. Choose **More info**, then **Run anyway**, only if you downloaded it from this page. Each release lists a SHA-256 checksum you can compare.
+2. Install at least one agent's own command-line tool (see [the table below](#what-works-with-each-agent)).
+3. Open Milo, choose the agent in the message box, and sign in with your own account.
 
 ## What it does
 
 - **One place for several agents.** Talk to OpenCode, Codex, Claude Code or Cursor through their own official command-line tools, with your own accounts.
-- **Handoffs you can read.** Switch agents in the middle of a conversation. Milo shows what the next agent will receive, and you can edit it before it is sent.
-- **Approvals before changes.** In Work mode, agents ask before they edit files or run commands. Chat mode is for questions and makes no changes.
+- **Handoffs you can read.** Switch agents in the middle of a conversation. The next agent gets the whole conversation as far as its window allows. Milo shows it first, and you can edit it before it is sent.
+- **Approvals before changes.** In Work mode, agents ask before they edit files or run commands. In Settings you can let project edits and everyday commands run, and be asked only for serious things. Chat mode is for questions and makes no changes.
 - **A project per conversation.** Each conversation has its own folder, or none at all.
 - **Real tools beside the chat.** Monaco editor, PowerShell terminals, Git status and browser tabs in a dockable layout.
 - **Side Chat** (Ctrl+Shift+J). Ask a second question about the main conversation without interrupting it.
 - **Workspace Hub** (Ctrl+Shift+B). See Git, agents, terminals and anything waiting for you.
-- **Plugins.** Add an MCP server once and allow it for Codex, Claude Code or Cursor.
+- **Plugins.** Add an MCP server once and allow it for OpenCode, Codex, Claude Code or Cursor.
 - **Themes and fonts.** Presets, custom palettes and separate font settings.
 
 ## What works with each agent
 
 | Agent | Chat | Work (edits and commands) | Notes |
 | --- | --- | --- | --- |
-| OpenCode 2.0.x | Yes | Yes, with approvals | Does not receive Milo plugins |
+| OpenCode 2.0.x | Yes | Yes, with approvals | Its own provider accounts or API keys |
 | Codex | Yes | Yes, with approvals | ChatGPT sign-in or API key |
 | Claude Code | Yes | Yes, with approvals | Its own sign-in or API key |
 | Cursor | Yes | No | Chat only: its edit tool can write outside the open folder without asking |
@@ -37,8 +45,8 @@ Install each agent's CLI separately. Milo runs Codex, Claude Code and Cursor onl
 - **Auto Mode is a simulator.** The Auto Mode Lab replays sample scenarios to show how work might be routed. It never runs an agent.
 - **Jev is optional.** It is an evaluator you can try in Settings, and it never runs anything.
 - Handoffs between real agents have been tested live only between Codex and Cursor. Other pairs are covered by automated tests with stand-in agents.
-- An approved command runs with your normal Windows permissions. Approvals are not a sandbox.
-- Installers are unsigned, and there is no automatic update.
+- A command that runs, whether you approved it or your approval level allowed it, has your normal Windows permissions. Approvals are not a sandbox.
+- Installers are unsigned, and there is no automatic update. Download the next version here when it is out.
 
 See [known runtime limitations](docs/testing/KNOWN_RUNTIME_LIMITATIONS.md) for details.
 
