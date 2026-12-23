@@ -483,3 +483,40 @@ test('discovery retries transient empty projections before exposing setup-requir
     await f.close();
   }
 });
+
+test('a conversation switched to OpenCode keeps its history and sends the reviewed context once (mock)', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.workspaceId);
+    const chat = f.repo.createChat('Existing work');
+    f.repo.addRuntimeMessage(chat.id, 'user', 'Add a parser.', { runtime: 'codex' });
+    f.repo.addRuntimeMessage(chat.id, 'assistant', 'Added the parser.', { runtime: 'codex' });
+    const create = () =>
+      f.service.create({ workspaceId: f.workspaceId, projectId: null, providerId: 'free', modelId: 'test', agentId: 'build', title: 'OpenCode', chatId: chat.id });
+    // Not handed to OpenCode, or handed on to someone else since: refused before anything starts.
+    await assert.rejects(create(), /switched to OpenCode/);
+    f.repo.saveSetting(`handoff.history/${chat.id}`, [{ id: 'h1', to: 'opencode' }, { id: 'h2', to: 'codex' }]);
+    await assert.rejects(create(), /switched to OpenCode/);
+    assert.equal(f.calls.filter(([kind]) => kind === 'create').length, 0);
+
+    f.repo.saveSetting(`handoff.history/${chat.id}`, [{ id: 'h3', to: 'opencode', status: 'pending' }]);
+    f.repo.saveSetting(`chat.pendingContext/${chat.id}/opencode`, { handoffId: 'h3', text: '[Milo context handoff: you (OpenCode) are continuing a conversation that started with Codex.]\nA parser was added.' });
+    const session = await create();
+    assert.equal(session.chatId, chat.id);
+    const prompt = f.api.session.prompt;
+    f.api.session.prompt = async (input: any) => { await prompt(input); return { id: 'user-1' }; };
+    assert.equal(await f.service.prompt(f.workspaceId, session.id, 'Now test it.'), true);
+    const sent = f.calls.find(([kind]) => kind === 'prompt')![1].text as string;
+    assert.match(sent, /A parser was added\./);
+    assert.match(sent, /Now test it\./);
+    assert.equal(f.repo.setting(`chat.pendingContext/${chat.id}/opencode`, 'unset'), null);
+    const messages = f.repo.chat(chat.id).messages.map((m) => m.content);
+    assert.deepEqual([...messages].sort(), ['Add a parser.', 'Added the parser.', 'Now test it.'], 'earlier messages stay; the new one is shown as typed, without the context');
+    // One OpenCode session per conversation.
+    await f.service.disconnect();
+    await f.service.connect(f.workspaceId);
+    await assert.rejects(create(), /empty conversation/);
+  } finally {
+    await f.close();
+  }
+});

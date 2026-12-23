@@ -75,8 +75,6 @@ export function classifyCursorText(text: string, toolCalls: number): ConnectionI
   return null;
 }
 
-const APPROVAL_TIMEOUT_MS = 15 * 60_000;
-
 type PendingApproval = CliApproval & { resolve: (decision: 'accept' | 'acceptForSession' | 'decline') => void };
 type TurnDispatch = { submitted: boolean };
 type ChatRun = {
@@ -93,6 +91,8 @@ type ChatRun = {
   cursorTurn: { acp: CursorAcp; sessionId: string; tools: number } | null;
   /** Agent-message items that already streamed, so their final text is not added twice. */
   streamed: Set<string>;
+  /** The agent did something since its last words: what it says next is a new paragraph. */
+  newParagraph: boolean;
   /** Codex turns Milo ended itself (Stop not confirmed); their later events are ignored. */
   abandoned: Set<string>;
   stopTimer: ReturnType<typeof setTimeout> | null;
@@ -724,6 +724,7 @@ export class CliRuntimeService {
       claudeTurn: null,
       cursorTurn: null,
       streamed: new Set(),
+      newParagraph: false,
       abandoned: new Set(),
       stopTimer: null,
       stopReason: null,
@@ -942,6 +943,7 @@ export class CliRuntimeService {
     this.signal(run, { type: 'start', at: startedAt });
     this.deps.telemetry?.event({ executionId: null, chatId, workspaceId: usedWorkspace, actor: runtime, type: 'execution.started', detail: { mode, model: s.model || 'default' } });
     run.streamed.clear();
+    run.newParagraph = false;
     // An approved handoff rides along with this message (the saved message stays the user's own words).
     const context = HandoffService.consume(this.repo, chatId, runtime);
     for (const f of [...(attached?.files || []), ...this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, [])]) run.attachedFiles.add(path.resolve(f).toLowerCase());
@@ -1026,6 +1028,15 @@ export class CliRuntimeService {
       await server.interrupt(threadId, turnId).catch(() => this.stopUnconfirmed(run));
   }
 
+  /** Add streamed words to the reply. What follows other work starts a new paragraph, so messages never run together. */
+  private say(run: ChatRun, delta: string) {
+    if (!delta) return;
+    const s = run.state;
+    const gap = run.newParagraph && s.text.trim() ? '\n\n' : '';
+    run.newParagraph = false;
+    s.text = (gap ? s.text.trimEnd() + gap + delta.trimStart() : s.text + delta).slice(-200_000);
+  }
+
   private activity(run: ChatRun, item: CliActivity) {
     const list = run.state.activity;
     const i = list.findIndex((a) => a.id === item.id);
@@ -1048,8 +1059,10 @@ export class CliRuntimeService {
     this.signal(run, { type: 'event', at: Date.now() });
     switch (method) {
       case 'item/agentMessage/delta':
+        // Each Codex message is its own item: a new one starts a new paragraph.
+        if (!run.streamed.has(String(p.itemId))) run.newParagraph = true;
         run.streamed.add(String(p.itemId));
-        s.text = (s.text + String(p.delta || '')).slice(-200_000);
+        this.say(run, String(p.delta || ''));
         break;
       case 'item/reasoning/summaryTextDelta': {
         const prev = s.activity.find((a) => a.id === `reasoning:${p.itemId}`);
@@ -1228,7 +1241,7 @@ export class CliRuntimeService {
     this.signal(run, { type: 'event', at: Date.now() });
     switch (u?.sessionUpdate) {
       case 'agent_message_chunk':
-        if (u.content?.type === 'text') s.text = (s.text + String(u.content.text || '')).slice(-200_000);
+        if (u.content?.type === 'text') this.say(run, String(u.content.text || ''));
         break;
       case 'agent_thought_chunk': {
         const prev = s.activity.find((a) => a.id === 'thinking');
@@ -1239,7 +1252,10 @@ export class CliRuntimeService {
       case 'tool_call_update': {
         const id = String(u.toolCallId || '');
         if (!id) break;
-        if (u.sessionUpdate === 'tool_call') run.cursorTurn.tools++;
+        if (u.sessionUpdate === 'tool_call') {
+          run.cursorTurn.tools++;
+          run.newParagraph = true;
+        }
         const prev = s.activity.find((a) => a.id === id);
         const kind = u.kind || (prev?.kind === 'command' ? 'execute' : prev?.kind === 'file' ? 'edit' : '');
         const diff = (u.content || [])
@@ -1322,7 +1338,7 @@ export class CliRuntimeService {
             if (event.model && s.model) this.claudeVerified.add(s.model);
             break;
           case 'text':
-            s.text = (s.text + event.delta).slice(-200_000);
+            this.say(run, event.delta);
             break;
           case 'thinking': {
             const prev = s.activity.find((a) => a.id === 'thinking');
@@ -1331,6 +1347,7 @@ export class CliRuntimeService {
           }
           case 'tool': {
             tools.set(event.id, event.name);
+            run.newParagraph = true;
             const input = event.input as Record<string, any>;
             const file = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
             const todos = event.name === 'TodoWrite' && Array.isArray(input.todos) && input.todos.every((t: any) => typeof t?.content === 'string' && ['pending', 'in_progress', 'completed'].includes(t?.status)) ? input.todos : null;
@@ -1459,6 +1476,7 @@ export class CliRuntimeService {
     return decision === 'decline' ? { behavior: 'deny' as const, message: 'The user declined this in Milo.' } : { behavior: 'allow' as const };
   }
 
+  /** Wait for the user's decision. It never expires: only an answer, Stop or the end of the turn settles it. */
   private ask(run: ChatRun, approval: CliApproval) {
     this.signal(run, { type: 'event', at: Date.now() });
     if (run.metrics) run.metrics.approvals.asked++;
@@ -1466,9 +1484,7 @@ export class CliRuntimeService {
     const metrics = run.metrics;
     this.deps.telemetry?.event({ executionId: null, chatId: run.state.chatId, workspaceId: metrics?.workspaceId ?? null, actor: run.state.runtime, type: 'permission.requested', detail: { kind: approval.kind } });
     return new Promise<'accept' | 'acceptForSession' | 'decline'>((resolve) => {
-      const timer = setTimeout(() => finish('decline'), APPROVAL_TIMEOUT_MS);
       const finish = (decision: 'accept' | 'acceptForSession' | 'decline') => {
-        clearTimeout(timer);
         if (metrics && run.pending.has(approval.id)) metrics.waiting.permissionMs += Date.now() - asked;
         run.pending.delete(approval.id);
         resolve(decision);
@@ -1482,7 +1498,7 @@ export class CliRuntimeService {
     for (const q of [...run.questions.values()]) q.resolve(null);
   }
 
-  /** Wait for the user's answer to a native question (or dismissal, stop, timeout). Recorded in the conversation either way. */
+  /** Wait for the user's answer to a native question (or dismissal, or Stop; it never expires). Recorded in the conversation either way. */
   private askQuestion(run: ChatRun, question: AgentQuestion) {
     this.signal(run, { type: 'event', at: Date.now() });
     if (run.metrics) run.metrics.questions++;
@@ -1490,9 +1506,7 @@ export class CliRuntimeService {
     const metrics = run.metrics;
     this.deps.telemetry?.event({ executionId: null, chatId: run.state.chatId, workspaceId: metrics?.workspaceId ?? null, actor: run.state.runtime, type: 'input.requested', detail: { questions: question.items.length } });
     return new Promise<QuestionAnswers | null>((resolve) => {
-      const timer = setTimeout(() => finish(null), APPROVAL_TIMEOUT_MS);
       const finish = (answers: QuestionAnswers | null) => {
-        clearTimeout(timer);
         if (!run.questions.delete(question.id)) return;
         if (metrics) metrics.waiting.inputMs += Date.now() - asked;
         this.activity(run, {

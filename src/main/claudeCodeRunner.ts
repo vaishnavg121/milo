@@ -10,7 +10,7 @@ const execute = promisify(execFile);
 export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 /**
  * Claude Code has no model-list command. These are the aliases its help documents; they are
- * labelled "not verified yet" until a turn reports the model it actually used.
+ * labelled "confirmed after its first reply" until a turn reports the model it actually used.
  */
 export function claudeModels(verified: Set<string> = new Set()): CliModel[] {
   return [
@@ -45,6 +45,10 @@ export type ClaudeTurnOptions = {
 /** Chat mode and Side Chat: nothing that writes files or runs commands. */
 export const CLAUDE_CHAT_TOOLS = ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'];
 
+/** Said once per Chat turn, so a request to change something gets a useful answer instead of a command to run by hand. */
+const CLAUDE_CHAT_NOTE =
+  'This conversation is in Chat mode in the Milo app: you can read files but not change them or run commands. If the user asks for a change, tell them to switch the conversation to Work (the button at the top of the chat) and ask again. Do not give them commands to run by hand instead.';
+
 export function claudeArguments(o: ClaudeTurnOptions) {
   const args = [
     '-p',
@@ -59,7 +63,7 @@ export function claudeArguments(o: ClaudeTurnOptions) {
     '--strict-mcp-config',
     '--setting-sources', '',
     ...(o.route === 'api-key' ? ['--bare'] : []),
-    ...(o.mode === 'chat' ? ['--tools', CLAUDE_CHAT_TOOLS.join(',')] : []),
+    ...(o.mode === 'chat' ? ['--tools', CLAUDE_CHAT_TOOLS.join(','), '--append-system-prompt', CLAUDE_CHAT_NOTE] : []),
     ...(o.model && o.model !== 'default' ? ['--model', o.model] : []),
     ...(o.effort && CLAUDE_EFFORTS.includes(o.effort) ? ['--effort', o.effort] : []),
     ...(o.resume ? ['--resume', o.sessionId] : ['--session-id', o.sessionId]),
