@@ -607,6 +607,9 @@ export class CliRuntimeService {
       for (const route of ['subscription', 'api-key'] as CliRoute[])
         if (this.lastSignedIn(runtime, route) && (route === 'subscription' || this.secrets.has(runtime)))
           void this.status(runtime, true, route).catch(() => {});
+    for (const runtime of ['claude-code', 'codex'] as CliRuntimeId[])
+      for (const { route, main } of this.namedAccounts(runtime))
+        if (!main && this.lastSignedIn(runtime, route)) void this.status(runtime, true, route).catch(() => {});
   }
 
   private async statusOnce(runtime: CliRuntimeId, refresh = false, route: CliRoute = 'subscription') {

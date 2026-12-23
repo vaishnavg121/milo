@@ -94,7 +94,8 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     await page.keyboard.press('Escape');
 
     // Claude Code: its own sign-in opens in a terminal for that account's folder; Milo notices when it is done.
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#claude-code-management', returnToConversation: true, runtime: 'claude-code' } })));
+    const claudeSettings = () => page.evaluate(() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#claude-code-management', returnToConversation: true, runtime: 'claude-code' } })));
+    await claudeSettings();
     const claude = page.getByRole('region', { name: 'Accounts for Claude Code' });
     await claude.getByRole('button', { name: 'Add another account' }).click();
     await claude.getByLabel('Account name').fill('Work');
@@ -102,14 +103,27 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     const work = claude.getByRole('listitem', { name: 'Work', exact: true });
     // Terminals exist only on Windows; elsewhere this account is checked by hand.
     const terminals = process.platform === 'win32';
-    if (terminals) await expect(claude.getByText(/own sign-in is open in a Work terminal tab/)).toBeVisible({ timeout: 20000 });
-    else await work.getByRole('button', { name: 'Check', exact: true }).click();
-    await expect(work.getByText('Signed out')).toBeVisible({ timeout: 20000 });
+    const signInTab = page.getByRole('region', { name: 'Dockable workspace' }).getByRole('tab', { name: 'Claude Code sign-in · Work', exact: true });
+    if (terminals) {
+      await expect(signInTab).toHaveAttribute('aria-selected', 'true', { timeout: 20000 });
+      await page.screenshot({ path: `${out}/claude-sign-in.png` });
+    } else {
+      await work.getByRole('button', { name: 'Check', exact: true }).click();
+      await expect(work.getByText('Signed out')).toBeVisible({ timeout: 20000 });
+    }
     const claudeFolder = path.join(base, (await readdir(base, { recursive: true })).map(String).find((f) => /claude-code-accounts[\\/]account-[0-9a-f]{8}$/.test(f))!);
-    writeFileSync(path.join(claudeFolder, 'claude-state.json'), JSON.stringify({ loggedIn: true, log: [] }));
-    if (!terminals) await work.getByRole('button', { name: 'Check', exact: true }).click();
+    if (terminals) {
+      // The CLI's sign-in ends by itself; Milo asks its status again and Settings shows it without a click.
+      await page.locator('.xterm:visible').first().click();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => existsSync(path.join(claudeFolder, 'claude-state.json')) && JSON.parse(readFileSync(path.join(claudeFolder, 'claude-state.json'), 'utf8')).loggedIn, { timeout: 20000 }).toBe(true);
+      await expect(page.getByText('Signed in to Claude Code as “Work”.')).toBeVisible({ timeout: 20000 });
+      await claudeSettings();
+    } else {
+      writeFileSync(path.join(claudeFolder, 'claude-state.json'), JSON.stringify({ loggedIn: true, log: [] }));
+      await work.getByRole('button', { name: 'Check', exact: true }).click();
+    }
     await expect(work.getByText(/^Signed in/)).toBeVisible({ timeout: 20000 });
-    await expect(claude.getByText(/own sign-in is open/)).toHaveCount(0);
     await expect(claude.getByRole('listitem', { name: 'Main account' }).getByText('Signed out')).toBeVisible();
     await work.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${out}/claude.png` });

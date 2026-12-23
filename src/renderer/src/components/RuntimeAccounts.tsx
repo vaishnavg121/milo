@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CliRateLimit, CliRoute, RuntimeAccount } from '../../../shared/runtimes';
 import { MAX_ACCOUNTS, runtimeLabel } from '../../../shared/runtimes';
 import { accountSummary } from '../../../shared/accounts';
@@ -13,7 +13,6 @@ const limitText = (l: CliRateLimit) => `${l.label}: ${l.usedPercent === null ? '
  * the user chooses which one a conversation uses. Milo never moves a conversation by itself.
  */
 const provider = { codex: 'ChatGPT', 'claude-code': 'Claude' } as const;
-const SIGN_IN_WAIT_MS = 180_000;
 
 export function RuntimeAccounts({ runtime, onUse, onLaunched }: { runtime: 'codex' | 'claude-code'; /** A sign-in terminal opened; a surrounding dialog may close. */ onLaunched?: () => void; /** In the Connect dialog: use this account in the conversation. */ onUse?: (route: CliRoute) => void }) {
   const { get, refresh } = useAccounts();
@@ -28,18 +27,7 @@ export function RuntimeAccounts({ runtime, onUse, onLaunched }: { runtime: 'code
   const [error, setError] = useState('');
   useEffect(() => {
     void request('cliRuntime.accounts', { action: 'list', runtime }).then(setAccounts).catch((e) => setError(e.message));
-    return () => clearInterval(watching.current);
   }, [runtime]);
-  // Claude Code signs in inside a terminal: ask its status every few seconds until it answers signed in.
-  const watching = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
-  const [awaiting, setAwaiting] = useState<CliRoute | null>(null);
-  const awaited = awaiting && get(runtime, awaiting)?.state === 'signed-in';
-  useEffect(() => {
-    if (!awaited) return;
-    clearInterval(watching.current);
-    setAwaiting(null);
-    setMessage('');
-  }, [awaited]);
   async function run(work: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -55,19 +43,12 @@ export function RuntimeAccounts({ runtime, onUse, onLaunched }: { runtime: 'code
   }
   const signIn = async (route: CliRoute, account: string) => {
     if (runtime === 'claude-code') {
+      // Milo shows this terminal instead of Settings, and checks the account again when the sign-in ends.
       await request('cliRuntime.terminal', { runtime, purpose: 'login', route });
-      setMessage(`Claude Code’s own sign-in is open in a Work terminal tab and your browser. Choose the account for “${account}” there; if the browser continues with another one, sign out of claude.ai in the browser first.`);
-      clearInterval(watching.current);
-      setAwaiting(route);
-      const started = Date.now();
-      watching.current = setInterval(() => {
-        if (Date.now() - started > SIGN_IN_WAIT_MS) clearInterval(watching.current);
-        else void refresh(runtime, route).catch(() => {});
-      }, 4000);
       onLaunched?.();
       return;
     }
-    setMessage(`Codex opened its ChatGPT sign-in in your browser. Choose the account for “${account}” there; if the browser continues with another one, sign out of ChatGPT in the browser first.`);
+    setMessage(`Codex opened its ChatGPT sign-in in your browser. Choose the account for “${account}” there.`);
     await request('cliRuntime.login', { runtime: 'codex', route });
     setMessage('');
   };
@@ -106,6 +87,9 @@ export function RuntimeAccounts({ runtime, onUse, onLaunched }: { runtime: 'code
       <h3>{onUse ? `Your other ${brand} accounts` : `${brand} accounts`}</h3>
       <p className="muted account-note">
         Add another {brand} account of your own and choose it for each conversation. Each one signs in through {cli} and has its own usage limits. Milo never changes account by itself.
+      </p>
+      <p className="muted account-note">
+        The sign-in opens in your browser. If it continues with an account you already added, sign out of {brand} there or use a private window, then sign in again here.
       </p>
       {shown.length > 0 && (
         <ul>

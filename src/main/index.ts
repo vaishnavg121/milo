@@ -51,6 +51,7 @@ import { ApprovalMcpServer } from './approvalMcp';
 import { runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { validCodexLoginUrl } from './codexAppServer';
 import { runtimeLabel, type CliRuntimeId } from '../shared/runtimes';
+import type { TerminalInfo } from '../shared/workspace';
 import { execFile } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
 import { AccountHub } from './accountHub';
@@ -625,9 +626,11 @@ async function dispatch(operation: Operation, input: any) {
         const profile = runtime === 'cursor' ? (login ? 'cursor-login' : 'cursor-cli') : login ? 'claude-code-login' : runtime === 'codex' ? 'codex-cli' : 'claude-code-cli';
         const title = runtime === 'cursor' ? (login ? 'Cursor sign-in' : 'Cursor') : login ? `Claude Code sign-in${account ? ` · ${account}` : ''}` : runtime === 'codex' ? 'Codex CLI' : 'Claude Code';
         const key = `${profile}:${login ? route : input.workspaceId}`;
+        // The tab says which added account signed in.
+        const withRoute = (terminal: TerminalInfo) => (account ? { ...terminal, route } : terminal);
         const existing = cliTabs.get(key);
         if (existing && terminals.isRunning(existing.terminal.id) && (!input.tabId || input.tabId === existing.tabId)) {
-          if (!input.tabId) toolLaunches.add({ id: existing.tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal: existing.terminal });
+          if (!input.tabId) toolLaunches.add({ id: existing.tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal: withRoute(existing.terminal) });
           return { status: 'focused', tabId: existing.tabId, terminal: existing.terminal };
         }
         // Fixed, validated invocations only: the interactive CLI, or the CLI's own sign-in.
@@ -640,7 +643,7 @@ async function dispatch(operation: Operation, input: any) {
         cliTabs.set(key, { tabId, terminal });
         // Auto-refresh: when the CLI's own sign-in ends, ask its status interface again and push it.
         if (login) void terminals.exited(terminal.id).then(() => cliRuntimes.status(runtime, true, route)).catch(() => {});
-        if (!input.tabId) toolLaunches.add({ id: tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal });
+        if (!input.tabId) toolLaunches.add({ id: tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal: withRoute(terminal) });
         return { status: 'opened', tabId, terminal };
       }
     }

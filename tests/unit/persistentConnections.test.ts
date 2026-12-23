@@ -25,12 +25,16 @@ test('connect once: one status check at a time, remembered (non-secret), re-chec
     await f.service.status('claude-code', true);
     const claudeSaved = f.repo.setting('cliRuntime.lastSignedIn/claude-code:subscription', null);
     assert.ok(claudeSaved);
+    const [college, unused] = ['College', 'Unused'].map((name) => f.service.addAccount('claude-code', name).at(-1)!.route);
+    await f.service.status('claude-code', true, college);
     (f.service as any).accounts.clear();
     reads = 0;
     f.service.restoreConnections();
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(f.service.account('codex', 'subscription').state, 'signed-in');
     assert.equal(f.service.account('claude-code', 'subscription').state, 'signed-in');
+    assert.equal(f.service.account('claude-code', college).state, 'signed-in');
+    assert.equal(f.service.account('claude-code', unused).state, 'unchecked', 'an account that never signed in is not started');
     assert.equal(f.service.account('cursor', 'subscription').state, 'unchecked', 'never-connected runtimes are not started');
 
     // A sign-out seen by the status check clears the memory, so the next start does not re-check it.

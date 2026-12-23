@@ -199,7 +199,7 @@ test('after a switch to OpenCode the history stays, without a welcome, and one b
     await expect(panel.locator('.handoff-event').first()).toContainText('Switched from Codex to OpenCode');
     await expect(panel).not.toContainText('What are we building?');
     // An agent's conversation never gets stuck as local notes.
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await page.getByRole('button', { name: 'Write a note', exact: true }).click();
     await expect(page.getByPlaceholder(/local note/)).toBeVisible();
     await page.getByRole('button', { name: 'Use AI', exact: true }).click();
     await expect(panel).toBeVisible();

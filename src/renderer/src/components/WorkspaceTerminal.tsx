@@ -4,6 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalInfo } from '../../../shared/workspace';
+import { runtimeLabel } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
 import { Button, IconButton } from './ui';
 
@@ -445,8 +446,11 @@ export function AntigravityTerminal({
     if (!signin) return;
     if (cli) {
       // Claude Code: success is what `claude auth status` reports afterwards, not the exit alone.
-      const status = await request('cliRuntime.status', { runtime: cli, refresh: true }).catch(() => null);
-      notify(status?.account.signedIn ? 'Signed in to Claude Code.' : 'Claude Code still reports no sign-in.');
+      const route = initialSession?.route;
+      const name = route && (cli === 'codex' || cli === 'claude-code') ? await request('cliRuntime.accounts', { action: 'list', runtime: cli }).then((all) => all.find((a) => a.route === route)?.name).catch(() => undefined) : undefined;
+      const status = await request('cliRuntime.status', { runtime: cli, refresh: true, route }).catch(() => null);
+      const which = `${runtimeLabel[cli]}${name ? ` as “${name}”` : ''}`;
+      notify(status?.account.signedIn ? `Signed in to ${which}.` : name ? `“${name}” is still not signed in to ${runtimeLabel[cli]}.` : `${which} still reports no sign-in.`);
       return;
     }
     // Sign-in success comes only from the CLI's own exit code.
