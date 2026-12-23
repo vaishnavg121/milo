@@ -264,7 +264,7 @@ export function JevSettings() {
   const info = JEV_PROVIDERS[provider];
   const options = [...new Set([...info.models, ...models.map((m) => (provider === 'vercel-gateway' && !m.includes('/') ? `typesafe-ai/${m}` : m))])];
   return (
-    <SettingsGroup title="Jev" id="jev-management" description="Decision evaluations by TypeSafe’s Jev, for experiments and a future Auto Mode. Not a coding model.">
+    <SettingsGroup title="Jev" id="jev-management" description="Decision evaluations by TypeSafe’s Jev, used by Auto Mode to pick the lead and the models. Not a coding model.">
       <div className="antigravity-settings jev-settings">
         <h3>Connection</h3>
         <p role="status">

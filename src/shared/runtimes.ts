@@ -63,6 +63,8 @@ export type CliModel = {
   images: boolean;
   /** The runtime's own default, used when no model is chosen. */
   isDefault?: boolean;
+  /** What the provider says about this model. */
+  description?: string;
   /** The thinking level the runtime fixes for this model when it cannot be changed (Cursor). */
   fixedEffort?: string | null;
 };
@@ -100,10 +102,12 @@ export type CliUsage = {
   inputTokens: number | null;
   outputTokens: number | null;
   totalTokens: number | null;
+  /** What the agent's context held at its last request. */
+  contextTokens?: number | null;
   contextWindow: number | null;
 };
 
-export type CliRateLimit = { label: string; usedPercent: number | null; resetsAt: string | null };
+export type CliRateLimit = { label: string; usedPercent: number | null; resetsAt: string | null; /** The provider refuses more use, or would bill it as extra usage. */ reached?: boolean };
 
 export type CliGate = {
   executionEnabled: boolean;

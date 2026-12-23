@@ -10,6 +10,7 @@ import {
   ipcMain,
   Menu,
   net,
+  powerSaveBlocker,
   protocol,
   screen,
   session,
@@ -75,6 +76,7 @@ import { PluginRegistry } from './pluginRegistry';
 import { ConversationProjects, same as sameDirectory } from './conversationProjects';
 import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
+import { AutoService } from './autoService';
 import { SideChatService } from './sideChatService';
 import { HubService } from './hubService';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
@@ -122,6 +124,8 @@ let telemetry: TelemetryService;
 let projectIntel: ProjectIntelService;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
+let auto: AutoService;
+let awake: number | null = null;
 let hub: HubService;
 let fontLibrary: FontLibrary;
 let plugins: PluginService;
@@ -924,7 +928,7 @@ async function dispatch(operation: Operation, input: any) {
       });
       if (result.response !== 1) return false;
       // Its side conversations go with it; a side conversation is unlinked from its parent.
-      for (const child of sideChats.childrenOf(input.id)) {
+      for (const child of [...sideChats.childrenOf(input.id), ...(await auto.forget(input.id))]) {
         await cliRuntimes.stop(child).catch(() => {});
         sideChats.forget(child);
         try {
@@ -1090,6 +1094,14 @@ async function dispatch(operation: Operation, input: any) {
     case 'sidechat.inspect': return sideChats.inspect(input.id, sideWorkspace(input.id));
     case 'sidechat.prepare': return sideChats.prepare(input.id, sideWorkspace(input.id));
     case 'sidechat.promote': return sideChats.promote(input.id);
+    case 'auto.state': return auto.view(input.chatId);
+    case 'auto.open': return auto.open(input.chatId, input.open);
+    case 'auto.start': return auto.start(input.chatId, input.statement, input.options);
+    case 'auto.say': return auto.say(input.chatId, input.text);
+    case 'auto.pause': return auto.pause(input.chatId);
+    case 'auto.resume': return auto.resume(input.chatId);
+    case 'auto.stop': return auto.stop(input.chatId);
+    case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
     case 'project.remember': {
@@ -1449,6 +1461,7 @@ if (ownInstance)
           if (!own && !main) return null;
           return { text: [own?.text || '[Milo context recovery: this is a new session.]', main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
+        unattended: (chatId) => auto?.unattended(chatId) ?? null,
         remind: (chatId, workspaceId, runtime, queued) => handoffs.remind(chatId, workspaceId, runtime, queued),
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
@@ -1527,6 +1540,19 @@ if (ownInstance)
         busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
         dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
+      });
+      auto = new AutoService(repository, {
+        cli: cliRuntimes,
+        projects: conversationProjects,
+        jev: () => (jev.status().keyPresent ? (input) => jev.evaluate(input) : null),
+        // The screen may turn off, but the computer does not go to sleep in the middle of a project.
+        active: (running) => {
+          if (running && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');
+          if (!running && awake !== null) {
+            powerSaveBlocker.stop(awake);
+            awake = null;
+          }
+        },
       });
       plugins = new PluginService(repository, {
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'plugins')),
@@ -1736,6 +1762,7 @@ app.on('before-quit', (event) => {
 });
 app.on('will-quit', () => {
   antigravity?.close();
+  auto?.close();
   cliRuntimes?.close();
   // Plugin connections Milo opened itself (tests, direct calls) end with the app.
   void plugins?.close();

@@ -1,0 +1,84 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { Repository } from '../../src/main/database';
+import { ConversationProjects } from '../../src/main/conversationProjects';
+import { AutoService } from '../../src/main/autoService';
+import type { TurnResult } from '../../src/main/cliRuntimeService';
+import type { Evaluate } from '../../src/main/autoRouter';
+import type { AutoRun, AutoRuntime } from '../../src/shared/auto';
+import type { CliRateLimit, CliRoute, CliRuntimeId } from '../../src/shared/runtimes';
+
+export type Turn = { runtime: AutoRuntime; route: CliRoute; model: string; effort: string | null; mode: string; chatId: string; text: string; folder: string; role: 'lead' | 'worker' | 'tester' };
+type Answer = string | Partial<TurnResult> | Error;
+export const json = (value: unknown) => `Here it is.\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\``;
+export const step = (title: string, command = 'node --test', difficulty = 'normal') => ({ title, goal: `Build ${title}.`, difficulty, checks: [{ type: 'command', command }] });
+
+/** The real AutoService, database and checks; the agents answer as the test's script says. */
+export async function autoFixture(script: (turn: Turn, n: number) => Answer | Promise<Answer>, jev: Evaluate | null = null) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'milo-auto-'));
+  const folder = path.join(root, 'project');
+  await mkdir(folder);
+  const repo = new Repository(path.join(root, 'milo.sqlite3'));
+  const state = {
+    signedIn: { codex: true, 'claude-code': true } as Record<string, boolean>,
+    limits: {} as Record<string, CliRateLimit[]>,
+    accounts: { codex: ['subscription'], 'claude-code': ['subscription'] } as Record<string, string[]>,
+  };
+  const turns: Turn[] = [];
+  const stops: string[] = [];
+  const pending = new Map<string, () => void>();
+  const cli = {
+    namedAccounts: (runtime: CliRuntimeId) => state.accounts[runtime].map((route, i) => ({ route: route as CliRoute, name: i ? `Account ${i + 1}` : 'Main account', main: !i, isDefault: !i })),
+    status: async (runtime: CliRuntimeId, _refresh?: boolean, route: CliRoute = 'subscription') => ({
+      detection: { installed: true }, account: { checked: true, signedIn: state.signedIn[runtime] }, gate: { executionEnabled: true, reason: '', workEnabled: true, workReason: '' }, rateLimits: state.limits[`${runtime}:${route}`] || [],
+    }),
+    models: async (runtime: CliRuntimeId) =>
+      runtime === 'codex'
+        ? [{ id: 'gpt-big', name: 'GPT Big', efforts: ['low', 'medium', 'high'], isDefault: true }, { id: 'gpt-mini', name: 'GPT Mini', efforts: ['low', 'medium'] }]
+        : [{ id: 'default', name: 'Default model', efforts: ['low', 'high'] }, { id: 'opus', name: 'Opus (alias)', efforts: ['low', 'high'] }, { id: 'haiku', name: 'Haiku (alias)', efforts: ['low', 'high'] }],
+    sendAndWait: async (runtime: AutoRuntime, chatId: string, text: string): Promise<TurnResult> => {
+      const choice = repo.setting<any>(`cliRuntime.choice/${chatId}/${runtime}`, {});
+      const mode = repo.setting<string>(`chat.mode/${chatId}`, '');
+      const turn: Turn = { runtime, route: choice.route, model: choice.model, effort: choice.effort ?? null, mode, chatId, text, folder, role: mode === 'chat' ? 'lead' : /You are the tester/.test(text) ? 'tester' : 'worker' };
+      turns.push(turn);
+      const stopped = new Promise<Answer>((resolve) => pending.set(chatId, () => resolve({ outcome: 'stopped' })));
+      const answer = await Promise.race([Promise.resolve(script(turn, turns.length)), stopped]);
+      pending.delete(chatId);
+      if (answer instanceof Error) throw answer;
+      return { outcome: 'complete', text: '', issue: null, usage: null, files: [], ...(typeof answer === 'string' ? { text: answer } : answer) };
+    },
+    stop: async (chatId: string) => {
+      stops.push(chatId);
+      pending.get(chatId)?.();
+    },
+    live: () => null,
+  };
+  const projects = new ConversationProjects(repo, { dataRoot: root, recent: () => [], toolsPath: () => null, busy: () => null, detach: () => {} });
+  const active: boolean[] = [];
+  const make = () => new AutoService(repo, { cli: cli as never, projects, jev: () => jev, active: (on) => active.push(on) });
+  const chatId = repo.createChat('Auto').id;
+  projects.set(chatId, { kind: 'path', path: folder });
+  let auto = make();
+  const run = () => auto.view(chatId).run as AutoRun;
+  /** Wait until the run is in one of these states. */
+  const until = async (...status: string[]) => {
+    for (let i = 0; i < 1500; i++) {
+      if (status.includes(run()?.status)) return run();
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw Error(`still ${run()?.status} (${run()?.phase}): ${run()?.log.map((l) => l.text).join(' | ')}`);
+  };
+  return {
+    root, folder, repo, projects, state, turns, stops, active, chatId, until, run,
+    get auto() { return auto; },
+    reopen: () => { auto.close(); auto = make(); return auto; },
+    said: () => repo.chat(chatId).messages.filter((m) => m.role === 'assistant').map((m) => m.content),
+    close: async () => {
+      auto.close();
+      await new Promise((r) => setTimeout(r, 30));
+      repo.close();
+      await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+    },
+  };
+}

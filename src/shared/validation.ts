@@ -1,6 +1,7 @@
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
 import { z } from 'zod';
+import { isAccountRoute } from './runtimes';
 import { APPROVAL_LEVELS } from './approvalLevels';
 import { MAX_ATTACHMENTS } from './attachments';
 import { MAX_HANDOFF_CHARS } from './handoff';
@@ -645,6 +646,14 @@ export const schemas = {
   'sidechat.inspect': z.strictObject({ id, workspaceId: id.optional() }),
   'sidechat.prepare': z.strictObject({ id, workspaceId: id.optional() }),
   'sidechat.promote': z.strictObject({ id }),
+  'auto.state': z.strictObject({ chatId: id }),
+  'auto.open': z.strictObject({ chatId: id, open: z.boolean() }),
+  'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean() }) }),
+  'auto.say': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(100_000) }),
+  'auto.pause': z.strictObject({ chatId: id }),
+  'auto.resume': z.strictObject({ chatId: id }),
+  'auto.stop': z.strictObject({ chatId: id }),
+  'auto.account': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code']), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').nullable() }),
   'hub.state': z.strictObject({ chatId: id.optional(), git: z.boolean().optional() }),
   'project.forChat': z.strictObject({ chatId: id }),
   'project.remember': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(500) }),

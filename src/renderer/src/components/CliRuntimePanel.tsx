@@ -757,8 +757,8 @@ export function CliRuntimePanel({
           <PluginControl chatId={control.chatId} runtime={runtime} disabled={busy} />
           <AttachmentTray slot={fileSlot} chatId={control.chatId} onChange={setAttachmentIds} disabled={busy || live} />
           <span className="cli-usage" title="Reported by the runtime for the last turn">
-            {usage?.contextWindow && usage.inputTokens !== null
-              ? `${Math.round((usage.inputTokens / usage.contextWindow) * 100)}% context`
+            {usage?.contextWindow && (usage.contextTokens ?? usage.inputTokens) !== null
+              ? `${Math.round(((usage.contextTokens ?? usage.inputTokens)! / usage.contextWindow) * 100)}% context`
               : 'Context unknown'}
           </span>
           <ComposerAction

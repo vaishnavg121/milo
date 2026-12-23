@@ -1,0 +1,113 @@
+import { AUTO_LIMITS, checkText, type AutoAttempt, type AutoCheckResult, type AutoRun, type AutoStep } from '../shared/auto';
+
+const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}\n[…]` : text);
+const list = (items: string[]) => items.map((i) => `- ${i}`).join('\n');
+const section = (title: string, text: string) => (text.trim() ? `# ${title}\n${text.trim()}` : '');
+const join = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
+
+const CHECKS = `Checks prove that a step works. Milo runs them itself in the project folder, and a step is done only when they all pass.
+- {"type":"command","command":"npm test"}: one simple command that ends by itself with exit code 0 when all is well. No &&, pipes, redirects, variables or single quotes, and nothing that keeps running, such as a server or a watcher. Only what an agent may run without the user: the project's own scripts and tests, for example "node --test", "npm run build", "python -m unittest". No inline code (node -e, python -c): put it in a test file that the step creates.
+- {"type":"file","path":"index.html"}: the file exists and is not empty.
+Prefer checks that run the real behaviour. A file check alone is right only when nothing can be run.`;
+
+const POLICY = (installs: boolean) => `Nobody is there to approve anything. Milo refuses these, whoever asks: deleting files, pushing or publishing, anything outside the project folder, secrets and paid services${installs ? '. Installing packages by name from the npm registry is allowed' : ', and installing packages: use only what is already installed or built into the platform'}.`;
+
+const ASK = `Work without the user. When something is unclear, take the most sensible reading, note it in "assumptions" and go on; use a mock or a placeholder where a key or an account is missing. Only when nothing useful can be done without the user, answer with "ask": {"reason":"secret|payment|account|publish|delete|unclear","question":"…"} and leave the rest out or empty.`;
+
+const ANSWER = 'Answer with one JSON object in a ```json block and nothing after it.';
+
+const stepLine = (s: AutoStep, n: number) =>
+  `${n + 1}. [${s.status}] ${s.title}: ${cut(s.goal, 600)}${s.checks.length ? ` Checks: ${s.checks.map(checkText).join('; ')}.` : ''}${s.verdict ? ` Result: ${cut(s.verdict, 400)}` : ''}`;
+export const stepsText = (run: AutoRun) => run.steps.filter((s) => s.kind === 'build' && s.status !== 'replaced').map(stepLine).join('\n');
+
+/** Everything a lead needs that has not heard about this project yet. */
+export function leadBrief(run: AutoRun) {
+  return join(
+    'You are the lead agent in Milo Auto Mode. You turn a project statement into a finished prototype without the user. You read the project and think; other agents do the work. You plan the steps, write the complete prompt for each one, and judge the results. You cannot edit files yourself. Milo picks the agent and model for each step, runs the checks and keeps the limits.',
+    POLICY(run.options.installs),
+    ASK,
+    section('Project statement', run.statement),
+    section('What the user added since (newest last; it wins over the statement)', list(run.instructions)),
+    section('The project so far', run.summary),
+    section('Assumptions so far', list(run.assumptions)),
+    section('Steps so far', stepsText(run)),
+  );
+}
+
+const PROMPTS = `Prompts are for another agent that knows nothing of this conversation: say what exists, what to build, in which files, how it should behave and look, and how it is checked. Leave the choice of model to Milo.`;
+
+export function planRequest(run: AutoRun) {
+  const again = run.steps.some((s) => s.status === 'done');
+  return join(
+    again ? '# Now: plan what is left' : '# Now: plan the project',
+    run.issues.length ? `The finished prototype was tested. Plan the fixes for these problems:\n${list(run.issues)}` : '',
+    'Look at the project folder first. Then plan as few steps as the work really needs, each a complete piece that can be checked: a small project is one or two steps. Do not plan a separate testing step at the end, because Milo has the prototype tested by another agent.',
+    again ? 'List only new steps. Work that is already done stays. When nothing needs to be built (the user only asked something), leave "steps" out and answer in "summary".' : '',
+    CHECKS,
+    PROMPTS,
+    `${ANSWER}
+{"summary":"what will be built, for the user, in plain words","assumptions":["…"],"howToRun":"how the user opens or starts the result","steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","checks":[…]}],"prompt":"the complete prompt for the first step"}
+At most ${AUTO_LIMITS.steps} steps.`,
+  );
+}
+
+const checkLine = (r: AutoCheckResult) => `- ${checkText(r.check)}: ${r.status}${r.detail && r.status !== 'passed' ? `\n${cut(r.detail, 3500)}` : ''}`;
+
+export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt, fixesLeft: number) {
+  const next = run.steps.find((s) => s.status === 'waiting');
+  return join(
+    `# Now: judge the step “${step.title}”`,
+    section('Goal', step.goal),
+    `Done by ${attempt.pick.modelName}.`,
+    attempt.problem ? `The turn had a problem: ${attempt.problem}` : '',
+    section('Its report', cut(attempt.report || '(no report)', 5000)),
+    attempt.files.length ? `Changed files: ${attempt.files.slice(0, 40).join(', ')}` : '',
+    attempt.refused.length ? `Milo refused:\n${list(attempt.refused.slice(0, 10))}` : '',
+    `Milo ran the checks:\n${attempt.checks.map(checkLine).join('\n')}`,
+    'Read the changed files where you need to. Do not take the report’s word for it.',
+    `- "accept": all checks passed and the goal is met. ${next ? `Give the complete prompt for the next step, “${next.title}”.` : 'It was the last step, so no prompt is needed.'}`,
+    fixesLeft > 0
+      ? `- "fix": give the complete prompt for the fix: what is wrong, the evidence and what to change. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
+      : '- "fix" is not possible any more for this step.',
+    '- "replan": this way does not work. Give new "steps" that replace this step and everything after it, and the complete prompt for the first one.',
+    'If a check itself is wrong (not the work), give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
+    next || fixesLeft <= 0 ? CHECKS : '',
+    `${ANSWER}
+{"verdict":"accept|fix|replan","reason":"one or two sentences","prompt":"…","steps":[…only for replan…],"checks":[…only when the checks were wrong…],"assumptions":["…new ones…"],"howToRun":"…only if it changed…"}`,
+  );
+}
+
+/** What every working agent hears after the lead's prompt. */
+export function workerRules(run: AutoRun, step: AutoStep, interrupted: boolean) {
+  return join(
+    '---',
+    interrupted ? 'Another agent started this and was interrupted, so part of it may already be there. Look at the folder first and go on from that.' : '',
+    `You work in the project folder without the user. ${POLICY(run.options.installs)} If something is refused, find another way.`,
+    `Finish the whole step now. Milo then runs these checks itself:\n${list(step.checks.map(checkText))}\nRun them yourself first and fix what fails. Never weaken or fake a test to make it pass. Stop every server or other program that you start.`,
+    run.instructions.length ? `The user also said:\n${list(run.instructions.slice(-10))}` : '',
+    'End with a short report: what you did, what you checked with which result, and what is not done or not certain.',
+  );
+}
+
+export const stepPrompt = (run: AutoRun, step: AutoStep) =>
+  join(section('Project', run.summary || run.statement), section(`This step: ${step.title}`, step.goal));
+
+const TEST_ANSWER = `${ANSWER}
+{"works":true,"summary":"what you tried and what happened","issues":[{"title":"…","detail":"how to see it, and what should happen instead","severity":"blocker|minor"}]}
+"works" is true only if you ran it and the main things a user would do really work. A blocker is something that is missing, broken or misleading; everything else is minor.`;
+export function testRequest(run: AutoRun) {
+  return join(
+    'You are the tester in Milo Auto Mode. Other agents say that this prototype is finished. Find out whether that is true, as a critical user would.',
+    section('Project statement', run.statement),
+    section('What the user added since', list(run.instructions)),
+    section('What was built', run.summary),
+    section('How to run it', run.howToRun),
+    section('Assumptions the team made (not problems by themselves)', list(run.assumptions)),
+    section('Steps', stepsText(run)),
+    `Read the code, run the tests and really use the prototype where you can, also with wrong and unusual input. You may add test files. Do not change the program itself: report the problems. ${POLICY(run.options.installs)} Stop every program that you start.`,
+    TEST_ANSWER,
+  );
+}
+
+export const unreadable = (error: string) => `Milo could not read that answer: ${error}\n\nGive the whole answer again. ${ANSWER} Escape quotes and line breaks inside strings.`;
+export const goOn = 'The user is not there, and this can be decided without them. Take the most sensible assumption, list it in "assumptions", and give the complete answer now, without "ask".';

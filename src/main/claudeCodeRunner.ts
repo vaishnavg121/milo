@@ -1,7 +1,7 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
-import type { CliAccount, CliModel, CliRoute } from '../shared/runtimes';
+import type { CliAccount, CliModel, CliRateLimit, CliRoute } from '../shared/runtimes';
 import { assertSafeArguments, runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { APPROVAL_SERVER, APPROVAL_TOOL } from './approvalMcp';
 const execute = promisify(execFile);
@@ -114,6 +114,8 @@ export type ClaudeEvent =
   | { type: 'retry'; attempt: number; of: number; status: number | null }
   /** Claude Code replaced the older part of its session with a summary. */
   | { type: 'compacted' }
+  /** A plan limit, as Claude Code reports it for claude.ai accounts. */
+  | { type: 'limit'; limit: CliRateLimit }
   | { type: 'text'; delta: string }
   | { type: 'thinking'; delta: string }
   | { type: 'tool'; id: string; name: string; input: Record<string, unknown> }
@@ -123,11 +125,27 @@ export type ClaudeEvent =
       ok: boolean;
       text: string;
       error: string;
-      usage: { input: number | null; output: number | null; contextWindow: number | null };
+      usage: { input: number | null; output: number | null; contextWindow: number | null; /** What the last request held; `input` adds up every request of the turn. */ context: number | null };
     };
+
+const LIMIT_NAMES: Record<string, string> = { five_hour: '5-hour limit', seven_day: '7-day limit', seven_day_opus: '7-day Opus limit', seven_day_sonnet: '7-day Sonnet limit', overage: 'Extra usage' };
+
+export function claudeLimit(info: any): CliRateLimit | null {
+  if (!info || typeof info !== 'object') return null;
+  const used = typeof info.utilization === 'number' && info.utilization >= 0 ? (info.utilization <= 1 ? info.utilization * 100 : info.utilization) : null;
+  const resets = typeof info.resetsAt === 'number' ? new Date(info.resetsAt * 1000) : null;
+  return {
+    label: LIMIT_NAMES[String(info.rateLimitType)] || 'Plan limit',
+    usedPercent: used === null ? null : Math.min(100, Math.round(used)),
+    resetsAt: resets && !Number.isNaN(resets.getTime()) ? resets.toISOString() : null,
+    // Past the plan's own limit Claude Code can go on with extra usage, which costs money.
+    reached: info.status === 'rejected' || info.isUsingOverage === true || info.overageInUse === true,
+  };
+}
 
 /** Parses Claude Code's stream-json output without duplicating streamed text. */
 export class ClaudeStreamParser {
+  private context: number | null = null;
   private streamedMessages = new Set<string>();
   private currentMessage: string | null = null;
 
@@ -144,6 +162,10 @@ export class ClaudeStreamParser {
     if (m.type === 'system' && m.subtype === 'compact_boundary') return [{ type: 'compacted' }];
     if (m.type === 'system' && m.subtype === 'api_retry')
       return [{ type: 'retry', attempt: Number(m.attempt) || 1, of: Number(m.max_retries) || 0, status: typeof m.error_status === 'number' ? m.error_status : null }];
+    if (m.type === 'rate_limit_event') {
+      const limit = claudeLimit(m.rate_limit_info);
+      return limit ? [{ type: 'limit', limit }] : [];
+    }
     if (m.type === 'stream_event') {
       const e = m.event || {};
       if (e.type === 'message_start') this.currentMessage = String(e.message?.id || '');
@@ -155,6 +177,9 @@ export class ClaudeStreamParser {
       return [];
     }
     if (m.type === 'assistant') {
+      const u = m.message?.usage;
+      // Only the main conversation: a helper agent has a context of its own.
+      if (!m.parent_tool_use_id && typeof u?.input_tokens === 'number') this.context = u.input_tokens + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
       const id = String(m.message?.id || '');
       const streamed = this.streamedMessages.has(id);
       const out: ClaudeEvent[] = [];
@@ -188,6 +213,7 @@ export class ClaudeStreamParser {
           usage: {
             input: typeof m.usage?.input_tokens === 'number' ? m.usage.input_tokens + (m.usage.cache_read_input_tokens || 0) + (m.usage.cache_creation_input_tokens || 0) : null,
             output: typeof m.usage?.output_tokens === 'number' ? m.usage.output_tokens : null,
+            context: this.context,
             contextWindow: typeof models[0]?.contextWindow === 'number' ? models[0].contextWindow : null,
           },
         },

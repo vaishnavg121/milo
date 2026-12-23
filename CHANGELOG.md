@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0-stage-a.10
+
+- Add Auto Mode, next to Chat and Work. Describe a project, choose its folder and press Start: a lead agent plans it and writes the prompts, Codex and Claude Code do the steps, Milo runs the checks itself, and another agent tests the finished prototype. You see it when it is ready, and your feedback starts the next round.
+- Let Jev choose the lead and the model for each step from all your signed-in Codex and Claude accounts, by ability, plan usage, context left and results so far. Without a Jev key, Milo chooses with fixed rules.
+- Fix problems without you: a failed check goes back with its real output, up to twice, then a new lead plans that part differently. Auto Mode asks you only for something it cannot do without you.
+- When a plan limit is reached, go on with the other service, or wait and continue after the reset. Milo does not move the work to a second account of the same service by itself; you can choose the account at any time.
+- Refuse what would need your approval while Auto Mode works, such as deleting, pushing, or anything outside the project folder. Installing npm packages is a switch next to Start, off at first.
+- Show Claude Code's plan limits, as far as it reports them, and count its context from the last request instead of adding up a whole turn.
+
 ## 0.11.0-stage-a.9
 
 - Use several of your own ChatGPT accounts in Codex and several Claude accounts in Claude Code. Add and name them in Settings > AI & Agents, sign in through each agent's own sign-in page in your normal browser, and choose one per conversation. Conversations on different accounts can run at the same time, and each uses only its own account's limits.

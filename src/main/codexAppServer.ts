@@ -171,6 +171,7 @@ export class CodexAppServer {
             verified: true,
             images: (m.inputModalities || ['text', 'image']).includes('image'),
             isDefault: Boolean(m.isDefault),
+            ...(m.description ? { description: String(m.description).slice(0, 300) } : {}),
           });
       cursor = page?.nextCursor || null;
     } while (cursor && models.length < 500);

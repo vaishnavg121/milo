@@ -298,7 +298,7 @@ test('Claude Code stream-json parser (STUB fixture in the documented format) nev
   assert.deepEqual(events.find((e) => e.type === 'init'), { type: 'init', sessionId: 's-1', model: 'claude-opus' });
   assert.ok(events.some((e) => e.type === 'tool' && e.name === 'Edit'));
   assert.ok(events.some((e) => e.type === 'toolResult' && e.text === 'ok'));
-  assert.deepEqual((events.at(-1) as any).usage, { input: 150, output: 20, contextWindow: 200000 });
+  assert.deepEqual((events.at(-1) as any).usage, { input: 150, output: 20, context: null, contextWindow: 200000 });
   assert.deepEqual(p.parse('warning: not json'), []);
   assert.ok(claudeModels().every((m) => !m.verified), 'aliases are not verified until used');
 });

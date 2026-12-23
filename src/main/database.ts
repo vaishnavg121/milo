@@ -630,7 +630,7 @@ export class Repository {
     chatId: string,
     role: 'user' | 'assistant',
     content: string,
-    extra: { runtime?: 'codex' | 'claude-code' | 'cursor'; modelId?: string | null; toolEvents?: unknown[]; state?: 'complete' | 'error' } = {},
+    extra: { runtime?: 'codex' | 'claude-code' | 'cursor' | 'milo:auto'; modelId?: string | null; toolEvents?: unknown[]; state?: 'complete' | 'error' } = {},
   ): Message {
     if (role === 'user' && this.drafts.has(chatId)) {
       this.submitDraft(chatId, content);
@@ -682,7 +682,7 @@ export class Repository {
     });
   }
   snapshot(): Snapshot {
-    const side = new Set(this.setting<string[]>('sidechat.all', []));
+    const side = new Set([...this.setting<string[]>('sidechat.all', []), ...this.setting<string[]>('auto.all', [])]);
     let route = this.setting<SavedRoute>('ui.route', { page: 'home' });
     if (
       (route.page === 'chat' && !this.get('SELECT id FROM chats WHERE id=?', route.id)) ||
@@ -698,7 +698,7 @@ export class Repository {
       projects: this.all<Project>('SELECT * FROM projects ORDER BY updatedAt DESC, rowid DESC').map(
         (p) => ({ ...p, pinned: this.setting<string[]>('ui.pinnedProjects', []).includes(p.id) }),
       ),
-      // Side conversations (v0.10.4) belong to their main conversation, not the sidebar.
+      // Side conversations (v0.10.4) and Auto Mode's agents belong to their main conversation, not the sidebar.
       chats: this.all<Chat>(
         'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount, (SELECT id FROM agent_sessions a WHERE a.chatId=c.id) AS agentSessionId FROM chats c ORDER BY pinned DESC,updatedAt DESC,c.rowid DESC',
       )
@@ -717,7 +717,7 @@ export class Repository {
       pattern,
     );
     // Side conversations are found through their main conversation, not in search.
-    const side = new Set(this.setting<string[]>('sidechat.all', []));
+    const side = new Set([...this.setting<string[]>('sidechat.all', []), ...this.setting<string[]>('auto.all', [])]);
     const chats = this.all<Chat>(
       "SELECT * FROM chats WHERE title LIKE ? ESCAPE '!' ORDER BY updatedAt DESC LIMIT 24",
       pattern,

@@ -25,9 +25,13 @@ execution stays blocked per CLI version until its live restriction checks pass (
 in Chat mode only: its Work mode stays blocked (`WORK_BLOCKED`) because its edit tool can write
 outside the open folder without asking. v0.10 additionally permits Jev as an optional evaluator that
 never executes anything (its key stays in DPAPI storage, and its requests carry no secrets), and
-user-installed MCP plugins handed to each agent per session. Auto Mode is a simulator only: do not
-make it run agents until the owner approves the choices in
-`docs/architecture/AUTO_MODE_DECISIONS_FOR_APPROVAL.md`.
+user-installed MCP plugins handed to each agent per session. v0.11 (stage a.10) additionally
+permits Auto Mode with Codex and Claude Code, as the owner approved on 2026-12-24
+(`docs/architecture/AUTO_MODE.md`): starting it is the user's approval for ordinary work inside that one
+project folder. Every action still passes the same sandbox and `approvalPolicy` rules; what would ask the
+user is refused, never approved, except npm packages by name when the user turned that on. Milo runs the
+checks itself, agents' questions are never answered for the user, and a used-up plan never moves work to
+another account of the same service by itself, nor to an API key or paid extra usage.
 Keep terminal/agent sessions out of untrusted content and use disposable test repositories.
 Run type checking, repository tests, and Electron
 journey tests before committing functional changes. Keep generated data and release binaries

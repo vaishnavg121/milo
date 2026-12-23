@@ -375,6 +375,47 @@ function reviewGit(level: ApprovalLevel, input: string[], ok: (paths?: string[] 
   return stop(UNKNOWN);
 }
 
+/** Options of a package install that change nothing outside the project. */
+const INSTALL_FLAG = /^(-D|-S|-E|-P|--save|--save-dev|--save-exact|--save-prod|--dev|--exact|--no-audit|--no-fund|--prefer-offline|--frozen-lockfile|--legacy-peer-deps|--silent|--loglevel=\w+)$/;
+/** A package by its registry name, with an optional version. Never an address, a Git repository or a folder. */
+const PACKAGE = /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(@[\w.^~*<>=-]+)?$/i;
+
+/**
+ * Auto Mode, when the user allowed package installs: a command that only installs named npm packages
+ * (or the project's own list) into the project. Everything else keeps its normal answer.
+ */
+export async function installsPackages(root: string, command: string, shell: Shell, cwd = '.'): Promise<boolean> {
+  const script = unwrap(command, shell);
+  const segments = script && parseCommand(script.command, script.shell);
+  let base = path.resolve(root, cwd);
+  if (!segments || !(await inside(root, root, [base]))) return false;
+  let installs = false;
+  for (const [index, { words, writes, reads }] of segments.entries()) {
+    if (writes.length || reads.length) return false;
+    const [name, ...args] = words.map((w) => w.text);
+    if (/^(cd|set-location)$/i.test(name)) {
+      if (index || args.length !== 1 || climbs(args[0]) || !(await inside(root, base, [args[0]]))) return false;
+      base = path.resolve(base, args[0]);
+      continue;
+    }
+    if (!/^(npm|pnpm|yarn|bun)(\.cmd|\.exe)?$/i.test(name) || !/^(install|i|ci|add)$/.test(args[0] || '')) return false;
+    if (!args.slice(1).every((a) => (a.startsWith('-') ? INSTALL_FLAG.test(a) : PACKAGE.test(a)))) return false;
+    // Without a package.json here, npm walks up and installs into a parent folder.
+    if (!(await exists(path.join(base, 'package.json')))) return false;
+    // The project's own install hooks run too, so they are held to the same rule as its scripts.
+    const scripts = await packageScripts(base);
+    if (['preinstall', 'install', 'postinstall', 'prepare'].some((hook) => SERIOUS_SCRIPT.test(String(scripts[hook] ?? '')))) return false;
+    installs = true;
+  }
+  return installs;
+}
+
+/** Exactly one simple command: what Auto Mode may run as a check. */
+export const isSingleCommand = (command: string) => {
+  const segments = parseCommand(command, 'unknown');
+  return segments?.length === 1 && !segments[0].writes.length && !segments[0].reads.length;
+};
+
 const exists = (file: string) => access(file).then(() => true, () => false);
 
 async function packageScripts(folder: string): Promise<Record<string, unknown>> {

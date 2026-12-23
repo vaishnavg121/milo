@@ -1,0 +1,298 @@
+// Auto Mode's engine: the real service, database and checks; the agents are scripted.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { autoFixture, json, step, type Turn } from '../support/autoFixture';
+import type { ConnectionIssue } from '../../src/shared/connections';
+
+const good = (t: Turn, name = 'a') => writeFile(path.join(t.folder, `${name}.test.js`), `require('node:test')('${name}', () => {});`).then(() => 'Built and tested.');
+const bad = (t: Turn, name = 'a') => writeFile(path.join(t.folder, `${name}.test.js`), `require('node:test')('${name}', () => { throw Error('boom-${name}') });`).then(() => 'All done!');
+const plan = (...titles: string[]) => json({ summary: 'A small tool.', assumptions: ['English only'], howToRun: 'node index.js', steps: titles.map((t) => step(t)), prompt: `PROMPT ${titles[0]}` });
+const works = json({ works: true, summary: 'Tried it, it works.', issues: [] });
+const issue = (kind: ConnectionIssue['kind'], message = kind as string, resetAt: string | null = null): ConnectionIssue => ({ kind, title: kind, message, status: null, retryAfterSeconds: null, resetAt });
+const isPlan = (t: Turn) => /# Now: plan/.test(t.text);
+
+test('a statement becomes a finished prototype without the user', async () => {
+  const f = await autoFixture((t) => {
+    if (t.role === 'tester') return works;
+    if (t.role === 'worker') return good(t);
+    return isPlan(t) ? plan('one', 'two') : json({ verdict: 'accept', reason: 'Good.', prompt: 'PROMPT two' });
+  });
+  try {
+    f.auto.start(f.chatId, 'Make a tool', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.deepEqual(f.turns.map((t) => t.role), ['lead', 'worker', 'lead', 'worker', 'lead', 'tester']);
+    assert.match(f.turns[1].text, /^PROMPT one/);
+    assert.match(f.turns[3].text, /^PROMPT two/);
+    assert.ok(f.turns[0].text.includes('Make a tool') && !f.turns[2].text.includes('# Project statement'), 'the brief is given once');
+    assert.equal(f.turns[0].chatId, f.turns[4].chatId, 'one lead conversation');
+    assert.notEqual(f.turns[1].chatId, f.turns[3].chatId, 'each step has its own');
+    assert.notEqual(`${f.turns[5].runtime}/${f.turns[5].model}`, `${f.turns[3].runtime}/${f.turns[3].model}`, 'someone else tests');
+    assert.match(f.said().at(-1)!, /ready for you to try[\s\S]*node index\.js[\s\S]*node --test/);
+    assert.deepEqual([f.active[0], f.active.at(-1)], [true, false]);
+    // The agents' conversations stay out of the sidebar.
+    assert.deepEqual(f.repo.snapshot().chats.map((c) => c.id), [f.chatId]);
+    assert.ok(!f.repo.snapshot().activity.some((a) => /Auto ·/.test(JSON.stringify(a))));
+  } finally {
+    await f.close();
+  }
+});
+
+test('a claim does not count: failing checks lead to a fix, and the lead cannot accept them', async () => {
+  let reviews = 0;
+  const f = await autoFixture((t) => {
+    if (t.role === 'tester') return works;
+    if (t.role === 'worker') return /FIXPROMPT/.test(t.text) ? good(t) : bad(t);
+    if (isPlan(t)) return plan('one');
+    reviews++;
+    if (reviews === 1) assert.match(t.text, /boom-a/, 'the lead sees the real output');
+    return reviews === 2 ? json({ verdict: 'fix', reason: 'It throws.', prompt: 'FIXPROMPT' }) : json({ verdict: 'accept', reason: 'Fine.' });
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.match(f.turns[3].text, /Milo did not accept the step/);
+    assert.equal(run.steps[0].attempts.length, 2);
+  } finally {
+    await f.close();
+  }
+});
+
+test('two fixes, a new plan with a new lead, then the user is asked', async () => {
+  const f = await autoFixture((t) => {
+    if (t.role === 'worker') return bad(t);
+    if (isPlan(t)) return plan('one');
+    return /"fix" is not possible/.test(t.text) ? json({ verdict: 'replan', reason: 'Another way.', steps: [step('other')], prompt: 'P' }) : json({ verdict: 'fix', reason: 'Broken.', prompt: 'FIX' });
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'needs-you', run.note);
+    assert.match(run.note, /“other” could not be finished/);
+    assert.equal(f.turns.filter((t) => t.role === 'worker').length, 6);
+    assert.ok(new Set(f.turns.filter((t) => t.role === 'lead').map((t) => t.chatId)).size >= 2, 'a new lead looked at it');
+    // The user's answer goes on from there.
+    const before = f.turns.length;
+    f.auto.say(f.chatId, 'Leave that part out');
+    await f.until('needs-you');
+    assert.match(f.turns[before].text, /Leave that part out/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('blockers from the final test are fixed and tested again; feedback starts another round', async () => {
+  let tests = 0;
+  const f = await autoFixture((t) => {
+    if (t.role === 'tester') return ++tests === 1 ? json({ works: false, summary: 'No.', issues: [{ title: 'Button does nothing', detail: 'Click it', severity: 'blocker' }] }) : works;
+    if (t.role === 'worker') return good(t);
+    return isPlan(t) ? plan(`step ${tests}`) : json({ verdict: 'accept', reason: 'ok' });
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    await f.until('finished');
+    assert.equal(tests, 2);
+    assert.ok(f.turns.some((t) => isPlan(t) && /Button does nothing/.test(t.text)));
+    f.auto.say(f.chatId, 'Make it blue');
+    assert.equal(f.run().status, 'working');
+    await f.until('finished');
+    assert.equal(tests, 3);
+    assert.ok(f.turns.some((t) => t.role === 'worker' && /Make it blue/.test(t.text)), 'workers hear what the user said');
+  } finally {
+    await f.close();
+  }
+});
+
+test('a used-up plan moves the work to the other service, never to a second account of the same one', async () => {
+  const reset = new Date(Date.now() + 3600_000).toISOString();
+  let hit: Turn | null = null;
+  const f = await autoFixture((t) => {
+    if (t.role === 'tester') return works;
+    if (t.role === 'worker') {
+      if (!hit) {
+        hit = t;
+        return { outcome: 'error', issue: issue('quota', 'limit', reset) };
+      }
+      return good(t);
+    }
+    return isPlan(t) ? plan('one') : json({ verdict: 'accept', reason: 'ok' });
+  });
+  try {
+    f.state.accounts = { codex: ['subscription', 'account-0000000a'], 'claude-code': ['subscription', 'account-0000000b'] };
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'waiting', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    const after = f.turns.slice(f.turns.indexOf(hit!) + 1);
+    assert.ok(after.length >= 3 && after.every((t) => t.runtime !== hit!.runtime));
+    assert.match(after.find((t) => t.role === 'worker')!.text, /was interrupted/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('with every plan used up it waits for the reset; the user may choose another account', async () => {
+  const reset = new Date(Date.now() + 3600_000).toISOString();
+  const f = await autoFixture((t) => {
+    if (t.role === 'tester') return works;
+    if (t.role === 'worker') return good(t);
+    return isPlan(t) ? plan('one') : json({ verdict: 'accept', reason: 'ok' });
+  });
+  try {
+    f.state.accounts.codex = ['subscription', 'account-0000000a'];
+    f.state.limits = { 'codex:subscription': [{ label: '5h', usedPercent: 100, resetsAt: reset }], 'claude-code:subscription': [{ label: '5h', usedPercent: 99, resetsAt: reset }] };
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('waiting', 'finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'waiting');
+    assert.equal(run.until, reset);
+    assert.equal(f.turns.length, 0, 'nothing was sent');
+    assert.match(run.note, /choose another account yourself/);
+    // Waiting survives a restart.
+    f.reopen();
+    assert.equal(f.run().status, 'waiting');
+    f.auto.account(f.chatId, 'codex', 'account-0000000a');
+    await f.until('finished');
+    assert.ok(f.turns.every((t) => t.runtime === 'codex' && t.route === 'account-0000000a'));
+  } finally {
+    await f.close();
+  }
+});
+
+test('a waiting run goes on by itself after the reset', async () => {
+  const f = await autoFixture((t) => (t.role === 'tester' ? works : t.role === 'worker' ? good(t) : isPlan(t) ? plan('one') : json({ verdict: 'accept', reason: 'ok' })));
+  try {
+    const soon = new Date(Date.now() + 1200).toISOString();
+    f.state.signedIn['claude-code'] = false;
+    f.state.limits = { 'codex:subscription': [{ label: '5h', usedPercent: 100, resetsAt: soon }] };
+    f.auto.start(f.chatId, 'x', { installs: false });
+    await f.until('waiting');
+    await f.until('finished');
+  } finally {
+    await f.close();
+  }
+});
+
+test('Jev sees every signed-in account, and its choice is used', async () => {
+  const seen: string[][] = [];
+  const f = await autoFixture(
+    (t) => (t.role === 'tester' ? works : t.role === 'worker' ? good(t) : isPlan(t) ? plan('one') : json({ verdict: 'accept', reason: 'ok' })),
+    async ({ questions }) => {
+      const options = (questions.agent as { criteria: Record<string, string> }).criteria;
+      seen.push(Object.values(options));
+      const choice = Object.keys(options).find((k) => /Codex GPT Mini/.test(options[k]) && /Account 2/.test(options[k]))!;
+      return { answers: { agent: { type: 'choice', choice, confidence: 1, probabilities: { [choice]: 1 } }, thinking: { type: 'choice', choice: 'light', confidence: 1, probabilities: { light: 1 } } }, validation: { ok: true, errors: [] } } as never;
+    },
+  );
+  try {
+    f.state.accounts.codex = ['subscription', 'account-0000000a'];
+    f.auto.start(f.chatId, 'x', { installs: false });
+    await f.until('finished');
+    assert.equal(seen[0].length, 7, 'two models on two Codex accounts, two Claude models, and no preference');
+    assert.ok(f.turns.every((t) => t.route === 'account-0000000a' && t.model === 'gpt-mini' && t.effort === 'low'));
+    assert.ok(!seen.flat().some((d) => /Main account/.test(d)), 'account names stay in Milo');
+  } finally {
+    await f.close();
+  }
+});
+
+test('the lead asks only what truly needs the user', async () => {
+  let n = 0;
+  const f = await autoFixture((t) => {
+    if (t.role !== 'lead') return t.role === 'tester' ? works : good(t);
+    if (!isPlan(t) && /The user is not there/.test(t.text)) return plan('one');
+    if (isPlan(t)) return json({ ask: ++n === 1 ? { reason: 'unclear', question: 'Which colour?' } : { reason: 'secret', question: 'I need the bank key.' } });
+    return json({ verdict: 'accept', reason: 'ok' });
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    await f.until('finished');
+    f.auto.say(f.chatId, 'now connect the bank');
+    const run = await f.until('needs-you', 'finished');
+    assert.equal(run.status, 'needs-you');
+    assert.match(run.note, /bank key[\s\S]*Do not write the key in this chat/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('an unreadable lead is corrected, then replaced', async () => {
+  const first: string[] = [];
+  const f = await autoFixture((t) => {
+    if (t.role !== 'lead') return t.role === 'tester' ? works : good(t);
+    if (!first.length) first.push(t.chatId);
+    if (t.chatId === first[0]) return 'I think we should build it.';
+    return isPlan(t) ? plan('one') : json({ verdict: 'accept', reason: 'ok' });
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    await f.until('finished');
+    assert.equal(f.turns.filter((t) => t.chatId === first[0]).length, 3);
+    const second = f.turns.find((t) => t.role === 'lead' && t.chatId !== first[0])!;
+    assert.match(second.text, /# Project statement/, 'the new lead gets the whole brief');
+  } finally {
+    await f.close();
+  }
+});
+
+test('pause ends the turn, continuing repeats the step, and closing Milo pauses', async () => {
+  let hold = true;
+  const f = await autoFixture((t) => {
+    if (t.role === 'tester') return works;
+    if (t.role === 'worker') return hold ? new Promise<string>(() => {}) : good(t);
+    return isPlan(t) ? plan('one') : json({ verdict: 'accept', reason: 'ok' });
+  });
+  const working = async (n: number) => {
+    for (let i = 0; f.turns.filter((t) => t.role === 'worker').length < n; i++) {
+      assert.ok(i < 1000, 'the worker never started');
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  };
+  try {
+    f.auto.start(f.chatId, 'x', { installs: true });
+    await working(1);
+    const worker = f.turns.at(-1)!.chatId;
+    assert.equal(f.auto.unattended(worker)?.installs, true);
+    assert.equal(f.auto.unattended(f.chatId), null, 'only the agent that works now');
+    await f.auto.pause(f.chatId);
+    assert.equal(f.run().status, 'paused');
+    assert.deepEqual(f.stops, [worker]);
+    assert.equal(f.auto.unattended(worker), null);
+    f.auto.say(f.chatId, 'Use tabs');
+    assert.equal(f.run().status, 'paused', 'a paused run waits for Continue');
+    f.auto.resume(f.chatId);
+    await working(2);
+    assert.match(f.turns.at(-1)!.text, /was interrupted/);
+    f.reopen();
+    assert.equal(f.run().status, 'paused');
+    assert.match(f.run().note, /Milo was closed/);
+    hold = false;
+    f.auto.resume(f.chatId);
+    await f.until('finished');
+    assert.ok(f.turns.some((t) => t.role === 'lead' && /Use tabs/.test(t.text)));
+  } finally {
+    await f.close();
+  }
+});
+
+test('signed out everywhere: the user is told, and nothing loops', async () => {
+  const f = await autoFixture((t) => ({ outcome: 'error', issue: issue('runtime', `odd ${t.model}`) }));
+  try {
+    f.state.signedIn = { codex: false, 'claude-code': false };
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('needs-you');
+    assert.match(run.note, /Not signed in/);
+    f.state.signedIn = { codex: true, 'claude-code': true };
+    f.auto.resume(f.chatId);
+    await f.until('needs-you');
+    assert.equal(f.turns.length, 3, 'three leads, then the user');
+    assert.throws(() => f.auto.start(f.chatId, 'y', { installs: false }), /already has a project/);
+    await f.auto.stop(f.chatId);
+    const children = await f.auto.forget(f.chatId);
+    assert.equal(children.length, 3);
+    assert.equal(f.auto.view(f.chatId).run, null);
+  } finally {
+    await f.close();
+  }
+});

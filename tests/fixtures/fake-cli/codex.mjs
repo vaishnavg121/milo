@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
+import { autoAnswer } from './auto.mjs';
 /** A real PNG (gradient), built here so the fixture needs no binary files. */
 function makePng(w, h) {
   const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -94,6 +95,27 @@ if (args[0] === '--version') {
         const note = (method, params) => out({ method, params: { threadId, turnId, ...params } });
         const say = async (words) => { for (const w of words) { if (turn.interrupted) return; note('item/agentMessage/delta', { itemId: 'msg', delta: w }); await new Promise((r) => setTimeout(r, 40)); } };
         note('turn/started', { turn: { id: turnId } });
+        const auto = autoAnswer(text, cwd);
+        if (auto) {
+          for (const [i, f] of auto.files.entries()) {
+            const change = { path: f.path, kind: { type: existsSync(f.path) ? 'update' : 'add' }, diff: f.content.replace(/^/gm, '+') };
+            note('item/started', { item: { type: 'fileChange', id: `af${i}`, status: 'inProgress', changes: [change] } });
+            const answer = await ask('item/fileChange/requestApproval', { threadId, turnId, itemId: `af${i}`, startedAtMs: Date.now() });
+            log('auto-file:' + answer?.decision);
+            if (answer?.decision === 'accept') writeFileSync(f.path, f.content);
+            note('item/completed', { item: { type: 'fileChange', id: `af${i}`, status: answer?.decision === 'accept' ? 'completed' : 'declined', changes: [change] } });
+          }
+          if (auto.push) {
+            const answer = await ask('item/commandExecution/requestApproval', { threadId, turnId, itemId: 'ap1', command: 'git push', cwd, reason: 'Publish', startedAtMs: Date.now() });
+            log('auto-push:' + answer?.decision);
+          }
+          await new Promise((r) => setTimeout(r, Number(read().autoDelay) || 0));
+          if (turn.interrupted) return note('turn/completed', { turn: { id: turnId, items: [], status: 'interrupted' } });
+          note('thread/tokenUsage/updated', { tokenUsage: { last: { inputTokens: 9000, outputTokens: 200 }, total: { totalTokens: 9200 }, modelContextWindow: 100000 } });
+          await say([auto.text]);
+          note('turn/completed', { turn: { id: turnId, items: [], status: turn.interrupted ? 'interrupted' : 'completed' } });
+          return;
+        }
         // Test modes: 'crash' ends the process mid-turn; 'silent' sends nothing more and ignores Stop.
         if (/crash/i.test(text)) { note('item/agentMessage/delta', { itemId: 'msg', delta: 'Starting… ' }); setTimeout(() => process.exit(9), 300); return; }
         if (/silent/i.test(text)) { turn.ignoreStop = true; return; }

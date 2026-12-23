@@ -103,7 +103,7 @@ export function ConversationMessage({ message }: { message: Message }) {
   const agent = message.role === 'assistant',
     connected = Boolean(message.agentId);
   // Messages from CLI runtimes carry the runtime id as their agent.
-  const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : message.agentId === 'cursor' ? 'Cursor' : null;
+  const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : message.agentId === 'cursor' ? 'Cursor' : message.agentId === 'milo:auto' ? 'Auto Mode' : null;
   const { body, notice } = agent
     ? message.state === 'error' && runtimeName && !/_\s*$/.test(message.content)
       ? { body: '', notice: { tone: 'error' as const, title: `${runtimeName} could not finish`, text: message.content } }

@@ -1,5 +1,7 @@
 # Stage B decisions for approval
 
+Decided by the owner on 2026-12-24. What was chosen and built is in [AUTO_MODE.md](AUTO_MODE.md); this table is kept as the background.
+
 | Decision | Alternatives and tradeoffs | Stage A evidence | Approval needed |
 | --- | --- | --- | --- |
 | Choose a route | Baseline is inspectable and cheap. Direct captures model/effort interactions and grows with combinations. Hierarchical keeps route and effort independent and adds questions. Shortlist bounds size but can discard a good route. | The fixture replay measures input shape and policy outcomes. It cannot score the quality of a real Jev judgment. | Select the first live comparison. Choose max options, shortlist size, and abstention behavior. |

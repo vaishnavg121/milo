@@ -13,6 +13,7 @@ import type {
   CliDetection,
   CliGate,
   CliModel,
+  CliRateLimit,
   CliRoute,
   CliRuntimeId,
   CliRuntimeState,
@@ -27,7 +28,7 @@ import type { ApprovalMcpServer, PermissionRequest } from './approvalMcp';
 import { answerSummary, claudeAnswerInput, claudeQuestionItems, codexQuestionItems, validateAnswers, type AgentQuestion, type QuestionAnswers } from '../shared/questions';
 import type { RouteCredential } from './cliRuntimeEnv';
 import { acpResourceAllowed } from './antigravityAdapter';
-import { claudeAction, readsOnly, reviewAction, type AgentAction } from './approvalPolicy';
+import { claudeAction, installsPackages, readsOnly, reviewAction, type AgentAction, type Shell } from './approvalPolicy';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { CursorAcp, cursorEnvironment, cursorModels, type CursorLaunch } from './cursorAcp';
@@ -79,6 +80,10 @@ export function classifyCursorText(text: string, toolCalls: number): ConnectionI
 }
 
 type PendingApproval = CliApproval & { resolve: (decision: 'accept' | 'acceptForSession' | 'decline') => void };
+/** A finished turn, for a caller that waits for it (Auto Mode). */
+export type TurnResult = { outcome: 'complete' | 'error' | 'stopped'; text: string; issue: ConnectionIssue | null; usage: CliUsage | null; files: string[] };
+/** Nobody is there to approve: refused actions are reported, never approved. */
+export type Unattended = { installs: boolean; refused: (action: string, why: string) => void };
 type TurnDispatch = { submitted: boolean };
 type ChatRun = {
   state: CliRuntimeState;
@@ -249,6 +254,8 @@ export class CliRuntimeService {
       projects?: () => Pick<ConversationProjects, 'get' | 'set' | 'root'> | null;
       /** The whole conversation, for an agent whose earlier session is gone (`exclude`: the message being sent). */
       recover?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, exclude: string) => Promise<{ text: string; files: string[] } | null>;
+      /** Auto Mode is running this conversation without the user: what may run by itself, and where refusals go. */
+      unattended?: (chatId: string) => Unattended | null;
       /** What the agent needs to hear again: instructions after its session was summarised, new project notes. */
       remind?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, queued: string | null) => ReturnType<HandoffService['remind']>;
     },
@@ -649,8 +656,14 @@ export class CliRuntimeService {
       this.publishAccount(runtime, route);
     }
     // Codex reports real plan limits; anything not reported stays unknown (empty).
-    const rateLimits = runtime === 'codex' && account.signedIn && isPlanRoute(route) ? await this.codexServers.get(route)?.rateLimits().catch(() => []) || [] : [];
+    const rateLimits = runtime === 'claude-code' ? this.claudeLimitsOf(route) : runtime === 'codex' && account.signedIn && isPlanRoute(route) ? await this.codexServers.get(route)?.rateLimits().catch(() => []) || [] : [];
     return { detection, account, keyPresent: this.secrets.has(runtime), gate: this.gate(runtime), rateLimits };
+  }
+
+  /** Plan limits Claude Code reported during its turns, per account; one whose reset has passed is dropped. */
+  private claudeLimits = new Map<CliRoute, Map<string, CliRateLimit>>();
+  private claudeLimitsOf(route: CliRoute) {
+    return [...(this.claudeLimits.get(route)?.values() || [])].filter((l) => !l.resetsAt || Date.parse(l.resetsAt) > Date.now());
   }
 
   async models(runtime: CliRuntimeId, route: CliRoute): Promise<CliModel[]> {
@@ -829,6 +842,7 @@ export class CliRuntimeService {
         account = await this.cursorAccount(detection.launch, { route: 'subscription' });
       } else account = await this.signOut(runtime, route, claudeLogout);
       this.accounts.set(key, account);
+      if (runtime === 'claude-code') this.claudeLimits.delete(route);
       this.dropModels(runtime, route);
       if (account.signedIn) throw Error(`${runtimeLabel[runtime]} still reports a sign-in. Nothing else was changed.`);
       return account;
@@ -1191,6 +1205,21 @@ export class CliRuntimeService {
     return this.state(runtime, chatId);
   }
 
+  private waiting = new Map<string, (result: TurnResult) => void>();
+
+  /** Send one message and wait until the turn has ended. Throws when nothing was sent. */
+  async sendAndWait(runtime: CliRuntimeId, chatId: string, text: string): Promise<TurnResult> {
+    const key = `${chatId}:${runtime}`;
+    if (this.waiting.has(key)) throw Error('This conversation is already working.');
+    const ended = new Promise<TurnResult>((resolve) => this.waiting.set(key, resolve));
+    try {
+      await this.send(runtime, chatId, undefined, text);
+      return await ended;
+    } finally {
+      this.waiting.delete(key);
+    }
+  }
+
   /**
    * The agent's earlier session is gone (its own clean-up, a reinstall): a new one starts with the
    * whole conversation as Milo saved it, instead of with an agent that remembers nothing.
@@ -1259,7 +1288,9 @@ export class CliRuntimeService {
           detail: String(request.params.reason || (request.kind === 'command' ? `In ${request.params.cwd || root}` : '')),
           paths: request.paths,
           choices: ['accept', 'acceptForSession', 'decline'],
-        }) as Promise<CodexApprovalDecision>;
+        }, request.kind === 'command' && params.command && !params.grantRoot && !params.additionalPermissions
+          ? { text: String(params.command), shell: 'unknown', root, cwd: params.cwd ? String(params.cwd) : undefined }
+          : undefined) as Promise<CodexApprovalDecision>;
       },
       question: async (params: any) => {
         const items = codexQuestionItems(params);
@@ -1423,6 +1454,7 @@ export class CliRuntimeService {
           inputTokens: u.last?.inputTokens ?? null,
           outputTokens: u.last?.outputTokens ?? null,
           totalTokens: u.total?.totalTokens ?? null,
+          contextTokens: u.last?.inputTokens ?? null,
           contextWindow: u.modelContextWindow ?? null,
         };
         this.learnWindow(s.runtime, s.model, u.modelContextWindow);
@@ -1664,6 +1696,15 @@ export class CliRuntimeService {
             });
             break;
           }
+          case 'limit': {
+            const limits = this.claudeLimits.get(s.route) || new Map<string, CliRateLimit>();
+            // Without a reset time, a reached limit is believed for half an hour, then tried again.
+            const until = event.limit.resetsAt || (event.limit.reached ? new Date(Date.now() + 30 * 60_000).toISOString() : null);
+            this.claudeLimits.set(s.route, limits.set(event.limit.label, { ...event.limit, resetsAt: until }));
+            // Past the plan's limit Claude Code may go on as paid extra usage: never without the user.
+            if (event.limit.reached && this.unattended(run)) void this.stop(s.chatId, 'Milo stopped this turn: the plan’s limit is reached.');
+            break;
+          }
           case 'compacted':
             this.compacted(run, randomUUID());
             break;
@@ -1680,7 +1721,7 @@ export class CliRuntimeService {
             break;
           }
           case 'result':
-            s.usage = { inputTokens: event.usage.input, outputTokens: event.usage.output, totalTokens: null, contextWindow: event.usage.contextWindow };
+            s.usage = { inputTokens: event.usage.input, outputTokens: event.usage.output, totalTokens: null, contextTokens: event.usage.context, contextWindow: event.usage.contextWindow };
             this.learnWindow(s.runtime, s.model, event.usage.contextWindow);
             if (!event.ok) s.issue = classifyClaudeError(event.error);
             else if (s.model) this.claudeVerified.add(s.model);
@@ -1723,7 +1764,7 @@ export class CliRuntimeService {
       const answers = await this.askQuestion(run, { id: randomUUID(), runtime: 'claude-code', nativeRequestId: request.toolUseId || '', items, receivedAt: new Date().toISOString() });
       return answers
         ? { behavior: 'allow' as const, updatedInput: claudeAnswerInput(input, items, answers) }
-        : { behavior: 'deny' as const, message: 'The user dismissed the question in Milo.' };
+        : { behavior: 'deny' as const, message: this.unattended(run) ? 'The user is away (Milo Auto Mode). Make the most sensible assumption, go on, and state it in your report.' : 'The user dismissed the question in Milo.' };
     }
     // Out of scope for Milo: agents launching other agents.
     if (/^(Task|Agent)$/.test(toolName)) return { behavior: 'deny' as const, message: 'Milo does not allow subagents.' };
@@ -1736,13 +1777,13 @@ export class CliRuntimeService {
       const plugin = this.deps.plugins?.()?.pluginForServer(pluginCall[1]);
       if (plugin?.disabledTools.includes(pluginCall[2])) return { behavior: 'deny' as const, message: 'You turned this tool off in Milo.' };
       const decision = await this.ask(run, { id: randomUUID(), kind: 'tool', title: `Use ${plugin?.name || pluginCall[1]}: ${pluginCall[2]}`, detail: `${JSON.stringify(redactArgs(input)).slice(0, 600)}`, paths: [], choices: ['accept', 'decline'] });
-      return decision === 'decline' ? { behavior: 'deny' as const, message: 'The user declined this in Milo.' } : { behavior: 'allow' as const };
+      return decision === 'decline' ? { behavior: 'deny' as const, message: this.declined(run) } : { behavior: 'allow' as const };
     }
     // Web research leaves this computer: asked every time, with the query or address shown.
     if (/^(WebSearch|WebFetch)$/.test(toolName)) {
       const target = String(input.query || input.url || '').slice(0, 300);
       const decision = await this.ask(run, { id: randomUUID(), kind: 'tool', title: toolName === 'WebSearch' ? `Search the web: ${target}` : `Fetch a web page: ${target}`, detail: 'Claude Code sends this to the internet. Nothing from your files is attached unless it is in the query.', paths: [], choices: ['accept', 'decline'] });
-      return decision === 'decline' ? { behavior: 'deny' as const, message: 'The user declined this in Milo.' } : { behavior: 'allow' as const };
+      return decision === 'decline' ? { behavior: 'deny' as const, message: this.declined(run) } : { behavior: 'allow' as const };
     }
     if (run.state.mode === 'chat' && !/^(Read|Grep|Glob)$/.test(toolName))
       return { behavior: 'deny' as const, message: 'Chat mode is read-only. Switch to Work mode to make changes.' };
@@ -1772,13 +1813,25 @@ export class CliRuntimeService {
       detail: command ? `${toolName} in ${root}. Claude Code has no Windows sandbox: approve only commands you trust.` : String(input.description || ''),
       paths,
       choices: ['accept', 'decline'],
-    });
-    return decision === 'decline' ? { behavior: 'deny' as const, message: 'The user declined this in Milo.' } : { behavior: 'allow' as const };
+    }, command && !input.run_in_background && !input.dangerouslyDisableSandbox ? { text: command, shell: toolName === 'Bash' ? 'bash' : 'powershell', root } : undefined);
+    return decision === 'decline' ? { behavior: 'deny' as const, message: this.declined(run, verdict.why) } : { behavior: 'allow' as const };
+  }
+
+  private unattended(run: ChatRun) {
+    return this.deps.unattended?.(run.state.chatId) || null;
+  }
+
+  /** What the agent is told when an action was not approved. */
+  private declined(run: ChatRun, why = '') {
+    return this.unattended(run)
+      ? `Milo Auto Mode does not run this without the user${why ? ` (${why.replace(/\.$/, '')})` : ''}. Do not try to get around it. Find another way inside the project, or say in your report what is needed.`
+      : 'The user declined this in Milo.';
   }
 
   /** The approval level in Settings, read each time so a change applies at once. */
   private async review(run: ChatRun, root: string, action: AgentAction, unsandboxed = false) {
-    const chosen = this.repo.preferences().approvalLevel || 'ask';
+    // Starting Auto Mode is the user's word that ordinary work in this project may run without them.
+    const chosen = this.unattended(run) ? 'serious' : this.repo.preferences().approvalLevel || 'ask';
     // Outside the agent's own sandbox, only commands that just read may run by themselves.
     const level = unsandboxed && chosen === 'serious' ? 'commands' : chosen;
     const verdict = await reviewAction(level, root, action);
@@ -1792,9 +1845,20 @@ export class CliRuntimeService {
   }
 
   /** Wait for the user's decision. It never expires: only an answer, Stop or the end of the turn settles it. */
-  private ask(run: ChatRun, approval: CliApproval): Promise<'accept' | 'acceptForSession' | 'decline'> {
+  private async ask(run: ChatRun, approval: CliApproval, command?: { text: string; shell: Shell; root: string; cwd?: string }): Promise<'accept' | 'acceptForSession' | 'decline'> {
+    const auto = this.unattended(run);
+    if (auto) {
+      const install = Boolean(auto.installs && command && (await installsPackages(command.root, command.text, command.shell, command.cwd)));
+      if (run.state.turn !== 'running') return 'decline';
+      this.signal(run, { type: 'event', at: Date.now() });
+      if (install) return 'accept';
+      const why = approval.why || 'This tool always asks.';
+      auto.refused(approval.title, why);
+      this.activity(run, { id: randomUUID(), kind: 'notice', title: `Refused in Auto Mode: ${approval.title}`.slice(0, 300), text: why });
+      return 'decline';
+    }
     // Stopped while the request was being checked: nobody is left to answer it.
-    if (run.state.turn !== 'running') return Promise.resolve('decline');
+    if (run.state.turn !== 'running') return 'decline';
     this.signal(run, { type: 'event', at: Date.now() });
     if (run.metrics) run.metrics.approvals.asked++;
     const asked = Date.now();
@@ -1816,7 +1880,13 @@ export class CliRuntimeService {
   }
 
   /** Wait for the user's answer to a native question (or dismissal, or Stop; it never expires). Recorded in the conversation either way. */
-  private askQuestion(run: ChatRun, question: AgentQuestion) {
+  private askQuestion(run: ChatRun, question: AgentQuestion): Promise<QuestionAnswers | null> {
+    // Milo never answers for the user: the agent hears that nobody is there, and goes on with an assumption.
+    if (this.unattended(run)) {
+      this.signal(run, { type: 'event', at: Date.now() });
+      this.activity(run, { id: `question-${question.id}`, kind: 'question', title: 'Question not answered (Auto Mode)', text: question.items.map((i) => i.question).join('\n'), status: 'dismissed' });
+      return Promise.resolve(null);
+    }
     this.signal(run, { type: 'event', at: Date.now() });
     if (run.metrics) run.metrics.questions++;
     const asked = Date.now();
@@ -2021,6 +2091,19 @@ export class CliRuntimeService {
     const s = run.state;
     const m = run.metrics;
     run.metrics = undefined;
+    const activity = [...(run.earlierActivity || []), ...s.activity];
+    const waiting = this.waiting.get(`${s.chatId}:${s.runtime}`);
+    // After the lease below is free again, so the next turn can start at once.
+    if (waiting)
+      queueMicrotask(() =>
+        waiting({
+          outcome: outcome === 'complete' ? 'complete' : outcome === 'error' || outcome === 'refused' ? 'error' : 'stopped',
+          text: s.text,
+          issue: s.issue,
+          usage: s.usage,
+          files: [...new Set(activity.filter((a) => a.kind === 'file' && !/fail|declin/i.test(a.status || '')).flatMap((a) => a.paths || []))],
+        }),
+      );
     if (!run.awaitingStopConfirmation) {
       run.dispatch = undefined;
       this.releaseLease(run);
