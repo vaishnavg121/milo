@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { claudeAction, openCodeActions, parseCommand, reviewAction, type Shell } from '../../src/main/approvalPolicy';
+import { claudeAction, openCodeActions, parseCommand, readsOnly, reviewAction, type Shell } from '../../src/main/approvalPolicy';
 import { cliServiceFixture } from '../support/cliServiceFixture';
 
 async function project() {
@@ -143,4 +143,18 @@ test('service: the level in Settings lets Codex run an edit, still asks for a de
   } finally {
     await f.close();
   }
+});
+
+test('reading the files Milo made for the conversation never asks; anything more still does', () => {
+  const file = process.platform === 'win32' ? 'C:\\milo\\records\\chat\\for-codex.md' : '/milo/records/chat/for-codex.md';
+  const other = process.platform === 'win32' ? 'C:\\milo\\records\\other\\for-codex.md' : '/milo/records/other/for-codex.md';
+  const files = new Set([file.toLowerCase()]);
+  const q = `"${file}"`;
+  for (const c of [`Get-Content ${q}`, `Get-Content ${q} | Select-Object -Skip 40 -First 80`, `Select-String -Path ${q} -Pattern "first test"`.replace(`-Path ${q} -Pattern "first test"`, `"first test" ${q}`), `Get-Content -Path ${q} -TotalCount 50`])
+    assert.ok(readsOnly(files, c, 'powershell'), c);
+  if (process.platform !== 'win32')
+    for (const c of [`cat ${file}`, `sed -n 10,40p ${file}`, `grep -n -F MARK-3. ${file}`, `/bin/bash -lc 'rg -n needle ${file} | head -20'`]) assert.ok(readsOnly(files, c, 'bash'), c);
+  for (const c of [`cat ${other}`, `cat ${file} ${other}`, `cat ${file} notes.txt`, `cat ${file} > copy.txt`, `cat ${file}; rm -rf x`, `cat ${file} | tee x`, `sed -i s/a/b/ ${file}`, `grep -f ${other} ${file}`, `rg --pre=sh x ${file}`, `cat $HOME/x ${file}`, `rm ${file}`, 'cat notes.txt', `grep needle ${file} notes.txt`])
+    assert.ok(!readsOnly(files, c, 'bash'), c);
+  assert.ok(!readsOnly(new Set(), `cat ${file}`, 'bash'));
 });

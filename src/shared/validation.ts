@@ -2,6 +2,7 @@ import type { DockNode } from './dock';
 import { z } from 'zod';
 import { APPROVAL_LEVELS } from './approvalLevels';
 import { MAX_ATTACHMENTS } from './attachments';
+import { MAX_HANDOFF_CHARS } from './handoff';
 const id = z.uuid();
 // ---------------------------------------------------------------- plugins (v0.10.5)
 const pluginId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
@@ -237,11 +238,12 @@ export const schemas = {
         layers: z.array(z.enum(['objective', 'history', 'checkpoint', 'project', 'evidence', 'attachments', 'sync'])).max(7).optional(),
         budgetTokens: z.number().int().min(2000).max(2_000_000).optional(),
         messageIds: z.array(id).max(5000).optional(),
+        record: z.boolean().optional(),
         note: z.string().max(2000).optional(),
       })
       .optional(),
   }),
-  'handoff.approve': z.strictObject({ id, text: z.string().min(1).max(200_000) }),
+  'handoff.approve': z.strictObject({ id, text: z.string().min(1).max(MAX_HANDOFF_CHARS).optional() }),
   'handoff.cancel': z.strictObject({ id }),
   'jev.status': z.undefined(),
   'jev.configure': z.strictObject({ provider: z.enum(['typesafe', 'vercel-gateway']), model: z.string().regex(/^[\w./-]{1,80}$/) }),

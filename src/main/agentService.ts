@@ -101,7 +101,7 @@ export function normalizeMessages(
                 name: safeDetail(p.name, 120),
                 status: state.status,
                 target: safeDetail(target, 3000),
-                detail: safeDetail(detail, 3000),
+                detail: safeDetail(detail, 20_000),
               };
             })
         : [];
@@ -186,8 +186,10 @@ export class AgentService {
   /** The context window OpenCode reports for the model this conversation's session uses, or null. */
   contextWindowFor(chatId: string): { tokens: number; model: string; source: string } | null {
     const session = this.selected?.chatId === chatId ? this.selected : this.store.byChat(chatId);
-    if (!session) return null;
-    const model = this.catalogue.models.find((m) => m.providerId === session.providerId && m.id === session.modelId);
+    // Before its first session here: the model OpenCode was last used with, which a new session offers.
+    const last = session || this.selected || (this.workspaceId ? this.store.list(this.workspaceId)[0] : null);
+    if (!last) return null;
+    const model = this.catalogue.models.find((m) => m.providerId === last.providerId && m.id === last.modelId);
     return model?.contextLimit ? { tokens: model.contextLimit, model: model.id, source: `reported by OpenCode for ${model.id}` } : null;
   }
 
@@ -200,6 +202,17 @@ export class AgentService {
       title = this.repo.chat(s.chatId).chat.title;
     } catch {}
     return { chatId: s.chatId, state: s.state, model: s.modelId ? `${s.providerId}/${s.modelId}` : null, title };
+  }
+  /** The unfinished reply in this conversation, for its Side Chat. */
+  live(chatId: string) {
+    if (!this.busyFor(chatId)) return null;
+    const writing = this.messages.filter((m) => m.role === 'assistant').at(-1);
+    const step = writing?.state === 'streaming' ? (writing.toolEvents as { name?: string; target?: string; status?: string }[]).at(-1) : null;
+    return {
+      runtime: 'opencode',
+      text: writing?.state === 'streaming' ? writing.content : '',
+      doing: this.selected?.state === 'permission' ? 'It is waiting for the user to approve a step.' : step ? `Its latest step: ${step.name} ${String(step.target || '').slice(0, 300)} [${step.status}]` : null,
+    };
   }
   /** The conversation the selected session belongs to, when `id` is the selected session. */
   sessionChat(id: string) {

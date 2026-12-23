@@ -229,6 +229,40 @@ async function reviewCommand(level: ApprovalLevel, root: string, action: Extract
   return run;
 }
 
+/**
+ * True for a command that only reads the files Milo itself made for this conversation (its record,
+ * copies of attachments). Those run at every level: the user already chose to share them.
+ */
+export function readsOnly(files: Set<string>, command: string, shell: Shell): boolean {
+  if (!files.size) return false;
+  const script = unwrap(command, shell);
+  const segments = script && parseCommand(script.command, script.shell);
+  if (!segments) return false;
+  return segments.every(({ words, writes, reads }, i) => {
+    if (writes.length || reads.length) return false;
+    const [name, ...args] = words.map((w) => w.text);
+    const tool = name.toLowerCase().replace(/\.exe$/, '');
+    const search = /^(grep|rg|select-string|sls)$/.test(tool);
+    if (!search && !/^(cat|type|head|tail|wc|sed|get-content|gc|select-object|select|measure-object)$/.test(tool)) return false;
+    if (args.some((a) => /^--(pre|hostname-bin|in-place|expression|file)/.test(a) || (tool === 'sed' && a.startsWith('-') && a !== '-n') || (tool !== 'sed' && /^-[A-Za-z]*f$/.test(a)))) return false;
+    if (tool === 'sed' && !args.includes('-n')) return false;
+    let own = 0;
+    let other = 0;
+    for (const word of args.filter((a) => !a.startsWith('-'))) {
+      // Git Bash writes C:\ as /c/.
+      const arg = process.platform === 'win32' ? word.replace(/^\/([a-z])(?=\/)/i, '$1:') : word;
+      if (path.isAbsolute(arg) && files.has(path.resolve(arg).toLowerCase())) own++;
+      else if (/^\d+$/.test(arg) || (tool === 'sed' && /^\d+(,\d+)?p$/.test(arg))) continue;
+      // One search text; anything else could be another file.
+      else if (search && !other && !own) other++;
+      else return false;
+    }
+    if (args.some((a) => a.startsWith('-') && /[\\/=:]/.test(a))) return false;
+    // The first step opens the file; later steps only shape what it printed.
+    return i === 0 ? own > 0 : own === 0;
+  });
+}
+
 /** Going up a folder asks even when it would stay inside: an earlier step may have moved. */
 const climbs = (p: string) => /(^|[\\/])\.\.([\\/]|$)/.test(p);
 

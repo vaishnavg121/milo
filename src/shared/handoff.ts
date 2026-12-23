@@ -13,6 +13,14 @@ export const HANDOFF_STRATEGIES: { id: HandoffStrategy; label: string; descripti
   { id: 'custom', label: 'Custom', description: 'Choose the layers and the budget yourself.' },
 ];
 /** The layers of a handoff package, in priority order (A–G). */
+/**
+ * The largest package Milo sends with one message, in characters. Codex refuses a message over
+ * 1,048,576 characters; the user's own message and attachments need part of that. Anything beyond
+ * stays readable in the conversation record.
+ */
+export const MAX_HANDOFF_CHARS = 900_000;
+/** Assumed until an agent reports its own window for a model (after its first reply Milo uses the real one). */
+export const ASSUMED_WINDOW: Partial<Record<CodingRuntime, number>> = { codex: 200_000, 'claude-code': 200_000, cursor: 128_000 };
 export const HANDOFF_LAYERS = ['objective', 'history', 'checkpoint', 'project', 'evidence', 'attachments', 'sync'] as const;
 export type HandoffLayer = (typeof HANDOFF_LAYERS)[number];
 export const HANDOFF_LAYER_LABEL: Record<HandoffLayer, string> = {
@@ -32,6 +40,8 @@ export type HandoffOptions = {
   budgetTokens?: number;
   /** Custom: only these messages (when given). */
   messageIds?: string[];
+  /** Let the destination read the whole conversation from a file when it needs more (default: yes). */
+  record?: boolean;
   /** Custom: extra continuation instructions from the user, sent verbatim with their instructions. */
   note?: string;
 };
@@ -73,9 +83,19 @@ export type ContextCheckpoint = {
   strategy: HandoffStrategy;
   layers: HandoffLayer[];
   /** Messages in the package, oldest first. `form` says whether a message is the original wording. */
-  recent: { id: string; role: string; runtime: string | null; model: string | null; at: string; text: string; form: 'verbatim' | 'shortened' }[];
+  recent: { id: string; role: string; runtime: string | null; model: string | null; at: string; text: string; form: 'verbatim' | 'shortened'; n?: number; line?: number }[];
   /** Earlier user requests, first line only, when the full messages did not fit. */
   earlier: string[];
+  /** The whole conversation in a file the destination may read (never the parts the user left out). */
+  record?: { file: string; messages: number; lines: number } | null;
+  /** What the recent commands printed and the recent edits changed, as far as it fits. */
+  workOutput?: { runtime: string | null; title: string; text: string }[];
+  /** The attached documents themselves (text, and paths of read-only copies). */
+  documents?: string;
+  /** Side Chat: what the main conversation's agent is doing at this moment. */
+  live?: string;
+  /** The destination is this conversation's own agent, whose earlier session could not be reopened. */
+  recovery?: boolean;
   /** Recorded tool activity (what tools reported), newest last. */
   toolActivity: { runtime: string | null; name: string; status: string }[];
   /** Turns that ended early (stopped or failed): their last operations may be incomplete. */
@@ -145,6 +165,7 @@ export type HandoffRecord = {
 
 export interface HandoffOperations {
   'handoff.prepare': { input: { chatId: string; workspaceId?: string; runtime: CodingRuntime; options?: HandoffOptions }; output: HandoffPreview };
-  'handoff.approve': { input: { id: string; text: string }; output: { chatId: string; runtime: CodingRuntime } };
+  /** `text`: only when the user edited it; otherwise exactly the previewed package is used. */
+  'handoff.approve': { input: { id: string; text?: string }; output: { chatId: string; runtime: CodingRuntime } };
   'handoff.cancel': { input: { id: string }; output: boolean };
 }

@@ -810,3 +810,7 @@
 .handoff-custom .check-row { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; }
 .handoff-messages { max-height: 180px; overflow: auto; }
 .handoff-custom label:not(.check-row) { display: grid; gap: 4px; font-size: 12px; }
+
+.handoff-record { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.handoff-record span { display: grid; gap: 2px; }
+.handoff-record small { color: var(--secondary); font-size: 12px; }

@@ -95,10 +95,12 @@ test('Maximum on a smaller window: newest messages stay original, older ones are
   }
 });
 
-test('Maximum: very long single messages are cut with an explicit marker, never silently', async () => {
-  const { f, handoffs, chat } = await setup({ tokens: 400_000 });
+test('Maximum: a very long message goes whole when it fits, and is cut with an explicit marker when it does not', async () => {
+  const { f, handoffs, chat, window } = await setup({ tokens: 400_000 });
   try {
     const id = chat([['user', 'Analyse this log.'], ['assistant', `Line\n${'x'.repeat(50_000)}`]]);
+    assert.ok((await handoffs.prepare(id, undefined, 'claude-code')).text.includes('x'.repeat(50_000)));
+    window.tokens = 18_000;
     const p = await handoffs.prepare(id, undefined, 'claude-code');
     assert.match(p.text, /more characters not included; the full text stays in Milo/);
   } finally {

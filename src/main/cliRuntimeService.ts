@@ -25,7 +25,7 @@ import type { ApprovalMcpServer, PermissionRequest } from './approvalMcp';
 import { answerSummary, claudeAnswerInput, claudeQuestionItems, codexQuestionItems, validateAnswers, type AgentQuestion, type QuestionAnswers } from '../shared/questions';
 import type { RouteCredential } from './cliRuntimeEnv';
 import { acpResourceAllowed } from './antigravityAdapter';
-import { claudeAction, reviewAction, type AgentAction } from './approvalPolicy';
+import { claudeAction, readsOnly, reviewAction, type AgentAction } from './approvalPolicy';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { CursorAcp, cursorEnvironment, cursorModels, type CursorLaunch } from './cursorAcp';
@@ -109,6 +109,10 @@ type ChatRun = {
   lease?: string | null;
   awaitingStopConfirmation?: boolean;
   dispatch?: TurnDispatch;
+  /** This turn's message as the user sent it (with attachments), without any context in front. */
+  request?: { messageId: string; body: string; workspaceId?: string };
+  /** Steps of a long turn that left the live list; saved with the message. */
+  earlierActivity?: CliActivity[];
 };
 
 export type SecretStore = {
@@ -118,6 +122,18 @@ export type SecretStore = {
   remove: (runtime: CliRuntimeId) => Promise<void>;
 };
 
+/** How much of one step's output or diff is saved with the conversation. */
+const SAVED_DETAIL = 60_000;
+/** Keep the start and, mostly, the end: errors and results come last. */
+export const middleCut = (text: string, max: number) => {
+  if (text.length <= max) return text;
+  const head = Math.floor(max * 0.3);
+  return `${text.slice(0, head)}\n[… ${(text.length - max).toLocaleString('en-US')} characters left out …]\n${text.slice(-(max - head))}`;
+};
+/** The agent refused a message because it does not fit its context window or its input limit. */
+export const tooLong = (message: string) =>
+  /prompt is too long|context[ _]?(window|length)[ _]?(exceeded|is full)|exceeds? (the|its|your) (model.?s )?(maximum )?(context|length)|ran out of room|maximum context length|input[ _]too[ _]large|input is too long|too many tokens|contextWindowExceeded/i.test(message);
+
 /** Saved in the same shape as OpenCode tool events, so history renders with the existing view. */
 const savedTools = (activity: CliActivity[]) =>
   activity.map((a) => ({
@@ -125,7 +141,7 @@ const savedTools = (activity: CliActivity[]) =>
     name: a.title.slice(0, 300),
     status: a.status || a.kind,
     target: '',
-    detail: (a.diff || a.text).slice(0, 20000),
+    detail: middleCut(a.diff || a.text, SAVED_DETAIL),
     kind: a.kind,
     ...(a.command !== undefined ? { command: a.command.slice(0, 2000) } : {}),
     ...(a.exitCode !== undefined ? { exitCode: a.exitCode } : {}),
@@ -222,6 +238,8 @@ export class CliRuntimeService {
       plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null;
       /** Conversation projects (v0.10.6): each conversation's own folder, or none. */
       projects?: () => Pick<ConversationProjects, 'get' | 'set' | 'root'> | null;
+      /** The whole conversation, for an agent whose earlier session is gone (`exclude`: the message being sent). */
+      recover?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, exclude: string) => Promise<{ text: string; files: string[] } | null>;
     },
   ) {}
 
@@ -929,6 +947,7 @@ export class CliRuntimeService {
     run.lease = lease;
     try {
       const saved = this.repo.addRuntimeMessage(chatId, 'user', text, { runtime });
+      run.request = { messageId: saved.id, body: attached?.block ? `${text}\n\n${attached.block}` : text, workspaceId };
       if (attached) attached.saved(saved.id);
       // Saved now (a new conversation was only a draft): the lease can be recorded as crash evidence.
       if (lease) this.deps.leases!.persist(lease);
@@ -937,6 +956,7 @@ export class CliRuntimeService {
       run.lease = null;
       throw e;
     }
+    run.earlierActivity = [];
     Object.assign(s, { phase: 'running', text: '', activity: [], error: '', issue: null, mode });
     const startedAt = Date.now();
     const queued = this.repo.setting<{ handoffId?: string } | null>(`chat.pendingContext/${chatId}/${runtime}`, null);
@@ -948,7 +968,7 @@ export class CliRuntimeService {
     // An approved handoff rides along with this message (the saved message stays the user's own words).
     const context = HandoffService.consume(this.repo, chatId, runtime);
     for (const f of [...(attached?.files || []), ...this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, [])]) run.attachedFiles.add(path.resolve(f).toLowerCase());
-    const body = attached?.block ? `${text}\n\n${attached.block}` : text;
+    const body = run.request!.body;
     const sent = context ? withContext(context, body) : body;
     const dispatch: TurnDispatch = { submitted: false };
     run.dispatch = dispatch;
@@ -961,6 +981,25 @@ export class CliRuntimeService {
       if (run.dispatch === dispatch) this.finish(run, { type: 'failed' }, issue('runtime', `${runtimeLabel[runtime]} could not start`, (e as Error).message));
     }
     return this.state(runtime, chatId);
+  }
+
+  /**
+   * The agent's earlier session is gone (its own clean-up, a reinstall): a new one starts with the
+   * whole conversation as Milo saved it, instead of with an agent that remembers nothing.
+   */
+  private async recovered(run: ChatRun, text: string) {
+    const s = run.state;
+    const name = runtimeLabel[s.runtime];
+    const request = run.request;
+    const context = request && this.deps.recover ? await this.deps.recover(s.chatId, request.workspaceId, s.runtime, request.messageId).catch(() => null) : null;
+    for (const f of context?.files || []) run.attachedFiles.add(path.resolve(f).toLowerCase());
+    this.activity(run, {
+      id: randomUUID(),
+      kind: 'notice',
+      title: `Started a new ${name} session`,
+      text: context ? `${name} could not reopen its earlier session, so Milo gave the new one this conversation’s saved history.` : `${name} could not reopen the previous session. Milo’s saved history is unchanged.`,
+    });
+    return context ? withContext(context.text, request!.body) : text;
   }
 
   private canPrepare(run: ChatRun, dispatch: TurnDispatch) {
@@ -986,6 +1025,7 @@ export class CliRuntimeService {
         const { params } = request;
         // Extra access, or a command Codex wants to run outside its own sandbox.
         const beyond = Boolean(params.grantRoot || params.networkApprovalContext || params.additionalPermissions);
+        if (!beyond && request.kind === 'command' && readsOnly(run.attachedFiles, String(params.command || ''), 'unknown') && run.state.turn === 'running') return 'accept';
         const verdict = await this.review(run, root, beyond
           ? { kind: 'other' }
           : request.kind === 'command'
@@ -1021,7 +1061,8 @@ export class CliRuntimeService {
       } catch {
         if (!this.canPrepare(run, dispatch)) return;
         // The provider no longer has the session: say so, keep history, start a new thread.
-        s.activity.push({ id: randomUUID(), kind: 'notice', title: 'Started a new Codex session', text: 'Codex could not reopen the previous session. Milo’s saved history is unchanged.' });
+        text = await this.recovered(run, text);
+        if (!this.canPrepare(run, dispatch)) return;
         threadId = null;
       }
     }
@@ -1053,7 +1094,7 @@ export class CliRuntimeService {
     const i = list.findIndex((a) => a.id === item.id);
     if (i >= 0) list[i] = { ...list[i], ...item, text: item.text || list[i].text };
     else list.push(item);
-    if (list.length > 200) list.splice(0, list.length - 200);
+    if (list.length > 200) (run.earlierActivity ||= []).push(...list.splice(0, list.length - 200));
   }
 
   private codexEvent(run: ChatRun, method: string, p: any) {
@@ -1195,7 +1236,8 @@ export class CliRuntimeService {
         await acp.loadSession(sessionId, root, events, cursorPlugins);
       } catch {
         if (!this.canPrepare(run, dispatch)) return;
-        s.activity.push({ id: randomUUID(), kind: 'notice', title: 'Started a new Cursor session', text: 'Cursor could not reopen the previous session. Milo’s saved history is unchanged.' });
+        text = await this.recovered(run, text);
+        if (!this.canPrepare(run, dispatch)) return;
         sessionId = null;
       }
     }
@@ -1318,12 +1360,12 @@ export class CliRuntimeService {
     return decision === 'decline' ? reject?.optionId || null : allowOnce?.optionId || null;
   }
 
-  private async sendClaude(run: ChatRun, dispatch: TurnDispatch, root: string, workspaceId: string | null, text: string) {
+  private async sendClaude(run: ChatRun, dispatch: TurnDispatch, root: string, workspaceId: string | null, text: string, fresh = false) {
     const s = run.state;
     const detection = this.detections.get('claude-code')!;
     const row = this.repo.runtimeSession(s.chatId, s.runtime);
-    const sessionId = row?.nativeId || randomUUID();
-    const resume = Boolean(row?.nativeId);
+    const sessionId = (!fresh && row?.nativeId) || randomUUID();
+    const resume = !fresh && Boolean(row?.nativeId);
     const registered = await this.deps.approvals.register((request) => this.claudePermission(run, root, request));
     const { release } = registered;
     if (!this.canPrepare(run, dispatch)) { release(); return; }
@@ -1417,6 +1459,14 @@ export class CliRuntimeService {
         if (run.claudeTurn !== turn) return;
         run.claudeTurn = null;
         if (this.confirmLateStop(run)) return;
+        // Claude Code deletes old sessions by itself: go on in a new one, once, with the saved conversation.
+        if (resume && s.turn === 'running' && !s.text && s.issue && /no conversation found/i.test(s.issue.message)) {
+          s.issue = null;
+          void this.recovered(run, text)
+            .then((again) => (this.canPrepare(run, dispatch) ? this.sendClaude(run, dispatch, root, workspaceId, again, true) : undefined))
+            .catch((e: Error) => run.dispatch === dispatch && this.finish(run, { type: 'failed' }, issue('runtime', 'Claude Code could not start', e.message)));
+          return;
+        }
         this.denyAll(run);
         // After Stop, the exit is the confirmation. Otherwise a missing result or a failure exit is an error.
         if (s.turn === 'stopping' || turn.stopped) this.finish(run, { type: 'exit' });
@@ -1463,9 +1513,9 @@ export class CliRuntimeService {
     }
     if (run.state.mode === 'chat' && !/^(Read|Grep|Glob)$/.test(toolName))
       return { behavior: 'deny' as const, message: 'Chat mode is read-only. Switch to Work mode to make changes.' };
-    // Reading an attached PDF or image (Milo's read-only copy) is allowed in either mode.
+    // Reading Milo's own copies (attached PDFs and images, the conversation record) is allowed in either mode.
     const readTarget = ['file_path', 'path'].map((k) => input[k]).find((v): v is string => typeof v === 'string' && v.length > 0);
-    if (toolName === 'Read' && readTarget && run.attachedFiles.has(path.resolve(root, readTarget).toLowerCase())) return { behavior: 'allow' as const };
+    if (/^(Read|Grep)$/.test(toolName) && readTarget && run.attachedFiles.has(path.resolve(root, readTarget).toLowerCase())) return { behavior: 'allow' as const };
     // Reading in Chat mode needs no approval, only the folder check.
     if (run.state.mode === 'chat') {
       if (readTarget && !(await acpResourceAllowed(root, path.resolve(root, readTarget)))) return { behavior: 'deny' as const, message: 'That path is outside this conversation’s folder.' };
@@ -1478,6 +1528,7 @@ export class CliRuntimeService {
     const allowed = await Promise.all(paths.map((p) => acpResourceAllowed(root, p)));
     if (allowed.some((ok) => !ok)) return { behavior: 'deny' as const, message: 'That path is outside the open folder.' };
     const command = typeof input.command === 'string' ? input.command : '';
+    if (/^(Bash|PowerShell)$/.test(toolName) && !input.run_in_background && !input.dangerouslyDisableSandbox && readsOnly(run.attachedFiles, command, toolName === 'Bash' ? 'bash' : 'powershell')) return { behavior: 'allow' as const };
     const verdict = await this.review(run, root, claudeAction(toolName, input, paths));
     if (!verdict.ask) return { behavior: 'allow' as const };
     const decision = await this.ask(run, {
@@ -1665,13 +1716,19 @@ export class CliRuntimeService {
     this.denyAll(run);
     if (problem?.kind === 'authentication') this.markExpired(s.runtime, s.route);
     if (after.phase === 'error') {
-      const shown = problem || issue('runtime', `${runtimeLabel[s.runtime]} error`, `${runtimeLabel[s.runtime]} ended the turn without a result.`);
+      let shown = problem || issue('runtime', `${runtimeLabel[s.runtime]} error`, `${runtimeLabel[s.runtime]} ended the turn without a result.`);
+      if (tooLong(shown.message)) {
+        const shorter = Boolean(run.carriesHandoff) && !s.text && HandoffService.shrink(this.repo, s.chatId, s.runtime);
+        shown = issue('runtime', 'Too much for one message', shorter
+          ? `The conversation was larger than ${runtimeLabel[s.runtime]} accepts at once. Milo prepared a shorter version, and ${runtimeLabel[s.runtime]} can still read the whole conversation from a file. Send your message again.`
+          : `${runtimeLabel[s.runtime]} says this is longer than it can read at once (${shown.message.slice(0, 300)}). Choose a model with a larger window, or start a new chat.`);
+      }
       s.phase = 'error';
       s.issue = shown;
       s.error = shown.message;
       // Keep any partial answer, and always say why the turn ended.
       const content = s.text ? `${s.text}\n\n_${shown.title}: ${shown.message}_` : shown.message;
-      this.repo.addRuntimeMessage(s.chatId, 'assistant', content, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity), state: 'error' });
+      this.repo.addRuntimeMessage(s.chatId, 'assistant', content, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools([...(run.earlierActivity || []), ...s.activity]), state: 'error' });
       // Only a turn the runtime actually worked on counts as seen; a refused turn keeps the
       // queued context for the next message and the sync marker where it was.
       const accepted = Boolean(s.nativeId && run.dispatch?.submitted && (s.text || s.activity.some((item) => item.kind !== 'notice')));
@@ -1691,7 +1748,7 @@ export class CliRuntimeService {
           : '\n\n_Stopped by you._'
         : '';
     if (s.text || s.activity.length || note)
-      this.repo.addRuntimeMessage(s.chatId, 'assistant', s.text + note, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools(s.activity) });
+      this.repo.addRuntimeMessage(s.chatId, 'assistant', s.text + note, { runtime: s.runtime, modelId: s.model, toolEvents: savedTools([...(run.earlierActivity || []), ...s.activity]) });
     // A completed answer is evidence this model works here (the picker's "answered in Milo").
     if (after.phase !== 'stopped' && s.text) {
       const key = `cliRuntime.answered/${s.runtime}`;
@@ -1794,6 +1851,16 @@ export class CliRuntimeService {
       });
     }
     return out;
+  }
+
+  /** The unfinished reply in this conversation, for its Side Chat. */
+  live(chatId: string) {
+    const run = this.liveRun(chatId);
+    if (!run) return null;
+    const s = run.state;
+    const step = [...s.activity].reverse().find((a) => a.kind === 'command' || a.kind === 'file' || a.kind === 'tool');
+    const waiting = run.pending.size ? 'It is waiting for the user to approve a step.' : run.questions.size ? 'It is waiting for the user to answer a question.' : null;
+    return { runtime: s.runtime as string, text: s.text, doing: waiting || (step ? `Its latest step: ${(step.command || step.title).slice(0, 300)}${step.status ? ` [${step.status}]` : ''}` : null) };
   }
 
   /** Why this conversation cannot switch runtime right now, or null. */

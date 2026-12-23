@@ -55,6 +55,8 @@ import { execFile } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
 import { AccountHub } from './accountHub';
 import { HandoffService } from './handoffService';
+import { ContextArchive } from './contextArchive';
+import { ASSUMED_WINDOW } from '../shared/handoff';
 import { JevService } from './jevService';
 import { installCommand } from './cliDiscovery';
 import { assertSafeCursorArguments, cursorEnvironment } from './cursorAcp';
@@ -106,6 +108,7 @@ let nativeInstaller:AntigravityInstaller;
 let antigravitySetup: AntigravitySetup;
 let recovery:RecoveryService;
 let handoffs: HandoffService;
+let records: ContextArchive;
 let jev: JevService;
 let telemetry: TelemetryService;
 let projectIntel: ProjectIntelService;
@@ -886,11 +889,13 @@ async function dispatch(operation: Operation, input: any) {
         sideChats.forget(child);
         try {
           repository.removeChat(child);
+          await records.remove(child);
         } catch {}
       }
       sideChats.forget(input.id);
       await agents.forgetChat(input.id);
       antigravity.forget(input.id);
+      await records.remove(input.id).catch(() => {});
       return repository.removeChat(input.id);
     }
     case 'chat.get':
@@ -1391,6 +1396,12 @@ if (ownInstance)
         // Created later in startup; read on each turn.
         plugins: () => plugins ?? null,
         projects: () => conversationProjects ?? null,
+        recover: async (chatId, workspaceId, runtime, exclude) => {
+          const own = await handoffs.recover(chatId, workspaceId, runtime, exclude);
+          const main = SideChatService.isSide(repository, chatId) ? await sideChats.again(chatId, workspaceId) : null;
+          if (!own && !main) return null;
+          return { text: [own?.text || '[Milo context recovery: this is a new session.]', main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
+        },
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),
@@ -1400,7 +1411,16 @@ if (ownInstance)
       setTimeout(() => cliRuntimes.restoreConnections(), 2000).unref();
       jev = new JevService(repository, join(app.getPath('userData'), 'credentials'));
       await jev.load();
+      // Whole-conversation records agents may read when a switch cannot carry everything.
+      records = new ContextArchive(join(app.getPath('userData'), 'conversation-records'));
+      const windowOf = (chatId: string, runtime: CliRuntimeId) => {
+        const reported = cliRuntimes.contextWindow(chatId, runtime);
+        const assumed = ASSUMED_WINDOW[runtime];
+        return reported || (assumed ? { tokens: assumed, source: `assumed until ${runtimeLabel[runtime]} reports its own after a first reply` } : null);
+      };
       handoffs = new HandoffService(repository, workspace, {
+        archive: records,
+        documents: (messages, budget) => attachments.documents(messages, budget),
         runtimeOf: (chatId) => antigravity.runtime(chatId),
         projectScope: (chatId) => {
           const project = conversationProjects.get(chatId);
@@ -1421,13 +1441,16 @@ if (ownInstance)
         destination: async (runtime, chatId) => {
           if (runtime === 'antigravity')
             return { blocked: 'Coding with Antigravity is not available yet in Milo (its tool restrictions are not verified, and Google does not allow personal sign-in for third-party apps).', contextWindow: null, mode: null };
-          if (runtime === 'opencode') return { blocked: null, contextWindow: null, mode: null };
+          if (runtime === 'opencode') {
+            const window = agents?.contextWindowFor(chatId);
+            return { blocked: null, contextWindow: window?.tokens ?? null, windowSource: window?.source, mode: null };
+          }
           const status = await cliRuntimes.status(runtime, false);
           if (!status.detection.installed) return { blocked: `${runtimeLabel[runtime]} is not installed. Choose it in the model picker to install and connect it first.`, contextWindow: null, mode: null };
           if (!status.gate.executionEnabled) return { blocked: status.gate.reason, contextWindow: null, mode: null };
           if (!status.account.signedIn && !status.keyPresent)
             return { blocked: `${runtimeLabel[runtime]} is not connected. Choose it in the model picker and Connect first; nothing was shared.`, contextWindow: null, mode: null };
-          const window = cliRuntimes.contextWindow(chatId, runtime);
+          const window = windowOf(chatId, runtime);
           return { blocked: null, contextWindow: window?.tokens ?? null, windowSource: window?.source, mode: status.gate.workEnabled ? null : 'chat' };
         },
       });
@@ -1435,8 +1458,10 @@ if (ownInstance)
         handoffs,
         runtimeOf: (chatId) => antigravity.runtime(chatId),
         busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
-        window: (chatId, runtime) => ((SIDE_RUNTIMES as readonly string[]).includes(runtime) ? cliRuntimes.contextWindow(chatId, runtime as 'codex') : null),
+        window: (chatId, runtime) => ((SIDE_RUNTIMES as readonly string[]).includes(runtime) ? windowOf(chatId, runtime as 'codex') : null),
         documents: (messages) => attachments.documents(messages),
+        live: (chatId) => cliRuntimes.live(chatId) || agents?.live(chatId) || null,
+        writeRecord: (file, text) => records.write(file, text),
       });
       conversationProjects = new ConversationProjects(repository, {
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
@@ -1447,6 +1472,7 @@ if (ownInstance)
         },
         busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
+        dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
       });
       plugins = new PluginService(repository, {
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'plugins')),
