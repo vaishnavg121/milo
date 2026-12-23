@@ -143,7 +143,7 @@ export async function cliRuntimeJourney(
   await claudeConnect.getByRole('button', { name: 'Use this sign-in', exact: true }).click();
   await expect(claudeConnect).toBeHidden({ timeout: 20000 });
   await claudeChip.click();
-  await expect(page.getByRole('option', { name: /Opus \(alias\).*not verified yet/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Opus \(alias\).*confirmed after its first reply/ })).toBeVisible();
   await page.getByRole('option', { name: /Opus \(alias\)/ }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Work', exact: true }).click();

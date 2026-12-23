@@ -24,6 +24,7 @@ import { cliModelReadiness } from '../../../shared/readiness';
 import { HandoffPanel } from './HandoffPanel';
 import { QuestionCard } from './QuestionCard';
 import { AgentEventView } from './AgentEventView';
+import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
 import { Brand, Button } from './ui';
 import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
@@ -226,7 +227,7 @@ function CliPicker({
           />
           <span>
             <strong>{m.name}</strong>
-            <small>{[m.verified ? name : `${name} · not verified yet`, m.isDefault ? 'default' : '', m.fixedEffort ? `effort ${m.fixedEffort}, fixed by ${name}` : ''].filter(Boolean).join(' · ')}</small>
+            <small>{[m.verified ? name : `${name} · confirmed after its first reply`, m.isDefault ? 'default' : '', m.fixedEffort ? `effort ${m.fixedEffort}, fixed by ${name}` : ''].filter(Boolean).join(' · ')}</small>
           </span>
           {m.id === state?.model && <Check size={15} aria-label="Current model" />}
         </button>
@@ -542,7 +543,9 @@ export function CliRuntimePanel({
   const notice = state?.notice || { kind: 'none' as const };
   const signedOut = Boolean(state?.account.checked && !state.account.signedIn);
   const status: { text: string; tone: 'muted' | 'error' | 'warning'; actions?: ReactNode } =
-    notice.kind === 'quiet'
+    live && state?.turn !== 'stopping' && (state?.questions.length || state?.approvals.length)
+      ? { text: state.questions.length ? `${name} is waiting for your answer. It stays open until you answer or stop.` : `${name} is waiting for your approval.`, tone: 'muted' }
+      : notice.kind === 'quiet'
       ? {
           text: noticeText(name, notice),
           tone: 'warning',
@@ -642,9 +645,7 @@ export function CliRuntimePanel({
           <article className="message agent-message cli-live" aria-label={`${name} is working`}>
             <div className="note-avatar"><Brand size={22} /></div>
             <div className="message-body">
-              {state!.activity.map((item) => (
-                <ActivityCard key={item.id} item={item} runtime={runtime} />
-              ))}
+              <AgentSteps steps={state!.activity} current={(item) => item.command || item.title} render={(item) => <ActivityCard item={item} runtime={runtime} />} />
               {state!.text ? (
                 <Suspense fallback={<p className="cli-stream">{state!.text}</p>}>
                   <div className="cli-stream">
@@ -652,7 +653,7 @@ export function CliRuntimePanel({
                   </div>
                 </Suspense>
               ) : (
-                <p className="muted">Waiting for {name}’s first output…</p>
+                <p className="muted">{state!.questions.length ? `${name} is waiting for your answer.` : state!.approvals.length ? `${name} is waiting for your approval.` : `Waiting for ${name}’s first output…`}</p>
               )}
             </div>
           </article>

@@ -6,7 +6,7 @@ import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
 import { AgentPanel } from './AgentPanel';
 import { useAccounts } from './AccountPanel';
-import { Button, IconButton } from './ui';
+import { Button, Dialog, IconButton } from './ui';
 import type { RuntimeControl } from './SessionToolbar';
 import type { Message } from '../../../shared/contracts';
 import { ChatScope } from '../chatScope';
@@ -60,6 +60,7 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
   const [preview, setPreview] = useState<SideContextPreview | null>(null);
   const [inspecting, setInspecting] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState('');
   const [picking, setPicking] = useState<string[] | null>(null);
@@ -265,13 +266,16 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
       await refresh();
       openFull(active.id);
     });
-  const rename = () =>
+  const rename = () => {
+    setMenu(false);
+    if (active) setRenaming({ id: active.id, title: active.title });
+  };
+  const saveName = () =>
     void attempt(async () => {
-      setMenu(false);
-      if (!active) return;
-      const title = window.prompt('Side chat name', active.title)?.trim();
-      if (!title) return;
-      await request('chat.update', { id: active.id, title: title.slice(0, 100) });
+      const title = renaming?.title.trim();
+      if (!renaming || !title) return;
+      await request('chat.update', { id: renaming.id, title });
+      setRenaming(null);
       await load();
     });
 
@@ -324,6 +328,28 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
         )}
       </div>
       {error && <p role="alert" className="inline-error">{error}</p>}
+      {renaming && (
+        <Dialog title="Rename side chat" close={() => setRenaming(null)}>
+          <form
+            className="dialog-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveName();
+            }}
+          >
+            <label>
+              Side chat name
+              <input autoFocus value={renaming.title} maxLength={100} required onChange={(e) => setRenaming({ ...renaming, title: e.target.value })} />
+            </label>
+            <div className="dialog-actions">
+              <Button type="button" onClick={() => setRenaming(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" disabled={!renaming.title.trim()}>Save name</Button>
+            </div>
+          </form>
+        </Dialog>
+      )}
       {!active ? (
         <div className="side-chat-empty">
           {list.length === 0 && autoCreated.current && !error ? (

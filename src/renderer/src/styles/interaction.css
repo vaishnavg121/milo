@@ -721,6 +721,41 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
   color: var(--danger);
   border-color: color-mix(in srgb, var(--danger) 40%, transparent);
 }
+.agent-steps {
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+.agent-steps > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.agent-steps > summary > svg {
+  flex: none;
+}
+.agent-steps-count {
+  flex: none;
+  color: var(--text);
+}
+.agent-steps-now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-steps-list {
+  max-height: min(360px, 45vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 10px 8px;
+  border-top: 1px solid var(--border);
+}
 .event-paths {
   margin: 4px 0;
   font-size: var(--text-sm);

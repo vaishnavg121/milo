@@ -18,7 +18,8 @@
   --accent-text: #c5b5f0;
   --sage-text: #afc9b6;
   --on-accent: #111111;
-  --success: var(--sage-text);
+  /* Always green, whatever the theme's colours: it means ready, signed in or done. */
+  --success: #7fcf9a;
   --danger: #efa7ac;
   --on-danger: #ffffff;
   --window-danger-bg: #b5364a;
@@ -73,6 +74,7 @@
   --secondary: #42495d;
   --muted: #596175;
   --faint: #636a7d;
+  --success: #1f7a45;
   --danger: #a62d43;
   --shadow-color: #454963;
   --syntax-keyword: #704395;

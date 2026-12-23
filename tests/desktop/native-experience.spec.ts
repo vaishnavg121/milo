@@ -100,6 +100,9 @@ test('rich reply (FIXTURE events): Markdown, code, table, math, diagrams, image,
     // Activity: plan checklist, failing command with its exit code (ANSI removed), file change with its diff.
     await expect(history.getByLabel('Plan')).toContainText('1 of 3 done');
     await expect(history.locator('.event-exit.is-error')).toHaveText('exit 1');
+    // The steps are folded into one line until opened.
+    await expect(history.locator('.agent-steps-count')).toContainText('1 failed');
+    await history.locator('.agent-steps > summary').click();
     const command = history.locator('details.event-command').first();
     await command.locator('summary').click();
     await expect(command.locator('pre')).not.toContainText('\u001b');

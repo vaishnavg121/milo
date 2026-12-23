@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { FileArchive, FileImage, FileText, X } from 'lucide-react';
 import type { Attachment } from '../../../shared/attachments';
 import { request } from '../state';
 import { Button, Dialog } from './ui';
@@ -116,10 +117,9 @@ export function AttachmentTray({
                     .catch((e) => setError(e.message));
               }}
             >
-              {item.kind === 'image' ? '▧' : item.kind === 'archive' ? '▤' : '▱'} {item.name}
-              <small>
-                {(item.size / 1024).toFixed(1)} KB · {item.kind}
-              </small>
+              {item.kind === 'image' ? <FileImage size={16} aria-hidden="true" /> : item.kind === 'archive' ? <FileArchive size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />}
+              <span>{item.name}</span>
+              <small>{item.size < 1024 * 1024 ? `${Math.max(1, Math.round(item.size / 1024))} KB` : `${(item.size / 1024 / 1024).toFixed(1)} MB`}</small>
             </button>
             <button
               type="button"
@@ -129,7 +129,7 @@ export function AttachmentTray({
                 void request('attachment.remove', { chatId, id: item.id }).then(reload)
               }
             >
-              ×
+              <X size={14} aria-hidden="true" />
             </button>
           </div>
         ))}

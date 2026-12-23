@@ -14,6 +14,8 @@
   flex-direction: column;
 }
 .history-frame > .history-scroll {
+  /* Hidden text in messages (formulas) is positioned: it must scroll with them, not stretch the page. */
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
@@ -31,6 +33,7 @@
   flex: 1 0 auto;
 }
 .history-scroll > .cli-approval,
+.history-scroll > .question-card,
 .history-scroll > .permission-content,
 .history-scroll > .connection-recovery,
 .history-scroll > .recovery-panel,
@@ -80,6 +83,14 @@
   flex-wrap: nowrap;
   min-width: 0;
 }
+/* Attached files take their own row above the controls. */
+.has-history-frame .composer-bottom:has(.attachment-chip) {
+  flex-wrap: wrap;
+}
+.has-history-frame .composer-bottom:has(.attachment-chip) .session-toolbar {
+  flex: 1 1 0;
+  max-width: max-content;
+}
 .has-history-frame .composer-bottom .session-toolbar {
   flex: 0 1 auto;
   min-width: 0;
@@ -98,6 +109,74 @@
 .has-history-frame .composer-bottom > .context-chip,
 .has-history-frame .composer-bottom > .cli-usage {
   flex-shrink: 0;
+}
+
+/* A file: icon, name and size on one line. */
+.has-history-frame .attachment-chips:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+.has-history-frame .attachment-chip {
+  max-width: min(300px, 100%);
+  background: var(--raised);
+}
+.has-history-frame .attachment-chip > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 4px 6px 10px;
+}
+.has-history-frame .attachment-chip svg {
+  flex: none;
+}
+.has-history-frame .attachment-chip span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.has-history-frame .attachment-chip small {
+  display: inline;
+  flex: none;
+  margin: 0;
+  font-size: 11px;
+}
+.has-history-frame .attachment-chip > button:last-child {
+  display: inline-flex;
+  flex: none;
+  padding: 6px 8px;
+}
+
+/* The scrollbar sits at the edge of the chat, clear of the text; messages line up with the composer. */
+.clean-conversation .conversation-agent.has-history-frame {
+  --chat-gap: clamp(16px, 2.4vw, 36px);
+  padding-inline: var(--chat-gap);
+}
+.clean-conversation .has-history-frame > .history-frame {
+  margin-inline: calc(-1 * var(--chat-gap));
+}
+.clean-conversation .history-frame > .history-scroll {
+  padding-inline: var(--chat-gap) calc(var(--chat-gap) - 10px);
+  scrollbar-gutter: stable;
+}
+
+/* The hidden Copy row already separates messages. */
+.clean-conversation .has-history-frame .message {
+  margin-bottom: 8px;
+  padding: 10px 0;
+}
+
+/* Copy stays out of the way until you point at the message or reach it with the keyboard. */
+.has-history-frame .message .copy-message {
+  opacity: 0;
+  margin: 0;
+  transition: opacity var(--fast);
+}
+.has-history-frame .message:hover .copy-message,
+.has-history-frame .message .copy-message:focus-visible {
+  opacity: 1;
 }
 
 /* Send and Stop: one footprint. */
