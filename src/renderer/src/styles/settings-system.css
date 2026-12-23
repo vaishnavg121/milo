@@ -17,7 +17,7 @@
   --set-6: 32px;
   --set-card-x: 18px;
   --set-card-y: 16px;
-  --set-radius: 12px;
+  --set-radius: var(--radius);
   --set-max: 920px;
   --set-control-h: 32px;
   --set-input-h: 34px;

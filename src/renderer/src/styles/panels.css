@@ -77,7 +77,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--accent-contrast, #fff);
   font-size: 11px;
@@ -170,7 +170,7 @@
   overflow: auto;
   margin: 0;
   padding: 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--hover);
 }
 .side-pick ul {
@@ -232,27 +232,15 @@
   flex-direction: column;
   min-height: 0;
   border: 1px solid var(--border-strong);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow);
   overflow: hidden;
   outline: none;
-  animation: anchored-in 120ms var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
 }
 .anchored-popover.is-sheet {
-  border-radius: 12px;
-}
-@keyframes anchored-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .anchored-popover {
-    animation: none;
-  }
+  border-radius: var(--radius);
 }
 .workspace-hub {
   display: flex;
@@ -320,7 +308,7 @@
   font: inherit;
   font-size: 12.5px;
   padding: 5px 9px;
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
   white-space: nowrap;
   transition: background 80ms, color 80ms;
@@ -432,7 +420,7 @@
   font-size: 11px;
   font-weight: 600;
   padding: 0 6px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--hover);
   color: var(--muted);
   text-transform: none;
@@ -449,7 +437,7 @@
   color: inherit;
   font: inherit;
   padding: 5px 6px;
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
   min-width: 0;
   transition: background 60ms;
@@ -519,7 +507,7 @@
   font: inherit;
   font-size: 11.5px;
   padding: 1px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
   transition: background 60ms, border-color 60ms;
 }
@@ -532,7 +520,7 @@
 }
 .hub-favicon {
   flex: 0 0 auto;
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   color: var(--muted);
 }
 .hub-dot {
@@ -581,7 +569,7 @@
   padding: 6px 8px;
   max-height: 220px;
   overflow: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--code-bg, var(--hover));
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -608,7 +596,7 @@
 }
 .hub-confirm {
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 8px 10px;
   margin: 0 0 8px;
   background: var(--hover);
@@ -701,7 +689,7 @@
   max-width: 360px;
 }
 .side-chat .welcome-suggestions button {
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 .side-chat .agent-configuration {
   margin: 8px 10px 10px;

@@ -8,11 +8,24 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const out = path.join(root, 'build', 'fonts');
+// The same list as BUNDLED_FONTS in src/shared/fontLibrary.ts (a unit test compares them).
 const FONTS = [
-  { id: 'inter', pkg: '@fontsource-variable/inter', family: 'Inter', category: 'sans-serif', variable: true },
-  { id: 'source-serif-4', pkg: '@fontsource-variable/source-serif-4', family: 'Source Serif 4', category: 'serif', variable: true },
+  { id: 'comic-relief', pkg: '@fontsource/comic-relief', family: 'Comic Relief', category: 'handwriting', variable: false },
   { id: 'comic-neue', pkg: '@fontsource/comic-neue', family: 'Comic Neue', category: 'handwriting', variable: false },
+  { id: 'comic-mono', pkg: '@fontsource/comic-mono', family: 'Comic Mono', category: 'monospace', variable: false },
+  { id: 'inter', pkg: '@fontsource-variable/inter', family: 'Inter', category: 'sans-serif', variable: true },
+  { id: 'nunito', pkg: '@fontsource-variable/nunito', family: 'Nunito', category: 'sans-serif', variable: true },
+  { id: 'quicksand', pkg: '@fontsource-variable/quicksand', family: 'Quicksand', category: 'sans-serif', variable: true },
+  { id: 'fredoka', pkg: '@fontsource-variable/fredoka', family: 'Fredoka', category: 'sans-serif', variable: true },
+  { id: 'poppins', pkg: '@fontsource/poppins', family: 'Poppins', category: 'sans-serif', variable: false },
+  { id: 'atkinson-hyperlegible', pkg: '@fontsource/atkinson-hyperlegible', family: 'Atkinson Hyperlegible', category: 'sans-serif', variable: false },
+  { id: 'source-serif-4', pkg: '@fontsource-variable/source-serif-4', family: 'Source Serif 4', category: 'serif', variable: true },
+  { id: 'lora', pkg: '@fontsource-variable/lora', family: 'Lora', category: 'serif', variable: true },
+  { id: 'shantell-sans', pkg: '@fontsource-variable/shantell-sans', family: 'Shantell Sans', category: 'handwriting', variable: true },
+  { id: 'caveat', pkg: '@fontsource-variable/caveat', family: 'Caveat', category: 'handwriting', variable: true },
   { id: 'jetbrains-mono', pkg: '@fontsource-variable/jetbrains-mono', family: 'JetBrains Mono', category: 'monospace', variable: true },
+  { id: 'cascadia-code', pkg: '@fontsource-variable/cascadia-code', family: 'Cascadia Code', category: 'monospace', variable: true },
+  { id: 'fira-code', pkg: '@fontsource-variable/fira-code', family: 'Fira Code', category: 'monospace', variable: true },
 ];
 
 rmSync(out, { recursive: true, force: true });
@@ -24,7 +37,7 @@ for (const f of FONTS) {
   const files = readdirSync(path.join(dir, 'files'));
   const pick = f.variable
     ? files.filter((n) => /-latin-wght-(normal|italic)\.woff2$/.test(n))
-    : files.filter((n) => /-latin-(300|400|700)-(normal|italic)\.woff2$/.test(n));
+    : files.filter((n) => /-latin-(300|400|500|600|700)-(normal|italic)\.woff2$/.test(n));
   if (!pick.length) throw new Error(`No latin files found for ${f.id}`);
   const target = path.join(out, f.id);
   mkdirSync(target, { recursive: true });

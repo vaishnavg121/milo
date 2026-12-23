@@ -200,7 +200,7 @@
 .interface-mode {
   display: flex;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 3px;
   gap: 2px;
 }
@@ -413,7 +413,7 @@
   display: flex;
   align-items: center;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   max-width: 240px;
   font-size: 11px;
   background: var(--code-bg);
@@ -458,7 +458,7 @@
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   padding: 5px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   z-index: 20;
   display: grid;
   min-width: 220px;
@@ -503,7 +503,7 @@
 .message-attachments span {
   padding: 5px 8px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
 }
 .setup-draft {
   grid-column: 1/-1;
@@ -514,7 +514,7 @@
   background: var(--code-bg);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 .clean-conversation .composer-area,
@@ -551,7 +551,7 @@
   font-size: 11px;
   padding: 7px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background: var(--code-bg);
   color: var(--text);
 }
@@ -611,14 +611,14 @@
   padding: 8px;
   background: var(--code-bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   color: var(--text);
 }
 .diagnostic-table {
   overflow: auto;
   max-height: 55vh;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 .diagnostic-table table {
   border-collapse: collapse;
@@ -694,7 +694,7 @@
   padding: 8px;
   background: var(--code-bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   color: var(--text);
 }
 

@@ -69,7 +69,7 @@
   margin: 0 8px;
   padding: 0 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
 }
 .project-search input {
@@ -109,7 +109,7 @@
   width: 100%;
   padding: 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   text-align: left;
@@ -235,7 +235,7 @@
 .hub-state-warning {
   margin: 0 0 8px;
   padding: 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--code-bg);
   font-size: 12px;
 }

@@ -8,8 +8,8 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { FontLibrary } from '../../src/main/fontLibrary';
-import { fontFaceCss, fontKind, readFontNames } from '../../src/shared/fontLibrary';
-import { familiesFromRegistry, normalizeTypography, withRecent } from '../../src/shared/typography';
+import { BUNDLED_FONTS, fontFaceCss, fontKind, readFontNames } from '../../src/shared/fontLibrary';
+import { COMIC_SANS, QUICK_FONTS, familiesFromRegistry, normalizeTypography, withRecent } from '../../src/shared/typography';
 
 const fontsDir = path.join(process.env.SystemRoot || 'C:\\Windows', 'Fonts');
 const woff2 = (n = 64) => {
@@ -152,4 +152,12 @@ test('host allowlist: a font URL anywhere else is refused before any request', a
   const lib = new FontLibrary({ userRoot: path.join(tmpdir(), 'unused'), bundledRoot: path.join(tmpdir(), 'unused'), fetch: fakeFetch(log, { 'https://api.fontsource.org/v1/fonts/patrick-hand': () => ({ ...meta('patrick-hand'), variants: { '400': { normal: { latin: { url: { woff2: 'https://evil.example/x.woff2' } } } } }, weights: [400], styles: ['normal'] }) }) as never });
   await assert.rejects(lib.download('patrick-hand'), /only from Fontsource/);
   assert.ok(!log.some((u) => u.includes('evil.example')));
+});
+
+test('the bundling script copies exactly the families the app lists, and every quick font is one of them', () => {
+  const script = readFileSync('scripts/bundle-fonts.mjs', 'utf8');
+  const copied = [...script.matchAll(/\{ id: '([^']+)', pkg: '([^']+)', family: '([^']+)', category: '([^']+)', variable: (true|false) \}/g)].map((m) => m.slice(1, 6).join('|'));
+  assert.deepEqual(copied, BUNDLED_FONTS.map((f) => [f.id, f.pkg, f.family, f.category, f.variable].join('|')));
+  const here = new Set([...BUNDLED_FONTS.map((f) => f.family), COMIC_SANS]);
+  assert.deepEqual(QUICK_FONTS.filter((f) => f.family && !here.has(f.family)), []);
 });

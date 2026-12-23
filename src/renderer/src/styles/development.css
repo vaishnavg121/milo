@@ -445,8 +445,8 @@
 .work-tool-menu {position:relative;}
 .work-tool-note {margin-top:4px;padding-top:7px;border-top:1px solid var(--border);line-height:1.45;}
 .work-tool-menu > .button {width:30px;min-height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;}
-.work-tool-list {position:absolute;top:calc(100% + 4px);right:0;z-index:40;width:250px;max-height:min(460px,70vh);overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:5px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgb(0 0 0 / 0.25);}
-.work-tool-list button {display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 10px;border-radius:7px;background:transparent;border:0;color:var(--text);font:inherit;font-size:13px;cursor:pointer;}
+.work-tool-list {position:absolute;top:calc(100% + 4px);right:0;z-index:40;width:250px;max-height:min(460px,70vh);overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:5px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);box-shadow:0 10px 30px rgb(0 0 0 / 0.25);}
+.work-tool-list button {display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 10px;border-radius:var(--radius-xs);background:transparent;border:0;color:var(--text);font:inherit;font-size:13px;cursor:pointer;}
 .work-tool-list button svg {flex:none;color:var(--muted);}
 .work-tool-list button small {margin-left:auto;color:var(--muted);font-size:11px;white-space:nowrap;}
 .work-tool-list button:hover:not(:disabled),.work-tool-list button:focus-visible {background:var(--selected);outline:none;}
