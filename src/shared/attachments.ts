@@ -1,3 +1,5 @@
+/** Files and folders one message can carry. */
+export const MAX_ATTACHMENTS = 50;
 export type Attachment = {
   id: string;
   name: string;

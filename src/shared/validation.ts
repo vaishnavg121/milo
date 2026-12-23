@@ -1,5 +1,7 @@
 import type { DockNode } from './dock';
 import { z } from 'zod';
+import { APPROVAL_LEVELS } from './approvalLevels';
+import { MAX_ATTACHMENTS } from './attachments';
 const id = z.uuid();
 // ---------------------------------------------------------------- plugins (v0.10.5)
 const pluginId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
@@ -279,7 +281,7 @@ export const schemas = {
   'accounts.status': z.strictObject({ refresh: z.enum(['antigravity', 'codex', 'claude-code', 'cursor']).optional() }).optional(),
   'cliRuntime.state': z.strictObject(cliChat),
   'cliRuntime.configure': z.strictObject({ ...cliChat, model: cliModelId.optional(), effort: z.string().trim().min(1).max(40).regex(/^[\w-]+$/).optional(), route: z.enum(['subscription', 'api-key']).optional() }),
-  'cliRuntime.send': z.strictObject({ ...cliChat, text: z.string().trim().min(1).max(60000), attachments: z.array(id).max(12).optional() }),
+  'cliRuntime.send': z.strictObject({ ...cliChat, text: z.string().trim().min(1).max(60000), attachments: z.array(id).max(MAX_ATTACHMENTS).optional() }),
   'cliRuntime.stop': z.strictObject(cliChat),
   'cliRuntime.answer': z.strictObject({
     runtime: z.enum(['codex', 'claude-code', 'cursor']),
@@ -393,7 +395,7 @@ export const schemas = {
     workspaceId: id,
     id,
     text: z.string().trim().min(1).max(30000),
-    attachments: z.array(id).max(12).optional(),
+    attachments: z.array(id).max(MAX_ATTACHMENTS).optional(),
     configuration: z.strictObject({
       providerId: z.string().min(1).max(200),
       modelId: z.string().min(1).max(200),
@@ -450,7 +452,7 @@ export const schemas = {
   'attachment.extract': z.strictObject({
     chatId: id,
     id,
-    names: z.array(z.string().min(1).max(500)).min(1).max(12),
+    names: z.array(z.string().min(1).max(500)).min(1).max(MAX_ATTACHMENTS),
   }),
   'chat.mode': z.strictObject({ id, mode: z.enum(['chat', 'work']) }),
   'chat.draft': z.strictObject({ id, text: z.string().max(100000) }),
@@ -472,7 +474,7 @@ export const schemas = {
   'message.save': z.strictObject({
     chatId: id,
     content: z.string().trim().min(1).max(100000),
-    attachments: z.array(id).max(12).optional(),
+    attachments: z.array(id).max(MAX_ATTACHMENTS).optional(),
   }),
   search: z.strictObject({ query: z.string().trim().max(200) }),
   'preferences.update': z.strictObject({
@@ -577,6 +579,7 @@ export const schemas = {
     sidebarCollapsed: z.boolean().optional(),
     sidebarMode: z.enum(['expanded', 'collapsed', 'hover']).optional(),
     sendWithEnter: z.boolean().optional(),
+    approvalLevel: z.enum(APPROVAL_LEVELS).optional(),
     chatHistoryCollapsed: z.boolean().optional(),
     themeStudio: themeStudioSchema.optional(),
     workspaceLayout: workspaceLayoutSchema.optional(),

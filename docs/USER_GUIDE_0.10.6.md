@@ -45,7 +45,7 @@ Select text in a reply (prose, code, a table or a formula) and choose **Ask Side
 
 Use **+** in the composer to attach files:
 
-- Text files (including Word documents, converted to text) are included in your message as content.
+- Text files (including Word and PowerPoint documents, converted to text) are included in your message as content.
 - PDFs and images are passed as Milo's read-only copies, which Claude Code can open.
 
 ## Plugins
