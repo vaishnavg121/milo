@@ -1833,10 +1833,13 @@ export class CliRuntimeService {
     // Starting Auto Mode is the user's word that ordinary work in this project may run without them.
     const chosen = this.unattended(run) ? 'serious' : this.repo.preferences().approvalLevel || 'ask';
     // Outside the agent's own sandbox, only commands that just read may run by themselves.
-    const level = unsandboxed && chosen === 'serious' ? 'commands' : chosen;
+    // An unattended Codex in Chat mode (the lead) has no file tools: it reads the project with commands,
+    // in its read-only sandbox. Codex asks before those too, and here nobody is there to answer.
+    const reads = Boolean(this.unattended(run)) && run.state.mode === 'chat' && action.kind === 'command' && !unsandboxed;
+    const level = chosen === 'serious' && (unsandboxed || reads) ? 'commands' : chosen;
     const verdict = await reviewAction(level, root, action);
     // Settling the checks took a moment: never allow an action for a turn that was stopped meanwhile.
-    if (run.state.turn !== 'running' || run.state.mode !== 'work') return { ask: true, why: verdict.why };
+    if (run.state.turn !== 'running' || (run.state.mode !== 'work' && !reads)) return { ask: true, why: verdict.why };
     if (!verdict.ask) {
       this.signal(run, { type: 'event', at: Date.now() });
       this.deps.telemetry?.event({ executionId: null, chatId: run.state.chatId, workspaceId: run.metrics?.workspaceId ?? null, actor: run.state.runtime, type: 'permission.automatic', detail: { kind: action.kind, level } });

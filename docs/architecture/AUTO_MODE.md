@@ -21,7 +21,7 @@ The owner's decisions (2026-12-24): the user gives a project statement, and the 
 
 ## Permissions without the user
 
-`CliRuntimeService` asks `unattended(chatId)`, which is set only while Auto Mode's own turn runs. The approval level is then "serious"; whatever would show a card is refused, and the agent is told why. Agents' questions are not answered. The sandboxes, the path checks and the read-only Chat mode are the same as always. With the user's switch, `npm install <names>` from the registry is allowed.
+`CliRuntimeService` asks `unattended(chatId)`, which is set only while Auto Mode's own turn runs. The approval level is then "serious"; whatever would show a card is refused, and the agent is told why. Agents' questions are not answered. The sandboxes, the path checks and the read-only Chat mode are the same as always, with one difference: a Codex lead may run commands that only read the project, because Codex has no other way to look at it and asks before each one. With the user's switch, `npm install <names>` from the registry is allowed.
 
 ## Limits
 

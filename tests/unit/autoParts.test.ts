@@ -1,12 +1,12 @@
 // The parts of Auto Mode that decide something: answers, picks, checks, installs and unattended approvals.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { autoPlanSchema, autoTestSchema, readAnswer, type AutoCandidate } from '../../src/shared/auto';
 import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/main/autoRouter';
-import { runCheck } from '../../src/main/autoChecks';
+import { changedSince, runCheck } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
 import { claudeLimit } from '../../src/main/claudeCodeRunner';
 
@@ -93,4 +93,16 @@ test('Claude Code’s limits: rejected and extra usage count as reached', () => 
   assert.equal(claudeLimit({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.4 })?.reached, false);
   assert.equal(claudeLimit({ status: 'rejected', rateLimitType: 'seven_day' })?.reached, true);
   assert.equal(claudeLimit({ status: 'allowed', rateLimitType: 'five_hour', isUsingOverage: true })?.reached, true);
+});
+
+test('files written with commands are found, but not old or generated ones', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'milo-changed-'));
+  try {
+    for (const dir of ['src', 'node_modules']) await mkdir(path.join(root, dir));
+    for (const file of ['old.js', 'src/new.js', 'node_modules/x.js']) await writeFile(path.join(root, file), 'x');
+    await utimes(path.join(root, 'old.js'), 1, 1);
+    assert.deepEqual(await changedSince(root, Date.now() - 60_000), [path.join('src', 'new.js')]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

@@ -24,7 +24,7 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
   delay(500);
   const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1' };
   const start = async () => {
-    const app = await electron.launch({ args: ['.'], env });
+    const app = await electron.launch({ args: ['.', ...(shots ? ['--force-device-scale-factor=2'] : [])], env });
     const page = await app.firstWindow();
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });

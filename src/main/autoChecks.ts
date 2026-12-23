@@ -1,10 +1,30 @@
 import { execFile, spawn } from 'node:child_process';
-import { stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { AutoCheck, AutoCheckResult } from '../shared/auto';
 import { AUTO_LIMITS } from '../shared/auto';
 import { acpResourceAllowed } from './antigravityAdapter';
 import { installsPackages, isSingleCommand, reviewAction } from './approvalPolicy';
+
+/** Folders that installs and builds fill: their files say nothing about what an agent wrote. */
+const GENERATED = /^(\.git|node_modules|dist|build|out|target|coverage|__pycache__|\.venv|venv|\.next|\.cache)$/;
+
+/** Project files written since `since`. Agents also write with commands, which their own file lists leave out. */
+export async function changedSince(root: string, since: number, max = 200): Promise<string[]> {
+  const found: string[] = [];
+  const folders = [''];
+  for (let seen = 0; folders.length && found.length < max && seen < 20_000; ) {
+    const folder = folders.shift()!;
+    for (const entry of await readdir(path.join(root, folder), { withFileTypes: true }).catch(() => [])) {
+      seen++;
+      const name = path.join(folder, entry.name);
+      if (entry.isDirectory()) {
+        if (!GENERATED.test(entry.name)) folders.push(name);
+      } else if (entry.isFile() && ((await stat(path.join(root, name)).catch(() => null))?.mtimeMs ?? 0) >= since) found.push(name);
+    }
+  }
+  return found.slice(0, max);
+}
 
 const KEPT = 6000;
 /** The end of the output, where results and errors are. */

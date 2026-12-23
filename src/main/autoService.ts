@@ -1,9 +1,10 @@
+import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Repository } from './database';
 import type { CliRuntimeService, TurnResult, Unattended } from './cliRuntimeService';
 import type { ConversationProjects } from './conversationProjects';
 import { AutoRouter, describeModel, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
-import { runCheck } from './autoChecks';
+import { changedSince, runCheck } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { goOn, leadBrief, planRequest, reviewRequest, stepPrompt, testRequest, unreadable, workerRules } from './autoPrompts';
 import {
@@ -468,10 +469,14 @@ export class AutoService {
     step.attempts.push(attempt);
     this.log(run, `“${step.title}” goes to ${agentName(pick)}. ${pick.why}`);
     const { result, refused } = await this.turn(run, signal, pick, attempt.chatId, text);
+    const project = this.deps.projects.get(run.chatId);
+    const root = project.kind === 'folder' && project.available ? project.path : null;
+    // File systems keep times less exactly than the clock does.
+    const written = root ? await changedSince(root, Date.parse(attempt.startedAt) - 1000) : [];
     Object.assign(attempt, {
       endedAt: new Date().toISOString(),
       report: result.text.slice(-20_000),
-      files: result.files.slice(0, 200),
+      files: [...new Set([...result.files.map((f) => (root && path.isAbsolute(f) ? path.relative(root, f) : f)), ...written])].slice(0, 200),
       refused: refused.slice(0, 50),
       problem: result.outcome === 'complete' ? '' : result.issue?.message || 'The turn was stopped before it was finished.',
     });
