@@ -440,7 +440,7 @@ export const schemas = {
   'project.remove': z.strictObject({ id }),
   'directory.choose': empty,
   'preview.action': z.strictObject({
-    action: z.enum(['open', 'back', 'forward', 'reload', 'stop', 'hide', 'state', 'popup', 'zoom-in', 'zoom-out', 'zoom-reset']),
+    action: z.enum(['open', 'back', 'forward', 'reload', 'stop', 'hide', 'state', 'popup', 'zoom-in', 'zoom-out', 'zoom-reset', 'dismiss']),
     id: previewId.optional(),
     url: z.string().max(2048).optional(),
   }),

@@ -1,6 +1,6 @@
 import { wheelZoom } from '../../shared/zoom';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import { LoaderCircle, Maximize2, Minimize2, X } from 'lucide-react';
 import { MiloProvider, request, useMilo, type Route } from './state';
 import { ErrorBoundary, Brand, Button } from './components/ui';
 import { Shell, TitleBar } from './components/Shell';
@@ -429,20 +429,6 @@ function Desktop() {
             />
           )}
           <div className={tool && route.page === 'chat' ? 'conversation-dock' : 'workspace-host'}>
-            {tool && route.page === 'chat' && (
-              <header className="dock-heading">
-                <strong>Work tools</strong>
-                <button
-                  aria-label={dockMax ? 'Restore chat and tools' : 'Maximize work area'}
-                  onClick={() => setDockMax((v) => !v)}
-                >
-                  {dockMax ? 'Restore layout' : 'Maximize'}
-                </button>
-                <Button aria-label="Close tools" onClick={() => setTool(null)}>
-                  ×
-                </Button>
-              </header>
-            )}
             <WorkingMode
               navigate={setRoute}
               newChat={newChat}
@@ -450,6 +436,20 @@ function Desktop() {
               contextTool={route.page === 'chat' ? tool : null}
               toolLaunch={toolLaunch}
               selectTool={setTool}
+              toolControls={
+                <>
+                  <Button
+                    aria-label={dockMax ? 'Restore chat and tools' : 'Maximize work area'}
+                    title={dockMax ? 'Show the chat again' : 'Maximize the tools'}
+                    onClick={() => setDockMax((v) => !v)}
+                  >
+                    {dockMax ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+                  </Button>
+                  <Button aria-label="Close tools" title="Close the tools" onClick={() => setTool(null)}>
+                    <X size={16} aria-hidden="true" />
+                  </Button>
+                </>
+              }
             />
           </div>
           {route.page === 'agents' && (

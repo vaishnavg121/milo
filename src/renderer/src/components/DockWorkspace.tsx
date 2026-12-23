@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { FileCode2, FolderOpen, GitBranch, Globe, RotateCcw, SquareTerminal, Undo2 } from 'lucide-react';
 import { takePendingFile } from '../openFile';
 import {
   initialDock,
@@ -23,6 +24,7 @@ import { FileExplorer } from './FileExplorer';
 import { AntigravityTerminal, WorkspaceTerminal } from './WorkspaceTerminal';
 import { BrowserPreview } from './BrowserPreview';
 import { WorkToolMenu } from './WorkToolMenu';
+import { MoreMenu } from './MoreMenu';
 import { Button, Dialog } from './ui';
 import type { ToolLaunch } from '../../../shared/tools';
 const CodeEditor = lazy(() => import('./CodeEditor'));
@@ -34,6 +36,13 @@ const names: Record<ToolKind, string> = {
   browser: 'Browser',
   git: 'Git',
 };
+const toolIcons: Record<ToolKind, ReactNode> = {
+  files: <FolderOpen size={15} aria-hidden="true" />,
+  editor: <FileCode2 size={15} aria-hidden="true" />,
+  terminal: <SquareTerminal size={15} aria-hidden="true" />,
+  browser: <Globe size={15} aria-hidden="true" />,
+  git: <GitBranch size={15} aria-hidden="true" />,
+};
 export function DockWorkspace({
   work,
   workspace,
@@ -41,6 +50,7 @@ export function DockWorkspace({
   visible,
   mutate,
   launch,
+  controls,
 }: {
   work: Work;
   workspace?: Workspace;
@@ -48,6 +58,7 @@ export function DockWorkspace({
   visible: boolean;
   mutate: (path: string, action: () => Promise<string | boolean>) => Promise<void>;
   launch?: ToolLaunch | null;
+  controls?: ReactNode;
 }) {
   const { data, refresh, notify } = useMilo(),
     agent = useAgent();
@@ -476,6 +487,7 @@ export function DockWorkspace({
     (t.kind === 'terminal' && t.id !== 'terminal'
       ? `Terminal ${layout.tabs.filter((x) => x.kind === 'terminal').findIndex((x) => x.id === t.id) + 1}`
       : names[t.kind]);
+  const chooseFolder = () => void work.operation(() => work.openWorkspace());
   const selectedAction = layout.tabs.find((t) => t.id === actions);
   return (
     <section
@@ -491,12 +503,16 @@ export function DockWorkspace({
               aria-pressed={
                 layout.tabs.find((t) => t.id === layout.panes[activePane]?.active)?.kind === kind
               }
+              aria-label={names[kind]}
+              title={names[kind]}
               onClick={() => open(kind)}
             >
-              {names[kind]}
+              {toolIcons[kind]}
+              <span>{names[kind]}</span>
             </button>
           ))}
         </nav>
+        {!workspace && <Button className="strip-open-folder" onClick={chooseFolder}>Open Folder</Button>}
         <WorkToolMenu
           hasWorkspace={Boolean(workspace)}
           full={layout.tabs.length >= 30}
@@ -516,27 +532,28 @@ export function DockWorkspace({
             });
           }}
         />
-      </div>
-      <div className="dock-workspace-context">
-        <span title={workspace?.path}>{workspace?.name || 'Choose a workspace'}</span>
-        <button onClick={() => void work.operation(() => work.openWorkspace())}>Open Folder</button>
-        <button disabled={!layout.closed.length} onClick={() => void work.operation(reopen)}>
-          Reopen closed tab
-        </button>
-        <button
-          disabled={!undo.length}
-          onClick={() => {
-            const previous = undo.at(-1);
-            if (previous) {
-              update(previous);
-              setUndo((old) => old.slice(0, -1));
-              setFocus(null);
-              setActivePane(0);
-            }
-          }}
-        >
-          Undo docking
-        </button>
+        <MoreMenu
+          label="More tool actions"
+          heading={workspace && <span title={workspace.path}>Folder: {workspace.name}</span>}
+          items={[
+            { label: 'Open Folder', icon: <FolderOpen size={15} aria-hidden="true" />, action: chooseFolder },
+            { label: 'Reopen closed tab', icon: <RotateCcw size={15} aria-hidden="true" />, disabled: !layout.closed.length, action: () => void work.operation(reopen) },
+            {
+              label: 'Undo docking',
+              icon: <Undo2 size={15} aria-hidden="true" />,
+              disabled: !undo.length,
+              action: () => {
+                const previous = undo.at(-1);
+                if (!previous) return;
+                update(previous);
+                setUndo((old) => old.slice(0, -1));
+                setFocus(null);
+                setActivePane(0);
+              },
+            },
+          ]}
+        />
+        {controls}
       </div>
       {(focus !== null || (needsFocus && layout.panes.length > 1)) && (
         <div className="dock-focus-controls">
@@ -626,13 +643,16 @@ export function DockWorkspace({
                 </div>
               );
             })}
-            <button
-              className="maximize-pane"
-              aria-label={`Maximize pane ${i + 1}`}
-              onClick={() => setFocus(i)}
-            >
-              ⛶
-            </button>
+            {shown.panes.length > 1 && (
+              <button
+                className="maximize-pane"
+                aria-label={`Maximize pane ${i + 1}`}
+                title="Maximize this pane"
+                onClick={() => setFocus(i)}
+              >
+                ⛶
+              </button>
+            )}
           </div>
         ))}
         {dragged && preview && (

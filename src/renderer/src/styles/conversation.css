@@ -191,35 +191,6 @@
   flex-direction: column;
   background: var(--surface);
 }
-.dock-heading {
-  height: 43px;
-  flex-shrink: 0;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: space-between;
-}
-.dock-heading nav {
-  display: flex;
-  gap: 2px;
-  min-width: 0;
-}
-.dock-heading nav button {
-  font-size: 11px;
-  padding: 7px 8px;
-  border-radius: 6px;
-  color: var(--muted);
-}
-.dock-heading nav button[aria-pressed='true'] {
-  background: var(--selected);
-  color: var(--text);
-}
-.dock-heading > .button {
-  font-size: 19px;
-  padding: 2px 8px;
-}
 .clean-conversation .chat-header {
   padding: 16px 26px;
   gap: 10px 14px;

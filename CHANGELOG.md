@@ -5,6 +5,8 @@
 - Use several of your own ChatGPT accounts in Codex and several Claude accounts in Claude Code. Add and name them in Settings > AI & Agents, sign in through each agent's own sign-in page in your normal browser, and choose one per conversation. Conversations on different accounts can run at the same time, and each uses only its own account's limits.
 - Continue a conversation on another account of the same agent: it gets the whole saved conversation. Milo never changes account by itself, and it says so when an account is signed out or was removed.
 - Copy the sign-in link of a Codex or Claude account and open it in any browser, such as a private window. For Codex you can do this without opening your normal browser first.
+- Merge the rows stacked above the work tools. A page in Milo's browser now has three rows above it (tools, tabs and address) instead of about seven. Less used actions, such as Copy URL, zoom, Reopen closed tab and Undo docking, are in the "..." menus.
+- Say plainly that Google does not allow signing in inside Milo's browser, and offer to open the page you were on in your own browser. Until now Milo opened Google's sign-in page there, which did nothing useful when you were already signed in.
 - Cancel a Codex sign-in that was left open in the browser. Until now Milo waited up to ten minutes for it.
 - Turn on Codex's Windows sandbox for added accounts and API keys, and send nothing when it is not ready. An API key used Codex without this sandbox before.
 - Make the moving background much cheaper: it now draws about 12 frames a second instead of the screen's full rate, which kept most of a processor core busy, and it rests after 20 seconds when you work in another window.

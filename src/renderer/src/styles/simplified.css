@@ -379,14 +379,6 @@
   flex: 1;
   min-height: 0;
 }
-.dock-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
-}
 .conversation-dock .working-toolbar {
   padding: 10px;
   flex-wrap: wrap;
@@ -571,14 +563,6 @@
   flex: 1;
   min-height: 150px;
   background: var(--code-bg);
-}
-.preview-location {
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 3px 10px;
-  color: var(--muted);
 }
 
 [hidden] {

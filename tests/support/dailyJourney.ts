@@ -120,8 +120,8 @@ export async function dailyJourney(
           .textContent(),
       )
       .toContain('a.py');
-    await page.getByRole('button', { name: 'Undo docking', exact: true }).click();
-    await page.getByRole('button', { name: 'Undo docking', exact: true }).click();
+    await page.getByRole('button', { name: 'More tool actions', exact: true }).click();await page.getByRole('menuitem', { name: 'Undo docking', exact: true }).click();
+    await page.getByRole('button', { name: 'More tool actions', exact: true }).click();await page.getByRole('menuitem', { name: 'Undo docking', exact: true }).click();
     await expect(
       page
         .locator('.dock-pane-content .monaco-editor:visible')
@@ -183,7 +183,7 @@ export async function dailyJourney(
       `Dock center in pane ${arranged.panes.findIndex((p) => !p.tabs.includes('terminal')) + 1}`,
     );
     await expect.poll(async () => (await readLayout()).panes.length).toBe(1);
-    await page.getByRole('button', { name: 'Undo docking', exact: true }).click();
+    await page.getByRole('button', { name: 'More tool actions', exact: true }).click();await page.getByRole('menuitem', { name: 'Undo docking', exact: true }).click();
     await expect.poll(async () => (await readLayout()).panes.length).toBe(2);
     process.kill(firstTerminal.pid, 0);
     await page.getByRole('button', { name: 'Open a tool', exact: true }).click();
@@ -225,7 +225,7 @@ export async function dailyJourney(
         }
       })
       .toBe(false);
-    await page.getByRole('button', { name: 'Reopen closed tab', exact: true }).click();
+    await page.getByRole('button', { name: 'More tool actions', exact: true }).click();await page.getByRole('menuitem', { name: 'Reopen closed tab', exact: true }).click();
     expect(await app.evaluate(() => (globalThis as any).dailyTerminals.length)).toBe(2);
     await page.getByRole('tab', { name: /a.py/ }).click();
     await tabAction(page, 'a.py', 'Split Right');
@@ -258,8 +258,8 @@ export async function dailyJourney(
     await tabAction(page, 'Git', 'Split Down');
     await nav.getByRole('button', { name: 'Browser', exact: true }).click();
     await page.getByRole('textbox', { name: 'Browser preview address', exact: true }).fill(url);
-    await page.getByRole('button', { name: 'Go', exact: true }).click();
-    await expect(page.locator('.dock-workspace .preview-location')).toContainText(url);
+    await page.locator('.browser-panel:visible').getByLabel('Browser preview address').press('Enter');
+    await expect(page.locator('.dock-workspace').getByLabel('Browser preview address')).toHaveValue(new RegExp(url.replace(/[.?/]/g, '\\$&')));
     await expect(page.locator('.dock-git:visible')).toContainText('changed / untracked');
     await expect
       .poll(() =>
@@ -274,7 +274,7 @@ export async function dailyJourney(
       .toBe(true);
     await captureWindow(app, `${evidence}/browser-git.png`);
     await page.getByRole('button', { name: 'Close Browser', exact: true }).click();
-    await page.getByRole('button', { name: 'Reopen closed tab', exact: true }).click();
+    await page.getByRole('button', { name: 'More tool actions', exact: true }).click();await page.getByRole('menuitem', { name: 'Reopen closed tab', exact: true }).click();
     await expect(
       page.getByRole('textbox', { name: 'Browser preview address', exact: true }),
     ).toHaveValue(url);
