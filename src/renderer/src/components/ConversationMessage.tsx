@@ -7,7 +7,7 @@ import { Brand } from './ui';
 import type { Attachment } from '../../../shared/attachments';
 import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
-import { fullDate, request } from '../state';
+import { fullDate, request, useMilo } from '../state';
 import { splitNotice } from '../../../shared/notices';
 import { ChatNotice } from './ChatNotice';
 const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
@@ -69,6 +69,31 @@ function HandoffEvent({ message }: { message: Message }) {
         )}
       </dl>
     </details>
+  );
+}
+
+/** Keep something you wrote for every agent and every later conversation in this project. */
+function RememberButton({ message }: { message: Message }) {
+  const { attempt, notify } = useMilo();
+  return (
+    <button
+      type="button"
+      className="copy-message"
+      title="Tell this to every agent in every conversation of this project. Select a part of the message first to keep only that part."
+      // Keep the selection while clicking.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() =>
+        void attempt(async () => {
+          const selection = getSelection();
+          const inside = selection && !selection.isCollapsed && document.getElementById(`message-${message.id}`)?.contains(selection.anchorNode);
+          const text = (inside ? selection.toString() : message.content).trim();
+          if (text.length > 500) throw Error('A project note has up to 500 characters. Select the important part of the message, then choose Remember again.');
+          notify(`Every agent in ${await request('project.remember', { chatId: message.chatId, text })} will be told this. Edit the notes in Settings > Workspace.`);
+        })
+      }
+    >
+      Remember for this project
+    </button>
   );
 }
 
@@ -180,6 +205,7 @@ export function ConversationMessage({ message }: { message: Message }) {
         >
           Copy
         </button>
+        {!agent && connected && <RememberButton message={message} />}
         {/* Only what you would not know already: a turn that failed or is still arriving, or when a note was saved. */}
         {(!connected || message.state !== 'complete') && !notice && (
           <div className="message-detail">

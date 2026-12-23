@@ -1092,6 +1092,12 @@ async function dispatch(operation: Operation, input: any) {
     case 'sidechat.promote': return sideChats.promote(input.id);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
+    case 'project.remember': {
+      const project = conversationProjects.get(input.chatId);
+      if (project.kind !== 'folder') throw Error('This conversation has no project. Choose one at the top of the conversation first.');
+      projectIntel.noteFor(project.path, { action: 'add', text: input.text });
+      return project.name;
+    }
     case 'project.choices': return conversationProjects.choices();
     case 'project.setForChat': {
       if (input.target.kind === 'path') workspace.remember(input.target.path);
@@ -1443,6 +1449,7 @@ if (ownInstance)
           if (!own && !main) return null;
           return { text: [own?.text || '[Milo context recovery: this is a new session.]', main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
+        remind: (chatId, workspaceId, runtime, queued) => handoffs.remind(chatId, workspaceId, runtime, queued),
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),
@@ -1477,6 +1484,12 @@ if (ownInstance)
         projectProfile: async (workspaceId) => {
           const profile = projectIntel.profile(workspaceId);
           return profile ? { profile, stale: (await projectIntel.freshness(workspaceId, profile)).status !== 'fresh', user: projectIntel.user(workspaceId) } : null;
+        },
+        projectNotes: (chatId, workspaceId) => {
+          const project = conversationProjects.get(chatId);
+          // A conversation that never chose a project has none, except OpenCode's, which works in the open folder.
+          const root = project.kind === 'folder' ? project.path : project.source === 'default' && workspaceId && antigravity.runtime(chatId) === 'opencode' ? workspace.root(workspaceId) : null;
+          return root ? projectIntel.userOf(root).notes.map((n) => n.text) : null;
         },
         metrics: (m) => telemetry.handoffApproved(m),
         destination: async (runtime, chatId) => {
@@ -1574,6 +1587,7 @@ if (ownInstance)
         undefined,
         attachments,
         () => plugins ?? null,
+        (chatId, workspaceId, queued) => handoffs.remind(chatId, workspaceId, 'opencode', queued),
       );
       protocol.handle('milo', async (request) => {
         try {

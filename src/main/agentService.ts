@@ -181,6 +181,8 @@ export class AgentService {
     private attachments?: AttachmentService,
     /** Plugins (MCP servers) this conversation hands to OpenCode. */
     private plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null,
+    /** What OpenCode needs to hear again: instructions after its session was summarised, new project notes. */
+    private remind?: (chatId: string, workspaceId: string | undefined, queued: string | null) => ReturnType<HandoffService['remind']>,
   ) {
     this.store = new AgentRepository(repo);
     this.modelCatalogue = new ModelCatalogue(repo, seed);
@@ -759,6 +761,7 @@ export class AgentService {
       attachmentIds,
       this.modelCatalogue.get(session.providerId, session.modelId)?.capabilities.input || [],
     )) || { files: [], refs: [] };
+    const reminder = (await this.remind?.(session.chatId, session.workspaceId, HandoffService.consume(this.repo, session.chatId, 'opencode')).catch(() => null)) || null;
     preparation.signal.throwIfAborted();
     if (this.selected?.id !== session.id || this.client !== client)
       throw Error('The OpenCode session changed during preparation. No prompt was submitted.');
@@ -771,7 +774,8 @@ export class AgentService {
     this.error = '';
     this.bump();
     // An approved handoff rides along with this message.
-    const context = HandoffService.consume(this.repo, session.chatId, 'opencode');
+    const handoff = HandoffService.consume(this.repo, session.chatId, 'opencode');
+    const context = [handoff, reminder?.text].filter(Boolean).join('\n\n');
     try {
       const submitted = await client.session.prompt({
         sessionID: session.remoteId,
@@ -780,7 +784,8 @@ export class AgentService {
       });
       if (submitted?.id) this.repo.saveSetting(`chat.draft/${session.chatId}`, '');
       if (submitted?.id) {
-        if (context) HandoffService.delivered(this.repo, session.chatId, 'opencode');
+        reminder?.delivered();
+        if (handoff) HandoffService.delivered(this.repo, session.chatId, 'opencode');
         this.repo.saveSetting(`chat.syncedAt/${session.chatId}/opencode`, new Date().toISOString());
       }
       if (submitted?.id && attached.refs.length)
@@ -1147,6 +1152,13 @@ export class AgentService {
         if (this.selected?.id !== selected.id || this.client !== client) return;
         this.adoptConfiguration(selected, info);
         selected.contextUsage = contextUsage(messages.data);
+        // OpenCode summarised the older part of its session: its next message repeats what is binding.
+        const summary = messages.data.filter((m) => m.type === 'compaction' && m.status === 'completed').sort((x, y) => x.time.created - y.time.created).at(-1)?.id;
+        const seen = `chat.summarySeen/${selected.chatId}/opencode`;
+        if (summary && this.repo.setting<string | null>(seen, null) !== summary) {
+          HandoffService.compacted(this.repo, selected.chatId, 'opencode');
+          this.repo.saveSetting(seen, summary);
+        }
         this.messages = normalizeMessages(
           selected,
           [...messages.data].reverse(),

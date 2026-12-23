@@ -127,7 +127,8 @@ test('Smart: duplicates sent once, repeated log lines collapsed, your words verb
     assert.equal(p.checkpoint.recent.at(-1)!.form, 'verbatim', 'the latest reply stays original');
     const second = p.checkpoint.recent.find((m) => m.text.startsWith('Second attempt'))!;
     assert.equal(second.form, 'shortened');
-    assert.match(second.text, /Reported: 12 passed, 1 failed/, 'results survive shortening');
+    assert.match(second.text, /12 passed, 1 failed/, 'results survive shortening');
+    assert.ok(!second.text.includes('blah blah'));
     assert.ok(p.checkpoint.constraints.includes('Do not change the public API.'));
   } finally {
     await f.close();

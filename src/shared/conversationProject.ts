@@ -31,6 +31,8 @@ export type ProjectChoice = {
 
 export interface ConversationProjectOperations {
   'project.forChat': { input: { chatId: string }; output: ConversationProject & { toolsPath: string | null; key: string } };
+  /** Add a note every agent gets in every conversation of this project. Returns the project's name. */
+  'project.remember': { input: { chatId: string; text: string }; output: string };
   'project.choices': { input: undefined; output: ProjectChoice };
   /** Change this conversation's project (refused while its agent is working). */
   'project.setForChat': { input: { chatId: string; target: ProjectTarget }; output: ConversationProject & { toolsPath: string | null; key: string } };
