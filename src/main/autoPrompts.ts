@@ -6,7 +6,7 @@ const section = (title: string, text: string) => (text.trim() ? `# ${title}\n${t
 const join = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
 
 const CHECKS = `Checks prove that a step works. Milo runs them itself in the project folder, and a step is done only when they all pass.
-- {"type":"command","command":"npm test"}: one simple command that ends by itself with exit code 0 when all is well. No &&, pipes, redirects, variables or single quotes, and nothing that keeps running, such as a server or a watcher. Only what an agent may run without the user: the project's own scripts and tests, for example "node --test", "npm run build", "python -m unittest". No inline code (node -e, python -c): put it in a test file that the step creates.
+- {"type":"command","command":"npm test"}: one simple command that ends by itself with exit code 0 when all is well. No &&, pipes, redirects, variables or single quotes, and nothing that keeps running, such as a server or a watcher. Only what an agent may run without the user: the project's own scripts and tests, for example "node --test", "npm run build", "python -m unittest". No inline code (node -e, python -c): put it in a test file that the step creates. Not npx: use the npm scripts "test" and "build".
 - {"type":"file","path":"index.html"}: the file exists and is not empty.
 Prefer checks that run the real behaviour. A file check alone is right only when nothing can be run.`;
 

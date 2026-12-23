@@ -143,9 +143,11 @@ export class AutoService {
   view(chatId: string): AutoView {
     const run = this.read(chatId);
     const live = this.live.get(chatId);
-    void this.readAgents(run);
+    const open = this.repo.setting(`auto.open/${chatId}`, false);
+    // Only its own screen needs the agents: an ordinary conversation never starts a CLI for this.
+    if (open) void this.readAgents(run);
     return {
-      open: this.repo.setting(`auto.open/${chatId}`, false),
+      open,
       run: run && shown(run),
       live: live ? { runtime: live.runtime, chatId: live.chatId, doing: (this.deps.cli.live(live.chatId)?.doing || 'Thinking').replace(/^Its latest step: /, '') } : null,
       agents: this.agentsRead?.value || [],
