@@ -1,6 +1,7 @@
 import { conversationTitle } from '../shared/conversationTitle';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import type { CliRoute } from '../shared/runtimes';
 import type {
   Activity,
   Chat,
@@ -176,10 +177,34 @@ export const migration8 = `
     instanceId TEXT NOT NULL
   );
 `;
+/**
+ * v0.11.0-stage-a.9: a conversation can use one of several Codex or Claude Code accounts, so `route` may
+ * also name an account. SQLite cannot change a CHECK constraint: the table is rebuilt and every row copied unchanged.
+ */
+export const migration9 = `
+  CREATE TABLE runtime_sessions_v9(
+    chatId TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    runtime TEXT NOT NULL CHECK(runtime IN ('codex','claude-code','cursor')),
+    route TEXT NOT NULL CHECK(route IN ('subscription','api-key') OR (runtime IN ('codex','claude-code') AND route GLOB 'account-*')),
+    nativeId TEXT,
+    workspaceId TEXT,
+    directory TEXT,
+    model TEXT,
+    effort TEXT,
+    syncedAt TEXT,
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL,
+    PRIMARY KEY(chatId, runtime)
+  );
+  INSERT INTO runtime_sessions_v9(chatId,runtime,route,nativeId,workspaceId,directory,model,effort,syncedAt,createdAt,updatedAt)
+    SELECT chatId,runtime,route,nativeId,workspaceId,directory,model,effort,syncedAt,createdAt,updatedAt FROM runtime_sessions;
+  DROP TABLE runtime_sessions;
+  ALTER TABLE runtime_sessions_v9 RENAME TO runtime_sessions;
+`;
 export type RuntimeSessionRow = {
   chatId: string;
   runtime: 'codex' | 'claude-code' | 'cursor';
-  route: 'subscription' | 'api-key';
+  route: CliRoute;
   nativeId: string | null;
   workspaceId: string | null;
   directory: string | null;
@@ -286,7 +311,7 @@ export class Repository {
     this.db = new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
     const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
-    if (version > 8) {
+    if (version > 9) {
       this.db.close();
       throw new Error('This Milo database requires a newer application version.');
     }
@@ -329,6 +354,11 @@ export class Repository {
       this.transaction(() => {
         this.db.exec(migration8);
         this.db.exec('PRAGMA user_version=8');
+      });
+    if (version < 9)
+      this.transaction(() => {
+        this.db.exec(migration9);
+        this.db.exec('PRAGMA user_version=9');
       });
   }
   close() {
@@ -547,8 +577,9 @@ export class Repository {
     return this.all<RuntimeSessionRow>('SELECT * FROM runtime_sessions WHERE chatId=? ORDER BY createdAt', chatId);
   }
   /** Forget this conversation's native sessions (its project changed: the next turn starts new ones). */
-  forgetRuntimeSessions(chatId: string) {
-    this.run('DELETE FROM runtime_sessions WHERE chatId=?', chatId);
+  forgetRuntimeSessions(chatId: string, runtime?: RuntimeSessionRow['runtime']) {
+    if (runtime) this.run('DELETE FROM runtime_sessions WHERE chatId=? AND runtime=?', chatId, runtime);
+    else this.run('DELETE FROM runtime_sessions WHERE chatId=?', chatId);
   }
   saveRuntimeSession(row: Omit<RuntimeSessionRow, 'createdAt' | 'updatedAt'>) {
     const at = new Date().toISOString();

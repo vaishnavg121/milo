@@ -3,6 +3,7 @@ import type { AccountRuntime, AccountSnapshot, AccountStatus } from '../../../sh
 import { accountRuntimeLabel, accountSummary } from '../../../shared/accounts';
 import type { AntigravityOperations, AntigravitySetupState } from '../../../shared/antigravity';
 import type { CliRoute, CliRuntimeId } from '../../../shared/runtimes';
+import { isAccountRoute } from '../../../shared/runtimes';
 import { request } from '../state';
 import { useAgent } from '../agentState';
 import { Button } from './ui';
@@ -80,7 +81,7 @@ export function useAccounts() {
     snapshot: current,
     get: (runtime: AccountRuntime, route: CliRoute = 'subscription') =>
       current?.accounts.find((a) => a.runtime === runtime && a.route === route) || null,
-    refresh: (runtime: AccountRuntime) => request('accounts.status', { refresh: runtime }).then(accept),
+    refresh: (runtime: AccountRuntime, route?: CliRoute) => request('accounts.status', { refresh: runtime, ...(route ? { route } : {}) }).then(accept),
   };
 }
 
@@ -96,13 +97,13 @@ const openLabel: Record<AccountRuntime, string> = {
   'claude-code': 'Open Claude Code',
   cursor: 'Open Cursor',
 };
-const stateClass = (s: AccountStatus | null) => (s ? `account-state is-${s.state}` : 'account-state is-unchecked');
+export const stateClass = (s: AccountStatus | null) => (s ? `account-state is-${s.state}` : 'account-state is-unchecked');
 
 /** "Signed in · Manage" in the model picker. */
 export function AccountFooter({ runtime, route = 'subscription', manage }: { runtime: AccountRuntime; route?: CliRoute; manage: () => void }) {
   const { get } = useAccounts();
   const status = get(runtime, route);
-  const summary = route === 'api-key' ? (status?.keyPresent ? 'API key' : 'No API key') : accountSummary(status);
+  const summary = route === 'api-key' ? (status?.keyPresent ? 'API key' : 'No API key') : [isAccountRoute(route) && status?.name, accountSummary(status)].filter(Boolean).join(' · ');
   return (
     <div className="account-footer" aria-label={`${accountRuntimeLabel[runtime]} account`}>
       <span className={stateClass(status)} aria-hidden="true" />

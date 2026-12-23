@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 // Streaming replies render as Markdown too (incomplete fences simply stay open until closed).
 const LiveMarkdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
-import type { CliActivity, CliModel, CliRuntimeId, CliRuntimeState } from '../../../shared/runtimes';
-import { runtimeLabel } from '../../../shared/runtimes';
+import type { CliActivity, CliModel, CliRoute, CliRuntimeId, CliRuntimeState } from '../../../shared/runtimes';
+import { isPlanRoute, runtimeLabel } from '../../../shared/runtimes';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import type { Message } from '../../../shared/contracts';
 import { useAgent } from '../agentState';
@@ -51,7 +51,9 @@ function ActivityCard({ item, runtime }: { item: CliActivity; runtime: string })
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** What the chip says: exactly what the next turn will use. */
-export function cliChipLabel(name: string, state: CliRuntimeState | null) {
+export function cliChipLabel(runtimeName: string, state: CliRuntimeState | null) {
+  // With several accounts, the chip always says which one the next turn uses.
+  const name = state?.accountName ? `${runtimeName} (${state.accountName})` : runtimeName;
   if (!state) return `${name} · Choose model`;
   const model = state.models.find((m) => m.id === state.model) || null;
   const fallback = state.models.find((m) => m.isDefault) || null;
@@ -66,9 +68,9 @@ export function cliChipLabel(name: string, state: CliRuntimeState | null) {
         : 'Default model';
   const effortModel = model || (!state.model ? fallback : null);
   const effortText = effortModel?.fixedEffort
-    ? `${cap(effortModel.fixedEffort)} (set by ${name})`
+    ? `${cap(effortModel.fixedEffort)} (set by ${runtimeName})`
     : !effortModel?.efforts.length && state.runtime === 'cursor'
-      ? `Set by ${name}`
+      ? `Set by ${runtimeName}`
       : state.effort
     ? cap(state.effort)
     : effortModel?.defaultEffort
@@ -90,7 +92,7 @@ function CliPicker({
 }: {
   state: CliRuntimeState | null;
   control: RuntimeControl;
-  onConfigure: (input: { model?: string; effort?: string }) => Promise<void>;
+  onConfigure: (input: { model?: string; effort?: string; route?: CliRoute }) => Promise<void>;
   onConnect: () => void;
   onRefresh: () => void;
   disabled: boolean;
@@ -117,7 +119,10 @@ function CliPicker({
     setStep('models');
     setOpen(true);
   }, [control.returnFromSettings]);
-  const runtimeAccounts = (accounts.snapshot?.accounts || []).filter((a) => a.runtime === runtime);
+  // This conversation's own account decides whether a model can run; another account's sign-in does not.
+  const plan = state && isPlanRoute(state.route) ? state.route : 'subscription';
+  const runtimeAccounts = (accounts.snapshot?.accounts || []).filter((a) => a.runtime === runtime && (a.route === plan || a.route === 'api-key'));
+  const planAccounts = (accounts.snapshot?.accounts || []).filter((a) => a.runtime === runtime && isPlanRoute(a.route));
   const live = state ? isLive(state.turn) : false;
   const model = state?.models.find((m) => m.id === state.model) || null;
   const effortModel = model || (!state?.model ? state?.models.find((m) => m.isDefault) : null) || null;
@@ -166,7 +171,7 @@ function CliPicker({
   }, [open, runtime]);
   const otherRows = needle ? others.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(needle)).slice(0, 12) : [];
 
-  async function choose(input: { model?: string; effort?: string }) {
+  async function choose(input: { model?: string; effort?: string; route?: CliRoute }) {
     if (working) return;
     setNotice('');
     setWorking(true);
@@ -295,6 +300,25 @@ function CliPicker({
             ) : (
               <>
                 <RuntimeSwitch current={runtime} disabled={live} unavailable={control.unavailable} onSelect={(id) => void switchTo(id)} />
+                {!handoff && state?.accountName && isPlanRoute(state.route) && (
+                  <label className="account-choice">
+                    <span>Account</span>
+                    <select
+                      aria-label={`${name} account`}
+                      value={state.route}
+                      disabled={working || live}
+                      onChange={(e) => void choose({ route: e.target.value as CliRoute })}
+                    >
+                      {!planAccounts.some((a) => a.route === state.route) && <option value={state.route} disabled>{state.accountName}</option>}
+                      {planAccounts.map((a) => (
+                        <option key={a.route} value={a.route}>
+                          {a.name}{a.state === 'signed-out' ? ' (signed out)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {state.nativeId && <small>Another account continues with this conversation’s saved history.</small>}
+                  </label>
+                )}
                 {handoff ? null : !ready ? (
                   <div className="quick-empty">
                     <p role="status">
@@ -304,8 +328,8 @@ function CliPicker({
                           ? `${name} is not installed. Connect installs it with ${name}’s official installer, after you approve.`
                           : state.account.checked
                             ? state.account.error
-                              ? `${name} did not answer its sign-in check: ${state.account.error}`
-                              : `${name} is not signed in.`
+                              ? /removed from Milo/.test(state.account.error) ? state.account.error : `${name} did not answer its sign-in check: ${state.account.error}`
+                              : state.accountName ? `The ${name} account “${state.accountName}” is not signed in.` : `${name} is not signed in.`
                             : state.lastSignedIn
                               ? `Checking your ${name} sign-in…`
                               : `Checking ${name}…`}

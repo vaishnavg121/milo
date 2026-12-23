@@ -15,9 +15,11 @@ function makePng(w, h) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const home = process.env.FAKE_AGY_HOME || process.cwd();
+// A further Milo account runs with its own CODEX_HOME: its sign-in and log stay in that folder, as with the real CLI.
+const extra = /[\\/]codex-accounts[\\/]account-[0-9a-f]{8}$/.test(process.env.CODEX_HOME || '') ? process.env.CODEX_HOME : null;
+const home = extra || process.env.FAKE_AGY_HOME || process.cwd();
 const stateFile = path.join(home, 'codex-state.json');
-const read = () => (existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { signedIn: true, log: [] });
+const read = () => (existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { signedIn: !extra, log: [] });
 const log = (entry) => { const s = read(); s.log.push(entry); writeFileSync(stateFile, JSON.stringify(s)); };
 const args = process.argv.slice(2);
 if (args[0] === '--version') {
@@ -39,7 +41,7 @@ if (args[0] === '--version') {
       case 'initialize': return reply({ userAgent: 'stub' });
       case 'initialized': return;
       case 'mcpServerStatus/list': return reply({ data: [{ name: 'user-configured-server' }] });
-      case 'account/read': return reply({ account: read().signedIn ? { type: 'chatgpt', email: 'stub@example.invalid', planType: 'plus' } : null, requiresOpenaiAuth: true });
+      case 'account/read': return reply({ account: read().signedIn ? { type: 'chatgpt', email: extra ? 'second@example.invalid' : 'stub@example.invalid', planType: 'plus' } : null, requiresOpenaiAuth: true });
       case 'account/rateLimits/read': return reply({ rateLimits: { primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: null } });
       case 'account/logout': { const s = read(); s.signedIn = false; writeFileSync(stateFile, JSON.stringify(s)); return reply({}); }
       case 'account/login/start': {

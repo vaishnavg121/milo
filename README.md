@@ -19,6 +19,7 @@
 ## What it does
 
 - **One place for several agents.** Talk to OpenCode, Codex, Claude Code or Cursor through their own official command-line tools, with your own accounts.
+- **Several accounts.** Coming in the next preview: add more of your own ChatGPT or Claude accounts and choose one per conversation.
 - **Handoffs you can read.** Switch agents in the middle of a conversation. The next agent gets the whole conversation as far as its window allows. Milo shows it first, and you can edit it before it is sent.
 - **Approvals before changes.** In Work mode, agents ask before they edit files or run commands. In Settings you can let project edits and everyday commands run, and be asked only for serious things. Chat mode is for questions and makes no changes.
 - **A project per conversation.** Each conversation has its own folder, or none at all.

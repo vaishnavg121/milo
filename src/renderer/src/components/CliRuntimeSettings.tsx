@@ -6,6 +6,8 @@ import { Button } from './ui';
 import { SettingsGroup } from './SettingsControls';
 import { installCommands } from './CliConnect';
 import { AccountPanel, useAccounts } from './AccountPanel';
+import { RuntimeAccounts } from './RuntimeAccounts';
+import { hasAccounts } from '../../../shared/runtimes';
 
 const docs: Record<CliRuntimeId, [string, string][]> = {
   cursor: [
@@ -78,6 +80,7 @@ export function CliRuntimeSettings({ runtime }: { runtime: CliRuntimeId }) {
     <SettingsGroup title={name} id={`${runtime}-management`} description={`Connection, account, models and installation for ${name}.`}>
       <div className="antigravity-settings runtime-card">
         <AccountPanel runtime={runtime} titled={false} />
+        {hasAccounts(runtime) && <RuntimeAccounts runtime={runtime} />}
         <p className="muted">
           {runtime === 'codex'
             ? 'Codex keeps its own ChatGPT sign-in. Milo only asks Codex whether it is signed in.'

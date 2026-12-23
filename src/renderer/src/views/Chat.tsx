@@ -265,8 +265,14 @@ export function ChatView({
                     Use AI
                   </Button>
                 )}
-                <Button aria-label="Local notes" aria-pressed={!useAI} onClick={() => setAI(false)}>
-                  {useAI ? 'Local notes' : 'Notes'}
+                {/* In an agent's conversation "Local notes" read like its status, so there it names the action. */}
+                <Button
+                  aria-label={useAI && agentChat ? 'Write a note' : 'Local notes'}
+                  aria-pressed={!useAI}
+                  title={useAI && agentChat ? 'Add a note of your own here without sending it to the agent' : undefined}
+                  onClick={() => setAI(false)}
+                >
+                  {useAI ? (agentChat ? 'Write a note' : 'Local notes') : 'Notes'}
                 </Button>
               </div>
             )}

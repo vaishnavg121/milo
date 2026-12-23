@@ -5,7 +5,9 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import http from 'node:http';
-const home = process.env.FAKE_AGY_HOME || process.cwd();
+// A further Milo account runs with its own CLAUDE_CONFIG_DIR, as with the real CLI.
+const extra = /[\\/]claude-code-accounts[\\/]account-[0-9a-f]{8}$/.test(process.env.CLAUDE_CONFIG_DIR || '') ? process.env.CLAUDE_CONFIG_DIR : null;
+const home = extra || process.env.FAKE_AGY_HOME || process.cwd();
 const stateFile = path.join(home, 'claude-state.json');
 const read = () => (existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { loggedIn: false, log: [] });
 const save = (s) => writeFileSync(stateFile, JSON.stringify(s));

@@ -1,11 +1,12 @@
 import path from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import type { Repository } from './database';
 import type { WorkspaceService } from './workspace';
 import type { ConnectionIssue } from '../shared/connections';
 import type {
+  AccountRoute,
   CliAccount,
   CliActivity,
   CliApproval,
@@ -16,8 +17,9 @@ import type {
   CliRuntimeId,
   CliRuntimeState,
   CliUsage,
+  RuntimeAccount,
 } from '../shared/runtimes';
-import { runtimeLabel } from '../shared/runtimes';
+import { MAX_ACCOUNTS, hasAccounts, isAccountRoute, isPlanRoute, runtimeLabel } from '../shared/runtimes';
 import { detectCli } from './cliDiscovery';
 import { CodexAppServer, type CodexApprovalDecision } from './codexAppServer';
 import { ClaudeTurn, claudeAccount, claudeModels, type ClaudeEvent } from './claudeCodeRunner';
@@ -196,6 +198,9 @@ export function classifyClaudeError(text: string): ConnectionIssue {
   return issue('runtime', 'Claude Code error', text);
 }
 
+type ClaudeLogout = (exe: string, credential: RouteCredential) => Promise<void>;
+const removedAccount = (runtime: CliRuntimeId) => `This ${runtimeLabel[runtime]} account was removed from Milo. Choose another account for this conversation.`;
+
 export class CliRuntimeService {
   private detections = new Map<CliRuntimeId, CliDetection>();
   private accounts = new Map<string, CliAccount>();
@@ -221,7 +226,7 @@ export class CliRuntimeService {
       /** Test-only override (MILO_TEST_DATA profiles) used by the verification harness. */
       executionOverride?: boolean;
       /** Test-only (MILO_TEST_DATA profiles): shorter quiet notice and stop confirmation, in ms. */
-      timing?: { quietAfterMs?: number; stopConfirmMs?: number };
+      timing?: { quietAfterMs?: number; stopConfirmMs?: number; idleAccountMs?: number };
       makeCodex?: (executable: string, credential: RouteCredential, closed: (reason: string) => void) => CodexAppServer;
       makeClaudeTurn?: (...args: ConstructorParameters<typeof ClaudeTurn>) => ClaudeTurn;
       claudeStatus?: typeof claudeAccount;
@@ -230,6 +235,8 @@ export class CliRuntimeService {
       runCursor?: (args: string[], credential: RouteCredential) => Promise<string>;
       /** Every account change goes here: main pushes it to all views (one source of truth). */
       publish?: (status: AccountStatus) => void;
+      /** A Codex account was removed from Milo. */
+      unpublish?: (runtime: CliRuntimeId, route: CliRoute) => void;
       /** Local execution telemetry (v0.10.3); absent in tests that do not need it. */
       telemetry?: Pick<TelemetryService, 'record' | 'event'>;
       /** Workspace execution ownership: one work-mode writer per folder. */
@@ -255,15 +262,155 @@ export class CliRuntimeService {
     return {
       ...cliAccountStatus(runtime, route, this.accounts.get(key) || unchecked(), detection, this.secrets.has(runtime), this.accountBusy.get(key) || null),
       runtimeBlocked: detection?.installed && !gate.executionEnabled ? gate.reason : '',
+      ...(hasAccounts(runtime) && isPlanRoute(route) ? { name: this.namedAccounts(runtime).find((a) => a.route === route)?.name ?? null } : {}),
     };
   }
 
+  // ---------- several accounts (Codex and Claude Code) ----------
+
+  /** The account the CLI itself uses on this computer, then the ones added in Milo. Names only; never credentials. */
+  namedAccounts(runtime: CliRuntimeId): RuntimeAccount[] {
+    const main = { route: 'subscription' as CliRoute, name: this.repo.setting<string>(`cliRuntime.mainAccountName/${runtime}`, 'Main account'), main: true };
+    const added = hasAccounts(runtime) ? this.repo.setting<{ route: CliRoute; name: string }[]>(`cliRuntime.accounts/${runtime}`, []) : [];
+    const chosen = this.repo.setting<CliRoute>(`cliRuntime.defaultAccount/${runtime}`, 'subscription');
+    const list = [main, ...added.map((a) => ({ ...a, main: false }))];
+    const isDefault = list.some((a) => a.route === chosen) ? chosen : 'subscription';
+    return list.map((a) => ({ ...a, isDefault: a.route === isDefault }));
+  }
+
+  private namedAccount(runtime: CliRuntimeId, route: CliRoute) {
+    const account = this.namedAccounts(runtime).find((a) => a.route === route);
+    if (!account) throw Error(removedAccount(runtime));
+    return account;
+  }
+
+  /** The account name a conversation shows: only when there is a choice, or when its account is gone. */
+  private shownAccount(runtime: CliRuntimeId, route: CliRoute) {
+    if (!isPlanRoute(route)) return null;
+    const accounts = this.namedAccounts(runtime);
+    const account = accounts.find((a) => a.route === route);
+    if (!account) return 'Removed account';
+    return accounts.length > 1 ? account.name : null;
+  }
+
+  private routes(runtime: CliRuntimeId): CliRoute[] {
+    return [...this.namedAccounts(runtime).map((a) => a.route), 'api-key'];
+  }
+
+  /** There is something to ask the CLI about: a sign-in of its own, a saved key, or an account still in Milo. */
+  private checkable(runtime: CliRuntimeId, route: CliRoute) {
+    return route === 'api-key' ? this.secrets.has(runtime) : this.namedAccounts(runtime).some((a) => a.route === route);
+  }
+
+  private uniqueName(runtime: CliRuntimeId, name: string, except?: CliRoute) {
+    const clean = name.trim().replace(/\s+/g, ' ');
+    if (!clean) throw Error('Give this account a name.');
+    if (this.namedAccounts(runtime).some((a) => a.route !== except && a.name.toLowerCase() === clean.toLowerCase())) throw Error(`You already have a ${runtimeLabel[runtime]} account called “${clean}”.`);
+    return clean;
+  }
+
+  private saveAccounts(runtime: CliRuntimeId, list: { route: CliRoute; name: string }[]) {
+    this.repo.saveSetting(`cliRuntime.accounts/${runtime}`, list.map(({ route, name }) => ({ route, name })));
+  }
+
+  addAccount(runtime: CliRuntimeId, name: string) {
+    if (!hasAccounts(runtime)) throw Error(`${runtimeLabel[runtime]} can use one account at a time.`);
+    const added = this.namedAccounts(runtime).filter((a) => !a.main);
+    if (added.length + 1 >= MAX_ACCOUNTS) throw Error(`Milo keeps up to ${MAX_ACCOUNTS} ${runtimeLabel[runtime]} accounts.`);
+    this.saveAccounts(runtime, [...added, { route: `account-${randomUUID().slice(0, 8)}`, name: this.uniqueName(runtime, name) }]);
+    this.publishAccount(runtime);
+    return this.namedAccounts(runtime);
+  }
+
+  renameAccount(runtime: CliRuntimeId, route: CliRoute, name: string) {
+    const account = this.namedAccount(runtime, route);
+    const clean = this.uniqueName(runtime, name, route);
+    if (account.main) this.repo.saveSetting(`cliRuntime.mainAccountName/${runtime}`, clean);
+    else this.saveAccounts(runtime, this.namedAccounts(runtime).filter((a) => !a.main).map((a) => (a.route === route ? { ...a, name: clean } : a)));
+    this.publishAccount(runtime, route);
+    return this.namedAccounts(runtime);
+  }
+
+  setDefaultAccount(runtime: CliRuntimeId, route: CliRoute) {
+    this.namedAccount(runtime, route);
+    this.repo.saveSetting(`cliRuntime.defaultAccount/${runtime}`, route);
+    return this.namedAccounts(runtime);
+  }
+
+  /**
+   * Sign this account out, then delete its Milo-owned folder. Conversations stay; the ones that
+   * used it say so and wait for the user to choose another account (never moved silently).
+   */
+  async removeAccount(runtime: CliRuntimeId, route: CliRoute, claudeLogout?: ClaudeLogout) {
+    const account = this.namedAccount(runtime, route);
+    const label = runtimeLabel[runtime];
+    if (!isAccountRoute(route)) throw Error(`The main ${label} account belongs to ${label} on this computer. Sign out of it instead.`);
+    const key = `${runtime}:${route}`;
+    if (this.accountBusy.has(key)) throw Error('This account is busy. Try again in a moment.');
+    this.setBusy(runtime, route, 'signing-out');
+    try {
+      await this.stopRoute(runtime, route, `Stopped because you removed the ${label} account “${account.name}”. The conversation is kept.`);
+      // The CLI forgets the sign-in itself; when it cannot answer, deleting its folder removes it here.
+      if (this.accounts.get(key)?.signedIn || this.lastSignedIn(runtime, route)) await this.signOut(runtime, route, claudeLogout).catch(() => {});
+      if (runtime === 'codex') this.codexServers.get(route)?.close('This Codex account was removed.');
+      await rm(this.accountHome(runtime, route), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {
+        throw Error('Milo could not delete this account’s folder yet. Try removing it again in a moment.');
+      });
+      this.saveAccounts(runtime, this.namedAccounts(runtime).filter((a) => !a.main && a.route !== route));
+      this.repo.saveSetting(`cliRuntime.lastSignedIn/${key}`, null);
+      this.accounts.delete(key);
+      this.dropModels(runtime, route);
+    } finally {
+      this.accountBusy.delete(key);
+      if (this.namedAccounts(runtime).some((a) => a.route === route)) this.publishAccount(runtime, route);
+      else this.deps.unpublish?.(runtime, route);
+    }
+    return this.namedAccounts(runtime);
+  }
+
+  /** The CLI's own sign-out for one account; answers with what its status interface says afterwards. */
+  private async signOut(runtime: CliRuntimeId, route: CliRoute, claudeLogout?: ClaudeLogout): Promise<CliAccount> {
+    if (runtime === 'codex') return (await this.codex(route)).logout();
+    const detection = await this.detect(runtime);
+    if (!detection.path) throw Error(detection.error);
+    const credential = await this.credential(runtime, route);
+    await claudeLogout?.(detection.path, credential);
+    return (this.deps.claudeStatus || claudeAccount)(detection.path, credential);
+  }
+
+  private accountHome(runtime: CliRuntimeId, route: CliRoute) {
+    if (!isAccountRoute(route) || !hasAccounts(runtime)) throw Error('Unknown account.');
+    return path.join(this.deps.dataRoot, `${runtime}-accounts`, route);
+  }
+
+  private stopRoute(runtime: CliRuntimeId, route: CliRoute, reason: string) {
+    return Promise.all([...this.runs.values()].filter((run) => run.state.runtime === runtime && run.state.route === route && isLive(run.state.turn)).map((run) => this.stop(run.state.chatId, reason)));
+  }
+
+  private idleTimers = new Map<CliRoute, ReturnType<typeof setTimeout>>();
+
+  /** Each account in use is a Codex process of its own, so one that has nothing to do is closed; the next message starts it again. */
+  private closeWhenIdle(route: CliRoute) {
+    if (!isAccountRoute(route)) return;
+    clearTimeout(this.idleTimers.get(route));
+    const timer = setTimeout(() => {
+      this.idleTimers.delete(route);
+      const used = this.accountBusy.has(`codex:${route}`)
+        || [...this.preparations.values()].some((p) => p.runtime === 'codex' && p.route === route)
+        || [...this.runs.values()].some((run) => run.state.runtime === 'codex' && run.state.route === route && (isLive(run.state.turn) || run.awaitingStopConfirmation));
+      if (used) this.closeWhenIdle(route);
+      else this.codexServers.get(route)?.close('Closed while idle.');
+    }, this.deps.timing?.idleAccountMs ?? 10 * 60_000);
+    timer.unref?.();
+    this.idleTimers.set(route, timer);
+  }
+
   accountStatuses(): AccountStatus[] {
-    return (['codex', 'claude-code'] as CliRuntimeId[]).flatMap((r) => (['subscription', 'api-key'] as CliRoute[]).map((route) => this.account(r, route)));
+    return (['codex', 'claude-code'] as CliRuntimeId[]).flatMap((r) => this.routes(r).map((route) => this.account(r, route)));
   }
 
   private publishAccount(runtime: CliRuntimeId, route?: CliRoute) {
-    for (const r of route ? [route] : (['subscription', 'api-key'] as CliRoute[])) this.deps.publish?.(this.account(runtime, r));
+    for (const r of route ? [route] : this.routes(runtime)) this.deps.publish?.(this.account(runtime, r));
   }
 
   private setBusy(runtime: CliRuntimeId, route: CliRoute, busy: AccountStatus['busy']) {
@@ -318,8 +465,14 @@ export class CliRuntimeService {
     return { executionEnabled: true, reason: '', workEnabled: !work, workReason: work || '' };
   }
 
-  private async credential(runtime: CliRuntimeId, route: CliRoute): Promise<RouteCredential> {
+  async credential(runtime: CliRuntimeId, route: CliRoute): Promise<RouteCredential> {
     if (route === 'subscription') return { route };
+    if (route !== 'api-key') {
+      this.namedAccount(runtime, route);
+      const home = this.accountHome(runtime, route);
+      await mkdir(home, { recursive: true });
+      return { route: route as AccountRoute, home };
+    }
     const key = await this.secrets.get(runtime);
     if (!key) throw Error(`Add an API key for ${runtimeLabel[runtime]} first.`);
     if (runtime === 'codex') {
@@ -331,6 +484,7 @@ export class CliRuntimeService {
   }
 
   private async codex(route: CliRoute) {
+    this.closeWhenIdle(route);
     const existing = this.codexServers.get(route);
     if (existing && !existing.stopped) return existing;
     const detection = this.detections.get('codex') || (await this.detect('codex'));
@@ -459,7 +613,7 @@ export class CliRuntimeService {
     const detection = refresh || !this.detections.get(runtime) ? await this.detect(runtime) : this.detections.get(runtime)!;
     let account = this.accounts.get(`${runtime}:${route}`) || unchecked();
     // The API-key route is checked only when a key is saved; without one there is nothing to ask.
-    if (detection.installed && (refresh || !account.checked) && (route === 'subscription' || this.secrets.has(runtime))) {
+    if (detection.installed && (refresh || !account.checked) && this.checkable(runtime, route)) {
       const busy = this.accountBusy.get(`${runtime}:${route}`);
       if (!busy) this.setBusy(runtime, route, 'checking');
       try {
@@ -486,7 +640,7 @@ export class CliRuntimeService {
       this.publishAccount(runtime, route);
     }
     // Codex reports real plan limits; anything not reported stays unknown (empty).
-    const rateLimits = runtime === 'codex' && account.signedIn && route === 'subscription' ? await this.codexServers.get(route)?.rateLimits().catch(() => []) || [] : [];
+    const rateLimits = runtime === 'codex' && account.signedIn && isPlanRoute(route) ? await this.codexServers.get(route)?.rateLimits().catch(() => []) || [] : [];
     return { detection, account, keyPresent: this.secrets.has(runtime), gate: this.gate(runtime), rateLimits };
   }
 
@@ -552,7 +706,7 @@ export class CliRuntimeService {
 
   /** Cached lists only, for search across runtimes; nothing is started. */
   catalog() {
-    const cached = (runtime: 'codex' | 'cursor') => this.listed.get(`${runtime}:subscription`) || this.listed.get(`${runtime}:api-key`);
+    const cached = (runtime: 'codex' | 'cursor') => this.routes(runtime).map((route) => this.listed.get(`${runtime}:${route}`)).find(Boolean);
     return [
       { runtime: 'codex' as const, models: cached('codex') || [], ready: Boolean(cached('codex')) },
       { runtime: 'claude-code' as const, models: claudeModels(this.claudeVerified), ready: Boolean(this.detections.get('claude-code')?.installed) },
@@ -599,23 +753,25 @@ export class CliRuntimeService {
   // ---------- account actions ----------
 
   /** Codex: its own ChatGPT browser sign-in. Claude Code signs in from a Work terminal tab. */
-  async login(runtime: CliRuntimeId) {
+  async login(runtime: CliRuntimeId, route: CliRoute = 'subscription') {
     if (runtime !== 'codex') throw Error('Claude Code signs in inside its own terminal.');
-    if (this.accountBusy.get('codex:subscription') === 'signing-in') throw Error('Codex sign-in is already open in your browser.');
-    this.setBusy('codex', 'subscription', 'signing-in');
+    this.namedAccount('codex', route);
+    // Codex waits for the browser on one fixed local address, so accounts sign in one after another.
+    if (this.namedAccounts('codex').some((a) => this.accountBusy.get(`codex:${a.route}`) === 'signing-in')) throw Error('Codex sign-in is already open in your browser.');
+    this.setBusy('codex', route, 'signing-in');
     try {
-      const server = await this.codex('subscription');
+      const server = await this.codex(route);
       const login = await server.startChatgptLogin();
       await this.deps.openUrl(login.url);
       const timer = setTimeout(() => void server.cancelLogin(login.loginId), 10 * 60_000);
       const result = await login.done.finally(() => clearTimeout(timer));
       const account = await server.readAccount();
-      this.accounts.set('codex:subscription', account);
-      this.dropModels('codex', 'subscription');
+      this.accounts.set(`codex:${route}`, account);
+      this.dropModels('codex', route);
       if (!result.ok && !account.signedIn) throw Error(result.error || 'Sign-in did not complete.');
       return account;
     } finally {
-      this.setBusy('codex', 'subscription', null);
+      this.setBusy('codex', route, null);
     }
   }
 
@@ -624,36 +780,29 @@ export class CliRuntimeService {
    * route is touched: API keys stay. Conversations stay; running ones on this route stop
    * first, with a note saying why.
    */
-  async logout(runtime: CliRuntimeId, claudeLogout?: (exe: string) => Promise<void>, intent: 'sign-out' | 'change-account' = 'sign-out') {
-    const key = `${runtime}:subscription`;
+  async logout(runtime: CliRuntimeId, claudeLogout?: ClaudeLogout, intent: 'sign-out' | 'change-account' = 'sign-out', route: CliRoute = 'subscription') {
+    this.namedAccount(runtime, route);
+    const key = `${runtime}:${route}`;
     if (this.accountBusy.get(key) === 'signing-out' || this.accountBusy.get(key) === 'changing-account') throw Error(`${runtimeLabel[runtime]} is already signing out.`);
-    this.setBusy(runtime, 'subscription', intent === 'change-account' ? 'changing-account' : 'signing-out');
+    this.setBusy(runtime, route, intent === 'change-account' ? 'changing-account' : 'signing-out');
     try {
       const reason = `Stopped because you signed out of ${runtimeLabel[runtime]}. The conversation is kept.`;
-      await Promise.all([...this.runs.values()].filter((run) => run.state.runtime === runtime && run.state.route === 'subscription' && isLive(run.state.turn)).map((run) => this.stop(run.state.chatId, reason)));
+      await this.stopRoute(runtime, route, reason);
       let account: CliAccount;
-      if (runtime === 'codex') {
-        const server = await this.codex('subscription');
-        account = await server.logout();
-      } else if (runtime === 'cursor') {
+      if (runtime === 'cursor') {
         const detection = await this.detect(runtime);
         if (!detection.launch) throw Error(detection.error || 'Cursor CLI is not installed.');
         for (const acp of this.cursorServers.values()) acp.close('Signed out of Cursor.');
         this.cursorServers.clear();
         await this.runCursor(detection.launch, ['logout'], { route: 'subscription' });
         account = await this.cursorAccount(detection.launch, { route: 'subscription' });
-      } else {
-        const detection = await this.detect(runtime);
-        if (!detection.path) throw Error(detection.error);
-        await claudeLogout?.(detection.path);
-        account = await (this.deps.claudeStatus || claudeAccount)(detection.path, { route: 'subscription' });
-      }
+      } else account = await this.signOut(runtime, route, claudeLogout);
       this.accounts.set(key, account);
-      this.dropModels(runtime, 'subscription');
+      this.dropModels(runtime, route);
       if (account.signedIn) throw Error(`${runtimeLabel[runtime]} still reports a sign-in. Nothing else was changed.`);
       return account;
     } finally {
-      this.setBusy(runtime, 'subscription', null);
+      this.setBusy(runtime, route, null);
     }
   }
 
@@ -692,12 +841,19 @@ export class CliRuntimeService {
     return legacyRuntime === runtime ? legacy : {};
   }
 
+  /** The account a conversation starts with: its main conversation's (Side Chat), else the one chosen for new conversations. */
+  private startingRoute(runtime: CliRuntimeId, chatId: string): CliRoute {
+    const parent = this.repo.setting<string | null>(`sidechat.parent/${chatId}`, null);
+    const inherited = parent ? this.repo.runtimeSession(parent, runtime)?.route || this.choice(parent, runtime).route : undefined;
+    return (hasAccounts(runtime) && inherited) || this.namedAccounts(runtime).find((a) => a.isDefault)!.route;
+  }
+
   private run(runtime: CliRuntimeId, chatId: string): ChatRun {
     const existing = this.runs.get(`${chatId}:${runtime}`);
     if (existing) return existing;
     const row = this.repo.runtimeSession(chatId, runtime);
     const choice = this.choice(chatId, runtime);
-    const route = row?.route || choice.route || 'subscription';
+    const route = row?.route || choice.route || this.startingRoute(runtime, chatId);
     // A conversation without its own choice starts with the runtime's default (your last choice).
     const fallback = row || choice.model ? {} : this.runtimeDefault(runtime);
     const run: ChatRun = {
@@ -707,6 +863,7 @@ export class CliRuntimeService {
         detection: this.detections.get(runtime) || { installed: false, path: null, version: '', error: '', source: null, configuredPath: null },
         account: this.accounts.get(`${runtime}:${route}`) || unchecked(),
         route,
+        accountName: this.shownAccount(runtime, route),
         keyPresent: this.secrets.has(runtime),
         models: [],
         model: row?.model ?? choice.model ?? fallback.model ?? null,
@@ -764,13 +921,17 @@ export class CliRuntimeService {
     const run = this.run(runtime, chatId);
     const s = run.state;
     s.detection = this.detections.get(runtime) || (await this.detect(runtime));
-    s.account = this.accounts.get(`${runtime}:${s.route}`) || unchecked();
+    // Until it is used or given an account of its own, a conversation follows the account for new conversations.
+    if (hasAccounts(runtime) && s.turn === 'idle' && !this.preparations.has(chatId) && !this.repo.runtimeSession(chatId, runtime) && !this.choice(chatId, runtime).route)
+      s.route = this.startingRoute(runtime, chatId);
+    s.account = this.accounts.get(`${runtime}:${s.route}`) || (s.route !== 'api-key' && !this.checkable(runtime, s.route) ? { ...unchecked(), checked: true, error: removedAccount(runtime) } : unchecked());
+    s.accountName = this.shownAccount(runtime, s.route);
     s.keyPresent = this.secrets.has(runtime);
     s.gate = this.gate(runtime);
     s.mode = this.mode(chatId);
     // Never ask to connect a runtime that may already be signed in: check its own status first.
     const accountKey = `${runtime}:${s.route}`;
-    if (s.detection.installed && !s.account.checked && (s.route === 'subscription' || this.secrets.has(runtime)) && !this.statusFlights.has(accountKey))
+    if (s.detection.installed && !s.account.checked && this.checkable(runtime, s.route) && !this.statusFlights.has(accountKey))
       void this.status(runtime, false, s.route).catch(() => {});
     s.accountChecking = this.statusFlights.has(accountKey) || this.accountBusy.get(accountKey) === 'checking';
     s.lastSignedIn = this.lastSignedIn(runtime, s.route);
@@ -812,7 +973,10 @@ export class CliRuntimeService {
     const busy = this.busy(chatId);
     if (busy) throw Error(busy);
     const row = this.repo.runtimeSession(chatId, runtime);
-    if (input.route && row?.nativeId && input.route !== row.route)
+    // Another account of the same agent can take over: native sessions belong to one account, so it starts
+    // a new one with the whole conversation. Changing how a conversation is billed needs a new chat.
+    const moving = Boolean(input.route && row?.nativeId && input.route !== row.route);
+    if (moving && !(hasAccounts(runtime) && isPlanRoute(input.route!) && isPlanRoute(row!.route)))
       throw Error('This conversation keeps its original sign-in route. Start a new chat to use another one.');
     const choice = { ...this.choice(chatId, runtime), ...input };
     const route = input.route || run.state.route;
@@ -820,7 +984,7 @@ export class CliRuntimeService {
       // Fresh evidence for the chosen route before anything is shown as connected.
       const { account } = await this.status(runtime, true, route);
       if (!account.signedIn)
-        throw Error(account.error || `${runtimeLabel[runtime]} is not signed in for this route.`);
+        throw Error(account.error || (this.shownAccount(runtime, route) ? `Sign in to the ${runtimeLabel[runtime]} account “${this.shownAccount(runtime, route)}” first.` : `${runtimeLabel[runtime]} is not signed in for this route.`));
     }
     const models = await this.models(runtime, route).catch(() => [] as CliModel[]);
     const block = this.busy(chatId);
@@ -833,13 +997,18 @@ export class CliRuntimeService {
     // A thinking level the model does not offer is dropped, never silently replaced.
     if (choice.effort && model && !model.efforts.includes(choice.effort)) choice.effort = undefined;
     this.repo.saveSetting(`cliRuntime.choice/${chatId}/${runtime}`, choice);
+    if (moving) {
+      this.repo.forgetRuntimeSessions(chatId, runtime);
+      this.repo.saveSetting(`cliRuntime.movedAccount/${chatId}/${runtime}`, true);
+      Object.assign(run.state, { nativeId: null, usage: null, rateLimits: [] });
+    }
     run.state.route = route;
     run.state.model = choice.model ?? run.state.model;
     run.state.effort = choice.effort ?? null;
     run.state.models = models;
     if (input.model) this.remember(runtime, input.model);
     if (run.state.model) this.repo.saveSetting(`cliRuntime.default/${runtime}`, { model: run.state.model, ...(run.state.effort ? { effort: run.state.effort } : {}) });
-    if (row) this.repo.saveRuntimeSession({ ...row, model: run.state.model, effort: run.state.effort });
+    if (row && !moving) this.repo.saveRuntimeSession({ ...row, model: run.state.model, effort: run.state.effort });
     return this.state(runtime, chatId);
   }
 
@@ -914,8 +1083,10 @@ export class CliRuntimeService {
       s.gate = this.gate(runtime);
       if (!s.gate.executionEnabled) throw Error(s.gate.reason);
       if (mode === 'work' && !s.gate.workEnabled) throw Error(s.gate.workReason);
+      if (isPlanRoute(route)) this.namedAccount(runtime, route);
       const { account } = await this.status(runtime, true, route);
       check();
+      if (!account.signedIn && s.accountName) throw Error(account.error || `The ${runtimeLabel[runtime]} account “${s.accountName}” is not signed in. Sign in to it in Settings, or choose another account. Nothing was sent.`);
       if (!account.signedIn) throw Error(runtime === 'codex'
         ? 'Codex is not signed in. Choose Connect to sign in with ChatGPT or add an API key.'
         : `${runtimeLabel[runtime]} is not signed in. Choose Connect to sign in or add an API key.`);
@@ -987,7 +1158,7 @@ export class CliRuntimeService {
    * The agent's earlier session is gone (its own clean-up, a reinstall): a new one starts with the
    * whole conversation as Milo saved it, instead of with an agent that remembers nothing.
    */
-  private async recovered(run: ChatRun, text: string) {
+  private async recovered(run: ChatRun, text: string, account?: string) {
     const s = run.state;
     const name = runtimeLabel[s.runtime];
     const request = run.request;
@@ -996,10 +1167,20 @@ export class CliRuntimeService {
     this.activity(run, {
       id: randomUUID(),
       kind: 'notice',
-      title: `Started a new ${name} session`,
-      text: context ? `${name} could not reopen its earlier session, so Milo gave the new one this conversation’s saved history.` : `${name} could not reopen the previous session. Milo’s saved history is unchanged.`,
+      title: account ? `${name} continues with “${account}”` : `Started a new ${name} session`,
+      text: account ? (context ? `This account starts a new ${name} session, so Milo gave it this conversation’s saved history.` : `This account starts a new ${name} session.`) : context ? `${name} could not reopen its earlier session, so Milo gave the new one this conversation’s saved history.` : `${name} could not reopen the previous session. Milo’s saved history is unchanged.`,
     });
     return context ? withContext(context.text, request!.body) : text;
+  }
+
+  /** The user moved this conversation to another account: its first message there carries the whole conversation. */
+  private async continued(run: ChatRun, text: string) {
+    const { chatId, runtime, route } = run.state;
+    const key = `cliRuntime.movedAccount/${chatId}/${runtime}`;
+    if (!this.repo.setting(key, false)) return text;
+    const next = await this.recovered(run, text, this.namedAccount(runtime, route).name);
+    this.repo.saveSetting(key, false);
+    return next;
   }
 
   private canPrepare(run: ChatRun, dispatch: TurnDispatch) {
@@ -1066,6 +1247,8 @@ export class CliRuntimeService {
         threadId = null;
       }
     }
+    if (!threadId) text = await this.continued(run, text);
+    if (!this.canPrepare(run, dispatch)) return;
     if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers);
     if (!this.canPrepare(run, dispatch)) return;
     this.codexPlugins.set(threadId, signature);
@@ -1368,6 +1551,8 @@ export class CliRuntimeService {
     const s = run.state;
     const detection = this.detections.get('claude-code')!;
     const row = this.repo.runtimeSession(s.chatId, s.runtime);
+    if (!fresh && !row?.nativeId) text = await this.continued(run, text);
+    if (!this.canPrepare(run, dispatch)) return;
     const sessionId = (!fresh && row?.nativeId) || randomUUID();
     const resume = !fresh && Boolean(row?.nativeId);
     const registered = await this.deps.approvals.register((request) => this.claudePermission(run, root, request));
@@ -1915,6 +2100,8 @@ export class CliRuntimeService {
     for (const run of this.runs.values()) run.claudeTurn?.stop();
     // Shutting down: no turn ends (or saves) after this, and no stop timer outlives the service.
     this.closed = true;
+    for (const timer of this.idleTimers.values()) clearTimeout(timer);
+    this.idleTimers.clear();
     for (const run of this.runs.values()) if (run.stopTimer) clearTimeout(run.stopTimer);
     for (const server of this.codexServers.values()) server.close('Milo is closing.');
     this.codexServers.clear();

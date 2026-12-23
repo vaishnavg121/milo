@@ -161,7 +161,7 @@ test('workspace context and tab paths survive repository reopen without changing
     assert.equal(f.repo.chat(chat.id).chat.title, 'Keep this chat');
     assert.equal(
       (f.repo.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version,
-      8,
+      9,
     );
   } finally {
     await f.cleanup();

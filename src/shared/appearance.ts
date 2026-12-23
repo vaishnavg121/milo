@@ -96,6 +96,20 @@ export function ambientDuration(speed: number): number {
   const value = Math.min(100, Math.max(10, speed));
   return Math.round((value <= 35 ? 18 - (value - 10) * 10 / 25 : 8 - (value - 35) * 4.5 / 65) * 100) / 100;
 }
+/**
+ * The background's easing, drawn at about 12 frames a second instead of the screen's full rate. Its layers are
+ * large, soft and slow, so it looks the same, but everything over them (blurred panels included) is redrawn far
+ * less often: at full rate this alone kept most of a processor core busy. The number of steps is a multiple of
+ * three so that the three layers, a third of a cycle apart, move in the same frame.
+ */
+export function ambientEase(seconds: number, framesPerSecond = 12): string {
+  const steps = Math.max(3, Math.round((seconds / 2) * framesPerSecond / 3) * 3);
+  const round = (n: number) => Math.round(n * 10000) / 10000;
+  return `linear(${Array.from({ length: steps }, (_, i) => {
+    const value = (1 - Math.cos((Math.PI * i) / steps)) / 2;
+    return `${round(value)} ${round((i * 100) / steps)}% ${round(((i + 1) * 100) / steps)}%`;
+  }).join(', ')})`;
+}
 export const defaultLayout: WorkspaceLayout = {
   explorer: 21,
   agent: 28,

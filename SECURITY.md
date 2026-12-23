@@ -101,3 +101,9 @@ Review checkpoints contain bounded redacted conversation/tool results and change
 ## Direct Settings credential entry / 0.7.3
 
 The Antigravity password field sends the submitted key to main through a dedicated, validated write-only IPC operation. Input is cleared on submission. Main uses the existing Windows DPAPI store and returns a boolean rather than credentials. The app log records operation names and failure categories without request payloads. The trusted renderer transiently holds typed input before submission. Browser previews remain separate from the privileged renderer. The advanced PowerShell setup route remains available.
+
+## Several accounts of one agent / 0.11.0
+
+A person can add more of their own ChatGPT accounts for Codex and Claude accounts for Claude Code, up to eight each. Every added account has its own folder in Milo's data folder, handed to the unmodified CLI through its documented setting (`CODEX_HOME` or `CLAUDE_CONFIG_DIR`). The CLI signs in through its own page in the person's normal browser and keeps the sign-in in that folder. Milo does not read, copy or forward it, and stores only the name the person gave the account. The CLI's usual sign-in stays the main account and is never moved.
+
+The account is chosen by hand for each conversation. Milo never changes it by itself, for example when a limit is reached: a conversation whose account is signed out or removed stops and says so. Removing an account asks first, signs it out through the CLI and deletes its folder.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.9
+
+- Use several of your own ChatGPT accounts in Codex and several Claude accounts in Claude Code. Add and name them in Settings > AI & Agents, sign in through each agent's own sign-in page in your normal browser, and choose one per conversation. Conversations on different accounts can run at the same time, and each uses only its own account's limits.
+- Continue a conversation on another account of the same agent: it gets the whole saved conversation. Milo never changes account by itself, and it says so when an account is signed out or was removed.
+- Make the moving background much cheaper: it now draws about 12 frames a second instead of the screen's full rate, which kept most of a processor core busy, and it rests after 20 seconds when you work in another window.
+- Stop showing "Local notes" above a conversation with an agent, where it looked like the conversation's status. The button now says "Write a note".
+
 ## 0.11.0-stage-a.8
 
 - Give the next agent the whole conversation when you switch, as far as its window allows (up to 900,000 characters, before it was about 130,000), with command output, file changes and attached documents. With your permission it also gets a file with the full record, which it can search when it needs more.

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { CliRuntimeId } from '../../../shared/runtimes';
-import { runtimeLabel } from '../../../shared/runtimes';
+import type { CliRoute, CliRuntimeId } from '../../../shared/runtimes';
+import { hasAccounts, runtimeLabel } from '../../../shared/runtimes';
 import { request } from '../state';
 import { useAgent } from '../agentState';
 import { Button, Dialog } from './ui';
 import { AccountPanel, useAccounts } from './AccountPanel';
+import { RuntimeAccounts } from './RuntimeAccounts';
 
 /** Official Windows install commands (docs/RUNTIMES_CODEX_CLAUDE_PHASE0.md, section 7). */
 export const installCommands: Record<CliRuntimeId, string> = {
@@ -54,7 +55,7 @@ export function CliConnect({
     // Fresh evidence when the dialog opens: nothing is shown as connected from memory.
     void refresh(runtime).catch((e) => setError(e.message));
   }, [runtime]);
-  async function use(route: 'subscription' | 'api-key') {
+  async function use(route: CliRoute) {
     setBusy(true);
     setError('');
     try {
@@ -128,6 +129,7 @@ export function CliConnect({
               onLaunched={close}
               autoSignIn={installing}
             />
+            {hasAccounts(runtime) && status?.installed && <RuntimeAccounts runtime={runtime} onUse={(route) => void use(route)} onLaunched={close} />}
           </>
         )}
         {!workspace && <p className="muted">Work mode needs an opened folder; Chat mode works without one.</p>}

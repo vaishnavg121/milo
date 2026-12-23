@@ -1,4 +1,4 @@
-import type { CliRoute, CliRuntimeId } from '../shared/runtimes';
+import { hasAccounts, type AccountRoute, type CliRuntimeId } from '../shared/runtimes';
 
 /**
  * Generic Windows and proxy variables a CLI may inherit. Everything else, including every
@@ -21,6 +21,8 @@ const ALLOWED = new Set(
 
 export type RouteCredential =
   | { route: 'subscription' }
+  /** A further Codex or Claude Code account: a Milo-owned folder where that CLI keeps this sign-in. */
+  | { route: AccountRoute; home: string }
   | { route: 'api-key'; key: string; codexHome?: string };
 
 /**
@@ -37,6 +39,10 @@ export function runtimeEnvironment(
     if (typeof value === 'string' && ALLOWED.has(name.toLowerCase())) env[name] = value;
   // Neither CLI may update itself while Milo drives it; updates stay the user's choice.
   env.DISABLE_AUTOUPDATER = '1';
+  if ('home' in credential) {
+    if (!hasAccounts(runtime) || !credential.home) throw Error('Only Codex and Claude Code can use several accounts.');
+    env[runtime === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'] = credential.home;
+  }
   if (credential.route === 'api-key') {
     if (!credential.key.trim()) throw Error('Add an API key for this runtime first.');
     if (runtime === 'claude-code') env.ANTHROPIC_API_KEY = credential.key;
@@ -94,7 +100,7 @@ export function assertSafeCodexPolicy(policy: {
   return policy;
 }
 
-export const routeLabel: Record<CliRuntimeId, Record<CliRoute, string>> = {
+export const routeLabel: Record<CliRuntimeId, Record<'subscription' | 'api-key', string>> = {
   codex: { subscription: 'ChatGPT plan', 'api-key': 'OpenAI API key' },
   'claude-code': { subscription: 'Claude subscription', 'api-key': 'Anthropic API key' },
   cursor: { subscription: 'Cursor account', 'api-key': 'Cursor API key' },

@@ -25,7 +25,7 @@
     color-mix(in srgb, var(--accent) 60%, transparent) 35%,
     transparent 68%
   );
-  animation: ambient-flow var(--ambient-duration) ease-in-out infinite;
+  animation: ambient-flow var(--ambient-duration) var(--ambient-ease, ease-in-out) infinite;
   will-change: transform;
 }
 .ambient-background i:nth-child(2) {
@@ -37,7 +37,7 @@
   );
   left: 45%;
   top: 5%;
-  animation-delay: calc(var(--ambient-duration) * -0.33);
+  animation-delay: calc(var(--ambient-duration) / -3);
 }
 .ambient-background i:nth-child(3) {
   background: radial-gradient(
@@ -48,7 +48,7 @@
   );
   left: 5%;
   top: 50%;
-  animation-delay: calc(var(--ambient-duration) * -0.67);
+  animation-delay: calc(var(--ambient-duration) / -1.5);
 }
 :root[data-background='solid'] .ambient-background {
   display: none;
@@ -176,7 +176,7 @@
   opacity: 0.36;
 }
 :root[data-palette='aurora'][data-background='aurora']:not([data-motion='off']) .clean-conversation :is(.chat-composer, .agent-composer, .agent-setup):focus-within::after {
-  animation: composer-aurora var(--ambient-duration) ease-in-out infinite;
+  animation: composer-aurora var(--ambient-duration) var(--ambient-ease, ease-in-out) infinite;
 }
 :root[data-paused='true'] .clean-conversation :is(.chat-composer, .agent-composer, .agent-setup):focus-within::after {
   animation-play-state: paused;

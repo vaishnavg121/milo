@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
   ambientDuration,
+  ambientEase,
   resolveTheme,
   type ThemeStudio,
 } from '../../shared/appearance';
+const REST_AFTER_MS = 20_000;
 export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
   const [systemLight, setSystemLight] = useState(
     () => matchMedia('(prefers-color-scheme: light)').matches,
@@ -17,10 +19,13 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
     const updateLight = () => setSystemLight(light.matches),
       updateReduced = () => setSystemReduced(reduced.matches);
     const suspended = new Map<Animation, number>();
+    let left: number | null = null;
     const visibility = async () => {
+      // Behind another window or beside one you work in, the background rests after a moment.
+      left = document.hasFocus() ? null : (left ?? Date.now());
       const state = await window.milo?.invoke('window.state', undefined).catch(() => null);
       const paused =
-        document.hidden || (state?.ok ? state.value.minimized || !state.value.visible : false);
+        document.hidden || (left !== null && Date.now() - left > REST_AFTER_MS) || (state?.ok ? state.value.minimized || !state.value.visible : false);
       const root = document.documentElement;
       root.dataset.paused = String(paused);
       if (paused) {
@@ -93,6 +98,7 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
       '--on-accent': resolved.onAccent,
       '--gradient-opacity': String(resolved.gradientOpacity),
       '--ambient-duration': `${ambientDuration(studio.animationSpeed)}s`,
+      '--ambient-ease': ambientEase(ambientDuration(studio.animationSpeed)),
     })) {
       if (root.style.getPropertyValue(key) !== value) root.style.setProperty(key, value);
     }

@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  ambientDuration,
+  ambientEase,
   contrast,
   defaultStudio,
   defaultLayout,
@@ -109,7 +111,7 @@ test('appearance and workspace settings survive reopen without migrating or chan
     assert.equal(repo.project(project.id).description, 'Preserve me');
     assert.equal(
       (repo.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version,
-      8,
+      9,
     );
   } finally {
     repo.close();
@@ -127,4 +129,14 @@ test('every theme keeps its text readable, even on the brightest moving backgrou
       }
   // The usual look is unchanged: colours move only as far as the background needs.
   assert.equal(resolveTheme({ ...defaultStudio, background: 'solid' }).text.text, '#eeeff5');
+});
+test('the background moves in about 12 steps a second, eased, with its three layers in step', () => {
+  for (const speed of [10, 35, 100]) {
+    const seconds = ambientDuration(speed);
+    const stops = ambientEase(seconds).match(/^linear\((.*)\)$/)![1].split(', ').map((s) => s.replace(/%/g, '').split(' ').map(Number));
+    assert.equal(stops.length % 3, 0);
+    assert.ok(Math.abs(stops.length / (seconds / 2) - 12) <= 1, `${stops.length} steps in ${seconds / 2}s`);
+    assert.deepEqual([stops[0][0], stops[0][1], stops.at(-1)![2]], [0, 0, 100]);
+    stops.slice(1).forEach((s, i) => assert.ok(s[0] > stops[i][0] && s[1] === stops[i][2]));
+  }
 });

@@ -166,7 +166,7 @@ test('migration 8 from a 0.10.2 database keeps every conversation and setting', 
     old.close();
     const reopened = new Repository(file);
     try {
-      assert.equal((reopened.db.prepare('PRAGMA user_version').get() as any).user_version, 8);
+      assert.equal((reopened.db.prepare('PRAGMA user_version').get() as any).user_version, 9);
       assert.equal(reopened.chat(id).messages[0].content, 'Keep me');
       assert.equal(reopened.setting('handoff.strategy', ''), 'smart');
       for (const t of ['executions', 'handoff_metrics', 'execution_events', 'project_profiles', 'execution_leases'])
@@ -175,7 +175,7 @@ test('migration 8 from a 0.10.2 database keeps every conversation and setting', 
       reopened.close();
     }
     const raw = new DatabaseSync(file);
-    raw.exec('PRAGMA user_version=9');
+    raw.exec('PRAGMA user_version=10');
     raw.close();
     assert.throws(() => new Repository(file), /newer application/);
   } finally {
