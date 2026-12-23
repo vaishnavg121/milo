@@ -24,13 +24,13 @@
   white-space: nowrap;
 }
 .chat-header .eyebrow {
-  font-size: 7px;
+  font-size: 11px;
 }
 .chat-dates {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 9px;
+  font-size: 11px;
   color: var(--faint);
 }
 .chat-header-actions {
@@ -48,12 +48,12 @@
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--text) 0.4%, transparent);
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .chat-context select {
   background: transparent;
   border: 0;
-  font-size: 10px;
+  font-size: 11px;
   padding: 2px 20px 2px 0;
   max-width: 240px;
   color: var(--accent-text);
@@ -64,7 +64,7 @@
 .context-label {
   margin-left: auto;
   color: var(--faint);
-  font-size: 8px;
+  font-size: 11px;
 }
 .message-scroll {
   min-height: 0;
@@ -117,7 +117,7 @@
   border: 1px solid color-mix(in srgb, var(--accent) 12.2%, transparent);
   border-radius: 7px;
   padding: 9px 12px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--accent-text);
   background: color-mix(in srgb, var(--accent) 1.6%, transparent);
 }
@@ -159,7 +159,7 @@
   align-items: center;
   gap: 9px;
   color: var(--secondary);
-  font-size: 10px;
+  font-size: 11px;
   margin-bottom: 15px;
   padding-top: 2px;
 }
@@ -169,14 +169,14 @@
 }
 .message-meta > span {
   color: var(--faint);
-  font-size: 8px;
+  font-size: 11px;
   border: 1px solid color-mix(in srgb, var(--accent) 9%, transparent);
   padding: 2px 4px;
   border-radius: 3px;
 }
 .message-meta time {
   margin-left: auto;
-  font: 8px var(--font-mono);
+  font: 11px var(--font-mono);
   color: var(--faint);
   opacity: 0;
   transition: opacity var(--fast);
@@ -190,7 +190,7 @@
   gap: 5px;
   align-items: center;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 11px;
   margin-top: 17px;
 }
 .composer-area {
@@ -247,7 +247,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 9px;
+  font-size: 11px;
   color: var(--accent-text);
 }
 .note-mode > span {
@@ -257,7 +257,7 @@
   background: var(--accent);
 }
 .note-mode small {
-  font-size: 8px;
+  font-size: 11px;
   color: var(--faint);
   padding-left: 8px;
   margin-left: 4px;
@@ -281,7 +281,7 @@
   justify-content: space-between;
   gap: 13px;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 11px;
   padding: 10px 4px 0;
 }
 .composer-area > .inline-error {
@@ -399,7 +399,7 @@
   padding: 7px 12px;
   background: color-mix(in srgb, var(--accent) 3.1%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--accent) 8.6%, transparent);
-  font: 9px var(--font-mono);
+  font: 11px var(--font-mono);
   color: var(--muted);
 }
 .code-block-header button {
@@ -460,7 +460,7 @@
     padding-right: 25px;
   }
   .composer-disclosure {
-    font-size: 7px;
+    font-size: 11px;
   }
   .messages {
     padding: 28px 25px 10px;

@@ -20,11 +20,14 @@
   --on-accent: #111111;
   /* Always green, whatever the theme's colours: it means ready, signed in or done. */
   --success: #7fcf9a;
+  --warning: #e3bd6f;
   --danger: #efa7ac;
   --on-danger: #ffffff;
   --window-danger-bg: #b5364a;
-  --border: color-mix(in srgb, var(--text) 8%, transparent);
-  --border-strong: color-mix(in srgb, var(--text) 15%, transparent);
+  --border: color-mix(in srgb, var(--text) 13%, transparent);
+  --border-strong: color-mix(in srgb, var(--text) 24%, transparent);
+  /* Outlines that are the only sign of a control, such as an empty checkbox. */
+  --border-control: var(--faint);
   --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
   --accent-line: color-mix(in srgb, var(--accent) 29%, transparent);
   --hover: color-mix(in srgb, var(--text) 4%, transparent);
@@ -75,6 +78,7 @@
   --muted: #596175;
   --faint: #636a7d;
   --success: #1f7a45;
+  --warning: #8a5a00;
   --danger: #a62d43;
   --shadow-color: #454963;
   --syntax-keyword: #704395;
@@ -114,6 +118,10 @@ textarea,
 select {
   font: inherit;
 }
+/* Browsers make small text a fraction of its parent, which gets too small in tables and notes. */
+small {
+  font-size: max(11px, 0.85em);
+}
 button {
   color: inherit;
   border: 0;
@@ -134,7 +142,7 @@ summary {
   -webkit-tap-highlight-color: transparent;
 }
 button:disabled {
-  opacity: 0.55;
+  opacity: 0.65;
   cursor: not-allowed;
 }
 button:focus-visible,

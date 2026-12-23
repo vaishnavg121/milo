@@ -250,3 +250,40 @@
     transition: none;
   }
 }
+/* Checkboxes: the system one disappears on dark and tinted backgrounds. Switches have their own style. */
+input[type='checkbox']:not([role='switch']) {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  vertical-align: -3px;
+  border: 1.5px solid var(--border-control);
+  border-radius: 4px;
+  background: var(--surface);
+  cursor: pointer;
+}
+input[type='checkbox']:not([role='switch']):checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+input[type='checkbox']:not([role='switch']):checked::before {
+  width: 10px;
+  height: 10px;
+  background: var(--on-accent);
+  clip-path: polygon(14% 44%, 0 59%, 40% 100%, 100% 22%, 85% 8%, 39% 69%);
+  content: '';
+}
+input[type='checkbox']:not([role='switch']):disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -223,7 +223,7 @@
 .plugin-hint button {
   border: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font: inherit;
   cursor: pointer;
   padding: 0;

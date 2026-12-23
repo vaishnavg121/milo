@@ -69,15 +69,21 @@
 .button:disabled,
 .button[aria-disabled='true'],
 .icon-button:disabled {
-  opacity: 0.45;
+  opacity: 0.6;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
   filter: saturate(0.6);
 }
-.button-primary:disabled {
-  background: color-mix(in srgb, var(--accent) 45%, var(--surface));
-  color: color-mix(in srgb, var(--on-accent) 75%, transparent);
+/* A faded accent hides its own label, so an unavailable main button is plain instead. */
+.button-primary:disabled,
+.button-primary[aria-disabled='true'],
+.send-note:disabled {
+  color: var(--muted);
+  background: var(--raised);
+  border-color: var(--border-strong);
+  opacity: 1;
+  filter: none;
 }
 /* Busy: the label stays; a small spinner shows work in progress and clicks are ignored. */
 .button[aria-busy='true'] {
@@ -991,7 +997,7 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
 
 /* v0.10.3: Performance and Project intelligence panels. */
 .perf-table-wrap { overflow-x: auto; max-width: 100%; }
-.perf-table { border-collapse: collapse; width: 100%; font-size: 0.86em; font-variant-numeric: tabular-nums; }
+.perf-table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
 .perf-table th, .perf-table td { padding: 6px 4px; text-align: right; border-bottom: 1px solid var(--border, rgba(127,127,127,.25)); white-space: nowrap; }
 .perf-table th[scope='row'], .perf-table thead th:first-child { text-align: left; white-space: normal; min-width: 9em; overflow-wrap: anywhere; }
 .perf-table thead th { font-weight: 600; color: var(--muted, inherit); white-space: normal; vertical-align: bottom; min-width: 3.5em; }
@@ -1005,12 +1011,12 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
 .intel-group h3 { font-size: 0.9em; margin: 0 0 4px; }
 .intel-group ul { margin: 0; padding-left: 1.1em; display: grid; gap: 3px; }
 .intel-group li { overflow-wrap: anywhere; }
-.intel-value { font-size: 0.86em; overflow-wrap: anywhere; white-space: pre-wrap; }
+.intel-value { font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .intel-source { color: var(--muted, inherit); }
 .perf-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .perf-folder { display: inline-flex; gap: 6px; align-items: center; font-size: 0.9em; }
 .intel-group li.is-excluded .intel-label, .intel-group li.is-excluded .intel-value { opacity: 0.5; text-decoration: line-through; }
-.intel-source.link-button, .intel-exclude { font-size: 0.82em; }
+.intel-source.link-button, .intel-exclude { font-size: 11px; }
 .intel-group .link-button, .intel-facts .link-button { background: none; border: 0; padding: 0; color: var(--accent-text); text-decoration: underline; font: inherit; cursor: pointer; }
 
 /* Approval levels in Settings, and the reason on a card that still asks. */

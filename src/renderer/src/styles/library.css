@@ -15,7 +15,7 @@
   border-bottom: 1px solid var(--border);
 }
 .library-toolbar > span {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
   margin-left: auto;
 }
@@ -52,7 +52,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   border-radius: 4px;
 }
@@ -98,13 +98,13 @@
   color: var(--text);
 }
 .chat-library-row strong svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .chat-library-row small {
   display: block;
   margin-top: 7px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .chat-library-row i {
   font-style: normal;
@@ -112,7 +112,7 @@
   color: var(--faint);
 }
 .chat-library-row time {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
 }
 .chat-library-row > svg {
@@ -184,7 +184,7 @@
   margin-top: 23px;
   padding-top: 16px;
   border-top: 1px solid var(--border);
-  font-size: 9px;
+  font-size: 11px;
   color: var(--muted);
 }
 .project-card footer > span {
@@ -231,7 +231,7 @@
   gap: 6px;
   align-items: center;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .project-detail-grid {
   display: grid;
@@ -271,19 +271,19 @@
 }
 .directory-path {
   margin: 12px 0;
-  font: 10px/1.9 var(--font-mono);
+  font: 11px/1.9 var(--font-mono);
   color: var(--secondary);
   overflow-wrap: anywhere;
 }
 .directory-card > small {
   display: block;
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.9;
   color: var(--faint);
   margin-top: 14px;
 }
 .directory-card .button {
-  font-size: 9px;
+  font-size: 11px;
 }
 .workspace-preview {
   background: linear-gradient(
@@ -303,7 +303,7 @@
   margin-bottom: 20px;
 }
 .workspace-preview small {
-  font: 8px var(--font-mono);
+  font: 11px var(--font-mono);
   border: 1px solid color-mix(in srgb, var(--accent) 18.8%, transparent);
   padding: 3px 5px;
   border-radius: 4px;
@@ -313,7 +313,7 @@
 }
 .workspace-preview p {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.9;
   margin: 10px 0 16px;
 }
@@ -322,11 +322,11 @@
   gap: 7px;
   align-items: center;
   color: var(--accent-text);
-  font-size: 9px;
+  font-size: 11px;
 }
 .remove-project {
   color: var(--secondary);
-  font-size: 9px;
+  font-size: 11px;
   display: flex;
   gap: 6px;
   align-items: center;
@@ -373,7 +373,7 @@
 }
 .activity-list time {
   display: block;
-  font-size: 9px;
+  font-size: 11px;
   color: var(--faint);
   margin-top: 3px;
 }
