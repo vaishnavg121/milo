@@ -24,6 +24,8 @@ if (args[0] === '--version') {
   const s = read(); s.loggedIn = false; save(s);
 } else if (args[0] === 'auth' && args[1] === 'login') {
   console.log('Claude Code sign-in (stub). Press Enter to finish signing in.');
+  // Long enough to wrap in the terminal, as the real link can.
+  console.log(`If the browser didn't open, visit:\n\x1b[94mhttps://claude.ai/oauth/authorize?stub=${'x'.repeat(200)}&end=1\x1b[39m\nPaste code here if prompted > `);
   createInterface({ input: process.stdin }).once('line', () => { const s = read(); s.loggedIn = true; save(s); console.log('Signed in.'); process.exit(0); });
 } else if (args.includes('-p')) {
   log('turn:' + args.filter((a) => a.startsWith('--')).join(' ') + ' mode=' + opt('--permission-mode') + ' sources=[' + opt('--setting-sources') + ']');

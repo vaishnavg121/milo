@@ -41,16 +41,20 @@ export function RuntimeAccounts({ runtime, onUse, onLaunched }: { runtime: 'code
       setBusy(false);
     }
   }
-  const signIn = async (route: CliRoute, account: string) => {
+  const signIn = async (route: CliRoute, account: string, linkOnly?: true) => {
     if (runtime === 'claude-code') {
       // Milo shows this terminal instead of Settings, and checks the account again when the sign-in ends.
       await request('cliRuntime.terminal', { runtime, purpose: 'login', route });
       onLaunched?.();
       return;
     }
-    setMessage(`Codex opened its ChatGPT sign-in in your browser. Choose the account for “${account}” there.`);
-    await request('cliRuntime.login', { runtime: 'codex', route });
+    setMessage(linkOnly ? '' : `Codex opened its ChatGPT sign-in in your browser. Choose the account for “${account}” there.`);
+    await Promise.all([request('cliRuntime.login', { runtime: 'codex', route, linkOnly }), linkOnly && copyLink(route, account)]);
     setMessage('');
+  };
+  const copyLink = async (route: CliRoute, account: string) => {
+    await request('cliRuntime.signInLink', { runtime, route });
+    setMessage(`Sign-in link copied. Open it within 10 minutes in any browser on this computer, such as a private window, and choose the account for “${account}” there.`);
   };
   const check = (route: CliRoute) =>
     run(async () => {
@@ -58,14 +62,14 @@ export function RuntimeAccounts({ runtime, onUse, onLaunched }: { runtime: 'code
       const status = await request('cliRuntime.status', { runtime, route });
       setLimits((all) => ({ ...all, [route]: status.rateLimits }));
     });
-  const save = () =>
+  const save = (linkOnly?: true) =>
     run(async () => {
       if (naming === 'new') {
         const next = await request('cliRuntime.accounts', { action: 'add', runtime, name });
         setAccounts(next);
         setNaming(null);
         const added = next.at(-1)!;
-        await signIn(added.route, added.name);
+        await signIn(added.route, added.name, linkOnly);
       } else if (naming) {
         setAccounts(await request('cliRuntime.accounts', { action: 'rename', runtime, route: naming, name }));
         setNaming(null);
@@ -76,6 +80,7 @@ export function RuntimeAccounts({ runtime, onUse, onLaunched }: { runtime: 'code
     <form className="connect-key" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <input aria-label="Account name" placeholder="For example Personal or College" maxLength={40} autoFocus value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
       <Button type="submit" disabled={busy || !name.trim()}>{label}</Button>
+      {naming === 'new' && runtime === 'codex' && <Button type="button" disabled={busy || !name.trim()} onClick={() => void save(true)}>Add and copy link</Button>}
       <Button type="button" disabled={busy} onClick={() => setNaming(null)}>Cancel</Button>
     </form>
   );
@@ -89,7 +94,7 @@ export function RuntimeAccounts({ runtime, onUse, onLaunched }: { runtime: 'code
         Add another {brand} account of your own and choose it for each conversation. Each one signs in through {cli} and has its own usage limits. Milo never changes account by itself.
       </p>
       <p className="muted account-note">
-        The sign-in opens in your browser. If it continues with an account you already added, sign out of {brand} there or use a private window, then sign in again here.
+        The sign-in opens in your browser. If it continues with an account you already added, copy the sign-in link {runtime === 'codex' ? 'here' : 'above the sign-in terminal'} and open it in another browser or a private window.
       </p>
       {shown.length > 0 && (
         <ul>
@@ -116,8 +121,14 @@ export function RuntimeAccounts({ runtime, onUse, onLaunched }: { runtime: 'code
                   <div className="settings-actions">
                     {onUse && signedIn && <Button variant="primary" disabled={waiting} onClick={() => onUse(account.route)}>Use in this conversation</Button>}
                     {runtime === 'codex' && status?.busy === 'signing-in'
-                      ? <Button onClick={() => void request('cliRuntime.login', { runtime, route: account.route, cancel: true }).catch((e) => setError(e.message))}>Cancel sign-in</Button>
-                      : !signedIn && <Button disabled={waiting} onClick={() => void run(() => signIn(account.route, account.name))}>Sign in</Button>}
+                      ? <>
+                          <Button onClick={() => void copyLink(account.route, account.name).catch((e) => setError(e.message))}>Copy sign-in link</Button>
+                          <Button onClick={() => void request('cliRuntime.login', { runtime, route: account.route, cancel: true }).catch((e) => setError(e.message))}>Cancel sign-in</Button>
+                        </>
+                      : !signedIn && <>
+                          <Button disabled={waiting} onClick={() => void run(() => signIn(account.route, account.name))}>Sign in</Button>
+                          {runtime === 'codex' && <Button disabled={waiting} onClick={() => void run(() => signIn(account.route, account.name, true))}>Copy sign-in link</Button>}
+                        </>}
                     <Button disabled={waiting} onClick={() => void check(account.route)}>Check</Button>
                     {!onUse && !account.isDefault && <Button disabled={waiting} onClick={() => void act('default', account.route)}>Use for new conversations</Button>}
                     {!onUse && <Button disabled={waiting} onClick={() => { setName(account.name); setNaming(account.route); }}>Rename</Button>}

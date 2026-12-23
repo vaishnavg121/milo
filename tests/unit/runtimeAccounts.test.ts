@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { cliServiceFixture } from '../support/cliServiceFixture';
 import { AccountHub } from '../../src/main/accountHub';
 import { Repository } from '../../src/main/database';
+import { claudeSignInLink, waitForLink } from '../../src/main/signInLink';
 import { CodexAppServer, codexArguments } from '../../src/main/codexAppServer';
 import { runtimeEnvironment, type RouteCredential } from '../../src/main/cliRuntimeEnv';
 import { schemas as operationSchemas } from '../../src/shared/validation';
@@ -19,6 +20,7 @@ async function fixture(options: { idleAccountMs?: number } = {}) {
   const homes = new Map<string, Home>();
   const removed: string[] = [];
   const recovered: string[] = [];
+  const opened: string[] = [];
   const home = (credential: RouteCredential) => {
     const existing = homes.get(credential.route);
     if (existing) return existing;
@@ -28,6 +30,7 @@ async function fixture(options: { idleAccountMs?: number } = {}) {
   };
   const f = await cliServiceFixture({
     timing: { idleAccountMs: options.idleAccountMs },
+    openUrl: async (url) => void opened.push(url),
     unpublish: (runtime, route) => removed.push(`${runtime}:${route}`),
     recover: async (_chat, _ws, _runtime, exclude) => {
       recovered.push(exclude);
@@ -90,7 +93,7 @@ async function fixture(options: { idleAccountMs?: number } = {}) {
     await f.service.login('codex', route);
     return route;
   };
-  return { ...f, homes, removed, recovered, finish, add };
+  return { ...f, homes, opened, removed, recovered, finish, add };
 }
 
 test('each account gets its own Codex folder; nothing about the main sign-in changes', () => {
@@ -209,7 +212,7 @@ test('a Codex sign-in left open in the browser can be cancelled, at any point, a
       const login = f.service.login('codex', route);
       if (wait) await new Promise((r) => setTimeout(r, wait));
       assert.equal(f.service.account('codex', route).busy, 'signing-in');
-      await assert.rejects(f.service.login('codex', 'subscription'), /already open in your browser/);
+      await assert.rejects(f.service.login('codex', 'subscription'), /already waiting in your browser/);
       // Cancelling another account's sign-in changes nothing.
       await f.service.cancelLogin('subscription');
       assert.equal(f.service.account('codex', route).busy, 'signing-in');
@@ -222,6 +225,45 @@ test('a Codex sign-in left open in the browser can be cancelled, at any point, a
   } finally {
     await f.close();
   }
+});
+
+test('Codex sign-in link: available while its sign-in waits, with or without opening the browser', async () => {
+  const f = await fixture();
+  try {
+    const route = f.service.addAccount('codex', 'College').at(-1)!.route;
+    await f.service.status('codex', true, route);
+    f.homes.get(route)!.hold = true;
+    const before = f.opened.length;
+    for (const linkOnly of [true, false]) {
+      const login = f.service.login('codex', route, linkOnly);
+      assert.equal(await waitForLink(() => f.service.signInLink(route)), 'https://auth.openai.com/x');
+      assert.throws(() => f.service.signInLink('subscription'), /no longer waiting/);
+      assert.equal(f.opened.length, before + (linkOnly ? 0 : 1));
+      await f.service.cancelLogin(route);
+      assert.throws(() => f.service.signInLink(route), /no longer waiting/);
+      await login;
+    }
+    await assert.rejects(waitForLink(() => null, 1), /did not arrive/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('Claude Code sign-in link: read from its terminal, whole again after line wraps, and only to Claude', () => {
+  const url = `https://claude.com/cai/oauth/authorize?code=true&client_id=stub&scope=${'user%3Aprofile+'.repeat(12)}&state=abc`;
+  const intro = 'Opening browser to sign in…\r\nIf the browser didn\'t open, visit:\r\n';
+  const prompt = '\r\nPaste code here if prompted > ';
+  // As 2.1.332 prints it: a terminal hyperlink.
+  assert.equal(claudeSignInLink(`${intro}\x1b]8;;${url}\x07\x1b[94m${url}\x1b[39m\x1b]8;;\x07${prompt}`), url);
+  const wrapped = url.replace(/(.{80})/g, '$1\r\n');
+  assert.equal(claudeSignInLink(`${intro}\x1b[94m${wrapped}\x1b[39m${prompt}`), url);
+  // Not complete yet, another site, or no link at all.
+  assert.equal(claudeSignInLink(`${intro}${url.slice(0, 90)}`), null);
+  assert.equal(claudeSignInLink(''), null);
+  for (const bad of ['https://claude.ai.example.com/oauth/authorize?x', 'http://claude.ai/oauth/authorize?x', 'https://claude.ai/other', 'https://u:p@claude.ai/oauth/authorize'])
+    assert.equal(claudeSignInLink(`${intro}\x1b]8;;${bad}\x07${bad}\x1b]8;;\x07${prompt}`), null, bad);
+  // A second sign-in in the same terminal: the newest link counts.
+  assert.equal(claudeSignInLink([1, 2].map((n) => `${intro}\x1b]8;;https://claude.ai/oauth/authorize?z${n}\x07x\x1b]8;;\x07${prompt}`).join('')), 'https://claude.ai/oauth/authorize?z2');
 });
 
 test('a signed-out account is never replaced by another one', async () => {

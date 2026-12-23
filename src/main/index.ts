@@ -50,7 +50,8 @@ import { CliRuntimeSecrets } from './cliRuntimeSecrets';
 import { ApprovalMcpServer } from './approvalMcp';
 import { runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { validCodexLoginUrl } from './codexAppServer';
-import { runtimeLabel, type CliRuntimeId } from '../shared/runtimes';
+import { claudeSignInLink, waitForLink } from './signInLink';
+import { runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
 import type { TerminalInfo } from '../shared/workspace';
 import { execFile } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
@@ -539,7 +540,19 @@ async function dispatch(operation: Operation, input: any) {
       case 'cliRuntime.stop': await cliRuntimes.stop(input.chatId); return cliRuntimes.state(input.runtime, input.chatId);
       case 'cliRuntime.approve': return cliRuntimes.approve(input.runtime, input.chatId, input.approvalId, input.decision);
       case 'cliRuntime.answer': return cliRuntimes.answer(input.runtime, input.chatId, input.questionId, input.answers);
-      case 'cliRuntime.login': return input.cancel ? cliRuntimes.cancelLogin(input.route) : cliRuntimes.login(input.runtime, input.route);
+      case 'cliRuntime.login': return input.cancel ? cliRuntimes.cancelLogin(input.route) : cliRuntimes.login(input.runtime, input.route, input.linkOnly);
+      case 'cliRuntime.signInLink': {
+        const route: CliRoute = input.route || 'subscription';
+        // Claude Code prints its link a moment after its terminal opens.
+        const claudeLink = () => {
+          const tab = cliTabs.get(`claude-code-login:${route}`);
+          if (!tab || !terminals.isRunning(tab.terminal.id)) throw Error('This sign-in is no longer running. Start it again.');
+          return claudeSignInLink(terminals.output(tab.terminal.id));
+        };
+        const link = await waitForLink(input.runtime === 'codex' ? () => cliRuntimes.signInLink(route) : claudeLink);
+        await clipboard.writeText(link);
+        return true;
+      }
       case 'cliRuntime.accounts': {
         const runtime = input.runtime as CliRuntimeId;
         if (input.action === 'add') return cliRuntimes.addAccount(runtime, input.name);

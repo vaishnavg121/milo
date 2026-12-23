@@ -63,11 +63,21 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     writeFileSync(hold, '');
     await list.getByRole('button', { name: 'Add another account' }).click();
     await list.getByLabel('Account name').fill('Spare');
-    await list.getByRole('button', { name: 'Add and sign in' }).click();
+    // The link goes to the clipboard and no browser opens.
+    await app.evaluate(({ clipboard }) => clipboard.clear());
+    await list.getByRole('button', { name: 'Add and copy link', exact: true }).click();
     const spare = list.getByRole('listitem', { name: 'Spare' });
     await expect(spare.getByText('Signing in…')).toBeVisible({ timeout: 20000 });
     await expect(spare.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled();
+    await expect(list.getByText(/^Sign-in link copied\./)).toBeVisible({ timeout: 20000 });
+    const copied = () => app.evaluate(({ clipboard }) => clipboard.readText());
+    expect(await copied()).toMatch(/^https:\/\/auth\.openai\.com\//);
+    expect(await app.evaluate(() => (globalThis as any).opened.length)).toBe(1);
     await page.screenshot({ path: `${out}/cancel-sign-in.png` });
+    // It can be copied again while the sign-in waits.
+    await app.evaluate(({ clipboard }) => clipboard.clear());
+    await spare.getByRole('button', { name: 'Copy sign-in link', exact: true }).click();
+    await expect.poll(copied).toMatch(/^https:\/\/auth\.openai\.com\//);
     await spare.getByRole('button', { name: 'Cancel sign-in', exact: true }).click();
     await expect(spare.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled({ timeout: 20000 });
     await expect(list.getByRole('alert')).toHaveCount(0);
@@ -123,6 +133,9 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     const signInTab = page.getByRole('region', { name: 'Dockable workspace' }).getByRole('tab', { name: 'Claude Code sign-in · Work', exact: true });
     if (terminals) {
       await expect(signInTab).toHaveAttribute('aria-selected', 'true', { timeout: 20000 });
+      await page.getByRole('button', { name: 'Copy sign-in link', exact: true }).click();
+      await expect(page.getByText(/^Sign-in link copied\./)).toBeVisible({ timeout: 20000 });
+      expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/^https:\/\/claude\.ai\/oauth\/authorize\?stub=x+&end=1$/);
       await page.screenshot({ path: `${out}/claude-sign-in.png` });
     } else {
       await work.getByRole('button', { name: 'Check', exact: true }).click();

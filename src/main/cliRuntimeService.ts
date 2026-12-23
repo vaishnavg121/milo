@@ -253,7 +253,7 @@ export class CliRuntimeService {
   // ---------- account status, pushed to every view ----------
 
   /** The Codex sign-in waiting in the browser, if any (one at a time). */
-  private signIn: { route: CliRoute; cancelled: boolean; cancel?: () => void } | null = null;
+  private signIn: { route: CliRoute; cancelled: boolean; link?: string; cancel?: () => void } | null = null;
   private accountBusy = new Map<string, AccountStatus['busy']>();
   private modelLoads = new Map<string, { status: 'loading' | 'ready' | 'error'; error: string; promise: Promise<void> }>();
 
@@ -758,11 +758,11 @@ export class CliRuntimeService {
   // ---------- account actions ----------
 
   /** Codex: its own ChatGPT browser sign-in. Claude Code signs in from a Work terminal tab. */
-  async login(runtime: CliRuntimeId, route: CliRoute = 'subscription') {
+  async login(runtime: CliRuntimeId, route: CliRoute = 'subscription', linkOnly = false) {
     if (runtime !== 'codex') throw Error('Claude Code signs in inside its own terminal.');
     this.namedAccount('codex', route);
     // Codex waits for the browser on one fixed local address, so accounts sign in one after another.
-    if (this.namedAccounts('codex').some((a) => this.accountBusy.get(`codex:${a.route}`) === 'signing-in')) throw Error('Codex sign-in is already open in your browser.');
+    if (this.namedAccounts('codex').some((a) => this.accountBusy.get(`codex:${a.route}`) === 'signing-in')) throw Error('A Codex sign-in is already waiting in your browser. Finish or cancel it first.');
     this.setBusy('codex', route, 'signing-in');
     const signIn: NonNullable<typeof this.signIn> = (this.signIn = { route, cancelled: false });
     try {
@@ -770,8 +770,9 @@ export class CliRuntimeService {
       if (signIn.cancelled) return await server.readAccount();
       const login = await server.startChatgptLogin();
       signIn.cancel = () => void server.cancelLogin(login.loginId);
+      signIn.link = login.url;
       if (signIn.cancelled) signIn.cancel();
-      else await this.deps.openUrl(login.url);
+      else if (!linkOnly) await this.deps.openUrl(login.url);
       const timer = setTimeout(signIn.cancel, 10 * 60_000);
       const result = await login.done.finally(() => clearTimeout(timer));
       const account = await server.readAccount();
@@ -783,6 +784,12 @@ export class CliRuntimeService {
       if (this.signIn === signIn) this.signIn = null;
       this.setBusy('codex', route, null);
     }
+  }
+
+  /** The link of the sign-in that is waiting, or null while Codex prepares it. Held in memory only. */
+  signInLink(route: CliRoute = 'subscription') {
+    if (this.signIn?.route !== route || this.signIn.cancelled) throw Error('This sign-in is no longer waiting. Start it again.');
+    return this.signIn.link || null;
   }
 
   /** Stop waiting for the browser, for example after its tab was closed. An account that did sign in stays signed in. */

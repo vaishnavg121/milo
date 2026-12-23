@@ -423,7 +423,7 @@ export function AntigravityTerminal({
     try {
       if (signin) {
         // A new sign-in opens in its own tab; this finished one can be closed.
-        if (cli) await request('cliRuntime.terminal', { runtime: cli, purpose: 'login' });
+        if (cli) await request('cliRuntime.terminal', { runtime: cli, purpose: 'login', route: initialSession?.route });
         else await request('antigravity.terminal', { kind: 'signin' });
         return;
       }
@@ -460,6 +460,16 @@ export function AntigravityTerminal({
       notify(state?.error || `Antigravity sign-in did not complete (exit code ${code}).`);
     }
   }
+  const [linkCopied, setLinkCopied] = useState(false);
+  async function copyLink() {
+    setError('');
+    try {
+      await request('cliRuntime.signInLink', { runtime: 'claude-code', route: initialSession?.route });
+      setLinkCopied(true);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   const actions = (
     <>
       <Button disabled={busy} onClick={() => void restart()}>
@@ -473,7 +483,11 @@ export function AntigravityTerminal({
       <div className="terminal-toolbar antigravity-terminal-toolbar">
         <strong>{label}</strong>
         {session && <span className="terminal-cwd" title={session.cwd}>{session.cwd}</span>}
+        {profile === 'claude-code-login' && session && !ended && <Button onClick={() => void copyLink()}>Copy sign-in link</Button>}
       </div>
+      {linkCopied && !ended && (
+        <p className="terminal-note" role="status">Sign-in link copied. Open it in any browser, such as a private window. If the page then shows a code, paste it in this terminal and press Enter.</p>
+      )}
       {error && (
         <p className="terminal-error" role="alert">
           {error}
