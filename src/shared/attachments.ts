@@ -6,12 +6,18 @@ export type Attachment = {
   size: number;
   mime: string;
   kind: 'text' | 'image' | 'pdf' | 'archive' | 'directory';
+  /** For text quoted from a conversation: its beginning, so it can be shown and handed over without the file. */
   preview?: string;
   entries?: { name: string; size: number; supported: boolean }[];
 };
 export interface AttachmentOperations {
   'attachment.paste': {
     input: { chatId: string; mime: 'image/png'; base64: string };
+    output: Attachment;
+  };
+  /** Text from the main or side conversation, attached to the other one. */
+  'attachment.excerpt': {
+    input: { chatId: string; from: 'main' | 'side'; source: string; text: string };
     output: Attachment;
   };
   'attachment.pick': { input: { chatId: string; kind: 'files' | 'folder' }; output: Attachment[] };

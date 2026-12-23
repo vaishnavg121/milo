@@ -106,7 +106,7 @@ export async function cliRuntimeJourney(
 
   // Terminal profile: the interactive CLI as a Work tools tab, in the open folder.
   await page.getByRole('button', { name: 'Tools', exact: true }).click().catch(() => {});
-  await page.getByRole('button', { name: 'Terminal profiles', exact: true }).click();
+  await page.getByRole('button', { name: 'Open a tool', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Codex CLI' }).click();
   await expect(tabs(page, 'Codex CLI')).toHaveAttribute('aria-selected', 'true', { timeout: 20000 });
   await shot(page, 'codex-terminal-profile.png');

@@ -59,7 +59,7 @@ import { JevService } from './jevService';
 import { installCommand } from './cliDiscovery';
 import { assertSafeCursorArguments, cursorEnvironment } from './cursorAcp';
 import { antigravityAccountStatus, type AccountRuntime } from '../shared/accounts';
-import { applicationURL } from './urlRouting';
+import { applicationURL, BROWSER_HOME } from './urlRouting';
 import { AgentService } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
@@ -132,21 +132,23 @@ const preview = new BrowserPreview(() => mainWindow, {
   save: tabs => repository.saveSetting('browser.tabs',tabs),
   restore: () => repository.preferences().browserRestore !== false,
   initialZoom: () => repository.preferences().browserZoom || 1,
+  // Tests stay off the network.
+  home: () => (process.env.MILO_TEST_DATA ? '' : BROWSER_HOME),
 });
 async function openApplicationUrl(value: string, options: {id?:string;fromBrowser?:boolean;external?:boolean} = {}) {
-  const route = applicationURL(value);
+  const route = applicationURL(value, options.fromBrowser);
   const external = options.external || route.kind==='authentication' || (!options.fromBrowser && repository.preferences().browserLinks==='external');
   const insecure = route.kind==='insecure' && !preview.httpApproved(options.id,route.url);
   if (route.kind==='authentication' || insecure) {
     const choice = await dialog.showMessageBox(mainWindow!, {
       type:'question',title:route.kind==='authentication'?'Continue authentication?':'Open unencrypted page?',
-      message:route.kind==='authentication'?'This provider requires your system browser for sign-in.':'This HTTP connection is not encrypted.',
+      message:route.kind==='authentication'?'This sign-in page opens in your normal browser.':'This HTTP connection is not encrypted.',
       detail:route.url,buttons:['Cancel',external?'Open system browser':'Open in Milo'],defaultId:0,cancelId:0,
     });
     if(choice.response!==1)return false;
   }
   if (external) { await shell.openExternal(externalURL(route.url)); return true; }
-  const id = options.id || preview.create().id;
+  const id = options.id || preview.create(false).id;
   try {
     preview.navigate(id,route.url);
     if(!options.id)toolLaunches.add({id,kind:'browser',title:'Browser'});
@@ -782,11 +784,14 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'attachment.paste':
       return attachments.pasteImage(input.chatId, input.mime, input.base64);
+    case 'attachment.excerpt':
+      return attachments.excerpt(input.chatId, input.from, input.source, input.text);
     case 'tools.take': return toolLaunches.take();
     case 'preview.action':
       return preview.action(input.action, input.url, input.id);
     case 'preview.new': return preview.create();
     case 'preview.tabs': return preview.list();
+    case 'preview.clearData': return preview.clearData();
     case 'preview.close': return preview.closeTab(input.id);
     case 'preview.bounds':
       return preview.bounds(input);
@@ -1640,7 +1645,7 @@ app.on('before-quit', (event) => {
   session.defaultSession.flushStorageData();
   // Stopping services gets a limited time, so closing always goes on.
   const limit = new Promise((resolve) => setTimeout(resolve, SHUTDOWN_LIMIT_MS, 'late'));
-  void Promise.race([Promise.allSettled([agents?.disconnect(), antigravitySetup?.shutdown()]), limit])
+  void Promise.race([Promise.allSettled([agents?.disconnect(), antigravitySetup?.shutdown(), preview.flush()]), limit])
     .then((result) => {
       if (result === 'late') console.warn('Milo: services did not stop in time; closing anyway.');
       shutdownFinished = true;

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MoreHorizontal, Plus, Send } from 'lucide-react';
-import { ASK_PROMPTS, SIDE_RUNTIME_REASON, appendToDraft, askSideText, sideFinding, type SideChatSummary, type SideContextMode, type SideContextPreview, type SideRuntime } from '../../../shared/sideChat';
+import { ASK_PROMPTS, SIDE_RUNTIME_REASON, appendToDraft, type SideChatSummary, type SideContextMode, type SideContextPreview, type SideRuntime } from '../../../shared/sideChat';
 import { runtimeLabel } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
 import { AgentPanel } from './AgentPanel';
+import { attachmentsChanged } from './AttachmentTray';
 import { useAccounts } from './AccountPanel';
 import { Button, Dialog, IconButton } from './ui';
 import type { RuntimeControl } from './SessionToolbar';
@@ -27,7 +28,7 @@ const FRESH_SUGGESTIONS = ['Explain a concept step by step', 'Help me plan a stu
 
 /** Excerpts sent from Main Chat before the panel was open: picked up when it opens. */
 const queuedAsks: { parentId: string; excerpt: string; source: string }[] = [];
-/** "Ask Side Chat": prepare an excerpt (with its source) in the Side Chat draft. Nothing is sent. */
+/** "Ask Side Chat": attach an excerpt (with its source) to the Side Chat draft. Nothing is sent. */
 export function askSideChat(detail: { parentId: string; excerpt: string; source: string }) {
   queuedAsks.push(detail);
   window.dispatchEvent(new CustomEvent('milo:ask-side', { detail }));
@@ -67,10 +68,11 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
   const [parentMessages, setParentMessages] = useState<{ id: string; role: string; content: string }[]>([]);
   const [error, setError] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
-  // The excerpt waiting in the draft (from "Ask Side Chat"), for the quick prompts.
-  const [ask, setAsk] = useState<{ excerpt: string; source: string } | null>(null);
+  // Where the excerpt just attached with "Ask Side Chat" came from, for the quick prompts.
+  const [ask, setAsk] = useState<string | null>(null);
   const [parentProject, setParentProject] = useState<'none' | 'folder' | null>(null);
   const draftReady = useRef(false);
+  const activeRef = useRef<string | null>(null);
   useEffect(() => {
     let live = true;
     void request('project.forChat', { chatId: parentId })
@@ -78,17 +80,21 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
       .catch(() => {});
     return () => void (live = false);
   }, [parentId]);
-  const takeAsks = () => {
-    const mine = queuedAsks.filter((q) => q.parentId === parentId);
-    if (!mine.length) return;
-    for (const q of mine) queuedAsks.splice(queuedAsks.indexOf(q), 1);
-    const last = mine.at(-1)!;
-    setAsk({ excerpt: last.excerpt, source: last.source });
-    setDraft((current) => mine.reduce((d, q) => appendToDraft(d, askSideText(q.excerpt, q.source)), current));
+  const takeAsks = async (chatId: string) => {
+    for (let i; (i = queuedAsks.findIndex((q) => q.parentId === parentId)) >= 0; ) {
+      const [{ excerpt, source }] = queuedAsks.splice(i, 1);
+      try {
+        await request('attachment.excerpt', { chatId, from: 'main', source, text: excerpt });
+        attachmentsChanged();
+        setAsk(source);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    }
   };
   useEffect(() => {
     const handler = (e: Event) => {
-      if ((e as CustomEvent<{ parentId: string }>).detail?.parentId === parentId && draftReady.current) takeAsks();
+      if ((e as CustomEvent<{ parentId: string }>).detail?.parentId === parentId && activeRef.current && draftReady.current) void takeAsks(activeRef.current);
     };
     window.addEventListener('milo:ask-side', handler);
     return () => window.removeEventListener('milo:ask-side', handler);
@@ -96,6 +102,7 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
   const history = useRef<HTMLDivElement>(null);
   const activeId = data.preferences.sideChatActive?.[parentId];
   const active = list?.find((s) => s.id === activeId) || list?.[0] || null;
+  activeRef.current = active?.id || null;
   const ws = workspace?.id;
   const fullTitle = (data.chats.find((c) => c.id === parentId)?.title || 'this conversation').replace(/^Untitled chat$/, 'this conversation');
   const mainTitle = fullTitle.length > 56 ? `${fullTitle.slice(0, 56).replace(/\s+\S*$/, '')}…` : fullTitle;
@@ -151,8 +158,8 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
       if (!live) return;
       setDraft(d.draft || '');
       draftReady.current = true;
-      // An excerpt sent while the panel was opening lands after the saved draft, never replacing it.
-      takeAsks();
+      // Excerpts sent while the panel was opening.
+      void takeAsks(active.id);
     });
     setPreview(null);
     return () => void (live = false);
@@ -237,7 +244,7 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
     setInspecting(false);
   }, [active?.id, ws]);
 
-  /** Send selected side text (or the last reply) to the main composer, appended, not sent. */
+  /** Attach selected side text (or the last reply) to the main draft. Nothing is sent. */
   const sendToMain = async () => {
     if (!active) return;
     const selection = window.getSelection();
@@ -248,8 +255,9 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
     }
     if (!text.trim()) return notify('Nothing to send yet: select text in Side Chat or wait for a reply.', true);
     const runtime = await request('runtime.get', { chatId: active.id }).catch(() => active.runtime);
-    window.dispatchEvent(new CustomEvent('milo:append-draft', { detail: { chatId: parentId, text: sideFinding(text, runtimeLabel[runtime as 'codex'] || runtime) } }));
-    notify('Added to the Main Chat draft. Review it there; nothing was sent.');
+    await request('attachment.excerpt', { chatId: parentId, from: 'side', source: runtimeLabel[runtime as 'codex'] || runtime, text });
+    attachmentsChanged();
+    notify('Attached to your Main Chat message. Nothing was sent.');
   };
 
   const remove = () =>
@@ -415,16 +423,14 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
           )}
           {ask && (
             <div className="side-ask" role="group" aria-label="Ask about the excerpt">
-              <span className="muted">Excerpt from {ask.source} is in the draft. Ask:</span>
+              <span className="muted">The text from {ask} is attached. Ask:</span>
               {ASK_PROMPTS.map(([label, prompt]) => (
                 <button
                   key={label}
                   type="button"
                   className="side-ask-chip"
                   onClick={() => {
-                    // Replace the prepared excerpt with the prompt plus the excerpt (still not sent).
-                    const plain = askSideText(ask.excerpt, ask.source);
-                    setDraft((current) => (current.includes(plain) ? current.replace(plain, askSideText(ask.excerpt, ask.source, prompt)) : appendToDraft(current, askSideText(ask.excerpt, ask.source, prompt))));
+                    setDraft((current) => appendToDraft(current, prompt));
                     setAsk(null);
                   }}
                 >
@@ -464,7 +470,7 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
           </div>
           <div className="side-chat-foot">
             <span className="muted">{parentProject === 'folder' ? 'Read-only' : 'Changes nothing'} · {runtimeLabel[active.runtime as 'codex'] || active.runtime} · separate from Main Chat ({mainLabel})</span>
-            <Button onClick={() => void sendToMain()} title="Adds the selected text (or the last reply) to the Main Chat draft, quoted. Nothing is sent.">
+            <Button onClick={() => void attempt(sendToMain)} title="Attaches the selected text (or the last reply) to your Main Chat message. Nothing is sent.">
               <Send size={14} /> Send to Main Chat
             </Button>
           </div>

@@ -19,7 +19,6 @@ import { ChatScope } from '../chatScope';
 import { WorkspaceHub } from '../components/WorkspaceHub';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { PROJECT_CHANGED, ProjectChip } from '../components/ProjectPicker';
-import { appendToDraft } from '../../../shared/sideChat';
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
@@ -106,16 +105,9 @@ export function ChatView({
       if (tab === 'hub') setHubOpen((open) => !open);
       else togglePanel(tab);
     };
-    // Side Chat findings land in this conversation's draft, appended (never sent, never replacing it).
-    const append = (e: Event) => {
-      const { chatId, text: addition } = (e as CustomEvent<{ chatId: string; text: string }>).detail;
-      if (chatId === id) setText((current) => appendToDraft(current, addition));
-    };
     window.addEventListener('milo:toggle-panel', toggle);
-    window.addEventListener('milo:append-draft', append);
     return () => {
       window.removeEventListener('milo:toggle-panel', toggle);
-      window.removeEventListener('milo:append-draft', append);
     };
   });
   const draftInitialized = useRef(false);

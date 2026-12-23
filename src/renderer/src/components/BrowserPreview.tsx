@@ -4,7 +4,7 @@ import { request } from '../state';
 import { Button } from './ui';
 export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: boolean; id?: string; onTitle?: (title:string)=>void }) {
   const surface = useRef<HTMLDivElement>(null),
-    [url, setURL] = useState('http://localhost:3000'),
+    [url, setURL] = useState(''),
     [state, setState] = useState<PreviewState | null>(null),
     [error, setError] = useState('');
   const addressEdited = useRef(false);
@@ -35,7 +35,7 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
         height: b.height,
         visible:
           visible &&
-          !document.querySelector('dialog[open],.choice-popover,.composer-popover,[data-docking]'),
+          !document.querySelector('dialog[open],.choice-popover,.composer-popover,[role="menu"],[data-docking]'),
       }).catch(() => {});
     };
     const resize = new ResizeObserver(update),
@@ -107,7 +107,8 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
             addressEdited.current = true;
             setURL(e.target.value);
           }}
-          placeholder="https://… or localhost"
+          onFocus={(e) => e.target.select()}
+          placeholder="Search Google or enter an address"
         />
         <Button type="submit">Go</Button>
         <Button
@@ -129,7 +130,7 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
       <div className="preview-location" title={state?.url}>
         {state?.loading
           ? 'Loading…'
-          : state?.url || 'Enter a URL to preview. Remote pages have no Milo privileges.'}
+          : state?.url || 'Pages here cannot reach Milo, your files or your agents.'}
       </div>
       {(error || state?.error) && (
         <p className="inline-error" role="alert">

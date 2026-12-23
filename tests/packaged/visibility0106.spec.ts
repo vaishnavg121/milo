@@ -93,9 +93,10 @@ test('packaged 0.10.6: Chat without a project, per-conversation project picker, 
     await page.getByRole('button', { name: 'Ask Side Chat' }).click();
     const side = page.getByRole('complementary', { name: 'Side Chat panel' }).getByLabel('Side Chat', { exact: true });
     await expect(side.getByRole('group', { name: 'Ask about the excerpt' })).toBeVisible({ timeout: 20000 });
-    await expect(side.getByRole('textbox', { name: /draft message/ })).toHaveValue(/From Main Chat \(Codex\):\n> Done with the request\./, { timeout: 20000 });
+    await expect(side.getByRole('textbox', { name: /draft message/ })).toHaveValue('');
+    await expect(side.locator('.attachment-chip')).toContainText('From Main Chat (Codex)', { timeout: 20000 });
     await side.getByRole('button', { name: 'Simplify', exact: true }).click();
-    await expect(side.getByRole('textbox', { name: /draft message/ })).toHaveValue(/^Explain this more simply:\n\nFrom Main Chat \(Codex\):/m);
+    await expect(side.getByRole('textbox', { name: /draft message/ })).toHaveValue('Explain the attached text more simply.');
     await capture('P-02-ask-side-chat');
 
     // Choose a project for this conversation only: the Hub follows it, not the tools.

@@ -445,6 +445,12 @@ export const schemas = {
       .max(7 * 1024 * 1024)
       .regex(/^[A-Za-z0-9+/]+={0,2}$/),
   }),
+  'attachment.excerpt': z.strictObject({
+    chatId: id,
+    from: z.enum(['main', 'side']),
+    source: z.string().trim().min(1).max(100),
+    text: z.string().trim().min(1).max(200000),
+  }),
   'attachment.pick': z.strictObject({ chatId: id, kind: z.enum(['files', 'folder']) }),
   'attachment.list': z.strictObject({ chatId: id }),
   'attachment.remove': z.strictObject({ chatId: id, id }),
@@ -661,6 +667,7 @@ export const schemas = {
   'link.open': z.strictObject({ url: z.string().max(2048).url(), external: z.boolean().optional() }),
   'preview.new': empty,
   'preview.tabs': empty,
+  'preview.clearData': empty,
   'preview.close': z.strictObject({ id: previewId }),
   'clipboard.write': z.strictObject({ text: z.string().max(100000) }),
 } as const;

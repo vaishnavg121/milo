@@ -5,7 +5,7 @@ import test from 'node:test';
 import { cliServiceFixture } from '../support/cliServiceFixture';
 import { HandoffService } from '../../src/main/handoffService';
 import { SideChatService } from '../../src/main/sideChatService';
-import { appendToDraft, sideFinding } from '../../src/shared/sideChat';
+import { appendToDraft } from '../../src/shared/sideChat';
 import type { CodingRuntime } from '../../src/shared/antigravity';
 
 async function setup() {
@@ -145,17 +145,15 @@ test('main and side turns run at the same time on independent native sessions; r
   }
 });
 
-test('promote makes it an ordinary conversation; findings are appended to a draft, never replacing it', async () => {
+test('promote makes it an ordinary conversation; a quick question is added to a draft, never replacing it', async () => {
   const { f, side, main } = await setup();
   try {
     const s = side.create(main, 'cursor');
     side.promote(s.id);
     assert.ok(f.repo.snapshot().chats.some((c) => c.id === s.id));
     assert.equal(side.list(main).length, 0);
-    const finding = sideFinding('Cap the retries at 3.\nLog the status code, not the token.', 'Claude Code · sonnet');
-    assert.equal(finding, '> From Side Chat (Claude Code · sonnet):\n> Cap the retries at 3.\n> Log the status code, not the token.\n');
-    assert.equal(appendToDraft('My own draft.  ', finding), `My own draft.\n\n${finding}`);
-    assert.equal(appendToDraft('', finding), finding);
+    assert.equal(appendToDraft('My own draft.  ', 'Explain it.'), 'My own draft.\n\nExplain it.');
+    assert.equal(appendToDraft('', 'Explain it.'), 'Explain it.');
   } finally {
     await f.close();
   }

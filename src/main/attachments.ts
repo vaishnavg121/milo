@@ -8,6 +8,7 @@ import type { Repository } from './database';
 const maxFile = 30 * 1024 * 1024,
   maxDraft = 200 * 1024 * 1024,
   maxText = 2 * 1024 * 1024;
+const MAX_EXCERPT_PREVIEW = 4000;
 const textExt = new Set([
   '.txt',
   '.md',
@@ -346,6 +347,7 @@ export class AttachmentService {
     mime: string,
     kind: Attachment['kind'],
     entries?: Attachment['entries'],
+    preview?: string,
   ) {
     const current = this.records(chatId);
     if (
@@ -374,6 +376,7 @@ export class AttachmentService {
       mime,
       kind,
       entries,
+      ...(preview ? { preview } : {}),
     };
     this.repo.saveSetting(this.key(item.id), { ...item, blob });
     this.repo.saveSetting(`attachments.draft/${chatId}`, [...current, item]);
@@ -499,6 +502,11 @@ export class AttachmentService {
       `attachments.draft/${chatId}`,
       this.records(chatId).filter((a) => !ids.has(a.id)),
     );
+  }
+  /** Text the user sent from one conversation to the other (Main Chat and its Side Chat). */
+  async excerpt(chatId: string, from: 'main' | 'side', source: string, text: string) {
+    const body = text.trim().replace(/\r\n/g, '\n');
+    return this.store(chatId, `From ${from === 'main' ? 'Main' : 'Side'} Chat (${source})`, Buffer.from(body), 'text/plain', 'text', undefined, body.slice(0, MAX_EXCERPT_PREVIEW));
   }
   async pasteImage(chatId: string, mime: string, base64: string) {
     if (mime !== 'image/png' || !base64 || base64.length > 7 * 1024 * 1024)

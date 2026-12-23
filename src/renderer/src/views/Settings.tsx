@@ -348,13 +348,13 @@ export function SettingsView({
             <SettingsGroup title="Browser and Git" id="workspace-browser">
               <SettingsRow
                 title="Browser preview"
-                description="Sandboxed browser tabs share the dock with Editor and Terminal. Remote pages have no Milo privileges."
+                description="New tabs open Google. Pages run in a sandbox and cannot reach Milo, your files or your agents."
               >
                 <span className="settings-status">Sandbox enabled</span>
               </SettingsRow>
               <SettingsRow
                 title="Open ordinary links"
-                description="Applies only to links opened by Milo. OAuth uses the system browser."
+                description="Applies to links in Milo. Sign-in links for agents always use your normal browser."
               >
                 <select
                   aria-label="Open ordinary links"
@@ -369,7 +369,7 @@ export function SettingsView({
               </SettingsRow>
               <SettingsRow
                 title="Restore browser pages"
-                description="Restore safe page addresses and zoom. Authentication pages, query strings and fragments are not saved."
+                description="Reopen the same pages and zoom after a restart. Search words and other private parts of an address are not saved."
               >
                 <input
                   aria-label="Restore browser pages"
@@ -378,6 +378,23 @@ export function SettingsView({
                   checked={preferences.browserRestore !== false}
                   onChange={(e) => save({ browserRestore: e.target.checked })}
                 />
+              </SettingsRow>
+              <SettingsRow
+                title="Saved logins"
+                description="Sites you sign in to stay signed in after a restart. Google accounts can only sign in from your normal browser."
+              >
+                <Button
+                  data-tone="destructive"
+                  onClick={() => {
+                    if (!window.confirm('Sign out of every site in Milo’s browser? This also clears their cookies and saved data.')) return;
+                    void attempt(async () => {
+                      await request('preview.clearData', undefined);
+                      notify('Browser logins and site data cleared.');
+                    });
+                  }}
+                >
+                  Clear browser logins
+                </Button>
               </SettingsRow>
               <SettingsRow
                 title="Default browser zoom"

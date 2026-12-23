@@ -82,28 +82,16 @@ export interface SideChatOperations {
   'sidechat.promote': { input: { id: string }; output: { id: string } };
 }
 
-/** The text for "Send to Main Chat": quoted, attributed, for the user to edit and send. */
-export function sideFinding(text: string, source: string) {
-  const body = text.trim().replace(/\r\n/g, '\n');
-  return `> From Side Chat (${source}):\n${body.split('\n').map((l) => `> ${l}`).join('\n')}\n`;
-}
-
 /** Quick prompts offered with an excerpt sent to Side Chat (v0.10.6); nothing is sent automatically. */
 export const ASK_PROMPTS: [label: string, prompt: string][] = [
-  ['Explain', 'Explain this:'],
-  ['Simplify', 'Explain this more simply:'],
-  ['Example', 'Give me a concrete example of this:'],
-  ['Check correctness', 'Check this for mistakes or claims that may be wrong:'],
-  ['Prerequisites', 'What should I understand first to follow this?'],
+  ['Explain', 'Explain the attached text.'],
+  ['Simplify', 'Explain the attached text more simply.'],
+  ['Example', 'Give me a concrete example of what the attached text says.'],
+  ['Check correctness', 'Check the attached text for mistakes or claims that may be wrong.'],
+  ['Prerequisites', 'What should I understand first to follow the attached text?'],
 ];
 
-/** An excerpt from Main Chat, quoted with its source, optionally after a prompt. */
-export function askSideText(excerpt: string, source: string, prompt = '') {
-  const quote = excerpt.trim().replace(/\r\n/g, '\n').split('\n').map((l) => `> ${l}`).join('\n');
-  return `${prompt ? `${prompt}\n\n` : ''}From Main Chat (${source}):\n${quote}\n`;
-}
-
-/** Append a finding to an existing draft without replacing it. */
+/** Add to an existing draft without replacing it. */
 export function appendToDraft(draft: string, addition: string) {
   const d = draft.replace(/\s+$/, '');
   return d ? `${d}\n\n${addition}` : addition;

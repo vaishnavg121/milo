@@ -1,0 +1,125 @@
+import { expect, test } from '@playwright/test';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { Repository } from '../../src/main/database';
+import { closeMilo, launch } from './helpers';
+
+const out = 'evidence/local/0110/work-tools';
+
+test('one + opens the tools, browser logins stay after a restart until cleared, and quoted text travels as an attachment', async () => {
+  test.setTimeout(120_000);
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-tools-'));
+  const data = path.join(root, 'data');
+  await mkdir(data, { recursive: true });
+  await mkdir(out, { recursive: true });
+  // A site with an ordinary sign-in: a cookie that lasts.
+  const server = createServer((request, response) => {
+    if (request.url === '/login') response.setHeader('set-cookie', 'session=yes; Max-Age=86400; Path=/; HttpOnly');
+    const signedIn = request.url === '/login' || /session=yes/.test(request.headers.cookie || '');
+    response.setHeader('content-type', 'text/html');
+    response.end(`<title>${signedIn ? 'Signed in' : 'Signed out'}</title><h1>${signedIn ? 'Signed in' : 'Signed out'}</h1>`);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const site = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const database = () => new Repository(path.join(data, 'milo.sqlite3'));
+  let repo = database();
+  const chat = repo.createChat('Retries');
+  repo.addRuntimeMessage(chat.id, 'user', 'How should retries work?', { runtime: 'codex' });
+  repo.addRuntimeMessage(chat.id, 'assistant', 'Retry three times with a delay.', { runtime: 'codex' });
+  repo.saveSetting(`chat.runtime/${chat.id}`, 'codex');
+  repo.saveSetting(`chat.activeRuntime/${chat.id}`, 'codex');
+  repo.saveSetting('ui.route', { page: 'chat', id: chat.id });
+  repo.close();
+  let app = await launch(data);
+  try {
+    let page = await app.firstWindow();
+    const openChat = () => page.locator('.sidebar').getByText('Retries').first().click();
+    const openTools = async () => {
+      await page.getByRole('button', { name: 'Work', exact: true }).click();
+      await page.getByRole('button', { name: 'Tools', exact: true }).click();
+    };
+    const plus = () => page.getByRole('button', { name: 'Open a tool', exact: true });
+    const address = () => page.locator('.browser-panel:visible').getByLabel('Browser preview address');
+    const visit = async (url: string) => {
+      await address().fill(url);
+      await page.getByRole('button', { name: 'Go', exact: true }).click();
+    };
+    await openChat();
+    await openTools();
+    await plus().click();
+    const menu = page.getByRole('menu', { name: 'Open a tool' });
+    await expect(menu.getByRole('menuitem', { name: 'New browser tab' })).toBeFocused();
+    for (const name of [/New terminal/, /Codex CLI/, /Claude Code/, /Cursor/, /Antigravity CLI/]) await expect(menu.getByRole('menuitem', { name })).toBeDisabled();
+    for (const name of ['Files', 'Editor', 'Git']) await expect(menu.getByRole('menuitem', { name })).toBeEnabled();
+    const title = (await page.locator('.chat-header > div:first-child').boundingBox())!;
+    const modes = (await page.locator('.chat-header .interface-mode').boundingBox())!;
+    expect(modes.y >= title.y + title.height || modes.x >= title.x + title.width, 'the mode buttons do not cover the title').toBe(true);
+    const box = (await menu.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+    await page.screenshot({ path: `${out}/menu.png` });
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(plus()).toBeFocused();
+    await plus().click();
+    await page.keyboard.press('Enter');
+    await expect(address()).toHaveValue('');
+    await visit(site);
+    await expect(page.getByRole('tab', { name: 'Signed out', exact: true })).toBeVisible();
+    await visit(`${site}/login`);
+    await expect(page.getByRole('tab', { name: 'Signed in', exact: true })).toBeVisible();
+
+    // Text from Main Chat goes to Side Chat as an attachment, with the message box left empty.
+    await page.getByRole('button', { name: 'Tools', exact: true }).click();
+    await page.locator('.message.agent-message .message-body p').last().selectText();
+    await page.locator('.message.agent-message .message-body p').last().dispatchEvent('mouseup');
+    await page.getByRole('button', { name: 'Ask Side Chat' }).click();
+    const side = page.getByRole('complementary', { name: 'Side Chat panel' }).getByLabel('Side Chat', { exact: true });
+    await expect(side.locator('.attachment-chip')).toContainText('From Main Chat (Codex)', { timeout: 20_000 });
+    await expect(side.getByRole('textbox', { name: /draft message/ })).toHaveValue('');
+    await side.getByRole('button', { name: 'Simplify', exact: true }).click();
+    await expect(side.getByRole('textbox', { name: /draft message/ })).toHaveValue('Explain the attached text more simply.');
+    await page.screenshot({ path: `${out}/ask-side-chat.png` });
+
+    await closeMilo(app);
+    repo = database();
+    const sideId = (repo.db.prepare("SELECT id FROM chats WHERE id<>? ORDER BY createdAt DESC").get(chat.id) as { id: string }).id;
+    repo.addRuntimeMessage(sideId, 'assistant', 'Cap the retries at 3.', { runtime: 'claude-code' });
+    repo.close();
+    app = await launch(data);
+    page = await app.firstWindow();
+    await openChat();
+
+    // A side reply comes back the same way; what was typed stays as it was.
+    const main = page.locator('.chat-view');
+    await main.getByLabel('Codex draft message').fill('My own words.');
+    await page.getByRole('button', { name: 'Send to Main Chat', exact: true }).click();
+    await expect(main.locator('.attachment-chip')).toContainText('From Side Chat (Claude Code)');
+    await expect(main.getByLabel('Codex draft message')).toHaveValue('My own words.');
+    await page.screenshot({ path: `${out}/side-reply-attached.png` });
+    await main.locator('.attachment-chip button').first().click();
+    await expect(page.getByRole('dialog', { name: 'From Side Chat (Claude Code)' })).toContainText('Cap the retries at 3.');
+    await page.keyboard.press('Escape');
+
+    await openTools();
+    await plus().click();
+    await page.getByRole('menuitem', { name: 'New browser tab' }).click();
+    await visit(site);
+    await expect(page.getByRole('tab', { name: 'Signed in', exact: true }).first()).toBeVisible();
+    await expect.poll(async () => (await page.locator('.browser-panel:visible .browser-page-title').innerText())).toBe('Signed in');
+    page.on('dialog', (dialog) => void dialog.accept());
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('.settings-categories').getByRole('button', { name: /Workspace/ }).click();
+    await page.getByRole('button', { name: 'Clear browser logins', exact: true }).click();
+    await expect(page.getByText('Browser logins and site data cleared.')).toBeVisible();
+    const left = await app.evaluate(({ session }) => session.fromPartition('persist:milo-browser').cookies.get({}));
+    expect(left).toEqual([]);
+  } finally {
+    await closeMilo(app);
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});

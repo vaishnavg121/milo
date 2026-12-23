@@ -182,3 +182,18 @@ test('PowerPoint slides are read in order with their notes, whatever else the fi
     await f.close();
   }
 });
+test('text sent between Main Chat and Side Chat becomes an attachment with its source', async () => {
+  const f = await fixture();
+  try {
+    const item = await f.service.excerpt(f.chat.id, 'side', 'Claude Code', '\n  Cap the retries at 3.\r\nLog the status code.\n');
+    assert.equal(item.name, 'From Side Chat (Claude Code)');
+    assert.equal(item.preview, 'Cap the retries at 3.\nLog the status code.');
+    const main = await f.service.excerpt(f.chat.id, 'main', 'Codex', 'x'.repeat(9000));
+    assert.equal(main.preview!.length, 4000);
+    const ready = await f.service.forAgent(f.chat.id, [item.id, main.id]);
+    assert.match(ready.block, /### From Side Chat \(Claude Code\)\n\n```\nCap the retries at 3\.\nLog the status code\.\n```/);
+    assert.ok(ready.block.includes('x'.repeat(9000)));
+  } finally {
+    await f.close();
+  }
+});

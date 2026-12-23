@@ -1,9 +1,23 @@
 import { externalURL } from './policy';
+/** What a new browser tab shows. */
+export const BROWSER_HOME = 'https://www.google.com/';
+/** What was typed in the address bar: an address, or words to search for. */
 export function browserAddress(value: string) {
   const address = value.trim();
-  if (/^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(address)) return `http://${address}`;
-  if (/^[\w.-]+\.[a-z]{2,}(?::\d+)?(?:\/|$)/i.test(address)) return `https://${address}`;
-  return address;
+  if (!address || (/^[a-z][a-z\d+.-]*:\/\//i.test(address) || /^(?:javascript|data|file|about|blob|mailto|vbscript):/i.test(address))) return address;
+  const words = /\s/.test(address);
+  // This computer and the local network rarely have a certificate.
+  if (!words && /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|\[[\da-f:]+\]|[\w-]+(?=:\d))(?::\d{1,5})?(?:[/?#]|$)/i.test(address)) return `http://${address}`;
+  // A file name such as app.tsx is a search, although it looks like a host.
+  if (!words && /^[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?::\d{1,5})?(?:[/?#]|$)/i.test(address) && !/^[\w.-]+\.(?:jsx?|tsx?|json|css|html?|txt|ya?ml|exe|dll)$/i.test(address)) return `https://${address}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(address)}`;
+}
+/**
+ * Google refuses to sign anyone in inside an app's browser, so its sign-in pages always open in the
+ * system browser. Other sites' sign-in pages work in Milo's browser.
+ */
+export function systemBrowserOnly(url: URL): boolean {
+  return url.hostname.toLowerCase() === 'accounts.google.com';
 }
 export function authenticationURL(url: URL): boolean {
   const host = url.hostname.toLowerCase();
@@ -11,12 +25,17 @@ export function authenticationURL(url: URL): boolean {
     (host === 'github.com' && /^\/(login|sessions)(\/|$)/.test(url.pathname)) ||
     ((url.searchParams.has('client_id') || url.searchParams.has('code_challenge')) && /oauth|authorize|login|signin|device/i.test(url.pathname));
 }
-export function applicationURL(value: string) {
-  if (value.length > 2048 || /[\u0000-\u001f\u007f]/.test(value)) throw Error('This address contains unsupported characters.');
+/**
+ * Checks an address and says how to open it. For a link inside Milo, any sign-in page goes to the
+ * system browser: it often belongs to an agent's own sign-in. Pages in the browser (`browsing`) may
+ * sign in there, except to Google, and may use the long addresses that sign-in and search pages have.
+ */
+export function applicationURL(value: string, browsing = false) {
+  if (value.length > (browsing ? 32_768 : 2048) || /[\u0000-\u001f\u007f]/.test(value)) throw Error('This address contains unsupported characters.');
   let url: URL;
   try { url = new URL(externalURL(value)); } catch { throw Error('Enter an HTTP or HTTPS address. Credentials and file/application URLs are blocked.'); }
   const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
-  return { url: url.href, kind: authenticationURL(url) ? 'authentication' as const : url.protocol === 'http:' && !local ? 'insecure' as const : 'ordinary' as const };
+  return { url: url.href, kind: (browsing ? systemBrowserOnly(url) : authenticationURL(url)) ? 'authentication' as const : url.protocol === 'http:' && !local ? 'insecure' as const : 'ordinary' as const };
 }
 export function restorableBrowserURL(value: string): string | null {
   try {

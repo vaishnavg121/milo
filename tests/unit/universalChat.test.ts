@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { AttachmentService } from '../../src/main/attachments';
-import { ASK_PROMPTS, askSideText } from '../../src/shared/sideChat';
+import { ASK_PROMPTS } from '../../src/shared/sideChat';
 import { claudeArguments, CLAUDE_CHAT_TOOLS } from '../../src/main/claudeCodeRunner';
 
 async function fixture() {
@@ -69,9 +69,7 @@ test('a long text attachment is cut to the budget and says so', async () => {
   }
 });
 
-test('Ask Side Chat: the excerpt is quoted with its source; quick prompts go before it', () => {
-  assert.equal(askSideText('E = mc^2\nmass–energy', 'Claude Code'), 'From Main Chat (Claude Code):\n> E = mc^2\n> mass–energy\n');
-  assert.equal(askSideText(' x ', 'your message', 'Explain this:'), 'Explain this:\n\nFrom Main Chat (your message):\n> x\n');
+test('Ask Side Chat offers quick questions about the attached text', () => {
   assert.deepEqual(ASK_PROMPTS.map(([l]) => l), ['Explain', 'Simplify', 'Example', 'Check correctness', 'Prerequisites']);
 });
 

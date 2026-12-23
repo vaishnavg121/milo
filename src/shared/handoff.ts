@@ -84,7 +84,8 @@ export type ContextCheckpoint = {
   /** v0.10.3: Milo's local project profile, summarised (layer D). */
   projectProfile?: { fingerprint: string; generatedAt: string; stale: boolean; lines: string[] } | null;
   unsavedBuffers: number;
-  attachments: { name: string; kind: string }[];
+  /** `text`: what the user quoted from the other conversation, included because it is short. */
+  attachments: { name: string; kind: string; text?: string }[];
   /** Results the agents reported (tests, builds, commits, errors): reported, not re-verified by Milo. */
   evidence: { runtime: string | null; at: string; text: string }[];
   compression: { verbatim: number; shortened: number; listed: number; omitted: number; duplicates: number };

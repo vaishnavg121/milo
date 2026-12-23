@@ -128,9 +128,10 @@ test('Side Chat (D, E, G, H): another agent answers about the running Main Chat,
       return side;
     });
     expect(work).toBeTruthy();
-    // Send to Main Chat: appended to the existing draft, attributed, not sent.
+    // Send to Main Chat: attached with its source, the typed draft untouched, nothing sent.
     await side.getByRole('button', { name: 'Send to Main Chat', exact: true }).click();
-    await expect(main.getByLabel('Codex draft message')).toHaveValue(/My own unsent main draft\.\n\n> From Side Chat \(Claude Code\):\n> Claude stub reply\./);
+    await expect(main.locator('.attachment-chip')).toContainText('From Side Chat (Claude Code)');
+    await expect(main.getByLabel('Codex draft message')).toHaveValue('My own unsent main draft.');
     expect(s.fakes.codexState().log.filter((l) => l.startsWith('prompt:')).length).toBe(1);
     await capture(app, 'E-05-sent-to-main-draft');
     // Restart: the side conversation, its link and the panel come back.

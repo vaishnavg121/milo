@@ -305,10 +305,15 @@ export class HandoffService {
     // F: attachments stay in Milo and are listed.
     const attachments = has('attachments')
       ? messages.flatMap((m) =>
-          (Array.isArray(m.contextRefs) ? m.contextRefs : []).map((r: any) => ({ name: String(r?.name || r?.path || 'attachment').slice(0, 120), kind: String(r?.kind || r?.mime || 'file') })),
+          (Array.isArray(m.contextRefs) ? m.contextRefs : []).map((r: any) => ({
+            name: String(r?.name || r?.path || 'attachment').slice(0, 120),
+            kind: String(r?.kind || r?.mime || 'file'),
+            ...(typeof r?.preview === 'string' && r.preview ? { text: clean(r.preview).slice(0, 2000) } : {}),
+          })),
         )
       : [];
-    if (attachments.length) warnings.push(`${attachments.length} attachment(s) stay in Milo and are only listed; attach them again if the next agent needs them.`);
+    const listed = attachments.filter((a) => !a.text).length;
+    if (listed) warnings.push(`${listed} attachment(s) stay in Milo and are only listed; attach them again if the next agent needs them.`);
     // E: what the agents reported (tests, builds, commits, errors), labelled as reported.
     const evidence = has('evidence')
       ? [
@@ -489,7 +494,10 @@ export class HandoffService {
           (m) => `[${m.role === 'user' ? 'User' : LABEL[m.runtime as CodingRuntime] || m.runtime || 'Assistant'}${m.model ? ` · ${m.model}` : ''}${m.form === 'shortened' ? ' · shortened' : ''}] ${m.text}`,
         ),
       );
-    if (c.attachments.length) lines.push('', '## Attachments kept in Milo (not sent)', ...c.attachments.map((a) => `- ${a.name} (${a.kind})`));
+    const quoted = c.attachments.filter((a) => a.text);
+    const kept = c.attachments.filter((a) => !a.text);
+    if (quoted.length) lines.push('', '## Text the user attached from another conversation', ...quoted.map((a) => `${a.name}:\n${a.text!.replace(/^/gm, '> ')}`));
+    if (kept.length) lines.push('', '## Attachments kept in Milo (not sent)', ...kept.map((a) => `- ${a.name} (${a.kind})`));
     lines.push(
       '',
       '## How to continue',

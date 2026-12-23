@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0-stage-a.7
+
+- Replace + Terminal and + Browser with one + button that opens a browser, a terminal, an agent's own terminal, Files, Editor or Git.
+- Open Google in new browser tabs, search when the address bar gets words instead of an address, and select the address on click.
+- Keep browser logins after a restart, with cookies encrypted for the Windows account, and add Settings > Workspace > Clear browser logins. Sites can now sign in inside Milo's browser. Google sign-in still opens the normal browser, because Google does not allow it inside apps.
+- Attach text sent between Main Chat and Side Chat instead of pasting it into the message box, and include it when switching agents.
+- Keep all text readable in every theme: text colours now adapt to the brightest part of the moving background, nothing is smaller than 11 px, and checkboxes, borders, badges and unavailable buttons are easier to see.
+- Make the slide-out sidebar solid, and stop the Chat and Work buttons covering a conversation's title beside an open panel.
+
 ## 0.11.0-stage-a.6
 
 - Add approval levels in Settings for every agent: ask every time (the default), ask for commands, or only ask for serious things such as deleting, installing, using the internet, pushing to Git or leaving the project. Commands Milo does not fully understand always ask.
