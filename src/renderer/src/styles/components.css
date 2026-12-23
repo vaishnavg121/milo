@@ -4,7 +4,7 @@
   justify-content: center;
   gap: 7px;
   padding: 9px 12px;
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   font-size: 11px;
   font-weight: 500;
   border: 1px solid var(--border-strong);
@@ -48,7 +48,7 @@
   display: inline-grid;
   place-items: center;
   padding: 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   color: var(--muted);
   flex-shrink: 0;
 }
@@ -101,7 +101,7 @@
   align-items: center;
   text-align: center;
   border: 1px dashed var(--border-strong);
-  border-radius: 12px;
+  border-radius: var(--radius);
 }
 .empty-symbol {
   display: inline-grid;
@@ -109,7 +109,7 @@
   padding: 16px;
   color: var(--accent-text);
   background: color-mix(in srgb, var(--accent) 4.7%, transparent);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   border: 1px solid color-mix(in srgb, var(--accent) 12.5%, transparent);
   margin-bottom: 18px;
 }
@@ -152,12 +152,12 @@
   font: 11px var(--font-mono);
   color: var(--muted);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-2xs);
   background: color-mix(in srgb, var(--text) 2.7%, transparent);
 }
 .dialog {
   border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  border-radius: 15px;
+  border-radius: var(--radius-lg);
   background: linear-gradient(
     150deg,
     color-mix(in srgb, var(--surface) 96.1%, transparent),
@@ -171,9 +171,6 @@
   backdrop-filter: blur(22px);
   max-height: calc(100vh - 70px);
   overflow: auto;
-}
-.dialog[open] {
-  animation: dialog-in 180ms var(--ease);
 }
 .dialog::backdrop {
   background: color-mix(in srgb, var(--shadow-color) 63.1%, transparent);
@@ -227,7 +224,7 @@
 }
 .directory-field {
   border: 1px solid color-mix(in srgb, var(--accent) 11%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 14px;
   display: grid;
   gap: 14px;
@@ -274,7 +271,7 @@
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 26.7%, transparent);
   background: color-mix(in srgb, var(--accent) 5.9%, transparent);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   font-size: 11px;
   line-height: 1.8;
 }
@@ -292,11 +289,10 @@
   box-shadow: 0 8px 40px color-mix(in srgb, var(--shadow-color) 53.3%, transparent);
   backdrop-filter: blur(16px);
   z-index: 100;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   font-size: 12px;
   color: var(--text);
   max-width: min(650px, 85vw);
-  animation: toast-in 200ms var(--ease);
 }
 .toast-dot {
   width: 5px;
@@ -332,7 +328,7 @@
   padding: 5px;
   background: color-mix(in srgb, var(--surface) 96.1%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 20.8%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   box-shadow: var(--shadow);
   width: 170px;
   backdrop-filter: blur(18px);
@@ -343,7 +339,7 @@
   width: 100%;
   gap: 8px;
   padding: 9px 10px;
-  border-radius: 4px;
+  border-radius: var(--radius-2xs);
   text-align: left;
   font-size: 11px;
   color: var(--secondary);
@@ -364,7 +360,7 @@
     color-mix(in srgb, var(--text) 4.3%, transparent),
     color-mix(in srgb, var(--text) 2%, transparent)
   );
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   animation: breathe 1.6s ease-in-out 2;
 }
 .skeleton-title {
@@ -407,7 +403,7 @@
   font: 11px var(--font-mono);
   color: var(--muted);
   border: 1px solid color-mix(in srgb, var(--accent) 14.5%, transparent);
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   padding: 2px 4px;
 }
 .search-results {
@@ -423,7 +419,7 @@
   padding: 13px 14px;
   text-align: left;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
 }
 .search-result > span {
   flex: 1;

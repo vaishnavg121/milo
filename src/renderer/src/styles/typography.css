@@ -28,13 +28,49 @@
 :is(.message-body, .side-chat-history) pre {
   line-height: var(--font-code-line);
 }
+/* Quick fonts: one click, each shown in its own letters. */
+.quick-fonts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 10px;
+  padding: var(--space-4) 18px;
+}
+.quick-fonts button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 12px 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+}
+.quick-fonts button:hover {
+  border-color: var(--border-strong);
+}
+.quick-fonts button[aria-pressed='true'] {
+  background: var(--selected);
+  border-color: var(--accent);
+}
+.quick-font-sample {
+  font-size: 28px;
+  line-height: 1.25;
+}
+.quick-fonts strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.quick-fonts small {
+  font-size: 11px;
+  color: var(--muted);
+}
 /* Typography preview in Settings. */
 .typography-preview {
   display: grid;
   gap: 10px;
   padding: 14px 16px;
   border: 1px dashed var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 .typography-preview .preview-ui h4 { margin: 0 0 2px; font-size: 16px; }
 .typography-preview .preview-ui p { margin: 0; font-size: 13px; color: var(--muted); }
@@ -43,7 +79,7 @@
   font-size: var(--font-chat-size);
   line-height: var(--font-chat-line);
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--hover);
 }
 .typography-preview .preview-code {
@@ -51,7 +87,7 @@
   line-height: var(--font-code-line);
   margin: 0;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--code-bg, rgba(127, 127, 127, 0.12));
   font-size: 12.5px;
   overflow-x: auto;
@@ -61,7 +97,7 @@
   line-height: var(--font-terminal-line);
   margin: 0;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: #0c0c0c;
   color: #d6d6d6;
   font-size: 12.5px;
@@ -106,7 +142,7 @@
   font-size: var(--font-side-chat-size);
   line-height: var(--font-chat-line);
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
 }
 .typography-preview .preview-editor {
@@ -114,7 +150,7 @@
   line-height: var(--font-code-line);
   margin: 0;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--code-bg, rgba(127, 127, 127, 0.12));
   font-size: 12.5px;
   overflow-x: auto;
@@ -200,7 +236,7 @@
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   min-width: 0;
 }
 .font-item:hover {
@@ -273,7 +309,7 @@
   width: 30px;
   height: 30px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--muted);
   cursor: pointer;

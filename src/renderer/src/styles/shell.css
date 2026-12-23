@@ -66,7 +66,7 @@
   height: 29px;
   background: var(--surface);
   border: 1px solid color-mix(in srgb, var(--accent) 23.9%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--accent-text);
   font:
     14px Georgia,
@@ -98,7 +98,7 @@
   gap: 10px;
   min-height: 37px;
   padding: 9px 11px;
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   font-size: 12px;
   color: var(--secondary);
   white-space: nowrap;
@@ -126,7 +126,7 @@
   width: 3px;
   height: 14px;
   background: var(--accent);
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   position: absolute;
   left: -13px;
 }
@@ -142,7 +142,7 @@
   color: var(--muted);
   border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   padding: 2px 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-2xs);
 }
 .nav-divider {
   height: 1px;
@@ -183,7 +183,7 @@
   text-align: left;
   color: var(--muted);
   font-size: 11px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
 .recent-item > span {
   min-width: 0;
@@ -217,7 +217,7 @@
     color-mix(in srgb, var(--accent) 3.5%, transparent),
     transparent
   );
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 11px 9px;
   color: var(--secondary);
   font-size: 11px;
@@ -308,7 +308,7 @@
   gap: 6px;
   margin-left: auto;
   border: 1px solid color-mix(in srgb, var(--accent) 8.2%, transparent);
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--accent) 2.4%, transparent);
   padding: 5px 8px;
   font-size: 11px;
@@ -351,9 +351,6 @@
 }
 .main-chat {
   overflow: hidden;
-}
-.page-enter {
-  animation: enter var(--natural) var(--ease);
 }
 .boot-screen,
 .fatal-error {

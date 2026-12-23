@@ -62,12 +62,25 @@ export interface FontLibraryOperations {
   'fonts.inspect': { input: { family: string }; output: { family: string; files: SystemFontFile[] } };
 }
 
-/** Families bundled with Milo (latin, open license; copied from the official Fontsource packages at build time). */
+/** Families bundled with Milo (latin, open license; copied from the official Fontsource packages at build time).
+    Comic Relief has the look and letter widths of Comic Sans MS, which belongs to Microsoft and cannot be shipped. */
 export const BUNDLED_FONTS = [
-  { id: 'inter', pkg: '@fontsource-variable/inter', family: 'Inter', category: 'sans-serif' as const, variable: true },
-  { id: 'source-serif-4', pkg: '@fontsource-variable/source-serif-4', family: 'Source Serif 4', category: 'serif' as const, variable: true },
+  { id: 'comic-relief', pkg: '@fontsource/comic-relief', family: 'Comic Relief', category: 'handwriting' as const, variable: false },
   { id: 'comic-neue', pkg: '@fontsource/comic-neue', family: 'Comic Neue', category: 'handwriting' as const, variable: false },
+  { id: 'comic-mono', pkg: '@fontsource/comic-mono', family: 'Comic Mono', category: 'monospace' as const, variable: false },
+  { id: 'inter', pkg: '@fontsource-variable/inter', family: 'Inter', category: 'sans-serif' as const, variable: true },
+  { id: 'nunito', pkg: '@fontsource-variable/nunito', family: 'Nunito', category: 'sans-serif' as const, variable: true },
+  { id: 'quicksand', pkg: '@fontsource-variable/quicksand', family: 'Quicksand', category: 'sans-serif' as const, variable: true },
+  { id: 'fredoka', pkg: '@fontsource-variable/fredoka', family: 'Fredoka', category: 'sans-serif' as const, variable: true },
+  { id: 'poppins', pkg: '@fontsource/poppins', family: 'Poppins', category: 'sans-serif' as const, variable: false },
+  { id: 'atkinson-hyperlegible', pkg: '@fontsource/atkinson-hyperlegible', family: 'Atkinson Hyperlegible', category: 'sans-serif' as const, variable: false },
+  { id: 'source-serif-4', pkg: '@fontsource-variable/source-serif-4', family: 'Source Serif 4', category: 'serif' as const, variable: true },
+  { id: 'lora', pkg: '@fontsource-variable/lora', family: 'Lora', category: 'serif' as const, variable: true },
+  { id: 'shantell-sans', pkg: '@fontsource-variable/shantell-sans', family: 'Shantell Sans', category: 'handwriting' as const, variable: true },
+  { id: 'caveat', pkg: '@fontsource-variable/caveat', family: 'Caveat', category: 'handwriting' as const, variable: true },
   { id: 'jetbrains-mono', pkg: '@fontsource-variable/jetbrains-mono', family: 'JetBrains Mono', category: 'monospace' as const, variable: true },
+  { id: 'cascadia-code', pkg: '@fontsource-variable/cascadia-code', family: 'Cascadia Code', category: 'monospace' as const, variable: true },
+  { id: 'fira-code', pkg: '@fontsource-variable/fira-code', family: 'Fira Code', category: 'monospace' as const, variable: true },
 ];
 
 /**

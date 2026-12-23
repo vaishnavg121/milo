@@ -215,7 +215,7 @@ button:disabled {
 .context-details dt {font-size:12px;margin:0;line-height:1.45;}
 .context-details dd {font-size:12px;margin:0;line-height:1.45;overflow-wrap:anywhere;}
 .composer-popover:has(.context-details) > p {font-size:12px;}
-.composer-popover progress {appearance:none;border:0;border-radius:4px;overflow:hidden;}
+.composer-popover progress {appearance:none;border:0;border-radius:var(--radius-2xs);overflow:hidden;}
 .composer-popover progress::-webkit-progress-bar {background:var(--border-strong);}
 .composer-popover progress::-webkit-progress-value {background:var(--accent);}
 

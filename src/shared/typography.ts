@@ -75,10 +75,25 @@ export function withRecent(recent: string[], family: string | null) {
   return [family, ...recent.filter((f) => f !== family)].slice(0, 8);
 }
 
+export const COMIC_SANS = 'Comic Sans MS';
+/** One-click fonts for the interface and conversations, shown as samples in Settings. null = Milo's default. */
+export const QUICK_FONTS: { family: string | null; name: string; style: string }[] = [
+  { family: null, name: 'Segoe UI', style: 'Default' },
+  { family: COMIC_SANS, name: 'Comic Sans', style: 'Casual' },
+  { family: 'Nunito', name: 'Nunito', style: 'Rounded' },
+  { family: 'Quicksand', name: 'Quicksand', style: 'Light and round' },
+  { family: 'Fredoka', name: 'Fredoka', style: 'Playful' },
+  { family: 'Poppins', name: 'Poppins', style: 'Geometric' },
+  { family: 'Inter', name: 'Inter', style: 'Neutral' },
+  { family: 'Atkinson Hyperlegible', name: 'Atkinson', style: 'Easy to read' },
+  { family: 'Lora', name: 'Lora', style: 'Like a book' },
+  { family: 'Shantell Sans', name: 'Shantell Sans', style: 'Handwritten' },
+];
+
 /** Fonts listed first in the picker when installed (Comic Sans MS included on purpose). */
 export const RECOMMENDED_FONTS = [
   'Comic Sans MS', 'Segoe UI', 'Segoe UI Variable', 'Arial', 'Calibri', 'Aptos', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia', 'Times New Roman',
-  'Consolas', 'Cascadia Code', 'Cascadia Mono', 'Courier New', 'JetBrains Mono', 'Fira Code', 'Inter',
+  'Consolas', 'Cascadia Code', 'Cascadia Mono', 'Courier New', 'JetBrains Mono', 'Fira Code', 'Comic Mono', 'Inter', 'Comic Relief', 'Nunito',
 ];
 /** Families known to be monospaced (suggested first for code and terminal). */
 export const MONOSPACE_HINT = /\b(mono|code|consolas|courier|cascadia|fira|jetbrains|menlo|hack|source code|lucida console|terminal|fixedsys|ubuntu mono|sf mono|iosevka|inconsolata|roboto mono|ibm plex mono)\b/i;
@@ -88,7 +103,8 @@ export const SAFE_FAMILY = /^[\p{L}\p{N} .,&'()+_-]{1,80}$/u;
 
 export function cssFamily(category: FontCategory, family: string | null): string {
   if (!family || !SAFE_FAMILY.test(family)) return DEFAULT_STACK[category];
-  return `"${family}", ${DEFAULT_STACK[category]}`;
+  // Comic Sans MS comes with Windows; Comic Relief (bundled) stands in for it where it is missing.
+  return `"${family}", ${family === COMIC_SANS ? '"Comic Relief", ' : ''}${DEFAULT_STACK[category]}`;
 }
 
 export const clampNumber = (value: unknown, [min, max]: readonly [number, number], fallback: number) =>

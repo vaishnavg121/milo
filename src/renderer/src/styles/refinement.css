@@ -312,7 +312,7 @@
   text-align: left;
   padding: 11px 8px;
   min-width: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--secondary);
   border: 1px solid transparent;
 }
@@ -385,9 +385,6 @@
   backdrop-filter: blur(var(--glass-blur));
   border-color: var(--accent-line);
 }
-.message {
-  animation: enter var(--natural) var(--ease);
-}
 .message-meta time {
   opacity: 1;
 }
@@ -425,14 +422,15 @@
 .hljs-function {
   color: var(--syntax-function);
 }
-:root[data-motion='off'] *,
-:root[data-motion='off'] *::before,
-:root[data-motion='off'] *::after {
+:root[data-reduced-motion='true'] *,
+:root[data-reduced-motion='true'] *::before,
+:root[data-reduced-motion='true'] *::after {
   animation: none !important;
   transition: none !important;
   scroll-behavior: auto !important;
 }
 :root[data-motion='off'] .ambient-background i {
+  animation: none;
   will-change: auto;
 }
 @media (max-width: 1100px) {

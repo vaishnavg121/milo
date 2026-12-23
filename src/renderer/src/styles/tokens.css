@@ -44,9 +44,13 @@
   --text-sm: 12px;
   --text-base: 14px;
   --text-title: 30px;
-  --radius-sm: 8px;
-  --radius: 12px;
-  --radius-lg: 16px;
+  /* Corners: every component takes one of these, so the whole app is as round as this scale. */
+  --radius-2xs: 6px;
+  --radius-xs: 9px;
+  --radius-sm: 11px;
+  --radius-md: 14px;
+  --radius: 17px;
+  --radius-lg: 22px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -199,7 +203,7 @@ svg {
   height: 6px;
 }
 ::-webkit-scrollbar-thumb {
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--muted) 30%, transparent);
 }
 ::-webkit-scrollbar-track {

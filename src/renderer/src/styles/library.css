@@ -25,7 +25,7 @@
   gap: 8px;
   border: 1px solid var(--border-strong);
   padding: 0 11px;
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   color: var(--muted);
 }
 .filter-field input {
@@ -44,7 +44,7 @@
   gap: 3px;
   padding: 3px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--text) 0.8%, transparent);
 }
 .segmented button {
@@ -54,7 +54,7 @@
   gap: 5px;
   font-size: 11px;
   color: var(--muted);
-  border-radius: 4px;
+  border-radius: var(--radius-2xs);
 }
 .segmented button.selected {
   background: color-mix(in srgb, var(--text) 3.5%, transparent);
@@ -71,7 +71,7 @@
   padding: 18px 10px;
   border-bottom: 1px solid var(--border);
   text-align: left;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
 .chat-library-row:hover {
   background: var(--hover);
@@ -81,7 +81,7 @@
   place-items: center;
   padding: 11px;
   border: 1px solid color-mix(in srgb, var(--accent) 10.2%, transparent);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--accent) 2%, transparent);
   color: var(--accent-text);
 }
@@ -135,7 +135,7 @@
     transparent
   );
   border: 1px solid color-mix(in srgb, var(--accent) 11%, transparent);
-  border-radius: 12px;
+  border-radius: var(--radius);
   text-align: left;
   min-width: 0;
 }
@@ -157,7 +157,7 @@
   color: var(--accent-text);
   background: color-mix(in srgb, var(--accent) 6.3%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 15.7%, transparent);
-  border-radius: 12px;
+  border-radius: var(--radius);
 }
 .project-card h2 {
   font-size: 19px;
@@ -199,7 +199,7 @@
 }
 .project-symbol.large {
   padding: 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
 }
 .project-heading > div {
   flex: 1;
@@ -257,7 +257,7 @@
   padding: 20px;
   background: color-mix(in srgb, var(--text) 0.8%, transparent);
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   text-align: left;
 }
 .directory-card > svg {
@@ -306,7 +306,7 @@
   font: 11px var(--font-mono);
   border: 1px solid color-mix(in srgb, var(--accent) 18.8%, transparent);
   padding: 3px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius-2xs);
 }
 .workspace-preview h3 {
   color: var(--secondary);

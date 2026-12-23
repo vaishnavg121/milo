@@ -7,6 +7,9 @@
 - Copy the sign-in link of a Codex or Claude account and open it in any browser, such as a private window. For Codex you can do this without opening your normal browser first.
 - Merge the rows stacked above the work tools. A page in Milo's browser now has three rows above it (tools, tabs and address) instead of about seven. Less used actions, such as Copy URL, zoom, Reopen closed tab and Undo docking, are in the "..." menus.
 - Say plainly that Google does not allow signing in inside Milo's browser, and offer to open the page you were on in your own browser. Until now Milo opened Google's sign-in page there, which did nothing useful when you were already signed in.
+- Round the corners of the whole app a little more, on one shared scale.
+- Give buttons, menus, dialogs, switches, messages and notices a short springy movement. It plays once and stops, and it is off when you or Windows ask for reduced motion. Turning off the background's motion no longer turns these off too.
+- Include 12 more open fonts with Milo: Comic Relief, Comic Mono, Nunito, Quicksand, Fredoka, Poppins, Atkinson Hyperlegible, Lora, Shantell Sans, Caveat, Cascadia Code and Fira Code. Settings > Appearance > Typography now starts with one-click samples, Comic Sans among them. Where Comic Sans MS is not installed, Comic Relief takes its place: it has the same look and letter widths.
 - Cancel a Codex sign-in that was left open in the browser. Until now Milo waited up to ten minutes for it.
 - Turn on Codex's Windows sandbox for added accounts and API keys, and send nothing when it is not ready. An API key used Codex without this sandbox before.
 - Make the moving background much cheaper: it now draws about 12 frames a second instead of the screen's full rate, which kept most of a processor core busy, and it rests after 20 seconds when you work in another window.

@@ -2,9 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, FolderInput, RefreshCw, Star, Trash2 } from 'lucide-react';
 import {
   DEFAULT_TYPOGRAPHY,
+  COMIC_SANS,
   FONT_WEIGHTS,
+  QUICK_FONTS,
   RECOMMENDED_FONTS,
   TYPOGRAPHY_LIMITS,
+  cssFamily,
   normalizeTypography,
   withRecent,
   type FontCategory,
@@ -113,7 +116,7 @@ function FontPicker({ category, value, fonts, recent, favorites, loading, onChan
     [sourceLabel.imported, sorted.filter((f) => f.source === 'imported')],
   ];
   const current = value ? byFamily.get(value) : null;
-  const missing = Boolean(value && !loading && !current);
+  const missing = Boolean(value && value !== COMIC_SANS && !loading && !current);
   return (
     <div className="font-picker">
       <input type="search" aria-label={`Search ${meta.title.toLowerCase()}s`} placeholder="Search fonts…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -198,13 +201,34 @@ export function TypographySettings() {
   };
   const save = (change: Partial<Typography>) => update({ ...latest.current, ...change });
   const choose = (category: FontCategory, family: string | null) => save({ [category]: family, recent: withRecent(latest.current.recent, family) } as Partial<Typography>);
-  const comic = system?.some((f) => f.family === 'Comic Sans MS');
+  const comic = system?.some((f) => f.family === COMIC_SANS);
   return (
     <SettingsGroup
       title="Typography"
       id="typography"
       description="A font for each part of Milo: fonts installed on this computer, fonts bundled with Milo, open-license fonts you download and font files you import. Changes apply immediately and are kept after a restart."
     >
+      <div className="quick-fonts" role="group" aria-label="Quick fonts">
+        {QUICK_FONTS.map((f) => {
+          const selected = t.ui === f.family && (t.chat === f.family || (t.chat === null && t.ui !== null)) && t.sideChat === null;
+          return (
+            <button
+              key={f.name}
+              type="button"
+              aria-label={f.family ? `Use ${f.family}` : 'Use the default font'}
+              title="For the interface and conversations. Code and terminal keep their fonts."
+              aria-pressed={selected}
+              onClick={() => save({ ui: f.family, chat: f.family, sideChat: null, recent: withRecent(latest.current.recent, f.family) })}
+            >
+              <span className="quick-font-sample" aria-hidden="true" style={{ fontFamily: cssFamily('ui', f.family) }}>
+                Aa
+              </span>
+              <strong style={{ fontFamily: cssFamily('ui', f.family) }}>{f.name}</strong>
+              <small>{f.style}</small>
+            </button>
+          );
+        })}
+      </div>
       {ORDER.map((c) => (
         <SettingsRow key={c} title={CATEGORY[c].title} description={CATEGORY[c].description}>
           <FontPicker category={c} value={t[c] as string | null} fonts={fonts} recent={t.recent} favorites={t.favorites} loading={!system} onChange={(family) => choose(c, family)} />
@@ -282,13 +306,8 @@ export function TypographySettings() {
         <pre className="preview-editor">{'const total = items.reduce((a, b) => a + b, 0); // editor font'}</pre>
         <pre className="preview-terminal">{'PS C:\\project> pnpm test\n✔ 12 passed (terminal font)'}</pre>
       </div>
-      {comic ? <ComicCheck /> : system && <p className="muted">Comic Sans MS is not installed on this computer. Comic Neue (bundled, open license) is a similar font; it is a different font with its own name.</p>}
+      {comic ? <ComicCheck /> : system && <p className="muted">Comic Sans MS is not installed on this computer, so Milo shows Comic Relief instead: a bundled, open font with the same look and letter widths.</p>}
       <div className="settings-actions">
-        {comic && (
-          <Button title="Comic Sans MS for the interface and conversations; code and terminal keep their fonts" onClick={() => save({ ui: 'Comic Sans MS', chat: 'Comic Sans MS', recent: withRecent(latest.current.recent, 'Comic Sans MS') })}>
-            Use Comic Sans MS
-          </Button>
-        )}
         {t.ui && <Button onClick={() => save({ chat: t.ui, sideChat: null, code: t.ui, editor: null, terminal: t.ui })}>Apply interface font to all</Button>}
         <Button data-tone="destructive" onClick={() => update({ ...DEFAULT_TYPOGRAPHY, favorites: latest.current.favorites, recent: latest.current.recent })}>
           Reset fonts
