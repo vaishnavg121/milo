@@ -98,6 +98,10 @@ export async function dockingJourney(
     await page.locator('.dock-workspace').getByLabel('Browser preview address').fill(url);
     await page.locator('.browser-panel:visible').getByLabel('Browser preview address').press('Enter');
     await expect(page.locator('.dock-workspace').getByLabel('Browser preview address')).toHaveValue(new RegExp(url.replace(/[.?/]/g, '\\$&')));
+    // The address box already holds what was typed; the page itself needs a moment.
+    await expect
+      .poll(() => app.evaluate(({ webContents }, url) => webContents.getAllWebContents().some((w) => w.getURL() === url), url))
+      .toBe(true);
     const browserId = await app.evaluate(
       ({ webContents }, url) => webContents.getAllWebContents().find((w) => w.getURL() === url)!.id,
       url,
