@@ -186,7 +186,8 @@ export interface CliRuntimeOperations {
     output: CliRuntimeState;
   };
   /** Start the CLI's own sign-in (Codex: browser via app-server; Claude Code: terminal tab). */
-  'cliRuntime.login': { input: { runtime: CliRuntimeId; workspaceId?: string; route?: CliRoute }; output: CliAccount };
+  /** `cancel` ends a browser sign-in that is still waiting; both calls then answer with the account as it is. */
+  'cliRuntime.login': { input: { runtime: CliRuntimeId; workspaceId?: string; route?: CliRoute; cancel?: true }; output: CliAccount };
   'cliRuntime.logout': { input: { runtime: CliRuntimeId; intent?: 'sign-out' | 'change-account'; route?: CliRoute }; output: CliAccount };
   /** Codex or Claude Code accounts: list, add, rename, choose the one for new conversations, or remove. Answers with the list. */
   'cliRuntime.accounts': {

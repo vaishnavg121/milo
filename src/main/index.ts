@@ -539,7 +539,7 @@ async function dispatch(operation: Operation, input: any) {
       case 'cliRuntime.stop': await cliRuntimes.stop(input.chatId); return cliRuntimes.state(input.runtime, input.chatId);
       case 'cliRuntime.approve': return cliRuntimes.approve(input.runtime, input.chatId, input.approvalId, input.decision);
       case 'cliRuntime.answer': return cliRuntimes.answer(input.runtime, input.chatId, input.questionId, input.answers);
-      case 'cliRuntime.login': return cliRuntimes.login(input.runtime, input.route);
+      case 'cliRuntime.login': return input.cancel ? cliRuntimes.cancelLogin(input.route) : cliRuntimes.login(input.runtime, input.route);
       case 'cliRuntime.accounts': {
         const runtime = input.runtime as CliRuntimeId;
         if (input.action === 'add') return cliRuntimes.addAccount(runtime, input.name);

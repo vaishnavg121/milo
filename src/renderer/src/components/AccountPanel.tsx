@@ -334,6 +334,9 @@ export function AccountPanel({
       )}
       {installed && !guide && (
         <div className="settings-actions">
+          {runtime === 'codex' && status?.busy === 'signing-in' && (
+            <Button onClick={() => void request('cliRuntime.login', { runtime, cancel: true }).catch((e) => setError(e.message))}>Cancel sign-in</Button>
+          )}
           {!signedIn && (
             <Button variant="primary" disabled={busy} onClick={() => void signIn()}>
               {runtime === 'antigravity' && setup?.phase === 'error' && setup.action === 'sign-in' ? 'Try sign-in again' : signInLabel[runtime]}

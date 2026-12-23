@@ -299,7 +299,7 @@ export const schemas = {
     answers: z.record(z.string().max(200), z.array(z.string().max(4000)).max(20)).nullable(),
   }),
   'cliRuntime.approve': z.strictObject({ ...cliChat, approvalId: id, decision: z.enum(['accept', 'acceptForSession', 'decline']) }),
-  'cliRuntime.login': z.strictObject({ runtime: cliRuntime, workspaceId: id.optional(), route: planRoute.optional() }),
+  'cliRuntime.login': z.strictObject({ runtime: cliRuntime, workspaceId: id.optional(), route: planRoute.optional(), cancel: z.literal(true).optional() }),
   'cliRuntime.accounts': z.discriminatedUnion('action', [
     z.strictObject({ action: z.literal('list'), runtime: accountsRuntime }),
     z.strictObject({ action: z.literal('add'), runtime: accountsRuntime, name: accountName }),

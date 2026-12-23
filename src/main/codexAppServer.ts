@@ -273,10 +273,10 @@ export class CodexAppServer {
 
   private notification(method: string, params: any) {
     if (method === 'account/login/completed') {
-      const key = String(params?.loginId || '');
-      const waiter = this.loginWaiters.get(key) || (this.loginWaiters.size === 1 ? [...this.loginWaiters.values()][0] : undefined);
-      waiter?.(Boolean(params?.success), params?.error || '');
-      this.loginWaiters.clear();
+      // Late news of a cancelled sign-in must not end the next one.
+      const key = String(params?.loginId || (this.loginWaiters.size === 1 ? [...this.loginWaiters.keys()][0] : ''));
+      this.loginWaiters.get(key)?.(Boolean(params?.success), params?.error || '');
+      this.loginWaiters.delete(key);
       return;
     }
     const thread = params?.threadId ? this.threads.get(String(params.threadId)) : undefined;

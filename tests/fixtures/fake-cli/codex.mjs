@@ -47,9 +47,12 @@ if (args[0] === '--version') {
       case 'account/logout': { const s = read(); s.signedIn = false; writeFileSync(stateFile, JSON.stringify(s)); return reply({}); }
       case 'account/login/start': {
         reply({ type: 'chatgpt', authUrl: 'https://auth.openai.com/oauth/authorize?client=stub', loginId: 'login-1' });
+        // Test mode: the person never finishes in the browser.
+        if (extra && existsSync(path.join(extra, '..', 'hold-login'))) return;
         setTimeout(() => { const s = read(); s.signedIn = true; writeFileSync(stateFile, JSON.stringify(s)); out({ method: 'account/login/completed', params: { loginId: 'login-1', success: true } }); }, 300);
         return;
       }
+      case 'account/login/cancel': return reply({ status: 'canceled' });
       case 'model/list': {
         // Test mode: a journey sets modelsFailOnce to see the picker's error and Retry.
         const st = read();

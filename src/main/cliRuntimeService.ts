@@ -252,6 +252,8 @@ export class CliRuntimeService {
 
   // ---------- account status, pushed to every view ----------
 
+  /** The Codex sign-in waiting in the browser, if any (one at a time). */
+  private signIn: { route: CliRoute; cancelled: boolean; cancel?: () => void } | null = null;
   private accountBusy = new Map<string, AccountStatus['busy']>();
   private modelLoads = new Map<string, { status: 'loading' | 'ready' | 'error'; error: string; promise: Promise<void> }>();
 
@@ -762,20 +764,35 @@ export class CliRuntimeService {
     // Codex waits for the browser on one fixed local address, so accounts sign in one after another.
     if (this.namedAccounts('codex').some((a) => this.accountBusy.get(`codex:${a.route}`) === 'signing-in')) throw Error('Codex sign-in is already open in your browser.');
     this.setBusy('codex', route, 'signing-in');
+    const signIn: NonNullable<typeof this.signIn> = (this.signIn = { route, cancelled: false });
     try {
       const server = await this.codex(route);
+      if (signIn.cancelled) return await server.readAccount();
       const login = await server.startChatgptLogin();
-      await this.deps.openUrl(login.url);
-      const timer = setTimeout(() => void server.cancelLogin(login.loginId), 10 * 60_000);
+      signIn.cancel = () => void server.cancelLogin(login.loginId);
+      if (signIn.cancelled) signIn.cancel();
+      else await this.deps.openUrl(login.url);
+      const timer = setTimeout(signIn.cancel, 10 * 60_000);
       const result = await login.done.finally(() => clearTimeout(timer));
       const account = await server.readAccount();
       this.accounts.set(`codex:${route}`, account);
       this.dropModels('codex', route);
-      if (!result.ok && !account.signedIn) throw Error(result.error || 'Sign-in did not complete.');
+      if (!result.ok && !account.signedIn && !signIn.cancelled) throw Error(result.error || 'Sign-in did not complete.');
       return account;
     } finally {
+      if (this.signIn === signIn) this.signIn = null;
       this.setBusy('codex', route, null);
     }
+  }
+
+  /** Stop waiting for the browser, for example after its tab was closed. An account that did sign in stays signed in. */
+  async cancelLogin(route: CliRoute = 'subscription') {
+    this.namedAccount('codex', route);
+    if (this.signIn?.route === route) {
+      this.signIn.cancelled = true;
+      this.signIn.cancel?.();
+    }
+    return this.accounts.get(`codex:${route}`) || unchecked();
   }
 
   /**

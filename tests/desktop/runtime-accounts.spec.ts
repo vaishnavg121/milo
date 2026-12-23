@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron } from '@playwright/test';
-import { mkdir, mkdtemp, readdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -13,6 +13,7 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
   test.setTimeout(240000);
   const root = await mkdtemp(path.join(tmpdir(), 'milo-codex-accounts-'));
   await mkdir(out, { recursive: true });
+  const base = path.join(root, 'data');
   const fakes = installFakeClis(root);
   const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1' };
   const app = await electron.launch({ args: ['.'], env });
@@ -57,6 +58,23 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     await page.screenshot({ path: `${out}/settings.png` });
     expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
+    // A sign-in left open in the browser can be cancelled; the account can then be removed or tried again.
+    const hold = path.join(path.dirname(path.join(base, (await readdir(base, { recursive: true })).map(String).find((f) => /codex-accounts[\\/]account-[0-9a-f]{8}$/.test(f))!)), 'hold-login');
+    writeFileSync(hold, '');
+    await list.getByRole('button', { name: 'Add another account' }).click();
+    await list.getByLabel('Account name').fill('Spare');
+    await list.getByRole('button', { name: 'Add and sign in' }).click();
+    const spare = list.getByRole('listitem', { name: 'Spare' });
+    await expect(spare.getByText('Signing in…')).toBeVisible({ timeout: 20000 });
+    await expect(spare.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled();
+    await page.screenshot({ path: `${out}/cancel-sign-in.png` });
+    await spare.getByRole('button', { name: 'Cancel sign-in', exact: true }).click();
+    await expect(spare.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled({ timeout: 20000 });
+    await expect(list.getByRole('alert')).toHaveCount(0);
+    await spare.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(spare).toHaveCount(0, { timeout: 20000 });
+    await rm(hold);
+
     // Back in the conversation the chip names the account, and the picker changes it.
     await page.getByRole('button', { name: 'Remember the code word heron', exact: true }).click();
     await expect(chip).toHaveText(/^Codex \(Main account\) · /, { timeout: 20000 });
@@ -73,7 +91,6 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     await page.screenshot({ path: `${out}/continued.png` });
 
     // The second account received the earlier conversation, in its own folder; the first saw only its own message.
-    const base = path.join(root, 'data');
     const files = (await readdir(base, { recursive: true })).map(String);
     const input = files.find((f) => /codex-accounts[\\/]account-[0-9a-f]{8}[\\/]last-input\.txt$/.test(f))!;
     const folder = path.dirname(path.join(base, input));

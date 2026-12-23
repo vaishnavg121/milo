@@ -115,7 +115,9 @@ export function RuntimeAccounts({ runtime, onUse, onLaunched }: { runtime: 'code
                 {naming !== account.route && (
                   <div className="settings-actions">
                     {onUse && signedIn && <Button variant="primary" disabled={waiting} onClick={() => onUse(account.route)}>Use in this conversation</Button>}
-                    {!signedIn && <Button disabled={waiting} onClick={() => void run(() => signIn(account.route, account.name))}>Sign in</Button>}
+                    {runtime === 'codex' && status?.busy === 'signing-in'
+                      ? <Button onClick={() => void request('cliRuntime.login', { runtime, route: account.route, cancel: true }).catch((e) => setError(e.message))}>Cancel sign-in</Button>
+                      : !signedIn && <Button disabled={waiting} onClick={() => void run(() => signIn(account.route, account.name))}>Sign in</Button>}
                     <Button disabled={waiting} onClick={() => void check(account.route)}>Check</Button>
                     {!onUse && !account.isDefault && <Button disabled={waiting} onClick={() => void act('default', account.route)}>Use for new conversations</Button>}
                     {!onUse && <Button disabled={waiting} onClick={() => { setName(account.name); setNaming(account.route); }}>Rename</Button>}

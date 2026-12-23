@@ -12,7 +12,7 @@ import { runtimeEnvironment, type RouteCredential } from '../../src/main/cliRunt
 import { schemas as operationSchemas } from '../../src/shared/validation';
 import type { CliRoute } from '../../src/shared/runtimes';
 
-type Home = { credential: RouteCredential; signedIn: boolean; email: string; sent: string[]; threads: number; live: number; logouts: number; turn: null | { notification: (m: string, p: any) => void }; closed: string[]; blocked?: string };
+type Home = { credential: RouteCredential; signedIn: boolean; email: string; sent: string[]; threads: number; live: number; logouts: number; turn: null | { notification: (m: string, p: any) => void }; closed: string[]; blocked?: string; hold?: boolean; abandon?: () => void };
 
 /** The real service with one stand-in Codex per credential, as each account has a process and folder of its own. */
 async function fixture(options: { idleAccountMs?: number } = {}) {
@@ -59,10 +59,11 @@ async function fixture(options: { idleAccountMs?: number } = {}) {
         startTurn: async (_thread: string, text: string) => (h.sent.push(text), `turn-${h.sent.length}`),
         interrupt: async () => {},
         startChatgptLogin: async () => {
+          if (h.hold) return { url: 'https://auth.openai.com/x', loginId: 'l', done: new Promise((resolve) => (h.abandon = () => resolve({ ok: false, error: 'Sign-in was cancelled.' }))) };
           h.signedIn = true;
           return { url: 'https://auth.openai.com/x', loginId: 'l', done: Promise.resolve({ ok: true, error: '' }) };
         },
-        cancelLogin: async () => {},
+        cancelLogin: async () => h.abandon?.(),
         logout: async () => {
           h.logouts++;
           h.signedIn = false;
@@ -192,6 +193,32 @@ test('changing account mid-conversation starts a new Codex session with the whol
     // Billing never changes inside a conversation.
     f.keys.set('codex', 'k'.repeat(30));
     await assert.rejects(f.service.configure('codex', chat, { route: 'api-key' }), /original sign-in route/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a Codex sign-in left open in the browser can be cancelled, at any point, and tried again', async () => {
+  const f = await fixture();
+  try {
+    const route = f.service.addAccount('codex', 'College').at(-1)!.route;
+    await f.service.status('codex', true, route);
+    const h = f.homes.get(route)!;
+    h.hold = true;
+    for (const wait of [0, 20]) {
+      const login = f.service.login('codex', route);
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      assert.equal(f.service.account('codex', route).busy, 'signing-in');
+      await assert.rejects(f.service.login('codex', 'subscription'), /already open in your browser/);
+      // Cancelling another account's sign-in changes nothing.
+      await f.service.cancelLogin('subscription');
+      assert.equal(f.service.account('codex', route).busy, 'signing-in');
+      await f.service.cancelLogin(route);
+      assert.equal((await login).signedIn, false);
+      assert.equal(f.service.account('codex', route).busy, null);
+    }
+    h.hold = false;
+    assert.equal((await f.service.login('codex', route)).signedIn, true);
   } finally {
     await f.close();
   }
