@@ -1,6 +1,6 @@
 # Windows packaging and verification
 
-Milo is packaged for Windows x64. There is no public release yet, so installers are built locally from source.
+Milo is packaged for Windows x64. Early previews are published on the [releases page](https://github.com/vaishnavg121/milo/releases). Their installers are built locally from source, as described here.
 
 ## Build
 
