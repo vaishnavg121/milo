@@ -242,13 +242,16 @@ html[data-theme='light'] textarea {
 .composer-toolbar > .attachment-tray {
   display: contents;
 }
-.composer-bottom .attachment-chips,
-.composer-toolbar .attachment-chips {
-  order: -1;
-  flex: 0 0 100%;
-  max-height: 76px;
+/* The files of a message sit above its text. */
+.attachment-slot {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.attachment-slot .attachment-chips {
+  max-height: 80px;
   overflow: auto;
   margin: 0;
+  padding: 2px 0 8px;
 }
 .attachment-chips:empty {
   display: none;

@@ -502,11 +502,6 @@
 .conversation-agent .attachment-menu-container > small {
   display: none;
 }
-.conversation-agent .attachment-chips {
-  margin: 0;
-  max-height: 80px;
-  overflow: auto;
-}
 .conversation-agent .attachment-chip {
   font-size: 11px;
   max-width: 220px;

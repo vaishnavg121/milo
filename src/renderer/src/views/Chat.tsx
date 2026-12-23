@@ -58,6 +58,7 @@ export function ChatView({
     [useAI, setAI] = useState(true),
     [mode, setMode] = useState<'chat' | 'work'>('chat');
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
+  const [fileSlot, setFileSlot] = useState<HTMLDivElement | null>(null);
   // The right-hand panel (Side Chat, Workspace Hub): open state and tab are remembered.
   const panelPref = data.preferences.rightPanel;
   const [panel, setPanel] = useState<{ open: boolean; tab: DockTab }>({ open: Boolean(panelPref?.open), tab: panelPref?.tab || 'side' });
@@ -466,6 +467,7 @@ export function ChatView({
                   void save();
                 }}
               >
+                <div className="attachment-slot" ref={setFileSlot} />
                 <AutoTextarea
                   aria-label="Write a local note"
                   value={text}
@@ -483,7 +485,7 @@ export function ChatView({
                   }}
                 />
                 <div className="composer-toolbar">
-                  <AttachmentTray chatId={id} onChange={setAttachmentIds} disabled={busy} />
+                  <AttachmentTray slot={fileSlot} chatId={id} onChange={setAttachmentIds} disabled={busy} />
 
                   <small>Local note · Markdown supported</small>
                   <Button
