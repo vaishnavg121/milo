@@ -1190,6 +1190,7 @@ export class CliRuntimeService {
   private async sendCodex(run: ChatRun, dispatch: TurnDispatch, root: string, workspaceId: string | null, text: string) {
     const s = run.state;
     const server = await this.codex(s.route);
+    await server.requireSandbox();
     if (!this.canPrepare(run, dispatch)) return;
     const row = this.repo.runtimeSession(s.chatId, s.runtime);
     const events = {

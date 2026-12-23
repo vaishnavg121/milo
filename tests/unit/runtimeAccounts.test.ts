@@ -7,12 +7,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { cliServiceFixture } from '../support/cliServiceFixture';
 import { AccountHub } from '../../src/main/accountHub';
 import { Repository } from '../../src/main/database';
-import { codexArguments } from '../../src/main/codexAppServer';
+import { CodexAppServer, codexArguments } from '../../src/main/codexAppServer';
 import { runtimeEnvironment, type RouteCredential } from '../../src/main/cliRuntimeEnv';
 import { schemas as operationSchemas } from '../../src/shared/validation';
 import type { CliRoute } from '../../src/shared/runtimes';
 
-type Home = { credential: RouteCredential; signedIn: boolean; email: string; sent: string[]; threads: number; live: number; logouts: number; turn: null | { notification: (m: string, p: any) => void }; closed: string[] };
+type Home = { credential: RouteCredential; signedIn: boolean; email: string; sent: string[]; threads: number; live: number; logouts: number; turn: null | { notification: (m: string, p: any) => void }; closed: string[]; blocked?: string };
 
 /** The real service with one stand-in Codex per credential, as each account has a process and folder of its own. */
 async function fixture(options: { idleAccountMs?: number } = {}) {
@@ -43,6 +43,9 @@ async function fixture(options: { idleAccountMs?: number } = {}) {
         start: async () => account(),
         readAccount: async () => account(),
         models: async () => structuredClone(f.stub.models),
+        requireSandbox: async () => {
+          if (h.blocked) throw Error(h.blocked);
+        },
         rateLimits: async () => [{ label: '5-hour limit', usedPercent: 10, resetsAt: null }],
         hasThread: (id: string) => opened.has(id),
         forget: (id: string) => opened.delete(id),
@@ -98,8 +101,12 @@ test('each account gets its own Codex folder; nothing about the main sign-in cha
   assert.throws(() => runtimeEnvironment('cursor', { route: 'account-0a1b2c3d', home: 'D:\\x' }, source), /Only Codex and Claude Code/);
   const claude = runtimeEnvironment('claude-code', { route: 'account-0a1b2c3d', home: 'D:\\milo\\c' }, { ...source, CLAUDE_CONFIG_DIR: 'C:\\mine', CLAUDE_CODE_OAUTH_TOKEN: 'no' });
   assert.deepEqual([claude.CLAUDE_CONFIG_DIR, claude.CLAUDE_CODE_OAUTH_TOKEN, claude.CODEX_HOME], ['D:\\milo\\c', undefined, undefined]);
-  // An account runs with exactly the main account's safety arguments.
-  assert.deepEqual(codexArguments('account-0a1b2c3d'), codexArguments('subscription'));
+  // An account runs with the main account's safety arguments, plus its own Windows sandbox: a new home has none.
+  assert.deepEqual(codexArguments('account-0a1b2c3d', 'linux'), codexArguments('subscription', 'linux'));
+  for (const route of ['account-0a1b2c3d', 'api-key'] as const)
+    assert.deepEqual(codexArguments(route, 'win32'), [...codexArguments(route, 'linux'), '-c', 'windows.sandbox="unelevated"']);
+  // The person's own Codex keeps the sandbox they chose.
+  assert.deepEqual(codexArguments('subscription', 'win32'), codexArguments('subscription', 'linux'));
 });
 
 test('IPC accepts account names and generated routes only', () => {
@@ -203,6 +210,41 @@ test('a signed-out account is never replaced by another one', async () => {
     await assert.rejects(f.service.configure('codex', chat, { route: other }), /Sign in to the Codex account “Work” first/);
   } finally {
     await f.close();
+  }
+});
+
+test('an account whose Windows sandbox is not ready sends nothing; the other accounts keep working', async () => {
+  const f = await fixture();
+  try {
+    const college = await f.add('College');
+    f.homes.get(college)!.blocked = 'Codex’s Windows sandbox is not ready for this account (notConfigured), so nothing was sent.';
+    const blocked = f.chat(), other = f.chat();
+    await f.service.configure('codex', blocked, { route: college });
+    const s = await f.service.send('codex', blocked, undefined, 'hello');
+    assert.match(JSON.stringify(s), /sandbox is not ready/);
+    assert.deepEqual([f.homes.get(college)!.sent, f.homes.get(college)!.threads], [[], 0]);
+    await f.service.send('codex', other, undefined, 'hello');
+    assert.equal(f.homes.get('subscription')!.sent.length, 1);
+  } finally {
+    await f.close();
+  }
+});
+
+test('Codex sandbox check: only homes Milo owns on Windows, and only “ready” passes', async () => {
+  for (const [route, platform, status, ok] of [
+    ['account-0a1b2c3d', 'win32', 'ready', true],
+    ['account-0a1b2c3d', 'win32', 'notConfigured', false],
+    ['account-0a1b2c3d', 'win32', 'updateRequired', false],
+    ['account-0a1b2c3d', 'win32', 'unknown', false],
+    ['api-key', 'win32', 'notConfigured', false],
+    ['subscription', 'win32', 'notConfigured', true],
+    ['account-0a1b2c3d', 'linux', 'notConfigured', true],
+  ] as const) {
+    const credential = route === 'subscription' ? { route } : route === 'api-key' ? { route, key: 'k', codexHome: 'D:\\k' } : { route, home: 'D:\\a' };
+    const server = new CodexAppServer('codex', credential, () => {});
+    server.sandboxReady = async () => status;
+    if (ok) await server.requireSandbox(platform);
+    else await assert.rejects(server.requireSandbox(platform), new RegExp(`not ready for this account \\(${status}\\), so nothing was sent`));
   }
 });
 

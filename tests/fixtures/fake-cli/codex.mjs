@@ -42,6 +42,7 @@ if (args[0] === '--version') {
       case 'initialized': return;
       case 'mcpServerStatus/list': return reply({ data: [{ name: 'user-configured-server' }] });
       case 'account/read': return reply({ account: read().signedIn ? { type: 'chatgpt', email: extra ? 'second@example.invalid' : 'stub@example.invalid', planType: 'plus' } : null, requiresOpenaiAuth: true });
+      case 'windowsSandbox/readiness': return reply({ status: !extra || args.includes('windows.sandbox="unelevated"') ? 'ready' : 'notConfigured' });
       case 'account/rateLimits/read': return reply({ rateLimits: { primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: null } });
       case 'account/logout': { const s = read(); s.signedIn = false; writeFileSync(stateFile, JSON.stringify(s)); return reply({}); }
       case 'account/login/start': {
