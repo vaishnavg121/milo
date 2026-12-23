@@ -55,12 +55,12 @@ export function PluginControl({ chatId, runtime, disabled }: { chatId: string; r
                       aria-label={`Use ${p.name} in this conversation`}
                       checked={p.available && p.on}
                       disabled={!p.available}
-                      onChange={(e) =>
-                        void attempt(async () => {
-                          await request('plugins.setForChat', { chatId, pluginId: p.id, on: e.target.checked });
-                          load();
-                        })
-                      }
+                      onChange={(e) => {
+                        const on = e.target.checked;
+                        // Move at once; load() shows the saved state, also when saving fails.
+                        setData({ ...data, plugins: data.plugins.map((row) => (row.id === p.id ? { ...row, on } : row)) });
+                        void attempt(async () => void (await request('plugins.setForChat', { chatId, pluginId: p.id, on }).finally(load)));
+                      }}
                     />
                     <span>
                       <strong>{p.name}</strong>

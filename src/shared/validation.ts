@@ -1,3 +1,4 @@
+import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
 import { z } from 'zod';
 import { APPROVAL_LEVELS } from './approvalLevels';
@@ -502,16 +503,7 @@ export const schemas = {
       providerId: acpValue, modelId: acpValue, agentId: acpValue, variantId: acpValue.nullable(),
     }).nullable().optional(),
     zoomFactor: z
-      .union([
-        z.literal(0.8),
-        z.literal(0.9),
-        z.literal(1),
-        z.literal(1.1),
-        z.literal(1.25),
-        z.literal(1.5),
-        z.literal(1.75),
-        z.literal(2),
-      ])
+      .literal([...zoomSteps])
       .optional(),
     fontFamily: z.enum(['system', 'segoe', 'arial']).optional(),
     sidebarWidth: z.number().int().min(170).max(320).optional(),

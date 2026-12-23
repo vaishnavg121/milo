@@ -62,4 +62,4 @@ When you add a plugin, Milo:
 3. Links to where to get a key, when one is needed.
 4. Asks which agents may use it.
 
-Plugins work with Codex, Claude Code and Cursor. OpenCode and Antigravity are not connected yet; the Runtimes tab says why. When your draft clearly names something a reviewed plugin handles (for example arXiv papers or a Figma file), the composer shows a hint. Nothing is installed unless you add it.
+Plugins work with Codex, Claude Code, Cursor and OpenCode. Antigravity is not connected yet; the Runtimes tab says why. When your draft clearly names something a reviewed plugin handles (for example arXiv papers or a Figma file), the composer shows a hint. Nothing is installed unless you add it.

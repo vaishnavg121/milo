@@ -10,12 +10,14 @@ import { useAgent } from '../agentState';
 import type { Message } from '../../../shared/contracts';
 import { request, useMilo } from '../state';
 import { Brand, Button } from './ui';
+import { OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
 import { ComposerAction, ComposerStatus, HistoryFrame, useNow } from './ConversationFrame';
 import { NO_EVENT_NOTICE_MS, formatSeconds } from '../../../shared/turnLifecycle';
 import { AutoTextarea } from './AutoTextarea';
 import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
 import { PROJECT_CHANGED, type ProjectView } from './ProjectPicker';
+import { PluginControl } from './PluginControl';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
 const draftChoices = new Map<
@@ -185,7 +187,11 @@ function OpenCodePanel({
   const history = archivedMessages.filter((m) => m.chatId === chatId);
   const shownError = error || state?.error || (matches && session?.error) || '';
   const quietFor = running && session?.state === 'running' && session.lastEventAt ? now - session.lastEventAt : 0;
+  const offline = useOffline();
   const status: { text: string; tone: 'muted' | 'error' | 'warning'; actions?: import('react').ReactNode } =
+    offline && ready && (!running || session?.state === 'running')
+      ? { text: offlineStatus('OpenCode', Boolean(running)), tone: 'warning' }
+      :
     running && session?.state === 'stopping'
       ? { text: 'Stopping OpenCode…', tone: 'muted' }
       : running && session?.state === 'permission'
@@ -393,6 +399,7 @@ function OpenCodePanel({
     </div>
   );
   const controls = (
+    <>
     <SessionToolbar
       runtimeControl={runtimeControl}
       value={
@@ -419,6 +426,8 @@ function OpenCodePanel({
           );
       }}
     />
+    {(chatId || session?.chatId) && <PluginControl chatId={(chatId || session?.chatId)!} runtime="opencode" disabled={busy || Boolean(running)} />}
+    </>
   );
   return (
     <div
@@ -728,6 +737,7 @@ function OpenCodePanel({
                   <small>Your next idea starts here.</small>
                 </div>
               )}
+              {offline && session.state === 'running' && <OfflineNotice name="OpenCode" />}
               {shownError && !running && <p className="history-error" role="alert">{shownError}</p>}
             </HistoryFrame>
           ) : (

@@ -1,3 +1,4 @@
+import { wheelZoom } from '../../shared/zoom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { MiloProvider, request, useMilo, type Route } from './state';
@@ -78,6 +79,7 @@ function Desktop() {
   useEffect(() => {
     const resize = () => setStacked(innerWidth <= 1200);
     window.addEventListener('resize', resize);
+    const step = wheelZoom();
     const wheel = (event: WheelEvent) => {
       if (
         !event.ctrlKey ||
@@ -85,7 +87,9 @@ function Desktop() {
       )
         return;
       event.preventDefault();
-      void request('app.zoom', { action: event.deltaY < 0 ? 'in' : 'out' });
+      // Lines and pages (some mice) count as a full notch each.
+      const action = step(event.deltaMode ? Math.sign(event.deltaY) * 100 : event.deltaY, event.timeStamp);
+      if (action) void request('app.zoom', { action });
     };
     window.addEventListener('wheel', wheel, { passive: false });
     return () => {

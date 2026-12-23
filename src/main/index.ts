@@ -376,7 +376,7 @@ function shortcut(action: 'search' | 'new-chat' | 'home' | 'settings' | 'side-ch
 function changeZoom(action: 'in' | 'out' | 'reset') {
   const steps: readonly number[] = zoomSteps;
   const current = repository.preferences().zoomFactor || 1;
-  const index = Math.max(0, steps.indexOf(current));
+  const index = steps.reduce((best, step, i) => (Math.abs(step - current) < Math.abs(steps[best] - current) ? i : best), 0);
   const value =
     action === 'reset'
       ? 1
@@ -1532,6 +1532,7 @@ if (ownInstance)
         ),
         undefined,
         attachments,
+        () => plugins ?? null,
       );
       protocol.handle('milo', async (request) => {
         try {

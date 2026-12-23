@@ -689,9 +689,20 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
   color: var(--accent-text);
 }
 .event-notice {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
   margin: 6px 0;
   font-size: var(--text-sm);
   color: var(--muted);
+}
+.event-notice svg {
+  flex: none;
+  margin-top: 3px;
+}
+.event-notice strong {
+  font-weight: 600;
+  color: var(--text);
 }
 .cli-activity summary {
   display: flex;

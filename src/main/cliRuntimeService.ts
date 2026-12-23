@@ -235,7 +235,7 @@ export class CliRuntimeService {
       /** Workspace execution ownership: one work-mode writer per folder. */
       leases?: Pick<ExecutionLeases, 'acquire' | 'persist' | 'release'>;
       /** Plugins (v0.10.5): the servers each conversation hands to its runtime, and call attribution. */
-      plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null;
+      plugins?: () => Pick<PluginService, 'forRuntime' | 'forChat' | 'pluginForServer' | 'recordCall'> | null;
       /** Conversation projects (v0.10.6): each conversation's own folder, or none. */
       projects?: () => Pick<ConversationProjects, 'get' | 'set' | 'root'> | null;
       /** The whole conversation, for an agent whose earlier session is gone (`exclude`: the message being sent). */
@@ -1069,7 +1069,7 @@ export class CliRuntimeService {
     if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers);
     if (!this.canPrepare(run, dispatch)) return;
     this.codexPlugins.set(threadId, signature);
-    if (plugins?.included.length) this.activity(run, { id: 'plugins', kind: 'notice', title: `Plugins: ${plugins.included.map((p) => p.id).join(', ')}`, text: s.mode === 'chat' ? 'Read-only tools only.' : 'Codex asks Milo before each plugin tool.' });
+    this.pluginNotice(run, plugins?.included || []);
     s.nativeId = threadId;
     this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'codex', route: s.route, nativeId: threadId, workspaceId, directory: root, model: s.model, effort: s.effort });
     dispatch.submitted = true;
@@ -1210,6 +1210,10 @@ export class CliRuntimeService {
       }
       case 'error':
         if (!p.willRetry) s.issue = classifyCodexError(p.error);
+        else {
+          const [, attempt, of] = String(p.error?.message || '').match(/(\d+)\s*\/\s*(\d+)/) || [];
+          this.retrying(run, 'The connection to the service was lost.', Number(attempt) || 1, Number(of) || 0);
+        }
         break;
       case 'turn/completed': {
         const turn = p.turn || {};
@@ -1376,6 +1380,7 @@ export class CliRuntimeService {
     if (!this.canPrepare(run, dispatch)) { release(); return; }
     run.pluginTools = new Map((plugins?.included || []).map((p) => [p.server, p.tools]));
     const config = plugins?.included.length ? JSON.stringify({ mcpServers: { ...JSON.parse(registered.config).mcpServers, ...plugins.claude } }) : registered.config;
+    this.pluginNotice(run, plugins?.included || []);
     s.nativeId = sessionId;
     this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'claude-code', route: s.route, nativeId: sessionId, workspaceId, directory: root, model: s.model, effort: s.effort });
     const tools = new Map<string, string>();
@@ -1391,6 +1396,9 @@ export class CliRuntimeService {
         switch (event.type) {
           case 'init':
             if (event.model && s.model) this.claudeVerified.add(s.model);
+            break;
+          case 'retry':
+            this.retrying(run, event.status ? `The service answered with error ${event.status}.` : 'No answer from the service.', event.attempt, event.of);
             break;
           case 'text':
             this.say(run, event.delta);
@@ -1759,6 +1767,23 @@ export class CliRuntimeService {
     if (after.phase === 'complete') this.accepted(run);
     const interrupted = after.phase === 'stopped' && Boolean(run.stopReason?.startsWith('Interrupted:'));
     this.endTurn(run, interrupted ? 'interrupted' : after.phase === 'stopped' ? (after.unconfirmedStop ? 'stop-unconfirmed' : 'stopped') : 'complete', null);
+  }
+
+  /** One line that counts the program's own retries, instead of silence. */
+  private retrying(run: ChatRun, why: string, attempt: number, of: number) {
+    this.activity(run, { id: 'retry', kind: 'notice', title: `Trying again (${of ? `${attempt} of ${of}` : attempt}).`, text: `${why} ${runtimeLabel[run.state.runtime]} retries by itself; your message is not lost.` });
+  }
+
+  /** Which plugins this turn really has, also when it has none although some are installed. */
+  private pluginNotice(run: ChatRun, included: { id: string }[]) {
+    const service = this.deps.plugins?.();
+    if (!service) return;
+    const s = run.state;
+    const names = included.map((p) => service.pluginForServer(p.id)?.name || p.id);
+    if (names.length)
+      this.activity(run, { id: 'plugins', kind: 'notice', title: `Plugins: ${names.join(', ')}.`, text: s.mode === 'chat' ? 'Read-only tools only.' : 'Milo asks you before each plugin tool.' });
+    else if (service.forChat(s.chatId, s.runtime, false).plugins.length)
+      this.activity(run, { id: 'plugins', kind: 'notice', title: 'Plugins: none in this message.', text: `${runtimeLabel[s.runtime]} got no plugin tools. It may still answer from what it knows or from the web.` });
   }
 
   private releaseLease(run: ChatRun) {

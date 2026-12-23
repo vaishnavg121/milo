@@ -127,6 +127,11 @@ export function resolveProgram(command: string, env: NodeJS.ProcessEnv = process
 /** Arguments that cmd.exe would interpret; refused when a .cmd/.bat launcher must go through cmd. */
 const CMD_UNSAFE = /[&|<>^%"\r\n]/;
 
+/** One MCP server in the form OpenCode's API takes. */
+export type OpenCodeServer =
+  | { type: 'local'; command: string[]; cwd?: string; environment: Record<string, string>; codemode: false; timeout: { startup: number; execution: number } }
+  | { type: 'remote'; url: string; headers: Record<string, string>; oauth: false; codemode: false; timeout: { startup: number; execution: number } };
+
 /**
  * The plugin registry and Milo's own MCP client (testing, discovery and direct calls), plus the
  * per-runtime server lists handed to agents. One connection per plugin at a time; failures retry at
@@ -655,7 +660,7 @@ export class PluginService {
       plugins: this.all()
         .filter((p) => this.inScope(p, scope))
         .map((p) => {
-          const reason = support.status === 'unsupported' ? `${support.runtime === 'opencode' ? 'OpenCode' : 'Antigravity'} cannot use plugins in this release.` : !p.enabled ? 'Turned off.' : !p.runtimes[runtime] ? 'Not allowed for this agent (Plugins page).' : sideChat && !sideChatTools(p).length ? 'Not available in Side Chat (no tools confirmed read-only).' : p.health.state === 'auth-required' ? 'Needs sign-in or a key.' : '';
+          const reason = support.status === 'unsupported' ? 'Antigravity cannot use plugins in this release.' : !p.enabled ? 'Turned off.' : !p.runtimes[runtime] ? 'Not allowed for this agent (Plugins page).' : sideChat && !sideChatTools(p).length ? 'Not available in Side Chat (no tools confirmed read-only).' : p.health.state === 'auth-required' ? 'Needs sign-in or a key.' : '';
           return { id: p.id, name: p.name, state: p.health.state, on: overrides[p.id] !== false, available: !reason, reason, tools: p.discovery?.tools.length || 0, trust: p.trust };
         }),
     };
@@ -701,6 +706,7 @@ export class PluginService {
     const claude: Record<string, unknown> = {};
     const claudeEnv: Record<string, string> = {};
     const codex: Record<string, unknown> = {};
+    const opencode: Record<string, OpenCodeServer> = {};
     const acp: { name: string; command: string; args: string[]; env: { name: string; value: string }[] }[] = [];
     const included: { id: string; server: string; tools: string[] | null }[] = [];
     const credentials = new Map<string, Awaited<ReturnType<PluginService['values']>>>();
@@ -735,6 +741,9 @@ export class PluginService {
           claude[server] = { type: 'stdio', command: launch.command, args: launch.args, env: envRefs };
         } else if (runtime === 'codex') {
           codex[server] = { command: launch.command, args: launch.args, env, cwd, enabled: true, startup_timeout_sec: 30, tool_timeout_sec: 120, default_tools_approval_mode: 'prompt', ...(allowed ? { enabled_tools: allowed } : {}), ...(p.disabledTools.length ? { disabled_tools: p.disabledTools } : {}) };
+        } else if (runtime === 'opencode') {
+          // codemode: false gives each tool its own name, so each call has its own permission request.
+          opencode[server] = { type: 'local', command: [launch.command, ...launch.args], ...(cwd ? { cwd } : {}), environment: env, codemode: false, timeout: { startup: 30_000, execution: 120_000 } };
         } else if (runtime === 'cursor' || runtime === 'antigravity') {
           acp.push({ name: server, command: launch.command, args: launch.args, env: Object.entries(env).map(([name, value]) => ({ name, value })) });
         }
@@ -748,11 +757,14 @@ export class PluginService {
           claude[server] = { type: 'http', url: p.url, headers: headerRefs };
         } else if (runtime === 'codex') {
           codex[server] = { url: p.url, http_headers: headers, enabled: true, startup_timeout_sec: 30, tool_timeout_sec: 120, default_tools_approval_mode: 'prompt', ...(allowed ? { enabled_tools: allowed } : {}), ...(p.disabledTools.length ? { disabled_tools: p.disabledTools } : {}) };
+        } else if (runtime === 'opencode') {
+          // Milo signs in itself and sends the header; OpenCode must not start its own sign-in.
+          opencode[server] = { type: 'remote', url: p.url!, headers, oauth: false, codemode: false, timeout: { startup: 30_000, execution: 120_000 } };
         } else continue; // ACP http servers need the agent's http capability; not used in this release.
       }
       included.push({ id: p.id, server, tools: allowed });
     }
-    return { claude, claudeEnv, codex, acp, included, sideChat };
+    return { claude, claudeEnv, codex, opencode, acp, included, sideChat };
   }
 
   /** Facts for future orchestration (Jev may recommend; Milo decides). No credentials, no values. */

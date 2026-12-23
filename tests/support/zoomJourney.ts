@@ -22,7 +22,7 @@ export async function zoomJourney(
       c.sendInputEvent({ type: 'keyDown', keyCode: '=', modifiers: ['control'] });
       c.sendInputEvent({ type: 'keyUp', keyCode: '=', modifiers: ['control'] });
     });
-    await expect.poll(zoom).toBe(1.1);
+    await expect.poll(zoom).toBe(1.05);
     await app.evaluate(({ BrowserWindow }) => {
       const c = BrowserWindow.getAllWindows()[0].webContents;
       c.sendInputEvent({ type: 'keyDown', keyCode: '0', modifiers: ['control'] });
@@ -31,16 +31,16 @@ export async function zoomJourney(
     await expect.poll(zoom).toBe(1);
 
     await page.keyboard.press('Control+=');
-    await expect.poll(zoom).toBe(1.1);
+    await expect.poll(zoom).toBe(1.05);
     await page.keyboard.press('Control+-');
     await expect.poll(zoom).toBe(1);
     await page.keyboard.press('Control+Shift+=');
-    await expect.poll(zoom).toBe(1.1);
+    await expect.poll(zoom).toBe(1.05);
     await page.keyboard.press('Control+0');
     await expect.poll(zoom).toBe(1);
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     await page.keyboard.press('Control+=');
-    await expect.poll(zoom).toBe(1.1);
+    await expect.poll(zoom).toBe(1.05);
     const box = await page
       .getByRole('dialog', { name: 'Choose model', exact: true })
       .boundingBox();
@@ -51,15 +51,23 @@ export async function zoomJourney(
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByLabel('Search Milo').focus();
     await page.keyboard.press('Control+-');
-    await expect.poll(zoom).toBe(0.9);
+    await expect.poll(zoom).toBe(0.95);
     await page.keyboard.press('Control+0');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
-    await expect.poll(zoom).toBe(1.1);
+    await expect.poll(zoom).toBe(1.05);
     await page.keyboard.press('Control+=');
-    await expect.poll(zoom).toBe(1.25);
-    await expect(page.getByLabel('Application zoom', { exact: true })).toHaveValue('1.25');
+    await expect.poll(zoom).toBe(1.1);
+    await expect(page.getByLabel('Application zoom', { exact: true })).toHaveValue('1.1');
+    // One wheel notch is one step; the small events of a touchpad pinch add up to one.
+    const wheel = (deltaY: number, times = 1) =>
+      page.evaluate(([y, n]) => { for (let i = 0; i < n; i++) window.dispatchEvent(new WheelEvent('wheel', { deltaY: y, ctrlKey: true, cancelable: true })); }, [deltaY, times]);
+    await wheel(-100);
+    await expect.poll(zoom).toBe(1.15);
+    await page.waitForTimeout(350);
+    await wheel(6, 20);
+    await expect.poll(zoom).toBe(1.1);
     await page.getByRole('button', { name: 'Reset application zoom', exact: true }).click();
     await expect.poll(zoom).toBe(1);
     for (const z of ['1.5', '1.75', '2']) {

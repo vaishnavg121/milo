@@ -2,12 +2,14 @@ import { lazy, Suspense } from 'react';
 import { AgentEventView } from './AgentEventView';
 import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
-import { Check, User } from 'lucide-react';
+import { ArrowLeftRight, Check, User } from 'lucide-react';
 import { Brand } from './ui';
 import type { Attachment } from '../../../shared/attachments';
 import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
 import { fullDate, request } from '../state';
+import { splitNotice } from '../../../shared/notices';
+import { ChatNotice } from './ChatNotice';
 const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
 /** "Switched from Codex to Claude Code": one quiet line, details on request. */
 function HandoffEvent({ message }: { message: Message }) {
@@ -17,14 +19,24 @@ function HandoffEvent({ message }: { message: Message }) {
   } catch {
     detail = null;
   }
+  if ((message.toolEvents[0] as any)?.status === 'project-changed' || detail?.status === 'project-changed')
+    return (
+      <div className="handoff-event is-project" id={`message-${message.id}`}>
+        <ChatNotice tone="project" title={detail?.to ? `Project changed to ${message.content.slice(9).split('. The agent')[0]}` : 'No project from here on'}>
+          {message.content.replace(/^Project: .*?\. (?=The agent)/, '')}
+        </ChatNotice>
+      </div>
+    );
   const included = detail?.included || {};
   return (
     <details className="handoff-event" id={`message-${message.id}`}>
       <summary>
-        <span aria-hidden="true">⇄</span> {message.content}
+        <span className="handoff-line">
+          <ArrowLeftRight size={14} aria-hidden="true" />
+          <strong>{message.content}</strong>
+        </span>
         <small>
-          {' · '}
-          {detail?.incremental ? 'update since its last turn' : 'task context'}
+          {detail?.incremental ? 'Update since its last turn' : 'Conversation context'}
           {detail?.status === 'delivered' ? ' delivered' : detail?.status === 'discarded' ? ' discarded after the project changed' : ' goes with your next message'}
         </small>
       </summary>
@@ -66,6 +78,11 @@ export function ConversationMessage({ message }: { message: Message }) {
     connected = Boolean(message.agentId);
   // Messages from CLI runtimes carry the runtime id as their agent.
   const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : message.agentId === 'cursor' ? 'Cursor' : null;
+  const { body, notice } = agent
+    ? message.state === 'error' && runtimeName && !/_\s*$/.test(message.content)
+      ? { body: '', notice: { tone: 'error' as const, title: `${runtimeName} could not finish`, text: message.content } }
+      : splitNotice(message.content, message.state === 'error')
+    : { body: message.content, notice: null };
   return (
     <article className={`message ${agent ? 'agent-message' : ''}`} id={`message-${message.id}`}>
       <div className="note-avatar">{agent ? <Brand size={22} /> : <User size={16} />}</div>
@@ -114,22 +131,29 @@ export function ConversationMessage({ message }: { message: Message }) {
             )
           }
         />
-        <Suspense
-          fallback={
-            <p className="markdown" style={{ whiteSpace: 'pre-wrap' }}>
-              {message.content}
-            </p>
-          }
-        >
-          <Markdown content={message.content} />
-        </Suspense>
+        {body && (
+          <Suspense
+            fallback={
+              <p className="markdown" style={{ whiteSpace: 'pre-wrap' }}>
+                {body}
+              </p>
+            }
+          >
+            <Markdown content={body} />
+          </Suspense>
+        )}
+        {notice && (
+          <ChatNotice tone={notice.tone} title={notice.title}>
+            {notice.text}
+          </ChatNotice>
+        )}
         {Boolean(message.contextRefs.length) && (
           <div className="message-attachments">
             {(message.contextRefs as Attachment[])
               .filter((a) => a.name && a.kind)
               .map((a) => (
                 <span key={a.id}>
-                  {a.name} · {a.kind} · {(a.size / 1024).toFixed(1)} KB
+                  {a.name} · {a.kind} · {a.size < 1024 ? `${a.size} bytes` : `${(a.size / 1024).toFixed(1)} KB`}
                 </span>
               ))}
           </div>
@@ -157,15 +181,13 @@ export function ConversationMessage({ message }: { message: Message }) {
           Copy
         </button>
         {/* Only what you would not know already: a turn that failed or is still arriving, or when a note was saved. */}
-        {(!connected || message.state !== 'complete') && (
+        {(!connected || message.state !== 'complete') && !notice && (
           <div className="message-detail">
             <Check size={10} />
             {message.state === 'streaming'
               ? 'Receiving from OpenCode…'
               : message.state === 'error'
-                ? message.content.startsWith('_Interrupted:')
-                  ? 'Interrupted turn'
-                  : 'Provider error'
+                ? 'Provider error'
                 : `Saved ${fullDate(message.createdAt)}`}
           </div>
         )}

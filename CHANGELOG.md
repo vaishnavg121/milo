@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0-stage-a.8
+
+- Give the next agent the whole conversation when you switch, as far as its window allows (up to 900,000 characters, before it was about 130,000), with command output, file changes and attached documents. With your permission it also gets a file with the full record, which it can search when it needs more.
+- Continue with the saved conversation when an agent's own session is gone, instead of starting from nothing.
+- Show Side Chat what the main agent is writing right now, not only its finished messages.
+- Let OpenCode use plugins. Every plugin call waits for your approval, and Chat mode gets only the tools you confirmed as read-only.
+- Fix OpenCode searches that waited forever for an approval that never appeared.
+- Show interruptions, failures, agent switches and project changes as clear notes instead of italic text, and say which plugins an agent had for each message.
+- Say when an agent is waiting for the internet, and count its retries.
+- Zoom in smaller steps, one per wheel notch, and keep touchpad pinches under control.
+- Stop Claude Code adding its own name to commits it makes.
+
 ## 0.11.0-stage-a.7
 
 - Replace + Terminal and + Browser with one + button that opens a browser, a terminal, an agent's own terminal, Files, Editor or Git.

@@ -44,6 +44,7 @@ export function PerformanceSettings() {
       await work();
       await load();
     } catch (e) {
+      await load();
       setError((e as Error).message);
     }
   };
@@ -61,7 +62,12 @@ export function PerformanceSettings() {
           aria-label="Record performance locally"
           checked={s?.settings.enabled ?? true}
           disabled={!s}
-          onChange={(e) => void act(() => request('telemetry.configure', { enabled: e.target.checked }))}
+          onChange={(e) => {
+            // Move at once; load() puts it back if saving fails.
+            const enabled = e.target.checked;
+            setSummary((now) => now && { ...now, settings: { ...now.settings, enabled } });
+            void act(() => request('telemetry.configure', { enabled }));
+          }}
         />
       </SettingsRow>
       <SettingsRow title="Keep records for" description="Older records are deleted automatically.">

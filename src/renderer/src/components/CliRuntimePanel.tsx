@@ -28,6 +28,7 @@ import { AgentEventView } from './AgentEventView';
 import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
 import { Brand, Button } from './ui';
+import { ChatNotice, OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
 import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
 import { isLive, noticeText } from '../../../shared/turnLifecycle';
 
@@ -543,8 +544,11 @@ export function CliRuntimePanel({
   const usage = state?.usage;
   const notice = state?.notice || { kind: 'none' as const };
   const signedOut = Boolean(state?.account.checked && !state.account.signedIn);
+  const offline = useOffline();
   const status: { text: string; tone: 'muted' | 'error' | 'warning'; actions?: ReactNode } =
-    live && state?.turn !== 'stopping' && (state?.questions.length || state?.approvals.length)
+    offline && state?.turn !== 'stopping' && !state?.questions.length && !state?.approvals.length
+      ? { text: offlineStatus(name, live), tone: 'warning' }
+      : live && state?.turn !== 'stopping' && (state?.questions.length || state?.approvals.length)
       ? { text: state.questions.length ? `${name} is waiting for your answer. It stays open until you answer or stop.` : `${name} is waiting for your approval.`, tone: 'muted' }
       : notice.kind === 'quiet'
       ? {
@@ -659,6 +663,7 @@ export function CliRuntimePanel({
             </div>
           </article>
         )}
+        {live && offline && <OfflineNotice name={name} />}
         {state?.questions.map((q) => (
           <QuestionCard
             key={q.id}
@@ -691,12 +696,11 @@ export function CliRuntimePanel({
           </section>
         ))}
         {state?.issue && !live && (
-          <div className="history-error" role="alert">
-            <p>
-              <strong>{state.issue.title}.</strong> {state.issue.message}
-            </p>
+          <ChatNotice tone="error" title={`${state.issue.title}.`} role="alert">
+            {/* The same words end the failed message above; here are the ways to go on. */}
+            {!archivedMessages.at(-1)?.content.includes(state.issue.message) && <p>{state.issue.message}</p>}
             <ConnectionRecovery chatId={control.chatId} workspaceId={workspace?.id} issue={state.issue} continued={continued} />
-          </div>
+          </ChatNotice>
         )}
         {(error || (state?.error && !state.issue && !live)) && (
           <p className="history-error" role="alert">{error || state?.error}</p>

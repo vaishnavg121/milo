@@ -287,3 +287,84 @@ input[type='checkbox']:not([role='switch']):disabled {
   align-items: center;
   gap: 8px;
 }
+
+/* Notes from Milo in a conversation: interruptions, failures, project changes, no connection. */
+.chat-notice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--notice, var(--muted));
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.chat-notice > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--notice, var(--muted));
+}
+.chat-notice > div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.chat-notice strong {
+  font-weight: 600;
+}
+.chat-notice-text {
+  color: var(--muted);
+}
+.chat-notice-text p {
+  margin: 0 0 6px;
+}
+.chat-notice.is-interrupted,
+.chat-notice.is-offline {
+  --notice: var(--warning, var(--accent-text));
+}
+.chat-notice.is-error {
+  --notice: var(--danger);
+}
+.chat-notice.is-project,
+.chat-notice.is-info {
+  --notice: var(--accent-text);
+}
+.history-scroll > .chat-notice {
+  width: min(720px, 100%);
+  margin: 0 auto 16px;
+  flex-shrink: 0;
+}
+.handoff-event.is-project .chat-notice {
+  margin: 0;
+}
+/* An agent switch reads as a divider between two agents. */
+.handoff-event:not(.is-project) summary {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.handoff-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  color: var(--text);
+}
+.handoff-line::before,
+.handoff-line::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.handoff-line > svg {
+  color: var(--accent-text);
+}
+.handoff-line strong {
+  font-weight: 600;
+}

@@ -84,7 +84,7 @@ test('plugins: install once (fixture MCP server), choose agents, tools in Claude
     // Custom server: the fixture (a real MCP server started with this Node), reviewed before it runs.
     await view.getByRole('tab', { name: 'Custom' }).click();
     await view.getByLabel('Server name').fill('Fixture');
-    await view.getByLabel('Program').fill(process.execPath);
+    await view.getByLabel('Program').fill(process.platform === 'win32' ? process.execPath : 'node');
     await view.getByLabel('Custom arguments').fill(`${fixture}\nstdio`);
     await capture(app, '02-custom-server-form');
     await view.getByRole('button', { name: 'Review and add' }).click();
@@ -92,7 +92,8 @@ test('plugins: install once (fixture MCP server), choose agents, tools in Claude
     await expect(setupDialog.getByLabel('What Milo will run')).toContainText('fixture-server.mjs stdio');
     await expect(setupDialog.getByLabel('What Milo will run')).toContainText('not sandboxed');
     await setupDialog.getByLabel('Allow Cursor').check();
-    await expect(setupDialog.getByLabel('Allow OpenCode')).toBeDisabled();
+    await expect(setupDialog.getByLabel('Allow OpenCode')).toBeEnabled();
+    await expect(setupDialog.getByLabel('Allow Antigravity')).toBeDisabled();
     await capture(app, '03-setup-preview');
     await setupDialog.getByRole('button', { name: 'Add and test' }).click();
     await expect(setupDialog).toBeHidden({ timeout: 60000 });

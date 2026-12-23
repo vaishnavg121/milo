@@ -110,6 +110,8 @@ export async function claudeAccount(
 
 export type ClaudeEvent =
   | { type: 'init'; sessionId: string; model: string }
+  /** The service did not answer; Claude Code tries again by itself. */
+  | { type: 'retry'; attempt: number; of: number; status: number | null }
   | { type: 'text'; delta: string }
   | { type: 'thinking'; delta: string }
   | { type: 'tool'; id: string; name: string; input: Record<string, unknown> }
@@ -137,6 +139,8 @@ export class ClaudeStreamParser {
     if (!m || typeof m !== 'object') return [];
     if (m.type === 'system' && m.subtype === 'init')
       return [{ type: 'init', sessionId: String(m.session_id || ''), model: String(m.model || '') }];
+    if (m.type === 'system' && m.subtype === 'api_retry')
+      return [{ type: 'retry', attempt: Number(m.attempt) || 1, of: Number(m.max_retries) || 0, status: typeof m.error_status === 'number' ? m.error_status : null }];
     if (m.type === 'stream_event') {
       const e = m.event || {};
       if (e.type === 'message_start') this.currentMessage = String(e.message?.id || '');

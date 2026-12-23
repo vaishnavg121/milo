@@ -536,7 +536,7 @@ export function SettingsView({
               </SettingsRow>
               <SettingsRow
                 title="Application zoom"
-                description="Ctrl+Plus and Ctrl+Minus adjust zoom; Ctrl+0 resets it."
+                description="Ctrl+Plus, Ctrl+Minus and Ctrl+wheel change it one step at a time; Ctrl+0 resets it."
               >
                 <div className="zoom-controls">
                   <Button
@@ -559,7 +559,7 @@ export function SettingsView({
                   >
                     {zoomSteps.map((z) => (
                       <option key={z} value={z}>
-                        {z * 100}%
+                        {Math.round(z * 100)}%
                       </option>
                     ))}
                   </select>
