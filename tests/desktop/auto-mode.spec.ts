@@ -68,6 +68,8 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await page.getByRole('button', { name: 'Show me the plan' }).click();
     const plan = page.getByRole('region', { name: 'The plan', exact: true });
     await expect(plan).toContainText('Tip calculation', { timeout: 20_000 });
+    await expect(plan.getByRole('heading', { name: 'The plan' })).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(400);
     await expect(plan.getByLabel('Colours')).toContainText('#c2512e');
     expect(existsSync(path.join(project, 'tip.js'))).toBe(false);
     await shot('auto-plan');
@@ -95,7 +97,7 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await expect(page.getByRole('region', { name: 'How it looks' }).getByRole('img')).toHaveCount(2, { timeout: 40_000 });
     await shot('auto-browser');
     await expect(status).toContainText('Finished', { timeout: 60_000 });
-    await expect(page.getByText('The prototype is ready for you to try.')).toBeVisible();
+    await expect(page.getByText('The prototype is ready for you to try.')).toBeInViewport();
     await shot('auto-done');
     expect([...fakes.codexState().log, ...fakes.claudeState().log].join('\n')).not.toMatch(/auto-(push:accept|Bash:allow)/);
   } finally {

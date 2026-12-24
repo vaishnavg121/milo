@@ -97,9 +97,9 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     const all = scroll.current?.querySelectorAll('.message');
     const target = run?.awaiting === 'approval' ? scroll.current?.lastElementChild : all?.[all.length - 1];
     // Messages take their full height a moment after they appear.
-    const t = setTimeout(() => target?.scrollIntoView({ block: run?.awaiting ? 'start' : 'nearest' }), 120);
+    const t = setTimeout(() => target?.scrollIntoView({ block: run?.awaiting || run?.status === 'finished' ? 'start' : 'nearest' }), 120);
     return () => clearTimeout(t);
-  }, [messages.length, run?.awaiting]);
+  }, [messages.length, run?.awaiting, run?.status]);
   // What needs reading is in the conversation.
   useEffect(() => {
     if (run?.awaiting || run?.status === 'finished' || run?.status === 'needs-you') setProgress(false);
