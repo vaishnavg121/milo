@@ -219,6 +219,14 @@ html[data-theme='light'] textarea {
   background: transparent;
   width: 100%;
 }
+/* Focus is shown on the whole message box: a ring around the text alone ran into the Send button. */
+.clean-conversation .conversation-agent > :is(.agent-configuration, .agent-composer) textarea:focus-visible {
+  outline: 0;
+}
+.clean-conversation .conversation-agent > :is(.agent-configuration, .agent-composer):has(textarea:focus-visible) {
+  border-color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+}
 .conversation-agent .setup-draft {
   margin: 0;
   font-size: 0;

@@ -29,6 +29,14 @@ test('quick fonts apply in one click and stay, and menus bounce unless motion is
     await expect(page.locator('html')).toHaveCSS('font-family', /^"Comic Sans MS", "Comic Relief"/);
     await page.screenshot({ path: `${out}/comic.png` });
 
+    // The moving background holds still while something springs, then goes on.
+    const background = () => page.locator('.ambient-background i').first().evaluate((el) => el.getAnimations()[0]?.playState);
+    await page.mouse.move(0, 0);
+    await expect.poll(background).toBe('running');
+    await page.getByRole('button', { name: 'New chat', exact: false }).first().hover();
+    await expect.poll(background, { intervals: [30] }).toBe('paused');
+    await expect.poll(background).toBe('running');
+
     // The menu overshoots its size a little and then rests; with reduced motion it just appears.
     const menu = async () => {
       await page.getByRole('button', { name: 'New chat', exact: false }).first().click();

@@ -64,6 +64,8 @@ export async function ambientJourney(
             playState: a?.playState,
           };
         });
+    // The background holds still for a moment after a click; measure once it moves again.
+    const moving = () => expect.poll(async () => (await sample()).playState).toBe('running');
     const runs = [];
     for (const [label, key, duration] of [
       ['slow', 'Home', 18000],
@@ -78,6 +80,7 @@ export async function ambientJourney(
       await page.getByRole('button', { name: 'Milo home', exact: true }).click();
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].focus());
       await expect(page.locator('html')).toHaveAttribute('data-paused', 'false');
+      await moving();
       // Start both samples at the same phase; frames below advance by real elapsed time.
       await page.locator('.ambient-background i').evaluateAll((nodes) =>
         nodes.forEach((e) =>
@@ -137,8 +140,9 @@ export async function ambientJourney(
       w.focus();
     });
     await expect(page.locator('html')).toHaveAttribute('data-paused', 'false');
-    const freeze = () =>
-      page.locator('.ambient-background i').evaluateAll((ns) =>
+    const freeze = async () => {
+      await moving();
+      await page.locator('.ambient-background i').evaluateAll((ns) =>
         ns.forEach((e) =>
           e.getAnimations().forEach((a) => {
             a.pause();
@@ -146,6 +150,7 @@ export async function ambientJourney(
           }),
         ),
       );
+    };
     const intensityImages: Buffer[] = [];
     for (const value of [15, 85]) {
       await appearance();

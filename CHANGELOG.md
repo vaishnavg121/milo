@@ -14,6 +14,8 @@
 - Repeat your instructions, decisions and plan to an agent after it summarised its own long session (Codex, Claude Code and OpenCode do this by themselves when their memory is full).
 - Give your project notes to every agent at the start of each conversation in that project, and again when you change them. Before, they only went along with a switch, and could be cut there. "Remember for this project" under a message you sent adds one.
 - Shorten an agent's older reply to its opening and its conclusion instead of only its first line.
+- Use much less processor time while clicking around: the moving background holds still while something bounces.
+- Show focus on the whole message box, so the outline no longer touches the Send button.
 - Show attached files above the text, in the message box and in sent messages, as cards with an icon and size.
 - Cancel a Codex sign-in that was left open in the browser. Until now Milo waited up to ten minutes for it.
 - Turn on Codex's Windows sandbox for added accounts and API keys, and send nothing when it is not ready. An API key used Codex without this sandbox before.
