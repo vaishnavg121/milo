@@ -10,7 +10,7 @@ import { changedSince, runCheck } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
 import { openGit, saveStep } from './autoGit';
-import { handoff, goOn, leadBrief, planRequest, polishRequest, reviewRequest, stepPrompt, talkRequest, testRequest, unreadable, workerRules } from './autoPrompts';
+import { allChecks, handoff, goOn, leadBrief, planRequest, polishRequest, reviewRequest, stepPrompt, talkRequest, testRequest, unreadable, workerRules } from './autoPrompts';
 import {
   AUTO_LIMITS,
   AUTO_RUNTIMES,
@@ -715,7 +715,7 @@ export class AutoService {
     const step = run.steps.find((s) => s.id === run.current)!;
     const attempt = step.attempts.at(-1)!;
     this.log(run, `Milo runs the checks of “${step.title}”.`);
-    attempt.checks = await this.runChecks(run, signal, step.checks);
+    attempt.checks = await this.runChecks(run, signal, allChecks(run, step));
     this.commit(run, signal, { phase: 'review' });
     const bad = attempt.checks.filter((c) => c.status !== 'passed');
     this.log(run, bad.length ? `${bad.length} of ${attempt.checks.length} checks did not pass: ${bad.map((c) => checkText(c.check)).join(', ')}.` : `All ${attempt.checks.length} checks passed.`);
@@ -796,7 +796,9 @@ export class AutoService {
       return;
     }
     // Everything that worked has to go on working: the same checks once more.
-    const checks = [...new Map(run.steps.filter((s) => s.status === 'done').flatMap((s) => s.checks).map((c) => [checkText(c), c])).values()].slice(-8);
+    // Commands first: that a file exists says little.
+    const all = [...new Map(run.steps.filter((s) => s.status === 'done').flatMap((s) => s.checks).map((c) => [checkText(c), c])).values()];
+    const checks = [...all.filter((c) => c.type === 'file'), ...all.filter((c) => c.type === 'command')].slice(-8).reverse();
     const [step] = this.addSteps(run, [{ title: answer.title || 'Polish the whole product', goal: answer.goal || answer.reason || 'Improve the look and feel.', difficulty: 'normal', checks }]);
     this.commit(run, signal, { phase: 'work', current: step.id, prompt: answer.prompt!, polishRounds: rounds + 1 });
     this.log(run, `The lead wants to improve the whole: ${answer.reason}`);

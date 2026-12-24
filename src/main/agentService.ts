@@ -422,6 +422,10 @@ export class AgentService {
       throw new Error('Open the original workspace before using this agent session.');
     return session;
   }
+  /** False as well when the OpenCode program ended after it was connected. */
+  isReady(workspaceId: string) {
+    return Boolean(this.client && this.connection.connected && this.phase === 'ready' && this.workspaceId === workspaceId);
+  }
   private ready() {
     if (!this.client || !this.connection.connected || this.phase !== 'ready')
       throw new Error('Reconnect OpenCode to this workspace before continuing.');

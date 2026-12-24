@@ -150,7 +150,7 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
       ? `- "fix": only for something that the goal asks for, or that a user would soon notice, such as a crash on something they can type or an error that does not say what is wrong. When every check passed and only small polish or rare cases are left, accept, and mention them in "reason": there is a round for polish later. Give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
       : '- "fix" is not possible any more for this step.',
     '- "replan": this way does not work. Give new "steps" that replace this step and everything after it, and the complete prompt for the first one.',
-    'If a check itself is wrong (not the work), give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
+    'If a check itself is wrong (not the work), or one from an earlier step no longer fits on purpose, give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
     next || fixesLeft <= 0 ? CHECKS : '',
     `${ANSWER}
 {"verdict":"accept|fix|replan","reason":"one or two sentences","prompt":"…","steps":[…only for replan…],"checks":[…only when the checks were wrong…],"assumptions":["…new ones…"],"howToRun":"…only if the way to open the prototype itself changed, never how to run its tests…"}`,
@@ -188,6 +188,14 @@ export function handoff(run: AutoRun, step: AutoStep, since: number, name: (pick
   return body && `# Handoff, from Milo’s own records\n${body}`;
 }
 
+/** The step's own checks and the commands of every finished step: new work must not break the old. */
+export function allChecks(run: AutoRun, step: AutoStep) {
+  const own = new Map(step.checks.map((c) => [checkText(c), c]));
+  const earlier = run.steps.filter((s) => s.status === 'done' && s.kind === 'build' && s !== step).flatMap((s) => s.checks).filter((c) => c.type === 'command');
+  for (const c of earlier.reverse()) if (own.size < step.checks.length + 6) own.has(checkText(c)) || own.set(checkText(c), c);
+  return [...own.values()];
+}
+
 /** What every working agent hears after the lead's prompt. */
 export function workerRules(run: AutoRun, step: AutoStep) {
   return join(
@@ -196,7 +204,7 @@ export function workerRules(run: AutoRun, step: AutoStep) {
     section('Files from the user', references(run)),
     section('The design, agreed for the whole product. Follow its values exactly', run.design || ''),
     run.design ? '' : QUALITY,
-    `Finish the whole step now. Milo then runs these checks itself:\n${list(step.checks.map(checkText))}\nRun them yourself first and fix what fails. Never weaken or fake a test to make it pass. Stop every server or other program that you start.`,
+    `Finish the whole step now. Milo then runs these checks itself:\n${list(allChecks(run, step).map(checkText))}\nRun them yourself first and fix what fails. Never weaken or fake a test to make it pass. Stop every server or other program that you start.`,
     run.instructions.length ? `The user also said:\n${list(run.instructions.slice(-10))}` : '',
     'Read your own result once more as a critical user before you end, and fix what you would complain about. End with a short report: what you did, what you checked with which result, and what is not done or not certain.',
   );

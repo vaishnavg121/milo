@@ -89,7 +89,7 @@ export class AutoOpenCode {
       this.agent = new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, undefined, { unattended: this.deps.unattended });
     }
     const agent = this.agent;
-    if (agent.snapshot(this.workspaceId).phase !== 'ready') {
+    if (!agent.isReady(this.workspaceId)) {
       await agent.connect(this.workspaceId);
       // Just after its start OpenCode has not read every provider yet, so it is asked once more.
       await new Promise((r) => setTimeout(r, 700));

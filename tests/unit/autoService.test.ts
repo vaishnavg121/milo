@@ -62,6 +62,24 @@ test('a claim does not count: failing checks lead to a fix, and the lead cannot 
   }
 });
 
+test('a later step that breaks an earlier one is not accepted, although its own check passes', async () => {
+  const f = await autoFixture((t) => {
+    if (t.role === 'tester') return works;
+    if (t.role === 'worker') return /FIXPROMPT|^PROMPT one/.test(t.text) ? good(t) : bad(t).then(() => good(t, 'b'));
+    if (isPlan(t)) return json({ summary: 'S', steps: [step('one', 'node --test a.test.js'), step('two', 'node --test b.test.js')], prompt: 'PROMPT one' });
+    return /boom-a/.test(t.text) ? json({ verdict: 'fix', reason: 'It broke step one.', prompt: 'FIXPROMPT' }) : json({ verdict: 'accept', reason: 'Fine.', prompt: 'PROMPT two' });
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.deepEqual(run.steps.slice(0, 2).map((s) => s.attempts.length), [1, 2]);
+    assert.match(f.turns[3].text, /node --test b\.test\.js[\s\S]*node --test a\.test\.js/, 'the worker knows both');
+  } finally {
+    await f.close();
+  }
+});
+
 test('two fixes, a new plan with a new lead, then the user is asked', async () => {
   const f = await autoFixture((t) => {
     if (t.role === 'worker') return bad(t);
