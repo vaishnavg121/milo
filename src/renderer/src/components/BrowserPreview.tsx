@@ -136,9 +136,13 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
             {error || state?.error}
             {state?.signInBlocked && !error && state.chrome && ' Sign in once in a Chrome window that belongs to Milo, and it stays signed in there.'}
           </span>
-          {state?.signInBlocked && !error && state.chrome && <Button variant="primary" onClick={() => openOutside('window')}>Open Chrome window</Button>}
-          {state?.signInBlocked && !error && <Button onClick={() => openOutside('browser')}>Open in my browser</Button>}
           <button type="button" aria-label="Dismiss message" title="Dismiss" onClick={() => void act('dismiss')}><X size={14} aria-hidden="true" /></button>
+          {state?.signInBlocked && !error && (
+            <div className="browser-notice-actions">
+              {state.chrome && <Button variant="primary" onClick={() => openOutside('window')}>Open Chrome window</Button>}
+              <Button onClick={() => openOutside('browser')}>Open in my browser</Button>
+            </div>
+          )}
         </div>
       )}
       {state?.popupURL && <div className="browser-popup-notice"><span>Page requested a new tab.</span><Button onClick={()=>void act('popup')}>Open requested tab</Button></div>}

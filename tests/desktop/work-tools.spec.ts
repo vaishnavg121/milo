@@ -21,7 +21,7 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
   const server = createServer((request, response) => {
     if (cleared) afterClear.push(request.headers.cookie || '');
     // A tab still on /login loads again after clearing; that must not count as a new sign-in.
-    if (request.url === '/mail') return void response.writeHead(302, { location: 'https://accounts.google.com/ServiceLogin?continue=x' }).end();
+    if (request.url === '/mail' || request.url === '/welcome') return void response.writeHead(302, { location: 'https://accounts.google.com/ServiceLogin?continue=x' }).end();
     if (request.url === '/login' && !cleared) response.setHeader('set-cookie', 'session=yes; Max-Age=86400; Path=/; HttpOnly');
     const signedIn = (request.url === '/login' && !cleared) || /session=yes/.test(request.headers.cookie || '');
     response.setHeader('content-type', 'text/html');
@@ -137,6 +137,23 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
       await notice.getByRole('button', { name: 'Open in my browser', exact: true }).click();
       await expect.poll(async () => (await external()).at(-1)).toBe(typed);
     }
+    // "Continue with Google" as a pop-up: the site's own page opens, because the pop-up has to answer it.
+    await visit(`http://${site}/`);
+    await run("window.open('/start_google_sso');1");
+    await expect(notice).toContainText('only in a real browser');
+    await notice.getByRole('button', { name: 'Open in my browser', exact: true }).click();
+    await expect.poll(async () => (await external()).at(-1)).toBe(`http://${site}/`);
+    await run("window.open('/welcome');1");
+    await page.getByRole('button', { name: 'Open requested tab', exact: true }).click();
+    await expect(page.locator('.browser-panel:visible .browser-notice')).toContainText('only in a real browser');
+    await page.locator('.browser-panel:visible .browser-notice').getByRole('button', { name: 'Open in my browser', exact: true }).click();
+    await expect.poll(async () => (await external()).length).toBe(5);
+    expect((await external()).at(-1)).toBe(`http://${site}/`);
+    await page.locator('.dock-tab.active').getByRole('button', { name: /^Close/ }).click();
+    await page.getByRole('tab', { name: 'Signed in', exact: true }).click();
+    await run("window.open('about:blank');1");
+    await page.screenshot({ path: `${out}/own-window.png` });
+    await expect(notice).toContainText('wants a window of its own');
     // Sign-in pages have long addresses.
     await run(`location.href='/login?state=${'x'.repeat(4000)}';1`);
     await expect(notice).toHaveCount(0);
