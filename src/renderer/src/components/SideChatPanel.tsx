@@ -249,12 +249,12 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
     if (!active) return;
     const selection = window.getSelection();
     let text = selection && history.current && selection.rangeCount && history.current.contains(selection.anchorNode) ? selection.toString() : '';
-    if (!text.trim()) {
-      const d = await request('chat.get', { id: active.id });
-      text = [...d.messages].reverse().find((m) => m.role === 'assistant')?.content || '';
-    }
+    const replies = (await request('chat.get', { id: active.id })).messages.filter((m) => m.role === 'assistant').reverse();
+    if (!text.trim()) text = replies[0]?.content || '';
     if (!text.trim()) return notify('Nothing to send yet: select text in Side Chat or wait for a reply.', true);
-    const runtime = await request('runtime.get', { chatId: active.id }).catch(() => active.runtime);
+    // The agent that wrote it, which may not be the one chosen now.
+    const author = (replies.find((m) => m.content.includes(text.trim())) || replies[0])?.agentId;
+    const runtime = author && author in runtimeLabel ? author : (await request('runtime.get', { chatId: active.id }).catch(() => active.runtime));
     await request('attachment.excerpt', { chatId: parentId, from: 'side', source: runtimeLabel[runtime as 'codex'] || runtime, text });
     attachmentsChanged();
     notify('Attached to your Main Chat message. Nothing was sent.');

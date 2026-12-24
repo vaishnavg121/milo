@@ -36,7 +36,7 @@ const OVERLAPS = `(() => {
   const control = 'button,input,select,textarea';
   for (const e of document.body.querySelectorAll('*')) {
     if (parts.length > 1200) break;
-    if (e.closest('svg,[aria-hidden=true],script,style,option') || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (e.closest('svg,script,style,option') || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const box = e.matches(control);
     if (!box && e.closest(control)) continue;
     const texts = [...e.childNodes].filter((n) => n.nodeType === 3 && n.data.trim());
@@ -133,14 +133,17 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
         const taken: string[] = [];
         for (const { name: size, width, height } of SIZES) {
           window.setContentSize(width, height);
+          // A phone draws no scrollbar beside the page: on Windows it would take 15 of the 390 pixels.
+          const bare = size === 'phone' ? await web.insertCSS('::-webkit-scrollbar { display: none !important; } * { scrollbar-width: none !important; }', { cssOrigin: 'user' }) : null;
           await pause(400);
-          const now = await run<{ full: number; wide: number }>('({ full: document.documentElement.scrollHeight, wide: document.documentElement.scrollWidth })');
-          if (size === 'phone' && now.wide > width + 1) wide.push(`At a phone width of ${width} ${where} is ${now.wide} wide, so it scrolls sideways.`);
+          const now = await run<{ full: number; wide: number; room: number }>('({ full: document.documentElement.scrollHeight, wide: document.documentElement.scrollWidth, room: document.documentElement.clientWidth })');
+          if (size === 'phone' && now.wide > now.room + 1) wide.push(`At a phone width of ${width} ${where} is ${now.wide} wide, so it scrolls sideways.`);
           // The whole page, as far as it is still readable.
           window.setContentSize(width, Math.min(Math.max(now.full, height), 2400));
           await pause(400);
           for (const pair of await run<string[]>(OVERLAPS)) overlaps.push(`On a ${size}, on ${where}: ${pair}`);
           const image = await Promise.race([web.capturePage(undefined, { stayHidden: true }), late]);
+          if (bare) await web.removeInsertedCSS(bare);
           if (image.isEmpty()) continue;
           await writeFile(path.join(folder, `${prefix}${size}.png`), image.toPNG());
           taken.push(`${LOOKS}/${prefix}${size}.png`);
