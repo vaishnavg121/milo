@@ -89,12 +89,14 @@ test('blockers from the final test are fixed and tested again; feedback starts a
   const f = await autoFixture((t) => {
     if (t.role === 'tester') return ++tests === 1 ? json({ works: false, summary: 'No.', issues: [{ title: 'Button does nothing', detail: 'Click it', severity: 'blocker' }] }) : works;
     if (t.role === 'worker') return good(t);
+    if (isPlan(t) && /Button does nothing/.test(t.text)) return plan(`step ${tests}`).replace('A small tool.', 'Repairs the button.').replace('node index.js', 'node --test');
     return isPlan(t) ? plan(`step ${tests}`) : json({ verdict: 'accept', reason: 'ok' });
   });
   try {
     f.auto.start(f.chatId, 'x', { installs: false });
     await f.until('finished');
     assert.equal(tests, 2);
+    assert.deepEqual([f.run().summary, f.run().howToRun], ['A small tool.', 'node index.js'], 'a repair does not replace what the user reads about the whole result');
     assert.ok(f.turns.some((t) => isPlan(t) && /Button does nothing/.test(t.text)));
     f.auto.say(f.chatId, 'Make it blue');
     assert.equal(f.run().status, 'working');

@@ -213,9 +213,9 @@ const SERIOUS_SCRIPT = /\b(rm|rmdir|del|rimraf|remove-item|unlink|curl|wget|invo
 
 async function reviewCommand(level: ApprovalLevel, root: string, action: Extract<AgentAction, { kind: 'command' }>): Promise<Verdict> {
   let script = unwrap(action.command, action.shell);
-  // `cmd /c npm test`: judged as text that both shells read the same way, so without any quotes.
-  const cmd = script && /^cmd(?:\.exe)?\s+\/c\s+([^"']+)$/i.exec(script.command);
-  if (cmd) script = { command: cmd[1], shell: 'unknown' };
+  // `cmd /c npm test`: judged as text that both shells read the same way, so at most one pair of quotes around all of it.
+  const cmd = script && /^(?:[a-z]:\\{1,2}windows\\{1,2}system32\\{1,2})?cmd(?:\.exe)?\s+\/c\s+(['"]?)([^"']+)\1$/i.exec(script.command);
+  if (cmd) script = { command: cmd[2], shell: 'unknown' };
   const segments = script && parseCommand(script.command, script.shell);
   let base = path.resolve(root, action.cwd || '.');
   if (!(await inside(root, root, [base]))) return ask(OUTSIDE);

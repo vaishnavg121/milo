@@ -427,9 +427,11 @@ export class AutoService {
   private async plan(run: AutoRun, signal: AbortSignal) {
     const first = !run.steps.length;
     const plan = await this.lead(run, signal, () => planRequest(run), autoPlanSchema, (p) => (first && !p.steps?.length && !p.ask ? '"steps" is missing.' : ''));
-    if (plan.summary && (first || plan.steps?.length)) run.summary = plan.summary;
+    // A plan that only fixes problems describes the fix. The user still gets the description of the whole result.
+    const fixes = !first && run.issues.length > 0;
+    if (plan.summary && (first || (plan.steps?.length && !fixes) || !run.summary)) run.summary = plan.summary;
     run.assumptions = [...new Set([...run.assumptions, ...plan.assumptions])].slice(-40);
-    if (plan.howToRun) run.howToRun = plan.howToRun;
+    if (plan.howToRun && !(fixes && run.howToRun)) run.howToRun = plan.howToRun;
     if (!plan.steps?.length && run.issues.length) {
       this.commit(run, signal, { phase: 'finish' });
       return;

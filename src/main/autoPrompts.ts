@@ -8,7 +8,7 @@ const join = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
 const CHECKS = `Checks prove that a step works. Milo runs them itself in the project folder, and a step is done only when they all pass.
 - {"type":"command","command":"npm test"}: one simple command that ends by itself with exit code 0 when all is well. No &&, pipes, redirects, variables or single quotes, and nothing that keeps running, such as a server or a watcher. Only what an agent may run without the user: the project's own scripts and tests, for example "node --test", "npm run build", "python -m unittest". No inline code (node -e, python -c): put it in a test file that the step creates. Not npx: use the npm scripts "test" and "build".
 - {"type":"file","path":"index.html"}: the file exists and is not empty.
-Prefer checks that run the real behaviour. A file check alone is right only when nothing can be run.`;
+Prefer checks that run the real behaviour. A file check alone is right only when nothing can be run. For a web page, plan its logic in a script file of its own that a Node test can load, and check that test too.`;
 
 const POLICY = (installs: boolean) => `Nobody is there to approve anything. Milo refuses these, whoever asks: deleting files, pushing or publishing, anything outside the project folder, secrets and paid services${installs ? '. Installing packages by name from the npm registry is allowed' : ', and installing packages: use only what is already installed or built into the platform'}. When a command is rejected, that is one of these rules or a command Milo cannot read safely: do not repeat it, use a simpler command. Run one plain command at a time: its output and exit code come back by themselves. To rewrite a file, edit it in place with your edit tool: never delete it to add it again, and do not write files from the command line. No inline code (node -e, python -c) and no loops: put the code in a file and run that.${process.platform === 'win32' ? ' If npm does not start in PowerShell, call npm.cmd. Tests make no temporary folders inside the project (tempfile, mkdtemp): made in the sandbox, they stay locked for the user. Use memory, or a file with a fixed name in the test folder.' : ''}`;
 
@@ -46,7 +46,7 @@ export function planRequest(run: AutoRun) {
     CHECKS,
     PROMPTS,
     `${ANSWER}
-{"summary":"what will be built, for the user, in plain words","assumptions":["…"],"howToRun":"how the user opens or starts the result","steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","checks":[…]}],"prompt":"the complete prompt for the first step"}
+{"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","assumptions":["…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests","steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","checks":[…]}],"prompt":"the complete prompt for the first step"}
 At most ${AUTO_LIMITS.steps} steps.`,
   );
 }
@@ -73,7 +73,7 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     'If a check itself is wrong (not the work), give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
     next || fixesLeft <= 0 ? CHECKS : '',
     `${ANSWER}
-{"verdict":"accept|fix|replan","reason":"one or two sentences","prompt":"…","steps":[…only for replan…],"checks":[…only when the checks were wrong…],"assumptions":["…new ones…"],"howToRun":"…only if it changed…"}`,
+{"verdict":"accept|fix|replan","reason":"one or two sentences","prompt":"…","steps":[…only for replan…],"checks":[…only when the checks were wrong…],"assumptions":["…new ones…"],"howToRun":"…only if the way to open the prototype itself changed, never how to run its tests…"}`,
   );
 }
 
