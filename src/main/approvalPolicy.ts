@@ -89,7 +89,10 @@ type Segment = { words: Word[]; writes: string[]; reads: string[] };
  * variables, substitutions, blocks, escapes, background jobs, comments.
  */
 export function parseCommand(source: string, shell: Shell): Segment[] | null {
-  const text = source.trim().replace(/\r\n/g, '\n');
+  // The last exit code is only ever a number, so it reads like one. Agents print it after a test run.
+  // In bash LASTEXITCODE would be a normal variable, and PowerShell reads `$LASTEXITCODE:x` as another one.
+  const exitCode = shell === 'powershell' ? /\$(?:LASTEXITCODE\b(?!:)|\?(?![\w:]))/gi : shell === 'bash' ? /\$\?/g : null;
+  const text = (exitCode ? source.replace(exitCode, '0') : source).trim().replace(/\r\n/g, '\n');
   if (!text || text.length > 4000 || /[\0\r\v\f`\u0085\u00a0\u1680\u2000-\u202f\u205f\u3000\ufeff]|--%|<<|\\["'\n]/.test(text)) return null;
   if (/\$(?!null\b)/i.test(text)) return null;
   // cmd.exe reads ' ^ and % differently, and an unknown shell may be cmd.exe.
@@ -194,7 +197,7 @@ const READ_ONLY = new Set(
     'sort-object format-table ft format-list fl out-string get-item gi resolve-path get-filehash write-output write-host').split(' '),
 );
 /** Text given to these is printed, never opened. */
-const PRINTS = new Set(['echo', 'write-output', 'write-host', 'true']);
+const PRINTS = new Set(['echo', 'write-output', 'write-host', 'true', 'exit']);
 const WRITES = new Set(
   ('mkdir md new-item ni touch cp copy copy-item cpi mv move move-item mi ren rename-item rni set-content add-content out-file tee tee-object').split(' '),
 );

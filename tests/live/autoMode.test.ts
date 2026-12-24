@@ -104,11 +104,12 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
     const leases = new ExecutionLeases(repo);
     let projects: ConversationProjects;
     let auto: AutoService;
+    const approvals = new ApprovalMcpServer();
     const cli = new CliRuntimeService(
       repo,
       { root: () => project, snapshot: () => ({ recent: [], activeId: null }) } as never,
       { has: () => false, get: async () => null, set: async () => {}, remove: async () => {} },
-      { approvals: new ApprovalMcpServer(), dataRoot: path.join(root, 'cli'), openUrl: async () => {}, leases, projects: () => projects, unattended: (id) => auto.unattended(id) },
+      { approvals, dataRoot: path.join(root, 'cli'), openUrl: async () => {}, leases, projects: () => projects, unattended: (id) => auto.unattended(id) },
     );
     projects = new ConversationProjects(repo, { dataRoot: path.join(root, 'cli'), recent: () => [], toolsPath: () => null, busy: (id) => cli.busy(id), detach: (id) => repo.forgetRuntimeSessions(id) });
     auto = new AutoService(repo, { cli, projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null) });
@@ -151,6 +152,7 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
       if (existsSync(project)) cpSync(project, path.join(evidence, 'project'), { recursive: true, filter: (f) => !/node_modules|\.git([\\/]|$)/.test(f) });
       auto.close();
       cli.close();
+      approvals.close();
       await new Promise((r) => setTimeout(r, 500));
       repo.close();
     }

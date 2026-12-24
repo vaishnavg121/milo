@@ -10,7 +10,7 @@ const CHECKS = `Checks prove that a step works. Milo runs them itself in the pro
 - {"type":"file","path":"index.html"}: the file exists and is not empty.
 Prefer checks that run the real behaviour. A file check alone is right only when nothing can be run.`;
 
-const POLICY = (installs: boolean) => `Nobody is there to approve anything. Milo refuses these, whoever asks: deleting files, pushing or publishing, anything outside the project folder, secrets and paid services${installs ? '. Installing packages by name from the npm registry is allowed' : ', and installing packages: use only what is already installed or built into the platform'}. When a command is rejected, that is one of these rules or a command Milo cannot read safely: do not repeat it, use a simpler command.`;
+const POLICY = (installs: boolean) => `Nobody is there to approve anything. Milo refuses these, whoever asks: deleting files, pushing or publishing, anything outside the project folder, secrets and paid services${installs ? '. Installing packages by name from the npm registry is allowed' : ', and installing packages: use only what is already installed or built into the platform'}. When a command is rejected, that is one of these rules or a command Milo cannot read safely: do not repeat it, use a simpler command. Run one plain command at a time: its output and exit code come back by themselves.`;
 
 const ASK = `Work without the user. When something is unclear, take the most sensible reading, note it in "assumptions" and go on; use a mock or a placeholder where a key or an account is missing. Only when nothing useful can be done without the user, answer with "ask": {"reason":"secret|payment|account|publish|delete|unclear","question":"…"} and leave the rest out or empty.`;
 

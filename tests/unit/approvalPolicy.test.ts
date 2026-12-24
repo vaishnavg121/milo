@@ -158,3 +158,16 @@ test('reading the files Milo made for the conversation never asks; anything more
     assert.ok(!readsOnly(files, c, 'bash'), c);
   assert.ok(!readsOnly(new Set(), `cat ${file}`, 'bash'));
 });
+
+test('the last exit code may be printed; every other variable still asks', async () => {
+  const p = await project();
+  const ps = '"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command ';
+  try {
+    for (const [c, shell] of [['npm test; echo "EXIT=$LASTEXITCODE"', 'powershell'], ['npm test; exit $LASTEXITCODE', 'powershell'], ['npm test; echo "exit $?"', 'bash'], [`${ps}'npm test; echo "EXIT=$LASTEXITCODE"'`, 'unknown']] as const)
+      assert.equal(await p.runs('serious', c, shell), true, c);
+    for (const [c, shell] of [['echo $LASTEXITCODE', 'bash'], ['echo $LASTEXITCODE:x', 'powershell'], ['cat $LASTEXITCODEX', 'powershell'], ['npm test; echo $env:PATH', 'powershell'], ['npm test; rm $?', 'bash'], ['echo $LASTEXITCODE', 'unknown'], ['$? = 1; ls', 'powershell'], ['$?', 'bash']] as const)
+      assert.equal(await p.runs('serious', c, shell), false, c);
+  } finally {
+    await p.close();
+  }
+});
