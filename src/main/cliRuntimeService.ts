@@ -1856,7 +1856,8 @@ export class CliRuntimeService {
       this.signal(run, { type: 'event', at: Date.now() });
       if (install) return 'accept';
       const why = approval.why || 'This tool always asks.';
-      auto.refused(approval.title, why);
+      const files = approval.kind === 'file' ? approval.paths.map((p) => path.basename(p)).join(', ') : '';
+      auto.refused(files ? `${approval.title}: ${files}` : approval.title, why);
       this.activity(run, { id: randomUUID(), kind: 'notice', title: `Refused in Auto Mode: ${approval.title}`.slice(0, 300), text: why });
       return 'decline';
     }

@@ -195,7 +195,7 @@ function unwrap(command: string, shell: Shell): { command: string; shell: Shell 
 const READ_ONLY = new Set(
   ('ls dir cat type head tail wc pwd echo grep egrep fgrep rg findstr find stat du diff basename dirname cut tr nl which true ' +
     'get-childitem gci get-content gc select-string sls get-location gl test-path measure-object measure select-object select ' +
-    'sort-object format-table ft format-list fl out-string get-item gi resolve-path get-filehash write-output write-host').split(' '),
+    'sort-object format-table ft format-list fl out-string get-item gi resolve-path get-filehash get-command gcm where write-output write-host').split(' '),
 );
 /** Text given to these is printed, never opened. */
 const PRINTS = new Set(['echo', 'write-output', 'write-host', 'true', 'exit']);
@@ -209,7 +209,10 @@ const DEV_TOOLS = new Set(['tsc', 'vitest', 'jest', 'mocha', 'eslint', 'prettier
 const SERIOUS_SCRIPT = /\b(rm|rmdir|del|rimraf|remove-item|unlink|curl|wget|invoke-webrequest|install|npm ci|npx|dlx|publish|deploy|release|push|clean|reset|ssh|scp|gh|docker)\b/i;
 
 async function reviewCommand(level: ApprovalLevel, root: string, action: Extract<AgentAction, { kind: 'command' }>): Promise<Verdict> {
-  const script = unwrap(action.command, action.shell);
+  let script = unwrap(action.command, action.shell);
+  // `cmd /c npm test`: judged as text that both shells read the same way, so without any quotes.
+  const cmd = script && /^cmd(?:\.exe)?\s+\/c\s+([^"']+)$/i.exec(script.command);
+  if (cmd) script = { command: cmd[1], shell: 'unknown' };
   const segments = script && parseCommand(script.command, script.shell);
   let base = path.resolve(root, action.cwd || '.');
   if (!(await inside(root, root, [base]))) return ask(OUTSIDE);

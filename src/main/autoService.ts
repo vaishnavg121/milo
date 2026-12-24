@@ -62,6 +62,8 @@ const KEPT_LOG = 300;
 const LEAD_USAGE = 90;
 const LEAD_CONTEXT = 70;
 const soon = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+/** After a failed sign-in an account is tried again this much later, or as soon as the user continues. */
+const SIGN_IN_RETRY = 15 * 60_000;
 const clock = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 const agentName = (p: Pick<AutoPick, 'runtime' | 'modelName' | 'effort'>) => `${runtimeLabel[p.runtime]} ${p.modelName}${p.effort ? ` (${p.effort})` : ''}`;
 
@@ -84,6 +86,8 @@ export class AutoService {
   private live = new Map<string, { runtime: AutoRuntime; chatId: string; refused: string[] }>();
   /** Limits an agent reported without a time, per runtime and account. */
   private cooldown = new Map<string, string>();
+  /** Accounts whose sign-in failed during a turn. Their own status can still call them signed in. */
+  private signedOut = new Map<string, number>();
   /** Why an agent was last left out of the choice, so the run says it once. */
   private leftOut = new Map<string, string>();
   private agentsRead: { at: number; value: AutoAgent[]; key: string } | null = null;
@@ -185,7 +189,9 @@ export class AutoService {
             if (!s.gate.executionEnabled) reason = s.gate.reason;
             else if (!s.gate.workEnabled) reason = s.gate.workReason;
             const usage = serviceUsage(s.rateLimits);
-            return { route, name, signedIn: s.account.signedIn && !s.account.expired, limits: s.rateLimits, usedPercent: usage.usedPercent, until: this.limited(runtime, route) || usage.until };
+            const refused = Date.now() - (this.signedOut.get(`${runtime}:${route}`) ?? 0) < SIGN_IN_RETRY;
+            if (refused) failed ||= 'Its sign-in did not work. Sign in again.';
+            return { route, name, signedIn: s.account.signedIn && !s.account.expired && !refused, limits: s.rateLimits, usedPercent: usage.usedPercent, until: this.limited(runtime, route) || usage.until };
           }),
         );
         const chosen = run?.accounts[runtime];
@@ -252,6 +258,7 @@ export class AutoService {
     if (run.status === 'working') return this.view(chatId);
     if (!['paused', 'waiting', 'stopped', 'needs-you'].includes(run.status)) throw Error('This project is finished. Say what should change to go on.');
     if (run.status === 'needs-you') run.turns = 0;
+    this.signedOut.clear();
     this.go(run, 'Continued.');
     return this.view(chatId);
   }
@@ -721,7 +728,8 @@ export class AutoService {
       const message = (e as Error).message;
       // Someone else works in this folder: wait for them.
       if (/working in this folder|still working/i.test(message)) throw new Wait(`${message} Auto Mode tries again shortly.`, soon(2));
-      if (/no longer offers/i.test(message)) run.excluded.push(`${pick.runtime}/${pick.route}/${pick.model}`);
+      if (/not signed in|sign-in|sign in|log ?in/i.test(message)) this.signedOut.set(`${pick.runtime}:${pick.route}`, Date.now());
+      else if (/no longer offers/i.test(message)) run.excluded.push(`${pick.runtime}/${pick.route}/${pick.model}`);
       else this.cooldown.set(`${pick.runtime}:${pick.route}`, soon(2));
       this.save(run);
       throw new Again(`${agentName(pick)} could not start: ${message}`);
@@ -759,6 +767,7 @@ export class AutoService {
       case 'network':
         throw new Wait('No connection to the agent’s service. Auto Mode tries again shortly.', soon(2));
       case 'authentication':
+        this.signedOut.set(`${pick.runtime}:${pick.route}`, Date.now());
         throw new Again(`${agentName(pick)} is not signed in any more.`);
       case 'unavailable':
         run.excluded.push(`${pick.runtime}/${pick.route}/${pick.model}`);

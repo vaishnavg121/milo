@@ -297,3 +297,24 @@ test('signed out everywhere: the user is told, and nothing loops', async () => {
     await f.close();
   }
 });
+
+test('an agent whose sign-in fails is not offered again, until the user continues', async () => {
+  let broken = true;
+  const f = await autoFixture((t) => {
+    if (broken && t.runtime === 'claude-code') return { outcome: 'error', issue: issue('authentication', 'not logged in') };
+    if (broken && f.turns.length > 2) return { outcome: 'error', issue: issue('authentication', 'not logged in') };
+    return t.role === 'tester' ? works : t.role === 'worker' ? good(t) : isPlan(t) ? plan('one') : json({ verdict: 'accept', reason: 'ok' });
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('needs-you');
+    assert.match(run.note, /Sign in again/);
+    for (const r of ['codex', 'claude-code']) assert.ok(f.turns.filter((t) => t.runtime === r).length <= 3);
+    assert.ok(f.turns.filter((t) => t.runtime === 'claude-code').length <= 1, 'one failed sign-in is enough');
+    broken = false;
+    f.auto.resume(f.chatId);
+    await f.until('finished');
+  } finally {
+    await f.close();
+  }
+});
