@@ -8,7 +8,7 @@ import { autoPlanSchema, autoTestSchema, readAnswer, type AutoCandidate } from '
 import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/main/autoRouter';
 import { changedSince, runCheck } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
-import { claudeLimit } from '../../src/main/claudeCodeRunner';
+import { claudeLimit, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
 
 const candidate = (extra: Partial<AutoCandidate> = {}): AutoCandidate => ({ runtime: 'codex', route: 'subscription', model: 'm', modelName: 'M', about: 'A model.', efforts: ['low', 'high'], tier: 2, usedPercent: null, contextWindow: null, session: null, passed: 0, failed: 0, ...extra });
 const task = (extra: Partial<AutoTask> = {}): AutoTask => ({ role: 'worker', title: 't', detail: 'd', difficulty: 'normal', problems: [], builtBy: [], ...extra });
@@ -105,4 +105,24 @@ test('files written with commands are found, but not old or generated ones', asy
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('a near tie is decided by the rules, and the reason says so', async () => {
+  const answer = (a: number, b: number) => async () => ({ validation: { ok: true, errors: [] }, answers: { agent: { type: 'choice', choice: 'option-1', confidence: 1, probabilities: { 'option-1': a, 'option-2': b } } } });
+  const options = [candidate({ model: 's', modelName: 'Small', tier: 1 }), candidate({ model: 'b', modelName: 'Big', tier: 3 })];
+  const near = await new AutoRouter(() => answer(0.5, 0.48) as never).pick(task(), options);
+  assert.deepEqual([near.model, near.by], ['b', 'rules']);
+  assert.match(near.why, /almost no difference to Codex Small/);
+  const clear = await new AutoRouter(() => answer(0.7, 0.3) as never).pick(task(), options);
+  assert.deepEqual([clear.model, clear.by], ['s', 'jev']);
+});
+
+test('the context window is the one of the model that answered, not of a helper', () => {
+  const window = (modelUsage: object) => {
+    const parser = new ClaudeStreamParser();
+    parser.parse(JSON.stringify({ type: 'assistant', message: { id: 'a', model: 'main-1', content: [] } }));
+    return (parser.parse(JSON.stringify({ type: 'result', subtype: 'success', result: '', modelUsage })).at(-1) as any).usage.contextWindow;
+  };
+  assert.equal(window({ helper: { contextWindow: 1_000_000 }, 'main-1': { contextWindow: 200_000 } }), 200_000);
+  assert.equal(window({ helper: { contextWindow: 1_000_000 }, other: { contextWindow: 200_000 } }), null);
 });

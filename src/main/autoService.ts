@@ -84,6 +84,8 @@ export class AutoService {
   private live = new Map<string, { runtime: AutoRuntime; chatId: string; refused: string[] }>();
   /** Limits an agent reported without a time, per runtime and account. */
   private cooldown = new Map<string, string>();
+  /** Why an agent was last left out of the choice, so the run says it once. */
+  private leftOut = new Map<string, string>();
   private agentsRead: { at: number; value: AutoAgent[]; key: string } | null = null;
   private reading: Promise<unknown> | null = null;
   private closed = false;
@@ -171,11 +173,13 @@ export class AutoService {
     return Promise.all(
       AUTO_RUNTIMES.map(async (runtime) => {
         let reason = '';
+        // An account that cannot be read does not hold up the others.
+        let failed = '';
         const read = await Promise.all(
           this.deps.cli.namedAccounts(runtime).map(async ({ route, name }) => {
             const s = await this.deps.cli.status(runtime, false, route).catch((e: Error) => e);
             if (s instanceof Error) {
-              reason ||= s.message;
+              failed ||= s.message;
               return { route, name, signedIn: false, limits: [], usedPercent: null, until: null };
             }
             if (!s.gate.executionEnabled) reason = s.gate.reason;
@@ -186,7 +190,7 @@ export class AutoService {
         );
         const chosen = run?.accounts[runtime];
         const usable = read.filter((a) => a.signedIn && (!chosen || a.route === chosen));
-        if (!reason && !usable.length) reason = chosen ? 'The account chosen for this run is not signed in.' : 'Not signed in.';
+        if (!reason && !usable.length) reason = failed || (chosen ? 'The account chosen for this run is not signed in.' : 'Not signed in.');
         // One used-up account rests the whole service. Only the user moves the work to another account.
         const until = usable.map((a) => a.until).filter((u): u is string => Boolean(u)).sort().at(-1) || null;
         return { runtime, ready: !reason && !until, reason, until, accounts: read.map(({ limits: _l, ...a }) => a) };
@@ -636,13 +640,23 @@ export class AutoService {
     const last = step?.attempts.at(-1);
     const out: AutoCandidate[] = [];
     for (const agent of agents) {
-      if (!agent.ready) continue;
       const { runtime } = agent;
+      const skipped = (why: string) => {
+        const key = `${run.chatId}/${runtime}`;
+        if (why && this.leftOut.get(key) !== why) this.log(run, `${runtimeLabel[runtime]} is left out for now. ${why}`);
+        this.leftOut.set(key, why);
+      };
+      if (!agent.ready) {
+        skipped(agent.reason || `Its plan limit is reached until ${clock(agent.until!)}.`);
+        continue;
+      }
+      const before = out.length;
+      let problem = '';
       const usable = agent.accounts.filter((a) => a.signedIn && (!run.accounts[runtime] || run.accounts[runtime] === a.route));
       // The same number for every account: how much one has left is no reason to choose it over another.
       const used = usable.map((a) => a.usedPercent).filter((n): n is number => n !== null);
       for (const { route } of usable) {
-        const models = await this.deps.cli.models(runtime, route).catch(() => []);
+        const models = await this.deps.cli.models(runtime, route).catch((e: Error) => ((problem = e.message), []));
         for (const m of models) {
           // Claude Code's "default" is one of its other aliases.
           if ((runtime === 'claude-code' && m.id === 'default') || run.excluded.includes(`${runtime}/${route}/${m.id}`)) continue;
@@ -658,6 +672,7 @@ export class AutoService {
           });
         }
       }
+      skipped(out.length > before ? '' : problem || 'It offers no model that can do this.');
     }
     if (out.length) return out;
     const resets = agents.map((a) => a.until).filter((u): u is string => Boolean(u)).sort();

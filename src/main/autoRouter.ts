@@ -133,10 +133,11 @@ export class AutoRouter {
     const order = [...keys].map(([key, c]) => ({ c, p: agent.probabilities[key] || 0, score: ruleScore(task, c) })).sort((a, b) => b.p - a.p);
     if (!keys.has(agent.choice)) return rules('Milo’s own rules (Jev had no preference).');
     // A near tie is no decision: Milo's rules choose between the two.
-    const best = order[1] && order[0].p - order[1].p < 0.03 && order[1].score > order[0].score ? order[1] : order[0];
+    const tie = Boolean(order[1] && order[0].p - order[1].p < 0.03 && order[1].score > order[0].score);
+    const best = tie ? order[1] : order[0];
     const thinking = result.answers.thinking;
     const depth: Depth = thinking?.type === 'choice' && ['light', 'normal', 'deep'].includes(thinking.choice) ? (thinking.choice as Depth) : depthFor(task);
-    return this.result(best.c, effortFor(best.c, depth), 'jev', `Jev’s choice, ${Math.round(best.p * 100)}% of ${candidates.length} options.`);
+    return this.result(best.c, effortFor(best.c, depth), tie ? 'rules' : 'jev', tie ? `Jev saw almost no difference to ${name(order[0].c)}, so Milo’s own rules chose.` : `Jev’s choice among ${candidates.length} options, ${Math.round(best.p * 100)}% sure.`);
   }
 
   private accountNumber(all: AutoCandidate[], c: AutoCandidate) {

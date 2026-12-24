@@ -67,22 +67,23 @@ export function openCodeActions(request: { action: string; resources: string[]; 
 
 /** Every path stays in the project, links followed, and none is a secret or a Git or agent file. */
 async function inside(root: string, base: string, paths: string[]) {
-  for (const item of paths) {
-    let p = path.isAbsolute(item) ? path.relative(root, item) || '.' : item;
+  for (const given of paths) {
+    // Git Bash writes C:\ as /c/.
+    const item = process.platform === 'win32' ? given.replace(/^\/([a-z])(?=\/|$)/i, '$1:') : given;
+    const p = path.isAbsolute(item) ? path.relative(root, item) || '.' : item;
     if (/^~/.test(p) || SECRET_FILES.test(p)) return false;
     // A wildcard could match a protected name such as .env.
     if (/(^|[\\/])\.[^\\/]*[*?[]/.test(p)) return false;
     // Windows opens `.env ` and `.env.` as .env, and short names such as GIT~1 as the long one.
-    if (p.split(/[\\/]/).some((s) => (s !== '.' && s !== '..' && /[ .]$/.test(s)) || /~\d/.test(s))) return false;
-    // Git Bash writes C:\ as /c/.
-    if (process.platform === 'win32') p = p.replace(/^\/([a-z])(?=\/|$)/i, '$1:');
+    // A number such as `100.` names nothing protected.
+    if (p.split(/[\\/]/).some((s) => (s !== '.' && s !== '..' && /[ .]$/.test(s) && !/^\d+\.$/.test(s)) || /~\d/.test(s))) return false;
     if (!(await acpResourceAllowed(root, path.resolve(path.isAbsolute(item) ? root : base, p.replace(/[*?"<>|]/g, '_'))))) return false;
   }
   return true;
 }
 
-type Word = { text: string; quoted: boolean };
-type Segment = { words: Word[]; writes: string[]; reads: string[] };
+type Word = { text: string; quoted: boolean; /** One pair of quotes around all of it. */ whole?: boolean };
+type Segment = { words: Word[]; writes: string[]; reads: string[]; /** One quoted text alone: PowerShell prints it, other shells run a program of that name. */ text: boolean };
 
 /**
  * Split a command into simple steps, or null when any part could mean something else to the shell:
@@ -115,7 +116,7 @@ export function parseCommand(source: string, shell: Shell): Segment[] | null {
     endWord();
     if (redirect) return false;
     if (!words.length) return !writes.length && !reads.length;
-    segments.push({ words, writes, reads });
+    segments.push({ words, writes, reads, text: shell === 'powershell' && words.length === 1 && Boolean(words[0].whole) });
     words = []; writes = []; reads = [];
     return true;
   };
@@ -126,7 +127,7 @@ export function parseCommand(source: string, shell: Shell): Segment[] | null {
       if (end < 0) return null;
       const inner = text.slice(i + 1, end);
       if (inner.includes('\n') || (shell !== 'powershell' && c === '"' && inner.includes('\\\\'))) return null;
-      word = { text: (word?.text || '') + inner, quoted: true };
+      word = { text: (word?.text || '') + inner, quoted: true, whole: !word };
       i = end;
     } else if (c === ' ' || c === '\t') endWord();
     else if (c === '\n' || c === ';') {
@@ -219,7 +220,9 @@ async function reviewCommand(level: ApprovalLevel, root: string, action: Extract
     if ([...segment.words.map((w) => w.text), ...segment.writes].some((t) => /[a-z]:\/\//i.test(t) && !PRINTS.has(name))) return ask(INTERNET);
     if (segment.writes.length && level !== 'serious') return ask('This writes a file from a command.');
     if (segment.writes.some((p) => STARTUP_FILES.test(p))) return ask('This changes a file that other tools run by themselves.');
+    if (segment.text && !segment.writes.length && !segment.reads.length) continue;
     if (name === 'cd' || name === 'set-location') {
+      if (name === 'set-location' && /^-(LiteralPath|Path)$/i.test(rest[0]?.text || '')) rest.shift();
       if (index || rest.length !== 1 || !(await inside(root, base, [rest[0].text])) || climbs(rest[0].text)) return ask(OUTSIDE);
       base = path.resolve(base, rest[0].text);
       continue;

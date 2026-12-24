@@ -128,6 +128,7 @@ test('a used-up plan moves the work to the other service, never to a second acco
     const after = f.turns.slice(f.turns.indexOf(hit!) + 1);
     assert.ok(after.length >= 3 && after.every((t) => t.runtime !== hit!.runtime));
     assert.match(after.find((t) => t.role === 'worker')!.text, /was interrupted/);
+    assert.equal(run.log.filter((l) => /is left out for now\. Its plan limit is reached/.test(l.text)).length, 1, 'said once');
   } finally {
     await f.close();
   }

@@ -146,6 +146,7 @@ export function claudeLimit(info: any): CliRateLimit | null {
 /** Parses Claude Code's stream-json output without duplicating streamed text. */
 export class ClaudeStreamParser {
   private context: number | null = null;
+  private model = '';
   private streamedMessages = new Set<string>();
   private currentMessage: string | null = null;
 
@@ -180,6 +181,7 @@ export class ClaudeStreamParser {
       const u = m.message?.usage;
       // Only the main conversation: a helper agent has a context of its own.
       if (!m.parent_tool_use_id && typeof u?.input_tokens === 'number') this.context = u.input_tokens + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+      if (!m.parent_tool_use_id && typeof m.message?.model === 'string') this.model = m.message.model;
       const id = String(m.message?.id || '');
       const streamed = this.streamedMessages.has(id);
       const out: ClaudeEvent[] = [];
@@ -203,7 +205,9 @@ export class ClaudeStreamParser {
       return out;
     }
     if (m.type === 'result') {
-      const models = m.modelUsage && typeof m.modelUsage === 'object' ? Object.values(m.modelUsage) as any[] : [];
+      const models = m.modelUsage && typeof m.modelUsage === 'object' ? Object.entries(m.modelUsage) as [string, any][] : [];
+      // A turn can also use small helper models. The window belongs to the one that answered.
+      const window = (models.length === 1 ? models[0] : models.find(([id]) => this.model && id.replace(/\[.*\]$/, '') === this.model))?.[1]?.contextWindow;
       return [
         {
           type: 'result',
@@ -214,7 +218,7 @@ export class ClaudeStreamParser {
             input: typeof m.usage?.input_tokens === 'number' ? m.usage.input_tokens + (m.usage.cache_read_input_tokens || 0) + (m.usage.cache_creation_input_tokens || 0) : null,
             output: typeof m.usage?.output_tokens === 'number' ? m.usage.output_tokens : null,
             context: this.context,
-            contextWindow: typeof models[0]?.contextWindow === 'number' ? models[0].contextWindow : null,
+            contextWindow: typeof window === 'number' ? window : null,
           },
         },
       ];
