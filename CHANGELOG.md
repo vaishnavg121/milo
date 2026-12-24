@@ -1,10 +1,9 @@
 # Changelog
 
-## 0.11.0-stage-a.11
+## 0.11.0-stage-a.11.1
 
-- Sign in to Google while you work in Milo. Google allows this only in a real browser, so Milo opens a Chrome window of its own over the page. You sign in there once and stay signed in. Milo does not control that window or read anything from it, and "Clear browser logins" clears it too.
-- Fix the Google message when the address you typed leads straight to a sign-in, such as gmail.com: its button was grey or opened the page before.
-- Say what to do when a site opens its sign-in as a separate window, as Figma and Notion do for Google, and open the site's own page in Chrome so that the sign-in reaches it.
+- Sign in to Google in Milo's own browser, on Google's pages and with "Continue with Google" on other sites. Milo used to block this. You stay signed in after a restart.
+- Open a site's sign-in window inside the same browser tab. When it closes, the page is back and signed in. Back closes it too.
 - Fix sites whose sign-in addresses are longer than 2,048 characters: Milo's browser blocked them.
 
 ## 0.11.0-stage-a.10

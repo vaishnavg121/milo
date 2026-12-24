@@ -21,7 +21,14 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
   const server = createServer((request, response) => {
     if (cleared) afterClear.push(request.headers.cookie || '');
     // A tab still on /login loads again after clearing; that must not count as a new sign-in.
-    if (request.url === '/mail' || request.url === '/welcome') return void response.writeHead(302, { location: 'https://accounts.google.com/ServiceLogin?continue=x' }).end();
+    const html = (body: string) => void response.writeHead(200, { 'content-type': 'text/html' }).end(body);
+    if (request.url?.startsWith('/continue'))
+      return html(`<title>Continue</title><body style="height:90vh">Continue with Google<script>
+        const other = location.origin.replace('127.0.0.1', 'localhost') + '/provider';
+        function start() { if (location.search) open('', '_blank').location = other; else open(other, 'signin', 'width=500,height=600'); }
+        onclick = start; onmessage = (e) => { if (e.origin === new URL(other).origin) document.title = 'Welcome ' + e.data; };
+      </script>`);
+    if (request.url === '/provider') return html(`<title>Sign in - Provider</title><body style="height:90vh">Use your account<script>onclick = () => { opener.postMessage('Ada', '*'); close(); }</script>`);
     if (request.url === '/login' && !cleared) response.setHeader('set-cookie', 'session=yes; Max-Age=86400; Path=/; HttpOnly');
     const signedIn = (request.url === '/login' && !cleared) || /session=yes/.test(request.headers.cookie || '');
     response.setHeader('content-type', 'text/html');
@@ -95,72 +102,59 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
     await page.screenshot({ path: `${out}/narrow.png` });
     await splitter.press('Home');
 
-    // Google sign-in: the page stays, nothing opens by itself, and the page itself can open in the normal browser.
-    await app.evaluate(({ shell }) => {
-      (globalThis as any).external = [];
-      shell.openExternal = async (url: string) => void (globalThis as any).external.push(url);
-    });
-    const external = () => app.evaluate(() => (globalThis as any).external as string[]);
-    const run = (script: string) =>
-      app.evaluate(({ webContents }, { site, script }) => webContents.getAllWebContents().find((w) => w.getURL().includes(site))!.executeJavaScript(script, true), { site, script });
-    const notice = page.locator('.browser-notice');
-    for (const script of ["location.href='https://accounts.google.com/ServiceLogin';1", "window.open('https://accounts.google.com/o/oauth2/auth?client_id=x');1"]) {
-      await run(script);
-      await expect(notice).toContainText('Google does not allow signing in inside apps like Milo', { timeout: 10_000 });
-      expect(await external()).toEqual([]);
-      await page.screenshot({ path: `${out}/google-sign-in.png` });
-      await notice.getByRole('button', { name: 'Dismiss message' }).click();
-      await expect(notice).toHaveCount(0);
+    // A site whose "Continue with Google" opens a window that reports back to the page, and closes itself.
+    const pages = () => app.evaluate(({ webContents }, site) => webContents.getAllWebContents().filter((w) => w.getURL().includes(`${site}/`) || w.getURL().includes('/provider')).length, site);
+    const run = (part: string, script: string) =>
+      app.evaluate(({ webContents }, { part, script }) => webContents.getAllWebContents().find((w) => w.getURL().includes(part))!.executeJavaScript(script, true), { part, script });
+    const click = async (part: string) => {
+      // Chromium drops clicks until a new page has painted.
+      await run(part, "new Promise((r) => { const on = () => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => r(1), 100))); document.readyState === 'complete' ? on() : addEventListener('load', on); })");
+      await app.evaluate(({ webContents }, part) => {
+        const wc = webContents.getAllWebContents().find((w) => w.getURL().includes(part))!;
+        for (const type of ['mouseDown', 'mouseUp'] as const) wc.sendInputEvent({ type, x: 40, y: 40, button: 'left', clickCount: 1 });
+      }, part);
+    };
+    const back = page.locator('.browser-panel:visible').getByTitle('Back', { exact: true });
+    await visit(`${site}/continue`);
+    await expect(page.getByRole('tab', { name: 'Continue', exact: true })).toBeVisible();
+    // Without a click or a key, a page cannot open one.
+    await page.waitForTimeout(5_100);
+    await run('/continue', 'start();1');
+    await page.waitForTimeout(300);
+    await expect.poll(pages).toBe(1);
+    for (const kind of ['', '?blank']) {
+      await visit(`${site}/continue${kind}`);
+      await expect(address()).toHaveValue(new RegExp(`/continue${kind.replace('?', '\\?')}$`));
+      await click('/continue');
+      await expect(address()).toHaveValue(/\/provider/);
+      await page.screenshot({ path: `${out}/sign-in-window.png` });
+      // Back closes the window, and the page is as it was.
+      await back.click();
+      await expect(address()).toHaveValue(/\/continue/);
+      await expect.poll(pages).toBe(1);
+      await click('/continue');
+      await expect(address()).toHaveValue(/\/provider/);
+      await click('/provider');
+      await expect(page.getByRole('tab', { name: 'Welcome Ada', exact: true })).toBeVisible();
+      await expect(address()).toHaveValue(/\/continue/);
+      await expect.poll(pages).toBe(1);
+      const shown = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].contentView.children.filter((v) => v.getVisible()).length);
+      expect(shown, 'the page shows again').toBeGreaterThanOrEqual(1);
     }
-    await run("location.href='https://accounts.google.com/ServiceLogin';1");
-    await notice.getByRole('button', { name: 'Open in my browser', exact: true }).click();
-    await expect.poll(external).toEqual([`http://${site}/login`]);
-    // With Chrome installed, the first choice is a window of its own, and Milo decides what it opens.
-    await app.evaluate(({ ipcMain }) => {
-      const g = globalThis as any, original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
-      g.outside = [];
-      ipcMain.removeHandler('milo:invoke');
-      ipcMain.handle('milo:invoke', async (e, op, input) => {
-        if (op === 'preview.outside' && input.where === 'window') return g.outside.push(Object.keys(input).sort().join()), { ok: true, value: true };
-        const answer = await original(e, op, input);
-        return op === 'preview.action' && answer.ok ? { ok: true, value: { ...answer.value, chrome: true } } : answer;
-      });
-    });
-    await expect(notice).toContainText('Sign in once in a Chrome window that belongs to Milo');
-    await page.screenshot({ path: `${out}/google-window.png` });
-    await notice.getByRole('button', { name: 'Open Chrome window', exact: true }).click();
-    await expect.poll(() => app.evaluate(() => (globalThis as any).outside)).toEqual(['id,where']);
-    // An address that leads straight to Google (as gmail.com does) and Google's own: their button used to be grey or missing.
-    for (const typed of [`http://${site}/mail`, 'https://accounts.google.com/signin']) {
-      await visit(typed);
-      await expect(notice).toContainText('only in a real browser');
-      await notice.getByRole('button', { name: 'Open in my browser', exact: true }).click();
-      await expect.poll(async () => (await external()).at(-1)).toBe(typed);
-    }
-    // "Continue with Google" as a pop-up: the site's own page opens, because the pop-up has to answer it.
-    await visit(`http://${site}/`);
-    await run("window.open('/start_google_sso');1");
-    await expect(notice).toContainText('only in a real browser');
-    await notice.getByRole('button', { name: 'Open in my browser', exact: true }).click();
-    await expect.poll(async () => (await external()).at(-1)).toBe(`http://${site}/`);
-    await run("window.open('/welcome');1");
-    await page.getByRole('button', { name: 'Open requested tab', exact: true }).click();
-    await expect(page.locator('.browser-panel:visible .browser-notice')).toContainText('only in a real browser');
-    await page.locator('.browser-panel:visible .browser-notice').getByRole('button', { name: 'Open in my browser', exact: true }).click();
-    await expect.poll(async () => (await external()).length).toBe(5);
-    expect((await external()).at(-1)).toBe(`http://${site}/`);
-    await page.locator('.dock-tab.active').getByRole('button', { name: /^Close/ }).click();
-    await page.getByRole('tab', { name: 'Signed in', exact: true }).click();
-    await run("window.open('about:blank');1");
-    await page.screenshot({ path: `${out}/own-window.png` });
-    await expect(notice).toContainText('wants a window of its own');
-    // Sign-in pages have long addresses.
-    await run(`location.href='/login?state=${'x'.repeat(4000)}';1`);
-    await expect(notice).toHaveCount(0);
-    await expect(address()).toHaveValue(/state=x{4000}$/);
-    // The message goes with the next page.
+    // Milo says what it is. A site must never be told that it is another browser.
+    expect(await run('/continue', 'navigator.userAgent')).toMatch(/Electron\//);
+    // A new address closes the window too.
+    await click('/continue');
+    await expect(address()).toHaveValue(/\/provider/);
     await visit(`${site}/login`);
-    await expect(notice).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Signed in', exact: true })).toBeVisible();
+    await expect.poll(pages).toBe(1);
+    // Sign-in pages have long addresses.
+    await run('/login', `location.href='/login?state=${'x'.repeat(4000)}';1`);
+    await expect(address()).toHaveValue(/state=x{4000}$/);
+    await visit(`${site}/login`);
+    await expect(address()).toHaveValue(/\/login$/);
+    await expect(page.locator('.browser-notice')).toHaveCount(0);
 
     // Text from Main Chat goes to Side Chat as an attachment, with the message box left empty.
     await page.getByRole('button', { name: 'Tools', exact: true }).click();

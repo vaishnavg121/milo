@@ -685,7 +685,6 @@ export const schemas = {
   'preview.new': empty,
   'preview.tabs': empty,
   'preview.clearData': empty,
-  'preview.outside': z.strictObject({ id: previewId, where: z.enum(['window', 'browser']) }),
   'preview.close': z.strictObject({ id: previewId }),
   'clipboard.write': z.strictObject({ text: z.string().max(100000) }),
 } as const;

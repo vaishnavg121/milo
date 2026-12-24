@@ -693,7 +693,6 @@ html[data-theme='light'] textarea {
 }
 .browser-notice {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 6px 8px 6px 12px;
@@ -711,16 +710,10 @@ html[data-theme='light'] textarea {
   flex: 1;
   min-width: 0;
 }
-/* The choices get a row of their own, so the text keeps its width in a narrow panel. */
-.browser-notice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex: 1 0 100%;
-  padding-bottom: 4px;
-}
 .browser-notice > button {
   flex-shrink: 0;
+}
+.browser-notice > button:last-child {
   display: inline-flex;
   padding: 6px;
   color: var(--muted);

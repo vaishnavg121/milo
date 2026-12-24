@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PreviewState, PreviewOperations } from '../../../shared/browser';
 import { request } from '../state';
-import { AppWindow, ArrowLeft, ArrowRight, Copy, ExternalLink, RotateCw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Copy, ExternalLink, RotateCw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { Button } from './ui';
 import { MoreMenu } from './MoreMenu';
 export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: boolean; id?: string; onTitle?: (title:string)=>void }) {
@@ -74,8 +74,8 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
       void request('preview.action', { id, action: 'hide' });
     };
   }, [visible,id]);
-  /** Milo decides which address opens: the page itself, or Google's sign-in when that is where the tab was going. */
-  const openOutside = (where: 'window' | 'browser') => void request('preview.outside', { id, where }).catch((e) => setError((e as Error).message));
+  /** The page itself, not a sign-in page: the normal browser may already be signed in. */
+  const openOutside = () => void request('link.open', { url: state!.url, external: true }).catch((e) => setError((e as Error).message));
   return (
     <section className="browser-panel">
       <form
@@ -122,8 +122,7 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
           note="Pages here cannot reach Milo, your files or your agents."
           items={[
             { label: 'Copy URL', icon: <Copy size={15} aria-hidden="true" />, disabled: !state?.url, action: () => void request('clipboard.write', { text: state!.url }) },
-            { label: 'Open in my browser', icon: <ExternalLink size={15} aria-hidden="true" />, disabled: !state?.url, action: () => openOutside('browser') },
-            ...(state?.chrome ? [{ label: 'Open in a Chrome window', icon: <AppWindow size={15} aria-hidden="true" />, hint: 'For Google', disabled: !state?.url, action: () => openOutside('window') }] : []),
+            { label: 'Open in my browser', icon: <ExternalLink size={15} aria-hidden="true" />, disabled: !state?.url, action: openOutside },
             { label: 'Zoom in', icon: <ZoomIn size={15} aria-hidden="true" />, hint: 'Ctrl +', action: () => void act('zoom-in') },
             { label: 'Zoom out', icon: <ZoomOut size={15} aria-hidden="true" />, hint: 'Ctrl −', action: () => void act('zoom-out') },
           ]}
@@ -131,18 +130,9 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
         {state?.loading && <span className="browser-loading" role="progressbar" aria-label="Loading page" />}
       </form>
       {(error || state?.error) && (
-        <div className={`browser-notice ${state?.signInBlocked && !error ? '' : 'is-error'}`} role="alert">
-          <span>
-            {error || state?.error}
-            {state?.signInBlocked && !error && state.chrome && ' Sign in once in a Chrome window that belongs to Milo, and it stays signed in there.'}
-          </span>
+        <div className="browser-notice is-error" role="alert">
+          <span>{error || state?.error}</span>
           <button type="button" aria-label="Dismiss message" title="Dismiss" onClick={() => void act('dismiss')}><X size={14} aria-hidden="true" /></button>
-          {state?.signInBlocked && !error && (
-            <div className="browser-notice-actions">
-              {state.chrome && <Button variant="primary" onClick={() => openOutside('window')}>Open Chrome window</Button>}
-              <Button onClick={() => openOutside('browser')}>Open in my browser</Button>
-            </div>
-          )}
         </div>
       )}
       {state?.popupURL && <div className="browser-popup-notice"><span>Page requested a new tab.</span><Button onClick={()=>void act('popup')}>Open requested tab</Button></div>}

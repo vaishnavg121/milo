@@ -12,30 +12,30 @@ export function browserAddress(value: string) {
   if (!words && /^[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?::\d{1,5})?(?:[/?#]|$)/i.test(address) && !/^[\w.-]+\.(?:jsx?|tsx?|json|css|html?|txt|ya?ml|exe|dll)$/i.test(address)) return `https://${address}`;
   return `https://www.google.com/search?q=${encodeURIComponent(address)}`;
 }
-/**
- * Google refuses to sign anyone in inside an app's browser, so its sign-in pages always open in the
- * system browser. Other sites' sign-in pages work in Milo's browser.
- */
-export function systemBrowserOnly(url: URL): boolean {
-  return url.hostname.toLowerCase() === 'accounts.google.com';
-}
 export function authenticationURL(url: URL): boolean {
   const host = url.hostname.toLowerCase();
   return host === 'accounts.google.com' || host === 'login.microsoftonline.com' || host === 'login.live.com' ||
     (host === 'github.com' && /^\/(login|sessions)(\/|$)/.test(url.pathname)) ||
     ((url.searchParams.has('client_id') || url.searchParams.has('code_challenge')) && /oauth|authorize|login|signin|device/i.test(url.pathname));
 }
+/** A site's sign-in address, or its own one for "Continue with Google", such as /start_google_sso. */
+export function signInWindow(value: string): boolean {
+  const url = new URL(value);
+  return authenticationURL(url) || /(?:^|[/_.-])(?:sso|o?auth2?|log-?in|sign-?in)(?:[/_.-]|$)/i.test(url.pathname);
+}
 /**
  * Checks an address and says how to open it. For a link inside Milo, any sign-in page goes to the
  * system browser: it often belongs to an agent's own sign-in. Pages in the browser (`browsing`) may
- * sign in there, except to Google, and may use the long addresses that sign-in and search pages have.
+ * sign in there, to Google too, and may use the long addresses that sign-in and search pages have.
+ * Milo gives its real name to every site: Google accepts that, and refuses an app that says it is Chrome.
+ * Google also refuses while Chromium's debugging port is open, so its sign-in cannot be tried in the Electron tests.
  */
 export function applicationURL(value: string, browsing = false) {
   if (value.length > (browsing ? 32_768 : 2048) || /[\u0000-\u001f\u007f]/.test(value)) throw Error('This address contains unsupported characters.');
   let url: URL;
   try { url = new URL(externalURL(value)); } catch { throw Error('Enter an HTTP or HTTPS address. Credentials and file/application URLs are blocked.'); }
   const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
-  return { url: url.href, kind: (browsing ? systemBrowserOnly(url) : authenticationURL(url)) ? 'authentication' as const : url.protocol === 'http:' && !local ? 'insecure' as const : 'ordinary' as const };
+  return { url: url.href, kind: !browsing && authenticationURL(url) ? 'authentication' as const : url.protocol === 'http:' && !local ? 'insecure' as const : 'ordinary' as const };
 }
 export function restorableBrowserURL(value: string): string | null {
   try {
