@@ -25,7 +25,7 @@ async function project() {
 
 const READS = ['ls -la', 'cat src/a.ts', 'git status', 'git diff --stat HEAD~1 -- src/a.ts', 'git log --oneline -5', 'git show HEAD:src/a.ts', 'git diff main..dev',
   'grep -rn "todo" src | head -20', 'rg "a|b" src 2>/dev/null', 'pwd && ls src', 'cd src && cat a.ts', 'node --version', 'find . -name "*.ts"', 'echo "done: all"'];
-const WORK = ['npm test', 'npm run build', 'npx tsc --noEmit', 'node src/a.js', 'node --test', 'python -m pytest -q', 'python tool.py --fast', 'mkdir -p src/new',
+const WORK = ['npm test', 'npm run build', 'npx tsc --noEmit', 'node src/a.js', 'node --test', 'node --test --test-reporter=spec tests/a.test.js', 'python -m pytest -q', 'python tool.py --fast', 'mkdir -p src/new',
   'git add -A && git commit -m "Fix: the parser"', 'echo hi > notes.txt', 'mv src/a.ts src/b.ts', 'git checkout -b feature'];
 const SERIOUS = [
   // Deleting and discarding

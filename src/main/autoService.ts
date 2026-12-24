@@ -10,7 +10,7 @@ import { changedSince, runCheck } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
 import { openGit, saveStep } from './autoGit';
-import { allChecks, handoff, goOn, leadBrief, planRequest, polishRequest, reviewRequest, stepPrompt, talkRequest, testRequest, unreadable, workerRules } from './autoPrompts';
+import { allChecks, handoff, goOn, leadBrief, planRequest, polishRequest, reviewRequest, stepPrompt, talkRequest, testAll, testRequest, unreadable, workerRules } from './autoPrompts';
 import {
   AUTO_LIMITS,
   AUTO_RUNTIMES,
@@ -816,12 +816,18 @@ export class AutoService {
     run.current = step.id;
     const seen = await this.see(run, signal);
     if (seen) this.log(run, 'Milo opened the page for the tester.');
+    // Measured, so it does not depend on how closely the tester looks.
+    if (seen) issues.push(...seen.wide);
     const attempt = await this.attempt(run, signal, step, () => testRequest(run, seen?.text || null));
     let answer = readAnswer(attempt.report, autoTestSchema);
-    if (!answer.ok && !attempt.problem) {
-      const { result } = await this.turn(run, signal, attempt.pick, attempt.chatId, unreadable(answer.error), 'tester');
-      answer = readAnswer(result.text, autoTestSchema);
-      if (answer.ok) attempt.report = result.text.slice(-20_000);
+    // A quick look is no test: everything on the acceptance list is tried, or named as not tried.
+    const shallow = answer.ok && answer.value.checked.length + answer.value.untested.length + answer.value.issues.length < (run.acceptance?.length || 0);
+    if ((!answer.ok || shallow) && !attempt.problem) {
+      if (shallow) this.log(run, 'The tester left out things that must be true. Milo asks it to go through all of them.');
+      const { result } = await this.turn(run, signal, attempt.pick, attempt.chatId, answer.ok ? testAll(run) : unreadable(answer.error), 'tester');
+      const second = readAnswer(result.text, autoTestSchema);
+      if (second.ok || !answer.ok) answer = second;
+      if (second.ok) attempt.report = result.text.slice(-20_000);
     }
     if (!answer.ok) {
       attempt.problem ||= `Its result could not be read. ${answer.error}`;

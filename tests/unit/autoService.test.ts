@@ -80,6 +80,26 @@ test('a later step that breaks an earlier one is not accepted, although its own 
   }
 });
 
+test('a quick look is no final test, and a page that scrolls sideways on a phone goes back', async () => {
+  let looks = 0;
+  const f = await autoFixture((t) => {
+    if (t.role === 'tester') return /not a full test yet/.test(t.text) ? json({ works: true, summary: 'All tried.', checked: ['adds: typed it', 'keeps: reloaded'] }) : works;
+    if (t.role === 'worker') return Promise.all([good(t), writeFile(path.join(t.folder, 'index.html'), '<p>x</p>')]).then(() => 'Built.');
+    if (isPlan(t)) return json({ summary: 'S', acceptance: ['adds', 'keeps'], steps: [step('one')], prompt: 'PROMPT' });
+    return /look at the whole product/.test(t.text) ? json({ verdict: 'good', reason: 'Fine.' }) : json({ verdict: 'accept', reason: 'Fine.' });
+  }, null, { look: async () => ({ text: 'seen', pictures: [], wide: ++looks < 5 ? ['At a phone width of 390 the page is 394 wide, so it scrolls sideways.'] : [] }) });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.ok(f.turns.some((t) => t.role === 'tester' && /- adds\n- keeps/.test(t.text)), 'asked to go through the list');
+    assert.ok(f.turns.some((t) => isPlan(t) && /394 wide/.test(t.text)), 'the measured fault is planned as a fix');
+    assert.deepEqual(run.issues, []);
+  } finally {
+    await f.close();
+  }
+});
+
 test('two fixes, a new plan with a new lead, then the user is asked', async () => {
   const f = await autoFixture((t) => {
     if (t.role === 'worker') return bad(t);

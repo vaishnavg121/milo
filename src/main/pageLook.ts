@@ -11,11 +11,57 @@ export function prototypePage(root: string): string | null {
   return PAGES.map((p) => path.join(root, p)).find((p) => existsSync(p)) || null;
 }
 
-export type PageLook = { text: string; pictures: string[] };
+/** `wide`: where the page scrolls sideways on a phone, which is a fault whoever judges the look. */
+export type PageLook = { text: string; pictures: string[]; wide: string[] };
 /** Milo's own folder in the project; its ignore file keeps it out of Git. */
 export const LOOKS = '.milo';
 const SECTIONS = 5;
 const SIZES = [{ name: 'desktop', width: 1280, height: 800 }, { name: 'phone', width: 390, height: 844 }];
+
+/**
+ * Texts and controls that lie on top of each other, by their words. Models that cannot see pictures, and ones that
+ * look too quickly, still get to know it. Layers above the page, labels in fields and SVG are meant to overlap.
+ */
+const OVERLAPS = `(() => {
+  const parts = [];
+  const layer = (e) => e.closest('dialog,[role=dialog],[role=alert],[role=status],[role=tooltip],[popover]');
+  const floats = (e) => { for (; e && e !== document.body; e = e.parentElement) if (/fixed|sticky/.test(getComputedStyle(e).position)) return true; return false; };
+  const drawn = (e, x, y) => {
+    for (; e && e !== document.body; e = e.parentElement) {
+      const r = e.getBoundingClientRect();
+      if (getComputedStyle(e).overflow !== 'visible' && (x < r.left || x > r.right || y < r.top || y > r.bottom)) return false;
+    }
+    return true;
+  };
+  const control = 'button,input,select,textarea';
+  for (const e of document.body.querySelectorAll('*')) {
+    if (parts.length > 1200) break;
+    if (e.closest('svg,[aria-hidden=true],script,style,option') || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const box = e.matches(control);
+    if (!box && e.closest(control)) continue;
+    const texts = [...e.childNodes].filter((n) => n.nodeType === 3 && n.data.trim());
+    if (!box && !texts.length) continue;
+    if (floats(e)) continue;
+    const name = (box ? e.innerText || e.getAttribute('aria-label') || e.placeholder || e.tagName.toLowerCase() : texts.map((n) => n.data).join(' ')).trim().replace(/\\s+/g, ' ').slice(0, 50);
+    const range = document.createRange();
+    const rects = box ? [e.getBoundingClientRect()] : texts.flatMap((n) => (range.selectNodeContents(n), [...range.getClientRects()]));
+    for (const r of rects) if (r.width > 4 && r.height > 4) parts.push({ e, name, box, r, layer: layer(e) });
+  }
+  const found = new Set();
+  for (let i = 0; i < parts.length && found.size < 6; i++) for (let k = i + 1; k < parts.length && found.size < 6; k++) {
+    const a = parts[i], b = parts[k];
+    if (a.e === b.e || a.layer !== b.layer || a.e.contains(b.e) || b.e.contains(a.e)) continue;
+    const left = Math.max(a.r.left, b.r.left), right = Math.min(a.r.right, b.r.right), top = Math.max(a.r.top, b.r.top), bottom = Math.min(a.r.bottom, b.r.bottom);
+    if (right - left < 6 || bottom - top < 0.4 * Math.min(a.r.height, b.r.height)) continue;
+    if ((a.box || b.box) && (a.e.closest('label') || b.e.closest('label'))) continue;
+    const inside = (x, y) => x.left <= y.left + 1 && x.right >= y.right - 1 && x.top <= y.top + 1 && x.bottom >= y.bottom - 1;
+    if ((a.box && inside(a.r, b.r)) || (b.box && inside(b.r, a.r))) continue;
+    // Both are really drawn there: neither is cut off by a scrolling or closed container.
+    const x = (left + right) / 2, y = (top + bottom) / 2;
+    if (drawn(a.e, x, y) && drawn(b.e, x, y)) found.add('“' + a.name + '” and “' + b.name + '”');
+  }
+  return [...found];
+})()`;
 
 /** The page's own tabs and menu entries, by their words. Runs in the page. */
 const MENU = `(() => {
@@ -75,7 +121,8 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
       late,
     ]);
     const pictures: string[] = [];
-    const narrow: string[] = [];
+    const wide: string[] = [];
+    const overlaps: string[] = [];
     const sections: string[] = [];
     const run = <T>(code: string): Promise<T> => Promise.race([web.executeJavaScript(code), late]);
     const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -88,10 +135,11 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
           window.setContentSize(width, height);
           await pause(400);
           const now = await run<{ full: number; wide: number }>('({ full: document.documentElement.scrollHeight, wide: document.documentElement.scrollWidth })');
-          if (size === 'phone' && now.wide > width + 1) narrow.push(`At a phone width of ${width} ${where} is ${now.wide} wide, so it scrolls sideways.`);
+          if (size === 'phone' && now.wide > width + 1) wide.push(`At a phone width of ${width} ${where} is ${now.wide} wide, so it scrolls sideways.`);
           // The whole page, as far as it is still readable.
           window.setContentSize(width, Math.min(Math.max(now.full, height), 2400));
           await pause(400);
+          for (const pair of await run<string[]>(OVERLAPS)) overlaps.push(`On a ${size}, on ${where}: ${pair}`);
           const image = await Promise.race([web.capturePage(undefined, { stayHidden: true }), late]);
           if (image.isEmpty()) continue;
           await writeFile(path.join(folder, `${prefix}${size}.png`), image.toPNG());
@@ -117,17 +165,18 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
         sections.push(`After a click on “${label}”: ${taken.join(' and ') || 'no picture'}\n${text.trim().slice(0, 700)}`);
       }
     } catch {}
-    return { pictures, text: [
+    return { pictures, wide, text: [
       `Milo opened ${path.relative(root, page).replaceAll('\\', '/')} as a file in a browser window of 1280 by 800.`,
       `Title: ${seen.title || '(none)'}. Buttons, fields and links: ${seen.controls}.`,
       problems.length ? [...new Set(problems)].slice(0, 10).join('\n') : 'No errors in the page.',
-      ...narrow,
+      ...wide,
+      overlaps.length ? `Texts or controls that lie on top of each other (measured, so check each one in its picture or its styles):\n${overlaps.slice(0, 12).map((o) => `- ${o}`).join('\n')}` : '',
       seen.text.trim() ? `Visible text before any click:\n${seen.text.trim()}` : 'The page shows no text.',
       ...sections,
       pictures.length ? `Pictures, in the project folder: ${LOOKS}/desktop.png (1280 wide) and ${LOOKS}/phone.png (390 wide)${sections.length ? ', and the ones named above for the other sections' : ''}. Open them with your tool for reading files or viewing images, if you can see images.` : '',
     ].filter(Boolean).join('\n') };
   } catch (e) {
-    return { pictures: [], text: `Milo tried to open ${path.relative(root, page).replaceAll('\\', '/')} in a browser window, but: ${(e as Error).message.slice(0, 300)}\n${[...new Set(problems)].slice(0, 10).join('\n')}`.trim() };
+    return { pictures: [], wide: [], text: `Milo tried to open ${path.relative(root, page).replaceAll('\\', '/')} in a browser window, but: ${(e as Error).message.slice(0, 300)}\n${[...new Set(problems)].slice(0, 10).join('\n')}`.trim() };
   } finally {
     window.destroy();
   }

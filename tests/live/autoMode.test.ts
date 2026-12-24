@@ -150,7 +150,7 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
       const talks = repo.setting<string[]>(`auto.children/${chatId}`, []).map((id) => ({ title: repo.chat(id).chat.title, messages: repo.chat(id).messages.map((m) => ({ role: m.role, by: m.agentId, model: m.modelId, state: m.state, content: m.content })) }));
       const text = JSON.stringify({ case: name, minutes: Math.round((Date.now() - started) / 6000) / 10, jev: jev?.status().usage || null, run, said: repo.chat(chatId).messages.map((m) => ({ role: m.role, content: m.content })), talks }, null, 2);
       // Shared evidence never carries this computer's user folder.
-      writeFileSync(path.join(evidence, 'run.json'), text.split(JSON.stringify(os.homedir()).slice(1, -1)).join('~'));
+      writeFileSync(path.join(evidence, 'run.json'), [JSON.stringify(os.homedir()).slice(1, -1), os.homedir(), os.homedir().replaceAll('\\', '/')].reduce((t, home) => t.split(home).join('~'), text));
       return run;
     };
     const settle = async () => {

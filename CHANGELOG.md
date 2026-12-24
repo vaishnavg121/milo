@@ -8,6 +8,7 @@
 - Ask much more of the agents. The primary agent now decides on a concrete design and on what "finished" means before it plans the steps, writes far more detailed prompts, and every agent gets that design word for word.
 - Look at the page after every step, and behind its own tabs and menu entries, on a desktop and on a phone. The primary agent judges the pictures together with the checks, so a broken layout goes back at once.
 - Run the test commands of all finished steps again after every new step, so later work cannot quietly break earlier work.
+- Find text and controls that lie on top of each other, and pages that scroll sideways on a phone, by measuring them. The final tester now has to go through every point of the agreed list, and a page that scrolls sideways goes back.
 - Look at the whole product before the final test. For a web page, Milo takes pictures at desktop and phone width, and the primary agent can ask for up to two rounds of polish.
 - See who is on the project: the primary agent and why it was chosen, who works now, on what and for how long, the check that Milo is running with its output, the page as it looks right now, and everyone who has helped.
 - Show the project's page in Milo's own browser as soon as there is one, and bring it up to date after each step.

@@ -97,6 +97,8 @@ export const autoTestSchema = z.object({
   works: z.boolean(),
   summary: z.string().trim().max(4000).default(''),
   issues: z.array(z.object({ title: line(300), detail: z.string().trim().max(3000).default(''), severity: z.enum(['blocker', 'minor']).catch('minor') })).max(20).default([]),
+  /** Each thing that must be true, and how the tester found out. */
+  checked: z.array(line(500)).max(30).catch([]).default([]),
   untested: z.array(line(500)).max(20).default([]),
 });
 export type AutoCheck = z.infer<typeof autoCheckSchema>;

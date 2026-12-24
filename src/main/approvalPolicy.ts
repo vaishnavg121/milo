@@ -335,7 +335,8 @@ async function reviewStep(level: ApprovalLevel, base: string, name: string, args
     return ok();
   }
   if (name === 'node') {
-    const rest = args.filter((a) => !/^(--test|--check|-c)$/.test(a));
+    // Only the reporters that are part of Node: another name would load code.
+    const rest = args.filter((a) => !/^(--test|--check|-c|--test-reporter=(spec|tap|dot)|--test-only|--test-concurrency=\d+|--test-name-pattern=.+)$/.test(a));
     return rest.length ? (/^[^-].*\.[cm]?[jt]s$/i.test(rest[0]) ? ok() : stop(UNKNOWN)) : args.includes('--test') ? ok([]) : stop(UNKNOWN);
   }
   if (/^(python|python3|py)$/.test(name)) {

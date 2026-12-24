@@ -121,6 +121,7 @@ export function polishRequest(run: AutoRun, seen: string | null) {
     section('The page in a browser (facts from Milo)', seen || ''),
     section('The agreed design', run.design || ''),
     section('What must be true of the finished product', list(run.acceptance || [])),
+    'Settle every measured overlap and sideways scroll above first: they are real until you have looked. Then go through the sections one by one, the last as carefully as the first, on both widths. An elegant but timid result is not enough either: where the design promises character, it shows in every section, forms too.',
     'Compare it with the design, the acceptance list and the quality bar: hierarchy, spacing, alignment, type, colour, states, motion, phone width, texts, and whether it feels like one product. Look also for what a first-time user would stumble over.',
     '- "good": you would show this to the user as it is.\n- "improve": give one step that brings it there: a "title", the "goal", and a complete "prompt" with every change, named file by file and value by value. Choose the changes that a user notices most. Everything that works has to go on working.',
     PROMPTS,
@@ -214,8 +215,10 @@ export const stepPrompt = (run: AutoRun, step: AutoStep) =>
   join(section('Project', run.summary || run.statement), section(`This step: ${step.title}`, step.goal));
 
 const TEST_ANSWER = `${ANSWER}
-{"works":true,"summary":"what you tried and what happened","issues":[{"title":"…","detail":"how to see it, and what should happen instead","severity":"blocker|minor"}],"untested":["what you could not try, and why"]}
+{"works":true,"summary":"what you tried and what happened","checked":["one line for each thing that must be true: what, how you tried it, and the result"],"issues":[{"title":"…","detail":"how to see it, and what should happen instead","severity":"blocker|minor"}],"untested":["what you could not try, and why"]}
 "works" is false only if you found that something a user would do does not work. A blocker is something the user asked for that is missing, or that is broken or misleading in ordinary use; everything else is minor. Something that you could not try is neither an issue nor a reason for "works": false: judge it from the code and its tests, and list it in "untested".`;
+export const testAll = (run: AutoRun) =>
+  join('You are the tester, and that was not a full test yet. Go through this list one by one, really try each one (the page’s facts and pictures, its code, a test that uses it as a user would), and look at every section on a phone width as well:', list(run.acceptance || []), `Then give the whole answer again, with one line in "checked" for each, or a line in "untested" with the reason. ${TEST_ANSWER}`);
 export function testRequest(run: AutoRun, page: string | null = null) {
   return join(
     'You are the tester in Milo Auto Mode. Other agents say that this prototype is finished. Find out whether that is true, as a critical user would.',
@@ -229,6 +232,7 @@ export function testRequest(run: AutoRun, page: string | null = null) {
     section('Assumptions the team made (not problems by themselves)', list(run.assumptions)),
     section('The page in a browser (facts from Milo; you cannot click through it yourself)', page || ''),
     section('Steps', stepsText(run)),
+    page ? 'Open every picture that Milo took, if you can see images. Text that runs into other text, controls that are cut off and a page that scrolls sideways are blockers.' : '',
     `Read the code, run the tests and really use the prototype where you can, also with wrong and unusual input; for a web page that saves data, also what happens when it is open in two tabs. You may add tests, as real ones that belong to the project and pass: files cannot be deleted afterwards, so leave no trial files. Do not change the program itself: report the problems. ${POLICY(run.options.installs)} Stop every program that you start.`,
     TEST_ANSWER,
   );

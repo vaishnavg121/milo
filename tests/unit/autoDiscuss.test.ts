@@ -105,7 +105,7 @@ test('a page gets a polish round from the lead, with pictures, and each step is 
     if (/# Now: plan/.test(t.text)) return plan();
     if (/# Now: look at/.test(t.text)) return json(++looks === 1 ? { verdict: 'improve', reason: 'Flat.', title: 'More depth', prompt: 'Add a shadow.' } : { verdict: 'good', reason: 'Lovely.' });
     return json({ verdict: 'accept', reason: 'Good.' });
-  }, null, { look: async () => ({ text: 'Pictures: .milo/desktop.png', pictures: [] }), show: async (_c: string, _p: string, open: boolean) => (shown.push(open), true) });
+  }, null, { look: async () => ({ text: 'Pictures: .milo/desktop.png', pictures: [], wide: [] }), show: async (_c: string, _p: string, open: boolean) => (shown.push(open), true) });
   try {
     execFileSync('git', ['init', '-q'], { cwd: f.folder });
     for (const [k, v] of [['user.name', 'Ada'], ['user.email', 'ada@example.com']]) execFileSync('git', ['config', k, v], { cwd: f.folder });
