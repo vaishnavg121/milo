@@ -65,6 +65,8 @@ import { installCommand } from './cliDiscovery';
 import { assertSafeCursorArguments, cursorEnvironment } from './cursorAcp';
 import { antigravityAccountStatus, type AccountRuntime } from '../shared/accounts';
 import { applicationURL, BROWSER_HOME } from './urlRouting';
+import { plainEnvironment } from './cliRuntimeEnv';
+import { clearRealBrowser, findRealBrowser, openRealBrowser, windowArea, type RealBrowser } from './realBrowser';
 import { AgentService } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
@@ -150,13 +152,35 @@ const preview = new BrowserPreview(() => mainWindow, {
   save: tabs => repository.saveSetting('browser.tabs',tabs),
   restore: () => repository.preferences().browserRestore !== false,
   initialZoom: () => repository.preferences().browserZoom || 1,
+  realBrowser: () => realBrowser()?.name || null,
   // Tests stay off the network.
   home: () => (process.env.MILO_TEST_DATA ? '' : BROWSER_HOME),
 });
+/** Asked every 600 ms by each open tab, so it is looked up once a minute at most. */
+let foundBrowser: { at: number; browser: RealBrowser | null } | null = null;
+let usualBrowser = '';
+function realBrowser() {
+  if (!foundBrowser || Date.now() - foundBrowser.at > 60_000) {
+    foundBrowser = { at: Date.now(), browser: process.platform === 'win32' ? findRealBrowser(usualBrowser) : null };
+    void app.getApplicationInfoForProtocol('https://').then((info) => { if (usualBrowser !== info.path) { usualBrowser = info.path; foundBrowser = null; } }, () => {});
+  }
+  return foundBrowser.browser;
+}
+const realProfiles = () => join(app.getPath('userData'), 'real-browser');
+async function openOutside(id: string, where: 'window' | 'browser') {
+  const url = externalURL(preview.outside(id));
+  if (where === 'browser') { await shell.openExternal(url); return true; }
+  const browser = realBrowser(), page = preview.area(id);
+  if (!browser || !page) throw Error('Install Google Chrome or Microsoft Edge first, or open the page in your own browser.');
+  await openRealBrowser(browser, join(realProfiles(), browser.name.toLowerCase()), url, windowArea(page, screen.getDisplayMatching(page).workArea), plainEnvironment());
+  return true;
+}
 async function openApplicationUrl(value: string, options: {id?:string;fromBrowser?:boolean;external?:boolean} = {}) {
   const route = applicationURL(value, options.fromBrowser);
   const external = options.external || route.kind==='authentication' || (!options.fromBrowser && repository.preferences().browserLinks==='external');
   const insecure = route.kind==='insecure' && !preview.httpApproved(options.id,route.url);
+  // A sign-in address typed into Milo's browser: the tab says where it can open.
+  if (route.kind==='authentication' && options.fromBrowser && options.id && !options.external) { preview.navigate(options.id,route.url); return true; }
   if (route.kind==='authentication' || insecure) {
     const choice = await dialog.showMessageBox(mainWindow!, {
       type:'question',title:route.kind==='authentication'?'Continue authentication?':'Open unencrypted page?',
@@ -841,7 +865,8 @@ async function dispatch(operation: Operation, input: any) {
       return preview.action(input.action, input.url, input.id);
     case 'preview.new': return preview.create();
     case 'preview.tabs': return preview.list();
-    case 'preview.clearData': return preview.clearData();
+    case 'preview.clearData': { await preview.clearData(); await clearRealBrowser(realProfiles()); return true; }
+    case 'preview.outside': return openOutside(input.id, input.where);
     case 'preview.close': return preview.closeTab(input.id);
     case 'preview.bounds':
       return preview.bounds(input);

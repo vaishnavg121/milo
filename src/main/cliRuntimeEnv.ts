@@ -25,6 +25,11 @@ export type RouteCredential =
   | { route: AccountRoute; home: string }
   | { route: 'api-key'; key: string; codexHome?: string };
 
+/** The allowlisted variables only: no key or token that Milo itself was started with. */
+export function plainEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(source).filter(([name, value]) => typeof value === 'string' && ALLOWED.has(name.toLowerCase())));
+}
+
 /**
  * Build a child environment for one runtime process: allowlisted variables only, then the
  * route's own settings. The API key (Claude Code) is added to this child only.
@@ -34,9 +39,7 @@ export function runtimeEnvironment(
   credential: RouteCredential,
   source: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const [name, value] of Object.entries(source))
-    if (typeof value === 'string' && ALLOWED.has(name.toLowerCase())) env[name] = value;
+  const env = plainEnvironment(source);
   // Neither CLI may update itself while Milo drives it; updates stay the user's choice.
   env.DISABLE_AUTOUPDATER = '1';
   if ('home' in credential) {

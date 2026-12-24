@@ -1,10 +1,9 @@
 import { BrowserWindow, WebContentsView, session, Menu } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { previewURL } from './policy';
 import { applicationURL, restorableBrowserURL, browserAddress } from './urlRouting';
 import type { PreviewState, PreviewOperations } from '../shared/browser';
 type SavedTab = { id: string; url: string; title: string; zoom: number; closed?: boolean };
-type Tab = { view: WebContentsView; error: string; /** The page wanted a sign-in that only works in the normal browser. */ signInBlocked: boolean; attached: boolean; popupURL: string | null; httpOrigins: Set<string>; favicon: string | null; faviconFor: string };
+type Tab = { view: WebContentsView; error: string; /** The Google sign-in address this page wanted; it only works in a real browser. */ signIn: string; /** An address that has not shown a page yet. */ asked: string; attached: boolean; popupURL: string | null; httpOrigins: Set<string>; favicon: string | null; faviconFor: string };
 type Options = {
   open?: (url: string, id?: string) => Promise<boolean>;
   openTab?: (url: string) => Promise<boolean>;
@@ -12,10 +11,13 @@ type Options = {
   save?: (tabs: SavedTab[]) => void;
   restore?: () => boolean;
   initialZoom?: () => number;
+  /** The installed browser that can open a window of its own for Milo. */
+  realBrowser?: () => 'Chrome' | 'Edge' | null;
   /** What a new tab opens; nothing when empty. */
   home?: () => string;
 };
-const GOOGLE_SIGN_IN = 'Google does not allow signing in inside apps like Milo. Open this page in your own browser to use your Google account.';
+const GOOGLE_SIGN_IN = 'Google does not allow signing in inside apps like Milo, only in a real browser.';
+const googlePage = (url: string) => /^https:\/\/([\w-]+\.)*(google\.com|youtube\.com)\//i.test(url);
 export class BrowserPreview {
   private tabs = new Map<string, Tab>();
   private stored: SavedTab[] | null = null;
@@ -47,7 +49,7 @@ export class BrowserPreview {
       if(details.resourceType!=='mainFrame')return callback({});
       let blocked=true;
       try {blocked=applicationURL(details.url,true).kind==='authentication';}catch{}
-      if(blocked){const tab=[...this.tabs.values()].find(t=>t.view.webContents.id===details.webContentsId);if(tab)this.blockSignIn(tab);}
+      if(blocked){const tab=[...this.tabs.values()].find(t=>t.view.webContents.id===details.webContentsId);if(tab)this.blockSignIn(tab,details.url);}
       callback({cancel:blocked});
     });
     return (this.isolated = isolated);
@@ -66,29 +68,45 @@ export class BrowserPreview {
     for(const {view} of this.tabs.values())if(view.webContents.getURL())view.webContents.reload();
     return true;
   }
-  /** The page stays where it is: opening Google's own sign-in page elsewhere would not sign anyone in here. */
-  private blockSignIn(tab: Tab) { tab.error=GOOGLE_SIGN_IN;tab.signInBlocked=true; }
+  /** The page stays where it is, and the person chooses a real browser for it. */
+  private blockSignIn(tab: Tab, url: string) { tab.error=GOOGLE_SIGN_IN;tab.signIn=url; }
+  /**
+   * What a real browser opens for this tab. Another site's own page, because its "Continue with Google"
+   * has to start there; Google's pages go straight to their sign-in.
+   */
+  outside(id: string): string {
+    const tab=this.tabs.get(id),page=tab?.view.webContents.getURL()||'';
+    if(!tab?.signIn)return page||tab?.asked||'';
+    if(tab.asked)return tab.asked;
+    return !page||googlePage(page)?tab.signIn:page;
+  }
+  /** Where this tab's page is on the screen. */
+  area(id: string) {
+    const host=this.host(),tab=this.tabs.get(id);if(!host||!tab)return null;
+    const window=host.getContentBounds(),page=tab.view.getBounds();
+    return {x:window.x+page.x,y:window.y+page.y,width:page.width,height:page.height};
+  }
   private ensure(id: string, home = true) {
     const existing = this.tabs.get(id);
     if (existing && !existing.view.webContents.isDestroyed()) return existing;
     if(existing)this.tabs.delete(id);
     if (this.tabs.size >= 8) throw Error('Close a browser tab before opening another (maximum eight).');
     const view = new WebContentsView({ webPreferences: { session:this.profile(),sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,allowRunningInsecureContent:false,navigateOnDragDrop:false,backgroundThrottling:true } });
-    const tab: Tab = {view,error:'',signInBlocked:false,attached:false,popupURL:null,httpOrigins:new Set(),favicon:null,faviconFor:''};
+    const tab: Tab = {view,error:'',signIn:'',asked:'',attached:false,popupURL:null,httpOrigins:new Set(),favicon:null,faviconFor:''};
     this.tabs.set(id,tab);
     const wc = view.webContents;
     wc.setZoomFactor(this.options.initialZoom?.() || 1);
     wc.setWindowOpenHandler(({url})=>{
-      try { const route=applicationURL(url,true);if(route.kind==='authentication')this.blockSignIn(tab);else tab.popupURL=route.url; } catch { tab.error='Blocked unsupported popup.'; }
+      try { const route=applicationURL(url,true);if(route.kind==='authentication')this.blockSignIn(tab,route.url);else tab.popupURL=route.url; } catch { tab.error='Blocked unsupported popup.'; }
       return {action:'deny'};
     });
     const guard=(event: Electron.Event<{isMainFrame:boolean}>,url:string)=>{
       try {
-        const route=applicationURL(previewURL(url),true);
+        const route=applicationURL(url,true);
         if(!event.isMainFrame)return;
         if (route.kind==='authentication' || (route.kind==='insecure'&&!tab.httpOrigins.has(new URL(url).origin))) {
           event.preventDefault();
-          if(route.kind==='authentication'){this.blockSignIn(tab);return;}
+          if(route.kind==='authentication'){this.blockSignIn(tab,route.url);return;}
           tab.error = 'This HTTP page needs confirmation.';
           void this.options.open?.(route.url,id).catch(()=>{tab.error='Navigation could not be completed.';});
         }
@@ -97,19 +115,19 @@ export class BrowserPreview {
     wc.on('will-navigate',guard);wc.on('will-redirect',guard);
     wc.on('will-frame-navigate',event=>{
       if (event.isMainFrame || event.url==='about:blank') return;
-      try { applicationURL(previewURL(event.url),true); }
+      try { applicationURL(event.url,true); }
       catch { event.preventDefault(); }
     });
     wc.on('context-menu',(_event,params)=>{
       if (!params.linkURL) return;
       try { const url=applicationURL(params.linkURL,true).url;Menu.buildFromTemplate([{label:'Open link in new Milo tab',click:()=>{void this.options.openTab?.(url).catch(()=>{tab.error='The new browser tab could not be opened. Close a tab and try again.';});}}]).popup({window:this.host()||undefined}); } catch {}
     });
-    wc.on('did-fail-load',(_event,code,_desc,_url,main)=>{if(main&&code!==-3&&!tab.signInBlocked)tab.error=`Navigation failed (${code}). Check the address or server, then reload.`;});
+    wc.on('did-fail-load',(_event,code,_desc,_url,main)=>{if(main&&code!==-3&&!tab.signIn)tab.error=`Navigation failed (${code}). Check the address or server, then reload.`;});
     wc.on('render-process-gone',()=>{tab.error='Browser renderer stopped. Reload to retry.';});
-    wc.on('did-navigate',()=>this.remember(id));
+    wc.on('did-navigate',()=>{tab.asked='';this.remember(id);});
     wc.on('did-navigate-in-page',()=>this.remember(id));
     wc.on('page-title-updated',()=>this.remember(id));
-    wc.on('did-start-navigation',(_e,_url,inPlace,main)=>{if(main&&!inPlace){tab.error='';tab.signInBlocked=false;tab.favicon=null;tab.faviconFor='';}});
+    wc.on('did-start-navigation',(_e,_url,inPlace,main)=>{if(main&&!inPlace){tab.error='';tab.signIn='';tab.favicon=null;tab.faviconFor='';}});
     wc.on('page-favicon-updated',(_event,icons)=>void this.favicon(tab,icons));
     wc.on('login',(event,_details,_authInfo,callback)=>{event.preventDefault();callback();tab.error='This page requires authentication. Use Open in External Browser.';});
     wc.on('before-input-event',(event,input)=>{
@@ -128,9 +146,9 @@ export class BrowserPreview {
   list() { return [...this.tabs.keys()].map(id=>this.state(id)); }
   httpApproved(id: string | undefined,url:string) {return !!id&&!!this.tabs.get(id)?.httpOrigins.has(new URL(url).origin);}
   navigate(id:string,url:string) {
-    const route=applicationURL(previewURL(url),true);
-    if(route.kind==='authentication')throw Error(GOOGLE_SIGN_IN);
-    const tab=this.ensure(id,false);tab.error='';tab.signInBlocked=false;
+    const route=applicationURL(url,true);
+    const tab=this.ensure(id,false);tab.error='';tab.signIn='';tab.asked=route.url;
+    if(route.kind==='authentication'){this.blockSignIn(tab,route.url);return this.state(id);}
     if(route.kind==='insecure')tab.httpOrigins.add(new URL(route.url).origin);
     void tab.view.webContents.loadURL(route.url).catch(()=>{});
     return this.state(id);
@@ -154,13 +172,13 @@ export class BrowserPreview {
   state(id='browser'): PreviewState {
     const tab=this.tabs.get(id),wc=tab?.view.webContents;
     const live=wc&&!wc.isDestroyed()?wc:null;
-    return {id,url:live?.getURL()||'',title:live?.getTitle()||'',zoom:live?.getZoomFactor()||1,popupURL:tab?.popupURL||null,loading:live?.isLoading()||false,error:tab?.error||'',signInBlocked:tab?.signInBlocked||false,canBack:live?.navigationHistory.canGoBack()||false,canForward:live?.navigationHistory.canGoForward()||false,favicon:tab?.favicon||null};
+    return {id,url:live?.getURL()||'',title:live?.getTitle()||'',zoom:live?.getZoomFactor()||1,popupURL:tab?.popupURL||null,loading:live?.isLoading()||false,error:tab?.error||'',signInBlocked:!!tab?.signIn,realBrowser:this.options.realBrowser?.()||null,canBack:live?.navigationHistory.canGoBack()||false,canForward:live?.navigationHistory.canGoForward()||false,favicon:tab?.favicon||null};
   }
   async action(action: PreviewOperations['preview.action']['input']['action'],url?:string,id='browser') {
     if(action==='hide'){const t=this.tabs.get(id);if(t?.view.webContents.isFocused())this.host()?.webContents.focus();t?.view.setVisible(false);return this.state(id);}
     const tab=this.ensure(id,action!=='open'),wc=tab.view.webContents;
     if(action==='state')return this.state(id);
-    tab.error='';tab.signInBlocked=false;
+    tab.error='';tab.signIn='';
     if(action==='open') { const target=browserAddress(url||'');if(this.options.open)await this.options.open(target,id);else this.navigate(id,target); }
     else if(action==='reload')wc.reload();
     else if(action==='stop')wc.stop();

@@ -21,6 +21,7 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
   const server = createServer((request, response) => {
     if (cleared) afterClear.push(request.headers.cookie || '');
     // A tab still on /login loads again after clearing; that must not count as a new sign-in.
+    if (request.url === '/mail') return void response.writeHead(302, { location: 'https://accounts.google.com/ServiceLogin?continue=x' }).end();
     if (request.url === '/login' && !cleared) response.setHeader('set-cookie', 'session=yes; Max-Age=86400; Path=/; HttpOnly');
     const signedIn = (request.url === '/login' && !cleared) || /session=yes/.test(request.headers.cookie || '');
     response.setHeader('content-type', 'text/html');
@@ -114,6 +115,32 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
     await run("location.href='https://accounts.google.com/ServiceLogin';1");
     await notice.getByRole('button', { name: 'Open in my browser', exact: true }).click();
     await expect.poll(external).toEqual([`http://${site}/login`]);
+    // With Chrome or Edge installed, the first choice is a window of its own, and Milo decides what it opens.
+    await app.evaluate(({ ipcMain }) => {
+      const g = globalThis as any, original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
+      g.outside = [];
+      ipcMain.removeHandler('milo:invoke');
+      ipcMain.handle('milo:invoke', async (e, op, input) => {
+        if (op === 'preview.outside' && input.where === 'window') return g.outside.push(Object.keys(input).sort().join()), { ok: true, value: true };
+        const answer = await original(e, op, input);
+        return op === 'preview.action' && answer.ok ? { ok: true, value: { ...answer.value, realBrowser: 'Chrome' } } : answer;
+      });
+    });
+    await expect(notice).toContainText('Sign in once in a Chrome window that belongs to Milo');
+    await page.screenshot({ path: `${out}/google-window.png` });
+    await notice.getByRole('button', { name: 'Open Chrome window', exact: true }).click();
+    await expect.poll(() => app.evaluate(() => (globalThis as any).outside)).toEqual(['id,where']);
+    // An address that leads straight to Google (as gmail.com does) and Google's own: their button used to be grey or missing.
+    for (const typed of [`http://${site}/mail`, 'https://accounts.google.com/signin']) {
+      await visit(typed);
+      await expect(notice).toContainText('only in a real browser');
+      await notice.getByRole('button', { name: 'Open in my browser', exact: true }).click();
+      await expect.poll(async () => (await external()).at(-1)).toBe(typed);
+    }
+    // Sign-in pages have long addresses.
+    await run(`location.href='/login?state=${'x'.repeat(4000)}';1`);
+    await expect(notice).toHaveCount(0);
+    await expect(address()).toHaveValue(/state=x{4000}$/);
     // The message goes with the next page.
     await visit(`${site}/login`);
     await expect(notice).toHaveCount(0);
