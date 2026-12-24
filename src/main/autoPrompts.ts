@@ -68,7 +68,7 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     'Read the changed files where you need to. Do not take the report’s word for it. This is a prototype: working and complete matters more than perfect.',
     `- "accept": all checks passed and the goal is met. ${next ? `Give the complete prompt for the next step, “${next.title}”.` : 'It was the last step, so no prompt is needed.'}`,
     fixesLeft > 0
-      ? `- "fix": only for something that the goal asks for, or that a user would soon notice. When every check passed and only polish or rare cases are left, accept, and mention them in "reason". Give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
+      ? `- "fix": only for something that the goal asks for, or that a user would soon notice, such as a crash on something they can type or an error that does not say what is wrong. When every check passed and only polish or rare cases are left, accept, and mention them in "reason". Give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
       : '- "fix" is not possible any more for this step.',
     '- "replan": this way does not work. Give new "steps" that replace this step and everything after it, and the complete prompt for the first one.',
     'If a check itself is wrong (not the work), give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',

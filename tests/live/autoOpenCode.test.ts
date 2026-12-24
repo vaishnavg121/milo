@@ -65,6 +65,9 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const port = (server.address() as { port: number }).port;
   const f = await cliServiceFixture({});
+  // Not this computer's own OpenCode sign-ins and provider keys: only the stand-in may be reached.
+  for (const name of ['DATA', 'CONFIG', 'STATE', 'CACHE']) process.env[`XDG_${name}_HOME`] = path.join(f.root, 'opencode', name.toLowerCase());
+  for (const name of Object.keys(process.env)) if (/(API_KEY|TOKEN|SECRET|ACCESS_KEY|CREDENTIALS)/i.test(name)) delete process.env[name];
   project = path.join(f.root, 'project');
   await mkdir(project);
   const model = (id: string, extra = {}) => ({ [id]: { modelID: id, name: id, capabilities: { tools: true, input: ['text'], output: ['text'] }, limit: { context: 200000, output: 512 }, ...extra } });
