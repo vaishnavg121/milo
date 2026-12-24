@@ -68,6 +68,7 @@ export const autoTestSchema = z.object({
   works: z.boolean(),
   summary: z.string().trim().max(4000).default(''),
   issues: z.array(z.object({ title: line(300), detail: z.string().trim().max(3000).default(''), severity: z.enum(['blocker', 'minor']).catch('minor') })).max(20).default([]),
+  untested: z.array(line(500)).max(20).default([]),
 });
 export type AutoCheck = z.infer<typeof autoCheckSchema>;
 export type AutoPlan = z.infer<typeof autoPlanSchema>;
@@ -185,6 +186,8 @@ export type AutoRun = {
   /** Agent turns since the user last said something. */
   turns: number;
   issues: string[];
+  /** What the last final test could not try. */
+  untested?: string[];
   /** Newest last, in plain words. */
   log: { at: string; text: string }[];
 };

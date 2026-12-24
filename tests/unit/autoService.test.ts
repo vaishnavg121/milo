@@ -385,3 +385,21 @@ test('OpenCode does steps only when it is allowed, never leads, and one failing 
     }
   }
 });
+
+test('what a tester could not try is said, but starts no new round', async () => {
+  const f = await autoFixture((t) => {
+    if (t.role === 'tester') return json({ works: false, summary: 'I had no browser.', issues: [], untested: ['Dragging cards: no browser'] });
+    return t.role === 'worker' ? good(t) : isPlan(t) ? plan('one') : json({ verdict: 'accept', reason: 'ok' });
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.equal(f.turns.filter((t) => t.role === 'tester').length, 1);
+    assert.deepEqual(run.issues, []);
+    assert.match(f.said().at(-1)!, /\*\*Not tested\*\*\n- Dragging cards/);
+    assert.doesNotMatch(f.said().at(-1)!, /Known problems/);
+  } finally {
+    await f.close();
+  }
+});

@@ -124,8 +124,8 @@ export const stepPrompt = (run: AutoRun, step: AutoStep) =>
   join(section('Project', run.summary || run.statement), section(`This step: ${step.title}`, step.goal));
 
 const TEST_ANSWER = `${ANSWER}
-{"works":true,"summary":"what you tried and what happened","issues":[{"title":"…","detail":"how to see it, and what should happen instead","severity":"blocker|minor"}]}
-"works" is true only if you ran it and the main things a user would do really work. A blocker is something the user asked for that is missing, or that is broken or misleading in ordinary use; everything else is minor. Something that you could not try is not an issue: say so in the summary, and judge it from the code and its tests.`;
+{"works":true,"summary":"what you tried and what happened","issues":[{"title":"…","detail":"how to see it, and what should happen instead","severity":"blocker|minor"}],"untested":["what you could not try, and why"]}
+"works" is false only if you found that something a user would do does not work. A blocker is something the user asked for that is missing, or that is broken or misleading in ordinary use; everything else is minor. Something that you could not try is neither an issue nor a reason for "works": false: judge it from the code and its tests, and list it in "untested".`;
 export function testRequest(run: AutoRun, page: string | null = null) {
   return join(
     'You are the tester in Milo Auto Mode. Other agents say that this prototype is finished. Find out whether that is true, as a critical user would.',

@@ -251,7 +251,7 @@ export class AutoService {
     if (['finished', 'stopped', 'needs-you'].includes(run.status)) {
       // Something new to plan: what is done stays, what was only planned is planned again.
       for (const s of run.steps) if (s.status !== 'done' && s.status !== 'replaced') s.status = 'replaced';
-      Object.assign(run, { phase: 'plan', current: null, prompt: '', finalRounds: 0, issues: [] });
+      Object.assign(run, { phase: 'plan', current: null, prompt: '', finalRounds: 0, issues: [], untested: [] });
       this.go(run, 'Going on with what you said.');
     }
     return this.view(chatId);
@@ -625,7 +625,9 @@ export class AutoService {
     const minor = answer.ok ? answer.value.issues.filter((i) => i.severity === 'minor').map((i) => i.title) : [];
     if (answer.ok) {
       issues.push(...answer.value.issues.filter((i) => i.severity === 'blocker').map((i) => `${i.title}: ${i.detail}`));
-      if (!answer.value.works && !issues.length) issues.push(answer.value.summary || 'The tester says that it does not work.');
+      run.untested = answer.value.untested;
+      // “I could not try it” is no fault: only a tester who names nothing at all is taken at its word.
+      if (!answer.value.works && !issues.length && !minor.length && !answer.value.untested.length) issues.push(answer.value.summary || 'The tester says that it does not work.');
     }
     step.status = answer.ok ? 'done' : 'failed';
     step.verdict = answer.ok ? answer.value.summary : 'The final test gave no usable result.';
@@ -653,6 +655,7 @@ export class AutoService {
       `**Checked by Milo:** ${checks.join(', ') || 'nothing'}.`,
       tests && `**Final test:** ${tests.verdict}`,
       run.issues.length ? `**Known problems**\n${run.issues.map((i) => `- ${i.split('\n')[0]}`).join('\n')}` : '',
+      run.untested?.length ? `**Not tested**\n${run.untested.map((u) => `- ${u}`).join('\n')}` : '',
       run.assumptions.length ? `**Assumptions**\n${run.assumptions.map((a) => `- ${a}`).join('\n')}` : '',
       `**Agents:** ${used.join(', ')}.`,
       'Tell me what should change, and Auto Mode goes on from here.',
