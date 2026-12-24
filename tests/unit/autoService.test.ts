@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { handoff } from '../../src/main/autoPrompts';
 import { autoFixture, json, step, type Turn } from '../support/autoFixture';
 import type { ConnectionIssue } from '../../src/shared/connections';
 
@@ -316,6 +317,42 @@ test('an agent whose sign-in fails is not offered again, until the user continue
     broken = false;
     f.auto.resume(f.chatId);
     await f.until('finished');
+  } finally {
+    await f.close();
+  }
+});
+
+test('the next agent hears from Milo what the last one did; an agent that comes back hears only what is new', async () => {
+  let reviews = 0;
+  const picks = ['Codex GPT Big', 'Claude Code Haiku', 'Codex GPT Big'];
+  let worked = 0;
+  const f = await autoFixture(
+    (t) => {
+      if (t.role === 'tester') return works;
+      if (t.role === 'worker') return ++worked < 3 ? { ...(bad(t) as object), outcome: 'complete', text: `REPORT-${worked}` } : good(t);
+      if (isPlan(t)) return plan('one');
+      return ++reviews < 3 ? json({ verdict: 'fix', reason: 'It throws.', prompt: `FIX-${reviews}` }) : json({ verdict: 'accept', reason: 'ok' });
+    },
+    async ({ questions, decisionType }) => {
+      const options = (questions.agent as { criteria: Record<string, string> }).criteria;
+      const want = decisionType === 'auto-worker' ? picks[worked] : 'Codex GPT Mini';
+      const choice = Object.keys(options).find((k) => options[k].startsWith(want))!;
+      return { answers: { agent: { type: 'choice', choice, confidence: 1, probabilities: { [choice]: 1 } } }, validation: { ok: true, errors: [] } } as never;
+    },
+  );
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    const [first, second, third] = f.turns.filter((t) => t.role === 'worker');
+    assert.doesNotMatch(first.text, /# Handoff/);
+    assert.match(second.text, /FIX-1[\s\S]*# Handoff[\s\S]*Build one\.[\s\S]*Codex GPT Big[\s\S]*REPORT-1[\s\S]*did not pass[\s\S]*boom-/);
+    assert.equal(third.chatId, first.chatId, 'it goes on in its own conversation');
+    assert.match(third.text, /FIX-2[\s\S]*Since your last turn[\s\S]*Claude Code Haiku[\s\S]*REPORT-2/);
+    assert.doesNotMatch(third.text, /REPORT-1|Build one\./, 'what it already knows is not sent again');
+    const long = structuredClone(run.steps[0]);
+    for (const a of long.attempts) Object.assign(a, { report: 'r'.repeat(20_000), problem: 'p'.repeat(5000), files: Array.from({ length: 200 }, (_, i) => `src/file-${i}.ts`) });
+    assert.ok(handoff(run, long, 0, () => 'Agent').length < 9000, 'short, however much happened');
   } finally {
     await f.close();
   }

@@ -16,7 +16,8 @@ test('a conversation far larger than the old limits goes over whole, uncut by th
     // About 440,000 characters: over the former 200,000-character cut and the former 32,000-token fallback.
     const turns = Array.from({ length: 110 }, (_, i) => [['user', `Question ${i}: ${'why '.repeat(250)}`], ['assistant', `Answer ${i} MARK-${i}. ${'because '.repeat(370)}`]] as [string, string][]).flat();
     const id = chat(turns);
-    const p = await handoffs.prepare(id, undefined, 'claude-code');
+    const p = await handoffs.prepare(id, undefined, 'claude-code', { strategy: 'maximum' });
+    assert.equal(p.suggested, 'smart', 'a long conversation is suggested compact, with the record to look things up');
     assert.ok(p.text.length > 400_000, String(p.text.length));
     assert.equal(p.checkpoint.compression.shortened + p.checkpoint.compression.omitted, 0);
     await handoffs.approve(p.id);
@@ -108,7 +109,7 @@ test('an agent that says the context is too long gets a compact version, and the
   const { f, handoffs, chat } = await setup();
   try {
     const id = chat(Array.from({ length: 60 }, (_, i) => [['user', `Question ${i} ${'why '.repeat(300)}`], ['assistant', `Answer ${i} ${'because '.repeat(400)}`]] as [string, string][]).flat());
-    const p = await handoffs.prepare(id, undefined, 'claude-code');
+    const p = await handoffs.prepare(id, undefined, 'claude-code', { strategy: 'maximum' });
     assert.ok(p.estimate.tokens > 60_000);
     await handoffs.approve(p.id);
     await f.service.send('claude-code', id, undefined, 'Go on.');

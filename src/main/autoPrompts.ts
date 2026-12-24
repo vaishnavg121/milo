@@ -31,10 +31,11 @@ export function leadBrief(run: AutoRun) {
     section('The project so far', run.summary),
     section('Assumptions so far', list(run.assumptions)),
     section('Steps so far', stepsText(run)),
+    section('Files of the finished steps', list(doneSteps(run))),
   );
 }
 
-const PROMPTS = `Prompts are for another agent that knows nothing of this conversation: say what exists, what to build, in which files, how it should behave and look, and how it is checked. Leave the choice of model to Milo.`;
+const PROMPTS = `Prompts are for another agent that knows nothing of this conversation: say what exists, what to build, in which files, how it should behave and look, and how it is checked. Milo adds the finished steps with their files and, for a fix, what was tried and the output of the failed checks, so do not repeat those. Leave the choice of model to Milo.`;
 
 export function planRequest(run: AutoRun) {
   const again = run.steps.some((s) => s.status === 'done');
@@ -67,7 +68,7 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     'Read the changed files where you need to. Do not take the report’s word for it.',
     `- "accept": all checks passed and the goal is met. ${next ? `Give the complete prompt for the next step, “${next.title}”.` : 'It was the last step, so no prompt is needed.'}`,
     fixesLeft > 0
-      ? `- "fix": give the complete prompt for the fix: what is wrong, the evidence and what to change. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
+      ? `- "fix": give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
       : '- "fix" is not possible any more for this step.',
     '- "replan": this way does not work. Give new "steps" that replace this step and everything after it, and the complete prompt for the first one.',
     'If a check itself is wrong (not the work), give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
@@ -77,11 +78,41 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
   );
 }
 
+const names = (files: string[], max = 15) => `${files.slice(0, max).join(', ')}${files.length > max ? ` and ${files.length - max} more` : ''}`;
+const filesOf = (step: AutoStep) => [...new Set(step.attempts.flatMap((a) => a.files))];
+const doneSteps = (run: AutoRun, except?: AutoStep) =>
+  run.steps.filter((s) => s.kind === 'build' && s.status === 'done' && s !== except).map((s) => `${s.title}${filesOf(s).length ? `: ${names(filesOf(s))}` : ''}`);
+
+/**
+ * What passes from one agent to the next, in any direction between services. Milo writes it from its own
+ * records, so it costs no extra model call and does not depend on what an agent remembers to say.
+ * `since` is how many attempts at this step the agent has already seen: its own conversation holds those.
+ */
+export function handoff(run: AutoRun, step: AutoStep, since: number, name: (pick: AutoAttempt['pick']) => string) {
+  const fresh = since === 0;
+  const seen = step.attempts.slice(since);
+  const tries = seen.map((a, i) => {
+    const latest = i === seen.length - 1;
+    const failed = a.checks.filter((c) => c.status !== 'passed');
+    return [
+      `${since + i + 1}. ${name(a.pick)}${a.interrupted ? ' started and was interrupted' : ''}.${a.files.length ? ` Changed: ${names(a.files)}.` : ' No changed files were seen.'}${a.problem ? ` Problem: ${cut(a.problem, 300)}` : ''}`,
+      a.report ? `Its report: ${cut(a.report, latest ? 1800 : 300)}` : '',
+      failed.length ? `Checks that did not pass:\n${failed.map((c) => `- ${checkText(c.check)}: ${c.status}${latest && c.detail ? `\n${c.detail.slice(-1500)}` : ''}`).join('\n')}` : '',
+      latest && a.refused.length ? `Milo refused: ${a.refused.slice(0, 5).map((r) => cut(r, 160)).join('; ')}` : '',
+    ].filter(Boolean).join('\n');
+  });
+  const body = join(
+    fresh && step.attempts.length ? `The step is “${step.title}”: ${cut(step.goal, 1500)}` : '',
+    fresh && doneSteps(run, step).length ? `Finished before this step, with their files:\n${list(doneSteps(run, step))}` : '',
+    tries.length ? `${fresh ? 'Other agents already worked on this step' : 'Since your last turn, other agents worked on this step'}. Go on from what is in the folder instead of starting over:\n${tries.join('\n')}` : '',
+  );
+  return body && `# Handoff, from Milo’s own records\n${body}`;
+}
+
 /** What every working agent hears after the lead's prompt. */
-export function workerRules(run: AutoRun, step: AutoStep, interrupted: boolean) {
+export function workerRules(run: AutoRun, step: AutoStep) {
   return join(
     '---',
-    interrupted ? 'Another agent started this and was interrupted, so part of it may already be there. Look at the folder first and go on from that.' : '',
     `You work in the project folder without the user. ${POLICY(run.options.installs)} If something is refused, find another way.`,
     `Finish the whole step now. Milo then runs these checks itself:\n${list(step.checks.map(checkText))}\nRun them yourself first and fix what fails. Never weaken or fake a test to make it pass. Stop every server or other program that you start.`,
     run.instructions.length ? `The user also said:\n${list(run.instructions.slice(-10))}` : '',

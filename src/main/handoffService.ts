@@ -255,9 +255,17 @@ export class HandoffService {
     return { nativeId: null, since: null };
   }
 
-  /** The strategy Milo suggests: Incremental when the destination already has a synchronized session, else Maximum. */
+  /**
+   * The strategy Milo suggests: only what is new for an agent that already has a session here. For a new
+   * one the whole conversation while it is short, and after that the compact package, because the agent can
+   * look up every word in the conversation record instead of paying for all of it at once.
+   */
   suggestedStrategy(chatId: string, destination: CodingRuntime): HandoffStrategy {
-    return this.destinationSession(chatId, destination).since ? 'incremental' : this.repo.setting<HandoffStrategy>('handoff.strategy', 'maximum');
+    if (this.destinationSession(chatId, destination).since) return 'incremental';
+    const chosen = this.repo.setting<HandoffStrategy | null>('handoff.strategy', null);
+    if (chosen || !this.deps.archive) return chosen || 'maximum';
+    const length = this.repo.chat(chatId).messages.reduce((sum, m) => sum + m.content.length, 0);
+    return length / 4 > this.repo.setting<number>('handoff.budgetTokens', DEFAULT_HANDOFF_BUDGET) ? 'smart' : 'maximum';
   }
 
   private async capture(

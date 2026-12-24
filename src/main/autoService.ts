@@ -6,7 +6,7 @@ import type { ConversationProjects } from './conversationProjects';
 import { AutoRouter, describeModel, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
 import { changedSince, runCheck } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
-import { goOn, leadBrief, planRequest, reviewRequest, stepPrompt, testRequest, unreadable, workerRules } from './autoPrompts';
+import { handoff, goOn, leadBrief, planRequest, reviewRequest, stepPrompt, testRequest, unreadable, workerRules } from './autoPrompts';
 import {
   AUTO_LIMITS,
   AUTO_RUNTIMES,
@@ -452,16 +452,24 @@ export class AutoService {
   private async work(run: AutoRun, signal: AbortSignal) {
     const step = run.steps.find((s) => s.id === run.current)!;
     step.status = 'working';
-    const last = step.attempts.at(-1);
-    const attempt = await this.attempt(run, signal, step, `${run.prompt}\n\n${workerRules(run, step, Boolean(last?.interrupted))}`);
+    const attempt = await this.attempt(run, signal, step, (since) => [run.prompt, handoff(run, step, since, agentName), workerRules(run, step)].filter(Boolean).join('\n\n'));
     this.log(run, `${agentName(attempt.pick)} worked on “${step.title}”.`);
     this.commit(run, signal, { phase: 'check' });
   }
 
+  /**
+   * How many attempts at this step this agent already knows from its own conversation, 0 for none. It also
+   * finds an agent that comes back after another one, as long as its conversation still has room.
+   */
+  private knownBy(step: AutoStep | null | undefined, pick: Pick<AutoPick, 'runtime' | 'route' | 'model'>) {
+    const at = step?.attempts.findLastIndex((a) => !a.interrupted && a.pick.runtime === pick.runtime && a.pick.route === pick.route && a.pick.model === pick.model) ?? -1;
+    if (at < 0) return 0;
+    return (this.repo.setting<number | null>(`auto.context/${step!.attempts[at].chatId}`, null) ?? 0) > LEAD_CONTEXT ? 0 : at + 1;
+  }
+
   /** One turn of a worker or tester on this step. */
-  private async attempt(run: AutoRun, signal: AbortSignal, step: AutoStep, text: string): Promise<AutoAttempt> {
+  private async attempt(run: AutoRun, signal: AbortSignal, step: AutoStep, text: (since: number) => string): Promise<AutoAttempt> {
     const counted = step.attempts.filter((a) => !a.interrupted);
-    const last = step.attempts.at(-1);
     const task: AutoTask = {
       role: step.kind === 'test' ? 'tester' : 'worker',
       title: step.title,
@@ -474,14 +482,16 @@ export class AutoService {
     const pick = await this.router.pick(task, candidates);
     if (signal.aborted) throw new Ended();
     // An agent that already knows this step goes on in the same conversation.
-    const known = last && !last.interrupted && last.pick.runtime === pick.runtime && last.pick.route === pick.route && last.pick.model === pick.model ? last : null;
+    const since = this.knownBy(step, pick);
+    const known = since ? step.attempts[since - 1] : null;
+    const request = text(since);
     if (known) pick.effort = known.pick.effort;
     const attempt: AutoAttempt = {
       pick, chatId: known?.chatId || this.child(run, pick, step.title, 'work'), startedAt: new Date().toISOString(), endedAt: null, report: '', files: [], refused: [], problem: '', interrupted: false, checks: [],
     };
     step.attempts.push(attempt);
     this.log(run, `“${step.title}” goes to ${agentName(pick)}. ${pick.why}`);
-    const { result, refused } = await this.turn(run, signal, pick, attempt.chatId, text);
+    const { result, refused } = await this.turn(run, signal, pick, attempt.chatId, request);
     const project = this.deps.projects.get(run.chatId);
     const root = project.kind === 'folder' && project.available ? project.path : null;
     // File systems keep times less exactly than the clock does.
@@ -586,7 +596,7 @@ export class AutoService {
     };
     if (!run.steps.includes(step)) run.steps.push(step);
     run.current = step.id;
-    const attempt = await this.attempt(run, signal, step, testRequest(run));
+    const attempt = await this.attempt(run, signal, step, () => testRequest(run));
     let answer = readAnswer(attempt.report, autoTestSchema);
     if (!answer.ok && !attempt.problem) {
       const { result } = await this.turn(run, signal, attempt.pick, attempt.chatId, unreadable(answer.error));
@@ -646,7 +656,6 @@ export class AutoService {
     const agents = await this.agents(run);
     this.agentsRead = { at: Date.now(), value: agents, key: JSON.stringify(run.accounts) };
     const attempts = run.steps.filter((s) => s.kind === 'build').flatMap((s) => s.attempts).filter((a) => !a.interrupted);
-    const last = step?.attempts.at(-1);
     const out: AutoCandidate[] = [];
     for (const agent of agents) {
       const { runtime } = agent;
@@ -671,12 +680,13 @@ export class AutoService {
           if ((runtime === 'claude-code' && m.id === 'default') || run.excluded.includes(`${runtime}/${route}/${m.id}`)) continue;
           const own = attempts.filter((a) => a.pick.runtime === runtime && a.pick.model === m.id);
           const good = own.filter((a) => a.checks.length && !a.problem && a.checks.every((c) => c.status === 'passed')).length;
-          const knows = last && !last.interrupted && last.pick.runtime === runtime && last.pick.route === route && last.pick.model === m.id;
+          const since = this.knownBy(step, { runtime, route, model: m.id });
+          const knows = since ? step!.attempts[since - 1] : null;
           out.push({
             runtime, route, model: m.id, modelName: m.name.replace(/ \(alias\)$/, ''), ...describeModel(runtime, m), efforts: m.efforts,
             usedPercent: used.length ? Math.max(...used) : null,
             contextWindow: this.repo.setting<number | null>(`cliRuntime.window/${runtime}/${m.id}`, null),
-            session: knows ? { chatId: last.chatId, contextPercent: this.repo.setting<number | null>(`auto.context/${last.chatId}`, null) } : null,
+            session: knows ? { chatId: knows.chatId, contextPercent: this.repo.setting<number | null>(`auto.context/${knows.chatId}`, null) } : null,
             passed: good, failed: own.length - good,
           });
         }
