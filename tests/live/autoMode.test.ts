@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import os from 'node:os';
@@ -24,7 +24,21 @@ import { AutoService } from '../../src/main/autoService';
 const live = process.env.MILO_LIVE_AUTO === '1';
 const hours = Number(process.env.MILO_LIVE_AUTO_HOURS || 8);
 const node = (cwd: string, ...args: string[]) => execFileSync(process.execPath, args, { cwd, encoding: 'utf8', timeout: 60_000 }).trim();
-const files = (dir: string) => readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => !/node_modules|\.git/.test(f));
+/** Folders that a sandboxed test made can stay closed to this user. */
+const readable = (f: string) => {
+  try {
+    if (statSync(f).isDirectory()) readdirSync(f);
+    return true;
+  } catch {
+    console.log(`Not copied, no access: ${path.basename(f)}`);
+    return false;
+  }
+};
+const files = (dir: string, under = ''): string[] =>
+  readdirSync(path.join(dir, under)).filter((n) => !/^(node_modules|\.git)$/.test(n) && readable(path.join(dir, under, n))).flatMap((n) => {
+    const f = path.join(under, n);
+    return statSync(path.join(dir, f)).isDirectory() ? files(dir, f) : [f];
+  });
 
 type Case = { statement: string; installs?: boolean; feedback?: string; before?: (dir: string) => void; accept?: (dir: string) => void };
 /** `accept` is the harness's own check: no agent has seen it. */
@@ -149,7 +163,7 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
       assert.ok(files(project).length, 'something was built');
     } finally {
       save();
-      if (existsSync(project)) cpSync(project, path.join(evidence, 'project'), { recursive: true, filter: (f) => !/node_modules|\.git([\\/]|$)/.test(f) });
+      if (existsSync(project)) cpSync(project, path.join(evidence, 'project'), { recursive: true, filter: (f) => !/node_modules|\.git([\\/]|$)/.test(f) && readable(f) });
       auto.close();
       cli.close();
       approvals.close();

@@ -70,13 +70,16 @@ async function inside(root: string, base: string, paths: string[]) {
   for (const given of paths) {
     // Git Bash writes C:\ as /c/.
     const item = process.platform === 'win32' ? given.replace(/^\/([a-z])(?=\/|$)/i, '$1:') : given;
-    const p = path.isAbsolute(item) ? path.relative(root, item) || '.' : item;
+    const named = path.isAbsolute(item) ? path.relative(root, item) || '.' : item;
+    // Windows opens `.env ` and `.env.` as .env, so the check uses the name that it would open.
+    const parts = named.split(/([\\/])/).map((s) => (s === '.' || s === '..' ? s : s.replace(/[ .]+$/, '')));
+    if (named.split(/([\\/])/).some((s, n) => s && !parts[n])) return false;
+    const p = parts.join('');
     if (/^~/.test(p) || SECRET_FILES.test(p)) return false;
     // A wildcard could match a protected name such as .env.
     if (/(^|[\\/])\.[^\\/]*[*?[]/.test(p)) return false;
-    // Windows opens `.env ` and `.env.` as .env, and short names such as GIT~1 as the long one.
-    // A number such as `100.` names nothing protected.
-    if (p.split(/[\\/]/).some((s) => (s !== '.' && s !== '..' && /[ .]$/.test(s) && !/^\d+\.$/.test(s)) || /~\d/.test(s))) return false;
+    // Short names such as GIT~1 stand for the long one.
+    if (/~\d/.test(p)) return false;
     if (!(await acpResourceAllowed(root, path.resolve(path.isAbsolute(item) ? root : base, p.replace(/[*?"<>|]/g, '_'))))) return false;
   }
   return true;
