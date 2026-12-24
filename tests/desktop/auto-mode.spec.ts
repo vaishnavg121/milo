@@ -93,6 +93,8 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await writeFile(path.join(project, 'index.html'), '<!doctype html><title>Tips</title><body style="background:#fbf6ec;font:20px sans-serif;padding:40px"><h1>Split the bill</h1><p>48.00</p></body>');
     await expect(page.locator('.has-dock')).toBeVisible({ timeout: 20_000 });
     await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL()).filter((u) => u.startsWith('http://127.0.0.1')).length), { timeout: 20_000 }).toBe(1);
+    // Its page never shares a session with the sites the user is signed in to.
+    expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((w) => w.getURL().startsWith('http://127.0.0.1'))!.session.getStoragePath())).toContain('milo-project');
     delay(200);
     await expect(page.getByRole('region', { name: 'How it looks' }).getByRole('img')).toHaveCount(2, { timeout: 40_000 });
     await shot('auto-browser');

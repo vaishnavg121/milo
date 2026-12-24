@@ -130,9 +130,8 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
         {state?.loading && <span className="browser-loading" role="progressbar" aria-label="Loading page" />}
       </form>
       {(error || state?.error) && (
-        <div className={`browser-notice ${state?.signInBlocked && !error ? '' : 'is-error'}`} role="alert">
+        <div className="browser-notice is-error" role="alert">
           <span>{error || state?.error}</span>
-          {state?.signInBlocked && !error && <Button disabled={!state.url} onClick={openOutside}>Open in my browser</Button>}
           <button type="button" aria-label="Dismiss message" title="Dismiss" onClick={() => void act('dismiss')}><X size={14} aria-hidden="true" /></button>
         </div>
       )}

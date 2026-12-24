@@ -381,7 +381,7 @@ export function SettingsView({
               </SettingsRow>
               <SettingsRow
                 title="Saved logins"
-                description="Sites you sign in to stay signed in after a restart. Google accounts can only sign in from your normal browser."
+                description="Sites you sign in to, Google included, stay signed in after a restart."
               >
                 <Button
                   data-tone="destructive"

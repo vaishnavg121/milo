@@ -6,8 +6,6 @@ export type PreviewState = {
   title: string;
   loading: boolean;
   error: string;
-  /** The page wanted a sign-in that only works in the normal browser (Google). */
-  signInBlocked?: boolean;
   canBack: boolean;
   canForward: boolean;
   /** The page's own icon as a small image data URL, fetched once per page by Milo (or null). */

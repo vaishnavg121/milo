@@ -19,7 +19,7 @@ import {
 import { join, dirname, isAbsolute, normalize, resolve, relative, extname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { Repository } from './database';
 import {
@@ -845,7 +845,10 @@ async function dispatch(operation: Operation, input: any) {
       return preview.action(input.action, input.url, input.id);
     case 'preview.new': return preview.create();
     case 'preview.tabs': return preview.list();
-    case 'preview.clearData': return preview.clearData();
+    case 'preview.clearData':
+      // A preview build (a.11) kept Google sign-ins in a Chrome profile of its own.
+      await rm(join(app.getPath('userData'), 'chrome-window'), { recursive: true, force: true }).catch(() => {});
+      return preview.clearData();
     case 'preview.close': return preview.closeTab(input.id);
     case 'preview.bounds':
       return preview.bounds(input);
@@ -1565,7 +1568,7 @@ if (ownInstance)
           const shown = known && autoTab?.chatId === chatId ? known.id : null;
           if (!shown && !open) return false;
           const url = await autoPreview.open(page);
-          const id = shown || preview.create(false).id;
+          const id = shown || preview.create(false, true).id;
           autoTab = { id, chatId };
           preview.navigate(id, url);
           if (open) toolLaunches.add({ id, request: randomUUID(), kind: 'browser', title: 'Your project' });

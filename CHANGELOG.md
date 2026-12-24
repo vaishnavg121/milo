@@ -9,9 +9,16 @@
 - Look at the whole product before the final test. For a web page, Milo takes pictures at desktop and phone width, and the primary agent can ask for up to two rounds of polish.
 - See who is on the project: the primary agent and why it was chosen, who works now, on what and for how long, the check that Milo is running with its output, the page as it looks right now, and everyone who has helped.
 - Show the project's page in Milo's own browser as soon as there is one, and bring it up to date after each step.
+- Keep the page that agents build in a browser session of its own: it never sees the sites you are signed in to.
 - Save each finished step in the project's Git history, on this computer only and under your name. In a project that already has a history, Milo works on a branch of its own, and it leaves Git alone while you have changes of your own there.
 - Use free models only, if you like: OpenCode's free models can then lead a project too. No Codex or Claude plan is used.
 - Say which option came second when Jev chooses a model.
+
+## 0.11.0-stage-a.11.1
+
+- Sign in to Google in Milo's own browser, on Google's pages and with "Continue with Google" on other sites. Milo used to block this. You stay signed in after a restart.
+- Open a site's sign-in window inside the same browser tab. When it closes, the page is back and signed in. Back closes it too.
+- Fix sites whose sign-in addresses are longer than 2,048 characters: Milo's browser blocked them.
 
 ## 0.11.0-stage-a.10
 
