@@ -1,0 +1,250 @@
+import { createHash } from 'node:crypto';
+import type { AgentModel } from '../shared/agent';
+import type { AutoRuntime } from '../shared/auto';
+import type { ConnectionIssue } from '../shared/connections';
+import type { CliModel, CliRoute } from '../shared/runtimes';
+import type { Repository } from './database';
+import { AgentRepository } from './agentRepository';
+import { AgentService } from './agentService';
+import type { CliRuntimeService, TurnResult, Unattended } from './cliRuntimeService';
+import type { ConversationProjects } from './conversationProjects';
+import type { ExecutionLeases } from './executionLeases';
+import { OpenCodeConnection } from './opencodeConnection';
+import { ProjectIntelService } from './projectIntelService';
+import { WorkspaceService } from './workspace';
+
+/** A turn in which nothing happens for this long is over: OpenCode repeats a refused request for ever. */
+const QUIET_MS = 6 * 60_000;
+/** A model that says nothing at all at first is given up sooner. */
+const SILENT_MS = 2 * 60_000;
+/** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
+const ANSWER_MS = 20_000;
+const ANSWER_VALID_MS = 30 * 60_000;
+const MOST_ASKED = 16;
+const MOST_MODELS = 6;
+
+type Cli = Pick<CliRuntimeService, 'status' | 'models' | 'namedAccounts' | 'sendAndWait' | 'stop' | 'live'>;
+/** What Auto Mode needs from any agent. Codex and Claude Code answer through CliRuntimeService. */
+export type AutoAgents = {
+  namedAccounts: (runtime: AutoRuntime) => { route: CliRoute; name: string }[];
+  status: (runtime: AutoRuntime, refresh: boolean, route: CliRoute) => Promise<Pick<Awaited<ReturnType<Cli['status']>>, 'rateLimits'> & { account: { signedIn: boolean; expired?: boolean }; gate: { executionEnabled: boolean; reason: string; workEnabled: boolean; workReason: string } }>;
+  /** `chatId` is the Auto conversation: OpenCode lists models for its project folder. */
+  models: (runtime: AutoRuntime, route: CliRoute, chatId: string) => Promise<CliModel[]>;
+  sendAndWait: (runtime: AutoRuntime, chatId: string, text: string) => Promise<TurnResult>;
+  stop: (chatId: string, reason: string) => Promise<unknown>;
+  live: (chatId: string) => { doing: string | null } | null;
+};
+
+/**
+ * Models that cost nothing by OpenCode's own price list, can use tools and are set up. Best known first.
+ * OpenCode also lists free models of its own service to everyone: they count only once the user connected it.
+ */
+export function freeModels(models: AgentModel[]): AgentModel[] {
+  const rank = (m: AgentModel) => (m.favorite ? 4 : 0) + (m.recentAt ? 2 : 0) + (m.readiness === 'VERIFIED' ? 2 : 0) + Math.min(1, (m.contextLimit || 0) / 1_000_000);
+  return models
+    .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && m.inputCost === 0 && m.outputCost === 0 && ['CONFIGURED', 'VERIFIED'].includes(m.readiness) && m.capabilities.tools === true && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
+    .sort((a, b) => rank(b) - rank(a))
+    .slice(0, MOST_ASKED);
+}
+
+/**
+ * Auto Mode's own OpenCode. It is a second, separate OpenCode program for the run's project folder, so the
+ * session the user has open is never moved, and it ends with the run. It works only as a worker or tester:
+ * its Chat mode has no tools, so it could not read a project as lead.
+ */
+export class AutoOpenCode {
+  private agent: AgentService | null = null;
+  private folder = '';
+  private workspaceId = '';
+  private asked = new Map<string, { at: number; answers: boolean }>();
+  private running: { chatId: string; stopped: string } | null = null;
+
+  constructor(
+    private repo: Repository,
+    private deps: {
+      projects: Pick<ConversationProjects, 'get'>;
+      unattended: (chatId: string) => Unattended | null;
+      connection?: () => OpenCodeConnection;
+      leases?: ExecutionLeases;
+    },
+  ) {}
+
+  private make = () => this.deps.connection?.() || new OpenCodeConnection();
+  private found: Promise<{ installed: boolean; compatible: boolean; version: string }> | null = null;
+  installation() {
+    return (this.found ||= this.make().inspect());
+  }
+
+  private async open(chatId: string) {
+    const project = this.deps.projects.get(chatId);
+    if (project.kind !== 'folder' || !project.available) throw Error('The project folder is not available any more.');
+    if (this.folder !== project.path) await this.close();
+    if (!this.agent) {
+      // A workspace of its own with the same path checks; the user's open folder does not change.
+      const id = `auto-${createHash('sha256').update(project.path.toLowerCase()).digest('hex').slice(0, 24)}`;
+      const state = { recent: [{ id, path: project.path, name: project.name, openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
+      const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
+      this.folder = project.path;
+      this.workspaceId = id;
+      this.agent = new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, undefined, { unattended: this.deps.unattended });
+    }
+    const agent = this.agent;
+    if (agent.snapshot(this.workspaceId).phase !== 'ready') {
+      await agent.connect(this.workspaceId);
+      // Just after its start OpenCode has not read every provider yet, so it is asked once more.
+      await new Promise((r) => setTimeout(r, 700));
+      const state = await agent.connect(this.workspaceId);
+      if (state.phase !== 'ready') throw Error(state.error || 'OpenCode did not start.');
+    }
+    return agent;
+  }
+
+  async models(chatId: string): Promise<CliModel[]> {
+    const agent = await this.open(chatId);
+    let { catalogue } = agent.snapshot(this.workspaceId);
+    let free = freeModels(catalogue.models);
+    for (let tries = 0; !free.length && tries < 4; tries++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      ({ catalogue } = await agent.connect(this.workspaceId));
+      free = freeModels(catalogue.models);
+    }
+    if (!free.length) throw Error('No free model with tools is connected in OpenCode.');
+    const key = (m: AgentModel) => `${m.providerId}/${m.id}`;
+    const unknown = free.filter((m) => !(Date.now() - (this.asked.get(key(m))?.at ?? 0) < ANSWER_VALID_MS));
+    if (unknown.length) {
+      const quick = await agent.answering(this.workspaceId, unknown, ANSWER_MS);
+      for (const m of unknown) this.asked.set(key(m), { at: Date.now(), answers: quick.has(key(m)) });
+    }
+    free = free.filter((m) => this.asked.get(key(m))!.answers).slice(0, MOST_MODELS);
+    if (!free.length) throw Error('None of the free models connected in OpenCode answered just now.');
+    return free.map((m) => ({
+      id: `${m.providerId}/${m.id}`,
+      name: m.name,
+      description: `Free by OpenCode’s price list, from ${catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId}. It uses no Codex or Claude plan; how well it works is less certain.`,
+      efforts: m.variants,
+      defaultEffort: null,
+      verified: m.readiness === 'VERIFIED',
+      images: false,
+      contextWindow: m.contextLimit,
+    })) as CliModel[];
+  }
+
+  busy(chatId: string) {
+    return this.running?.chatId === chatId;
+  }
+
+  live(chatId: string) {
+    return this.running?.chatId === chatId ? this.agent?.live(chatId) || null : null;
+  }
+
+  async stop(chatId: string, reason: string) {
+    if (this.running?.chatId !== chatId) return;
+    this.running.stopped = reason;
+    const session = this.agent?.snapshot(this.workspaceId, chatId).selected;
+    if (session) await this.agent!.stop(this.workspaceId, session.id).catch(() => {});
+  }
+
+  async sendAndWait(chatId: string, text: string): Promise<TurnResult> {
+    if (this.running) throw Error('OpenCode is still working on another step.');
+    const running = (this.running = { chatId, stopped: '' });
+    let key = '';
+    try {
+      const agent = await this.open(chatId);
+      if (this.deps.leases) {
+        key = ProjectIntelService.key(this.folder);
+        const claim = this.deps.leases.acquire(key, chatId, 'opencode', { persist: false });
+        if (!claim.ok) {
+          key = '';
+          throw Error(claim.reason);
+        }
+      }
+      const id = this.workspaceId;
+      const store = new AgentRepository(this.repo);
+      const known = store.byChat(chatId);
+      // The user may have opened it since: it comes back for this turn.
+      if (known && known.workspaceId !== id) store.move(known.id, id);
+      if (known) await agent.resume(id, known.id);
+      else {
+        const choice = this.repo.setting<{ model: string; effort?: string }>(`cliRuntime.choice/${chatId}/opencode`, { model: '' });
+        const slash = choice.model.indexOf('/');
+        const agents = agent.snapshot(id).catalogue.agents;
+        await agent.create({
+          workspaceId: id, chatId, projectId: this.repo.chat(chatId).chat.projectId, title: this.repo.chat(chatId).chat.title, interfaceMode: 'work',
+          providerId: choice.model.slice(0, slash), modelId: choice.model.slice(slash + 1), variantId: choice.effort || null,
+          agentId: (agents.find((a) => a.id === 'build') || agents[0]).id,
+        });
+      }
+      const session = () => agent.snapshot(id, chatId);
+      const before = new Set(session().messages.map((m) => m.id));
+      if (running.stopped) return this.result(session(), before, running.stopped);
+      if (!(await agent.prompt(id, session().selected!.id, text))) return this.result(session(), before, '');
+      let seen = '';
+      let changed = Date.now();
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 400));
+        // This also answers the requests that wait for an approval.
+        await agent.reconcile(true);
+        const s = session();
+        const state = s.selected?.state;
+        const fresh = s.messages.filter((m) => !before.has(m.id));
+        const answered = fresh.some((m) => m.role === 'assistant');
+        if (!['running', 'permission', 'stopping'].includes(state || '') && (answered || state !== 'idle' || Date.now() - changed > 15_000)) return this.result(s, before, running.stopped);
+        const now = JSON.stringify(fresh.map((m) => [m.content.length, (m.toolEvents as { status?: string }[]).map((t) => t.status)]));
+        if (now !== seen) {
+          seen = now;
+          changed = Date.now();
+        } else if (Date.now() - changed > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? QUIET_MS : SILENT_MS)) {
+          await agent.stop(id, s.selected!.id).catch(() => {});
+          return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('OpenCode’s model did not answer any more.') };
+        }
+      }
+    } finally {
+      this.running = null;
+      if (key) this.deps.leases!.release(key, chatId);
+    }
+  }
+
+  private result(s: ReturnType<AgentService['snapshot']>, before: Set<string>, stopped: string): TurnResult {
+    const said = s.messages.filter((m) => m.role === 'assistant' && !before.has(m.id));
+    const text = said.map((m) => m.content.trim()).filter(Boolean).join('\n\n');
+    const usage = s.selected?.contextUsage;
+    const limit = s.catalogue.models.find((m) => m.providerId === s.selected?.providerId && m.id === s.selected?.modelId)?.contextLimit ?? null;
+    const state = s.selected?.state;
+    const outcome = stopped || state === 'interrupted' ? 'stopped' : state === 'idle' && text ? 'complete' : 'error';
+    return {
+      outcome,
+      text,
+      issue: outcome === 'error' ? unusable(s.selected?.error || s.error || 'OpenCode ended without an answer.') : null,
+      usage: { inputTokens: null, outputTokens: null, totalTokens: null, contextTokens: usage?.used ?? null, contextWindow: limit },
+      files: s.changes.map((c) => c.file),
+    };
+  }
+
+  /** Ends the OpenCode program. Its conversations stay and can go on later. */
+  async close() {
+    const agent = this.agent;
+    this.agent = null;
+    this.folder = '';
+    if (agent) await agent.disconnect().catch(() => {});
+  }
+}
+
+/** One free model that fails says nothing about the others: only this one is left out for the rest of the run. */
+const unusable = (message: string): ConnectionIssue => ({ kind: 'unavailable', title: 'Model not available', message, status: null, retryAfterSeconds: null, resetAt: null });
+
+/** Codex, Claude Code and OpenCode behind one set of calls. */
+export function autoAgents(cli: Cli, openCode: AutoOpenCode): AutoAgents {
+  return {
+    namedAccounts: (runtime) => (runtime === 'opencode' ? [{ route: 'subscription', name: 'OpenCode' }] : cli.namedAccounts(runtime)),
+    status: async (runtime, refresh, route) => {
+      if (runtime !== 'opencode') return cli.status(runtime, refresh, route);
+      const found = await openCode.installation();
+      const reason = !found.installed ? 'Not installed.' : !found.compatible ? `OpenCode ${found.version} is not supported.` : '';
+      return { rateLimits: [], account: { signedIn: true }, gate: { executionEnabled: !reason, reason, workEnabled: !reason, workReason: reason } };
+    },
+    models: (runtime, route, chatId) => (runtime === 'opencode' ? openCode.models(chatId) : cli.models(runtime, route)),
+    sendAndWait: (runtime, chatId, text) => (runtime === 'opencode' ? openCode.sendAndWait(chatId, text) : cli.sendAndWait(runtime, chatId, text)),
+    stop: async (chatId, reason) => void (await Promise.all([openCode.stop(chatId, reason), cli.stop(chatId, reason)])),
+    live: (chatId) => openCode.live(chatId) || cli.live(chatId),
+  };
+}

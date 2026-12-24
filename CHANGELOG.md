@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.11.0-stage-a.10
+
+- Add Auto Mode, next to Chat and Work. Describe a project, choose its folder and press Start: a lead agent plans it and writes the prompts, Codex and Claude Code do the steps, Milo runs the checks itself, and another agent tests the finished prototype. You see it when it is ready, and your feedback starts the next round.
+- Let Jev choose the lead and the model for each step from all your signed-in Codex and Claude accounts, by ability, plan usage, context left and results so far. Without a Jev key, Milo chooses with fixed rules.
+- Fix problems without you: a failed check goes back with its real output, up to twice, then a new lead plans that part differently. Auto Mode asks you only for something it cannot do without you.
+- When a plan limit is reached, go on with the other service, or wait and continue after the reset. Milo does not move the work to a second account of the same service by itself; you can choose the account at any time.
+- Let OpenCode's free models do steps and tests in Auto Mode too, next to Codex and Claude Code. A switch next to Start turns this off. Models with a price are never used.
+- Hand work from one agent to the next as a short list of facts: the goal, what is finished, what was tried and what failed. An agent that comes back hears only what is new.
+- In normal chats, suggest a compact handoff once a conversation is long (about 16,000 tokens), with the full record as a file the next agent can search. Short conversations still go over whole, and Maximum context can always be chosen.
+- Open a finished web page once, unseen, and tell the tester what it showed and which errors it had.
+- Refuse what would need your approval while Auto Mode works, such as deleting, pushing, or anything outside the project folder. Installing npm packages is a switch next to Start, off at first.
+- Show Claude Code's plan limits, as far as it reports them, and count its context from the last request instead of adding up a whole turn.
+
+## 0.11.0-stage-a.9
+
+- Use several of your own ChatGPT accounts in Codex and several Claude accounts in Claude Code. Add and name them in Settings > AI & Agents, sign in through each agent's own sign-in page in your normal browser, and choose one per conversation. Conversations on different accounts can run at the same time, and each uses only its own account's limits.
+- Continue a conversation on another account of the same agent: it gets the whole saved conversation. Milo never changes account by itself, and it says so when an account is signed out or was removed.
+- Copy the sign-in link of a Codex or Claude account and open it in any browser, such as a private window. For Codex you can do this without opening your normal browser first.
+- Merge the rows stacked above the work tools. A page in Milo's browser now has three rows above it (tools, tabs and address) instead of about seven. Less used actions, such as Copy URL, zoom, Reopen closed tab and Undo docking, are in the "..." menus.
+- Say plainly that Google does not allow signing in inside Milo's browser, and offer to open the page you were on in your own browser. Until now Milo opened Google's sign-in page there, which did nothing useful when you were already signed in.
+- Round the corners of the whole app a little more, on one shared scale.
+- Give buttons, menus, dialogs, switches, messages and notices a short springy movement. It plays once and stops, and it is off when you or Windows ask for reduced motion. Turning off the background's motion no longer turns these off too.
+- Include 12 more open fonts with Milo: Comic Relief, Comic Mono, Nunito, Quicksand, Fredoka, Poppins, Atkinson Hyperlegible, Lora, Shantell Sans, Caveat, Cascadia Code and Fira Code. Settings > Appearance > Typography now starts with one-click samples, Comic Sans among them. Where Comic Sans MS is not installed, Comic Relief takes its place: it has the same look and letter widths.
+- Keep long projects together. Your instructions from the whole conversation now go to the next agent as standing rules first, oldest and newest; before, only the latest 80 went, so a long project could lose its first ones without a word. The conversation record starts with all of them and with your decisions, and Milo says how many did not fit.
+- Repeat your instructions, decisions and plan to an agent after it summarised its own long session (Codex, Claude Code and OpenCode do this by themselves when their memory is full).
+- Give your project notes to every agent at the start of each conversation in that project, and again when you change them. Before, they only went along with a switch, and could be cut there. "Remember for this project" under a message you sent adds one.
+- Shorten an agent's older reply to its opening and its conclusion instead of only its first line.
+- Use about half the processor time while clicking around: shorter springs, button colours that change at once, icons that no longer move, and a moving background that holds still while something bounces.
+- Show focus on the whole message box, so the outline no longer touches the Send button.
+- Show attached files above the text, in the message box and in sent messages, as cards with an icon and size.
+- Cancel a Codex sign-in that was left open in the browser. Until now Milo waited up to ten minutes for it.
+- Turn on Codex's Windows sandbox for added accounts and API keys, and send nothing when it is not ready. An API key used Codex without this sandbox before.
+- Make the moving background much cheaper: it now draws about 12 frames a second instead of the screen's full rate, which kept most of a processor core busy, and it rests after 20 seconds when you work in another window.
+- Stop showing "Local notes" above a conversation with an agent, where it looked like the conversation's status. The button now says "Write a note".
+
 ## 0.11.0-stage-a.8
 
 - Give the next agent the whole conversation when you switch, as far as its window allows (up to 900,000 characters, before it was about 130,000), with command output, file changes and attached documents. With your permission it also gets a file with the full record, which it can search when it needs more.

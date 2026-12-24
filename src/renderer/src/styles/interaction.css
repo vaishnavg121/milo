@@ -7,13 +7,17 @@
   /* Motion: feedback is immediate; nothing here delays an action. */
   --motion-hover: 90ms;
   --motion-press: 55ms;
-  --motion-release: 150ms;
-  --motion-menu: 130ms;
-  --motion-dialog: 180ms;
+  /* Short on purpose: at 165 Hz every extra frame of a spring costs processor time. */
+  --motion-release: 220ms;
+  --motion-menu: 220ms;
+  --motion-dialog: 420ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* A short settle with a hint of overshoot: clicky, not bouncy. */
-  --ease-settle: cubic-bezier(0.3, 1.35, 0.55, 1);
-  --press-scale: 0.965;
+  /* Springs (damped oscillation, sampled): a small bounce for things you press or open, and a
+     softer settle for larger surfaces. Both reach their place early, so nothing feels slow. */
+  --spring: linear(0, 0.074, 0.249, 0.463, 0.673, 0.85, 0.983, 1.069, 1.114, 1.126, 1.117, 1.095, 1.068, 1.041, 1.019, 1.002, 0.991, 0.986, 0.984, 0.985, 0.988, 0.991, 0.995, 0.998, 1);
+  --spring-soft: linear(0, 0.061, 0.201, 0.371, 0.539, 0.687, 0.807, 0.898, 0.961, 1.002, 1.026, 1.036, 1.038, 1.035, 1.029, 1.023, 1.017, 1.011, 1.007, 1.003, 1);
+  --ease-settle: var(--spring);
+  --press-scale: 0.94;
   --hover-lift: -1px;
   /* Settings layout. */
   --settings-card-pad: var(--space-4) 18px;
@@ -25,14 +29,7 @@
 .icon-button {
   /* No resting transform or z-index: a button must never become its own stacking layer (menus
      inside rows would paint under the next row). Transforms apply only while hovered or pressed. */
-  transition:
-    transform var(--motion-release) var(--ease-settle),
-    background-color var(--motion-hover) var(--ease-out),
-    border-color var(--motion-hover) var(--ease-out),
-    color var(--motion-hover) var(--ease-out),
-    box-shadow var(--motion-hover) var(--ease-out),
-    filter var(--motion-hover) var(--ease-out),
-    opacity var(--motion-hover) var(--ease-out);
+  transition: transform var(--motion-release) var(--ease-settle);
   -webkit-tap-highlight-color: transparent;
   user-select: none;
 }
@@ -169,14 +166,7 @@
 
 /* Menus and popovers open quickly. */
 .composer-popover {
-  animation: popover-in var(--motion-menu) var(--ease-out);
   transform-origin: bottom left;
-}
-@keyframes popover-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px) scale(0.985);
-  }
 }
 
 /* ------------------------------------------------------------ Action rows */
@@ -332,17 +322,12 @@
 
 /* --------------------------------------------------------- Reduced motion */
 @media (prefers-reduced-motion: reduce) {
-  .button,
-  .icon-button {
-    transition-property: background-color, border-color, color, box-shadow, opacity;
-  }
   .button:hover:not(:disabled),
   .button:active:not(:disabled),
   .icon-button:hover:not(:disabled),
   .icon-button:active:not(:disabled) {
     transform: none;
   }
-  .composer-popover,
   .settings-target {
     animation: none;
   }
@@ -353,7 +338,7 @@
 :root[data-reduced-motion='true'] :is(.button, .icon-button):is(:hover, :active) {
   transform: none !important;
 }
-:root[data-reduced-motion='true'] :is(.composer-popover, .settings-target) {
+:root[data-reduced-motion='true'] .settings-target {
   animation: none !important;
 }
 
@@ -390,12 +375,7 @@
 .composer-popover .button {
   min-height: 32px;
   padding: 6px 12px;
-  transition:
-    transform var(--motion-release) var(--ease-settle),
-    background-color var(--motion-hover) var(--ease-out),
-    border-color var(--motion-hover) var(--ease-out),
-    box-shadow var(--motion-hover) var(--ease-out),
-    filter var(--motion-hover) var(--ease-out);
+  transition: transform var(--motion-release) var(--ease-settle);
 }
 .composer-popover .button-primary {
   background: var(--accent);
@@ -463,23 +443,14 @@
 }
 
 /* ------------------------------------------------- Every other clickable */
-/* A low-specificity fallback so no control is static: colour changes are quick and a press is felt.
-   Component rules with their own transitions still win. */
+/* Buttons change colour at once and only their movement is animated. Fading colours, borders and
+   shadows repaints the button on every frame, which cost a quarter of the processor time of a click.
+   Important, so that no component brings the fades back. */
 button {
-  /* Colour only: animating other components' own transforms would move rows and menus mid-click. */
-  transition:
-    background-color var(--motion-hover) var(--ease-out),
-    border-color var(--motion-hover) var(--ease-out),
-    color var(--motion-hover) var(--ease-out),
-    filter var(--motion-press) var(--ease-out);
+  transition-property: transform, scale, translate !important;
 }
 :is(.composer-action, .chat-header-actions button, .segmented button, .sidebar-bottom button, .terminal-toolbar button, .workspace-toolbar-actions button, .working-toolbar button, .library-toolbar button, .model-chip, .window-controls button) {
-  transition:
-    background-color var(--motion-hover) var(--ease-out),
-    border-color var(--motion-hover) var(--ease-out),
-    color var(--motion-hover) var(--ease-out),
-    filter var(--motion-press) var(--ease-out),
-    transform var(--motion-release) var(--ease-settle);
+  transition: transform var(--motion-release) var(--ease-settle);
 }
 button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='menuitem']) {
   filter: brightness(0.9);
@@ -551,7 +522,7 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
     max-height: 40vh;
     background: var(--surface);
     padding: 6px;
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border);
   }
   .settings-content {
@@ -892,7 +863,7 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
 .code-block-actions button {
   font-size: 11px;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
 .code-block-actions button:hover,
 .code-block-actions button[aria-pressed='true'] {
@@ -997,7 +968,7 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
   top: 6px;
   right: 6px;
   padding: 3px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   color: var(--muted);
   opacity: 0;
 }
@@ -1042,7 +1013,7 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 .approval-level[data-selected='true'] {
@@ -1068,4 +1039,105 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
 .approval-why {
   color: var(--muted);
   font-size: 12px;
+}
+
+/* ----------------------------------------------------------- Bounce and entry */
+/* `scale` and `translate` are used instead of `transform`, so elements that are placed with a
+   transform stay in place. Everything here plays once; the reduced motion rules in app.css end it all.
+   The work tools dock is left out on purpose: the native browser page follows its measured position. */
+@keyframes pop-in {
+  from {
+    scale: 0.9;
+    translate: 0 var(--pop-from, -6px);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise-in {
+  from {
+    translate: 0 12px;
+  }
+}
+@keyframes pressed-in {
+  from {
+    scale: 0.9;
+  }
+}
+:is(.dropdown-menu, .choice-menu, .context-menu, .work-tool-list, .attachment-menu, .anchored-popover, .composer-popover) {
+  animation:
+    pop-in var(--motion-menu) var(--spring),
+    fade-in 110ms var(--ease-out);
+}
+:is(.dropdown-menu, .context-menu, .work-tool-list, .anchored-popover) {
+  transform-origin: top right;
+}
+.composer-popover,
+.attachment-menu,
+.dropdown-menu.opens-up {
+  --pop-from: 6px;
+  transform-origin: bottom left;
+}
+.dialog[open] {
+  --pop-from: 14px;
+  animation:
+    pop-in var(--motion-dialog) var(--spring-soft),
+    fade-in 140ms var(--ease-out);
+}
+.dialog[open]::backdrop {
+  animation: fade-in 180ms var(--ease-out);
+}
+.toast {
+  --pop-from: 18px;
+  animation:
+    pop-in 460ms var(--spring),
+    fade-in 120ms var(--ease-out);
+}
+.message {
+  animation:
+    rise-in 440ms var(--spring-soft),
+    fade-in 180ms var(--ease-out);
+}
+.page-enter {
+  animation:
+    rise-in 440ms var(--spring-soft),
+    fade-in 200ms var(--ease-out);
+}
+/* Switches, checkboxes and choices answer with a small bounce. */
+.switch::after {
+  transition: transform var(--motion-release) var(--spring);
+}
+.settings-page .control-value input[role='switch'] {
+  transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+.settings-page .control-value input[role='switch']::before {
+  transition: left var(--motion-release) var(--spring), background-color 160ms var(--ease-out);
+}
+:is(input[type='checkbox']:not([role='switch']), input[type='radio']) {
+  transition: scale var(--motion-release) var(--spring);
+}
+:is(input[type='checkbox']:not([role='switch']), input[type='radio']):active:not(:disabled) {
+  scale: 0.8;
+  transition-duration: var(--motion-press);
+}
+:is(.segmented button.selected, .quick-fonts button[aria-pressed='true']) {
+  animation: pressed-in var(--motion-release) var(--spring);
+}
+/* Cards that open something lift and press like buttons. */
+:is(.welcome-suggestions button, .project-card, .quick-fonts button) {
+  transition:
+    translate var(--motion-release) var(--spring),
+    scale var(--motion-release) var(--spring),
+    background-color var(--motion-hover) var(--ease-out),
+    border-color var(--motion-hover) var(--ease-out);
+}
+:is(.welcome-suggestions button, .project-card, .quick-fonts button):hover {
+  translate: 0 -2px;
+}
+:is(.welcome-suggestions button, .quick-fonts button):active {
+  translate: 0 0;
+  scale: 0.96;
+  transition-duration: var(--motion-press);
 }

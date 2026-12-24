@@ -45,6 +45,7 @@ export async function cliServiceFixture(extra: Partial<ConstructorParameters<typ
       if (stub.modelsFail) throw Error('model/list failed');
       return structuredClone(stub.models);
     },
+    requireSandbox: async () => {},
     rateLimits: async () => [],
     hasThread: () => true,
     startThread: async (_r: string, _m: string, _model: unknown, events: any) => {

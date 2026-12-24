@@ -4,6 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalInfo } from '../../../shared/workspace';
+import { runtimeLabel } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
 import { Button, IconButton } from './ui';
 
@@ -422,7 +423,7 @@ export function AntigravityTerminal({
     try {
       if (signin) {
         // A new sign-in opens in its own tab; this finished one can be closed.
-        if (cli) await request('cliRuntime.terminal', { runtime: cli, purpose: 'login' });
+        if (cli) await request('cliRuntime.terminal', { runtime: cli, purpose: 'login', route: initialSession?.route });
         else await request('antigravity.terminal', { kind: 'signin' });
         return;
       }
@@ -445,8 +446,11 @@ export function AntigravityTerminal({
     if (!signin) return;
     if (cli) {
       // Claude Code: success is what `claude auth status` reports afterwards, not the exit alone.
-      const status = await request('cliRuntime.status', { runtime: cli, refresh: true }).catch(() => null);
-      notify(status?.account.signedIn ? 'Signed in to Claude Code.' : 'Claude Code still reports no sign-in.');
+      const route = initialSession?.route;
+      const name = route && (cli === 'codex' || cli === 'claude-code') ? await request('cliRuntime.accounts', { action: 'list', runtime: cli }).then((all) => all.find((a) => a.route === route)?.name).catch(() => undefined) : undefined;
+      const status = await request('cliRuntime.status', { runtime: cli, refresh: true, route }).catch(() => null);
+      const which = `${runtimeLabel[cli]}${name ? ` as “${name}”` : ''}`;
+      notify(status?.account.signedIn ? `Signed in to ${which}.` : name ? `“${name}” is still not signed in to ${runtimeLabel[cli]}.` : `${which} still reports no sign-in.`);
       return;
     }
     // Sign-in success comes only from the CLI's own exit code.
@@ -454,6 +458,16 @@ export function AntigravityTerminal({
     else {
       const state = await request('antigravity.cliAccount', { action: 'state' }).catch(() => null);
       notify(state?.error || `Antigravity sign-in did not complete (exit code ${code}).`);
+    }
+  }
+  const [linkCopied, setLinkCopied] = useState(false);
+  async function copyLink() {
+    setError('');
+    try {
+      await request('cliRuntime.signInLink', { runtime: 'claude-code', route: initialSession?.route });
+      setLinkCopied(true);
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
   const actions = (
@@ -469,7 +483,11 @@ export function AntigravityTerminal({
       <div className="terminal-toolbar antigravity-terminal-toolbar">
         <strong>{label}</strong>
         {session && <span className="terminal-cwd" title={session.cwd}>{session.cwd}</span>}
+        {profile === 'claude-code-login' && session && !ended && <Button onClick={() => void copyLink()}>Copy sign-in link</Button>}
       </div>
+      {linkCopied && !ended && (
+        <p className="terminal-note" role="status">Sign-in link copied. Open it in any browser, such as a private window. If the page then shows a code, paste it in this terminal and press Enter.</p>
+      )}
       {error && (
         <p className="terminal-error" role="alert">
           {error}

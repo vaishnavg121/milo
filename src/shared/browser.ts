@@ -6,6 +6,8 @@ export type PreviewState = {
   title: string;
   loading: boolean;
   error: string;
+  /** The page wanted a sign-in that only works in the normal browser (Google). */
+  signInBlocked?: boolean;
   canBack: boolean;
   canForward: boolean;
   /** The page's own icon as a small image data URL, fetched once per page by Milo (or null). */
@@ -18,7 +20,7 @@ export interface PreviewOperations {
   'preview.clearData': { input: undefined; output: boolean };
   'preview.close': { input: { id: string }; output: boolean };
   'preview.action': {
-    input: { action: 'open' | 'back' | 'forward' | 'reload' | 'stop' | 'hide' | 'state' | 'popup' | 'zoom-in' | 'zoom-out' | 'zoom-reset'; url?: string; id?: string };
+    input: { action: 'open' | 'back' | 'forward' | 'reload' | 'stop' | 'hide' | 'state' | 'popup' | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'dismiss'; url?: string; id?: string };
     output: PreviewState;
   };
   'preview.bounds': {

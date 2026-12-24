@@ -27,7 +27,7 @@ test('A: a populated 0.9.1 database (schema 6) upgrades to 7 with every row kept
     repo.db.exec('DROP TABLE jev_journal; DROP TABLE executions; DROP TABLE handoff_metrics; DROP TABLE execution_events; DROP TABLE project_profiles; DROP TABLE execution_leases; PRAGMA user_version=6');
     repo.close();
     repo = new Repository(file);
-    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 8);
+    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 9);
     assert.equal(repo.chat(chat.id).messages[0].content, 'Old message');
     assert.equal(repo.project(project.id).description, 'Preserve');
     assert.equal(repo.setting<any>('cliRuntime.lastSignedIn/codex:subscription', null).plan, 'plus', 'connections metadata kept');

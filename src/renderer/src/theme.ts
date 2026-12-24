@@ -1,9 +1,13 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
   ambientDuration,
+  ambientEase,
   resolveTheme,
   type ThemeStudio,
 } from '../../shared/appearance';
+const REST_AFTER_MS = 20_000;
+/** Longer than any spring in interaction.css. */
+const HOLD_MS = 600;
 export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
   const [systemLight, setSystemLight] = useState(
     () => matchMedia('(prefers-color-scheme: light)').matches,
@@ -17,13 +21,13 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
     const updateLight = () => setSystemLight(light.matches),
       updateReduced = () => setSystemReduced(reduced.matches);
     const suspended = new Map<Animation, number>();
-    const visibility = async () => {
-      const state = await window.milo?.invoke('window.state', undefined).catch(() => null);
-      const paused =
-        document.hidden || (state?.ok ? state.value.minimized || !state.value.visible : false);
+    let left: number | null = null,
+      resting = false,
+      held = false,
+      release: ReturnType<typeof setTimeout> | undefined;
+    const sync = () => {
       const root = document.documentElement;
-      root.dataset.paused = String(paused);
-      if (paused) {
+      if (resting || held) {
         for (const layer of document.querySelectorAll('.ambient-background i'))
           for (const animation of layer.getAnimations()) {
             if (suspended.has(animation)) continue;
@@ -46,14 +50,41 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
         suspended.clear();
       }
     };
+    // While a menu, button or message moves, every frame would redraw the background behind it as
+    // well. Holding the slow background for that moment is not visible and halves the work.
+    const hold = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('.ambient-background')) return;
+      clearTimeout(release);
+      release = setTimeout(() => {
+        held = false;
+        sync();
+      }, HOLD_MS);
+      if (held) return;
+      held = true;
+      sync();
+    };
+    const visibility = async () => {
+      // Behind another window or beside one you work in, the background rests after a moment.
+      left = document.hasFocus() ? null : (left ?? Date.now());
+      const state = await window.milo?.invoke('window.state', undefined).catch(() => null);
+      resting =
+        document.hidden || (left !== null && Date.now() - left > REST_AFTER_MS) || (state?.ok ? state.value.minimized || !state.value.visible : false);
+      document.documentElement.dataset.paused = String(resting);
+      sync();
+    };
     const nativeVisibility = setInterval(visibility, 1500);
     light.addEventListener('change', updateLight);
     reduced.addEventListener('change', updateReduced);
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('blur', visibility);
     window.addEventListener('focus', visibility);
+    document.addEventListener('transitionrun', hold);
+    document.addEventListener('animationstart', hold);
     visibility();
     return () => {
+      clearTimeout(release);
+      document.removeEventListener('transitionrun', hold);
+      document.removeEventListener('animationstart', hold);
       clearInterval(nativeVisibility);
       light.removeEventListener('change', updateLight);
       reduced.removeEventListener('change', updateReduced);
@@ -93,6 +124,7 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
       '--on-accent': resolved.onAccent,
       '--gradient-opacity': String(resolved.gradientOpacity),
       '--ambient-duration': `${ambientDuration(studio.animationSpeed)}s`,
+      '--ambient-ease': ambientEase(ambientDuration(studio.animationSpeed)),
     })) {
       if (root.style.getPropertyValue(key) !== value) root.style.setProperty(key, value);
     }

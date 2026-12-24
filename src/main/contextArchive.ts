@@ -34,7 +34,7 @@ const splitLine = (line: string) => {
  * An agent that takes over receives as much as fits its window and reads the rest from here, so
  * nothing is lost to a size limit.
  */
-export function renderArchive(messages: Message[], o: { clean: (s: string) => string; label: (runtime: string | null) => string; numbers: Map<string, number> }): RenderedArchive {
+export function renderArchive(messages: Message[], o: { clean: (s: string) => string; label: (runtime: string | null) => string; numbers: Map<string, number>; instructions?: { n: number; text: string }[]; decisions?: { n: number; text: string }[] }): RenderedArchive {
   const lines: string[] = [
     '# Milo conversation record',
     '',
@@ -47,6 +47,13 @@ export function renderArchive(messages: Message[], o: { clean: (s: string) => st
   const add = (text: string, indent = '') => {
     for (const line of o.clean(text).split(/\r?\n/)) for (const part of splitLine(line)) lines.push(indent + part);
   };
+  // First what binds every agent, with the message it comes from: a long project must not bury its early rules.
+  for (const [title, items] of [['The user’s instructions (oldest first; a newer one wins where they conflict)', o.instructions], ['Decisions the user made when an agent asked', o.decisions]] as const) {
+    if (!items?.length) continue;
+    lines.push(`## ${title}`);
+    for (const item of items) add(`#${item.n}: ${item.text.replace(/\s*\r?\n\s*/g, ' / ')}`);
+    lines.push('');
+  }
   for (const m of messages) {
     const n = o.numbers.get(m.id) || 0;
     index.set(m.id, { n, line: lines.length + 1 });

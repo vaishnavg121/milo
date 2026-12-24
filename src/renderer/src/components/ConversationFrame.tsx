@@ -6,7 +6,7 @@ import { Button } from './ui';
 const PINNED_PX = 32;
 
 const reducedMotion = () =>
-  document.documentElement.dataset.motion === 'reduced' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  document.documentElement.dataset.reducedMotion === 'true' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Keeps a scroll container at its newest content while the user is at the bottom. Once they

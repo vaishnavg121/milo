@@ -60,7 +60,7 @@
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--glass);
 }
 .work-panel > header {
@@ -130,7 +130,7 @@
   width: 80%;
   height: 4px;
   background: var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   margin: 0 0 14px 6px;
 }
 .disabled-tree-line.short {
@@ -195,7 +195,7 @@
 .panel-resizer i {
   height: 28px;
   width: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-2xs);
   background: var(--border-strong);
 }
 .panel-resizer:hover i,

@@ -49,7 +49,7 @@
 }
 .account-guide {
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 10px 12px;
 }
 .account-guide ol {
@@ -65,6 +65,78 @@
 .account-key p {
   margin: 0 0 6px;
   font-size: 12px;
+}
+
+/* Several accounts of one agent: the list in Settings and Connect, and the choice in the model picker. */
+.runtime-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.runtime-accounts h3,
+.runtime-accounts p {
+  margin: 0;
+}
+.runtime-accounts ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.runtime-accounts li {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.runtime-account-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.runtime-account-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.runtime-account-text em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--accent-text);
+}
+.runtime-account-text small {
+  flex: 1 0 100%;
+  color: var(--muted);
+}
+.runtime-account-text small.inline-error {
+  color: var(--danger);
+}
+.account-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 2px 2px 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.account-choice select {
+  flex: 1 1 10em;
+  min-width: 0;
+}
+.account-choice small {
+  flex: 1 0 100%;
 }
 
 /* "Signed in · Manage" at the bottom of a model picker. */
@@ -210,7 +282,7 @@
   background: var(--code-bg);
   color: var(--text);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 8px;
 }
 .handoff-event {

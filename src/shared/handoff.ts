@@ -103,6 +103,12 @@ export type ContextCheckpoint = {
   git: { branch: string; head: string | null; files: { path: string; status: string; sensitive: boolean }[]; truncated: boolean } | null;
   /** v0.10.3: Milo's local project profile, summarised (layer D). */
   projectProfile?: { fingerprint: string; generatedAt: string; stale: boolean; lines: string[] } | null;
+  /** The user's own notes for this folder. */
+  projectNotes?: string[];
+  /** Instructions that did not fit; the record lists all of them. */
+  unlisted?: number;
+  /** The destination's own session summarised itself; this repeats what is binding. */
+  reminder?: boolean;
   unsavedBuffers: number;
   /** `text`: what the user quoted from the other conversation, included because it is short. */
   attachments: { name: string; kind: string; text?: string }[];

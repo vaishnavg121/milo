@@ -46,6 +46,7 @@ export function WorkingMode({
   contextTool,
   selectTool,
   toolLaunch,
+  toolControls,
 }: {
   navigate: (route: Route) => void;
   newChat: (projectId?: string) => void;
@@ -53,6 +54,8 @@ export function WorkingMode({
   contextTool?: string | null;
   selectTool?: (tool: string) => void;
   toolLaunch?: ToolLaunch | null;
+  /** Maximize and close, shown at the end of the tools' own row. */
+  toolControls?: React.ReactNode;
 }) {
   const { data, refresh } = useMilo();
   const agent = useAgent();
@@ -257,6 +260,7 @@ export function WorkingMode({
     >
       <DockWorkspace
         launch={toolLaunch}
+        controls={toolControls}
         work={work}
         workspace={workspace}
         tool={contextTool}

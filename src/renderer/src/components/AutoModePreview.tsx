@@ -75,7 +75,7 @@ export function AutoModePreview({ jev }: { jev: JevStatus | null }) {
     <section className="auto-mode-preview" aria-label="Auto Mode preview">
       <h3>Auto Mode preview <span className="badge">Experimental</span></h3>
       <p className="muted">
-        A look at how a future Auto Mode might reason. Milo’s own rules decide which agents are allowed; Jev can be asked to
+        A look at how routing can reason, apart from the real Auto Mode in a conversation. Milo’s own rules decide which agents are allowed; Jev can be asked to
         assess the task. Nothing here starts an agent, switches the model, moves context, sends a prompt or edits files.
       </p>
       <label>

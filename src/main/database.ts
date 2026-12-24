@@ -1,6 +1,7 @@
 import { conversationTitle } from '../shared/conversationTitle';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import type { CliRoute } from '../shared/runtimes';
 import type {
   Activity,
   Chat,
@@ -176,10 +177,34 @@ export const migration8 = `
     instanceId TEXT NOT NULL
   );
 `;
+/**
+ * v0.11.0-stage-a.9: a conversation can use one of several Codex or Claude Code accounts, so `route` may
+ * also name an account. SQLite cannot change a CHECK constraint: the table is rebuilt and every row copied unchanged.
+ */
+export const migration9 = `
+  CREATE TABLE runtime_sessions_v9(
+    chatId TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    runtime TEXT NOT NULL CHECK(runtime IN ('codex','claude-code','cursor')),
+    route TEXT NOT NULL CHECK(route IN ('subscription','api-key') OR (runtime IN ('codex','claude-code') AND route GLOB 'account-*')),
+    nativeId TEXT,
+    workspaceId TEXT,
+    directory TEXT,
+    model TEXT,
+    effort TEXT,
+    syncedAt TEXT,
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL,
+    PRIMARY KEY(chatId, runtime)
+  );
+  INSERT INTO runtime_sessions_v9(chatId,runtime,route,nativeId,workspaceId,directory,model,effort,syncedAt,createdAt,updatedAt)
+    SELECT chatId,runtime,route,nativeId,workspaceId,directory,model,effort,syncedAt,createdAt,updatedAt FROM runtime_sessions;
+  DROP TABLE runtime_sessions;
+  ALTER TABLE runtime_sessions_v9 RENAME TO runtime_sessions;
+`;
 export type RuntimeSessionRow = {
   chatId: string;
   runtime: 'codex' | 'claude-code' | 'cursor';
-  route: 'subscription' | 'api-key';
+  route: CliRoute;
   nativeId: string | null;
   workspaceId: string | null;
   directory: string | null;
@@ -286,7 +311,7 @@ export class Repository {
     this.db = new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
     const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
-    if (version > 8) {
+    if (version > 9) {
       this.db.close();
       throw new Error('This Milo database requires a newer application version.');
     }
@@ -329,6 +354,11 @@ export class Repository {
       this.transaction(() => {
         this.db.exec(migration8);
         this.db.exec('PRAGMA user_version=8');
+      });
+    if (version < 9)
+      this.transaction(() => {
+        this.db.exec(migration9);
+        this.db.exec('PRAGMA user_version=9');
       });
   }
   close() {
@@ -547,8 +577,9 @@ export class Repository {
     return this.all<RuntimeSessionRow>('SELECT * FROM runtime_sessions WHERE chatId=? ORDER BY createdAt', chatId);
   }
   /** Forget this conversation's native sessions (its project changed: the next turn starts new ones). */
-  forgetRuntimeSessions(chatId: string) {
-    this.run('DELETE FROM runtime_sessions WHERE chatId=?', chatId);
+  forgetRuntimeSessions(chatId: string, runtime?: RuntimeSessionRow['runtime']) {
+    if (runtime) this.run('DELETE FROM runtime_sessions WHERE chatId=? AND runtime=?', chatId, runtime);
+    else this.run('DELETE FROM runtime_sessions WHERE chatId=?', chatId);
   }
   saveRuntimeSession(row: Omit<RuntimeSessionRow, 'createdAt' | 'updatedAt'>) {
     const at = new Date().toISOString();
@@ -599,7 +630,7 @@ export class Repository {
     chatId: string,
     role: 'user' | 'assistant',
     content: string,
-    extra: { runtime?: 'codex' | 'claude-code' | 'cursor'; modelId?: string | null; toolEvents?: unknown[]; state?: 'complete' | 'error' } = {},
+    extra: { runtime?: 'codex' | 'claude-code' | 'cursor' | 'milo:auto'; modelId?: string | null; toolEvents?: unknown[]; state?: 'complete' | 'error' } = {},
   ): Message {
     if (role === 'user' && this.drafts.has(chatId)) {
       this.submitDraft(chatId, content);
@@ -651,7 +682,7 @@ export class Repository {
     });
   }
   snapshot(): Snapshot {
-    const side = new Set(this.setting<string[]>('sidechat.all', []));
+    const side = new Set([...this.setting<string[]>('sidechat.all', []), ...this.setting<string[]>('auto.all', [])]);
     let route = this.setting<SavedRoute>('ui.route', { page: 'home' });
     if (
       (route.page === 'chat' && !this.get('SELECT id FROM chats WHERE id=?', route.id)) ||
@@ -667,7 +698,7 @@ export class Repository {
       projects: this.all<Project>('SELECT * FROM projects ORDER BY updatedAt DESC, rowid DESC').map(
         (p) => ({ ...p, pinned: this.setting<string[]>('ui.pinnedProjects', []).includes(p.id) }),
       ),
-      // Side conversations (v0.10.4) belong to their main conversation, not the sidebar.
+      // Side conversations (v0.10.4) and Auto Mode's agents belong to their main conversation, not the sidebar.
       chats: this.all<Chat>(
         'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount, (SELECT id FROM agent_sessions a WHERE a.chatId=c.id) AS agentSessionId FROM chats c ORDER BY pinned DESC,updatedAt DESC,c.rowid DESC',
       )
@@ -686,7 +717,7 @@ export class Repository {
       pattern,
     );
     // Side conversations are found through their main conversation, not in search.
-    const side = new Set(this.setting<string[]>('sidechat.all', []));
+    const side = new Set([...this.setting<string[]>('sidechat.all', []), ...this.setting<string[]>('auto.all', [])]);
     const chats = this.all<Chat>(
       "SELECT * FROM chats WHERE title LIKE ? ESCAPE '!' ORDER BY updatedAt DESC LIMIT 24",
       pattern,

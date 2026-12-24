@@ -49,18 +49,25 @@ export function codexPolicies(mode: CodexMode, cwd: string) {
   return { thread, turn };
 }
 
+/** Codex homes that Milo owns (an API key or an added account) start without the person's own Codex settings. */
+const ownHome = (route: RouteCredential['route']) => route !== 'subscription';
+
 /**
  * Arguments for one app-server process:
  * - no app connectors and no user-configured MCP servers, so Milo sessions never silently gain
  *   external tools (mail, browser, ...);
  * - the API-key route keeps credentials in memory only.
  */
-export function codexArguments(route: RouteCredential['route']) {
+export function codexArguments(route: RouteCredential['route'], platform: NodeJS.Platform = process.platform) {
   return assertSafeArguments([
     'app-server',
     // Desktop-app features that add tools (connectors, plugins, computer and browser use).
     ...['apps', 'plugins', 'computer_use', 'browser_use', 'browser_use_external', 'in_app_browser'].flatMap((f) => ['--disable', f]),
     ...(route === 'api-key' ? ['-c', 'cli_auth_credentials_store="ephemeral"'] : []),
+    // A new home has no Windows sandbox, and Codex would run approved commands without one. "unelevated" needs no
+    // administrator. "elevated" must never be set up here: its setup gives the two Windows accounts that all Codex
+    // homes share new passwords, which breaks the sandbox of the person's own Codex.
+    ...(platform === 'win32' && ownHome(route) ? ['-c', 'windows.sandbox="unelevated"'] : []),
   ]);
 }
 
@@ -84,6 +91,7 @@ const launch: Launch = (file, args, env) =>
 export class CodexAppServer {
   private child: ChildProcessWithoutNullStreams | null = null;
   private rpc: JsonLineRpc | null = null;
+  private sandboxed = false;
   private threads = new Map<string, { root: string; events: CodexThreadEvents; files: Map<string, { paths: string[]; deletes: boolean }> }>();
   private loginWaiters = new Map<string, (ok: boolean, error: string) => void>();
   /** Thread config that turns off every MCP server the user configured for their own Codex use. */
@@ -163,6 +171,7 @@ export class CodexAppServer {
             verified: true,
             images: (m.inputModalities || ['text', 'image']).includes('image'),
             isDefault: Boolean(m.isDefault),
+            ...(m.description ? { description: String(m.description).slice(0, 300) } : {}),
           });
       cursor = page?.nextCursor || null;
     } while (cursor && models.length < 500);
@@ -178,6 +187,15 @@ export class CodexAppServer {
       window(snapshot?.primary?.windowDurationMins ? `${Math.round(snapshot.primary.windowDurationMins / 60)}-hour limit` : 'Short limit', snapshot?.primary),
       window(snapshot?.secondary?.windowDurationMins ? `${Math.round(snapshot.secondary.windowDurationMins / 1440)}-day limit` : 'Long limit', snapshot?.secondary),
     ].filter((v): v is CliRateLimit => Boolean(v));
+  }
+
+  /** Fails closed: in a home that Milo owns, no turn starts unless Codex reports its Windows sandbox as ready. */
+  async requireSandbox(platform: NodeJS.Platform = process.platform) {
+    if (platform !== 'win32' || !ownHome(this.credential.route) || this.sandboxed) return;
+    const status = await this.sandboxReady();
+    if (status !== 'ready')
+      throw Error(`Codex’s Windows sandbox is not ready for this account (${status}), so nothing was sent. A rule on this computer may block it. Your main Codex account is not affected.`);
+    this.sandboxed = true;
   }
 
   async sandboxReady() {
@@ -256,10 +274,10 @@ export class CodexAppServer {
 
   private notification(method: string, params: any) {
     if (method === 'account/login/completed') {
-      const key = String(params?.loginId || '');
-      const waiter = this.loginWaiters.get(key) || (this.loginWaiters.size === 1 ? [...this.loginWaiters.values()][0] : undefined);
-      waiter?.(Boolean(params?.success), params?.error || '');
-      this.loginWaiters.clear();
+      // Late news of a cancelled sign-in must not end the next one.
+      const key = String(params?.loginId || (this.loginWaiters.size === 1 ? [...this.loginWaiters.keys()][0] : ''));
+      this.loginWaiters.get(key)?.(Boolean(params?.success), params?.error || '');
+      this.loginWaiters.delete(key);
       return;
     }
     const thread = params?.threadId ? this.threads.get(String(params.threadId)) : undefined;

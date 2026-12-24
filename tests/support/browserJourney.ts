@@ -27,7 +27,7 @@ export async function browserJourney(
     await page
       .getByRole('textbox', { name: 'Browser preview address', exact: true })
       .fill(`http://127.0.0.1:${port}/first`);
-    await page.getByRole('button', { name: 'Go', exact: true }).click();
+    await page.locator('.browser-panel:visible').getByLabel('Browser preview address').press('Enter');
     await expect
       .poll(() =>
         app.evaluate(
@@ -130,7 +130,7 @@ export async function browserJourney(
     await page
       .getByRole('textbox', { name: 'Browser preview address', exact: true })
       .fill(`http://127.0.0.1:${port}/second`);
-    await page.getByRole('button', { name: 'Go', exact: true }).click();
+    await page.locator('.browser-panel:visible').getByLabel('Browser preview address').press('Enter');
     await expect
       .poll(async () => {
         const r = await page.evaluate(() =>
@@ -151,7 +151,7 @@ export async function browserJourney(
     await page
       .getByRole('textbox', { name: 'Browser preview address', exact: true })
       .fill('file:///C:/Windows/win.ini');
-    await page.getByRole('button', { name: 'Go', exact: true }).click();
+    await page.locator('.browser-panel:visible').getByLabel('Browser preview address').press('Enter');
     await expect(page.getByRole('alert')).toContainText('blocked');
     await page.screenshot({ path: `${evidence}/browser.png` });
   } finally {

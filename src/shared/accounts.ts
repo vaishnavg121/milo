@@ -15,6 +15,8 @@ export type AccountState = 'unchecked' | 'checking' | 'signed-in' | 'signed-out'
 export type AccountStatus = {
   runtime: AccountRuntime;
   route: CliRoute;
+  /** The name the user gave this account; null for everything else. */
+  name?: string | null;
   state: AccountState;
   installed: boolean;
   version: string;
@@ -35,7 +37,7 @@ export type AccountSnapshot = { revision: number; accounts: AccountStatus[] };
 
 export interface AccountOperations {
   /** Current account evidence for every runtime; `refresh` re-asks that runtime's official status interface. */
-  'accounts.status': { input: { refresh?: AccountRuntime } | undefined; output: AccountSnapshot };
+  'accounts.status': { input: { refresh?: AccountRuntime; route?: CliRoute } | undefined; output: AccountSnapshot };
 }
 
 export const accountKey = (runtime: AccountRuntime, route: CliRoute) => `${runtime}:${route}`;

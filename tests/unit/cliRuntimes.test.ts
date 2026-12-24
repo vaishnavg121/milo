@@ -215,6 +215,25 @@ test('Codex adapter: tool isolation, route check and workspace containment for a
   }
 });
 
+test('Codex sign-in: a late answer for a cancelled sign-in does not end the next one', async () => {
+  let logins = 0;
+  const child = fakeCodex({ type: 'chatgpt', planType: 'plus' }, (m, send) => {
+    if (m.method === 'account/login/start') send({ id: m.id, result: { authUrl: 'https://auth.openai.com/x', loginId: `login-${++logins}` } });
+    if (m.method === 'account/login/cancel') send({ id: m.id, result: { status: 'canceled' } });
+  });
+  const server = new CodexAppServer('C:\\codex.exe', { route: 'subscription' }, () => {}, () => child);
+  await server.start();
+  const first = await server.startChatgptLogin();
+  await server.cancelLogin(first.loginId);
+  assert.equal((await first.done).ok, false);
+  const second = await server.startChatgptLogin();
+  const completed = (loginId: string, success: boolean) => child.stdout.write(JSON.stringify({ method: 'account/login/completed', params: { loginId, success, error: success ? null : 'Login was not completed' } }) + '\n');
+  completed(first.loginId, false);
+  completed(second.loginId, true);
+  assert.deepEqual(await second.done, { ok: true, error: '' });
+  server.close();
+});
+
 test('recorded Codex 0.172.0 turn (fixture, secrets scrubbed) reaches only its own thread', async () => {
   const lines = (await readFile('tests/fixtures/codex/recorded-turn-0.172.0.jsonl', 'utf8')).trim().split('\n').map((l) => JSON.parse(l));
   assert.ok(!/sk-[a-z0-9]{10}|eyJ[A-Za-z0-9]{10}|@gmail|Users[\\/]+(?!<user>)\w/i.test(JSON.stringify(lines)));
@@ -279,7 +298,7 @@ test('Claude Code stream-json parser (STUB fixture in the documented format) nev
   assert.deepEqual(events.find((e) => e.type === 'init'), { type: 'init', sessionId: 's-1', model: 'claude-opus' });
   assert.ok(events.some((e) => e.type === 'tool' && e.name === 'Edit'));
   assert.ok(events.some((e) => e.type === 'toolResult' && e.text === 'ok'));
-  assert.deepEqual((events.at(-1) as any).usage, { input: 150, output: 20, contextWindow: 200000 });
+  assert.deepEqual((events.at(-1) as any).usage, { input: 150, output: 20, context: null, contextWindow: 200000 });
   assert.deepEqual(p.parse('warning: not json'), []);
   assert.ok(claudeModels().every((m) => !m.verified), 'aliases are not verified until used');
 });
@@ -349,7 +368,7 @@ test('migration 4 upgrades a populated v3 database without changing existing dat
     const repo = new Repository(file);
     opened = repo;
     assert.equal(snapshot(repo.db), before, 'existing rows are unchanged');
-    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 8);
+    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 9);
     repo.saveRuntimeSession({ chatId: 'c1', runtime: 'codex', route: 'subscription', nativeId: 'thread-1', workspaceId: null, directory: 'D:\\calc', model: 'gpt', effort: 'low' });
     assert.equal(repo.runtimeSession('c1')?.nativeId, 'thread-1');
     assert.throws(() => repo.saveMessage('c1', 'note'), /connected/);

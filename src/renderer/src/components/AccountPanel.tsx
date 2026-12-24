@@ -3,6 +3,7 @@ import type { AccountRuntime, AccountSnapshot, AccountStatus } from '../../../sh
 import { accountRuntimeLabel, accountSummary } from '../../../shared/accounts';
 import type { AntigravityOperations, AntigravitySetupState } from '../../../shared/antigravity';
 import type { CliRoute, CliRuntimeId } from '../../../shared/runtimes';
+import { isAccountRoute } from '../../../shared/runtimes';
 import { request } from '../state';
 import { useAgent } from '../agentState';
 import { Button } from './ui';
@@ -80,7 +81,7 @@ export function useAccounts() {
     snapshot: current,
     get: (runtime: AccountRuntime, route: CliRoute = 'subscription') =>
       current?.accounts.find((a) => a.runtime === runtime && a.route === route) || null,
-    refresh: (runtime: AccountRuntime) => request('accounts.status', { refresh: runtime }).then(accept),
+    refresh: (runtime: AccountRuntime, route?: CliRoute) => request('accounts.status', { refresh: runtime, ...(route ? { route } : {}) }).then(accept),
   };
 }
 
@@ -96,13 +97,13 @@ const openLabel: Record<AccountRuntime, string> = {
   'claude-code': 'Open Claude Code',
   cursor: 'Open Cursor',
 };
-const stateClass = (s: AccountStatus | null) => (s ? `account-state is-${s.state}` : 'account-state is-unchecked');
+export const stateClass = (s: AccountStatus | null) => (s ? `account-state is-${s.state}` : 'account-state is-unchecked');
 
 /** "Signed in · Manage" in the model picker. */
 export function AccountFooter({ runtime, route = 'subscription', manage }: { runtime: AccountRuntime; route?: CliRoute; manage: () => void }) {
   const { get } = useAccounts();
   const status = get(runtime, route);
-  const summary = route === 'api-key' ? (status?.keyPresent ? 'API key' : 'No API key') : accountSummary(status);
+  const summary = route === 'api-key' ? (status?.keyPresent ? 'API key' : 'No API key') : [isAccountRoute(route) && status?.name, accountSummary(status)].filter(Boolean).join(' · ');
   return (
     <div className="account-footer" aria-label={`${accountRuntimeLabel[runtime]} account`}>
       <span className={stateClass(status)} aria-hidden="true" />
@@ -223,11 +224,11 @@ export function AccountPanel({
     run(async () => setSetup(await request('antigravity.cliAccount', input)));
 
   /** The CLI's own sign-in (Codex: browser; Claude Code and Cursor: their own command in a terminal tab). */
-  async function signInWork() {
+  async function signInWork(linkOnly?: true) {
           signInStarted.current = true;
           if (runtime === 'codex') {
-            setMessage('Codex opened its ChatGPT sign-in in your browser. Milo continues when it finishes.');
-            const account = await request('cliRuntime.login', { runtime });
+            setMessage(linkOnly ? '' : 'Codex opened its ChatGPT sign-in in your browser. Milo continues when it finishes.');
+            const [account] = await Promise.all([request('cliRuntime.login', { runtime, linkOnly }), linkOnly && copyLink()]);
             setMessage(account.signedIn ? '' : 'Sign-in did not complete.');
             await refresh(runtime);
           } else {
@@ -247,6 +248,10 @@ export function AccountPanel({
               void refresh(cli).catch(() => {});
             }, 4000);
           }
+  }
+  async function copyLink() {
+    await request('cliRuntime.signInLink', { runtime: 'codex' });
+    setMessage('Sign-in link copied. Open it within 10 minutes in any browser on this computer, such as a private window.');
   }
   const signIn = () => (runtime === 'antigravity' ? antigravity({ action: 'sign-in' }) : run(signInWork));
 
@@ -333,10 +338,19 @@ export function AccountPanel({
       )}
       {installed && !guide && (
         <div className="settings-actions">
+          {runtime === 'codex' && status?.busy === 'signing-in' && (
+            <>
+              <Button onClick={() => void copyLink().catch((e) => setError(e.message))}>Copy sign-in link</Button>
+              <Button onClick={() => void request('cliRuntime.login', { runtime, cancel: true }).catch((e) => setError(e.message))}>Cancel sign-in</Button>
+            </>
+          )}
           {!signedIn && (
             <Button variant="primary" disabled={busy} onClick={() => void signIn()}>
               {runtime === 'antigravity' && setup?.phase === 'error' && setup.action === 'sign-in' ? 'Try sign-in again' : signInLabel[runtime]}
             </Button>
+          )}
+          {runtime === 'codex' && !signedIn && status?.busy !== 'signing-in' && (
+            <Button disabled={busy} onClick={() => void run(() => signInWork(true))}>Copy sign-in link</Button>
           )}
           <Button disabled={pending} onClick={() => void openCli()}>
             {openLabel[runtime]}

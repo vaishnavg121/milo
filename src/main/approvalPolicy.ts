@@ -17,6 +17,10 @@ export type AgentAction =
 /** `ask: false` runs the action. `why` tells the user what stopped it; empty when every action asks. */
 export type Verdict = { ask: boolean; why: string };
 
+/** What an agent hears when Auto Mode refuses an action. */
+export const declinedInAuto = (why = '') =>
+  `Milo Auto Mode does not run this without the user${why ? ` (${why.replace(/\.$/, '')})` : ''}. Do not try to get around it. Find another way inside the project, or say in your report what is needed.`;
+
 const ask = (why: string): Verdict => ({ ask: true, why });
 const run: Verdict = { ask: false, why: '' };
 const UNKNOWN = 'Milo does not recognise this command, so it asks.';
@@ -26,7 +30,7 @@ const INSTALLS = 'This installs or downloads software.';
 const INTERNET = 'This uses the internet.';
 
 /** Files that change what other tools run on their own. Editing them always asks. */
-const STARTUP_FILES = /(^|[\\/])(\.vscode|\.idea|\.husky|\.claude|\.cursor|\.github|\.npmrc|\.mcp\.json|\.gitattributes|\.gitmodules)([\\/]|$)/i;
+const STARTUP_FILES = /(^|[\\/])(\.vscode|\.idea|\.husky|\.claude|\.cursor|\.opencode|opencode\.jsonc?|\.github|\.npmrc|\.mcp\.json|\.gitattributes|\.gitmodules)([\\/]|$)/i;
 const SECRET_FILES = /(^|[\\/])(\.ssh|\.gnupg|id_(rsa|ed25519|ecdsa)[^\\/]*|\.netrc|\.pgpass|credentials(\.json)?|[^\\/]+\.(pem|pfx|p12|key|keystore))([\\/]|$)/i;
 
 export async function reviewAction(level: ApprovalLevel, root: string, action: AgentAction): Promise<Verdict> {
@@ -67,29 +71,36 @@ export function openCodeActions(request: { action: string; resources: string[]; 
 
 /** Every path stays in the project, links followed, and none is a secret or a Git or agent file. */
 async function inside(root: string, base: string, paths: string[]) {
-  for (const item of paths) {
-    let p = path.isAbsolute(item) ? path.relative(root, item) || '.' : item;
+  for (const given of paths) {
+    // Git Bash writes C:\ as /c/.
+    const item = process.platform === 'win32' ? given.replace(/^\/([a-z])(?=\/|$)/i, '$1:') : given;
+    const named = path.isAbsolute(item) ? path.relative(root, item) || '.' : item;
+    // Windows opens `.env ` and `.env.` as .env, so the check uses the name that it would open.
+    const parts = named.split(/([\\/])/).map((s) => (s === '.' || s === '..' ? s : s.replace(/[ .]+$/, '')));
+    if (named.split(/([\\/])/).some((s, n) => s && !parts[n])) return false;
+    const p = parts.join('');
     if (/^~/.test(p) || SECRET_FILES.test(p)) return false;
     // A wildcard could match a protected name such as .env.
     if (/(^|[\\/])\.[^\\/]*[*?[]/.test(p)) return false;
-    // Windows opens `.env ` and `.env.` as .env, and short names such as GIT~1 as the long one.
-    if (p.split(/[\\/]/).some((s) => (s !== '.' && s !== '..' && /[ .]$/.test(s)) || /~\d/.test(s))) return false;
-    // Git Bash writes C:\ as /c/.
-    if (process.platform === 'win32') p = p.replace(/^\/([a-z])(?=\/|$)/i, '$1:');
+    // Short names such as GIT~1 stand for the long one.
+    if (/~\d/.test(p)) return false;
     if (!(await acpResourceAllowed(root, path.resolve(path.isAbsolute(item) ? root : base, p.replace(/[*?"<>|]/g, '_'))))) return false;
   }
   return true;
 }
 
-type Word = { text: string; quoted: boolean };
-type Segment = { words: Word[]; writes: string[]; reads: string[] };
+type Word = { text: string; quoted: boolean; /** One pair of quotes around all of it. */ whole?: boolean };
+type Segment = { words: Word[]; writes: string[]; reads: string[]; /** One quoted text alone: PowerShell prints it, other shells run a program of that name. */ text: boolean };
 
 /**
  * Split a command into simple steps, or null when any part could mean something else to the shell:
  * variables, substitutions, blocks, escapes, background jobs, comments.
  */
 export function parseCommand(source: string, shell: Shell): Segment[] | null {
-  const text = source.trim().replace(/\r\n/g, '\n');
+  // The last exit code is only ever a number, so it reads like one. Agents print it after a test run.
+  // In bash LASTEXITCODE would be a normal variable, and PowerShell reads `$LASTEXITCODE:x` as another one.
+  const exitCode = shell === 'powershell' ? /\$(?:LASTEXITCODE\b(?!:)|\?(?![\w:]))/gi : shell === 'bash' ? /\$\?/g : null;
+  const text = (exitCode ? source.replace(exitCode, '0') : source).trim().replace(/\r\n/g, '\n');
   if (!text || text.length > 4000 || /[\0\r\v\f`\u0085\u00a0\u1680\u2000-\u202f\u205f\u3000\ufeff]|--%|<<|\\["'\n]/.test(text)) return null;
   if (/\$(?!null\b)/i.test(text)) return null;
   // cmd.exe reads ' ^ and % differently, and an unknown shell may be cmd.exe.
@@ -112,7 +123,7 @@ export function parseCommand(source: string, shell: Shell): Segment[] | null {
     endWord();
     if (redirect) return false;
     if (!words.length) return !writes.length && !reads.length;
-    segments.push({ words, writes, reads });
+    segments.push({ words, writes, reads, text: shell === 'powershell' && words.length === 1 && Boolean(words[0].whole) });
     words = []; writes = []; reads = [];
     return true;
   };
@@ -123,7 +134,7 @@ export function parseCommand(source: string, shell: Shell): Segment[] | null {
       if (end < 0) return null;
       const inner = text.slice(i + 1, end);
       if (inner.includes('\n') || (shell !== 'powershell' && c === '"' && inner.includes('\\\\'))) return null;
-      word = { text: (word?.text || '') + inner, quoted: true };
+      word = { text: (word?.text || '') + inner, quoted: true, whole: !word };
       i = end;
     } else if (c === ' ' || c === '\t') endWord();
     else if (c === '\n' || c === ';') {
@@ -191,10 +202,10 @@ function unwrap(command: string, shell: Shell): { command: string; shell: Shell 
 const READ_ONLY = new Set(
   ('ls dir cat type head tail wc pwd echo grep egrep fgrep rg findstr find stat du diff basename dirname cut tr nl which true ' +
     'get-childitem gci get-content gc select-string sls get-location gl test-path measure-object measure select-object select ' +
-    'sort-object format-table ft format-list fl out-string get-item gi resolve-path get-filehash write-output write-host').split(' '),
+    'sort-object format-table ft format-list fl out-string get-item gi resolve-path get-filehash get-command gcm where write-output write-host').split(' '),
 );
 /** Text given to these is printed, never opened. */
-const PRINTS = new Set(['echo', 'write-output', 'write-host', 'true']);
+const PRINTS = new Set(['echo', 'write-output', 'write-host', 'true', 'exit']);
 const WRITES = new Set(
   ('mkdir md new-item ni touch cp copy copy-item cpi mv move move-item mi ren rename-item rni set-content add-content out-file tee tee-object').split(' '),
 );
@@ -205,7 +216,10 @@ const DEV_TOOLS = new Set(['tsc', 'vitest', 'jest', 'mocha', 'eslint', 'prettier
 const SERIOUS_SCRIPT = /\b(rm|rmdir|del|rimraf|remove-item|unlink|curl|wget|invoke-webrequest|install|npm ci|npx|dlx|publish|deploy|release|push|clean|reset|ssh|scp|gh|docker)\b/i;
 
 async function reviewCommand(level: ApprovalLevel, root: string, action: Extract<AgentAction, { kind: 'command' }>): Promise<Verdict> {
-  const script = unwrap(action.command, action.shell);
+  let script = unwrap(action.command, action.shell);
+  // `cmd /c npm test`: judged as text that both shells read the same way, so at most one pair of quotes around all of it.
+  const cmd = script && /^(?:[a-z]:\\{1,2}windows\\{1,2}system32\\{1,2})?cmd(?:\.exe)?\s+\/c\s+(['"]?)([^"']+)\1$/i.exec(script.command);
+  if (cmd) script = { command: cmd[2], shell: 'unknown' };
   const segments = script && parseCommand(script.command, script.shell);
   let base = path.resolve(root, action.cwd || '.');
   if (!(await inside(root, root, [base]))) return ask(OUTSIDE);
@@ -216,7 +230,9 @@ async function reviewCommand(level: ApprovalLevel, root: string, action: Extract
     if ([...segment.words.map((w) => w.text), ...segment.writes].some((t) => /[a-z]:\/\//i.test(t) && !PRINTS.has(name))) return ask(INTERNET);
     if (segment.writes.length && level !== 'serious') return ask('This writes a file from a command.');
     if (segment.writes.some((p) => STARTUP_FILES.test(p))) return ask('This changes a file that other tools run by themselves.');
+    if (segment.text && !segment.writes.length && !segment.reads.length) continue;
     if (name === 'cd' || name === 'set-location') {
+      if (name === 'set-location' && /^-(LiteralPath|Path)$/i.test(rest[0]?.text || '')) rest.shift();
       if (index || rest.length !== 1 || !(await inside(root, base, [rest[0].text])) || climbs(rest[0].text)) return ask(OUTSIDE);
       base = path.resolve(base, rest[0].text);
       continue;
@@ -374,6 +390,47 @@ function reviewGit(level: ApprovalLevel, input: string[], ok: (paths?: string[] 
   }
   return stop(UNKNOWN);
 }
+
+/** Options of a package install that change nothing outside the project. */
+const INSTALL_FLAG = /^(-D|-S|-E|-P|--save|--save-dev|--save-exact|--save-prod|--dev|--exact|--no-audit|--no-fund|--prefer-offline|--frozen-lockfile|--legacy-peer-deps|--silent|--loglevel=\w+)$/;
+/** A package by its registry name, with an optional version. Never an address, a Git repository or a folder. */
+const PACKAGE = /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(@[\w.^~*<>=-]+)?$/i;
+
+/**
+ * Auto Mode, when the user allowed package installs: a command that only installs named npm packages
+ * (or the project's own list) into the project. Everything else keeps its normal answer.
+ */
+export async function installsPackages(root: string, command: string, shell: Shell, cwd = '.'): Promise<boolean> {
+  const script = unwrap(command, shell);
+  const segments = script && parseCommand(script.command, script.shell);
+  let base = path.resolve(root, cwd);
+  if (!segments || !(await inside(root, root, [base]))) return false;
+  let installs = false;
+  for (const [index, { words, writes, reads }] of segments.entries()) {
+    if (writes.length || reads.length) return false;
+    const [name, ...args] = words.map((w) => w.text);
+    if (/^(cd|set-location)$/i.test(name)) {
+      if (index || args.length !== 1 || climbs(args[0]) || !(await inside(root, base, [args[0]]))) return false;
+      base = path.resolve(base, args[0]);
+      continue;
+    }
+    if (!/^(npm|pnpm|yarn|bun)(\.cmd|\.exe)?$/i.test(name) || !/^(install|i|ci|add)$/.test(args[0] || '')) return false;
+    if (!args.slice(1).every((a) => (a.startsWith('-') ? INSTALL_FLAG.test(a) : PACKAGE.test(a)))) return false;
+    // Without a package.json here, npm walks up and installs into a parent folder.
+    if (!(await exists(path.join(base, 'package.json')))) return false;
+    // The project's own install hooks run too, so they are held to the same rule as its scripts.
+    const scripts = await packageScripts(base);
+    if (['preinstall', 'install', 'postinstall', 'prepare'].some((hook) => SERIOUS_SCRIPT.test(String(scripts[hook] ?? '')))) return false;
+    installs = true;
+  }
+  return installs;
+}
+
+/** Exactly one simple command: what Auto Mode may run as a check. */
+export const isSingleCommand = (command: string) => {
+  const segments = parseCommand(command, 'unknown');
+  return segments?.length === 1 && !segments[0].writes.length && !segments[0].reads.length;
+};
 
 const exists = (file: string) => access(file).then(() => true, () => false);
 

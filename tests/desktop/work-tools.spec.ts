@@ -16,9 +16,13 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
   await mkdir(data, { recursive: true });
   await mkdir(out, { recursive: true });
   // A site with an ordinary sign-in: a cookie that lasts.
+  let cleared = false;
+  const afterClear: string[] = [];
   const server = createServer((request, response) => {
-    if (request.url === '/login') response.setHeader('set-cookie', 'session=yes; Max-Age=86400; Path=/; HttpOnly');
-    const signedIn = request.url === '/login' || /session=yes/.test(request.headers.cookie || '');
+    if (cleared) afterClear.push(request.headers.cookie || '');
+    // A tab still on /login loads again after clearing; that must not count as a new sign-in.
+    if (request.url === '/login' && !cleared) response.setHeader('set-cookie', 'session=yes; Max-Age=86400; Path=/; HttpOnly');
+    const signedIn = (request.url === '/login' && !cleared) || /session=yes/.test(request.headers.cookie || '');
     response.setHeader('content-type', 'text/html');
     response.end(`<title>${signedIn ? 'Signed in' : 'Signed out'}</title><h1>${signedIn ? 'Signed in' : 'Signed out'}</h1>`);
   });
@@ -45,7 +49,7 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
     const address = () => page.locator('.browser-panel:visible').getByLabel('Browser preview address');
     const visit = async (url: string) => {
       await address().fill(url);
-      await page.getByRole('button', { name: 'Go', exact: true }).click();
+      await page.locator('.browser-panel:visible').getByLabel('Browser preview address').press('Enter');
     };
     await openChat();
     await openTools();
@@ -70,6 +74,49 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
     await expect(page.getByRole('tab', { name: 'Signed out', exact: true })).toBeVisible();
     await visit(`${site}/login`);
     await expect(page.getByRole('tab', { name: 'Signed in', exact: true })).toBeVisible();
+
+    // Three rows above the page: tools, tabs, address.
+    const surface = async () => (await page.locator('.browser-surface:visible').boundingBox())!;
+    const top = (await page.locator('.dock-workspace').boundingBox())!;
+    expect((await surface()).y - top.y, 'space above the page').toBeLessThanOrEqual(125);
+    await page.screenshot({ path: `${out}/browser.png` });
+    await page.getByRole('button', { name: 'Browser actions', exact: true }).click();
+    await page.screenshot({ path: `${out}/browser-actions.png` });
+    await page.keyboard.press('Escape');
+
+    // A narrow panel keeps one row: the tool names become icons with the same accessible names.
+    const strip = page.locator('.dock-tool-strip');
+    const splitter = page.getByRole('separator', { name: 'Resize chat and work tools', exact: true });
+    await splitter.press('End');
+    await expect.poll(async () => (await strip.boundingBox())!.width).toBeLessThan(430);
+    expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(45);
+    await expect(strip.getByRole('button', { name: 'Terminal', exact: true })).toBeVisible();
+    await page.screenshot({ path: `${out}/narrow.png` });
+    await splitter.press('Home');
+
+    // Google sign-in: the page stays, nothing opens by itself, and the page itself can open in the normal browser.
+    await app.evaluate(({ shell }) => {
+      (globalThis as any).external = [];
+      shell.openExternal = async (url: string) => void (globalThis as any).external.push(url);
+    });
+    const external = () => app.evaluate(() => (globalThis as any).external as string[]);
+    const run = (script: string) =>
+      app.evaluate(({ webContents }, { site, script }) => webContents.getAllWebContents().find((w) => w.getURL().includes(site))!.executeJavaScript(script, true), { site, script });
+    const notice = page.locator('.browser-notice');
+    for (const script of ["location.href='https://accounts.google.com/ServiceLogin';1", "window.open('https://accounts.google.com/o/oauth2/auth?client_id=x');1"]) {
+      await run(script);
+      await expect(notice).toContainText('Google does not allow signing in inside apps like Milo', { timeout: 10_000 });
+      expect(await external()).toEqual([]);
+      await page.screenshot({ path: `${out}/google-sign-in.png` });
+      await notice.getByRole('button', { name: 'Dismiss message' }).click();
+      await expect(notice).toHaveCount(0);
+    }
+    await run("location.href='https://accounts.google.com/ServiceLogin';1");
+    await notice.getByRole('button', { name: 'Open in my browser', exact: true }).click();
+    await expect.poll(external).toEqual([`http://${site}/login`]);
+    // The message goes with the next page.
+    await visit(`${site}/login`);
+    await expect(notice).toHaveCount(0);
 
     // Text from Main Chat goes to Side Chat as an attachment, with the message box left empty.
     await page.getByRole('button', { name: 'Tools', exact: true }).click();
@@ -108,14 +155,17 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
     await page.getByRole('menuitem', { name: 'New browser tab' }).click();
     await visit(site);
     await expect(page.getByRole('tab', { name: 'Signed in', exact: true }).first()).toBeVisible();
-    await expect.poll(async () => (await page.locator('.browser-panel:visible .browser-page-title').innerText())).toBe('Signed in');
+    await expect.poll(async () => (await page.locator('.dock-tab.active [role=tab]').innerText())).toBe('Signed in');
     page.on('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.locator('.settings-categories').getByRole('button', { name: /Workspace/ }).click();
+    cleared = true;
     await page.getByRole('button', { name: 'Clear browser logins', exact: true }).click();
     await expect(page.getByText('Browser logins and site data cleared.')).toBeVisible();
     const left = await app.evaluate(({ session }) => session.fromPartition('persist:milo-browser').cookies.get({}));
     expect(left).toEqual([]);
+    await expect.poll(() => afterClear.length, 'the open page loads again').toBeGreaterThanOrEqual(1);
+    expect(afterClear.filter(Boolean), 'every page that loads again is signed out').toEqual([]);
   } finally {
     await closeMilo(app);
     server.closeAllConnections();

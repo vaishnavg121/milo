@@ -44,11 +44,6 @@
     width: 100%;
     height: 100%;
   }
-  .dock-heading strong:after {
-    content: ' · focus';
-    font-weight: 400;
-    color: var(--muted);
-  }
 }
 .clean-conversation .conversation-agent > :is(.agent-configuration, .agent-composer) {
   width: 100%;
@@ -165,7 +160,7 @@ html[data-theme='light'] textarea {
   font-size: 0.9em;
   background: var(--raised);
   padding: 0.15em 0.35em;
-  border-radius: 4px;
+  border-radius: var(--radius-2xs);
 }
 .message .markdown pre {
   font-size: 14px;
@@ -202,7 +197,7 @@ html[data-theme='light'] textarea {
 .clean-conversation .conversation-agent > .agent-composer {
   border: 1px solid var(--border-strong);
   background: var(--code-bg);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   padding: 8px 12px;
   margin: 8px auto 0;
   gap: 0;
@@ -223,6 +218,14 @@ html[data-theme='light'] textarea {
   overflow-y: auto;
   background: transparent;
   width: 100%;
+}
+/* Focus is shown on the whole message box: a ring around the text alone ran into the Send button. */
+.clean-conversation .conversation-agent > :is(.agent-configuration, .agent-composer) textarea:focus-visible {
+  outline: 0;
+}
+.clean-conversation .conversation-agent > :is(.agent-configuration, .agent-composer):has(textarea:focus-visible) {
+  border-color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent-text);
 }
 .conversation-agent .setup-draft {
   margin: 0;
@@ -247,13 +250,16 @@ html[data-theme='light'] textarea {
 .composer-toolbar > .attachment-tray {
   display: contents;
 }
-.composer-bottom .attachment-chips,
-.composer-toolbar .attachment-chips {
-  order: -1;
-  flex: 0 0 100%;
-  max-height: 76px;
+/* The files of a message sit above its text. */
+.attachment-slot {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.attachment-slot .attachment-chips {
+  max-height: 80px;
   overflow: auto;
   margin: 0;
+  padding: 2px 0 8px;
 }
 .attachment-chips:empty {
   display: none;
@@ -302,7 +308,7 @@ html[data-theme='light'] textarea {
   padding: 5px 7px;
   background: transparent;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -334,7 +340,7 @@ html[data-theme='light'] textarea {
   font-size: 13px;
   padding: 7px 10px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   max-width: 200px;
 }
 .choice-select > span {
@@ -345,7 +351,7 @@ html[data-theme='light'] textarea {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   padding: 5px;
   overflow-y: auto;
   box-shadow: 0 12px 32px #0005;
@@ -359,7 +365,7 @@ html[data-theme='light'] textarea {
   gap: 12px;
   text-align: left;
   padding: 10px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
 }
 .choice-popover .highlighted {
   background: var(--raised);
@@ -469,23 +475,6 @@ html[data-theme='light'] textarea {
   border: 0;
   overflow: hidden;
 }
-.dock-heading {
-  height: 40px;
-  min-height: 40px;
-  font-size: 12px;
-  padding: 0 12px;
-  gap: 12px;
-}
-.dock-heading strong {
-  margin-right: auto;
-}
-.dock-heading > button {
-  font-size: 12px;
-  color: var(--muted);
-}
-.dock-heading > .button {
-  font-size: 21px;
-}
 .resize-handle,
 .dock-divider {
   background: var(--border);
@@ -532,12 +521,16 @@ html[data-theme='light'] textarea {
   flex-direction: column;
   background: var(--bg);
 }
+/* The one row of the tools: switch, add, more, maximize and close. Its menus open over what is below. */
 .dock-tool-strip {
+  container: tool-strip / inline-size;
+  position: relative;
+  z-index: 20;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   border-bottom: 1px solid var(--border);
-  padding: 5px 7px;
+  padding: 4px 6px;
   gap: 3px;
   flex-wrap: wrap;
 }
@@ -545,13 +538,34 @@ html[data-theme='light'] textarea {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-wrap: wrap;
+  margin-right: auto;
 }
 .dock-tool-strip nav button {
+  display: inline-flex;
+  align-items: center;
   font-size: 12px;
   color: var(--muted);
   padding: 6px 7px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
+}
+.dock-tool-strip nav button svg {
+  display: none;
+}
+/* Too narrow for the names: icons, with the name as a tooltip. */
+@container tool-strip (max-width: 430px) {
+  .dock-tool-strip nav button svg {
+    display: block;
+  }
+  .dock-tool-strip nav button span {
+    display: none;
+  }
+  .dock-tool-strip nav button {
+    padding: 6px;
+  }
+  /* Also in the "..." menu. */
+  .dock-tool-strip > .strip-open-folder {
+    display: none;
+  }
 }
 .dock-tool-strip nav button[aria-pressed='true'] {
   color: var(--text);
@@ -560,32 +574,8 @@ html[data-theme='light'] textarea {
 .dock-tool-strip > .button {
   font-size: 12px;
   padding: 5px 7px;
+  min-width: 30px;
   min-height: 28px;
-}
-.dock-workspace-context {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-.dock-workspace-context > span {
-  margin-right: auto;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  max-width: 45%;
-  color: var(--muted);
-}
-.dock-workspace-context button {
-  font-size: 12px;
-  color: var(--muted);
-}
-.dock-workspace-context button:hover {
-  color: var(--text);
 }
 .dock-canvas {
   flex: 1;
@@ -679,9 +669,54 @@ html[data-theme='light'] textarea {
   min-height: 0;
 }
 .dock-pane-content .browser-controls {
+  position: relative;
+  z-index: 20;
+  flex-shrink: 0;
+  padding: 4px 6px;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+.browser-controls > .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 28px;
+}
+.browser-loading {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+}
+.browser-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  flex-shrink: 0;
+}
+.browser-notice.is-error {
+  color: var(--danger);
+}
+.browser-notice > span {
+  flex: 1;
+  min-width: 0;
+}
+.browser-notice > button {
+  flex-shrink: 0;
+}
+.browser-notice > button:last-child {
+  display: inline-flex;
   padding: 6px;
-  gap: 5px;
-  flex-wrap: wrap;
+  color: var(--muted);
 }
 .dock-pane-content .browser-controls input {
   min-width: 100px;
@@ -731,7 +766,7 @@ html[data-theme='light'] textarea {
 .dock-focus-controls button {
   font-size: 12px;
   padding: 5px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
 }
 .dock-focus-controls button[aria-pressed='true'] {
   background: var(--selected);
@@ -880,9 +915,6 @@ html[data-theme='light'] textarea {
   .dock-tool-strip nav button {
     padding: 5px;
   }
-  .dock-workspace-context > span {
-    max-width: 30%;
-  }
 }
 
 /* v0.6.2 composer interactions */
@@ -893,7 +925,7 @@ html[data-theme='light'] textarea {
   gap: 10px;
   padding: 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 12px 36px #0005;
@@ -912,7 +944,7 @@ html[data-theme='light'] textarea {
 }
 .composer-popover button {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--raised);
   color: inherit;
   min-height: 30px;
@@ -974,7 +1006,7 @@ html[data-theme='light'] textarea {
 .selection-search input {
   min-width: 0;
   width: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 .selection-search button {
   max-width: 45%;
@@ -1036,7 +1068,7 @@ html[data-theme='light'] textarea {
 .selection-setup {
   padding: 8px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 .composer-bottom .session-toolbar {
   flex: 0 1 auto;
@@ -1049,7 +1081,7 @@ html[data-theme='light'] textarea {
   gap: 6px;
   min-width: 80px;
   max-width: 300px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 .session-toolbar .model-chip .model-choice-label {
   flex: 1;
@@ -1063,7 +1095,7 @@ html[data-theme='light'] textarea {
   align-items: center;
   gap: 5px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -1079,7 +1111,7 @@ html[data-theme='light'] textarea {
   width: 14px;
   height: 5px;
   border: 1px solid var(--muted);
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   overflow: hidden;
 }
 .context-meter > span {
@@ -1108,12 +1140,6 @@ html[data-theme='light'] textarea {
     transition: none;
   }
 }
-html[data-motion='reduced'] .selection-stage {
-  animation: none;
-}
-html[data-motion='reduced'] .composer-popover button {
-  transition: none;
-}
 
 .composer-bottom .session-toolbar > .model-chip {
   max-width: 280px;
@@ -1138,7 +1164,7 @@ html[data-motion='reduced'] .composer-popover button {
   z-index: 5;
   pointer-events: none;
   border: 2px solid var(--accent);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 6%, transparent);
   box-sizing: border-box;
 }
@@ -1169,7 +1195,7 @@ html[data-motion='reduced'] .composer-popover button {
 
 /* Model names wrap in natural rows; pagination remains bounded by discovery. */
 .selection-model-list { height: auto; overflow-x: hidden; scrollbar-gutter: stable; padding: 3px; }
-.selection-model-list [role='option'] { min-height: 60px; padding: 10px; border-radius: 9px; }
+.selection-model-list [role='option'] { min-height: 60px; padding: 10px; border-radius: var(--radius-sm); }
 .selection-model-list strong { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; font-size: 13px; }
 .selection-model-list [role='option'] > small { flex: 0 0 auto; }
 .composer-popover > header { flex-shrink: 0; }
@@ -1186,7 +1212,7 @@ html[data-motion='reduced'] .composer-popover button {
 .quick-picker .quick-segments button {
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   padding: 6px 9px;
   min-height: 30px;
 }
@@ -1223,7 +1249,7 @@ html[data-motion='reduced'] .composer-popover button {
   gap: 8px;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 .quick-picker .quick-model-row button:hover,
 .quick-picker .quick-model-row button[aria-selected='true'] {

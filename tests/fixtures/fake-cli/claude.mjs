@@ -5,7 +5,10 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import http from 'node:http';
-const home = process.env.FAKE_AGY_HOME || process.cwd();
+import { autoAnswer } from './auto.mjs';
+// A further Milo account runs with its own CLAUDE_CONFIG_DIR, as with the real CLI.
+const extra = /[\\/]claude-code-accounts[\\/]account-[0-9a-f]{8}$/.test(process.env.CLAUDE_CONFIG_DIR || '') ? process.env.CLAUDE_CONFIG_DIR : null;
+const home = extra || process.env.FAKE_AGY_HOME || process.cwd();
 const stateFile = path.join(home, 'claude-state.json');
 const read = () => (existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { loggedIn: false, log: [] });
 const save = (s) => writeFileSync(stateFile, JSON.stringify(s));
@@ -22,6 +25,8 @@ if (args[0] === '--version') {
   const s = read(); s.loggedIn = false; save(s);
 } else if (args[0] === 'auth' && args[1] === 'login') {
   console.log('Claude Code sign-in (stub). Press Enter to finish signing in.');
+  // Long enough to wrap in the terminal, as the real link can.
+  console.log(`If the browser didn't open, visit:\n\x1b[94mhttps://claude.ai/oauth/authorize?stub=${'x'.repeat(200)}&end=1\x1b[39m\nPaste code here if prompted > `);
   createInterface({ input: process.stdin }).once('line', () => { const s = read(); s.loggedIn = true; save(s); console.log('Signed in.'); process.exit(0); });
 } else if (args.includes('-p')) {
   log('turn:' + args.filter((a) => a.startsWith('--')).join(' ') + ' mode=' + opt('--permission-mode') + ' sources=[' + opt('--setting-sources') + ']');
@@ -75,6 +80,25 @@ if (args[0] === '--version') {
       const decision = JSON.parse(r.result.content[0].text);
       log('plugin-decision:' + decision.behavior);
       out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tp1', content: decision.behavior === 'allow' ? 'echo: hello from the plugin' : 'Denied: ' + decision.message, is_error: decision.behavior !== 'allow' }] } });
+    }
+    const auto = autoAnswer(text, process.cwd());
+    if (auto) {
+      const may = async (id, tool_name, input) => {
+        out({ type: 'assistant', message: { id: 'a' + id, content: [{ type: 'tool_use', id, name: tool_name, input }] } });
+        const r = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'approve', arguments: { tool_name, input, tool_use_id: id } } });
+        const decision = JSON.parse(r.result.content[0].text).behavior;
+        log(`auto-${tool_name}:${decision}`);
+        out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: decision, is_error: decision !== 'allow' }] } });
+        return decision === 'allow';
+      };
+      await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+      for (const [i, f] of auto.files.entries()) if (await may(`af${i}`, 'Write', { file_path: f.path, content: f.content })) writeFileSync(f.path, f.content);
+      if (auto.push) await may('ap1', 'Bash', { command: 'git push' });
+      await new Promise((r) => setTimeout(r, Number(read().autoDelay) || 0));
+      out({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: auto.text }], usage: { input_tokens: 9000 } } });
+      out({ type: 'result', subtype: 'success', is_error: false, result: auto.text, session_id: sessionId, usage: { input_tokens: 9000, output_tokens: 200 }, modelUsage: { stub: { contextWindow: 200000 } } });
+      process.stdout.write('', () => process.exit(0));
+      return;
     }
     if (/edit/i.test(text)) {
       await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });

@@ -22,7 +22,8 @@ async function open() {
   await mkdir(out, { recursive: true });
   const repo = new Repository(path.join(data, 'milo.sqlite3'));
   const chat = repo.createChat('Black-Scholes slides');
-  repo.addRuntimeMessage(chat.id, 'user', 'Explain the slides.', { runtime: 'codex' });
+  const asked = repo.addRuntimeMessage(chat.id, 'user', 'Explain the slides.', { runtime: 'codex' });
+  repo.db.prepare('UPDATE messages SET contextRefs=? WHERE id=?').run(JSON.stringify([{ id: 'a', name: 'Black Scholes slides.pdf', kind: 'pdf', size: 1124352 }]), asked.id);
   repo.addRuntimeMessage(chat.id, 'assistant', formula.repeat(30), { runtime: 'codex', toolEvents: ['1', '2', '3', '4', '5', '6'].map((id) => command(id, Number(id) < 4 ? 1 : 0)) });
   repo.saveSetting(`chat.runtime/${chat.id}`, 'codex');
   repo.saveSetting(`chat.activeRuntime/${chat.id}`, 'codex');
@@ -71,6 +72,12 @@ const codex = (app: ElectronApplication, patch: Record<string, unknown>) =>
 test('attached files keep every control inside the message box, at any width', async () => {
   const { app, page, close } = await open();
   try {
+    // A sent message: the file first, then the words about it.
+    const sent = page.locator('.message').first();
+    await sent.scrollIntoViewIfNeeded();
+    const card = (await sent.locator('.message-attachments').boundingBox())!;
+    expect(card.y + card.height).toBeLessThanOrEqual((await sent.locator('.markdown').boundingBox())!.y);
+    await page.screenshot({ path: `${out}/sent-attachment.png` });
     for (const [width, files] of [[1280, 0], [1280, 1], [1280, 6], [720, 2]] as const) {
       await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setContentSize(w, 800), width);
       await attach(app, page, files);
@@ -85,6 +92,16 @@ test('attached files keep every control inside the message box, at any width', a
         expect(b.x + b.width, `${part} right at ${width}`).toBeLessThanOrEqual(box.x + box.width);
         expect(b.y + b.height, `${part} bottom at ${width}`).toBeLessThanOrEqual(box.y + box.height);
       }
+      if (files) {
+        const cards = (await page.locator('.cli-runtime-panel .attachment-chips').boundingBox())!;
+        const text = (await page.locator('.cli-runtime-panel .setup-draft textarea').boundingBox())!;
+        expect(cards.y + cards.height, 'the files are above the text').toBeLessThanOrEqual(text.y);
+      }
+      // Focus shows on the whole box, not as a ring around the text that touches the buttons.
+      const text = page.locator('.cli-runtime-panel .setup-draft textarea');
+      await text.focus();
+      await expect(text).toHaveCSS('outline-width', '0px');
+      await expect(page.locator('.cli-runtime-panel .agent-configuration')).toHaveCSS('box-shadow', /inset$/);
       const chip = (await page.locator('.cli-runtime-panel .model-chip').boundingBox())!;
       const send = (await page.locator('.cli-runtime-panel .composer-action').boundingBox())!;
       expect(Math.abs(chip.y + chip.height / 2 - send.y - send.height / 2), 'the controls stay on one row').toBeLessThan(6);
@@ -199,7 +216,7 @@ test('after a switch to OpenCode the history stays, without a welcome, and one b
     await expect(panel.locator('.handoff-event').first()).toContainText('Switched from Codex to OpenCode');
     await expect(panel).not.toContainText('What are we building?');
     // An agent's conversation never gets stuck as local notes.
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await page.getByRole('button', { name: 'Write a note', exact: true }).click();
     await expect(page.getByPlaceholder(/local note/)).toBeVisible();
     await page.getByRole('button', { name: 'Use AI', exact: true }).click();
     await expect(panel).toBeVisible();

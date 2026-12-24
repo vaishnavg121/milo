@@ -4,10 +4,11 @@ import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
 import { ArrowLeftRight, Check, User } from 'lucide-react';
 import { Brand } from './ui';
+import { FileIcon, fileSize } from './AttachmentTray';
 import type { Attachment } from '../../../shared/attachments';
 import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
-import { fullDate, request } from '../state';
+import { fullDate, request, useMilo } from '../state';
 import { splitNotice } from '../../../shared/notices';
 import { ChatNotice } from './ChatNotice';
 const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
@@ -72,12 +73,37 @@ function HandoffEvent({ message }: { message: Message }) {
   );
 }
 
+/** Keep something you wrote for every agent and every later conversation in this project. */
+function RememberButton({ message }: { message: Message }) {
+  const { attempt, notify } = useMilo();
+  return (
+    <button
+      type="button"
+      className="copy-message"
+      title="Tell this to every agent in every conversation of this project. Select a part of the message first to keep only that part."
+      // Keep the selection while clicking.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() =>
+        void attempt(async () => {
+          const selection = getSelection();
+          const inside = selection && !selection.isCollapsed && document.getElementById(`message-${message.id}`)?.contains(selection.anchorNode);
+          const text = (inside ? selection.toString() : message.content).trim();
+          if (text.length > 500) throw Error('A project note has up to 500 characters. Select the important part of the message, then choose Remember again.');
+          notify(`Every agent in ${await request('project.remember', { chatId: message.chatId, text })} will be told this. Edit the notes in Settings > Workspace.`);
+        })
+      }
+    >
+      Remember for this project
+    </button>
+  );
+}
+
 export function ConversationMessage({ message }: { message: Message }) {
   if (message.role === 'system' && message.agentId === 'milo:handoff') return <HandoffEvent message={message} />;
   const agent = message.role === 'assistant',
     connected = Boolean(message.agentId);
   // Messages from CLI runtimes carry the runtime id as their agent.
-  const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : message.agentId === 'cursor' ? 'Cursor' : null;
+  const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : message.agentId === 'cursor' ? 'Cursor' : message.agentId === 'milo:auto' ? 'Auto Mode' : null;
   const { body, notice } = agent
     ? message.state === 'error' && runtimeName && !/_\s*$/.test(message.content)
       ? { body: '', notice: { tone: 'error' as const, title: `${runtimeName} could not finish`, text: message.content } }
@@ -112,6 +138,20 @@ export function ConversationMessage({ message }: { message: Message }) {
             })}
           </time>
         </div>
+        {/* Files first, then what you wrote about them. */}
+        {Boolean(message.contextRefs.length) && (
+          <div className="message-attachments">
+            {(message.contextRefs as Attachment[])
+              .filter((a) => a.name && a.kind)
+              .map((a) => (
+                <span key={a.id} title={a.name}>
+                  <FileIcon kind={a.kind} />
+                  <strong>{a.name}</strong>
+                  <small>{fileSize(a.size)}</small>
+                </span>
+              ))}
+          </div>
+        )}
         {/* What the agent did comes before its answer, as it did while it was working. */}
         <AgentSteps
           steps={message.toolEvents as AgentTool[]}
@@ -147,17 +187,6 @@ export function ConversationMessage({ message }: { message: Message }) {
             {notice.text}
           </ChatNotice>
         )}
-        {Boolean(message.contextRefs.length) && (
-          <div className="message-attachments">
-            {(message.contextRefs as Attachment[])
-              .filter((a) => a.name && a.kind)
-              .map((a) => (
-                <span key={a.id}>
-                  {a.name} · {a.kind} · {a.size < 1024 ? `${a.size} bytes` : `${(a.size / 1024).toFixed(1)} KB`}
-                </span>
-              ))}
-          </div>
-        )}
         {message.execution && (
           <details className="execution-details">
             <summary>Response details</summary>
@@ -180,6 +209,7 @@ export function ConversationMessage({ message }: { message: Message }) {
         >
           Copy
         </button>
+        {!agent && connected && <RememberButton message={message} />}
         {/* Only what you would not know already: a turn that failed or is still arriving, or when a note was saved. */}
         {(!connected || message.state !== 'complete') && !notice && (
           <div className="message-detail">

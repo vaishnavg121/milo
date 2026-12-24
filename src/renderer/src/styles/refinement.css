@@ -25,7 +25,7 @@
     color-mix(in srgb, var(--accent) 60%, transparent) 35%,
     transparent 68%
   );
-  animation: ambient-flow var(--ambient-duration) ease-in-out infinite;
+  animation: ambient-flow var(--ambient-duration) var(--ambient-ease, ease-in-out) infinite;
   will-change: transform;
 }
 .ambient-background i:nth-child(2) {
@@ -37,7 +37,7 @@
   );
   left: 45%;
   top: 5%;
-  animation-delay: calc(var(--ambient-duration) * -0.33);
+  animation-delay: calc(var(--ambient-duration) / -3);
 }
 .ambient-background i:nth-child(3) {
   background: radial-gradient(
@@ -48,7 +48,7 @@
   );
   left: 5%;
   top: 50%;
-  animation-delay: calc(var(--ambient-duration) * -0.67);
+  animation-delay: calc(var(--ambient-duration) / -1.5);
 }
 :root[data-background='solid'] .ambient-background {
   display: none;
@@ -176,7 +176,7 @@
   opacity: 0.36;
 }
 :root[data-palette='aurora'][data-background='aurora']:not([data-motion='off']) .clean-conversation :is(.chat-composer, .agent-composer, .agent-setup):focus-within::after {
-  animation: composer-aurora var(--ambient-duration) ease-in-out infinite;
+  animation: composer-aurora var(--ambient-duration) var(--ambient-ease, ease-in-out) infinite;
 }
 :root[data-paused='true'] .clean-conversation :is(.chat-composer, .agent-composer, .agent-setup):focus-within::after {
   animation-play-state: paused;
@@ -312,7 +312,7 @@
   text-align: left;
   padding: 11px 8px;
   min-width: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--secondary);
   border: 1px solid transparent;
 }
@@ -385,9 +385,6 @@
   backdrop-filter: blur(var(--glass-blur));
   border-color: var(--accent-line);
 }
-.message {
-  animation: enter var(--natural) var(--ease);
-}
 .message-meta time {
   opacity: 1;
 }
@@ -425,14 +422,15 @@
 .hljs-function {
   color: var(--syntax-function);
 }
-:root[data-motion='off'] *,
-:root[data-motion='off'] *::before,
-:root[data-motion='off'] *::after {
+:root[data-reduced-motion='true'] *,
+:root[data-reduced-motion='true'] *::before,
+:root[data-reduced-motion='true'] *::after {
   animation: none !important;
   transition: none !important;
   scroll-behavior: auto !important;
 }
 :root[data-motion='off'] .ambient-background i {
+  animation: none;
   will-change: auto;
 }
 @media (max-width: 1100px) {
@@ -493,7 +491,6 @@
   margin-bottom: 5px;
 }
 
-.browser-page-tools,
 .browser-popup-notice {
   display: flex;
   flex-wrap: wrap;
@@ -501,19 +498,6 @@
   gap: 5px;
   padding: 5px 8px;
   border-bottom: 1px solid var(--border);
-}
-.browser-page-tools .button {
-  padding: 4px 8px;
-  min-width: 30px;
-}
-.browser-page-title {
-  flex: 1;
-  min-width: 80px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 12px;
 }
 .browser-controls {
   flex-wrap: wrap;

@@ -1,6 +1,7 @@
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
 import { z } from 'zod';
+import { isAccountRoute } from './runtimes';
 import { APPROVAL_LEVELS } from './approvalLevels';
 import { MAX_ATTACHMENTS } from './attachments';
 import { MAX_HANDOFF_CHARS } from './handoff';
@@ -190,6 +191,11 @@ const acpValue = z.string().min(1).max(300).refine(s => !/[\x00-\x1f]/.test(s));
 const cliRuntime = z.enum(['codex', 'claude-code', 'cursor']);
 /** A runtime's exact model id; Cursor's carry its own parameters, e.g. `gpt-5.5[context=272k,reasoning=medium]`. */
 const cliModelId = z.string().trim().min(1).max(200).regex(/^[\w.:/-]+(\[[\w.=,-]*\])?$/);
+const cliRoute = z.union([z.enum(['subscription', 'api-key']), z.string().regex(/^account-[0-9a-f]{8}$/)]);
+/** The CLI's own account or a further one; never the API key. */
+const planRoute = z.union([z.literal('subscription'), z.string().regex(/^account-[0-9a-f]{8}$/)]);
+const accountsRuntime = z.enum(['codex', 'claude-code']);
+const accountName = z.string().trim().min(1).max(40);
 const cliChat = { runtime: cliRuntime, chatId: id, workspaceId: id.optional() };
 export const schemas = {
   'recovery.prepare':z.strictObject({workspaceId:id,chatId:id}),
@@ -226,7 +232,7 @@ export const schemas = {
   'runtime.get': z.strictObject({ chatId: id }),
   'runtime.select': z.strictObject({ chatId: id, runtime: z.enum(['opencode', 'antigravity', 'codex', 'claude-code', 'cursor']) }),
   // CLI runtimes: the renderer names only a runtime, a chat and a choice; never a path or command.
-  'cliRuntime.status': z.strictObject({ runtime: cliRuntime, refresh: z.boolean().optional() }),
+  'cliRuntime.status': z.strictObject({ runtime: cliRuntime, refresh: z.boolean().optional(), route: cliRoute.optional() }),
   'cliRuntime.refreshModels': z.strictObject({ runtime: cliRuntime }),
   'cliRuntime.install': z.strictObject({ runtime: cliRuntime }),
   'handoff.prepare': z.strictObject({
@@ -281,9 +287,9 @@ export const schemas = {
   'jev.journal': z.union([z.strictObject({ action: z.literal('list') }), z.strictObject({ action: z.literal('delete'), id }), z.strictObject({ action: z.literal('clear') })]),
   'cliRuntime.favorite': z.strictObject({ runtime: cliRuntime, model: cliModelId, favorite: z.boolean() }),
   'cliRuntime.catalog': z.undefined(),
-  'accounts.status': z.strictObject({ refresh: z.enum(['antigravity', 'codex', 'claude-code', 'cursor']).optional() }).optional(),
+  'accounts.status': z.strictObject({ refresh: z.enum(['antigravity', 'codex', 'claude-code', 'cursor']).optional(), route: cliRoute.optional() }).optional(),
   'cliRuntime.state': z.strictObject(cliChat),
-  'cliRuntime.configure': z.strictObject({ ...cliChat, model: cliModelId.optional(), effort: z.string().trim().min(1).max(40).regex(/^[\w-]+$/).optional(), route: z.enum(['subscription', 'api-key']).optional() }),
+  'cliRuntime.configure': z.strictObject({ ...cliChat, model: cliModelId.optional(), effort: z.string().trim().min(1).max(40).regex(/^[\w-]+$/).optional(), route: cliRoute.optional() }),
   'cliRuntime.send': z.strictObject({ ...cliChat, text: z.string().trim().min(1).max(60000), attachments: z.array(id).max(MAX_ATTACHMENTS).optional() }),
   'cliRuntime.stop': z.strictObject(cliChat),
   'cliRuntime.answer': z.strictObject({
@@ -294,12 +300,20 @@ export const schemas = {
     answers: z.record(z.string().max(200), z.array(z.string().max(4000)).max(20)).nullable(),
   }),
   'cliRuntime.approve': z.strictObject({ ...cliChat, approvalId: id, decision: z.enum(['accept', 'acceptForSession', 'decline']) }),
-  'cliRuntime.login': z.strictObject({ runtime: cliRuntime, workspaceId: id.optional() }),
-  'cliRuntime.logout': z.strictObject({ runtime: cliRuntime, intent: z.enum(['sign-out', 'change-account']).optional() }),
+  'cliRuntime.login': z.strictObject({ runtime: cliRuntime, workspaceId: id.optional(), route: planRoute.optional(), cancel: z.literal(true).optional(), linkOnly: z.literal(true).optional() }),
+  'cliRuntime.signInLink': z.strictObject({ runtime: z.enum(['codex', 'claude-code']), route: planRoute.optional() }),
+  'cliRuntime.accounts': z.discriminatedUnion('action', [
+    z.strictObject({ action: z.literal('list'), runtime: accountsRuntime }),
+    z.strictObject({ action: z.literal('add'), runtime: accountsRuntime, name: accountName }),
+    z.strictObject({ action: z.literal('rename'), runtime: accountsRuntime, route: planRoute, name: accountName }),
+    z.strictObject({ action: z.literal('default'), runtime: accountsRuntime, route: planRoute }),
+    z.strictObject({ action: z.literal('remove'), runtime: accountsRuntime, route: planRoute }),
+  ]),
+  'cliRuntime.logout': z.strictObject({ runtime: cliRuntime, intent: z.enum(['sign-out', 'change-account']).optional(), route: planRoute.optional() }),
   'cliRuntime.saveKey': z.strictObject({ runtime: cliRuntime, key: z.string().trim().min(20).max(400) }),
   'cliRuntime.removeKey': z.strictObject({ runtime: cliRuntime }),
   'cliRuntime.executable': z.strictObject({ runtime: cliRuntime, action: z.enum(['choose', 'automatic']) }),
-  'cliRuntime.terminal': z.strictObject({ runtime: cliRuntime, purpose: z.enum(['interactive', 'login']), workspaceId: id.optional(), tabId: z.string().regex(/^terminal:cli:[0-9a-f-]{36}$/).optional() }),
+  'cliRuntime.terminal': z.strictObject({ runtime: cliRuntime, purpose: z.enum(['interactive', 'login']), route: planRoute.optional(), workspaceId: id.optional(), tabId: z.string().regex(/^terminal:cli:[0-9a-f-]{36}$/).optional() }),
   'antigravity.detect': empty,
   'antigravity.executable': z.strictObject({ action: z.enum(['choose', 'automatic']) }),
   'antigravity.state': z.strictObject(acpSession),
@@ -427,7 +441,7 @@ export const schemas = {
   'project.remove': z.strictObject({ id }),
   'directory.choose': empty,
   'preview.action': z.strictObject({
-    action: z.enum(['open', 'back', 'forward', 'reload', 'stop', 'hide', 'state', 'popup', 'zoom-in', 'zoom-out', 'zoom-reset']),
+    action: z.enum(['open', 'back', 'forward', 'reload', 'stop', 'hide', 'state', 'popup', 'zoom-in', 'zoom-out', 'zoom-reset', 'dismiss']),
     id: previewId.optional(),
     url: z.string().max(2048).optional(),
   }),
@@ -632,8 +646,17 @@ export const schemas = {
   'sidechat.inspect': z.strictObject({ id, workspaceId: id.optional() }),
   'sidechat.prepare': z.strictObject({ id, workspaceId: id.optional() }),
   'sidechat.promote': z.strictObject({ id }),
+  'auto.state': z.strictObject({ chatId: id }),
+  'auto.open': z.strictObject({ chatId: id, open: z.boolean() }),
+  'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean(), openCode: z.boolean().optional() }) }),
+  'auto.say': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(100_000) }),
+  'auto.pause': z.strictObject({ chatId: id }),
+  'auto.resume': z.strictObject({ chatId: id }),
+  'auto.stop': z.strictObject({ chatId: id }),
+  'auto.account': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code']), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').nullable() }),
   'hub.state': z.strictObject({ chatId: id.optional(), git: z.boolean().optional() }),
   'project.forChat': z.strictObject({ chatId: id }),
+  'project.remember': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(500) }),
   'project.choices': empty,
   'project.setForChat': z.strictObject({
     chatId: id,

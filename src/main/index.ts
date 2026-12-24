@@ -10,6 +10,7 @@ import {
   ipcMain,
   Menu,
   net,
+  powerSaveBlocker,
   protocol,
   screen,
   session,
@@ -48,9 +49,11 @@ import { planAntigravityTerminal } from './antigravityTerminal';
 import { CliRuntimeService } from './cliRuntimeService';
 import { CliRuntimeSecrets } from './cliRuntimeSecrets';
 import { ApprovalMcpServer } from './approvalMcp';
-import { runtimeEnvironment } from './cliRuntimeEnv';
+import { runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { validCodexLoginUrl } from './codexAppServer';
-import { runtimeLabel, type CliRuntimeId } from '../shared/runtimes';
+import { claudeSignInLink, waitForLink } from './signInLink';
+import { runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
+import type { TerminalInfo } from '../shared/workspace';
 import { execFile } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
 import { AccountHub } from './accountHub';
@@ -73,6 +76,9 @@ import { PluginRegistry } from './pluginRegistry';
 import { ConversationProjects, same as sameDirectory } from './conversationProjects';
 import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
+import { autoAgents, AutoOpenCode } from './autoOpenCode';
+import { AutoService } from './autoService';
+import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
 import { HubService } from './hubService';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
@@ -102,6 +108,12 @@ let antigravity: AntigravityService;
 let cliRuntimes: CliRuntimeService;
 const approvalServer = new ApprovalMcpServer();
 /** Running interactive CLI tabs per runtime and workspace, so repeated requests focus them. */
+/** Claude Code's own sign-out, for the account whose folder the credential names. */
+const claudeLogout = (exe: string, credential: RouteCredential) =>
+  new Promise<void>((resolve, reject) =>
+    execFile(exe, ['auth', 'logout'], { env: runtimeEnvironment('claude-code', credential), shell: false, windowsHide: true, timeout: 30000 },
+      (error) => (error ? reject(Error('Claude Code could not sign out.')) : resolve())),
+  );
 const cliTabs = new Map<string, { tabId: string; terminal: { id: string; pid: number; cwd: string } }>();
 let connectionProfiles: ConnectionProfiles;
 let nativeInstaller:AntigravityInstaller;
@@ -114,6 +126,9 @@ let telemetry: TelemetryService;
 let projectIntel: ProjectIntelService;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
+let auto: AutoService;
+let autoOpenCode: AutoOpenCode;
+let awake: number | null = null;
 let hub: HubService;
 let fontLibrary: FontLibrary;
 let plugins: PluginService;
@@ -504,7 +519,7 @@ async function dispatch(operation: Operation, input: any) {
   }
   if (operation.startsWith('cliRuntime.') || operation === 'accounts.status') {
     switch (operation) {
-      case 'cliRuntime.status': return cliRuntimes.status(input.runtime, input.refresh);
+      case 'cliRuntime.status': return cliRuntimes.status(input.runtime, input.refresh, input.route);
       case 'cliRuntime.refreshModels': return cliRuntimes.refreshModels(input.runtime);
       case 'cliRuntime.favorite': return cliRuntimes.favorite(input.runtime, input.model, input.favorite);
       case 'cliRuntime.catalog': return cliRuntimes.catalog();
@@ -513,8 +528,8 @@ async function dispatch(operation: Operation, input: any) {
         for (const runtime of ['codex', 'claude-code', 'cursor'] as CliRuntimeId[]) {
           // Without a refresh this only runs `--version` once; no app-server or sign-in check starts.
           if (refresh === runtime) {
-            await cliRuntimes.status(runtime, true, 'subscription');
-            if (cliRuntimes.account(runtime, 'api-key').keyPresent) await cliRuntimes.status(runtime, true, 'api-key');
+            await cliRuntimes.status(runtime, true, input?.route || 'subscription');
+            if (!input?.route && cliRuntimes.account(runtime, 'api-key').keyPresent) await cliRuntimes.status(runtime, true, 'api-key');
           } else await cliRuntimes.detect(runtime).catch(() => null);
           for (const status of cliRuntimes.accountStatuses()) accountHub.set(status);
         }
@@ -532,22 +547,50 @@ async function dispatch(operation: Operation, input: any) {
       case 'cliRuntime.stop': await cliRuntimes.stop(input.chatId); return cliRuntimes.state(input.runtime, input.chatId);
       case 'cliRuntime.approve': return cliRuntimes.approve(input.runtime, input.chatId, input.approvalId, input.decision);
       case 'cliRuntime.answer': return cliRuntimes.answer(input.runtime, input.chatId, input.questionId, input.answers);
-      case 'cliRuntime.login': return cliRuntimes.login(input.runtime);
+      case 'cliRuntime.login': return input.cancel ? cliRuntimes.cancelLogin(input.route) : cliRuntimes.login(input.runtime, input.route, input.linkOnly);
+      case 'cliRuntime.signInLink': {
+        const route: CliRoute = input.route || 'subscription';
+        // Claude Code prints its link a moment after its terminal opens.
+        const claudeLink = () => {
+          const tab = cliTabs.get(`claude-code-login:${route}`);
+          if (!tab || !terminals.isRunning(tab.terminal.id)) throw Error('This sign-in is no longer running. Start it again.');
+          return claudeSignInLink(terminals.output(tab.terminal.id));
+        };
+        const link = await waitForLink(input.runtime === 'codex' ? () => cliRuntimes.signInLink(route) : claudeLink);
+        await clipboard.writeText(link);
+        return true;
+      }
+      case 'cliRuntime.accounts': {
+        const runtime = input.runtime as CliRuntimeId;
+        if (input.action === 'add') return cliRuntimes.addAccount(runtime, input.name);
+        if (input.action === 'rename') return cliRuntimes.renameAccount(runtime, input.route, input.name);
+        if (input.action === 'default') return cliRuntimes.setDefaultAccount(runtime, input.route);
+        if (input.action === 'remove') {
+          const name = runtimeLabel[runtime];
+          const account = cliRuntimes.namedAccounts(runtime).find((a) => a.route === input.route);
+          if (!account || account.main) return cliRuntimes.namedAccounts(runtime);
+          const answer = await dialog.showMessageBox(mainWindow!, {
+            type: 'warning', title: `Remove this ${name} account?`, message: `Remove “${account.name}” from Milo?`,
+            detail: `Milo signs this account out and deletes its ${name} folder, including ${name}’s own session files for it. Your Milo conversations stay; the ones that used it ask you to choose another account. The account itself is not changed.`,
+            buttons: ['Cancel', 'Remove account'], defaultId: 0, cancelId: 0,
+          });
+          if (answer.response === 1) return cliRuntimes.removeAccount(runtime, input.route, claudeLogout);
+        }
+        return cliRuntimes.namedAccounts(runtime);
+      }
       case 'cliRuntime.logout': {
         const name = runtimeLabel[input.runtime as CliRuntimeId];
         const changing = input.intent === 'change-account';
+        const extra = input.route && input.route !== 'subscription' ? cliRuntimes.namedAccounts(input.runtime).find((a) => a.route === input.route)?.name : null;
         const answer = await dialog.showMessageBox(mainWindow!, {
           type: 'warning',
           title: changing ? `Change the ${name} account?` : `Sign out of ${name}?`,
-          message: changing ? `Change the ${name} account?` : `Sign out of ${name}?`,
-          detail: `${changing ? `Milo first signs out of ${name}, then opens its own sign-in so you can choose the other account. ` : ''}This signs out ${name} for your whole Windows user, including outside Milo. Running ${name} conversations in Milo are stopped; their history stays. API-key connections are not changed.`,
+          message: extra ? `Sign out of the ${name} account “${extra}”?` : changing ? `Change the ${name} account?` : `Sign out of ${name}?`,
+          detail: `${changing ? `Milo first signs out of ${name}, then opens its own sign-in so you can choose the other account. ` : ''}${extra ? 'Only this account in Milo is signed out; your other accounts stay signed in. Running conversations that use it are stopped;' : `This signs out ${name} for your whole Windows user, including outside Milo. Running ${name} conversations in Milo are stopped;`} their history stays. API-key connections are not changed.`,
           buttons: ['Cancel', changing ? 'Sign out and continue' : 'Sign out'], defaultId: 0, cancelId: 0,
         });
-        if (answer.response !== 1) return (await cliRuntimes.status(input.runtime)).account;
-        return cliRuntimes.logout(input.runtime, (exe) => new Promise<void>((resolve, reject) =>
-          execFile(exe, ['auth', 'logout'], { env: runtimeEnvironment('claude-code', { route: 'subscription' }), shell: false, windowsHide: true, timeout: 30000 },
-            (error) => (error ? reject(Error('Claude Code could not sign out.')) : resolve())),
-        ), input.intent || 'sign-out');
+        if (answer.response !== 1) return (await cliRuntimes.status(input.runtime, false, input.route)).account;
+        return cliRuntimes.logout(input.runtime, claudeLogout, input.intent || 'sign-out', input.route);
       }
       case 'cliRuntime.saveKey': return cliRuntimes.saveKey(input.runtime, input.key);
       case 'cliRuntime.removeKey': return cliRuntimes.removeKey(input.runtime);
@@ -598,25 +641,29 @@ async function dispatch(operation: Operation, input: any) {
         if (login && runtime === 'codex') throw Error('Codex signs in through your browser from the Connect dialog.');
         const cwd = login ? join(app.getPath('userData'), 'cli-signin') : workspace.root(input.workspaceId);
         if (login) await mkdir(cwd, { recursive: true });
+        const route = (login && input.route) || 'subscription';
+        const account = route === 'subscription' ? null : cliRuntimes.namedAccounts(runtime).find((a) => a.route === route)?.name;
         const profile = runtime === 'cursor' ? (login ? 'cursor-login' : 'cursor-cli') : login ? 'claude-code-login' : runtime === 'codex' ? 'codex-cli' : 'claude-code-cli';
-        const title = runtime === 'cursor' ? (login ? 'Cursor sign-in' : 'Cursor') : login ? 'Claude Code sign-in' : runtime === 'codex' ? 'Codex CLI' : 'Claude Code';
-        const key = `${profile}:${login ? '' : input.workspaceId}`;
+        const title = runtime === 'cursor' ? (login ? 'Cursor sign-in' : 'Cursor') : login ? `Claude Code sign-in${account ? ` · ${account}` : ''}` : runtime === 'codex' ? 'Codex CLI' : 'Claude Code';
+        const key = `${profile}:${login ? route : input.workspaceId}`;
+        // The tab says which added account signed in.
+        const withRoute = (terminal: TerminalInfo) => (account ? { ...terminal, route } : terminal);
         const existing = cliTabs.get(key);
         if (existing && terminals.isRunning(existing.terminal.id) && (!input.tabId || input.tabId === existing.tabId)) {
-          if (!input.tabId) toolLaunches.add({ id: existing.tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal: existing.terminal });
+          if (!input.tabId) toolLaunches.add({ id: existing.tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal: withRoute(existing.terminal) });
           return { status: 'focused', tabId: existing.tabId, terminal: existing.terminal };
         }
         // Fixed, validated invocations only: the interactive CLI, or the CLI's own sign-in.
         // Cursor's launcher is a .cmd: its bundled program is started directly instead.
         const program = runtime === 'cursor' && detection.launch ? detection.launch : { file: detection.path, args: [] as string[] };
         const args = assertSafeCursorArguments([...program.args, ...(login ? (runtime === 'cursor' ? ['login'] : ['auth', 'login']) : [])]);
-        const env = runtime === 'cursor' ? cursorEnvironment({ route: 'subscription' }) : runtimeEnvironment(runtime, { route: 'subscription' });
+        const env = runtime === 'cursor' ? cursorEnvironment({ route: 'subscription' }) : runtimeEnvironment(runtime, await cliRuntimes.credential(runtime, route));
         const terminal = terminals.startProgram(program.file, args, cwd, 120, 30, env);
         const tabId = input.tabId || `terminal:cli:${randomUUID()}`;
         cliTabs.set(key, { tabId, terminal });
         // Auto-refresh: when the CLI's own sign-in ends, ask its status interface again and push it.
-        if (login) void terminals.exited(terminal.id).then(() => cliRuntimes.status(runtime, true, 'subscription')).catch(() => {});
-        if (!input.tabId) toolLaunches.add({ id: tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal });
+        if (login) void terminals.exited(terminal.id).then(() => cliRuntimes.status(runtime, true, route)).catch(() => {});
+        if (!input.tabId) toolLaunches.add({ id: tabId, request: randomUUID(), kind: 'terminal', title, profile, workspaceId: login ? undefined : input.workspaceId, terminal: withRoute(terminal) });
         return { status: 'opened', tabId, terminal };
       }
     }
@@ -884,7 +931,7 @@ async function dispatch(operation: Operation, input: any) {
       });
       if (result.response !== 1) return false;
       // Its side conversations go with it; a side conversation is unlinked from its parent.
-      for (const child of sideChats.childrenOf(input.id)) {
+      for (const child of [...sideChats.childrenOf(input.id), ...(await auto.forget(input.id))]) {
         await cliRuntimes.stop(child).catch(() => {});
         sideChats.forget(child);
         try {
@@ -1050,8 +1097,22 @@ async function dispatch(operation: Operation, input: any) {
     case 'sidechat.inspect': return sideChats.inspect(input.id, sideWorkspace(input.id));
     case 'sidechat.prepare': return sideChats.prepare(input.id, sideWorkspace(input.id));
     case 'sidechat.promote': return sideChats.promote(input.id);
+    case 'auto.state': return auto.view(input.chatId);
+    case 'auto.open': return auto.open(input.chatId, input.open);
+    case 'auto.start': return auto.start(input.chatId, input.statement, input.options);
+    case 'auto.say': return auto.say(input.chatId, input.text);
+    case 'auto.pause': return auto.pause(input.chatId);
+    case 'auto.resume': return auto.resume(input.chatId);
+    case 'auto.stop': return auto.stop(input.chatId);
+    case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
+    case 'project.remember': {
+      const project = conversationProjects.get(input.chatId);
+      if (project.kind !== 'folder') throw Error('This conversation has no project. Choose one at the top of the conversation first.');
+      projectIntel.noteFor(project.path, { action: 'add', text: input.text });
+      return project.name;
+    }
     case 'project.choices': return conversationProjects.choices();
     case 'project.setForChat': {
       if (input.target.kind === 'path') workspace.remember(input.target.path);
@@ -1391,6 +1452,7 @@ if (ownInstance)
         // Verification harness only: never set for an ordinary profile.
         executionOverride: Boolean(process.env.MILO_TEST_DATA && process.env.MILO_VERIFY_CLI_EXECUTION === '1'),
         publish: (status) => accountHub.set(status),
+        unpublish: (runtime, route) => accountHub.remove(runtime, route),
         telemetry,
         leases,
         // Created later in startup; read on each turn.
@@ -1402,6 +1464,8 @@ if (ownInstance)
           if (!own && !main) return null;
           return { text: [own?.text || '[Milo context recovery: this is a new session.]', main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
+        unattended: (chatId) => auto?.unattended(chatId) ?? null,
+        remind: (chatId, workspaceId, runtime, queued) => handoffs.remind(chatId, workspaceId, runtime, queued),
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),
@@ -1436,6 +1500,12 @@ if (ownInstance)
         projectProfile: async (workspaceId) => {
           const profile = projectIntel.profile(workspaceId);
           return profile ? { profile, stale: (await projectIntel.freshness(workspaceId, profile)).status !== 'fresh', user: projectIntel.user(workspaceId) } : null;
+        },
+        projectNotes: (chatId, workspaceId) => {
+          const project = conversationProjects.get(chatId);
+          // A conversation that never chose a project has none, except OpenCode's, which works in the open folder.
+          const root = project.kind === 'folder' ? project.path : project.source === 'default' && workspaceId && antigravity.runtime(chatId) === 'opencode' ? workspace.root(workspaceId) : null;
+          return root ? projectIntel.userOf(root).notes.map((n) => n.text) : null;
         },
         metrics: (m) => telemetry.handoffApproved(m),
         destination: async (runtime, chatId) => {
@@ -1473,6 +1543,22 @@ if (ownInstance)
         busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
         dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
+      });
+      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId), leases });
+      auto = new AutoService(repository, {
+        cli: autoAgents(cliRuntimes, autoOpenCode),
+        projects: conversationProjects,
+        jev: () => (jev.status().keyPresent ? (input) => jev.evaluate(input) : null),
+        // The screen may turn off, but the computer does not go to sleep in the middle of a project.
+        look: lookAtPage,
+        active: (running) => {
+          if (!running) void autoOpenCode.close();
+          if (running && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');
+          if (!running && awake !== null) {
+            powerSaveBlocker.stop(awake);
+            awake = null;
+          }
+        },
       });
       plugins = new PluginService(repository, {
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'plugins')),
@@ -1520,7 +1606,7 @@ if (ownInstance)
       });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
-      leases.liveness(['opencode'], (chatId) => Boolean(agents?.busyFor(chatId)));
+      leases.liveness(['opencode'], (chatId) => Boolean(agents?.busyFor(chatId) || autoOpenCode?.busy(chatId)));
       agents = new AgentService(
         repository,
         workspace,
@@ -1533,6 +1619,7 @@ if (ownInstance)
         undefined,
         attachments,
         () => plugins ?? null,
+        (chatId, workspaceId, queued) => handoffs.remind(chatId, workspaceId, 'opencode', queued),
       );
       protocol.handle('milo', async (request) => {
         try {
@@ -1672,7 +1759,7 @@ app.on('before-quit', (event) => {
   session.defaultSession.flushStorageData();
   // Stopping services gets a limited time, so closing always goes on.
   const limit = new Promise((resolve) => setTimeout(resolve, SHUTDOWN_LIMIT_MS, 'late'));
-  void Promise.race([Promise.allSettled([agents?.disconnect(), antigravitySetup?.shutdown(), preview.flush()]), limit])
+  void Promise.race([Promise.allSettled([agents?.disconnect(), autoOpenCode?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
     .then((result) => {
       if (result === 'late') console.warn('Milo: services did not stop in time; closing anyway.');
       shutdownFinished = true;
@@ -1681,6 +1768,7 @@ app.on('before-quit', (event) => {
 });
 app.on('will-quit', () => {
   antigravity?.close();
+  auto?.close();
   cliRuntimes?.close();
   // Plugin connections Milo opened itself (tests, direct calls) end with the app.
   void plugins?.close();

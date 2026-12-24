@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PreviewState, PreviewOperations } from '../../../shared/browser';
 import { request } from '../state';
+import { ArrowLeft, ArrowRight, Copy, ExternalLink, RotateCw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { Button } from './ui';
+import { MoreMenu } from './MoreMenu';
 export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: boolean; id?: string; onTitle?: (title:string)=>void }) {
   const surface = useRef<HTMLDivElement>(null),
     [url, setURL] = useState(''),
@@ -72,6 +74,8 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
       void request('preview.action', { id, action: 'hide' });
     };
   }, [visible,id]);
+  /** The page itself, not a sign-in page: the normal browser may already be signed in. */
+  const openOutside = () => void request('link.open', { url: state!.url, external: true }).catch((e) => setError((e as Error).message));
   return (
     <section className="browser-panel">
       <form
@@ -87,7 +91,7 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
           title="Back"
           onClick={() => void act('back')}
         >
-          ←
+          <ArrowLeft size={15} aria-hidden="true" />
         </Button>
         <Button
           type="button"
@@ -95,10 +99,10 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
           title="Forward"
           onClick={() => void act('forward')}
         >
-          →
+          <ArrowRight size={15} aria-hidden="true" />
         </Button>
         <Button type="button" title={state?.loading?'Stop loading':'Reload preview'} onClick={() => void act(state?.loading?'stop':'reload')}>
-          {state?.loading?'✕':'↻'}
+          {state?.loading ? <X size={15} aria-hidden="true" /> : <RotateCw size={14} aria-hidden="true" />}
         </Button>
         <input
           aria-label="Browser preview address"
@@ -110,32 +114,27 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
           onFocus={(e) => e.target.select()}
           placeholder="Search Google or enter an address"
         />
-        <Button type="submit">Go</Button>
-        <Button
-          type="button"
-          title="Open preview externally"
-          disabled={!state?.url}
-          onClick={() => void request('link.open', { url: state!.url, external:true })}
-        >
-          ↗
-        </Button>
+        {state && Math.round(state.zoom * 100) !== 100 && (
+          <Button type="button" title="Reset browser zoom" onClick={() => void act('zoom-reset')}>{Math.round(state.zoom * 100)}%</Button>
+        )}
+        <MoreMenu
+          label="Browser actions"
+          note="Pages here cannot reach Milo, your files or your agents."
+          items={[
+            { label: 'Copy URL', icon: <Copy size={15} aria-hidden="true" />, disabled: !state?.url, action: () => void request('clipboard.write', { text: state!.url }) },
+            { label: 'Open in my browser', icon: <ExternalLink size={15} aria-hidden="true" />, disabled: !state?.url, action: openOutside },
+            { label: 'Zoom in', icon: <ZoomIn size={15} aria-hidden="true" />, hint: 'Ctrl +', action: () => void act('zoom-in') },
+            { label: 'Zoom out', icon: <ZoomOut size={15} aria-hidden="true" />, hint: 'Ctrl −', action: () => void act('zoom-out') },
+          ]}
+        />
+        {state?.loading && <span className="browser-loading" role="progressbar" aria-label="Loading page" />}
       </form>
-      <div className="browser-page-tools">
-        <span className="browser-page-title" title={state?.title}>{state?.title || 'New browser tab'}</span>
-        <Button title="Copy URL" disabled={!state?.url} onClick={()=>void request('clipboard.write',{text:state!.url})}>Copy URL</Button>
-        <Button title="Zoom browser out" onClick={()=>void act('zoom-out')}>−</Button>
-        <Button title="Reset browser zoom" onClick={()=>void act('zoom-reset')}>{Math.round((state?.zoom||1)*100)}%</Button>
-        <Button title="Zoom browser in" onClick={()=>void act('zoom-in')}>+</Button>
-      </div>
-      <div className="preview-location" title={state?.url}>
-        {state?.loading
-          ? 'Loading…'
-          : state?.url || 'Pages here cannot reach Milo, your files or your agents.'}
-      </div>
       {(error || state?.error) && (
-        <p className="inline-error" role="alert">
-          {error || state?.error}
-        </p>
+        <div className={`browser-notice ${state?.signInBlocked && !error ? '' : 'is-error'}`} role="alert">
+          <span>{error || state?.error}</span>
+          {state?.signInBlocked && !error && <Button disabled={!state.url} onClick={openOutside}>Open in my browser</Button>}
+          <button type="button" aria-label="Dismiss message" title="Dismiss" onClick={() => void act('dismiss')}><X size={14} aria-hidden="true" /></button>
+        </div>
       )}
       {state?.popupURL && <div className="browser-popup-notice"><span>Page requested a new tab.</span><Button onClick={()=>void act('popup')}>Open requested tab</Button></div>}
       <div className="browser-surface" ref={surface} aria-label="Isolated browser content" />

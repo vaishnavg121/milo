@@ -2,52 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { ContextArchive } from '../../src/main/contextArchive';
 import { HandoffService, estimateTokens } from '../../src/main/handoffService';
-import { SideChatService } from '../../src/main/sideChatService';
 import { middleCut, tooLong } from '../../src/main/cliRuntimeService';
 import { MAX_HANDOFF_CHARS } from '../../src/shared/handoff';
+import { handoffFixture as setup } from '../support/handoffFixture';
 import { schemas } from '../../src/shared/validation';
-import type { CodingRuntime } from '../../src/shared/antigravity';
-import { cliServiceFixture } from '../support/cliServiceFixture';
 
-/** Real CLI, handoff, side chat and record services on one database, STUB runtimes. */
-async function setup(tokens: number | null = 200_000, documents = true) {
-  let handoffs!: HandoffService;
-  const f = await cliServiceFixture({ recover: (chatId, workspaceId, runtime, exclude) => handoffs.recover(chatId, workspaceId, runtime, exclude) });
-  const archive = new ContextArchive(path.join(f.root, 'records'));
-  handoffs = new HandoffService(f.repo, { root: () => f.root, git: async () => ({ available: true, repository: false, root: f.root, branch: '', files: [] }) } as never, {
-    runtimeOf: (chatId) => f.repo.chat(chatId).runtime as CodingRuntime,
-    busy: (chatId) => f.service.busy(chatId),
-    unsaved: () => 0,
-    destination: async () => ({ blocked: null, contextWindow: tokens, windowSource: 'reported', mode: null }),
-    openCodeSession: () => null,
-    archive,
-    ...(documents
-      ? {
-          documents: async (messages, budget) => {
-            const refs = messages.flatMap((m) => (m.contextRefs as { name: string }[]) || []);
-            return { refs, files: refs.length ? ['C:\\copies\\slides.pdf'] : [], block: refs.map((r) => `### ${r.name}\n${'notes '.repeat(200)}`).join('\n').slice(0, budget) };
-          },
-        }
-      : {}),
-  });
-  const sides = new SideChatService(f.repo, {
-    handoffs,
-    runtimeOf: (chatId) => f.repo.chat(chatId).runtime as CodingRuntime,
-    busy: (chatId) => f.service.busy(chatId),
-    window: () => ({ tokens: 200_000, source: 'reported' }),
-    live: (chatId) => f.service.live(chatId),
-    writeRecord: (file, text) => archive.write(file, text),
-  });
-  const chat = (messages: [string, string, unknown[]?][], runtime: 'codex' | 'claude-code' = 'codex') => {
-    const id = f.chat();
-    f.repo.saveSetting(`chat.runtime/${id}`, runtime);
-    for (const [role, text, toolEvents] of messages) f.repo.addRuntimeMessage(id, role as 'user', text, { runtime, ...(toolEvents ? { toolEvents } : {}) } as never);
-    return id;
-  };
-  return { f, handoffs, sides, archive, chat };
-}
 const tick = () => new Promise((r) => setTimeout(r, 25));
 
 test('a conversation far larger than the old limits goes over whole, uncut by the preview, the approval or the message', async () => {
@@ -56,7 +16,8 @@ test('a conversation far larger than the old limits goes over whole, uncut by th
     // About 440,000 characters: over the former 200,000-character cut and the former 32,000-token fallback.
     const turns = Array.from({ length: 110 }, (_, i) => [['user', `Question ${i}: ${'why '.repeat(250)}`], ['assistant', `Answer ${i} MARK-${i}. ${'because '.repeat(370)}`]] as [string, string][]).flat();
     const id = chat(turns);
-    const p = await handoffs.prepare(id, undefined, 'claude-code');
+    const p = await handoffs.prepare(id, undefined, 'claude-code', { strategy: 'maximum' });
+    assert.equal(p.suggested, 'smart', 'a long conversation is suggested compact, with the record to look things up');
     assert.ok(p.text.length > 400_000, String(p.text.length));
     assert.equal(p.checkpoint.compression.shortened + p.checkpoint.compression.omitted, 0);
     await handoffs.approve(p.id);
@@ -148,7 +109,7 @@ test('an agent that says the context is too long gets a compact version, and the
   const { f, handoffs, chat } = await setup();
   try {
     const id = chat(Array.from({ length: 60 }, (_, i) => [['user', `Question ${i} ${'why '.repeat(300)}`], ['assistant', `Answer ${i} ${'because '.repeat(400)}`]] as [string, string][]).flat());
-    const p = await handoffs.prepare(id, undefined, 'claude-code');
+    const p = await handoffs.prepare(id, undefined, 'claude-code', { strategy: 'maximum' });
     assert.ok(p.estimate.tokens > 60_000);
     await handoffs.approve(p.id);
     await f.service.send('claude-code', id, undefined, 'Go on.');

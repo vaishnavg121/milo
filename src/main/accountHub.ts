@@ -24,6 +24,14 @@ export class AccountHub {
     return this.statuses.get(accountKey(runtime, route)) || null;
   }
 
+  /** An account the user removed from Milo: every view drops it. */
+  remove(runtime: AccountStatus['runtime'], route: AccountStatus['route']) {
+    if (!this.statuses.delete(accountKey(runtime, route))) return;
+    this.revision++;
+    const snapshot = this.snapshot();
+    for (const listener of this.listeners) listener(snapshot);
+  }
+
   snapshot(): AccountSnapshot {
     return { revision: this.revision, accounts: [...this.statuses.values()].map((s) => ({ ...s })) };
   }

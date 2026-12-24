@@ -24,6 +24,7 @@ import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from '../components/AttachmentTray';
 import { AutoTextarea } from '../components/AutoTextarea';
+import { AutoPanel, useAuto } from '../components/AutoPanel';
 import { AgentPanel } from '../components/AgentPanel';
 import type { RuntimeControl } from '../components/SessionToolbar';
 import { ConversationMessage } from '../components/ConversationMessage';
@@ -48,6 +49,7 @@ export function ChatView({
 }) {
   const { data, attempt, refresh, notify } = useMilo();
   const { workspace } = useAgent();
+  const auto = useAuto(id);
   const [detail, setDetail] = useState<ChatDetail | null>(null),
     [text, setText] = useState(''),
     [error, setError] = useState(''),
@@ -58,6 +60,7 @@ export function ChatView({
     [useAI, setAI] = useState(true),
     [mode, setMode] = useState<'chat' | 'work'>('chat');
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
+  const [fileSlot, setFileSlot] = useState<HTMLDivElement | null>(null);
   // The right-hand panel (Side Chat, Workspace Hub): open state and tab are remembered.
   const panelPref = data.preferences.rightPanel;
   const [panel, setPanel] = useState<{ open: boolean; tab: DockTab }>({ open: Boolean(panelPref?.open), tab: panelPref?.tab || 'side' });
@@ -160,6 +163,7 @@ export function ChatView({
   async function switchMode(next: 'chat' | 'work') {
     setBusy(true);
     try {
+      await auto.show(false);
       await request('chat.mode', { id, mode: next });
       setMode(next);
       // Work may have given a conversation without a project the open folder: refresh the chip and Hub.
@@ -265,8 +269,14 @@ export function ChatView({
                     Use AI
                   </Button>
                 )}
-                <Button aria-label="Local notes" aria-pressed={!useAI} onClick={() => setAI(false)}>
-                  {useAI ? 'Local notes' : 'Notes'}
+                {/* In an agent's conversation "Local notes" read like its status, so there it names the action. */}
+                <Button
+                  aria-label={useAI && agentChat ? 'Write a note' : 'Local notes'}
+                  aria-pressed={!useAI}
+                  title={useAI && agentChat ? 'Add a note of your own here without sending it to the agent' : undefined}
+                  onClick={() => setAI(false)}
+                >
+                  {useAI ? (agentChat ? 'Write a note' : 'Local notes') : 'Notes'}
                 </Button>
               </div>
             )}
@@ -274,7 +284,7 @@ export function ChatView({
           <div className="interface-mode" role="group" aria-label="Milo interface mode">
             <Button
               disabled={busy}
-              aria-pressed={mode === 'chat'}
+              aria-pressed={!auto.open && mode === 'chat'}
               title="Chat: ask, study, research and write. Agents answer without changing files. (Milo’s mode; an agent’s own modes, like OpenCode Build or Plan, stay in the composer.)"
               onClick={() => void switchMode('chat')}
             >
@@ -282,12 +292,22 @@ export function ChatView({
             </Button>
             <Button
               disabled={busy}
-              aria-pressed={mode === 'work'}
+              aria-pressed={!auto.open && mode === 'work'}
               title="Work: agents may edit files and run commands in this conversation’s project, with your approval. (Milo’s mode; an agent’s own modes stay in the composer.)"
               onClick={() => void switchMode('work')}
             >
               Work
             </Button>
+            {!auto.view?.parent && (
+              <Button
+                disabled={busy}
+                aria-pressed={auto.open}
+                title="Auto: describe a project, and agents plan, build, check and test it until there is a finished prototype."
+                onClick={() => void auto.show(true).catch((e: Error) => setError(e.message))}
+              >
+                Auto
+              </Button>
+            )}
           </div>
           <div className="chat-header-actions">
             <IconButton
@@ -423,7 +443,15 @@ export function ChatView({
             {error}
           </p>
         )}
-        {chat.agentSessionId || useAI ? (
+        {auto.view?.parent && (
+          <p className="auto-parent">
+            One agent’s conversation in an Auto Mode project.
+            <Button onClick={() => opened(auto.view!.parent!)}>Back to the project</Button>
+          </p>
+        )}
+        {auto.open ? (
+          <AutoPanel chatId={id} auto={auto} messages={messages} openChat={opened} reload={async () => { setDetail(await request('chat.get', { id })); await refresh(); }} />
+        ) : chat.agentSessionId || useAI ? (
           <ChatScope.Provider value={id}>
             <AgentPanel
               initialChoice={detail.pendingConfiguration || undefined}
@@ -460,6 +488,7 @@ export function ChatView({
                   void save();
                 }}
               >
+                <div className="attachment-slot" ref={setFileSlot} />
                 <AutoTextarea
                   aria-label="Write a local note"
                   value={text}
@@ -477,7 +506,7 @@ export function ChatView({
                   }}
                 />
                 <div className="composer-toolbar">
-                  <AttachmentTray chatId={id} onChange={setAttachmentIds} disabled={busy} />
+                  <AttachmentTray slot={fileSlot} chatId={id} onChange={setAttachmentIds} disabled={busy} />
 
                   <small>Local note · Markdown supported</small>
                   <Button

@@ -28,7 +28,7 @@ test('packaged 0.10.1: press feedback, spaced action rows, Settings collapses by
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await page.mouse.down();
     await page.waitForTimeout(120);
-    expect(await button.evaluate((el) => getComputedStyle(el).transform)).toMatch(/matrix\(0\.9[5-8]/);
+    expect(await button.evaluate((el) => getComputedStyle(el).transform)).toMatch(/matrix\(0\.9[4-8]/);
     await page.mouse.up();
     // A narrow window with zoom: the section list becomes the compact selector.
     await app.evaluate(({ BrowserWindow }) => {

@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
+import { autoAnswer } from './auto.mjs';
 /** A real PNG (gradient), built here so the fixture needs no binary files. */
 function makePng(w, h) {
   const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -15,9 +16,11 @@ function makePng(w, h) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const home = process.env.FAKE_AGY_HOME || process.cwd();
+// A further Milo account runs with its own CODEX_HOME: its sign-in and log stay in that folder, as with the real CLI.
+const extra = /[\\/]codex-accounts[\\/]account-[0-9a-f]{8}$/.test(process.env.CODEX_HOME || '') ? process.env.CODEX_HOME : null;
+const home = extra || process.env.FAKE_AGY_HOME || process.cwd();
 const stateFile = path.join(home, 'codex-state.json');
-const read = () => (existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { signedIn: true, log: [] });
+const read = () => (existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { signedIn: !extra, log: [] });
 const log = (entry) => { const s = read(); s.log.push(entry); writeFileSync(stateFile, JSON.stringify(s)); };
 const args = process.argv.slice(2);
 if (args[0] === '--version') {
@@ -39,14 +42,18 @@ if (args[0] === '--version') {
       case 'initialize': return reply({ userAgent: 'stub' });
       case 'initialized': return;
       case 'mcpServerStatus/list': return reply({ data: [{ name: 'user-configured-server' }] });
-      case 'account/read': return reply({ account: read().signedIn ? { type: 'chatgpt', email: 'stub@example.invalid', planType: 'plus' } : null, requiresOpenaiAuth: true });
+      case 'account/read': return reply({ account: read().signedIn ? { type: 'chatgpt', email: extra ? 'second@example.invalid' : 'stub@example.invalid', planType: 'plus' } : null, requiresOpenaiAuth: true });
+      case 'windowsSandbox/readiness': return reply({ status: !extra || args.includes('windows.sandbox="unelevated"') ? 'ready' : 'notConfigured' });
       case 'account/rateLimits/read': return reply({ rateLimits: { primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: null } });
       case 'account/logout': { const s = read(); s.signedIn = false; writeFileSync(stateFile, JSON.stringify(s)); return reply({}); }
       case 'account/login/start': {
         reply({ type: 'chatgpt', authUrl: 'https://auth.openai.com/oauth/authorize?client=stub', loginId: 'login-1' });
+        // Test mode: the person never finishes in the browser.
+        if (extra && existsSync(path.join(extra, '..', 'hold-login'))) return;
         setTimeout(() => { const s = read(); s.signedIn = true; writeFileSync(stateFile, JSON.stringify(s)); out({ method: 'account/login/completed', params: { loginId: 'login-1', success: true } }); }, 300);
         return;
       }
+      case 'account/login/cancel': return reply({ status: 'canceled' });
       case 'model/list': {
         // Test mode: a journey sets modelsFailOnce to see the picker's error and Retry.
         const st = read();
@@ -88,6 +95,27 @@ if (args[0] === '--version') {
         const note = (method, params) => out({ method, params: { threadId, turnId, ...params } });
         const say = async (words) => { for (const w of words) { if (turn.interrupted) return; note('item/agentMessage/delta', { itemId: 'msg', delta: w }); await new Promise((r) => setTimeout(r, 40)); } };
         note('turn/started', { turn: { id: turnId } });
+        const auto = autoAnswer(text, cwd);
+        if (auto) {
+          for (const [i, f] of auto.files.entries()) {
+            const change = { path: f.path, kind: { type: existsSync(f.path) ? 'update' : 'add' }, diff: f.content.replace(/^/gm, '+') };
+            note('item/started', { item: { type: 'fileChange', id: `af${i}`, status: 'inProgress', changes: [change] } });
+            const answer = await ask('item/fileChange/requestApproval', { threadId, turnId, itemId: `af${i}`, startedAtMs: Date.now() });
+            log('auto-file:' + answer?.decision);
+            if (answer?.decision === 'accept') writeFileSync(f.path, f.content);
+            note('item/completed', { item: { type: 'fileChange', id: `af${i}`, status: answer?.decision === 'accept' ? 'completed' : 'declined', changes: [change] } });
+          }
+          if (auto.push) {
+            const answer = await ask('item/commandExecution/requestApproval', { threadId, turnId, itemId: 'ap1', command: 'git push', cwd, reason: 'Publish', startedAtMs: Date.now() });
+            log('auto-push:' + answer?.decision);
+          }
+          await new Promise((r) => setTimeout(r, Number(read().autoDelay) || 0));
+          if (turn.interrupted) return note('turn/completed', { turn: { id: turnId, items: [], status: 'interrupted' } });
+          note('thread/tokenUsage/updated', { tokenUsage: { last: { inputTokens: 9000, outputTokens: 200 }, total: { totalTokens: 9200 }, modelContextWindow: 100000 } });
+          await say([auto.text]);
+          note('turn/completed', { turn: { id: turnId, items: [], status: turn.interrupted ? 'interrupted' : 'completed' } });
+          return;
+        }
         // Test modes: 'crash' ends the process mid-turn; 'silent' sends nothing more and ignores Stop.
         if (/crash/i.test(text)) { note('item/agentMessage/delta', { itemId: 'msg', delta: 'Starting… ' }); setTimeout(() => process.exit(9), 300); return; }
         if (/silent/i.test(text)) { turn.ignoreStop = true; return; }

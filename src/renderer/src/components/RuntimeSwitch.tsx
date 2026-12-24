@@ -28,11 +28,12 @@ const openSettings = (runtime: CodingRuntime) =>
 
 /** Why a runtime can't run right now, from evidence only (nothing is guessed). */
 export function useRuntimeAvailability(): Record<CodingRuntime, Availability> {
-  const { get } = useAccounts();
+  const { get, snapshot } = useAccounts();
   const { state } = useAgent();
   const ok: Availability = { problem: '', action: null, level: 'ok' };
   const cli = (runtime: 'codex' | 'claude-code' | 'cursor'): Availability => {
-    const s = get(runtime);
+    // Several accounts: one that is signed in is enough to run it.
+    const s = snapshot?.accounts.find((a) => a.runtime === runtime && a.route !== 'api-key' && a.state === 'signed-in') || get(runtime);
     if (!s) return ok;
     if (!s.installed) return { problem: 'Not installed', action: 'install', level: 'off' };
     if (s.runtimeBlocked) return { problem: 'Blocked for this version', action: 'learn', level: 'off' };

@@ -153,7 +153,7 @@ export function ProjectIntelSettings({ onOpenFile }: { onOpenFile?: () => void }
           )}
           <section className="intel-group" aria-label="Your notes">
             <h3>Your notes</h3>
-            <p className="muted">Things only you know (conventions, what to avoid). Shown to the next agent in handoffs, labelled as yours.</p>
+            <p className="muted">Things only you know (conventions, what to avoid). Every agent gets them at the start of a conversation in this folder, after a switch, and when you change them. You can also choose Remember for this project under a message you sent.</p>
             <ul>
               {state?.user.notes.map((n) => (
                 <li key={n.id}>

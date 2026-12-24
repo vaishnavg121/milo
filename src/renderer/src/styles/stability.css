@@ -83,14 +83,6 @@
   flex-wrap: nowrap;
   min-width: 0;
 }
-/* Attached files take their own row above the controls. */
-.has-history-frame .composer-bottom:has(.attachment-chip) {
-  flex-wrap: wrap;
-}
-.has-history-frame .composer-bottom:has(.attachment-chip) .session-toolbar {
-  flex: 1 1 0;
-  max-width: max-content;
-}
 .has-history-frame .composer-bottom .session-toolbar {
   flex: 0 1 auto;
   min-width: 0;
@@ -116,7 +108,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding-bottom: 4px;
 }
 .has-history-frame .attachment-chip {
   max-width: min(300px, 100%);
@@ -234,7 +225,7 @@
   font-size: 11px;
   line-height: 18px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border-strong);
   background: transparent;
   color: var(--text);
@@ -263,7 +254,7 @@ input[type='checkbox']:not([role='switch']) {
   padding: 0;
   vertical-align: -3px;
   border: 1.5px solid var(--border-control);
-  border-radius: 4px;
+  border-radius: var(--radius-2xs);
   background: var(--surface);
   cursor: pointer;
 }
@@ -297,7 +288,7 @@ input[type='checkbox']:not([role='switch']):disabled {
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-left: 3px solid var(--notice, var(--muted));
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font-size: 12.5px;

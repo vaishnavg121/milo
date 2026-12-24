@@ -10,6 +10,7 @@ import './styles/settings.css';
 import './styles/polish.css';
 import './styles/stability.css';
 import './styles/accounts.css';
+import './styles/auto.css';
 import './styles/interaction.css';
 import './styles/settings-system.css';
 import './styles/typography.css';

@@ -32,7 +32,8 @@ import type { Repository } from './database';
 import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
 import { HandoffService } from './handoffService';
 import { withContext, withoutContext } from '../shared/handoff';
-import { openCodeActions, reviewAction } from './approvalPolicy';
+import { declinedInAuto, installsPackages, openCodeActions, reviewAction } from './approvalPolicy';
+import type { Unattended } from './cliRuntimeService';
 
 const emptyCatalogue = (): AgentCatalogue => ({
   providers: [],
@@ -181,6 +182,10 @@ export class AgentService {
     private attachments?: AttachmentService,
     /** Plugins (MCP servers) this conversation hands to OpenCode. */
     private plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null,
+    /** What OpenCode needs to hear again: instructions after its session was summarised, new project notes. */
+    private remind?: (chatId: string, workspaceId: string | undefined, queued: string | null) => ReturnType<HandoffService['remind']>,
+    /** Auto Mode's own OpenCode: nobody is there to approve, and the user's recent models stay as they are. */
+    private background?: { unattended: (chatId: string) => Unattended | null },
   ) {
     this.store = new AgentRepository(repo);
     this.modelCatalogue = new ModelCatalogue(repo, seed);
@@ -214,7 +219,7 @@ export class AgentService {
     return {
       runtime: 'opencode',
       text: writing?.state === 'streaming' ? writing.content : '',
-      doing: this.selected?.state === 'permission' ? 'It is waiting for the user to approve a step.' : step ? `Its latest step: ${step.name} ${String(step.target || '').slice(0, 300)} [${step.status}]` : null,
+      doing: this.selected?.state === 'permission' ? 'It is waiting for the user to approve a step.' : step ? `Its latest step: ${step.name} ${String(step.target || '').replaceAll(this.selected!.directory + path.sep, '').slice(0, 300)} [${step.status}]` : null,
     };
   }
   /** The conversation the selected session belongs to, when `id` is the selected session. */
@@ -406,6 +411,10 @@ export class AgentService {
   private scope(workspaceId: string, id: string) {
     const directory = this.workspaces.root(workspaceId),
       session = this.store.get(id);
+    if (session.workspaceId.startsWith('auto-') && path.resolve(session.directory).toLowerCase() === path.resolve(directory).toLowerCase()) {
+      this.store.move(id, workspaceId);
+      session.workspaceId = workspaceId;
+    }
     if (
       session.workspaceId !== workspaceId ||
       path.resolve(session.directory).toLowerCase() !== path.resolve(directory).toLowerCase()
@@ -635,7 +644,7 @@ export class AgentService {
         remoteId: remote.id,
       });
       this.repo.saveSetting(`agent.uiMode/${this.selected.id}`, input.interfaceMode || 'work');
-      this.modelCatalogue.used(input.providerId, input.modelId);
+      if (!this.background) this.modelCatalogue.used(input.providerId, input.modelId);
       this.repo.saveSetting(`agent.active/${input.workspaceId}`, this.selected.id);
       this.repo.saveSetting(`chat.mode/${this.selected.chatId}`, input.interfaceMode || 'work');
       this.providerNotice = '';
@@ -759,6 +768,7 @@ export class AgentService {
       attachmentIds,
       this.modelCatalogue.get(session.providerId, session.modelId)?.capabilities.input || [],
     )) || { files: [], refs: [] };
+    const reminder = (await this.remind?.(session.chatId, session.workspaceId, HandoffService.consume(this.repo, session.chatId, 'opencode')).catch(() => null)) || null;
     preparation.signal.throwIfAborted();
     if (this.selected?.id !== session.id || this.client !== client)
       throw Error('The OpenCode session changed during preparation. No prompt was submitted.');
@@ -771,7 +781,8 @@ export class AgentService {
     this.error = '';
     this.bump();
     // An approved handoff rides along with this message.
-    const context = HandoffService.consume(this.repo, session.chatId, 'opencode');
+    const handoff = HandoffService.consume(this.repo, session.chatId, 'opencode');
+    const context = [handoff, reminder?.text].filter(Boolean).join('\n\n');
     try {
       const submitted = await client.session.prompt({
         sessionID: session.remoteId,
@@ -780,7 +791,8 @@ export class AgentService {
       });
       if (submitted?.id) this.repo.saveSetting(`chat.draft/${session.chatId}`, '');
       if (submitted?.id) {
-        if (context) HandoffService.delivered(this.repo, session.chatId, 'opencode');
+        reminder?.delivered();
+        if (handoff) HandoffService.delivered(this.repo, session.chatId, 'opencode');
         this.repo.saveSetting(`chat.syncedAt/${session.chatId}/opencode`, new Date().toISOString());
       }
       if (submitted?.id && attached.refs.length)
@@ -881,21 +893,32 @@ export class AgentService {
    */
   private async withoutAutomatic(session: AgentSession, client: NonNullable<AgentService['client']>, pending: readonly PermissionRequest[]) {
     this.approvalWhy.clear();
-    const level = this.repo.preferences().approvalLevel || 'ask';
+    const auto = this.background?.unattended(session.chatId) || null;
+    const level = auto ? 'serious' : this.repo.preferences().approvalLevel || 'ask';
     if (level === 'ask' || this.repo.setting<string>(`agent.uiMode/${session.id}`, 'work') === 'chat') return [...pending];
     const waiting: PermissionRequest[] = [];
     for (const request of pending) {
       let why = '';
+      const actions = openCodeActions(request);
+      const working = () => session.state !== 'stopping' && this.selected?.id === session.id && this.client === client;
       if (request.sessionID === session.remoteId && !(await this.blocked(session, request))) {
-        for (const action of openCodeActions(request)) {
+        for (const action of actions) {
           const verdict = await reviewAction(level, session.directory, action);
-          if (verdict.ask) why = verdict.why;
+          if (verdict.ask && !(auto?.installs && action.kind === 'command' && (await installsPackages(session.directory, action.command, action.shell)))) why = verdict.why || 'This tool always asks.';
         }
-        if (!why && session.state !== 'stopping' && this.selected?.id === session.id && this.client === client) {
+        if (!why && working()) {
           await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, decision: 'once' });
           this.asked.delete(request.id);
           continue;
         }
+      }
+      if (auto && request.sessionID === session.remoteId && working()) {
+        const reason = why || 'This may reach outside the project or a protected file.';
+        // With a message OpenCode goes on with its turn; without one it would end here.
+        await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, decision: 'reject', message: declinedInAuto(reason) });
+        this.asked.delete(request.id);
+        auto.refused(`${request.action}: ${request.resources.join(', ')}`.slice(0, 300), reason);
+        continue;
       }
       if (why) this.approvalWhy.set(request.id, why);
       waiting.push(request);
@@ -1147,6 +1170,13 @@ export class AgentService {
         if (this.selected?.id !== selected.id || this.client !== client) return;
         this.adoptConfiguration(selected, info);
         selected.contextUsage = contextUsage(messages.data);
+        // OpenCode summarised the older part of its session: its next message repeats what is binding.
+        const summary = messages.data.filter((m) => m.type === 'compaction' && m.status === 'completed').sort((x, y) => x.time.created - y.time.created).at(-1)?.id;
+        const seen = `chat.summarySeen/${selected.chatId}/opencode`;
+        if (summary && this.repo.setting<string | null>(seen, null) !== summary) {
+          HandoffService.compacted(this.repo, selected.chatId, 'opencode');
+          this.repo.saveSetting(seen, summary);
+        }
         this.messages = normalizeMessages(
           selected,
           [...messages.data].reverse(),
@@ -1576,7 +1606,7 @@ export class AgentService {
         throw Error(
           'OpenCode did not confirm the requested configuration. Its actual settings are shown; no replacement session was created.',
         );
-      this.modelCatalogue.used(input.providerId, input.modelId);
+      if (!this.background) this.modelCatalogue.used(input.providerId, input.modelId);
       this.store.save(this.selected, this.messages);
       await this.reconcile(true);
       return this.snapshot(input.workspaceId);
@@ -1927,6 +1957,43 @@ export class AgentService {
     } finally {
       this.testTask = null;
     }
+  }
+  /**
+   * Asks several models at once to list the project folder, and returns the ones that called the tool in
+   * time, with how long it took. Free models are often listed but silent, or cannot use tools after all.
+   */
+  async answering(workspaceId: string, models: { providerId: string; id: string }[], limitMs: number): Promise<Map<string, number>> {
+    const directory = this.workspaces.root(workspaceId),
+      client = this.ready(),
+      agent = this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id;
+    const quick = new Map<string, number>();
+    await Promise.all(
+      models.map(async (m) => {
+        const started = Date.now(),
+          signal = AbortSignal.timeout(limitMs);
+        let sessionID = '';
+        try {
+          const remote = await client.session.create({ location: { directory }, title: 'Milo availability check', agent, model: { providerID: m.providerId, id: m.id }, permissions: [{ action: '*', resource: '*', effect: 'deny' }, { action: 'glob', resource: '*', effect: 'allow' }] });
+          sessionID = remote.id;
+          await client.session.prompt({ sessionID, text: 'Call the glob tool once with the pattern "*". Then answer with exactly OK.' }, { signal });
+          while (!signal.aborted) {
+            const list = await client.message.list({ sessionID, limit: 10, order: 'desc' }, { signal });
+            const said = list.data.filter((x) => x.type === 'assistant');
+            if (said.some((x) => x.content.some((p) => p.type === 'tool'))) return void quick.set(`${m.providerId}/${m.id}`, Date.now() - started);
+            if (said.some((x) => x.error || x.time.completed)) return;
+            await new Promise((r) => setTimeout(r, 300));
+          }
+        } catch {
+          // It did not answer: it is not offered.
+        } finally {
+          if (sessionID) {
+            await client.session.interrupt({ sessionID, resume: false }).catch(() => {});
+            await client.session.remove({ sessionID }).catch(() => {});
+          }
+        }
+      }),
+    );
+    return quick;
   }
   async forgetChat(chatId: string) {
     if (this.selected?.chatId !== chatId) return;

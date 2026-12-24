@@ -22,7 +22,7 @@ export type GitInfo = {
   files: { path: string; status: string }[];
   error?: string;
 };
-export type TerminalInfo = { id: string; pid: number; cwd: string };
+export type TerminalInfo = { id: string; pid: number; cwd: string; /** A sign-in terminal of an added agent account. */ route?: import('./runtimes').CliRoute };
 export interface WorkspaceOperations {
   'workspace.gitDiff': { input: { workspaceId: string; path: string }; output: string };
   'workspace.state': { input: undefined; output: WorkspaceState };

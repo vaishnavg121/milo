@@ -9,7 +9,19 @@ export const CLI_RUNTIMES: readonly CliRuntimeId[] = ['codex', 'claude-code', 'c
 export const runtimeLabel: Record<CliRuntimeId, string> = { codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor' };
 
 /** How a runtime is billed: the CLI's own subscription sign-in, or a key Milo stores with DPAPI. */
-export type CliRoute = 'subscription' | 'api-key';
+export type CliRoute = 'subscription' | 'api-key' | AccountRoute;
+/**
+ * A further account for Codex or Claude Code. Each has its own folder, where that CLI keeps its sign-in and
+ * sessions (CODEX_HOME, CLAUDE_CONFIG_DIR); 'subscription' stays the account the CLI itself uses here.
+ */
+export type AccountRoute = `account-${string}`;
+export const isAccountRoute = (route: string): route is AccountRoute => /^account-[0-9a-f]{8}$/.test(route);
+/** CLIs that keep everything of one account in a folder they can be pointed at. */
+export const hasAccounts = (runtime: string): runtime is 'codex' | 'claude-code' => runtime === 'codex' || runtime === 'claude-code';
+/** Routes that use the CLI's own sign-in: the main account or a further one. */
+export const isPlanRoute = (route: CliRoute) => route !== 'api-key';
+export type RuntimeAccount = { route: CliRoute; name: string; /** The CLI's own account on this computer; it cannot be removed. */ main: boolean; /** Used by new conversations. */ isDefault: boolean };
+export const MAX_ACCOUNTS = 8;
 
 export type CliDetection = {
   installed: boolean;
@@ -51,8 +63,11 @@ export type CliModel = {
   images: boolean;
   /** The runtime's own default, used when no model is chosen. */
   isDefault?: boolean;
+  /** What the provider says about this model. */
+  description?: string;
   /** The thinking level the runtime fixes for this model when it cannot be changed (Cursor). */
   fixedEffort?: string | null;
+  contextWindow?: number | null;
 };
 
 export type CliActivity = {
@@ -88,10 +103,12 @@ export type CliUsage = {
   inputTokens: number | null;
   outputTokens: number | null;
   totalTokens: number | null;
+  /** What the agent's context held at its last request. */
+  contextTokens?: number | null;
   contextWindow: number | null;
 };
 
-export type CliRateLimit = { label: string; usedPercent: number | null; resetsAt: string | null };
+export type CliRateLimit = { label: string; usedPercent: number | null; resetsAt: string | null; /** The provider refuses more use, or would bill it as extra usage. */ reached?: boolean };
 
 export type CliGate = {
   executionEnabled: boolean;
@@ -107,6 +124,8 @@ export type CliRuntimeState = {
   detection: CliDetection;
   account: CliAccount;
   route: CliRoute;
+  /** Which account this conversation uses, when there is more than one to choose from. */
+  accountName: string | null;
   keyPresent: boolean;
   models: CliModel[];
   model: string | null;
@@ -155,7 +174,7 @@ export interface CliRuntimeOperations {
   /** Cached model lists of the CLI runtimes, for search across runtimes. Starts nothing. */
   'cliRuntime.catalog': { input: undefined; output: { runtime: CliRuntimeId; models: CliModel[]; ready: boolean }[] };
   'cliRuntime.status': {
-    input: { runtime: CliRuntimeId; refresh?: boolean };
+    input: { runtime: CliRuntimeId; refresh?: boolean; route?: CliRoute };
     output: { detection: CliDetection; account: CliAccount; keyPresent: boolean; gate: CliGate; rateLimits: CliRateLimit[] };
   };
   'cliRuntime.state': { input: CliChatRequest; output: CliRuntimeState };
@@ -172,15 +191,28 @@ export interface CliRuntimeOperations {
     output: CliRuntimeState;
   };
   /** Start the CLI's own sign-in (Codex: browser via app-server; Claude Code: terminal tab). */
-  'cliRuntime.login': { input: { runtime: CliRuntimeId; workspaceId?: string }; output: CliAccount };
-  'cliRuntime.logout': { input: { runtime: CliRuntimeId; intent?: 'sign-out' | 'change-account' }; output: CliAccount };
+  /** `cancel` ends a browser sign-in that is still waiting; both calls then answer with the account as it is. */
+  'cliRuntime.login': { input: { runtime: CliRuntimeId; workspaceId?: string; route?: CliRoute; cancel?: true; /** Do not open the browser: the user takes the link with `cliRuntime.signInLink`. */ linkOnly?: true }; output: CliAccount };
+  /** Copy the link of a sign-in that is waiting, to open it in any browser. Main copies it; the window never sees it. */
+  'cliRuntime.signInLink': { input: { runtime: 'codex' | 'claude-code'; route?: CliRoute }; output: true };
+  'cliRuntime.logout': { input: { runtime: CliRuntimeId; intent?: 'sign-out' | 'change-account'; route?: CliRoute }; output: CliAccount };
+  /** Codex or Claude Code accounts: list, add, rename, choose the one for new conversations, or remove. Answers with the list. */
+  'cliRuntime.accounts': {
+    input: { runtime: 'codex' | 'claude-code' } & (
+      | { action: 'list' }
+      | { action: 'add'; name: string }
+      | { action: 'rename'; route: CliRoute; name: string }
+      | { action: 'default' | 'remove'; route: CliRoute }
+    );
+    output: RuntimeAccount[];
+  };
   'cliRuntime.saveKey': { input: { runtime: CliRuntimeId; key: string }; output: boolean };
   'cliRuntime.removeKey': { input: { runtime: CliRuntimeId }; output: boolean };
   /** Open the CLI (or its own sign-in) as a Work tools terminal tab. */
   /** Run the runtime's official installer (fixed command) in a visible Work terminal tab, after confirmation. */
   'cliRuntime.install': { input: { runtime: CliRuntimeId }; output: { status: 'started' | 'running' | 'cancelled'; tabId: string | null } };
   'cliRuntime.terminal': {
-    input: { runtime: CliRuntimeId; purpose: 'interactive' | 'login'; workspaceId?: string; tabId?: string };
+    input: { runtime: CliRuntimeId; purpose: 'interactive' | 'login'; /** Which account signs in (Claude Code). */ route?: CliRoute; workspaceId?: string; tabId?: string };
     output: { status: 'opened' | 'focused'; tabId: string; terminal: { id: string; pid: number; cwd: string } };
   };
   'cliRuntime.executable': {

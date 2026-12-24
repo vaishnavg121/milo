@@ -99,7 +99,7 @@ test('migration 5 keeps every runtime session and accepts Cursor', async () => {
     db.exec('PRAGMA user_version=4');
     db.close();
     const repo = new Repository(file);
-    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 8);
+    assert.equal((repo.db.prepare('PRAGMA user_version').get() as any).user_version, 9);
     assert.deepEqual({ ...repo.runtimeSession('c1') }, { chatId: 'c1', runtime: 'codex', route: 'subscription', nativeId: 'thread-1', workspaceId: null, directory: 'C:\\p', model: 'gpt', effort: 'high', syncedAt: null, createdAt: at, updatedAt: at });
     repo.saveRuntimeSession({ chatId: 'c2', runtime: 'cursor', route: 'subscription', nativeId: 'cursor-session', workspaceId: null, directory: null, model: 'default[]', effort: null });
     assert.equal(repo.runtimeSession('c2')?.runtime, 'cursor');

@@ -19,6 +19,7 @@
 ## What it does
 
 - **One place for several agents.** Talk to OpenCode, Codex, Claude Code or Cursor through their own official command-line tools, with your own accounts.
+- **Several accounts.** Coming in the next preview: add more of your own ChatGPT or Claude accounts and choose one per conversation.
 - **Handoffs you can read.** Switch agents in the middle of a conversation. The next agent gets the whole conversation as far as its window allows. Milo shows it first, and you can edit it before it is sent.
 - **Approvals before changes.** In Work mode, agents ask before they edit files or run commands. In Settings you can let project edits and everyday commands run, and be asked only for serious things. Chat mode is for questions and makes no changes.
 - **A project per conversation.** Each conversation has its own folder, or none at all.
@@ -42,8 +43,8 @@ Install each agent's CLI separately. Milo runs Codex, Claude Code and Cursor onl
 
 ## Known limits
 
-- **Auto Mode is a simulator.** The Auto Mode Lab replays sample scenarios to show how work might be routed. It never runs an agent.
-- **Jev is optional.** It is an evaluator you can try in Settings, and it never runs anything.
+- **Auto Mode is new.** It runs Codex and Claude Code only, one project at a time, and Milo has to stay open. It never deletes files or pushes, so projects that need that stop and ask you.
+- **Jev is optional.** It picks the models in Auto Mode, and it never runs anything. Without a Jev key, Milo picks with fixed rules.
 - Handoffs between real agents have been tested live only between Codex and Cursor. Other pairs are covered by automated tests with stand-in agents.
 - A command that runs, whether you approved it or your approval level allowed it, has your normal Windows permissions. Approvals are not a sandbox.
 - Installers are unsigned, and there is no automatic update. Download the next version here when it is out.

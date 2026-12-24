@@ -26,7 +26,7 @@ test('installed families come from the font registry, once each, with their styl
 });
 
 test('a chosen family keeps its category fallback; unsafe names never reach CSS', () => {
-  assert.equal(cssFamily('ui', 'Comic Sans MS'), `"Comic Sans MS", ${DEFAULT_STACK.ui}`);
+  assert.equal(cssFamily('ui', 'Comic Sans MS'), `"Comic Sans MS", "Comic Relief", ${DEFAULT_STACK.ui}`);
   assert.equal(cssFamily('code', null), DEFAULT_STACK.code);
   assert.equal(cssFamily('chat', 'x"; background: url(evil)'), DEFAULT_STACK.chat);
   assert.ok(!SAFE_FAMILY.test('a}b'));

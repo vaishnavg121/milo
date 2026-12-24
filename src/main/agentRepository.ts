@@ -28,6 +28,10 @@ export class AgentRepository {
     const row = this.repo.db.prepare('SELECT * FROM agent_sessions WHERE chatId=?').get(chatId);
     return row ? this.decode(row) : null;
   }
+  /** Auto Mode keeps its sessions in a workspace of its own; opening one takes it over, in the same folder. */
+  move(id: string, workspaceId: string) {
+    this.repo.db.prepare('UPDATE agent_sessions SET workspaceId=? WHERE id=?').run(workspaceId, id);
+  }
   get(id: string) {
     const row = this.repo.db.prepare('SELECT * FROM agent_sessions WHERE id=?').get(id);
     if (!row) throw new Error('This agent session is unavailable.');
@@ -41,7 +45,8 @@ export class AgentRepository {
   connectable({ chat, messages }: ReturnType<Repository['chat']>) {
     if (chat.agentSessionId) return false;
     const pending = this.repo.pendingFirst(chat.id);
-    if (messages.every((m) => m.id === pending)) return true;
+    // A note from Milo, such as the chosen project folder, is not history.
+    if (messages.every((m) => m.role === 'system' || m.id === pending)) return true;
     return this.repo.setting<{ to: string }[]>(`handoff.history/${chat.id}`, []).at(-1)?.to === 'opencode';
   }
   create(
