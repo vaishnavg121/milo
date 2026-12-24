@@ -381,12 +381,12 @@ export function SettingsView({
               </SettingsRow>
               <SettingsRow
                 title="Saved logins"
-                description="Sites you sign in to stay signed in after a restart. Google accounts can only sign in in a real browser, so Milo opens a Chrome or Edge window of its own for them."
+                description="Sites you sign in to stay signed in after a restart. Google accounts can only sign in in a real browser, so Milo opens a Chrome window of its own for them."
               >
                 <Button
                   data-tone="destructive"
                   onClick={() => {
-                    if (!window.confirm('Sign out of every site in Milo’s browser and in the Chrome or Edge window it opens for Google? This also clears their cookies and saved data.')) return;
+                    if (!window.confirm('Sign out of every site in Milo’s browser and in the Chrome window it opens for Google? This also clears their cookies and saved data.')) return;
                     void attempt(async () => {
                       await request('preview.clearData', undefined);
                       notify('Browser logins and site data cleared.');

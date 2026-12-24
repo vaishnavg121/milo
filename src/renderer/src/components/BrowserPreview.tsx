@@ -76,7 +76,6 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
   }, [visible,id]);
   /** Milo decides which address opens: the page itself, or Google's sign-in when that is where the tab was going. */
   const openOutside = (where: 'window' | 'browser') => void request('preview.outside', { id, where }).catch((e) => setError((e as Error).message));
-  const real = state?.realBrowser;
   return (
     <section className="browser-panel">
       <form
@@ -124,7 +123,7 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
           items={[
             { label: 'Copy URL', icon: <Copy size={15} aria-hidden="true" />, disabled: !state?.url, action: () => void request('clipboard.write', { text: state!.url }) },
             { label: 'Open in my browser', icon: <ExternalLink size={15} aria-hidden="true" />, disabled: !state?.url, action: () => openOutside('browser') },
-            ...(real ? [{ label: `Open in a ${real} window`, icon: <AppWindow size={15} aria-hidden="true" />, hint: 'For Google', disabled: !state?.url, action: () => openOutside('window') }] : []),
+            ...(state?.chrome ? [{ label: 'Open in a Chrome window', icon: <AppWindow size={15} aria-hidden="true" />, hint: 'For Google', disabled: !state?.url, action: () => openOutside('window') }] : []),
             { label: 'Zoom in', icon: <ZoomIn size={15} aria-hidden="true" />, hint: 'Ctrl +', action: () => void act('zoom-in') },
             { label: 'Zoom out', icon: <ZoomOut size={15} aria-hidden="true" />, hint: 'Ctrl −', action: () => void act('zoom-out') },
           ]}
@@ -135,9 +134,9 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
         <div className={`browser-notice ${state?.signInBlocked && !error ? '' : 'is-error'}`} role="alert">
           <span>
             {error || state?.error}
-            {state?.signInBlocked && !error && real && ` Sign in once in a ${real} window that belongs to Milo, and it stays signed in there.`}
+            {state?.signInBlocked && !error && state.chrome && ' Sign in once in a Chrome window that belongs to Milo, and it stays signed in there.'}
           </span>
-          {state?.signInBlocked && !error && real && <Button variant="primary" onClick={() => openOutside('window')}>Open {real} window</Button>}
+          {state?.signInBlocked && !error && state.chrome && <Button variant="primary" onClick={() => openOutside('window')}>Open Chrome window</Button>}
           {state?.signInBlocked && !error && <Button onClick={() => openOutside('browser')}>Open in my browser</Button>}
           <button type="button" aria-label="Dismiss message" title="Dismiss" onClick={() => void act('dismiss')}><X size={14} aria-hidden="true" /></button>
         </div>

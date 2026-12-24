@@ -11,8 +11,8 @@ type Options = {
   save?: (tabs: SavedTab[]) => void;
   restore?: () => boolean;
   initialZoom?: () => number;
-  /** The installed browser that can open a window of its own for Milo. */
-  realBrowser?: () => 'Chrome' | 'Edge' | null;
+  /** Chrome is installed and can open a window of its own for Milo. */
+  chrome?: () => boolean;
   /** What a new tab opens; nothing when empty. */
   home?: () => string;
 };
@@ -172,7 +172,7 @@ export class BrowserPreview {
   state(id='browser'): PreviewState {
     const tab=this.tabs.get(id),wc=tab?.view.webContents;
     const live=wc&&!wc.isDestroyed()?wc:null;
-    return {id,url:live?.getURL()||'',title:live?.getTitle()||'',zoom:live?.getZoomFactor()||1,popupURL:tab?.popupURL||null,loading:live?.isLoading()||false,error:tab?.error||'',signInBlocked:!!tab?.signIn,realBrowser:this.options.realBrowser?.()||null,canBack:live?.navigationHistory.canGoBack()||false,canForward:live?.navigationHistory.canGoForward()||false,favicon:tab?.favicon||null};
+    return {id,url:live?.getURL()||'',title:live?.getTitle()||'',zoom:live?.getZoomFactor()||1,popupURL:tab?.popupURL||null,loading:live?.isLoading()||false,error:tab?.error||'',signInBlocked:!!tab?.signIn,chrome:this.options.chrome?.()||false,canBack:live?.navigationHistory.canGoBack()||false,canForward:live?.navigationHistory.canGoForward()||false,favicon:tab?.favicon||null};
   }
   async action(action: PreviewOperations['preview.action']['input']['action'],url?:string,id='browser') {
     if(action==='hide'){const t=this.tabs.get(id);if(t?.view.webContents.isFocused())this.host()?.webContents.focus();t?.view.setVisible(false);return this.state(id);}

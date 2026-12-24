@@ -115,7 +115,7 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
     await run("location.href='https://accounts.google.com/ServiceLogin';1");
     await notice.getByRole('button', { name: 'Open in my browser', exact: true }).click();
     await expect.poll(external).toEqual([`http://${site}/login`]);
-    // With Chrome or Edge installed, the first choice is a window of its own, and Milo decides what it opens.
+    // With Chrome installed, the first choice is a window of its own, and Milo decides what it opens.
     await app.evaluate(({ ipcMain }) => {
       const g = globalThis as any, original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
       g.outside = [];
@@ -123,7 +123,7 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
       ipcMain.handle('milo:invoke', async (e, op, input) => {
         if (op === 'preview.outside' && input.where === 'window') return g.outside.push(Object.keys(input).sort().join()), { ok: true, value: true };
         const answer = await original(e, op, input);
-        return op === 'preview.action' && answer.ok ? { ok: true, value: { ...answer.value, realBrowser: 'Chrome' } } : answer;
+        return op === 'preview.action' && answer.ok ? { ok: true, value: { ...answer.value, chrome: true } } : answer;
       });
     });
     await expect(notice).toContainText('Sign in once in a Chrome window that belongs to Milo');
