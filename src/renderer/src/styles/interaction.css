@@ -1149,9 +1149,10 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
 :is(.segmented button.selected, .quick-fonts button[aria-pressed='true']) {
   animation: pressed-in var(--motion-release) var(--spring);
 }
-/* Icons lean in on hover; the row itself stays still, so nothing under the pointer moves. */
+/* Icons lean in on hover; the row itself stays still, so nothing under the pointer moves.
+   Short, because Chromium animates an SVG in the page and not on the graphics card. */
 :is(.nav-item, .new-chat, .work-tool-list button, .dropdown-menu button, .chat-header-actions button, .dock-tool-strip button) svg {
-  transition: scale var(--motion-release) var(--spring);
+  transition: scale 180ms var(--spring);
 }
 :is(.nav-item, .new-chat, .work-tool-list button, .dropdown-menu button, .chat-header-actions button, .dock-tool-strip button):hover:not(:disabled) svg {
   scale: 1.14;

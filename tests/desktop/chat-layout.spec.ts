@@ -97,6 +97,11 @@ test('attached files keep every control inside the message box, at any width', a
         const text = (await page.locator('.cli-runtime-panel .setup-draft textarea').boundingBox())!;
         expect(cards.y + cards.height, 'the files are above the text').toBeLessThanOrEqual(text.y);
       }
+      // Focus shows on the whole box, not as a ring around the text that touches the buttons.
+      const text = page.locator('.cli-runtime-panel .setup-draft textarea');
+      await text.focus();
+      await expect(text).toHaveCSS('outline-width', '0px');
+      await expect(page.locator('.cli-runtime-panel .agent-configuration')).toHaveCSS('box-shadow', /inset$/);
       const chip = (await page.locator('.cli-runtime-panel .model-chip').boundingBox())!;
       const send = (await page.locator('.cli-runtime-panel .composer-action').boundingBox())!;
       expect(Math.abs(chip.y + chip.height / 2 - send.y - send.height / 2), 'the controls stay on one row').toBeLessThan(6);
