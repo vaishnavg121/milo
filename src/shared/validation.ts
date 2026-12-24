@@ -648,7 +648,7 @@ export const schemas = {
   'sidechat.promote': z.strictObject({ id }),
   'auto.state': z.strictObject({ chatId: id }),
   'auto.open': z.strictObject({ chatId: id, open: z.boolean() }),
-  'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean() }) }),
+  'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean(), openCode: z.boolean().optional() }) }),
   'auto.say': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(100_000) }),
   'auto.pause': z.strictObject({ chatId: id }),
   'auto.resume': z.strictObject({ chatId: id }),

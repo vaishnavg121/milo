@@ -67,6 +67,7 @@ export type CliModel = {
   description?: string;
   /** The thinking level the runtime fixes for this model when it cannot be changed (Cursor). */
   fixedEffort?: string | null;
+  contextWindow?: number | null;
 };
 
 export type CliActivity = {

@@ -16,6 +16,8 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
   const project = path.join(root, 'tip calculator');
   await mkdir(project, { recursive: true });
   await writeFile(path.join(project, 'README.md'), '# Tips\n');
+  await writeFile(path.join(root, 'private.js'), 'document.title = "PRIVATE";');
+  await writeFile(path.join(project, 'index.html'), '<title>Tips</title><h1>Split the bill</h1><button>Go</button><script>console.error("tip failed")</script><script src="../private.js"></script>');
   const fakes = installFakeClis(root);
   const delay = (ms: number) => {
     writeFileSync(path.join(fakes.codexDir, 'codex-state.json'), JSON.stringify({ log: fakes.codexState().log || [], signedIn: true, autoDelay: ms }));

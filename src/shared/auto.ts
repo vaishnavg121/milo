@@ -6,8 +6,9 @@ import type { CliRoute } from './runtimes';
  * A lead agent writes the plan and every prompt, Jev picks which model does each part (Milo's own rules
  * when Jev cannot), and Milo runs the checks itself. Milo owns permissions, limits and stopping.
  */
-export type AutoRuntime = 'codex' | 'claude-code';
-export const AUTO_RUNTIMES: readonly AutoRuntime[] = ['codex', 'claude-code'];
+export type AutoRuntime = 'codex' | 'claude-code' | 'opencode';
+export const AUTO_RUNTIMES: readonly AutoRuntime[] = ['codex', 'claude-code', 'opencode'];
+export const autoLabel: Record<AutoRuntime, string> = { codex: 'Codex', 'claude-code': 'Claude Code', opencode: 'OpenCode' };
 
 export const AUTO_LIMITS = {
   /** Fix rounds for one step before the lead has to plan it differently. */
@@ -145,6 +146,8 @@ export type AutoAccounts = Partial<Record<AutoRuntime, CliRoute>>;
 export type AutoOptions = {
   /** Agents may install packages by name from the npm registry. */
   installs: boolean;
+  /** OpenCode's free models may do steps and tests. */
+  openCode?: boolean;
 };
 export type AutoRun = {
   version: 1;

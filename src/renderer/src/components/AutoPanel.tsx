@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Circle, CircleAlert, LoaderCircle, Minus } from 'lucide-react';
-import type { AutoAgent, AutoPick, AutoRun, AutoStep, AutoView } from '../../../shared/auto';
+import { autoLabel, type AutoAgent, type AutoPick, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
 import type { Message } from '../../../shared/contracts';
-import { runtimeLabel, type CliRoute } from '../../../shared/runtimes';
+import type { CliRoute } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
 import { AutoTextarea } from './AutoTextarea';
 import { ConversationMessage } from './ConversationMessage';
@@ -40,7 +40,7 @@ export function useAuto(chatId: string): AutoControl {
 
 const STATUS: Record<AutoRun['status'], string> = { working: 'Working', waiting: 'Waiting', 'needs-you': 'Needs you', paused: 'Paused', finished: 'Finished', stopped: 'Stopped' };
 const PHASE: Record<AutoRun['phase'], string> = { plan: 'The lead is planning', work: 'An agent is working on the step', check: 'Milo is running the checks', review: 'The lead is judging the result', test: 'The finished prototype is being tested', finish: 'Finishing' };
-const who = (p: AutoPick) => `${runtimeLabel[p.runtime]} ${p.modelName}${p.effort ? ` · ${p.effort}` : ''}`;
+const who = (p: AutoPick) => `${autoLabel[p.runtime]} ${p.modelName}${p.effort ? ` · ${p.effort}` : ''}`;
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -50,6 +50,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const run = view?.run || null;
   const [text, setText] = useState('');
   const [installs, setInstalls] = useState(false);
+  const [openCode, setOpenCode] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
@@ -77,10 +78,12 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       setBusy(false);
     }
   }
+  // Offered only where OpenCode is there to use.
+  const hasOpenCode = Boolean(view?.agents.some((a) => a.runtime === 'opencode' && a.ready));
   async function send() {
     const value = text.trim();
     if (!value) return;
-    if (await act(() => (run ? request('auto.say', { chatId, text: value }) : request('auto.start', { chatId, statement: value, options: { installs } })))) setText('');
+    if (await act(() => (run ? request('auto.say', { chatId, text: value }) : request('auto.start', { chatId, statement: value, options: { installs, openCode: openCode && hasOpenCode } })))) setText('');
   }
   if (!view) return <div className="view-loading">Opening Auto Mode…</div>;
   const active = run && ['working', 'waiting'].includes(run.status);
@@ -109,12 +112,22 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         {run ? (
           <small>{active ? 'It keeps working meanwhile.' : run.status === 'paused' ? 'It is read when you continue.' : 'Sending starts the work again.'}</small>
         ) : (
-          <label className="check-row auto-installs">
-            <input type="checkbox" checked={installs} onChange={(e) => setInstalls(e.target.checked)} />
-            <span>
-              Agents may install npm packages <small>Packages run code from the internet on this computer.</small>
-            </span>
-          </label>
+          <div className="auto-switches">
+            <label className="check-row auto-installs">
+              <input type="checkbox" checked={installs} onChange={(e) => setInstalls(e.target.checked)} />
+              <span>
+                Agents may install npm packages <small>Packages run code from the internet on this computer.</small>
+              </span>
+            </label>
+            {hasOpenCode && (
+              <label className="check-row auto-installs">
+                <input type="checkbox" checked={openCode} onChange={(e) => setOpenCode(e.target.checked)} />
+                <span>
+                  OpenCode’s free models may help <small>Your prompts and code then also go to the providers you connected in OpenCode.</small>
+                </span>
+              </label>
+            )}
+          </div>
         )}
         <Button variant="primary" disabled={busy || !text.trim()}>
           {run ? 'Send' : 'Start'}
@@ -148,7 +161,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         <strong>{STATUS[run.status]}</strong>
         <span>
           {run.status === 'working' ? PHASE[run.phase] : run.note}
-          {run.status === 'working' && view.live && <small title={view.live.doing}>{`${runtimeLabel[view.live.runtime]}: ${view.live.doing}`}</small>}
+          {run.status === 'working' && view.live && <small title={view.live.doing}>{`${autoLabel[view.live.runtime]}: ${view.live.doing}`}</small>}
           {run.status === 'waiting' && run.until && <small>{`Next try ${day(run.until)}. Keep Milo open.`}</small>}
         </span>
         <div className="auto-actions">
@@ -249,10 +262,10 @@ function Agents({ view, run, busy, choose }: { view: AutoView; run: AutoRun | nu
         const used = accounts.map((x) => x.usedPercent).filter((n): n is number => n !== null);
         return (
           <div className="auto-agent" key={a.runtime}>
-            <strong>{runtimeLabel[a.runtime]}</strong>
-            <span>{a.until ? `Limit reached until ${day(a.until)}` : a.reason || [accounts.length > 1 ? `${accounts.length} accounts` : 'Ready', used.length ? `${Math.round(Math.max(...used))}% used` : ''].filter(Boolean).join(' · ')}</span>
+            <strong>{autoLabel[a.runtime]}</strong>
+            <span>{a.until ? `Limit reached until ${day(a.until)}` : a.reason || [accounts.length > 1 ? `${accounts.length} accounts` : 'Ready', used.length ? `${Math.round(Math.max(...used))}% used` : '', a.runtime === 'opencode' ? 'free models only' : ''].filter(Boolean).join(' · ')}</span>
             {run && accounts.length > 1 && (
-              <select aria-label={`${runtimeLabel[a.runtime]} account`} disabled={busy} value={run.accounts[a.runtime] || ''} onChange={(e) => choose(a.runtime, (e.target.value || null) as CliRoute | null)}>
+              <select aria-label={`${autoLabel[a.runtime]} account`} disabled={busy} value={run.accounts[a.runtime] || ''} onChange={(e) => choose(a.runtime, (e.target.value || null) as CliRoute | null)}>
                 <option value="">Jev picks the account</option>
                 {accounts.map((x) => (
                   <option key={x.route} value={x.route}>

@@ -32,7 +32,8 @@ import type { Repository } from './database';
 import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
 import { HandoffService } from './handoffService';
 import { withContext, withoutContext } from '../shared/handoff';
-import { openCodeActions, reviewAction } from './approvalPolicy';
+import { declinedInAuto, installsPackages, openCodeActions, reviewAction } from './approvalPolicy';
+import type { Unattended } from './cliRuntimeService';
 
 const emptyCatalogue = (): AgentCatalogue => ({
   providers: [],
@@ -183,6 +184,8 @@ export class AgentService {
     private plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null,
     /** What OpenCode needs to hear again: instructions after its session was summarised, new project notes. */
     private remind?: (chatId: string, workspaceId: string | undefined, queued: string | null) => ReturnType<HandoffService['remind']>,
+    /** Auto Mode's own OpenCode: nobody is there to approve, and the user's recent models stay as they are. */
+    private background?: { unattended: (chatId: string) => Unattended | null },
   ) {
     this.store = new AgentRepository(repo);
     this.modelCatalogue = new ModelCatalogue(repo, seed);
@@ -408,6 +411,10 @@ export class AgentService {
   private scope(workspaceId: string, id: string) {
     const directory = this.workspaces.root(workspaceId),
       session = this.store.get(id);
+    if (session.workspaceId.startsWith('auto-') && path.resolve(session.directory).toLowerCase() === path.resolve(directory).toLowerCase()) {
+      this.store.move(id, workspaceId);
+      session.workspaceId = workspaceId;
+    }
     if (
       session.workspaceId !== workspaceId ||
       path.resolve(session.directory).toLowerCase() !== path.resolve(directory).toLowerCase()
@@ -637,7 +644,7 @@ export class AgentService {
         remoteId: remote.id,
       });
       this.repo.saveSetting(`agent.uiMode/${this.selected.id}`, input.interfaceMode || 'work');
-      this.modelCatalogue.used(input.providerId, input.modelId);
+      if (!this.background) this.modelCatalogue.used(input.providerId, input.modelId);
       this.repo.saveSetting(`agent.active/${input.workspaceId}`, this.selected.id);
       this.repo.saveSetting(`chat.mode/${this.selected.chatId}`, input.interfaceMode || 'work');
       this.providerNotice = '';
@@ -886,21 +893,32 @@ export class AgentService {
    */
   private async withoutAutomatic(session: AgentSession, client: NonNullable<AgentService['client']>, pending: readonly PermissionRequest[]) {
     this.approvalWhy.clear();
-    const level = this.repo.preferences().approvalLevel || 'ask';
+    const auto = this.background?.unattended(session.chatId) || null;
+    const level = auto ? 'serious' : this.repo.preferences().approvalLevel || 'ask';
     if (level === 'ask' || this.repo.setting<string>(`agent.uiMode/${session.id}`, 'work') === 'chat') return [...pending];
     const waiting: PermissionRequest[] = [];
     for (const request of pending) {
       let why = '';
+      const actions = openCodeActions(request);
+      const working = () => session.state !== 'stopping' && this.selected?.id === session.id && this.client === client;
       if (request.sessionID === session.remoteId && !(await this.blocked(session, request))) {
-        for (const action of openCodeActions(request)) {
+        for (const action of actions) {
           const verdict = await reviewAction(level, session.directory, action);
-          if (verdict.ask) why = verdict.why;
+          if (verdict.ask && !(auto?.installs && action.kind === 'command' && (await installsPackages(session.directory, action.command, action.shell)))) why = verdict.why || 'This tool always asks.';
         }
-        if (!why && session.state !== 'stopping' && this.selected?.id === session.id && this.client === client) {
+        if (!why && working()) {
           await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, decision: 'once' });
           this.asked.delete(request.id);
           continue;
         }
+      }
+      if (auto && request.sessionID === session.remoteId && working()) {
+        const reason = why || 'This may reach outside the project or a protected file.';
+        // With a message OpenCode goes on with its turn; without one it would end here.
+        await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, decision: 'reject', message: declinedInAuto(reason) });
+        this.asked.delete(request.id);
+        auto.refused(`${request.action}: ${request.resources.join(', ')}`.slice(0, 300), reason);
+        continue;
       }
       if (why) this.approvalWhy.set(request.id, why);
       waiting.push(request);
@@ -1588,7 +1606,7 @@ export class AgentService {
         throw Error(
           'OpenCode did not confirm the requested configuration. Its actual settings are shown; no replacement session was created.',
         );
-      this.modelCatalogue.used(input.providerId, input.modelId);
+      if (!this.background) this.modelCatalogue.used(input.providerId, input.modelId);
       this.store.save(this.selected, this.messages);
       await this.reconcile(true);
       return this.snapshot(input.workspaceId);

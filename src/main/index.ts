@@ -76,7 +76,9 @@ import { PluginRegistry } from './pluginRegistry';
 import { ConversationProjects, same as sameDirectory } from './conversationProjects';
 import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
+import { autoAgents, AutoOpenCode } from './autoOpenCode';
 import { AutoService } from './autoService';
+import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
 import { HubService } from './hubService';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
@@ -125,6 +127,7 @@ let projectIntel: ProjectIntelService;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
+let autoOpenCode: AutoOpenCode;
 let awake: number | null = null;
 let hub: HubService;
 let fontLibrary: FontLibrary;
@@ -1541,12 +1544,15 @@ if (ownInstance)
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
         dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
       });
+      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId), leases });
       auto = new AutoService(repository, {
-        cli: cliRuntimes,
+        cli: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
         jev: () => (jev.status().keyPresent ? (input) => jev.evaluate(input) : null),
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
+        look: lookAtPage,
         active: (running) => {
+          if (!running) void autoOpenCode.close();
           if (running && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');
           if (!running && awake !== null) {
             powerSaveBlocker.stop(awake);
@@ -1600,7 +1606,7 @@ if (ownInstance)
       });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
       attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
-      leases.liveness(['opencode'], (chatId) => Boolean(agents?.busyFor(chatId)));
+      leases.liveness(['opencode'], (chatId) => Boolean(agents?.busyFor(chatId) || autoOpenCode?.busy(chatId)));
       agents = new AgentService(
         repository,
         workspace,
@@ -1753,7 +1759,7 @@ app.on('before-quit', (event) => {
   session.defaultSession.flushStorageData();
   // Stopping services gets a limited time, so closing always goes on.
   const limit = new Promise((resolve) => setTimeout(resolve, SHUTDOWN_LIMIT_MS, 'late'));
-  void Promise.race([Promise.allSettled([agents?.disconnect(), antigravitySetup?.shutdown(), preview.flush()]), limit])
+  void Promise.race([Promise.allSettled([agents?.disconnect(), autoOpenCode?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
     .then((result) => {
       if (result === 'late') console.warn('Milo: services did not stop in time; closing anyway.');
       shutdownFinished = true;

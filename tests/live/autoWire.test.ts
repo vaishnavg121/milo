@@ -91,7 +91,7 @@ test('Auto Mode drives the real Claude Code program from a statement to a finish
   await mkdir(project);
   projects = new ConversationProjects(f.repo, { dataRoot: f.root, recent: () => [], toolsPath: () => null, busy: (id) => f.service.busy(id), detach: () => {} });
   f.stub.codexSignedIn = false;
-  auto = new AutoService(f.repo, { cli: f.service, projects, jev: () => null });
+  auto = new AutoService(f.repo, { cli: f.service as never, projects, jev: () => null });
   try {
     const id = f.repo.createChat('Auto').id;
     projects.set(id, { kind: 'path', path: project });
@@ -179,7 +179,7 @@ test('Auto Mode drives the real Codex program from a statement to a finished pro
   await mkdir(project);
   projects = new ConversationProjects(f.repo, { dataRoot: f.root, recent: () => [], toolsPath: () => null, busy: (id) => f.service.busy(id), detach: () => {} });
   f.stub.claudeSignedIn = false;
-  auto = new AutoService(f.repo, { cli: f.service, projects, jev: () => null });
+  auto = new AutoService(f.repo, { cli: f.service as never, projects, jev: () => null });
   try {
     const id = f.repo.createChat('Auto').id;
     projects.set(id, { kind: 'path', path: project });

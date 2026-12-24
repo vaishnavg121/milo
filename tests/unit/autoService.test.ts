@@ -194,7 +194,10 @@ test('Jev sees every signed-in account, and its choice is used', async () => {
     f.auto.start(f.chatId, 'x', { installs: false });
     await f.until('finished');
     assert.equal(seen[0].length, 7, 'two models on two Codex accounts, two Claude models, and no preference');
-    assert.ok(f.turns.every((t) => t.route === 'account-0000000a' && t.model === 'gpt-mini' && t.effort === 'low'));
+    const built = f.turns.filter((t) => t.role !== 'tester');
+    assert.ok(built.every((t) => t.route === 'account-0000000a' && t.model === 'gpt-mini' && t.effort === 'low'));
+    assert.equal(seen.at(-1)!.length, 5, 'the builder is not offered for the final test, on either account');
+    assert.notEqual(f.turns.find((t) => t.role === 'tester')!.model, 'gpt-mini');
     assert.ok(!seen.flat().some((d) => /Main account/.test(d)), 'account names stay in Milo');
   } finally {
     await f.close();
@@ -355,5 +358,30 @@ test('the next agent hears from Milo what the last one did; an agent that comes 
     assert.ok(handoff(run, long, 0, () => 'Agent').length < 9000, 'short, however much happened');
   } finally {
     await f.close();
+  }
+});
+
+test('OpenCode does steps only when it is allowed, never leads, and one failing model leaves the others in', async () => {
+  for (const openCode of [true, false]) {
+    const f = await autoFixture((t) => {
+      if (t.role === 'tester') return works;
+      if (t.role === 'worker') return t.model === 'free/a' ? { outcome: 'error', issue: issue('unavailable') } : good(t);
+      return isPlan(t) ? plan('one') : json({ verdict: 'accept', reason: 'ok' });
+    });
+    try {
+      f.state.signedIn = { codex: true, 'claude-code': false, opencode: true };
+      f.state.accounts.opencode = ['subscription'];
+      // Codex can lead, but its models are out of the way for the steps.
+      f.state.models = (runtime) => (runtime === 'opencode' ? [{ id: 'free/a', name: 'A', efforts: [] }, { id: 'free/b', name: 'B', efforts: [] }] : f.run()?.phase === 'work' && openCode ? [] : null);
+      f.auto.start(f.chatId, 'x', { installs: false, openCode });
+      const run = await f.until('finished', 'needs-you', 'paused', 'waiting');
+      assert.equal(run.status, 'finished', run.note);
+      assert.ok(f.turns.filter((t) => t.role === 'lead').every((t) => t.runtime === 'codex'));
+      const workers = f.turns.filter((t) => t.role === 'worker').map((t) => `${t.runtime} ${t.model}`);
+      if (openCode) assert.equal(workers.at(-1), 'opencode free/b', workers.join());
+      else assert.ok(f.turns.every((t) => t.runtime === 'codex'));
+    } finally {
+      await f.close();
+    }
   }
 });

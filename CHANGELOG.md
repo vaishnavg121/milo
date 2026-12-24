@@ -6,6 +6,10 @@
 - Let Jev choose the lead and the model for each step from all your signed-in Codex and Claude accounts, by ability, plan usage, context left and results so far. Without a Jev key, Milo chooses with fixed rules.
 - Fix problems without you: a failed check goes back with its real output, up to twice, then a new lead plans that part differently. Auto Mode asks you only for something it cannot do without you.
 - When a plan limit is reached, go on with the other service, or wait and continue after the reset. Milo does not move the work to a second account of the same service by itself; you can choose the account at any time.
+- Let OpenCode's free models do steps and tests in Auto Mode too, next to Codex and Claude Code. A switch next to Start turns this off. Models with a price are never used.
+- Hand work from one agent to the next as a short list of facts: the goal, what is finished, what was tried and what failed. An agent that comes back hears only what is new.
+- In normal chats, suggest a compact handoff once a conversation is long (about 16,000 tokens), with the full record as a file the next agent can search. Short conversations still go over whole, and Maximum context can always be chosen.
+- Open a finished web page once, unseen, and tell the tester what it showed and which errors it had.
 - Refuse what would need your approval while Auto Mode works, such as deleting, pushing, or anything outside the project folder. Installing npm packages is a switch next to Start, off at first.
 - Show Claude Code's plan limits, as far as it reports them, and count its context from the last request instead of adding up a whole turn.
 

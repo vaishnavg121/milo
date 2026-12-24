@@ -65,10 +65,10 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     attempt.files.length ? `Changed files: ${attempt.files.slice(0, 40).join(', ')}` : '',
     attempt.refused.length ? `Milo refused:\n${list(attempt.refused.slice(0, 10))}` : '',
     `Milo ran the checks:\n${attempt.checks.map(checkLine).join('\n')}`,
-    'Read the changed files where you need to. Do not take the report’s word for it.',
+    'Read the changed files where you need to. Do not take the report’s word for it. This is a prototype: working and complete matters more than perfect.',
     `- "accept": all checks passed and the goal is met. ${next ? `Give the complete prompt for the next step, “${next.title}”.` : 'It was the last step, so no prompt is needed.'}`,
     fixesLeft > 0
-      ? `- "fix": give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
+      ? `- "fix": only for something that the goal asks for, or that a user would soon notice. When every check passed and only polish or rare cases are left, accept, and mention them in "reason". Give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
       : '- "fix" is not possible any more for this step.',
     '- "replan": this way does not work. Give new "steps" that replace this step and everything after it, and the complete prompt for the first one.',
     'If a check itself is wrong (not the work), give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
@@ -125,8 +125,8 @@ export const stepPrompt = (run: AutoRun, step: AutoStep) =>
 
 const TEST_ANSWER = `${ANSWER}
 {"works":true,"summary":"what you tried and what happened","issues":[{"title":"…","detail":"how to see it, and what should happen instead","severity":"blocker|minor"}]}
-"works" is true only if you ran it and the main things a user would do really work. A blocker is something that is missing, broken or misleading; everything else is minor.`;
-export function testRequest(run: AutoRun) {
+"works" is true only if you ran it and the main things a user would do really work. A blocker is something the user asked for that is missing, or that is broken or misleading in ordinary use; everything else is minor. Something that you could not try is not an issue: say so in the summary, and judge it from the code and its tests.`;
+export function testRequest(run: AutoRun, page: string | null = null) {
   return join(
     'You are the tester in Milo Auto Mode. Other agents say that this prototype is finished. Find out whether that is true, as a critical user would.',
     section('Project statement', run.statement),
@@ -134,8 +134,9 @@ export function testRequest(run: AutoRun) {
     section('What was built', run.summary),
     section('How to run it', run.howToRun),
     section('Assumptions the team made (not problems by themselves)', list(run.assumptions)),
+    section('The page in a browser (facts from Milo; you have no browser yourself)', page || ''),
     section('Steps', stepsText(run)),
-    `Read the code, run the tests and really use the prototype where you can, also with wrong and unusual input. You may add tests, as real ones that belong to the project and pass: files cannot be deleted afterwards, so leave no trial files. Do not change the program itself: report the problems. ${POLICY(run.options.installs)} Stop every program that you start.`,
+    `Read the code, run the tests and really use the prototype where you can, also with wrong and unusual input; for a web page that saves data, also what happens when it is open in two tabs. You may add tests, as real ones that belong to the project and pass: files cannot be deleted afterwards, so leave no trial files. Do not change the program itself: report the problems. ${POLICY(run.options.installs)} Stop every program that you start.`,
     TEST_ANSWER,
   );
 }

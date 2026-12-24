@@ -28,7 +28,7 @@ import type { ApprovalMcpServer, PermissionRequest } from './approvalMcp';
 import { answerSummary, claudeAnswerInput, claudeQuestionItems, codexQuestionItems, validateAnswers, type AgentQuestion, type QuestionAnswers } from '../shared/questions';
 import type { RouteCredential } from './cliRuntimeEnv';
 import { acpResourceAllowed } from './antigravityAdapter';
-import { claudeAction, installsPackages, readsOnly, reviewAction, type AgentAction, type Shell } from './approvalPolicy';
+import { claudeAction, declinedInAuto, installsPackages, readsOnly, reviewAction, type AgentAction, type Shell } from './approvalPolicy';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { CursorAcp, cursorEnvironment, cursorModels, type CursorLaunch } from './cursorAcp';
@@ -1824,7 +1824,7 @@ export class CliRuntimeService {
   /** What the agent is told when an action was not approved. */
   private declined(run: ChatRun, why = '') {
     return this.unattended(run)
-      ? `Milo Auto Mode does not run this without the user${why ? ` (${why.replace(/\.$/, '')})` : ''}. Do not try to get around it. Find another way inside the project, or say in your report what is needed.`
+      ? declinedInAuto(why)
       : 'The user declined this in Milo.';
   }
 

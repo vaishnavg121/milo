@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { autoPlanSchema, autoTestSchema, readAnswer, type AutoCandidate } from '../../src/shared/auto';
 import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/main/autoRouter';
+import { freeModels } from '../../src/main/autoOpenCode';
 import { changedSince, runCheck } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
 import { claudeLimit, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
@@ -125,4 +126,14 @@ test('the context window is the one of the model that answered, not of a helper'
   };
   assert.equal(window({ helper: { contextWindow: 1_000_000 }, 'main-1': { contextWindow: 200_000 } }), 200_000);
   assert.equal(window({ helper: { contextWindow: 1_000_000 }, other: { contextWindow: 200_000 } }), null);
+});
+
+test('OpenCode offers Auto Mode only free models with tools, of providers the user set up', () => {
+  const model = (id: string, extra = {}) => ({ id, providerId: 'mine', inProject: true, connected: false, inputCost: 0, outputCost: 0, readiness: 'CONFIGURED', capabilities: { tools: true, input: ['text'], output: ['text'] }, favorite: false, recentAt: null, contextLimit: 100_000, ...extra }) as never;
+  const ids = freeModels([
+    model('plain'), model('favourite', { favorite: true }), model('paid', { inputCost: 1 }), model('paid-answers', { outputCost: 1 }), model('unknown-price', { inputCost: null }),
+    model('no-tools', { capabilities: { tools: null, input: [], output: ['text'] } }), model('failed', { readiness: 'QUOTA_EXCEEDED' }), model('not-connected', { inProject: false }),
+    model('for-everyone', { providerId: 'opencode' }), model('own-zen', { providerId: 'opencode', connected: true, contextLimit: 200_000 }),
+  ]).map((m) => m.id);
+  assert.deepEqual(ids, ['favourite', 'own-zen', 'plain']);
 });

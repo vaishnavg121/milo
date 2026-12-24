@@ -3,6 +3,7 @@
 // used where it is, decrypted only inside JevService, and never copied, printed or changed; the folder's
 // database is only read. Each case is a throwaway project in the temp folder. USES PLAN USAGE.
 //   MILO_LIVE_AUTO_CASES=tool,web   choose cases (default: all, one after another)
+//   MILO_LIVE_AUTO_OPENCODE=1       OpenCode's free models may do steps too
 //   MILO_LIVE_AUTO_HOURS=8          how long a run may wait for a plan limit to reset
 // Results: evidence/local/auto/<case>/ (ignored by Git).
 import { test } from 'node:test';
@@ -19,6 +20,7 @@ import { ApprovalMcpServer } from '../../src/main/approvalMcp';
 import { ConversationProjects } from '../../src/main/conversationProjects';
 import { ExecutionLeases } from '../../src/main/executionLeases';
 import { JevService } from '../../src/main/jevService';
+import { autoAgents, AutoOpenCode } from '../../src/main/autoOpenCode';
 import { AutoService } from '../../src/main/autoService';
 
 const live = process.env.MILO_LIVE_AUTO === '1';
@@ -126,7 +128,8 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
       { approvals, dataRoot: path.join(root, 'cli'), openUrl: async () => {}, leases, projects: () => projects, unattended: (id) => auto.unattended(id) },
     );
     projects = new ConversationProjects(repo, { dataRoot: path.join(root, 'cli'), recent: () => [], toolsPath: () => null, busy: (id) => cli.busy(id), detach: (id) => repo.forgetRuntimeSessions(id) });
-    auto = new AutoService(repo, { cli, projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null) });
+    const openCode = new AutoOpenCode(repo, { projects, leases, unattended: (id) => auto.unattended(id) });
+    auto = new AutoService(repo, { cli: autoAgents(cli, openCode), projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null) });
     const chatId = repo.createChat(name).id;
     projects.set(chatId, { kind: 'path', path: project });
     const started = Date.now();
@@ -151,7 +154,7 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
       }
     };
     try {
-      auto.start(chatId, c.statement, { installs: Boolean(c.installs) });
+      auto.start(chatId, c.statement, { installs: Boolean(c.installs), openCode: process.env.MILO_LIVE_AUTO_OPENCODE === '1' });
       let run = await settle();
       assert.equal(run.status, 'finished', run.note);
       if (c.feedback) {
@@ -165,6 +168,7 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
       save();
       if (existsSync(project)) cpSync(project, path.join(evidence, 'project'), { recursive: true, filter: (f) => !/node_modules|\.git([\\/]|$)/.test(f) && readable(f) });
       auto.close();
+      await openCode.close();
       cli.close();
       approvals.close();
       await new Promise((r) => setTimeout(r, 500));

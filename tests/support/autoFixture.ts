@@ -23,7 +23,9 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
   const state = {
     signedIn: { codex: true, 'claude-code': true } as Record<string, boolean>,
     limits: {} as Record<string, CliRateLimit[]>,
-    accounts: { codex: ['subscription'], 'claude-code': ['subscription'] } as Record<string, string[]>,
+    accounts: { codex: ['subscription'], 'claude-code': ['subscription'], opencode: [] } as Record<string, string[]>,
+    /** Other models than the usual ones; null keeps those. */
+    models: (_runtime: AutoRuntime): object[] | null => null,
   };
   const turns: Turn[] = [];
   const stops: string[] = [];
@@ -33,10 +35,10 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
     status: async (runtime: CliRuntimeId, _refresh?: boolean, route: CliRoute = 'subscription') => ({
       detection: { installed: true }, account: { checked: true, signedIn: state.signedIn[runtime] }, gate: { executionEnabled: true, reason: '', workEnabled: true, workReason: '' }, rateLimits: state.limits[`${runtime}:${route}`] || [],
     }),
-    models: async (runtime: CliRuntimeId) =>
-      runtime === 'codex'
+    models: async (runtime: AutoRuntime) =>
+      state.models(runtime) ?? (runtime === 'codex'
         ? [{ id: 'gpt-big', name: 'GPT Big', efforts: ['low', 'medium', 'high'], isDefault: true }, { id: 'gpt-mini', name: 'GPT Mini', efforts: ['low', 'medium'] }]
-        : [{ id: 'default', name: 'Default model', efforts: ['low', 'high'] }, { id: 'opus', name: 'Opus (alias)', efforts: ['low', 'high'] }, { id: 'haiku', name: 'Haiku (alias)', efforts: ['low', 'high'] }],
+        : [{ id: 'default', name: 'Default model', efforts: ['low', 'high'] }, { id: 'opus', name: 'Opus (alias)', efforts: ['low', 'high'] }, { id: 'haiku', name: 'Haiku (alias)', efforts: ['low', 'high'] }]),
     sendAndWait: async (runtime: AutoRuntime, chatId: string, text: string): Promise<TurnResult> => {
       const choice = repo.setting<any>(`cliRuntime.choice/${chatId}/${runtime}`, {});
       const mode = repo.setting<string>(`chat.mode/${chatId}`, '');

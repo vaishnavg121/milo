@@ -17,6 +17,10 @@ export type AgentAction =
 /** `ask: false` runs the action. `why` tells the user what stopped it; empty when every action asks. */
 export type Verdict = { ask: boolean; why: string };
 
+/** What an agent hears when Auto Mode refuses an action. */
+export const declinedInAuto = (why = '') =>
+  `Milo Auto Mode does not run this without the user${why ? ` (${why.replace(/\.$/, '')})` : ''}. Do not try to get around it. Find another way inside the project, or say in your report what is needed.`;
+
 const ask = (why: string): Verdict => ({ ask: true, why });
 const run: Verdict = { ask: false, why: '' };
 const UNKNOWN = 'Milo does not recognise this command, so it asks.';
@@ -26,7 +30,7 @@ const INSTALLS = 'This installs or downloads software.';
 const INTERNET = 'This uses the internet.';
 
 /** Files that change what other tools run on their own. Editing them always asks. */
-const STARTUP_FILES = /(^|[\\/])(\.vscode|\.idea|\.husky|\.claude|\.cursor|\.github|\.npmrc|\.mcp\.json|\.gitattributes|\.gitmodules)([\\/]|$)/i;
+const STARTUP_FILES = /(^|[\\/])(\.vscode|\.idea|\.husky|\.claude|\.cursor|\.opencode|opencode\.jsonc?|\.github|\.npmrc|\.mcp\.json|\.gitattributes|\.gitmodules)([\\/]|$)/i;
 const SECRET_FILES = /(^|[\\/])(\.ssh|\.gnupg|id_(rsa|ed25519|ecdsa)[^\\/]*|\.netrc|\.pgpass|credentials(\.json)?|[^\\/]+\.(pem|pfx|p12|key|keystore))([\\/]|$)/i;
 
 export async function reviewAction(level: ApprovalLevel, root: string, action: AgentAction): Promise<Verdict> {

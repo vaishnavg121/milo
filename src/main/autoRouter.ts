@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { AutoCandidate, AutoPick, AutoRuntime } from '../shared/auto';
+import { autoLabel, type AutoCandidate, type AutoPick, type AutoRuntime } from '../shared/auto';
 import type { CliModel, CliRateLimit } from '../shared/runtimes';
-import { runtimeLabel } from '../shared/runtimes';
 import type { JevQuestions, JevResult } from '../shared/jev';
 
 /** Claude Code lists aliases without a description: what each one is for, in the provider's own order. */
@@ -15,6 +14,7 @@ const CLAUDE_ABOUT: Record<string, { about: string; tier: number }> = {
 export function describeModel(runtime: AutoRuntime, m: CliModel): { about: string; tier: number } {
   if (runtime === 'claude-code') return CLAUDE_ABOUT[m.id] || { about: 'A Claude model.', tier: 2 };
   const small = /\b(mini|nano|fast|lite|spark|small)\b/i.test(`${m.id} ${m.name}`.replace(/[-_]/g, ' '));
+  if (runtime === 'opencode') return { about: m.description || 'A free model through OpenCode.', tier: small ? 1 : 2 };
   return { about: m.description || (m.isDefault ? 'Codex’s own default model.' : 'A Codex model.'), tier: small ? 1 : m.isDefault ? 3 : 2 };
 }
 
@@ -46,7 +46,7 @@ export type AutoTask = {
 };
 type Depth = 'light' | 'normal' | 'deep';
 
-const name = (c: AutoCandidate) => `${runtimeLabel[c.runtime]} ${c.modelName}`;
+const name = (c: AutoCandidate) => `${autoLabel[c.runtime]} ${c.modelName}`;
 const same = (c: AutoCandidate, key: string) => `${c.runtime}/${c.model}` === key;
 
 /** Milo's own order, used when Jev cannot be asked or does not decide. Higher is better. */

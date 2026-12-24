@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Repository } from './database';
-import type { CliRuntimeService, TurnResult, Unattended } from './cliRuntimeService';
+import type { TurnResult, Unattended } from './cliRuntimeService';
+import type { AutoAgents } from './autoOpenCode';
 import type { ConversationProjects } from './conversationProjects';
 import { AutoRouter, describeModel, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
 import { changedSince, runCheck } from './autoChecks';
@@ -10,6 +11,7 @@ import { handoff, goOn, leadBrief, planRequest, reviewRequest, stepPrompt, testR
 import {
   AUTO_LIMITS,
   AUTO_RUNTIMES,
+  autoLabel,
   autoPlanSchema,
   autoReviewSchema,
   autoTestSchema,
@@ -32,12 +34,14 @@ import { runtimeLabel, type CliRoute } from '../shared/runtimes';
 import type { z } from 'zod';
 
 type Deps = {
-  cli: Pick<CliRuntimeService, 'status' | 'models' | 'namedAccounts' | 'sendAndWait' | 'stop' | 'live'>;
+  cli: AutoAgents;
   projects: Pick<ConversationProjects, 'get' | 'set'>;
   /** Null without a Jev key. */
   jev: () => Evaluate | null;
   /** A run started or ended: the computer is kept awake meanwhile. */
   active?: (running: boolean) => void;
+  /** Opens a finished web page and says what happened; null when the project has none. */
+  look?: (folder: string) => Promise<string | null>;
 };
 
 /** The run waits and goes on by itself. */
@@ -65,7 +69,7 @@ const soon = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOS
 /** After a failed sign-in an account is tried again this much later, or as soon as the user continues. */
 const SIGN_IN_RETRY = 15 * 60_000;
 const clock = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-const agentName = (p: Pick<AutoPick, 'runtime' | 'modelName' | 'effort'>) => `${runtimeLabel[p.runtime]} ${p.modelName}${p.effort ? ` (${p.effort})` : ''}`;
+const agentName = (p: Pick<AutoPick, 'runtime' | 'modelName' | 'effort'>) => `${autoLabel[p.runtime]} ${p.modelName}${p.effort ? ` (${p.effort})` : ''}`;
 
 /** The screen reads this often: long reports and outputs are shortened here (the whole ones stay saved). */
 const end = (text: string, max: number) => (text.length > max ? `[…] ${text.slice(-max)}` : text);
@@ -175,7 +179,7 @@ export class AutoService {
   /** Every signed-in account of each agent, with what it has used. */
   private async agents(run: AutoRun | null): Promise<AutoAgent[]> {
     return Promise.all(
-      AUTO_RUNTIMES.map(async (runtime) => {
+      AUTO_RUNTIMES.filter((r) => r !== 'opencode' || !run || run.options.openCode).map(async (runtime) => {
         let reason = '';
         // An account that cannot be read does not hold up the others.
         let failed = '';
@@ -277,7 +281,7 @@ export class AutoService {
     if (route) run.accounts[runtime] = route;
     else delete run.accounts[runtime];
     this.agentsRead = null;
-    this.log(run, `${runtimeLabel[runtime]}: ${account ? `only the account “${account.name}” from the next turn on, chosen by you` : 'Jev picks the account again'}.`);
+    this.log(run, `${autoLabel[runtime]}: ${account ? `only the account “${account.name}” from the next turn on, chosen by you` : 'Jev picks the account again'}.`);
     if (run.status === 'waiting') this.go(run, 'Trying again with your account choice.');
     return this.view(chatId);
   }
@@ -478,7 +482,10 @@ export class AutoService {
       problems: counted.map((a) => a.problem || a.checks.filter((c) => c.status !== 'passed').map((c) => `${checkText(c.check)}: ${c.status}`).join('; ') || 'The lead asked for a fix.'),
       builtBy: [...new Set(run.steps.filter((s) => s.kind === 'build').flatMap((s) => s.attempts.map((a) => `${a.pick.runtime}/${a.pick.model}`)))],
     };
-    const candidates = await this.candidates(run, step);
+    const all = await this.candidates(run, step);
+    // Nobody tests their own work while another agent is there. Free models of unknown quality alone do not count.
+    const others = step.kind === 'test' ? all.filter((c) => !task.builtBy.includes(`${c.runtime}/${c.model}`)) : all;
+    const candidates = others.some((c) => c.runtime !== 'opencode') ? others : all;
     const pick = await this.router.pick(task, candidates);
     if (signal.aborted) throw new Ended();
     // An agent that already knows this step goes on in the same conversation.
@@ -596,7 +603,11 @@ export class AutoService {
     };
     if (!run.steps.includes(step)) run.steps.push(step);
     run.current = step.id;
-    const attempt = await this.attempt(run, signal, step, () => testRequest(run));
+    const project = this.deps.projects.get(run.chatId);
+    const seen = project.kind === 'folder' && this.deps.look ? await this.deps.look(project.path).catch(() => null) : null;
+    if (signal.aborted) throw new Ended();
+    if (seen) this.log(run, 'Milo opened the page for the tester.');
+    const attempt = await this.attempt(run, signal, step, () => testRequest(run, seen));
     let answer = readAnswer(attempt.report, autoTestSchema);
     if (!answer.ok && !attempt.problem) {
       const { result } = await this.turn(run, signal, attempt.pick, attempt.chatId, unreadable(answer.error));
@@ -659,13 +670,15 @@ export class AutoService {
     const out: AutoCandidate[] = [];
     for (const agent of agents) {
       const { runtime } = agent;
+      // OpenCode has no way to read a project without being able to change it, so it never leads.
+      if (runtime === 'opencode' && !step) continue;
       const skipped = (why: string) => {
         const key = `${run.chatId}/${runtime}`;
-        if (why && this.leftOut.get(key) !== why) this.log(run, `${runtimeLabel[runtime]} is left out for now. ${why}`);
+        if (why && this.leftOut.get(key) !== why) this.log(run, `${autoLabel[runtime]} is left out for now. ${why}`);
         this.leftOut.set(key, why);
       };
       if (!agent.ready) {
-        skipped(agent.reason || `Its plan limit is reached until ${clock(agent.until!)}.`);
+        skipped(agent.reason || (runtime === 'opencode' ? `It is tried again ${clock(agent.until!)}.` : `Its plan limit is reached until ${clock(agent.until!)}.`));
         continue;
       }
       const before = out.length;
@@ -674,7 +687,7 @@ export class AutoService {
       // The same number for every account: how much one has left is no reason to choose it over another.
       const used = usable.map((a) => a.usedPercent).filter((n): n is number => n !== null);
       for (const { route } of usable) {
-        const models = await this.deps.cli.models(runtime, route).catch((e: Error) => ((problem = e.message), []));
+        const models = await this.deps.cli.models(runtime, route, run.chatId).catch((e: Error) => ((problem = e.message), []));
         for (const m of models) {
           // Claude Code's "default" is one of its other aliases.
           if ((runtime === 'claude-code' && m.id === 'default') || run.excluded.includes(`${runtime}/${route}/${m.id}`)) continue;
@@ -685,7 +698,7 @@ export class AutoService {
           out.push({
             runtime, route, model: m.id, modelName: m.name.replace(/ \(alias\)$/, ''), ...describeModel(runtime, m), efforts: m.efforts,
             usedPercent: used.length ? Math.max(...used) : null,
-            contextWindow: this.repo.setting<number | null>(`cliRuntime.window/${runtime}/${m.id}`, null),
+            contextWindow: m.contextWindow ?? this.repo.setting<number | null>(`cliRuntime.window/${runtime}/${m.id}`, null),
             session: knows ? { chatId: knows.chatId, contextPercent: this.repo.setting<number | null>(`auto.context/${knows.chatId}`, null) } : null,
             passed: good, failed: own.length - good,
           });
@@ -696,7 +709,7 @@ export class AutoService {
     if (out.length) return out;
     const resets = agents.map((a) => a.until).filter((u): u is string => Boolean(u)).sort();
     if (resets.length) throw new Wait(`Every agent has reached a limit or is busy. Auto Mode goes on by itself ${clock(resets[0])}.${agents.some((a) => a.until && a.accounts.filter((x) => x.signedIn).length > 1) ? ' You can also choose another account yourself.' : ''}`, resets[0]);
-    throw new Halt(`No agent can work now. ${agents.map((a) => `${runtimeLabel[a.runtime]}: ${a.reason || 'no models offered'}`).join(' ')}`);
+    throw new Halt(`No agent can ${step ? 'work' : 'lead'} now. ${agents.filter((a) => step || a.runtime !== 'opencode').map((a) => `${autoLabel[a.runtime]}: ${a.reason || 'no models offered'}`).join(' ')}`);
   }
 
   /** A conversation of its own for one agent, kept out of the sidebar and shown from the Auto screen. */
@@ -784,7 +797,7 @@ export class AutoService {
       case 'unavailable':
         run.excluded.push(`${pick.runtime}/${pick.route}/${pick.model}`);
         this.save(run);
-        throw new Again(`${agentName(pick)} is not available on this account.`);
+        throw new Again(pick.runtime === 'opencode' ? `${agentName(pick)}: ${issue.message}` : `${agentName(pick)} is not available on this account.`);
     }
     return { result, refused: live.refused };
   }
