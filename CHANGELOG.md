@@ -6,6 +6,7 @@
 - Give Auto Mode pictures, documents and folders with +, by dropping or by pasting. Milo copies them into a `references` folder in the project, where every agent can use them.
 - Read the whole plan before you say yes: what it does, the design with its colours, every step with its check, what must be true at the end, and the assumptions. Say what should change, and the plan changes.
 - Ask much more of the agents. The primary agent now decides on a concrete design and on what "finished" means before it plans the steps, writes far more detailed prompts, and every agent gets that design word for word.
+- Look at the page after every step, and behind its own tabs and menu entries, on a desktop and on a phone. The primary agent judges the pictures together with the checks, so a broken layout goes back at once.
 - Look at the whole product before the final test. For a web page, Milo takes pictures at desktop and phone width, and the primary agent can ask for up to two rounds of polish.
 - See who is on the project: the primary agent and why it was chosen, who works now, on what and for how long, the check that Milo is running with its output, the page as it looks right now, and everyone who has helped.
 - Show the project's page in Milo's own browser as soon as there is one, and bring it up to date after each step.

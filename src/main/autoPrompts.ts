@@ -131,7 +131,7 @@ export function polishRequest(run: AutoRun, seen: string | null) {
 
 const checkLine = (r: AutoCheckResult) => `- ${checkText(r.check)}: ${r.status}${r.detail && r.status !== 'passed' ? `\n${cut(r.detail, 3500)}` : ''}`;
 
-export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt, fixesLeft: number) {
+export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt, fixesLeft: number, seen: string | null = null) {
   const next = run.steps.find((s) => s.status === 'waiting');
   return join(
     `# Now: judge the step “${step.title}”`,
@@ -142,7 +142,9 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     attempt.files.length ? `Changed files: ${attempt.files.slice(0, 40).join(', ')}` : '',
     attempt.refused.length ? `Milo refused:\n${list(attempt.refused.slice(0, 10))}` : '',
     `Milo ran the checks:\n${attempt.checks.map(checkLine).join('\n')}`,
+    section('The page in a browser now (facts from Milo)', seen || ''),
     'Read the changed files where you need to. Do not take the report’s word for it. Judge the behaviour and, for a screen, whether the agreed design was really carried out.',
+    seen ? 'If you can see images, open the pictures of what this step changed, desktop and phone, before you decide. Passing checks do not show a broken layout: things on top of each other, a grid that is not one, styles that never apply, a phone view that is only squeezed. That is worth a fix now. Parts that later steps build may still be missing.' : '',
     `- "accept": all checks passed and the goal is met. ${next ? `Give the complete prompt for the next step, “${next.title}”.` : 'It was the last step, so no prompt is needed.'}`,
     fixesLeft > 0
       ? `- "fix": only for something that the goal asks for, or that a user would soon notice, such as a crash on something they can type or an error that does not say what is wrong. When every check passed and only small polish or rare cases are left, accept, and mention them in "reason": there is a round for polish later. Give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`

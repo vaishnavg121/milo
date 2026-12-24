@@ -731,8 +731,10 @@ export class AutoService {
       step.escalated = true;
       run.lead = null;
     }
+    // Checks pass on a screen that looks broken, so the lead sees every step, not only the finished whole.
+    const seen = this.page(run.chatId) ? await this.see(run, signal) : null;
     for (let round = 0; round < 3; round++) {
-      const answer = await this.lead(run, signal, () => reviewRequest(run, step, attempt, left), autoReviewSchema, (r) =>
+      const answer = await this.lead(run, signal, () => reviewRequest(run, step, attempt, left, seen?.text || null), autoReviewSchema, (r) =>
         r.ask ? '' : !r.verdict ? '"verdict" is missing.' : r.verdict === 'replan' && !r.steps?.length ? '"steps" is missing for "replan".' : r.verdict === 'fix' && left > 0 && !r.prompt ? '"prompt" is missing for "fix".' : '');
       run.assumptions = [...new Set([...run.assumptions, ...(answer.assumptions || [])])].slice(-40);
       if (answer.howToRun) run.howToRun = answer.howToRun;
@@ -750,7 +752,6 @@ export class AutoService {
         step.status = 'done';
         step.verdict = answer.reason;
         await this.checkpoint(run, step);
-        if (this.page(run.chatId)) await this.see(run, signal);
         const next = run.steps.find((s) => s.status === 'waiting');
         this.commit(run, signal, next ? { phase: 'work', current: next.id, prompt: answer.prompt || stepPrompt(run, next) } : { phase: 'polish', current: null, prompt: '' });
         this.log(run, `“${step.title}” is done. ${answer.reason}`);
