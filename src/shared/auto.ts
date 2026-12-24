@@ -3,6 +3,8 @@ import type { CliRoute } from './runtimes';
 
 /**
  * Auto Mode: the user gives a project statement, and Milo works until there is a finished prototype.
+ * Quick starts at once. Discuss first has the lead talk the project through with the user, and nothing is
+ * built until the user approved the plan.
  * A lead agent writes the plan and every prompt, Jev picks which model does each part (Milo's own rules
  * when Jev cannot), and Milo runs the checks itself. Milo owns permissions, limits and stopping.
  */
@@ -20,6 +22,8 @@ export const AUTO_LIMITS = {
   /** Agent turns in one go (a new instruction from the user starts a new count). */
   turns: 80,
   steps: 16,
+  /** Design rounds over the built prototype, before the final test. */
+  polishRounds: 2,
   /** One agent turn, however busy it looks. */
   turnMs: 45 * 60_000,
   checkMs: 5 * 60_000,
@@ -41,8 +45,24 @@ const steps = z.array(autoStepSchema).min(1).max(AUTO_LIMITS.steps);
 export const ASK_REASONS = ['secret', 'payment', 'account', 'publish', 'delete', 'unclear'] as const;
 const ask = z.object({ reason: z.enum(ASK_REASONS), question: line(2000) });
 
+/** The lead's turn in the discussion with the user. */
+export const autoTalkSchema = z.object({
+  ask: z.null().optional(),
+  message: z.string().trim().min(1).max(12_000),
+  questions: z.array(z.object({ question: line(500), options: z.array(line(200)).max(6).catch([]).default([]) })).max(6).catch([]).default([]),
+  /** The user asked for the plan, so there is nothing more to talk about. */
+  ready: z.boolean().catch(false).default(false),
+});
 export const autoPlanSchema = z.object({
   ask: ask.nullish(),
+  /** A direct word to the user, when they asked something about the plan. */
+  message: z.string().trim().max(6000).nullish(),
+  /** What the user will be able to do with the result. */
+  features: z.array(line(300)).max(30).nullish(),
+  /** The look and feel in concrete terms; every agent gets it word for word. */
+  design: z.string().trim().max(12_000).nullish(),
+  /** What must be true of the finished product, as the user would judge it. */
+  acceptance: z.array(line(400)).max(30).nullish(),
   summary: z.string().trim().max(4000).default(''),
   assumptions: z.array(line(600)).max(20).default([]),
   /** How the user opens or runs the result. */
@@ -64,6 +84,15 @@ export const autoReviewSchema = z.object({
   assumptions: z.array(line(600)).max(20).nullish(),
   howToRun: z.string().trim().max(2000).nullish(),
 });
+/** The lead's look at the whole prototype before the final test. */
+export const autoPolishSchema = z.object({
+  ask: ask.nullish(),
+  verdict: z.enum(['good', 'improve']).nullish(),
+  reason: z.string().trim().max(3000).default(''),
+  title: z.string().trim().max(200).nullish(),
+  goal: z.string().trim().max(4000).nullish(),
+  prompt: z.string().trim().max(40_000).nullish(),
+});
 export const autoTestSchema = z.object({
   works: z.boolean(),
   summary: z.string().trim().max(4000).default(''),
@@ -73,6 +102,7 @@ export const autoTestSchema = z.object({
 export type AutoCheck = z.infer<typeof autoCheckSchema>;
 export type AutoPlan = z.infer<typeof autoPlanSchema>;
 export type AutoReview = z.infer<typeof autoReviewSchema>;
+export type AutoTalk = z.infer<typeof autoTalkSchema>;
 export type AutoTest = z.infer<typeof autoTestSchema>;
 export type AutoAsk = z.infer<typeof ask>;
 
@@ -139,9 +169,11 @@ export type AutoStep = {
   escalated?: boolean;
   /** The lead's last word on this step. */
   verdict: string;
+  /** Where Milo saved this step in the project's own Git history. */
+  commit?: string;
 };
 export type AutoStatus = 'working' | 'waiting' | 'needs-you' | 'paused' | 'finished' | 'stopped';
-export type AutoPhase = 'plan' | 'work' | 'check' | 'review' | 'test' | 'finish';
+export type AutoPhase = 'discuss' | 'plan' | 'work' | 'check' | 'review' | 'polish' | 'test' | 'finish';
 /** Accounts the user chose for this run. Without a choice, Jev picks among all signed-in ones. */
 export type AutoAccounts = Partial<Record<AutoRuntime, CliRoute>>;
 export type AutoOptions = {
@@ -149,7 +181,15 @@ export type AutoOptions = {
   installs: boolean;
   /** OpenCode's free models may do steps and tests. */
   openCode?: boolean;
+  /** Talk the project through and approve the plan before anything is built. */
+  discuss?: boolean;
+  /** Only OpenCode's free models, also as lead: no Codex or Claude plan is used. */
+  free?: boolean;
+  /** Save each finished step in the project's Git history, on this computer only. */
+  git?: boolean;
 };
+/** A file the user gave, as a copy in the project folder, where every agent can read it. */
+export type AutoReference = { name: string; path: string; kind: string };
 export type AutoRun = {
   version: 1;
   /** The conversation the run belongs to. */
@@ -188,6 +228,21 @@ export type AutoRun = {
   issues: string[];
   /** What the last final test could not try. */
   untested?: string[];
+  /** What the lead waits for from the user: an answer, or a yes to the plan. */
+  awaiting?: 'reply' | 'approval' | null;
+  approved?: boolean;
+  /** The talk with the user before the plan, for a new lead. */
+  discussion?: { by: 'user' | 'lead'; text: string }[];
+  questions?: { question: string; options: string[] }[];
+  references?: AutoReference[];
+  features?: string[];
+  design?: string;
+  acceptance?: string[];
+  polishRounds?: number;
+  /** Milo saves steps in Git here; or why it does not. */
+  git?: { on: boolean; note: string; branch: string };
+  /** When Milo last took pictures of the page. */
+  looked?: string;
   /** Newest last, in plain words. */
   log: { at: string; text: string }[];
 };
@@ -201,11 +256,25 @@ export type AutoAgent = {
   until: string | null;
   accounts: { route: CliRoute; name: string; signedIn: boolean; usedPercent: number | null; until: string | null }[];
 };
+export type AutoLive = {
+  runtime: AutoRuntime;
+  chatId: string;
+  role: 'lead' | 'worker' | 'tester';
+  who: string;
+  startedAt: string;
+  doing: string;
+  /** What it did before that, newest first. */
+  before: string[];
+};
 /** What the Auto screen shows: the run, and what its agent is doing now. */
 export type AutoView = {
   open: boolean;
   run: AutoRun | null;
-  live: { runtime: AutoRuntime; chatId: string; doing: string } | null;
+  live: AutoLive | null;
+  /** The check Milo is running itself. */
+  checking: { command: string; output: string; startedAt: string } | null;
+  /** The project has a page that Milo's browser can show. */
+  page: boolean;
   agents: AutoAgent[];
   jevKey: boolean;
   /** This is one agent's own conversation in that Auto project. */
@@ -215,9 +284,15 @@ export interface AutoOperations {
   'auto.state': { input: { chatId: string }; output: AutoView };
   /** Show Auto (or the ordinary conversation) for this chat. */
   'auto.open': { input: { chatId: string; open: boolean }; output: boolean };
-  'auto.start': { input: { chatId: string; statement: string; options: AutoOptions }; output: AutoView };
+  'auto.start': { input: { chatId: string; statement: string; options: AutoOptions; attachments?: string[] }; output: AutoView };
   /** An instruction, feedback or an answer. A finished or stopped run continues with it. */
-  'auto.say': { input: { chatId: string; text: string }; output: AutoView };
+  'auto.say': { input: { chatId: string; text: string; attachments?: string[] }; output: AutoView };
+  /** Go on from the talk to the plan, or approve the plan. */
+  'auto.next': { input: { chatId: string }; output: AutoView };
+  /** Show the project's page in Milo's browser. */
+  'auto.preview': { input: { chatId: string }; output: boolean };
+  /** The last pictures of the page, as data addresses. */
+  'auto.looks': { input: { chatId: string }; output: { name: string; image: string }[] };
   'auto.pause': { input: { chatId: string }; output: AutoView };
   'auto.resume': { input: { chatId: string }; output: AutoView };
   /** Use only this account of an agent (null: Jev picks). Only the user changes this, never a limit. */

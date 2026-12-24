@@ -83,6 +83,12 @@ const ROLE: Record<AutoTask['role'], string> = {
   tester: 'Tester: uses the finished prototype critically, writes and runs tests, and reports problems.',
 };
 
+const CHOOSE: Record<AutoTask['role'], string> = {
+  lead: 'Which option should lead this project from the first talk to the finished product? The lead decides the quality of everything: it understands what the user wants, designs the product and its look, writes detailed prompts for other agents and judges their work. Choose the strongest one for this kind of product, by judgment, design sense and clear writing. Plan usage and context matter only when little is left.',
+  worker: 'Which option should do this task? Weigh the quality the task needs, above all where users see the result, then the plan usage left, the context left and the results so far. Do not spend the largest model on simple work, and do not give work that shapes the look or the core of the product to the smallest one.',
+  tester: 'Which option should test this product? Weigh how carefully it finds real problems, then the plan usage left, the context left and the results so far. Do not spend the largest model on a simple product.',
+};
+
 export type Evaluate = (input: { requestId: string; state: string; questions: JevQuestions; decisionType: string }) => Promise<JevResult>;
 
 export class AutoRouter {
@@ -102,7 +108,7 @@ export class AutoRouter {
     const questions: JevQuestions = {
       agent: {
         type: 'choice',
-        instructions: 'Which option should do this task? Weigh the capability the task needs, the plan usage left, the context left and the results so far. Do not spend the largest model on simple work.',
+        instructions: CHOOSE[task.role],
         criteria: {
           ...Object.fromEntries([...keys].map(([key, c]) => [key, `${describe(c)}${twice(c) ? ` Account ${this.accountNumber(candidates, c)}.` : ''}`])),
           abstain: 'The facts do not favour any option.',
@@ -137,7 +143,7 @@ export class AutoRouter {
     const best = tie ? order[1] : order[0];
     const thinking = result.answers.thinking;
     const depth: Depth = thinking?.type === 'choice' && ['light', 'normal', 'deep'].includes(thinking.choice) ? (thinking.choice as Depth) : depthFor(task);
-    return this.result(best.c, effortFor(best.c, depth), tie ? 'rules' : 'jev', tie ? `Jev saw almost no difference to ${name(order[0].c)}, so Milo’s own rules chose.` : `Jev’s choice among ${candidates.length} options, ${Math.round(best.p * 100)}% sure.`);
+    return this.result(best.c, effortFor(best.c, depth), tie ? 'rules' : 'jev', tie ? `Jev saw almost no difference to ${name(order[0].c)}, so Milo’s own rules chose.` : `Jev’s choice among ${candidates.length} options, ${Math.round(best.p * 100)}% sure.${order[1]?.p ? ` Next was ${name(order[1].c)}, ${Math.round(order[1].p * 100)}%.` : ''}`);
   }
 
   private accountNumber(all: AutoCandidate[], c: AutoCandidate) {

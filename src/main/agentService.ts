@@ -905,6 +905,7 @@ export class AgentService {
         for (const action of actions) {
           const verdict = await reviewAction(level, session.directory, action);
           if (verdict.ask && !(auto?.installs && action.kind === 'command' && (await installsPackages(session.directory, action.command, action.shell)))) why = verdict.why || 'This tool always asks.';
+          if (auto?.readOnly && action.kind !== 'read') why = 'The lead only reads. Another agent makes the changes.';
         }
         if (!why && working()) {
           await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, decision: 'once' });

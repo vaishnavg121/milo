@@ -15,7 +15,7 @@ export const json = (value: unknown) => `Here it is.\n\`\`\`json\n${JSON.stringi
 export const step = (title: string, command = 'node --test', difficulty = 'normal') => ({ title, goal: `Build ${title}.`, difficulty, checks: [{ type: 'command', command }] });
 
 /** The real AutoService, database and checks; the agents answer as the test's script says. */
-export async function autoFixture(script: (turn: Turn, n: number) => Answer | Promise<Answer>, jev: Evaluate | null = null) {
+export async function autoFixture(script: (turn: Turn, n: number) => Answer | Promise<Answer>, jev: Evaluate | null = null, extra: object = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'milo-auto-'));
   const folder = path.join(root, 'project');
   await mkdir(folder);
@@ -58,7 +58,7 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
   };
   const projects = new ConversationProjects(repo, { dataRoot: root, recent: () => [], toolsPath: () => null, busy: () => null, detach: () => {} });
   const active: boolean[] = [];
-  const make = () => new AutoService(repo, { cli: cli as never, projects, jev: () => jev, active: (on) => active.push(on) });
+  const make = () => new AutoService(repo, { cli: cli as never, projects, jev: () => jev, active: (on) => active.push(on), ...extra });
   const chatId = repo.createChat('Auto').id;
   projects.set(chatId, { kind: 'path', path: folder });
   let auto = make();

@@ -1,17 +1,25 @@
 # Auto Mode
 
-The owner's decisions (2026-12-24): the user gives a project statement, and the first time they are needed should be the finished prototype. There is no plan approval. The lead agent is chosen as dynamically as the workers. Every signed-in account is in the list Jev chooses from.
+The owner's decisions (2026-12-24): there are two ways to start. In **Quick**, the user gives a project statement, and the first time they are needed should be the finished prototype. In **Discuss first** (`options.discuss`), Jev picks the primary agent, the user talks the project through with it, and nothing is built before they approve the plan. The result should be a polished product, also with free models only. The lead ("primary agent" on the screen) is chosen as dynamically as the workers. Every signed-in account is in the list Jev chooses from.
 
 ## How a run goes
 
 `src/main/autoService.ts` is a saved state machine, one run per conversation and one active run in Milo:
 
-1. **Plan.** Jev picks the lead (read-only Chat mode). It reads the folder and answers with steps, a check for each, and the first prompt, as JSON.
+0. **Discuss** (Discuss first only). The lead answers with a message and up to six questions with ready answers. The run then rests with `awaiting: 'reply'` until the user answers or asks for the plan (`auto.next`). An answer that is not JSON is shown as it is, because free models forget the format.
+1. **Plan.** Jev picks the lead (read-only Chat mode). It reads the folder and answers with steps, a check for each, and the first prompt, as JSON. It also fixes the design in exact values, the features and what must be true at the end (`acceptance`); workers get the design word for word, the tester the acceptance list. In Discuss first the run rests with `awaiting: 'approval'`; whatever the user says there changes the plan, and `auto.next` is their yes.
 2. **Work.** Jev picks a model and thinking level for the step. The worker runs in Work mode in a conversation of its own.
 3. **Check.** Milo runs the step's checks (`autoChecks.ts`): one simple command, or a file that must exist. An agent's word is never enough.
 4. **Review.** The lead sees the report and the real output, and accepts, writes a fix prompt, or plans differently. Milo refuses an accept while a check fails. After two fixes a new lead takes over; after one new plan the user is asked.
-5. **Test.** All checks run again. Agents have no browser, so Milo opens a finished web page once, unseen and closed off (`pageLook.ts`), and tells the tester its text and errors. A tester, a model that built none of it while there is one, uses the prototype. Blockers go back to planning, up to two rounds.
-6. **Finish.** The result, how to run it, the evidence, known problems and assumptions are written into the conversation. Feedback starts at step 1 again.
+5. **Polish.** The lead looks at the whole product as its designer and may ask for one more step, twice for a web page, once for something else in Discuss first, never in Quick without a page. All earlier checks run again after it.
+6. **Test.** All checks run again. Agents have no browser, so Milo opens a web page once, unseen and closed off (`pageLook.ts`), and tells them its text and errors, with pictures at 1280 and 390 pixels wide in `.milo` (a folder that ignores itself in Git). A tester, a model that built none of it while there is one, uses the prototype. Blockers go back to planning, up to two rounds.
+7. **Finish.** The result, how to run it, the evidence, known problems and assumptions are written into the conversation. Feedback starts at step 1 again, without a new approval.
+
+## The user's files, Git and the browser
+
+- **Files.** `AttachmentService.copyInto` copies attachments to `references/` in the project and never replaces a file. Every agent reads them there by itself, whichever service it belongs to.
+- **Git** (`autoGit.ts`). Before the first change, Milo starts a history in a folder that has none, or a branch `milo/auto-…` in one that has. It stays out of a folder with uncommitted changes, of a part of a larger repository, and of a computer where Git has no name and email. After each accepted step it commits the files that the agents changed, with hooks off, never `.env` or key files, and never pushes. If someone changes the branch meanwhile, it stops saving.
+- **Browser** (`autoPreview.ts`). Milo's browser opens web addresses only, so a small server on 127.0.0.1 shows the folder of the page: it only reads, checks the host name, and serves nothing hidden or outside. The screen opens it the first time a page appears during a run.
 
 ## Who decides what
 
@@ -25,7 +33,7 @@ Agents never have to work out where things stand. Milo writes a short handoff fr
 
 ## OpenCode
 
-`autoOpenCode.ts` runs a second OpenCode program for the project folder, so the session the user has open is not touched; it ends when no run is active. It does steps and tests, never the lead: its Chat mode has no tools, so it could not read the project. Only models that cost nothing by OpenCode's price list, can use tools and belong to a provider the user set up are offered, six at most. Listed models are often silent, so all are asked first, at once, to list the folder: only those that do it within 20 seconds count, for the next 30 minutes. The switch next to Start is on at first and says that code goes to those providers. A model that fails is left out for the rest of the run; the others stay. A request that needs the user is rejected with a reason, after which OpenCode goes on with its turn.
+`autoOpenCode.ts` runs a second OpenCode program for the project folder, so the session the user has open is not touched; it ends when no run is active. It does steps and tests. It leads only with "Use free models only", or when neither Codex nor Claude Code is signed in: its Chat mode has no tools, so an OpenCode lead runs in Work mode with `readOnly`, which refuses every edit and command. Only models that cost nothing by OpenCode's price list, can use tools and belong to a provider the user set up are offered, six at most. Listed models are often silent, so all are asked first, at once, to list the folder: only those that do it within 20 seconds count, for the next 30 minutes. The switch next to Start is on at first and says that code goes to those providers. A model that fails is left out for the rest of the run; the others stay. A request that needs the user is rejected with a reason, after which OpenCode goes on with its turn.
 
 ## Permissions without the user
 

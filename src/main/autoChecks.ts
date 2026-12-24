@@ -7,7 +7,7 @@ import { acpResourceAllowed } from './antigravityAdapter';
 import { installsPackages, isSingleCommand, reviewAction } from './approvalPolicy';
 
 /** Folders that installs and builds fill: their files say nothing about what an agent wrote. */
-const GENERATED = /^(\.git|node_modules|dist|build|out|target|coverage|__pycache__|\.venv|venv|\.next|\.cache)$/;
+const GENERATED = /^(\.git|\.milo|node_modules|dist|build|out|target|coverage|__pycache__|\.venv|venv|\.next|\.cache)$/;
 
 /** Project files written since `since`. Agents also write with commands, which their own file lists leave out. */
 export async function changedSince(root: string, since: number, max = 200): Promise<string[]> {
@@ -48,7 +48,7 @@ function endTree(pid: number | undefined) {
  * Milo's own evidence: it runs the check itself instead of trusting the agent's word. A command runs
  * only when the approval rules would let an agent run it without a card, so a check can never do more.
  */
-export async function runCheck(root: string, check: AutoCheck, options: { installs: boolean; signal?: AbortSignal; timeoutMs?: number; env?: NodeJS.ProcessEnv }): Promise<AutoCheckResult> {
+export async function runCheck(root: string, check: AutoCheck, options: { installs: boolean; signal?: AbortSignal; timeoutMs?: number; env?: NodeJS.ProcessEnv; /** The end of its output so far. */ output?: (text: string) => void }): Promise<AutoCheckResult> {
   const result = (status: AutoCheckResult['status'], detail: string): AutoCheckResult => ({ check, status, detail });
   if (check.type === 'file') {
     const file = path.resolve(root, check.path);
@@ -68,7 +68,10 @@ export async function runCheck(root: string, check: AutoCheck, options: { instal
     const child = spawn(command, { cwd: root, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...(options.env || process.env), CI: '1', NO_COLOR: '1' } });
     let output = '';
     let ended = '';
-    const take = (chunk: Buffer) => (output = (output + chunk.toString('utf8')).slice(-200_000));
+    const take = (chunk: Buffer) => {
+      output = (output + chunk.toString('utf8')).slice(-200_000);
+      options.output?.(output.slice(-4000));
+    };
     child.stdout.on('data', take);
     child.stderr.on('data', take);
     const stop = (why: string) => {

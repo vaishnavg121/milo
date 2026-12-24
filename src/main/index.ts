@@ -78,6 +78,7 @@ import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
 import { autoAgents, AutoOpenCode } from './autoOpenCode';
 import { AutoService } from './autoService';
+import { AutoPreview } from './autoPreview';
 import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
 import { HubService } from './hubService';
@@ -127,6 +128,9 @@ let projectIntel: ProjectIntelService;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
+const autoPreview = new AutoPreview();
+/** The browser tab that shows the project of an Auto run. */
+let autoTab: { id: string; chatId: string } | null = null;
 let autoOpenCode: AutoOpenCode;
 let awake: number | null = null;
 let hub: HubService;
@@ -1099,8 +1103,11 @@ async function dispatch(operation: Operation, input: any) {
     case 'sidechat.promote': return sideChats.promote(input.id);
     case 'auto.state': return auto.view(input.chatId);
     case 'auto.open': return auto.open(input.chatId, input.open);
-    case 'auto.start': return auto.start(input.chatId, input.statement, input.options);
-    case 'auto.say': return auto.say(input.chatId, input.text);
+    case 'auto.start': return auto.start(input.chatId, input.statement, input.options, await auto.attach(input.chatId, input.attachments || []));
+    case 'auto.say': return auto.say(input.chatId, input.text, await auto.attach(input.chatId, input.attachments || []));
+    case 'auto.next': return auto.next(input.chatId);
+    case 'auto.preview': return auto.preview(input.chatId);
+    case 'auto.looks': return auto.looks(input.chatId);
     case 'auto.pause': return auto.pause(input.chatId);
     case 'auto.resume': return auto.resume(input.chatId);
     case 'auto.stop': return auto.stop(input.chatId);
@@ -1551,6 +1558,19 @@ if (ownInstance)
         jev: () => (jev.status().keyPresent ? (input) => jev.evaluate(input) : null),
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
         look: lookAtPage,
+        // Made later than this service, so it is looked up when it is used.
+        attachments: { copyInto: (...a) => attachments.copyInto(...a), sentWith: (...a) => attachments.sentWith(...a) },
+        show: async (chatId, page, open) => {
+          const known = preview.list().find((t) => t.id === autoTab?.id);
+          const shown = known && autoTab?.chatId === chatId ? known.id : null;
+          if (!shown && !open) return false;
+          const url = await autoPreview.open(page);
+          const id = shown || preview.create(false).id;
+          autoTab = { id, chatId };
+          preview.navigate(id, url);
+          if (open) toolLaunches.add({ id, request: randomUUID(), kind: 'browser', title: 'Your project' });
+          return true;
+        },
         active: (running) => {
           if (!running) void autoOpenCode.close();
           if (running && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');

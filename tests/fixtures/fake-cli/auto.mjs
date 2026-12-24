@@ -10,8 +10,13 @@ const files = (cwd, name, right) => [
 export function autoAnswer(text, cwd) {
   if (/You are the tester in Milo Auto Mode/.test(text))
     return { files: [], text: json({ works: true, summary: 'I ran it with several amounts, also zero and a negative one. All results were right.', issues: [{ title: 'No thousands separator', detail: '', severity: 'minor' }] }) };
-  if (/# Now: plan/.test(text))
-    return { files: [], text: json({ summary: 'A tip calculator that splits a bill between friends.', assumptions: ['Amounts are in one currency'], howToRun: 'Run node split.js in the project folder.', steps: [step('Tip calculation', 'tip'), step('Split the bill', 'split')], prompt: 'BUILD tip: write tip.js and its test.' }) };
+  if (/# Now: (start the talk|answer the user)/.test(text)) {
+    const first = /# Now: start/.test(text);
+    return { files: [], text: json({ message: first ? 'So you want to **split a bill** quickly at the table. I would make it feel like a small receipt: one big amount, clear buttons, and the share per person always in view.' : 'Good, a warm and light look it is. I know enough to plan it.', questions: first ? [{ question: 'Who will use it most?', options: ['Friends at dinner', 'A shared flat', 'Travel groups'] }, { question: 'Which look do you like?', options: ['Warm and light', 'Dark and calm'] }] : [], ready: false }) };
+  }
+  if (/# Now: look at the whole product/.test(text)) return { files: [], text: json({ verdict: 'good', reason: 'It follows the design and reads well on a phone.' }) };
+  if (/# Now: (plan|change the plan)/.test(text))
+    return { files: [], text: json({ summary: 'A tip calculator that splits a bill between friends.', message: /# Now: change/.test(text) ? 'I changed the plan: amounts are rounded to cents.' : '', features: ['Enter a bill and see each share at once', 'Choose a tip with one tap', 'Round to cents, fairly'], design: '**A small paper receipt.** Colours: `--paper` #fbf6ec, `--ink` #2a2320, `--accent` #c2512e, `--line` #e3d8c5.\\n\\n- Amounts in 40 px, labels in 14 px\\n- 8 px spacing scale', acceptance: ['The shares always add up to the bill', 'Everything works with the keyboard'], assumptions: ['Amounts are in one currency'], howToRun: 'Run node split.js in the project folder.', steps: [step('Tip calculation', 'tip'), step('Split the bill', 'split')], prompt: 'BUILD tip: write tip.js and its test.' }) };
   if (/# Now: judge/.test(text)) {
     const failed = /: failed/.test(text);
     const first = /“Tip calculation”/.test(text.split('# Now: judge')[1].split('\n')[0]);

@@ -22,6 +22,7 @@ import { ExecutionLeases } from '../../src/main/executionLeases';
 import { JevService } from '../../src/main/jevService';
 import { autoAgents, AutoOpenCode } from '../../src/main/autoOpenCode';
 import { AutoService } from '../../src/main/autoService';
+import { lookOutside } from '../support/lookOutside';
 
 const live = process.env.MILO_LIVE_AUTO === '1';
 const hours = Number(process.env.MILO_LIVE_AUTO_HOURS || 8);
@@ -42,9 +43,16 @@ const files = (dir: string, under = ''): string[] =>
     return statSync(path.join(dir, f)).isDirectory() ? files(dir, f) : [f];
   });
 
-type Case = { statement: string; installs?: boolean; feedback?: string; before?: (dir: string) => void; accept?: (dir: string) => void };
+type Case = { statement: string; installs?: boolean; /** Discuss first: what the user answers, one after another, before they ask for the plan. */ answers?: string[]; /** Free models only. */ free?: boolean; feedback?: string; before?: (dir: string) => void; accept?: (dir: string) => void };
 /** `accept` is the harness's own check: no agent has seen it. */
+const SEMESTER = 'I am a college student. I want one beautiful web page that runs my semester: my week, my deadlines, my grades and a focus timer.';
+const SEMESTER_DETAILS = `It is for me and my friends, engineering students with five or six courses. It opens by double-clicking index.html, no server, and it remembers everything.
+The first thing I want to see is today: which class is now and next, what is due soon, and one button to start focusing.
+The week is a real timetable with coloured blocks per course that I can add, move and edit. Deadlines have a course, a type, a date and how much they count. Grades: I enter marks per course and see what I need in the final to reach the grade I want. The focus timer is tied to a course and shows how much I studied this week.
+The look: warm and confident, like a well-designed print magazine, not like a dashboard template. Big type, lots of character, light by default and a dark version that is just as good. No purple gradients. It must also be great on my phone. Fill it with a believable example semester that I can clear.`;
 const CASES: Record<string, Case> = {
+  semester: { statement: SEMESTER, answers: [SEMESTER_DETAILS] },
+  'semester-free': { statement: SEMESTER, answers: [SEMESTER_DETAILS], free: true },
   tool: {
     statement: 'Build a command line tool "split.js" in plain Node.js, without packages. "node split.js 100 4" prints how much each of 4 people pays, with 2 decimals. The amounts must add up to the bill exactly to the cent, so "node split.js 100 3" prints 33.34, 33.33 and 33.33, one per line. Wrong input prints a short message to stderr and exits with code 1.',
     feedback: 'Please add an optional --tip 10 that adds a tip in percent before splitting.',
@@ -129,7 +137,7 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
     );
     projects = new ConversationProjects(repo, { dataRoot: path.join(root, 'cli'), recent: () => [], toolsPath: () => null, busy: (id) => cli.busy(id), detach: (id) => repo.forgetRuntimeSessions(id) });
     const openCode = new AutoOpenCode(repo, { projects, leases, unattended: (id) => auto.unattended(id) });
-    auto = new AutoService(repo, { cli: autoAgents(cli, openCode), projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null) });
+    auto = new AutoService(repo, { cli: autoAgents(cli, openCode), projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null), look: lookOutside() });
     const chatId = repo.createChat(name).id;
     projects.set(chatId, { kind: 'path', path: project });
     const started = Date.now();
@@ -154,8 +162,16 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
       }
     };
     try {
-      auto.start(chatId, c.statement, { installs: Boolean(c.installs), openCode: process.env.MILO_LIVE_AUTO_OPENCODE === '1' });
+      auto.start(chatId, c.statement, { installs: Boolean(c.installs), openCode: process.env.MILO_LIVE_AUTO_OPENCODE === '1' || Boolean(c.free), free: Boolean(c.free), discuss: Boolean(c.answers), git: true });
       let run = await settle();
+      const answers = [...(c.answers || [])];
+      while (run.awaiting) {
+        console.log(`[${name}] the user's turn: ${run.awaiting}`);
+        const answer = run.awaiting === 'reply' ? answers.shift() : undefined;
+        if (answer) auto.say(chatId, answer);
+        else auto.next(chatId);
+        run = await settle();
+      }
       assert.equal(run.status, 'finished', run.note);
       if (c.feedback) {
         auto.say(chatId, c.feedback);
@@ -167,6 +183,9 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
     } finally {
       save();
       if (existsSync(project)) cpSync(project, path.join(evidence, 'project'), { recursive: true, filter: (f) => !/node_modules|\.git([\\/]|$)/.test(f) && readable(f) });
+      try {
+        writeFileSync(path.join(evidence, 'git.txt'), execFileSync('git', ['log', '--stat', '--format=%h %s'], { cwd: project, encoding: 'utf8' }));
+      } catch {}
       auto.close();
       await openCode.close();
       cli.close();

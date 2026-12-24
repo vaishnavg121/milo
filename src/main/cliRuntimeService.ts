@@ -83,7 +83,7 @@ type PendingApproval = CliApproval & { resolve: (decision: 'accept' | 'acceptFor
 /** A finished turn, for a caller that waits for it (Auto Mode). */
 export type TurnResult = { outcome: 'complete' | 'error' | 'stopped'; text: string; issue: ConnectionIssue | null; usage: CliUsage | null; files: string[] };
 /** Nobody is there to approve: refused actions are reported, never approved. */
-export type Unattended = { installs: boolean; refused: (action: string, why: string) => void };
+export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; refused: (action: string, why: string) => void };
 type TurnDispatch = { submitted: boolean };
 type ChatRun = {
   state: CliRuntimeState;

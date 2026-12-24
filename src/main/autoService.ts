@@ -1,3 +1,4 @@
+import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Repository } from './database';
@@ -7,13 +8,17 @@ import type { ConversationProjects } from './conversationProjects';
 import { AutoRouter, describeModel, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
 import { changedSince, runCheck } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
-import { handoff, goOn, leadBrief, planRequest, reviewRequest, stepPrompt, testRequest, unreadable, workerRules } from './autoPrompts';
+import { LOOKS, prototypePage, type PageLook } from './pageLook';
+import { openGit, saveStep } from './autoGit';
+import { handoff, goOn, leadBrief, planRequest, polishRequest, reviewRequest, stepPrompt, talkRequest, testRequest, unreadable, workerRules } from './autoPrompts';
 import {
   AUTO_LIMITS,
   AUTO_RUNTIMES,
   autoLabel,
   autoPlanSchema,
+  autoPolishSchema,
   autoReviewSchema,
+  autoTalkSchema,
   autoTestSchema,
   checkText,
   readAnswer,
@@ -22,8 +27,10 @@ import {
   type AutoAttempt,
   type AutoCandidate,
   type AutoCheckResult,
+  type AutoLive,
   type AutoOptions,
   type AutoPick,
+  type AutoReference,
   type AutoRun,
   type AutoRuntime,
   type AutoStatus,
@@ -41,7 +48,11 @@ type Deps = {
   /** A run started or ended: the computer is kept awake meanwhile. */
   active?: (running: boolean) => void;
   /** Opens a finished web page and says what happened; null when the project has none. */
-  look?: (folder: string) => Promise<string | null>;
+  look?: (folder: string) => Promise<PageLook | null>;
+  /** Copies attached files into the project folder and lists them on the user's message. */
+  attachments?: { copyInto: (chatId: string, ids: string[], root: string) => Promise<{ files: AutoReference[]; refs: { id: string }[] }>; sentWith: (chatId: string, messageId: string, refs: any[]) => void };
+  /** Shows the project's page in Milo's browser; without "open" it only reloads a page that is already shown. */
+  show?: (chatId: string, page: string, open: boolean) => Promise<boolean>;
 };
 
 /** The run waits and goes on by itself. */
@@ -69,6 +80,7 @@ const soon = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOS
 /** After a failed sign-in an account is tried again this much later, or as soon as the user continues. */
 const SIGN_IN_RETRY = 15 * 60_000;
 const clock = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+const WAITS = { reply: 'Answer below, or ask for the plan.', approval: 'Read the plan. Approve it, or say what should change.' };
 const agentName = (p: Pick<AutoPick, 'runtime' | 'modelName' | 'effort'>) => `${autoLabel[p.runtime]} ${p.modelName}${p.effort ? ` (${p.effort})` : ''}`;
 
 /** The screen reads this often: long reports and outputs are shortened here (the whole ones stay saved). */
@@ -87,7 +99,8 @@ export class AutoService {
   private router: AutoRouter;
   private driving = new Map<string, AbortController>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
-  private live = new Map<string, { runtime: AutoRuntime; chatId: string; refused: string[] }>();
+  private live = new Map<string, AutoLive & { refused: string[] }>();
+  private checking = new Map<string, { command: string; output: string; startedAt: string }>();
   /** Limits an agent reported without a time, per runtime and account. */
   private cooldown = new Map<string, string>();
   /** Accounts whose sign-in failed during a turn. Their own status can still call them signed in. */
@@ -147,7 +160,7 @@ export class AutoService {
   unattended(chatId: string): Unattended | null {
     for (const [parent, live] of this.live)
       if (live.chatId === chatId)
-        return { installs: Boolean(this.read(parent)?.options.installs), refused: (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`) };
+        return { installs: live.role !== 'lead' && Boolean(this.read(parent)?.options.installs), ...(live.role === 'lead' ? { readOnly: true } : {}), refused: (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`) };
     return null;
   }
 
@@ -160,11 +173,62 @@ export class AutoService {
     return {
       open,
       run: run && shown(run),
-      live: live ? { runtime: live.runtime, chatId: live.chatId, doing: (this.deps.cli.live(live.chatId)?.doing || 'Thinking').replace(/^Its latest step: /, '') } : null,
+      live: live ? this.doing(live) : null,
+      checking: this.checking.get(chatId) || null,
+      page: Boolean(run && this.page(chatId)),
       agents: this.agentsRead?.value || [],
       jevKey: Boolean(this.deps.jev()),
       parent: this.repo.setting<string | null>(`auto.parent/${chatId}`, null),
     };
+  }
+  /** What the working agent does, and what it did just before, as this screen has seen it. */
+  private doing({ refused: _refused, ...live }: AutoLive & { refused: string[] }): AutoLive {
+    let now = (this.deps.cli.live(live.chatId)?.doing || 'Thinking').replace(/^Its latest step: /, '').replace(/ \[(completed|in_progress|running|inProgress)\]$/, '');
+    // Paths as they are in the project, not on this computer.
+    const root = this.folder(live.chatId);
+    if (root) for (const p of [`${root}${path.sep}`, `${root.replaceAll('\\', '/')}/`]) now = now.replaceAll(p, '');
+    const kept = [...this.live.values()].find((l) => l.chatId === live.chatId)!;
+    if (now !== kept.doing) {
+      if (kept.doing && kept.doing !== 'Thinking') kept.before = [kept.doing, ...kept.before].slice(0, 5);
+      kept.doing = now;
+    }
+    return { ...live, doing: kept.doing, before: kept.before };
+  }
+  private folder(chatId: string) {
+    const project = this.deps.projects.get(chatId);
+    return project.kind === 'folder' && project.available ? project.path : null;
+  }
+  private page(chatId: string) {
+    const root = this.folder(chatId);
+    return root ? prototypePage(root) : null;
+  }
+  async preview(chatId: string) {
+    this.need(chatId);
+    const page = this.page(chatId);
+    if (!page) throw Error('This project has no page to show yet.');
+    return (await this.deps.show?.(chatId, page, true)) ?? false;
+  }
+  async looks(chatId: string) {
+    const root = this.need(chatId).looked ? this.folder(chatId) : null;
+    if (!root) return [];
+    const found = await Promise.all(['desktop', 'phone'].map(async (name) => {
+      const file = path.join(root, LOOKS, `${name}.png`);
+      const info = await lstat(file).catch(() => null);
+      return info?.isFile() && info.size < 12_000_000 ? { name, image: `data:image/png;base64,${(await readFile(file)).toString('base64')}` } : null;
+    }));
+    return found.filter((f) => f !== null);
+  }
+  /** Pictures and facts of the page, and the page in Milo's browser brought up to date. */
+  private async see(run: AutoRun, signal: AbortSignal) {
+    const root = this.folder(run.chatId);
+    const seen = root && this.deps.look ? await this.deps.look(root).catch(() => null) : null;
+    if (signal.aborted) throw new Ended();
+    if (seen) {
+      run.looked = new Date().toISOString();
+      const page = this.page(run.chatId);
+      if (page) await this.deps.show?.(run.chatId, page, false).catch(() => false);
+    }
+    return seen;
   }
   open(chatId: string, open: boolean) {
     this.repo.saveSetting(`auto.open/${chatId}`, open);
@@ -179,7 +243,7 @@ export class AutoService {
   /** Every signed-in account of each agent, with what it has used. */
   private async agents(run: AutoRun | null): Promise<AutoAgent[]> {
     return Promise.all(
-      AUTO_RUNTIMES.filter((r) => r !== 'opencode' || !run || run.options.openCode).map(async (runtime) => {
+      AUTO_RUNTIMES.filter((r) => !run || (r === 'opencode' ? run.options.openCode || run.options.free : !run.options.free)).map(async (runtime) => {
         let reason = '';
         // An account that cannot be read does not hold up the others.
         let failed = '';
@@ -208,7 +272,7 @@ export class AutoService {
     );
   }
   private readAgents(run: AutoRun | null) {
-    const key = JSON.stringify(run?.accounts || {});
+    const key = JSON.stringify([run?.accounts, run?.options]);
     if (this.reading || (this.agentsRead && this.agentsRead.key === key && Date.now() - this.agentsRead.at < 15_000)) return this.reading;
     this.reading = this.agents(run)
       .then((value) => void (this.agentsRead = { at: Date.now(), value, key }))
@@ -219,40 +283,90 @@ export class AutoService {
 
   // ---------- what the user does ----------
 
-  start(chatId: string, statement: string, options: AutoOptions): AutoView {
+  /** Why a new project cannot start here, as an error; the project folder otherwise. */
+  private startable(chatId: string) {
     const before = this.read(chatId);
     if (before && ['working', 'waiting', 'needs-you', 'paused'].includes(before.status)) throw Error('Auto Mode already has a project in this conversation. Stop it first, or start a new conversation.');
     const project = this.deps.projects.get(chatId);
     if (project.kind !== 'folder') throw Error('Choose a project folder first. Auto Mode works only inside that folder.');
     if (!project.available) throw Error(project.error);
-    const others = this.repo.setting<string[]>('auto.runs', []).filter((id) => id !== chatId);
-    if (others.some((id) => ['working', 'waiting'].includes(this.read(id)?.status || ''))) throw Error('Auto Mode is already working in another conversation. One project at a time.');
+    if (this.others(chatId).some((id) => ['working', 'waiting'].includes(this.read(id)?.status || ''))) throw Error('Auto Mode is already working in another conversation. One project at a time.');
+    return project.path;
+  }
+  private others(chatId: string) {
+    return this.repo.setting<string[]>('auto.runs', []).filter((id) => id !== chatId);
+  }
+  /** Files for the next message: copied into the project, where every agent can read them. */
+  async attach(chatId: string, ids: string[]) {
+    if (!ids.length || !this.deps.attachments) return null;
+    const run = this.read(chatId);
+    const root = run && run.status !== 'stopped' && run.status !== 'finished' ? this.folder(chatId) : run ? this.folder(chatId) : this.startable(chatId);
+    if (!root) throw Error('The project folder is not available any more.');
+    return this.deps.attachments.copyInto(chatId, ids, root);
+  }
+
+  start(chatId: string, statement: string, options: AutoOptions, given: Awaited<ReturnType<AutoService['attach']>> = null): AutoView {
+    this.startable(chatId);
     const at = new Date().toISOString();
-    this.repo.addRuntimeMessage(chatId, 'user', statement, { runtime: 'milo:auto' });
+    const message = this.repo.addRuntimeMessage(chatId, 'user', statement, { runtime: 'milo:auto' });
+    if (given) this.deps.attachments!.sentWith(chatId, message.id, given.refs);
     const run: AutoRun = {
-      version: 1, chatId, statement, options, accounts: {}, excluded: [], status: 'working', note: '', until: null, phase: 'plan', startedAt: at, updatedAt: at,
+      version: 1, chatId, statement, options, accounts: {}, excluded: [], status: 'working', note: '', until: null, phase: options.discuss ? 'discuss' : 'plan', startedAt: at, updatedAt: at,
       lead: null, summary: '', assumptions: [], howToRun: '', steps: [], current: null, prompt: '', feedback: [], instructions: [], notices: [], finalRounds: 0, turns: 0, issues: [], log: [],
+      references: given?.files || [],
     };
     this.runs.set(chatId, run);
     this.starts.delete(chatId);
-    this.repo.saveSetting('auto.runs', [...others, chatId]);
+    this.repo.saveSetting('auto.runs', [...this.others(chatId), chatId]);
     this.open(chatId, true);
     this.go(run, 'Started.');
     return this.view(chatId);
   }
 
-  say(chatId: string, text: string): AutoView {
+  say(chatId: string, text: string, given: Awaited<ReturnType<AutoService['attach']>> = null): AutoView {
     const run = this.need(chatId);
-    this.repo.addRuntimeMessage(chatId, 'user', text, { runtime: 'milo:auto' });
-    run.feedback.push(text);
-    run.instructions.push(text);
+    const message = this.repo.addRuntimeMessage(chatId, 'user', text, { runtime: 'milo:auto' });
+    if (given) {
+      this.deps.attachments!.sentWith(chatId, message.id, given.refs);
+      run.references = [...(run.references || []), ...given.files.filter((f) => !run.references?.some((r) => r.path === f.path))];
+    }
+    const said = given ? `${text}\n(With files, copied into the project: ${given.files.map((f) => f.path).join(', ')})` : text;
+    const talking = this.talking(run);
+    run.feedback.push(said);
+    if (talking) (run.discussion ||= []).push({ by: 'user', text: said });
+    else run.instructions.push(said);
     run.turns = 0;
     this.log(run, 'You added something. The lead reads it with its next turn.');
-    if (['finished', 'stopped', 'needs-you'].includes(run.status)) {
+    if (talking) {
+      if (run.status === 'working' || run.status === 'waiting' || run.status === 'paused') return this.view(chatId);
+      // An answer goes on with the talk; words about the plan change the plan.
+      if (run.phase !== 'discuss') run.phase = 'plan';
+      this.go(run, run.phase === 'discuss' ? 'The primary agent reads your answer.' : 'The primary agent changes the plan.');
+    } else if (['finished', 'stopped', 'needs-you'].includes(run.status)) {
       // Something new to plan: what is done stays, what was only planned is planned again.
       for (const s of run.steps) if (s.status !== 'done' && s.status !== 'replaced') s.status = 'replaced';
-      Object.assign(run, { phase: 'plan', current: null, prompt: '', finalRounds: 0, issues: [], untested: [] });
+      Object.assign(run, { phase: 'plan', current: null, prompt: '', finalRounds: 0, polishRounds: 0, issues: [], untested: [] });
       this.go(run, 'Going on with what you said.');
+    }
+    return this.view(chatId);
+  }
+  /** Before the user's yes to the plan, everything they say belongs to the talk. */
+  private talking(run: AutoRun) {
+    return Boolean(run.options.discuss && !run.approved);
+  }
+
+  /** The user's yes: from the talk to the plan, or from the plan to the work. */
+  next(chatId: string): AutoView {
+    const run = this.need(chatId);
+    if (!run.awaiting) throw Error('There is nothing to approve right now.');
+    if (run.awaiting === 'reply') {
+      run.phase = 'plan';
+      this.go(run, 'The primary agent writes the plan.');
+    } else {
+      run.approved = true;
+      run.turns = 0;
+      this.tell(run, '**You approved the plan.** The team builds it now.');
+      this.go(run, 'You approved the plan.');
     }
     return this.view(chatId);
   }
@@ -261,6 +375,11 @@ export class AutoService {
     const run = this.need(chatId);
     if (run.status === 'working') return this.view(chatId);
     if (!['paused', 'waiting', 'stopped', 'needs-you'].includes(run.status)) throw Error('This project is finished. Say what should change to go on.');
+    if (run.awaiting) {
+      // It was stopped while it was the user's turn: it still is.
+      this.set(run, 'needs-you', WAITS[run.awaiting]);
+      return this.view(chatId);
+    }
     if (run.status === 'needs-you') run.turns = 0;
     this.signedOut.clear();
     this.go(run, 'Continued.');
@@ -328,6 +447,8 @@ export class AutoService {
 
   private go(run: AutoRun, note: string) {
     this.disarm(run.chatId);
+    run.awaiting = null;
+    run.questions = [];
     this.set(run, 'working', note);
     void this.drive(run.chatId);
   }
@@ -405,10 +526,12 @@ export class AutoService {
   private phase(chatId: string, signal: AbortSignal) {
     const run = this.read(chatId)!;
     switch (run.phase) {
+      case 'discuss': return this.discuss(run, signal);
       case 'plan': return this.plan(run, signal);
       case 'work': return this.work(run, signal);
       case 'check': return this.check(run, signal);
       case 'review': return this.review(run, signal);
+      case 'polish': return this.polish(run, signal);
       case 'test': return this.test(run, signal);
       case 'finish': return this.finish(run);
     }
@@ -422,19 +545,51 @@ export class AutoService {
   }
 
   private addSteps(run: AutoRun, steps: { title: string; goal: string; difficulty: AutoStep['difficulty']; checks: AutoStep['checks'] }[], replanned = 0) {
-    for (const s of run.steps) if (s.status === 'waiting') s.status = 'replaced';
+    // Only planned, never worked on: nothing of it has to be remembered.
+    run.steps = run.steps.filter((s) => s.status !== 'waiting' || s.attempts.length);
     const added = steps.map((s, i): AutoStep => ({ id: randomUUID(), ...s, kind: 'build', replanned: i ? 0 : replanned, status: 'waiting', attempts: [], verdict: '' }));
     run.steps.push(...added);
     return added;
   }
 
+  /** It is the user's turn: the run rests until they answer. */
+  private ask(run: AutoRun, signal: AbortSignal, awaiting: 'reply' | 'approval', change: Partial<AutoRun> = {}) {
+    this.commit(run, signal, change);
+    // They said something meanwhile: that is heard first.
+    if (run.feedback.length) {
+      if (awaiting === 'approval') run.phase = 'plan';
+      this.save(run);
+      return;
+    }
+    run.awaiting = awaiting;
+    this.set(run, 'needs-you', WAITS[awaiting]);
+  }
+
+  private async discuss(run: AutoRun, signal: AbortSignal) {
+    // A free model that forgets the format has still said something.
+    const plain = (text: string) => (text.trim() && !/^\s*[{`]/.test(text) ? { message: text.trim().slice(0, 12_000), questions: [], ready: false } : null);
+    const talk = await this.lead(run, signal, () => talkRequest(run), autoTalkSchema, () => '', plain);
+    if (signal.aborted) throw new Ended();
+    const text = [talk.message, talk.questions.map((q, i) => `${i + 1}. ${q.question}`).join('\n')].filter(Boolean).join('\n\n');
+    (run.discussion ||= []).push({ by: 'lead', text });
+    this.tell(run, text);
+    if (talk.ready && run.discussion.some((t) => t.by === 'user')) {
+      this.commit(run, signal, { phase: 'plan' });
+      this.log(run, 'You asked for the plan.');
+    } else this.ask(run, signal, 'reply', { questions: talk.questions });
+  }
+
   private async plan(run: AutoRun, signal: AbortSignal) {
-    const first = !run.steps.length;
+    const first = !run.steps.some((s) => s.attempts.length);
     const plan = await this.lead(run, signal, () => planRequest(run), autoPlanSchema, (p) => (first && !p.steps?.length && !p.ask ? '"steps" is missing.' : ''));
     // A plan that only fixes problems describes the fix. The user still gets the description of the whole result.
     const fixes = !first && run.issues.length > 0;
     if (plan.summary && (first || (plan.steps?.length && !fixes) || !run.summary)) run.summary = plan.summary;
-    run.assumptions = [...new Set([...run.assumptions, ...plan.assumptions])].slice(-40);
+    // A plan that was never approved is replaced as a whole.
+    run.assumptions = first ? plan.assumptions : [...new Set([...run.assumptions, ...plan.assumptions])].slice(-40);
+    if (plan.design) run.design = plan.design;
+    if (plan.features?.length && (first || !fixes)) run.features = first ? plan.features : [...new Set([...(run.features || []), ...plan.features])].slice(-40);
+    if (plan.acceptance?.length) run.acceptance = first ? plan.acceptance : [...new Set([...(run.acceptance || []), ...plan.acceptance])].slice(-40);
     if (plan.howToRun && !(fixes && run.howToRun)) run.howToRun = plan.howToRun;
     if (!plan.steps?.length && run.issues.length) {
       this.commit(run, signal, { phase: 'finish' });
@@ -448,17 +603,47 @@ export class AutoService {
       return;
     }
     const added = this.addSteps(run, plan.steps);
-    this.tell(run, [first ? '**Plan**' : '**Next steps**', plan.summary, added.map((s, i) => `${i + 1}. ${s.title}`).join('\n'), plan.assumptions.length ? `Assumptions:\n${plan.assumptions.map((a) => `- ${a}`).join('\n')}` : ''].filter(Boolean).join('\n\n'));
+    const propose = this.talking(run);
+    if (propose) {
+      // The plan itself is on the screen, so the conversation only says that it is there.
+      const words = plan.message || 'The plan is ready. Read it, then approve it or tell me what to change.';
+      (run.discussion ||= []).push({ by: 'lead', text: `${words}\n(Plan: ${added.map((a) => a.title).join('; ')})` });
+      this.tell(run, words);
+    } else this.tell(run, [first ? '**Plan**' : '**Next steps**', plan.message, plan.summary, added.map((s, i) => `${i + 1}. ${s.title}`).join('\n'), plan.assumptions.length ? `Assumptions:\n${plan.assumptions.map((a) => `- ${a}`).join('\n')}` : ''].filter(Boolean).join('\n\n'));
     this.commit(run, signal, { phase: 'work', current: added[0].id, prompt: plan.prompt || stepPrompt(run, added[0]) });
     this.log(run, `${agentName(run.lead!)} planned ${added.length} step${added.length === 1 ? '' : 's'}.`);
+    if (propose) this.ask(run, signal, 'approval');
   }
 
   private async work(run: AutoRun, signal: AbortSignal) {
     const step = run.steps.find((s) => s.id === run.current)!;
+    await this.prepareGit(run, signal);
     step.status = 'working';
     const attempt = await this.attempt(run, signal, step, (since) => [run.prompt, handoff(run, step, since, agentName), workerRules(run, step)].filter(Boolean).join('\n\n'));
     this.log(run, `${agentName(attempt.pick)} worked on “${step.title}”.`);
     this.commit(run, signal, { phase: 'check' });
+  }
+
+  /** Once per run, before the first change: from here on every finished step can be found and taken back. */
+  private async prepareGit(run: AutoRun, signal: AbortSignal) {
+    if (!run.options.git || run.git) return;
+    const root = this.folder(run.chatId);
+    if (!root) return;
+    const state = await openGit(root).catch((e: Error) => ({ on: false, note: `Steps are not saved in Git: ${e.message.split('\n')[0].slice(0, 200)}`, branch: '' }));
+    this.commit(run, signal, { git: state });
+    if (state.note) this.log(run, state.note);
+  }
+  private async checkpoint(run: AutoRun, step: AutoStep) {
+    const root = this.folder(run.chatId);
+    if (!run.git?.on || !root) return;
+    try {
+      const files = [...step.attempts.flatMap((a) => a.files), ...(run.references || []).map((f) => f.path)];
+      const commit = await saveStep(root, run.git, files, step.title);
+      if (commit) step.commit = commit;
+    } catch (e) {
+      run.git = { ...run.git, on: false, note: `Milo stopped saving steps in Git: ${(e as Error).message.split('\n')[0].slice(0, 200)}` };
+      this.log(run, run.git.note);
+    }
   }
 
   /**
@@ -498,9 +683,8 @@ export class AutoService {
     };
     step.attempts.push(attempt);
     this.log(run, `“${step.title}” goes to ${agentName(pick)}. ${pick.why}`);
-    const { result, refused } = await this.turn(run, signal, pick, attempt.chatId, request);
-    const project = this.deps.projects.get(run.chatId);
-    const root = project.kind === 'folder' && project.available ? project.path : null;
+    const { result, refused } = await this.turn(run, signal, pick, attempt.chatId, request, step.kind === 'test' ? 'tester' : 'worker');
+    const root = this.folder(run.chatId);
     // File systems keep times less exactly than the clock does.
     const written = root ? await changedSince(root, Date.parse(attempt.startedAt) - 1000) : [];
     Object.assign(attempt, {
@@ -519,7 +703,9 @@ export class AutoService {
     if (project.kind !== 'folder' || !project.available) throw new Halt('The project folder is not available any more.', 'paused');
     const results: AutoCheckResult[] = [];
     for (const c of checks) {
-      results.push(await runCheck(project.path, c, { installs: run.options.installs, signal, env: runtimeEnvironment('codex', { route: 'subscription' }) }));
+      const now = { command: checkText(c), output: '', startedAt: new Date().toISOString() };
+      if (c.type === 'command') this.checking.set(run.chatId, now);
+      results.push(await runCheck(project.path, c, { output: (text) => (now.output = text), installs: run.options.installs, signal, env: runtimeEnvironment('codex', { route: 'subscription' }) }).finally(() => this.checking.delete(run.chatId)));
       if (signal.aborted) throw new Ended();
     }
     return results;
@@ -563,8 +749,10 @@ export class AutoService {
         }
         step.status = 'done';
         step.verdict = answer.reason;
+        await this.checkpoint(run, step);
+        if (this.page(run.chatId)) await this.see(run, signal);
         const next = run.steps.find((s) => s.status === 'waiting');
-        this.commit(run, signal, next ? { phase: 'work', current: next.id, prompt: answer.prompt || stepPrompt(run, next) } : { phase: 'test', current: null, prompt: '' });
+        this.commit(run, signal, next ? { phase: 'work', current: next.id, prompt: answer.prompt || stepPrompt(run, next) } : { phase: 'polish', current: null, prompt: '' });
         this.log(run, `“${step.title}” is done. ${answer.reason}`);
         return;
       }
@@ -593,6 +781,26 @@ export class AutoService {
     throw new Halt(`“${step.title}” could not be finished, also after planning it again. ${bad.length ? `Not passing: ${bad.map((c) => checkText(c.check)).join(', ')}. ` : ''}Tell me how to go on, or what to leave out.`);
   }
 
+  /** The lead looks at the whole product as its designer. Fixes from the final test do not start this again. */
+  private async polish(run: AutoRun, signal: AbortSignal) {
+    const rounds = run.polishRounds || 0;
+    const wanted = this.page(run.chatId) ? AUTO_LIMITS.polishRounds : run.options.discuss ? 1 : 0;
+    if (rounds >= wanted || run.finalRounds) return this.commit(run, signal, { phase: 'test' });
+    const seen = await this.see(run, signal);
+    this.log(run, 'The lead looks at the whole product.');
+    const answer = await this.lead(run, signal, () => polishRequest(run, seen?.text || null), autoPolishSchema, (a) => (a.ask ? '' : !a.verdict ? '"verdict" is missing.' : a.verdict === 'improve' && !a.prompt ? '"prompt" is missing for "improve".' : ''));
+    if (answer.verdict !== 'improve') {
+      this.commit(run, signal, { phase: 'test', polishRounds: wanted });
+      this.log(run, `The lead is content with the whole. ${answer.reason}`);
+      return;
+    }
+    // Everything that worked has to go on working: the same checks once more.
+    const checks = [...new Map(run.steps.filter((s) => s.status === 'done').flatMap((s) => s.checks).map((c) => [checkText(c), c])).values()].slice(-8);
+    const [step] = this.addSteps(run, [{ title: answer.title || 'Polish the whole product', goal: answer.goal || answer.reason || 'Improve the look and feel.', difficulty: 'normal', checks }]);
+    this.commit(run, signal, { phase: 'work', current: step.id, prompt: answer.prompt!, polishRounds: rounds + 1 });
+    this.log(run, `The lead wants to improve the whole: ${answer.reason}`);
+  }
+
   private async test(run: AutoRun, signal: AbortSignal) {
     // Later steps may have broken earlier ones: every command runs once more.
     const commands = new Map(run.steps.filter((s) => s.status === 'done').flatMap((s) => s.checks).map((c) => [checkText(c), c]));
@@ -603,14 +811,12 @@ export class AutoService {
     };
     if (!run.steps.includes(step)) run.steps.push(step);
     run.current = step.id;
-    const project = this.deps.projects.get(run.chatId);
-    const seen = project.kind === 'folder' && this.deps.look ? await this.deps.look(project.path).catch(() => null) : null;
-    if (signal.aborted) throw new Ended();
+    const seen = await this.see(run, signal);
     if (seen) this.log(run, 'Milo opened the page for the tester.');
-    const attempt = await this.attempt(run, signal, step, () => testRequest(run, seen));
+    const attempt = await this.attempt(run, signal, step, () => testRequest(run, seen?.text || null));
     let answer = readAnswer(attempt.report, autoTestSchema);
     if (!answer.ok && !attempt.problem) {
-      const { result } = await this.turn(run, signal, attempt.pick, attempt.chatId, unreadable(answer.error));
+      const { result } = await this.turn(run, signal, attempt.pick, attempt.chatId, unreadable(answer.error), 'tester');
       answer = readAnswer(result.text, autoTestSchema);
       if (answer.ok) attempt.report = result.text.slice(-20_000);
     }
@@ -645,18 +851,22 @@ export class AutoService {
       return;
     }
     const tests = run.steps.filter((s) => s.kind === 'test').at(-1);
+    // Tests that the tester added belong to the project.
+    if (tests) await this.checkpoint(run, tests);
     const done = run.steps.filter((s) => s.kind === 'build' && s.status === 'done');
     const checks = [...new Set(done.flatMap((s) => s.checks.map(checkText)))];
     const used = [...new Set(run.steps.flatMap((s) => s.attempts.map((a) => agentName(a.pick))))];
     this.tell(run, [
       '**The prototype is ready for you to try.**',
       run.summary,
+      run.features?.length ? `**What it does**\n${run.features.map((f) => `- ${f}`).join('\n')}` : '',
       run.howToRun && `**How to run it**\n\n${run.howToRun}`,
       `**Checked by Milo:** ${checks.join(', ') || 'nothing'}.`,
       tests && `**Final test:** ${tests.verdict}`,
       run.issues.length ? `**Known problems**\n${run.issues.map((i) => `- ${i.split('\n')[0]}`).join('\n')}` : '',
       run.untested?.length ? `**Not tested**\n${run.untested.map((u) => `- ${u}`).join('\n')}` : '',
       run.assumptions.length ? `**Assumptions**\n${run.assumptions.map((a) => `- ${a}`).join('\n')}` : '',
+      run.git?.on && run.steps.some((s) => s.commit) ? `**Git:** each step is saved on this computer, on the branch ${run.git.branch}. Nothing was pushed.` : '',
       `**Agents:** ${used.join(', ')}.`,
       'Tell me what should change, and Auto Mode goes on from here.',
     ].filter(Boolean).join('\n\n'));
@@ -668,13 +878,13 @@ export class AutoService {
   /** Every model of every signed-in account that can work now. Waits, or asks, when there is none. */
   private async candidates(run: AutoRun, step: AutoStep | null): Promise<AutoCandidate[]> {
     const agents = await this.agents(run);
-    this.agentsRead = { at: Date.now(), value: agents, key: JSON.stringify(run.accounts) };
+    this.agentsRead = { at: Date.now(), value: agents, key: JSON.stringify([run.accounts, run.options]) };
     const attempts = run.steps.filter((s) => s.kind === 'build').flatMap((s) => s.attempts).filter((a) => !a.interrupted);
     const out: AutoCandidate[] = [];
     for (const agent of agents) {
       const { runtime } = agent;
-      // OpenCode has no way to read a project without being able to change it, so it never leads.
-      if (runtime === 'opencode' && !step) continue;
+      // Free models lead only where the user wants free models alone, or nobody else is signed in.
+      if (runtime === 'opencode' && !step && !this.freeLead(run, agents)) continue;
       const skipped = (why: string) => {
         const key = `${run.chatId}/${runtime}`;
         if (why && this.leftOut.get(key) !== why) this.log(run, `${autoLabel[runtime]} is left out for now. ${why}`);
@@ -712,7 +922,11 @@ export class AutoService {
     if (out.length) return out;
     const resets = agents.map((a) => a.until).filter((u): u is string => Boolean(u)).sort();
     if (resets.length) throw new Wait(`Every agent has reached a limit or is busy. Auto Mode goes on by itself ${clock(resets[0])}.${agents.some((a) => a.until && a.accounts.filter((x) => x.signedIn).length > 1) ? ' You can also choose another account yourself.' : ''}`, resets[0]);
-    throw new Halt(`No agent can ${step ? 'work' : 'lead'} now. ${agents.filter((a) => step || a.runtime !== 'opencode').map((a) => `${autoLabel[a.runtime]}: ${a.reason || 'no models offered'}`).join(' ')}`);
+    throw new Halt(`No agent can ${step ? 'work' : 'lead'} now. ${agents.map((a) => `${autoLabel[a.runtime]}: ${a.reason || 'no models offered'}`).join(' ')}`);
+  }
+
+  private freeLead(run: AutoRun, agents: AutoAgent[]) {
+    return Boolean(run.options.free) || !agents.some((a) => a.runtime !== 'opencode' && (a.ready || a.until));
   }
 
   /** A conversation of its own for one agent, kept out of the sidebar and shown from the Auto screen. */
@@ -735,12 +949,12 @@ export class AutoService {
     return id;
   }
 
-  private async turn(run: AutoRun, signal: AbortSignal, pick: AutoPick, chatId: string, text: string): Promise<{ result: TurnResult; refused: string[] }> {
+  private async turn(run: AutoRun, signal: AbortSignal, pick: AutoPick, chatId: string, text: string, role: AutoLive['role']): Promise<{ result: TurnResult; refused: string[] }> {
     if (signal.aborted) throw new Ended();
     if (run.turns >= AUTO_LIMITS.turns) throw new Halt(`Auto Mode used ${AUTO_LIMITS.turns} agent turns on this. Continue if it should go on.`);
     run.turns++;
     this.save(run);
-    const live = { runtime: pick.runtime, chatId, refused: [] as string[] };
+    const live = { runtime: pick.runtime, chatId, role, who: agentName(pick), startedAt: new Date().toISOString(), doing: '', before: [] as string[], refused: [] as string[] };
     this.live.set(run.chatId, live);
     let late = false;
     const timer = setTimeout(() => {
@@ -806,7 +1020,7 @@ export class AutoService {
   }
 
   /** Ask the lead, choosing one first when there is none or it should not go on. */
-  private async lead<T extends { ask?: AutoAsk | null }>(run: AutoRun, signal: AbortSignal, request: () => string, schema: z.ZodType<T>, wrong: (answer: T) => string): Promise<T> {
+  private async lead<T extends { ask?: AutoAsk | null }>(run: AutoRun, signal: AbortSignal, request: () => string, schema: z.ZodType<T>, wrong: (answer: T) => string, plain: (text: string) => T | null = () => null): Promise<T> {
     for (let tries = 0; tries < 3; tries++) {
       const all = await this.candidates(run, null);
       // One that could not lead still works as an agent.
@@ -816,10 +1030,10 @@ export class AutoService {
       const why = !run.lead ? '' : !mine ? 'it cannot work now' : (mine.usedPercent ?? 0) >= LEAD_USAGE && candidates.some((c) => c.runtime !== mine.runtime) ? 'its plan is nearly used up' : (run.lead.contextPercent ?? 0) > LEAD_CONTEXT ? 'its context is getting full' : '';
       if (why) this.log(run, `A new lead takes over from ${agentName(run.lead!)}: ${why}.`);
       if (!run.lead || why) {
-        const pick = await this.router.pick({ role: 'lead', title: 'Lead this project', detail: run.statement, difficulty: 'hard', problems: [], builtBy: [] }, candidates);
+        const pick = await this.router.pick({ role: 'lead', title: 'Lead this project', detail: [run.statement, ...(run.discussion || []).map((t) => `${t.by === 'user' ? 'The user' : 'An earlier lead'}: ${t.text}`)].join('\n\n'), difficulty: 'hard', problems: [], builtBy: [] }, candidates);
         if (signal.aborted) throw new Ended();
         run.lead = { ...pick, chatId: this.child(run, pick, 'Lead', 'chat'), contextPercent: null, briefed: false };
-        this.log(run, `${agentName(pick)} leads. ${pick.why}`);
+        this.log(run, `${agentName(pick)} is the primary agent. ${pick.why}`);
       }
       const lead = run.lead!;
       const heard = [...run.feedback];
@@ -828,10 +1042,12 @@ export class AutoService {
         notices.length ? `# From Milo\n${notices.map((n) => `- ${n}`).join('\n')}` : '',
         heard.length ? `# The user just said\n${heard.map((f) => `- ${f}`).join('\n')}` : '',
       ].filter(Boolean);
-      let text = [lead.briefed ? '' : leadBrief(run), ...news, request()].filter(Boolean).join('\n\n');
+      const root = lead.briefed ? null : this.folder(run.chatId);
+      const listing = root ? await changedSince(root, 0, 150) : [];
+      let text = [lead.briefed ? '' : leadBrief(run, listing.map((f) => f.replaceAll('\\', '/')).join('\n')), ...news, request()].filter(Boolean).join('\n\n');
       let assumed = false;
       for (let corrections = 0; corrections < 3; corrections++) {
-        const { result } = await this.turn(run, signal, lead, lead.chatId, text);
+        const { result } = await this.turn(run, signal, lead, lead.chatId, text, 'lead');
         if (result.outcome !== 'complete') {
           this.log(run, `${agentName(lead)} did not finish its answer: ${result.issue?.message || 'stopped'}.`);
           break;
@@ -843,7 +1059,9 @@ export class AutoService {
         }
         Object.assign(lead, { briefed: true, contextPercent: this.repo.setting<number | null>(`auto.context/${lead.chatId}`, null) });
         this.save(run);
-        const answer = readAnswer(result.text, schema);
+        const read = readAnswer(result.text, schema);
+        const said = read.ok ? null : plain(result.text);
+        const answer = said ? { ok: true as const, value: said } : read;
         const problem = answer.ok ? wrong(answer.value) : answer.error;
         if (answer.ok && answer.value.ask) {
           const { reason, question } = answer.value.ask;

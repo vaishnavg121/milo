@@ -10,6 +10,100 @@ import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 
 const shots = process.env.MILO_SHOTS;
 
+/** A Milo of its own with stand-in agents that answer after `ms`, and a project with a page. */
+async function setup(prefix: string) {
+  const root = await mkdtemp(path.join(tmpdir(), prefix));
+  const project = path.join(root, 'tip calculator');
+  await mkdir(project, { recursive: true });
+  await writeFile(path.join(project, 'README.md'), '# Tips\n');
+  const fakes = installFakeClis(root);
+  const delay = (ms: number) => {
+    writeFileSync(path.join(fakes.codexDir, 'codex-state.json'), JSON.stringify({ log: fakes.codexState().log || [], signedIn: true, autoDelay: ms }));
+    writeFileSync(path.join(fakes.claudeDir, 'claude-state.json'), JSON.stringify({ log: fakes.claudeState().log || [], loggedIn: true, autoDelay: ms }));
+  };
+  const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1' };
+  const app = await electron.launch({ args: ['.', ...(shots ? ['--force-device-scale-factor=2'] : [])], env });
+  const page = await app.firstWindow();
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, project);
+  return { root, project, delay, app, page, fakes };
+}
+
+test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live team and the page in Milo’s browser', async () => {
+  test.setTimeout(100_000);
+  const { root, project, delay, app, page, fakes } = await setup('milo-auto-talk-');
+  const shot = async (name: string) => void (shots && (await page.screenshot({ path: path.join(shots, `${name}.png`) })));
+  try {
+    delay(700);
+    await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
+    await page.getByRole('button', { name: 'Work', exact: true }).click();
+    await page.getByRole('button', { name: 'Auto', exact: true }).click();
+    await expect(page.getByRole('radio', { name: 'Discuss first' })).toBeChecked();
+    await expect(page.getByRole('region', { name: 'Agents' })).toContainText('12% used', { timeout: 20_000 });
+    const openCode = page.getByRole('checkbox', { name: /OpenCode’s free models may help/ });
+    if (await openCode.isVisible()) await openCode.uncheck();
+    await writeFile(path.join(root, 'idea.md'), 'A paper receipt.');
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+    }, path.join(root, 'idea.md'));
+    await page.getByRole('button', { name: 'Add attachment' }).click();
+    await page.getByRole('menuitem', { name: /Files, images/ }).click();
+    await expect(page.locator('.attachment-chip')).toContainText('idea.md');
+    await page.getByLabel('Project statement').fill('A tip calculator for a table of friends.');
+    await shot('auto-start');
+    await page.getByRole('button', { name: 'Start the talk' }).click();
+    const status = page.locator('.auto-status');
+    await expect(status).toContainText('Your turn', { timeout: 20_000 });
+    expect(readFileSync(path.join(project, 'references', 'idea.md'), 'utf8')).toBe('A paper receipt.');
+    await expect(page.locator('.attachment-chip')).toHaveCount(0);
+    await shot('auto-talk');
+    await page.getByRole('button', { name: 'Friends at dinner' }).click();
+    await page.getByRole('button', { name: 'Warm and light' }).click();
+    await expect(page.getByLabel('Message to Auto Mode')).toHaveValue(/Friends at dinner\n\n.*Warm and light/);
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByText('a warm and light look it is')).toBeVisible({ timeout: 20_000 });
+    await expect(status).toContainText('Your turn');
+    await page.getByRole('button', { name: 'Show me the plan' }).click();
+    const plan = page.getByRole('region', { name: 'The plan', exact: true });
+    await expect(plan).toContainText('Tip calculation', { timeout: 20_000 });
+    await expect(plan.getByLabel('Colours')).toContainText('#c2512e');
+    expect(existsSync(path.join(project, 'tip.js'))).toBe(false);
+    await shot('auto-plan');
+    await page.getByLabel('Message to Auto Mode').fill('Round to cents.');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByText('I changed the plan')).toBeVisible({ timeout: 20_000 });
+    delay(2500);
+    await plan.getByRole('button', { name: 'Approve and build' }).click();
+    const team = page.getByRole('region', { name: 'Team' });
+    await expect(team).toContainText('Builder', { timeout: 20_000 });
+    await expect(team).toContainText('Primary agent');
+    await shot('auto-live');
+    // In a small window the conversation and the progress take turns.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 900, height: 640 }));
+    await expect(team).toBeHidden();
+    await shot('auto-small');
+    await page.getByRole('button', { name: 'Progress', exact: true }).click();
+    await expect(team).toBeVisible();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
+    // The project gets its page while the work goes on: Milo’s browser opens it by itself.
+    await writeFile(path.join(project, 'index.html'), '<!doctype html><title>Tips</title><body style="background:#fbf6ec;font:20px sans-serif;padding:40px"><h1>Split the bill</h1><p>48.00</p></body>');
+    await expect(page.locator('.has-dock')).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL()).filter((u) => u.startsWith('http://127.0.0.1')).length), { timeout: 20_000 }).toBe(1);
+    delay(200);
+    await expect(page.getByRole('region', { name: 'How it looks' }).getByRole('img')).toHaveCount(2, { timeout: 40_000 });
+    await shot('auto-browser');
+    await expect(status).toContainText('Finished', { timeout: 60_000 });
+    await expect(page.getByText('The prototype is ready for you to try.')).toBeVisible();
+    await shot('auto-done');
+    expect([...fakes.codexState().log, ...fakes.claudeState().log].join('\n')).not.toMatch(/auto-(push:accept|Bash:allow)/);
+  } finally {
+    await closeMilo(app).catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});
+
 test('Auto Mode: a statement becomes a tested prototype, with pause, feedback and a restart', async () => {
   test.setTimeout(150_000);
   const root = await mkdtemp(path.join(tmpdir(), 'milo-auto-mode-'));
@@ -28,6 +122,7 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
   const start = async () => {
     const app = await electron.launch({ args: ['.', ...(shots ? ['--force-device-scale-factor=2'] : [])], env });
     const page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     }, project);
@@ -49,16 +144,17 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     await expect(page.getByRole('region', { name: 'Agents' })).toContainText('Codex');
     await expect(page.getByRole('region', { name: 'Agents' })).toContainText('12% used', { timeout: 20_000 });
     await expect(page.getByText(/No Jev key is saved/)).toBeVisible();
+    await page.getByRole('radio', { name: 'Quick' }).check();
     await page.getByLabel('Project statement').fill('Build a small tip calculator that splits a bill between friends.');
     await shot(page, 'auto-start');
     // An OpenCode installed on this computer would use a real provider.
-    const openCode = page.getByRole('checkbox', { name: /OpenCode’s free models/ });
+    const openCode = page.getByRole('checkbox', { name: /OpenCode’s free models may help/ });
     if (await openCode.isVisible()) await openCode.uncheck();
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     const status = page.locator('.auto-status');
     await expect(status).toContainText('Working');
     const side = page.getByLabel('Progress');
-    await expect(side.getByText('Tip calculation', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(side.locator('.auto-steps').getByText('Tip calculation', { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(side.getByText(/Failed:/).first()).toBeVisible({ timeout: 20_000 });
     await shot(page, 'auto-working');
 
