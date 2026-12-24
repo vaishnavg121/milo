@@ -25,6 +25,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
   const results: string[] = [];
   const used = new Set<string>();
   let project = '';
+  let silent = 0;
   const answer = (prompt: string, done: number): { name: string; args: object } | string => {
     const run = (command: string) => ({ name: shell, args: { command, description: 'Run it' } });
     if (/You are the tester/.test(prompt)) return [run('node --test'), json({ works: true, summary: 'It adds.', issues: [] })][done];
@@ -45,15 +46,16 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
     const body = JSON.parse(raw || '{}');
     const chunk = (delta: object, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
     let reply: ReturnType<typeof answer> = 'A title';
+    if (body.model === 'silent-one') return void silent++;
     if (body.tools?.length) {
       used.add(body.model);
       const text = (m: any) => (typeof m.content === 'string' ? m.content : (m.content || []).map((c: any) => c.text || '').join('\n'));
       const last = body.messages.map((m: any) => m.role === 'user' && /You are the tester|BUILDADD/.test(text(m))).lastIndexOf(true);
       const back = body.messages.slice(last + 1).filter((m: any) => m.role === 'tool');
-      const prompt = text(body.messages[last]);
+      const prompt = last < 0 ? '' : text(body.messages[last]);
       if (back.length) results.push(`${/You are the tester/.test(prompt) ? 'tester' : 'worker'} ${back.length}: ${text(back.at(-1)).slice(0, 400)}`);
       if (!back.length && process.env.MILO_SHOW) console.log(body.tools.map((t: any) => `${t.function.name}(${Object.keys(t.function.parameters?.properties || {})})`).join(' '));
-      reply = answer(prompt, back.length) || 'Done.';
+      reply = last < 0 ? (body.messages.some((m: any) => m.role === 'tool') ? 'OK' : { name: 'glob', args: { pattern: '*' } }) : answer(prompt, back.length) || 'Done.';
     }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     if (typeof reply === 'string') res.write(chunk({ role: 'assistant', content: String(reply) }, null) + chunk({}, 'stop'));
@@ -68,7 +70,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
   const model = (id: string, extra = {}) => ({ [id]: { modelID: id, name: id, capabilities: { tools: true, input: ['text'], output: ['text'] }, limit: { context: 200000, output: 512 }, ...extra } });
   const config = JSON.stringify({
     policies: [{ action: 'provider.use', resource: 'milo-fixture', effect: 'allow' }],
-    providers: { 'milo-fixture': { name: 'Fixture', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: 'synthetic' }, models: { ...model('free-one', { cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }] }), ...model('paid-one', { cost: [{ input: 3, output: 15, cache: { read: 0, write: 0 } }] }) } } },
+    providers: { 'milo-fixture': { name: 'Fixture', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: 'synthetic' }, models: { ...model('free-one', { cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }] }), ...model('silent-one', { cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }], limit: { context: 900000, output: 512 } }), ...model('paid-one', { cost: [{ input: 3, output: 15, cache: { read: 0, write: 0 } }] }) } } },
   });
   await writeFile(path.join(project, 'opencode.json'), config);
   let auto!: AutoService;
@@ -104,6 +106,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
     if (process.env.MILO_SHOW) console.log(seen);
     assert.equal(run.status, 'finished', seen);
     assert.deepEqual([...used], ['free-one'], 'a model with a price is never used');
+    assert.ok(silent > 0, 'a listed model that never answers was asked, and not offered');
     assert.equal(run.lead!.runtime, 'codex');
     const step = run.steps[0].attempts[0];
     assert.equal(step.pick.runtime, 'opencode');

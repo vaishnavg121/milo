@@ -25,7 +25,7 @@ Agents never have to work out where things stand. Milo writes a short handoff fr
 
 ## OpenCode
 
-`autoOpenCode.ts` runs a second OpenCode program for the project folder, so the session the user has open is not touched; it ends when no run is active. It does steps and tests, never the lead: its Chat mode has no tools, so it could not read the project. Only models that cost nothing by OpenCode's price list, can use tools and belong to a provider the user set up are offered, six at most. The switch next to Start is on at first and says that code goes to those providers. A model that fails is left out for the rest of the run; the others stay. A request that needs the user is rejected with a reason, after which OpenCode goes on with its turn.
+`autoOpenCode.ts` runs a second OpenCode program for the project folder, so the session the user has open is not touched; it ends when no run is active. It does steps and tests, never the lead: its Chat mode has no tools, so it could not read the project. Only models that cost nothing by OpenCode's price list, can use tools and belong to a provider the user set up are offered, six at most. Listed models are often silent, so all are asked first, at once, to list the folder: only those that do it within 20 seconds count, for the next 30 minutes. The switch next to Start is on at first and says that code goes to those providers. A model that fails is left out for the rest of the run; the others stay. A request that needs the user is rejected with a reason, after which OpenCode goes on with its turn.
 
 ## Permissions without the user
 

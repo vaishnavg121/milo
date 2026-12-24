@@ -219,7 +219,7 @@ export class AgentService {
     return {
       runtime: 'opencode',
       text: writing?.state === 'streaming' ? writing.content : '',
-      doing: this.selected?.state === 'permission' ? 'It is waiting for the user to approve a step.' : step ? `Its latest step: ${step.name} ${String(step.target || '').slice(0, 300)} [${step.status}]` : null,
+      doing: this.selected?.state === 'permission' ? 'It is waiting for the user to approve a step.' : step ? `Its latest step: ${step.name} ${String(step.target || '').replaceAll(this.selected!.directory + path.sep, '').slice(0, 300)} [${step.status}]` : null,
     };
   }
   /** The conversation the selected session belongs to, when `id` is the selected session. */
@@ -1957,6 +1957,43 @@ export class AgentService {
     } finally {
       this.testTask = null;
     }
+  }
+  /**
+   * Asks several models at once to list the project folder, and returns the ones that called the tool in
+   * time, with how long it took. Free models are often listed but silent, or cannot use tools after all.
+   */
+  async answering(workspaceId: string, models: { providerId: string; id: string }[], limitMs: number): Promise<Map<string, number>> {
+    const directory = this.workspaces.root(workspaceId),
+      client = this.ready(),
+      agent = this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id;
+    const quick = new Map<string, number>();
+    await Promise.all(
+      models.map(async (m) => {
+        const started = Date.now(),
+          signal = AbortSignal.timeout(limitMs);
+        let sessionID = '';
+        try {
+          const remote = await client.session.create({ location: { directory }, title: 'Milo availability check', agent, model: { providerID: m.providerId, id: m.id }, permissions: [{ action: '*', resource: '*', effect: 'deny' }, { action: 'glob', resource: '*', effect: 'allow' }] });
+          sessionID = remote.id;
+          await client.session.prompt({ sessionID, text: 'Call the glob tool once with the pattern "*". Then answer with exactly OK.' }, { signal });
+          while (!signal.aborted) {
+            const list = await client.message.list({ sessionID, limit: 10, order: 'desc' }, { signal });
+            const said = list.data.filter((x) => x.type === 'assistant');
+            if (said.some((x) => x.content.some((p) => p.type === 'tool'))) return void quick.set(`${m.providerId}/${m.id}`, Date.now() - started);
+            if (said.some((x) => x.error || x.time.completed)) return;
+            await new Promise((r) => setTimeout(r, 300));
+          }
+        } catch {
+          // It did not answer: it is not offered.
+        } finally {
+          if (sessionID) {
+            await client.session.interrupt({ sessionID, resume: false }).catch(() => {});
+            await client.session.remove({ sessionID }).catch(() => {});
+          }
+        }
+      }),
+    );
+    return quick;
   }
   async forgetChat(chatId: string) {
     if (this.selected?.chatId !== chatId) return;

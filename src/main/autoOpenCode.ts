@@ -15,6 +15,12 @@ import { WorkspaceService } from './workspace';
 
 /** A turn in which nothing happens for this long is over: OpenCode repeats a refused request for ever. */
 const QUIET_MS = 6 * 60_000;
+/** A model that says nothing at all at first is given up sooner. */
+const SILENT_MS = 2 * 60_000;
+/** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
+const ANSWER_MS = 20_000;
+const ANSWER_VALID_MS = 30 * 60_000;
+const MOST_ASKED = 16;
 const MOST_MODELS = 6;
 
 type Cli = Pick<CliRuntimeService, 'status' | 'models' | 'namedAccounts' | 'sendAndWait' | 'stop' | 'live'>;
@@ -38,7 +44,7 @@ export function freeModels(models: AgentModel[]): AgentModel[] {
   return models
     .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && m.inputCost === 0 && m.outputCost === 0 && ['CONFIGURED', 'VERIFIED'].includes(m.readiness) && m.capabilities.tools === true && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
     .sort((a, b) => rank(b) - rank(a))
-    .slice(0, MOST_MODELS);
+    .slice(0, MOST_ASKED);
 }
 
 /**
@@ -50,6 +56,7 @@ export class AutoOpenCode {
   private agent: AgentService | null = null;
   private folder = '';
   private workspaceId = '';
+  private asked = new Map<string, { at: number; answers: boolean }>();
   private running: { chatId: string; stopped: string } | null = null;
 
   constructor(
@@ -102,6 +109,14 @@ export class AutoOpenCode {
       free = freeModels(catalogue.models);
     }
     if (!free.length) throw Error('No free model with tools is connected in OpenCode.');
+    const key = (m: AgentModel) => `${m.providerId}/${m.id}`;
+    const unknown = free.filter((m) => !(Date.now() - (this.asked.get(key(m))?.at ?? 0) < ANSWER_VALID_MS));
+    if (unknown.length) {
+      const quick = await agent.answering(this.workspaceId, unknown, ANSWER_MS);
+      for (const m of unknown) this.asked.set(key(m), { at: Date.now(), answers: quick.has(key(m)) });
+    }
+    free = free.filter((m) => this.asked.get(key(m))!.answers).slice(0, MOST_MODELS);
+    if (!free.length) throw Error('None of the free models connected in OpenCode answered just now.');
     return free.map((m) => ({
       id: `${m.providerId}/${m.id}`,
       name: m.name,
@@ -178,7 +193,7 @@ export class AutoOpenCode {
         if (now !== seen) {
           seen = now;
           changed = Date.now();
-        } else if (Date.now() - changed > QUIET_MS) {
+        } else if (Date.now() - changed > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? QUIET_MS : SILENT_MS)) {
           await agent.stop(id, s.selected!.id).catch(() => {});
           return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('OpenCode’s model did not answer any more.') };
         }

@@ -51,6 +51,9 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     await expect(page.getByText(/No Jev key is saved/)).toBeVisible();
     await page.getByLabel('Project statement').fill('Build a small tip calculator that splits a bill between friends.');
     await shot(page, 'auto-start');
+    // An OpenCode installed on this computer would use a real provider.
+    const openCode = page.getByRole('checkbox', { name: /OpenCode’s free models/ });
+    if (await openCode.isVisible()) await openCode.uncheck();
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     const status = page.locator('.auto-status');
     await expect(status).toContainText('Working');
