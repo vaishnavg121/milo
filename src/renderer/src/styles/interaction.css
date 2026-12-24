@@ -7,8 +7,9 @@
   /* Motion: feedback is immediate; nothing here delays an action. */
   --motion-hover: 90ms;
   --motion-press: 55ms;
-  --motion-release: 420ms;
-  --motion-menu: 340ms;
+  /* Short on purpose: at 165 Hz every extra frame of a spring costs processor time. */
+  --motion-release: 220ms;
+  --motion-menu: 220ms;
   --motion-dialog: 420ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   /* Springs (damped oscillation, sampled): a small bounce for things you press or open, and a
@@ -28,14 +29,7 @@
 .icon-button {
   /* No resting transform or z-index: a button must never become its own stacking layer (menus
      inside rows would paint under the next row). Transforms apply only while hovered or pressed. */
-  transition:
-    transform var(--motion-release) var(--ease-settle),
-    background-color var(--motion-hover) var(--ease-out),
-    border-color var(--motion-hover) var(--ease-out),
-    color var(--motion-hover) var(--ease-out),
-    box-shadow var(--motion-hover) var(--ease-out),
-    filter var(--motion-hover) var(--ease-out),
-    opacity var(--motion-hover) var(--ease-out);
+  transition: transform var(--motion-release) var(--ease-settle);
   -webkit-tap-highlight-color: transparent;
   user-select: none;
 }
@@ -328,10 +322,6 @@
 
 /* --------------------------------------------------------- Reduced motion */
 @media (prefers-reduced-motion: reduce) {
-  .button,
-  .icon-button {
-    transition-property: background-color, border-color, color, box-shadow, opacity;
-  }
   .button:hover:not(:disabled),
   .button:active:not(:disabled),
   .icon-button:hover:not(:disabled),
@@ -385,12 +375,7 @@
 .composer-popover .button {
   min-height: 32px;
   padding: 6px 12px;
-  transition:
-    transform var(--motion-release) var(--ease-settle),
-    background-color var(--motion-hover) var(--ease-out),
-    border-color var(--motion-hover) var(--ease-out),
-    box-shadow var(--motion-hover) var(--ease-out),
-    filter var(--motion-hover) var(--ease-out);
+  transition: transform var(--motion-release) var(--ease-settle);
 }
 .composer-popover .button-primary {
   background: var(--accent);
@@ -458,23 +443,14 @@
 }
 
 /* ------------------------------------------------- Every other clickable */
-/* A low-specificity fallback so no control is static: colour changes are quick and a press is felt.
-   Component rules with their own transitions still win. */
+/* Buttons change colour at once and only their movement is animated. Fading colours, borders and
+   shadows repaints the button on every frame, which cost a quarter of the processor time of a click.
+   Important, so that no component brings the fades back. */
 button {
-  /* Colour only: animating other components' own transforms would move rows and menus mid-click. */
-  transition:
-    background-color var(--motion-hover) var(--ease-out),
-    border-color var(--motion-hover) var(--ease-out),
-    color var(--motion-hover) var(--ease-out),
-    filter var(--motion-press) var(--ease-out);
+  transition-property: transform, scale, translate !important;
 }
 :is(.composer-action, .chat-header-actions button, .segmented button, .sidebar-bottom button, .terminal-toolbar button, .workspace-toolbar-actions button, .working-toolbar button, .library-toolbar button, .model-chip, .window-controls button) {
-  transition:
-    background-color var(--motion-hover) var(--ease-out),
-    border-color var(--motion-hover) var(--ease-out),
-    color var(--motion-hover) var(--ease-out),
-    filter var(--motion-press) var(--ease-out),
-    transform var(--motion-release) var(--ease-settle);
+  transition: transform var(--motion-release) var(--ease-settle);
 }
 button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='menuitem']) {
   filter: brightness(0.9);
@@ -1148,14 +1124,6 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
 }
 :is(.segmented button.selected, .quick-fonts button[aria-pressed='true']) {
   animation: pressed-in var(--motion-release) var(--spring);
-}
-/* Icons lean in on hover; the row itself stays still, so nothing under the pointer moves.
-   Short, because Chromium animates an SVG in the page and not on the graphics card. */
-:is(.nav-item, .new-chat, .work-tool-list button, .dropdown-menu button, .chat-header-actions button, .dock-tool-strip button) svg {
-  transition: scale 180ms var(--spring);
-}
-:is(.nav-item, .new-chat, .work-tool-list button, .dropdown-menu button, .chat-header-actions button, .dock-tool-strip button):hover:not(:disabled) svg {
-  scale: 1.14;
 }
 /* Cards that open something lift and press like buttons. */
 :is(.welcome-suggestions button, .project-card, .quick-fonts button) {
