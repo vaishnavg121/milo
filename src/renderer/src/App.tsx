@@ -5,6 +5,7 @@ import { MiloProvider, request, useMilo, type Route } from './state';
 import { ErrorBoundary, Brand, Button } from './components/ui';
 import { Shell, TitleBar } from './components/Shell';
 import { ProjectDialog, type ProjectDraft } from './components/ProjectDialog';
+import { AutoPopups } from './components/AutoPopups';
 import { SearchDialog } from './components/SearchDialog';
 import { ChatView } from './views/Chat';
 import { Library } from './views/Library';
@@ -474,6 +475,7 @@ function Desktop() {
         />
       )}
       {search && <SearchDialog close={() => setSearch(false)} navigate={setRoute} />}
+      <AutoPopups open={(id) => { void request('auto.open', { chatId: id, open: true }); setRoute({ page: 'chat', id }); }} />
     </div>
   );
 }

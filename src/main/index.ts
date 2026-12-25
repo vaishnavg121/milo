@@ -10,6 +10,7 @@ import {
   ipcMain,
   Menu,
   net,
+  Notification,
   powerSaveBlocker,
   protocol,
   screen,
@@ -1113,6 +1114,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.looks': return auto.looks(input.chatId);
     case 'auto.pause': return auto.pause(input.chatId);
     case 'auto.resume': return auto.resume(input.chatId);
+    case 'auto.news': return auto.since(input.after);
     case 'auto.guide': return auto.guide(input.chatId, input.agent, input.text);
     case 'auto.step': return auto.step(input.chatId, input.stepId, input.action);
     case 'auto.models': return auto.models(input.chatId, input.stepId);
@@ -1568,6 +1570,20 @@ if (ownInstance)
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
         look: lookAtPage,
         tryouts: join(app.getPath('userData'), 'model-tests'),
+        places: join(app.getPath('userData'), 'auto-work'),
+        // The user's own browser session, which agents never see or control.
+        signIn: (url) => {
+          const tab = preview.create(false);
+          preview.navigate(tab.id, url);
+          toolLaunches.add({ id: tab.id, request: randomUUID(), kind: 'browser', title: 'Sign in' });
+        },
+        news: (_chatId, n) => {
+          const window = BrowserWindow.getAllWindows()[0];
+          if (!['login', 'needs-you', 'finished'].includes(n.kind) || !window || window.isFocused() || !Notification.isSupported()) return;
+          const note = new Notification({ title: n.title, body: n.text });
+          note.on('click', () => { window.show(); window.focus(); });
+          note.show();
+        },
         // Made later than this service, so it is looked up when it is used.
         attachments: { copyInto: (...a) => attachments.copyInto(...a), sentWith: (...a) => attachments.sentWith(...a) },
         show: async (chatId, page, open) => {

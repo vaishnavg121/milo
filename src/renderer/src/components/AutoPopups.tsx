@@ -1,0 +1,60 @@
+import { useEffect, useRef, useState } from 'react';
+import { Check, CircleAlert, KeyRound, PartyPopper, Play, Wrench, X } from 'lucide-react';
+import type { AutoNews } from '../../../shared/auto';
+import { request } from '../state';
+
+const ICON = { start: Play, done: Check, fix: Wrench, login: KeyRound, 'needs-you': CircleAlert, finished: PartyPopper };
+const WORD: Record<AutoNews['kind'], string> = { start: 'Started', done: 'Step done', fix: 'Being repaired', login: 'Sign-in', 'needs-you': '', finished: '' };
+/** What needs the user stays until they saw it. */
+const STAYS = ['login', 'needs-you', 'finished'];
+type Item = AutoNews & { chatId: string; project: string };
+
+/** News of Auto projects, wherever the user is in Milo. At most three at a time, newest at the bottom. */
+export function AutoPopups({ open }: { open: (chatId: string) => void }) {
+  const [items, setItems] = useState<Item[]>([]);
+  const after = useRef(new Date().toISOString());
+  useEffect(() => {
+    let live = true;
+    const read = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const found = await request('auto.news', { after: after.current }).catch(() => []);
+      const fresh = found.flatMap((f) => f.items.map((n) => ({ ...n, chatId: f.chatId, project: f.title }))).sort((a, b) => a.at.localeCompare(b.at));
+      if (!live || !fresh.length) return;
+      after.current = fresh.at(-1)!.at;
+      setItems((all) => {
+        const next = [...all.filter((i) => !fresh.some((f) => f.chatId === i.chatId && STAYS.includes(f.kind) && f.kind === i.kind)), ...fresh];
+        return [...next.filter((i) => STAYS.includes(i.kind)).slice(-2), ...next.filter((i) => !STAYS.includes(i.kind)).slice(-2)].sort((a, b) => a.at.localeCompare(b.at)).slice(-3);
+      });
+    };
+    const t = setInterval(() => void read(), 1500);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, []);
+  const close = (id: string) => setItems((all) => all.filter((i) => i.id !== id));
+  return (
+    <div className="auto-popups" role="status" aria-live="polite">
+      {items.map((i) => <Popup key={i.id} item={i} close={() => close(i.id)} open={() => { close(i.id); open(i.chatId); }} />)}
+    </div>
+  );
+}
+function Popup({ item, close, open }: { item: Item; close: () => void; open: () => void }) {
+  const Icon = ICON[item.kind];
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    if (STAYS.includes(item.kind) || over) return;
+    const t = setTimeout(close, 6000);
+    return () => clearTimeout(t);
+  }, [item.id, over]);
+  return (
+    <article className={`auto-popup is-${item.kind}`} onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)}>
+      <Icon size={16} aria-hidden="true" />
+      <button type="button" className="auto-popup-body" onClick={open} title={`Open ${item.project}`}>
+        <strong>{WORD[item.kind] ? `${WORD[item.kind]}: ` : ''}{item.title}</strong>
+        {item.text && <span>{item.text}</span>}
+      </button>
+      <button type="button" className="auto-popup-close" onClick={close} aria-label="Dismiss"><X size={14} aria-hidden="true" /></button>
+    </article>
+  );
+}

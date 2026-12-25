@@ -370,6 +370,10 @@ export type AutoLive = {
   doing: string;
   /** What it did before that, newest first. */
   before: string[];
+  /** Files it changed so far in this turn. */
+  files: string[];
+  /** How full its context is. */
+  contextPercent: number | null;
 };
 /** What the Auto screen shows: the run, and what its agents are doing now. */
 export type AutoView = {
@@ -405,6 +409,8 @@ export interface AutoOperations {
   'auto.resume': { input: { chatId: string }; output: AutoView };
   /** Use only this account of an agent (null: Jev picks). Only the user changes this, never a limit. */
   'auto.account': { input: { chatId: string; runtime: AutoRuntime; route: CliRoute | null }; output: AutoView };
+  /** What happened in any project since then, for popups wherever the user is in Milo. */
+  'auto.news': { input: { after: string }; output: { chatId: string; title: string; items: AutoNews[] }[] };
   /** A word to one agent at work: it stops, reads it and goes on in the same conversation. */
   'auto.guide': { input: { chatId: string; agent: string; text: string }; output: AutoView };
   /** One step: rest, go on, work on it yourself, or hand it back. */

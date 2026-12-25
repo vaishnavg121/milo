@@ -655,6 +655,7 @@ export const schemas = {
   'auto.say': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(100_000), attachments: z.array(id).max(50).optional() }),
   'auto.pause': z.strictObject({ chatId: id }),
   'auto.resume': z.strictObject({ chatId: id }),
+  'auto.news': z.strictObject({ after: z.string().max(40) }),
   'auto.guide': z.strictObject({ chatId: id, agent: id, text: z.string().trim().min(1).max(20_000) }),
   'auto.step': z.strictObject({ chatId: id, stepId: id, action: z.enum(['hold', 'go', 'take', 'back']) }),
   'auto.models': z.strictObject({ chatId: id, stepId: id.nullable() }),

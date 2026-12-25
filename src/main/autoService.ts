@@ -87,6 +87,8 @@ type Working = AutoLive & {
   guide: string;
   /** The user changed something about its step: this turn ends and is not counted. */
   drop: boolean;
+  /** When its changed files were last read. */
+  read: number;
 };
 
 /** The run waits and goes on by itself. */
@@ -234,6 +236,13 @@ export class AutoService {
     return [...this.live.values()].filter((l) => l.parent === chatId);
   }
 
+  since(after: string) {
+    return this.repo.setting<string[]>('auto.runs', []).flatMap((chatId) => {
+      const items = (this.read(chatId)?.news || []).filter((n) => n.at > after);
+      return items.length ? [{ chatId, title: this.repo.chat(chatId).chat.title, items }] : [];
+    });
+  }
+
   view(chatId: string): AutoView {
     const run = this.read(chatId);
     const open = this.repo.setting(`auto.open/${chatId}`, false);
@@ -252,7 +261,7 @@ export class AutoService {
   }
   /** What the working agent does, and what it did just before, as this screen has seen it. */
   private doing(kept: Working): AutoLive {
-    const { refused: _refused, parent: _parent, guide: _guide, drop: _drop, ...live } = kept;
+    const { refused: _refused, parent: _parent, guide: _guide, drop: _drop, read: _read, ...live } = kept;
     let now = (this.deps.cli.live(live.chatId)?.doing || 'Thinking').replace(/^Its latest step: /, '').replace(/ \[(completed|in_progress|running|inProgress)\]$/, '');
     // Paths as they are in the project, not on this computer.
     const root = this.folder(live.chatId);
@@ -261,7 +270,11 @@ export class AutoService {
       if (kept.doing && kept.doing !== 'Thinking') kept.before = [kept.doing, ...kept.before].slice(0, 5);
       kept.doing = now;
     }
-    return { ...live, doing: kept.doing, before: kept.before };
+    if (root && kept.role === 'worker' && Date.now() - kept.read > 4000) {
+      kept.read = Date.now();
+      void changedSince(root, Date.parse(kept.startedAt), 60).then((files) => void (kept.files = files.map((f) => f.replaceAll('\\', '/')))).catch(() => {});
+    }
+    return { ...live, doing: kept.doing, before: kept.before, files: kept.files };
   }
   private folder(chatId: string) {
     const project = this.deps.projects.get(chatId);
@@ -1595,7 +1608,7 @@ export class AutoService {
     if (run.turns >= AUTO_LIMITS.turns) throw new Halt(`Auto Mode used ${AUTO_LIMITS.turns} agent turns on this. Continue if it should go on.`);
     run.turns++;
     this.save(run);
-    const live: Working = { parent: run.chatId, runtime: pick.runtime, model: pick.model, chatId, role, stepId: stepId || null, who: agentName(pick), startedAt: new Date().toISOString(), doing: '', before: [] as string[], refused: [] as string[], guide: '', drop: false };
+    const live: Working = { parent: run.chatId, runtime: pick.runtime, model: pick.model, chatId, role, stepId: stepId || null, who: agentName(pick), startedAt: new Date().toISOString(), doing: '', before: [] as string[], refused: [] as string[], guide: '', drop: false, read: Date.now(), files: [], contextPercent: this.repo.setting<number | null>(`auto.context/${chatId}`, null) };
     this.live.set(chatId, live);
     const limits = async () => reading((await this.deps.cli.status(pick.runtime, false, pick.route).catch(() => null))?.rateLimits || []);
     const before = pick.runtime === 'opencode' ? {} : await limits();

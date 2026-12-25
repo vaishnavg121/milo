@@ -79,7 +79,16 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     delay(2500);
     await plan.getByRole('button', { name: 'Approve and build' }).click();
     const team = page.getByRole('region', { name: 'Team' });
-    await expect(team).toContainText('Builder', { timeout: 20_000 });
+    // Whoever works has a card with what it does right now, and can be told something.
+    const board = page.getByRole('region', { name: 'Working now' });
+    const builder = board.getByRole('article', { name: /^Builder/ }).first();
+    await expect(builder).toBeVisible({ timeout: 20_000 });
+    await expect(builder.getByRole('button', { name: 'Pause step' })).toBeVisible();
+    await expect(page.locator('.auto-popup').first()).toBeVisible();
+    await builder.getByRole('button', { name: 'Guide' }).click();
+    await expect(builder.getByRole('textbox')).toBeFocused();
+    await builder.getByRole('textbox').press('Escape');
+    await expect(page.getByRole('region', { name: 'Usage' })).toContainText('Allowed per service');
     await expect(team).toContainText('Primary agent');
     await shot('auto-live');
     // In a small window the conversation and the progress take turns.

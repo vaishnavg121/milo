@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Circle, CircleAlert, GitCommitHorizontal, Globe, LoaderCircle, MessagesSquare, Minus, SquareTerminal, Zap } from 'lucide-react';
-import { autoLabel, type AutoAgent, type AutoPick, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
+import { Check, Circle, CircleAlert, GitCommitHorizontal, Globe, LoaderCircle, MessagesSquare, Minus, Zap } from 'lucide-react';
+import { AUTO_AGENTS, AUTO_BUDGET, autoLabel, type AutoAgent, type AutoPick, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
 import type { Message } from '../../../shared/contracts';
 import type { CliRoute } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
 import { AttachmentTray, dropped, pasted } from './AttachmentTray';
+import { LiveBoard, Logins, Usage } from './AutoLive';
 import { AutoTextarea } from './AutoTextarea';
 import { ConversationMessage } from './ConversationMessage';
 import { ProjectChip } from './ProjectPicker';
@@ -25,7 +26,7 @@ export function useAuto(chatId: string): AutoControl {
       void request('auto.state', { chatId }).then((v) => live && setView(v)).catch(() => {});
     };
     read();
-    const t = open ? setInterval(read, 1500) : null;
+    const t = open ? setInterval(read, 1000) : null;
     return () => {
       live = false;
       if (t) clearInterval(t);
@@ -43,18 +44,12 @@ export function useAuto(chatId: string): AutoControl {
 
 const STATUS: Record<AutoRun['status'], string> = { working: 'Working', waiting: 'Waiting', 'needs-you': 'Needs you', paused: 'Paused', finished: 'Finished', stopped: 'Stopped' };
 const PHASE: Record<AutoRun['phase'], string> = {
-  discuss: 'The primary agent is thinking about your project', plan: 'The primary agent is planning', work: 'An agent is working on the step', check: 'Milo is running the checks', review: 'The primary agent is judging the result',
+  discuss: 'The primary agent is thinking about your project', plan: 'The primary agent is planning', work: 'The team is building', check: 'Milo is running the checks', review: 'The primary agent is judging the result',
   polish: 'The primary agent is looking at the whole product', test: 'The finished prototype is being tested', finish: 'Finishing',
 };
 const who = (p: AutoPick) => `${autoLabel[p.runtime]} ${p.modelName}${p.effort ? ` · ${p.effort}` : ''}`;
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-/** How long something has been going on; the screen is read often enough to keep it current. */
-function since(iso: string, until?: string | null) {
-  const s = Math.max(0, Math.round(((until ? Date.parse(until) : Date.now()) - Date.parse(iso)) / 1000));
-  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60 ? `${s % 60} s` : ''}`.trim() : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
-}
-
 /** Where the project is, as a row of stages. */
 function Stages({ run }: { run: AutoRun }) {
   const names = [...(run.options.discuss ? ['Discuss'] : []), 'Plan', 'Build', 'Polish', 'Test', 'Ready'];
@@ -81,6 +76,8 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const [git, setGit] = useState(true);
   const [installs, setInstalls] = useState(false);
   const [openCode, setOpenCode] = useState(true);
+  const [budget, setBudget] = useState(AUTO_BUDGET);
+  const [together, setTogether] = useState(AUTO_AGENTS);
   const [files, setFiles] = useState<string[]>([]);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [error, setError] = useState('');
@@ -153,7 +150,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     const sent = await act(() =>
       run
         ? request('auto.say', { chatId, text: value, attachments: files })
-        : request('auto.start', { chatId, statement: value, options: { installs, openCode: (openCode || freeOnly) && hasOpenCode, discuss, free: freeOnly, git }, attachments: files }),
+        : request('auto.start', { chatId, statement: value, options: { installs, openCode: (openCode || freeOnly) && hasOpenCode, discuss, free: freeOnly, git, budget: freeOnly ? 0 : budget, agents: together }, attachments: files }),
     );
     if (!sent) return;
     window.dispatchEvent(new Event('milo:attachments'));
@@ -243,6 +240,25 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
               Packages run code from the internet on this computer.
             </Switch>
           </div>
+          <div className="auto-limits">
+            {!freeOnly && (
+              <label>
+                <span>Plan this project may use</span>
+                <select value={budget} onChange={(e) => setBudget(Number(e.target.value))}>
+                  {[5, 10, 15, 25, 40, 60].map((n) => <option key={n} value={n}>{n}% of a week</option>)}
+                  <option value={0}>No limit</option>
+                </select>
+                <small>Of each service. Milo asks you before it goes over.</small>
+              </label>
+            )}
+            <label>
+              <span>Agents at the same time</span>
+              <select value={together} onChange={(e) => setTogether(Number(e.target.value))}>
+                {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? 'One' : `Up to ${n}`}</option>)}
+              </select>
+              <small>{together > 1 && !git ? 'More than one needs “Save each step in Git”.' : 'Only on parts that do not depend on each other.'}</small>
+            </label>
+          </div>
           <p className="auto-quiet">Agents work inside the project folder. They never delete files, push to Git or use paid extras.</p>
           {agents}
         </div>
@@ -255,7 +271,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         <strong>{run.awaiting && run.status === 'needs-you' ? 'Your turn' : STATUS[run.status]}</strong>
         <span>
           {run.status === 'working' ? PHASE[run.phase] : run.note}
-          {run.status === 'working' && view.live[0] && <small className="auto-now" title={view.live[0].doing}>{`${view.live[0].who}: ${view.live[0].doing}`}</small>}
+          {run.status === 'working' && view.live.length > 0 && <small className="auto-now">{view.live.map((l) => `${l.who}: ${l.doing || 'Thinking'}`).join(' · ')}</small>}
           {run.status === 'waiting' && run.until && <small>{`Next try ${day(run.until)}. Keep Milo open.`}</small>}
         </span>
         <div className="auto-actions">
@@ -263,11 +279,14 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           {view.page && <Button onClick={openPage}>Open in browser</Button>}
           {run.status === 'working' && <Button disabled={busy} onClick={() => void act(() => request('auto.pause', { chatId }))}>Pause</Button>}
           {run.status === 'waiting' && <Button disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}>Try now</Button>}
+          {run.awaiting === 'budget' && run.status === 'needs-you' && <><Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: (run.options.budget || 0) + 10 }))}>Allow 10% more</Button>{hasOpenCode && <Button disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: 'free' }))}>Go on with free models</Button>}</>}
           {(['paused', 'stopped'].includes(run.status) || (run.status === 'needs-you' && !run.awaiting)) && <Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}>Continue</Button>}
           {['working', 'waiting', 'paused', 'needs-you'].includes(run.status) && <Button disabled={busy} onClick={() => void act(() => request('auto.stop', { chatId }))}>Stop</Button>}
         </div>
       </div>
       {error && <p className="inline-error" role="alert">{error}</p>}
+      <Logins chatId={chatId} run={run} act={act} />
+      <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />
       <div className={`auto-body${progress ? ' shows-progress' : ''}`}>
         <div className="auto-talk">
           <div className="message-scroll" ref={scroll}>
@@ -281,13 +300,14 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         </div>
         <aside className="auto-side" aria-label="Progress">
           <Team view={view} run={run} openChat={openChat} />
+          <Usage chatId={chatId} run={run} act={act} />
           {run.looked && <Looks chatId={chatId} at={run.looked} open={openPage} />}
           {run.approved !== undefined || !run.options.discuss || run.steps.length > 0 ? (
             <section className="auto-progress">
               <h3>Steps</h3>
               {run.steps.length ? (
                 <ol className="auto-steps">
-                  {run.steps.filter((s) => s.status !== 'replaced' || s.attempts.length).map((s) => <Step key={s.id} step={s} current={s.id === run.current && run.status === 'working'} openChat={openChat} />)}
+                  {run.steps.filter((s) => s.status !== 'replaced' || s.attempts.length).map((s) => <Step key={s.id} step={s} current={s.status === 'working' && run.status === 'working'} openChat={openChat} />)}
                 </ol>
               ) : (
                 <p className="auto-quiet">The plan appears here.</p>
@@ -431,67 +451,40 @@ function Plan({ run, busy, approve }: { run: AutoRun; busy: boolean; approve: ()
   );
 }
 
-const ROLE = { lead: 'Primary agent', worker: 'Builder', tester: 'Tester', tryout: 'Small test' };
-/** Who is on the project: the primary agent, whoever works now, and everyone who has helped. */
+/** Everyone who has helped so far. Whoever works right now has a card of their own above. */
 function Team({ view, run, openChat }: { view: AutoView; run: AutoRun; openChat: (id: string) => void }) {
-  const { checking } = view;
-  const live = view.live[0] || null;
-  const working = run.status === 'working';
-  const step = run.steps.find((s) => s.id === run.current);
-  const helped = new Map<string, { pick: AutoPick; done: number; tested: boolean; chatId: string }>();
+  const leads = run.status === 'working' && view.live.some((l) => l.role === 'lead');
+  const helped = new Map<string, { pick: AutoPick; done: number; tested: boolean; chatId: string; tokens: number }>();
   for (const s of run.steps)
     for (const a of s.attempts) {
       const key = `${a.pick.runtime}/${a.pick.model}`;
-      const known = helped.get(key) || { pick: a.pick, done: 0, tested: false, chatId: a.chatId };
-      helped.set(key, { ...known, chatId: a.chatId, tested: known.tested || s.kind === 'test', done: known.done + (s.kind === 'build' && a.endedAt && !a.interrupted ? 1 : 0) });
+      const known = helped.get(key) || { pick: a.pick, done: 0, tested: false, chatId: a.chatId, tokens: 0 };
+      helped.set(key, { ...known, chatId: a.chatId, tested: known.tested || s.kind === 'test', tokens: known.tokens + (a.used?.tokens || 0), done: known.done + (s.kind === 'build' && a.endedAt && !a.interrupted ? 1 : 0) });
     }
-  const now = live && (
-    <>
-      <p className="auto-doing" title={live.doing}>{live.doing}</p>
-      {live.before.length > 0 && <ol className="auto-before">{live.before.slice(0, 3).map((b, i) => <li key={`${i}${b}`}>{b}</li>)}</ol>}
-    </>
-  );
   return (
     <section className="auto-team" aria-label="Team">
       <h3>Team</h3>
-      <article className={`auto-member is-lead${working && live?.role === 'lead' ? ' is-busy' : ''}`}>
-        <small>{ROLE.lead}{working && live?.role === 'lead' ? ` · ${since(live.startedAt)}` : ''}</small>
+      <article className="auto-member is-lead">
+        <small>Primary agent</small>
         {run.lead ? (
           <>
             <div>
               <strong>{who(run.lead)}</strong>
               <Button onClick={() => openChat(run.lead!.chatId)}>Open</Button>
             </div>
-            {working && live?.role === 'lead' ? now : <p>{working && live ? 'Waits for the result' : run.awaiting ? 'Waits for you' : 'Plans, writes the prompts and judges the results'}</p>}
+            <p>{leads ? 'Works right now' : run.awaiting ? 'Waits for you' : 'Plans, writes the prompts and judges the results'}</p>
             <small>{run.lead.why}</small>
           </>
         ) : (
-          <div><strong>{view.jevKey ? 'Jev is choosing…' : 'Milo is choosing…'}</strong></div>
+          <div><strong>{run.tried ? (view.jevKey ? 'Jev is choosing…' : 'Milo is choosing…') : 'Milo looks at the models…'}</strong></div>
         )}
       </article>
-      {working && live && live.role !== 'lead' && (
-        <article className="auto-member is-busy">
-          <small>{ROLE[live.role]} · {since(live.startedAt)}</small>
-          <div>
-            <strong>{live.who}</strong>
-            <Button onClick={() => openChat(live.chatId)}>Open</Button>
-          </div>
-          {step && <p>{step.title}</p>}
-          {now}
-        </article>
-      )}
-      {checking[0] && (
-        <article className="auto-member auto-terminal is-busy">
-          <small><SquareTerminal size={13} aria-hidden="true" /> Milo runs a check · {since(checking[0].startedAt)}</small>
-          <pre>{`> ${checking[0].command}\n${checking[0].output.slice(-1200)}`.trimEnd()}</pre>
-        </article>
-      )}
       {helped.size > 0 && (
         <ul className="auto-helpers" aria-label="Helpers so far">
           {[...helped.values()].map((h) => (
             <li key={`${h.pick.runtime}/${h.pick.model}`}>
               <button type="button" onClick={() => openChat(h.chatId)} title="Open its conversation">{who({ ...h.pick, effort: null })}</button>
-              <small>{[h.done ? `${h.done} turn${h.done === 1 ? '' : 's'} of building` : '', h.tested ? 'testing' : ''].filter(Boolean).join(', ') || 'just started'}</small>
+              <small>{[h.done ? `${h.done} turn${h.done === 1 ? '' : 's'} of building` : '', h.tested ? 'testing' : '', h.tokens ? `${Math.round(h.tokens / 1000).toLocaleString()}k tokens` : ''].filter(Boolean).join(', ') || 'just started'}</small>
             </li>
           ))}
         </ul>
