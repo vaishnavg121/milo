@@ -109,7 +109,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
       ...real,
       status: async (runtime, refresh, route) => (runtime === 'opencode' ? real.status(runtime, refresh, route) : { rateLimits: [], account: { signedIn: runtime === 'codex' }, gate: { executionEnabled: true, reason: '', workEnabled: true, workReason: '' } }),
       // Codex can only lead here: steps and tests have to go to OpenCode.
-      models: async (runtime, route, chatId) => (runtime === 'opencode' ? real.models(runtime, route, chatId) : ['plan', 'review'].includes(auto.view(chatId).run!.phase) ? [lead] : []),
+      models: async (runtime, route, chatId) => (runtime === 'opencode' ? real.models(runtime, route, chatId) : (auto.view(chatId).run!.phase !== 'test' && auto.view(chatId).run!.steps[0]?.phase !== 'work') ? [lead] : []),
       sendAndWait: async (runtime, chatId, text) =>
         runtime === 'opencode'
           ? real.sendAndWait(runtime, chatId, text)

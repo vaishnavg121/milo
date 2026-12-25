@@ -23,6 +23,8 @@ const SILENT_MS = 2 * 60_000;
 /** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
 const ANSWER_MS = 20_000;
 const ANSWER_VALID_MS = 30 * 60_000;
+/** Each program takes a few hundred megabytes. */
+const MOST_PROGRAMS = 3;
 const MOST_ASKED = 40;
 const MOST_MODELS = 24;
 /** So many models are asked for a sign of life at once: more run into the limits of a free service. */
@@ -32,6 +34,7 @@ const TRYOUT_MS = 4 * 60_000;
 /** Models that look at pictures or judge texts, and do no work. */
 const NO_AGENT = /\b(safety|guard|embed(ding)?|rerank|reward|ocr|tts|asr|translate)\b/i;
 
+type Slot = { folder: string; workspaceId: string; agent: AgentService; running: { chatId: string; stopped: string } | null; /** Listing its models. */ used: number };
 type Cli = Pick<CliRuntimeService, 'status' | 'models' | 'namedAccounts' | 'sendAndWait' | 'stop' | 'live'>;
 /** What Auto Mode needs from any agent. Codex and Claude Code answer through CliRuntimeService. */
 export type AutoAgents = {
@@ -44,6 +47,8 @@ export type AutoAgents = {
   live: (chatId: string) => { doing: string | null } | null;
   /** The tiny test for free models. */
   tryout?: AutoOpenCode['tryout'];
+  /** Nothing may hold this folder open any more. */
+  leave?: (folder: string) => Promise<void>;
 };
 
 /**
@@ -64,11 +69,9 @@ export function freeModels(models: AgentModel[]): AgentModel[] {
  * its Chat mode has no tools, so it could not read a project as lead.
  */
 export class AutoOpenCode {
-  private agent: AgentService | null = null;
-  private folder = '';
-  private workspaceId = '';
+  /** One OpenCode program per folder. An agent service follows one session, so each takes one turn at a time. */
+  private slots: Slot[] = [];
   private asked = new Map<string, { at: number; answers: boolean }>();
-  private running: { chatId: string; stopped: string } | null = null;
 
   constructor(
     private repo: Repository,
@@ -86,55 +89,84 @@ export class AutoOpenCode {
     return (this.found ||= this.make().inspect());
   }
 
-  private async open(chatId: string) {
+  /** A program for this conversation's folder that is free, or a new one. Programs at rest are ended to make room. */
+  private slot(chatId: string): Slot {
     const project = this.deps.projects.get(chatId);
     if (project.kind !== 'folder' || !project.available) throw Error('The project folder is not available any more.');
-    if (this.folder !== project.path) await this.close();
-    if (!this.agent) {
-      // A workspace of its own with the same path checks; the user's open folder does not change.
-      const id = `auto-${createHash('sha256').update(project.path.toLowerCase()).digest('hex').slice(0, 24)}`;
-      const state = { recent: [{ id, path: project.path, name: project.name, openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
-      const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
-      this.folder = project.path;
-      this.workspaceId = id;
-      this.agent = new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, undefined, { unattended: this.deps.unattended });
+    const free = this.slots.find((s) => s.folder === project.path && !s.running);
+    if (free) return free;
+    while (this.slots.length >= MOST_PROGRAMS) {
+      const rests = this.slots.find((s) => !s.running && !s.used);
+      if (!rests) throw Error('OpenCode is still working on other steps.');
+      void this.end(rests);
     }
-    const agent = this.agent;
-    if (!agent.isReady(this.workspaceId)) {
-      await agent.connect(this.workspaceId);
+    // A workspace of its own with the same path checks; the user's open folder does not change.
+    const id = `auto-${createHash('sha256').update(project.path.toLowerCase()).digest('hex').slice(0, 24)}`;
+    const state = { recent: [{ id, path: project.path, name: project.name, openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
+    const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
+    const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, undefined, { unattended: this.deps.unattended }) };
+    this.slots.push(slot);
+    return slot;
+  }
+  private async connect(slot: Slot) {
+    const { agent, workspaceId } = slot;
+    if (!agent.isReady(workspaceId)) {
+      await agent.connect(workspaceId);
       // Just after its start OpenCode has not read every provider yet, so it is asked once more.
       await new Promise((r) => setTimeout(r, 700));
-      const state = await agent.connect(this.workspaceId);
+      const state = await agent.connect(workspaceId);
       if (state.phase !== 'ready') throw Error(state.error || 'OpenCode did not start.');
     }
     return agent;
   }
+  private async end(slot: Slot) {
+    this.slots = this.slots.filter((s) => s !== slot);
+    await slot.agent.disconnect().catch(() => {});
+  }
 
-  async models(chatId: string): Promise<CliModel[]> {
-    const agent = await this.open(chatId);
-    let { catalogue } = agent.snapshot(this.workspaceId);
-    let free = freeModels(catalogue.models);
-    for (let tries = 0; !free.length && tries < 4; tries++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      ({ catalogue } = await agent.connect(this.workspaceId));
-      free = freeModels(catalogue.models);
-    }
-    if (!free.length) throw Error('No free model with tools is connected in OpenCode.');
+  /** What the models are does not depend on the folder: one list serves every copy of a project for a while. */
+  private listed: { at: number; free: AgentModel[]; providers: Map<string, string> } | null = null;
+  private listing: Promise<unknown> = Promise.resolve();
+  models(chatId: string): Promise<CliModel[]> {
+    // Several steps may ask at the same moment: the second one finds the answer of the first.
+    const mine = this.listing.then(() => this.list(chatId), () => this.list(chatId));
+    this.listing = mine.catch(() => {});
+    return mine;
+  }
+  private async list(chatId: string): Promise<CliModel[]> {
     const key = (m: AgentModel) => `${m.providerId}/${m.id}`;
-    const unknown = free.filter((m) => !(Date.now() - (this.asked.get(key(m))?.at ?? 0) < ANSWER_VALID_MS));
-    if (unknown.length) {
-      for (let i = 0; i < unknown.length; i += AT_ONCE) {
-        const some = unknown.slice(i, i + AT_ONCE);
-        const quick = await agent.answering(this.workspaceId, some, ANSWER_MS);
-        for (const m of some) this.asked.set(key(m), { at: Date.now(), answers: quick.has(key(m)) });
+    const fresh = (m: AgentModel) => Date.now() - (this.asked.get(key(m))?.at ?? 0) < ANSWER_VALID_MS;
+    if (!this.listed?.free.length || Date.now() - this.listed.at > ANSWER_VALID_MS || !this.listed.free.every(fresh)) {
+      const slot = this.slot(chatId);
+      slot.used++;
+      try {
+        const agent = await this.connect(slot);
+        let { catalogue } = agent.snapshot(slot.workspaceId);
+        let free = freeModels(catalogue.models);
+        for (let tries = 0; !free.length && tries < 4; tries++) {
+          await new Promise((r) => setTimeout(r, 1000));
+          ({ catalogue } = await agent.connect(slot.workspaceId));
+          free = freeModels(catalogue.models);
+        }
+        const unknown = free.filter((m) => !fresh(m));
+        for (let i = 0; i < unknown.length; i += AT_ONCE) {
+          const some = unknown.slice(i, i + AT_ONCE);
+          const quick = await agent.answering(slot.workspaceId, some, ANSWER_MS);
+          for (const m of some) this.asked.set(key(m), { at: Date.now(), answers: quick.has(key(m)) });
+        }
+        this.listed = { at: Date.now(), free, providers: new Map(catalogue.providers.map((p) => [p.id, p.name])) };
+      } finally {
+        slot.used--;
       }
     }
-    free = free.filter((m) => this.asked.get(key(m))!.answers).slice(0, MOST_MODELS);
+    if (!this.listed.free.length) throw Error('No free model with tools is connected in OpenCode.');
+    const { providers } = this.listed;
+    const free = this.listed.free.filter((m) => this.asked.get(key(m))!.answers).slice(0, MOST_MODELS);
     if (!free.length) throw Error('None of the free models connected in OpenCode answered just now.');
     return free.map((m) => ({
       id: `${m.providerId}/${m.id}`,
       name: m.name,
-      description: `Free by OpenCode’s price list, from ${catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId}. It uses no Codex or Claude plan; how well it works is less certain.`,
+      description: `Free by OpenCode’s price list, from ${providers.get(m.providerId) || m.providerId}. It uses no Codex or Claude plan; how well it works is less certain.`,
       efforts: m.variants,
       defaultEffort: null,
       verified: m.readiness === 'VERIFIED',
@@ -172,36 +204,40 @@ export class AutoOpenCode {
     }
   }
 
+  private at(chatId: string) {
+    return this.slots.find((s) => s.running?.chatId === chatId);
+  }
   busy(chatId: string) {
-    return this.running?.chatId === chatId;
+    return Boolean(this.at(chatId));
   }
 
   live(chatId: string) {
-    return this.running?.chatId === chatId ? this.agent?.live(chatId) || null : null;
+    return this.at(chatId)?.agent.live(chatId) || null;
   }
 
   async stop(chatId: string, reason: string) {
-    if (this.running?.chatId !== chatId) return;
-    this.running.stopped = reason;
-    const session = this.agent?.snapshot(this.workspaceId, chatId).selected;
-    if (session) await this.agent!.stop(this.workspaceId, session.id).catch(() => {});
+    const slot = this.at(chatId);
+    if (!slot) return;
+    slot.running!.stopped = reason;
+    const session = slot.agent.snapshot(slot.workspaceId, chatId).selected;
+    if (session) await slot.agent.stop(slot.workspaceId, session.id).catch(() => {});
   }
 
   async sendAndWait(chatId: string, text: string): Promise<TurnResult> {
-    if (this.running) throw Error('OpenCode is still working on another step.');
-    const running = (this.running = { chatId, stopped: '' });
+    const slot = this.slot(chatId);
+    const running = (slot.running = { chatId, stopped: '' });
     let key = '';
     try {
-      const agent = await this.open(chatId);
+      const agent = await this.connect(slot);
       if (this.deps.leases) {
-        key = ProjectIntelService.key(this.folder);
+        key = ProjectIntelService.key(slot.folder);
         const claim = this.deps.leases.acquire(key, chatId, 'opencode', { persist: false });
         if (!claim.ok) {
           key = '';
           throw Error(claim.reason);
         }
       }
-      const id = this.workspaceId;
+      const id = slot.workspaceId;
       const store = new AgentRepository(this.repo);
       const known = store.byChat(chatId);
       // The user may have opened it since: it comes back for this turn.
@@ -249,9 +285,9 @@ export class AutoOpenCode {
       }
     } finally {
       // Whatever still runs there must not work beside the next agent, or keep it from starting.
-      const left = this.agent?.snapshot(this.workspaceId);
-      if (this.agent && (this.agent.running || left?.selected?.state === 'disconnected')) await this.close();
-      this.running = null;
+      const left = slot.agent.snapshot(slot.workspaceId);
+      if (slot.agent.running || left.selected?.state === 'disconnected') await this.end(slot);
+      slot.running = null;
       if (key) this.deps.leases!.release(key, chatId);
     }
   }
@@ -272,12 +308,14 @@ export class AutoOpenCode {
     };
   }
 
-  /** Ends the OpenCode program. Its conversations stay and can go on later. */
+  /** A copy of the project is removed: no program may sit in it. */
+  async leave(folder: string) {
+    await Promise.all(this.slots.filter((s) => s.folder === folder && !s.running).map((s) => this.end(s)));
+  }
+  /** Ends every OpenCode program. Their conversations stay and can go on later. */
   async close() {
-    const agent = this.agent;
-    this.agent = null;
-    this.folder = '';
-    if (agent) await agent.disconnect().catch(() => {});
+    this.listed = null;
+    await Promise.all(this.slots.map((s) => this.end(s)));
   }
 }
 
@@ -299,5 +337,6 @@ export function autoAgents(cli: Cli, openCode: AutoOpenCode): AutoAgents {
     stop: async (chatId, reason) => void (await Promise.all([openCode.stop(chatId, reason), cli.stop(chatId, reason)])),
     live: (chatId) => openCode.live(chatId) || cli.live(chatId),
     tryout: (...a) => openCode.tryout(...a),
+    leave: (folder) => openCode.leave(folder),
   };
 }

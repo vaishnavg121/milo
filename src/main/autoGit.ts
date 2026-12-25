@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
-import { realpath } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
+import path from 'node:path';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 /** Hooks, signing and the file monitor would run programs of the project or ask the user. */
-const git = async (root: string, ...args: string[]) =>
+export const git = async (root: string, ...args: string[]) =>
   (await execute('git', ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '--literal-pathspecs', '-C', root, ...args], {
     windowsHide: true, timeout: 20_000, maxBuffer: 4_000_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
   })).stdout.trim();
@@ -58,11 +59,24 @@ export async function saveStep(root: string, state: AutoGitState, files: string[
   return git(root, 'rev-parse', '--short', 'HEAD');
 }
 
-/** What an attempt changed since the last saved step, for whoever judges it. New files are only named. */
-export async function changesSince(root: string, files: string[], max = 14_000): Promise<string> {
-  const wanted = [...new Set(files.map((f) => f.replaceAll('\\', '/')))].filter((f) => f && !f.startsWith('../') && !PRIVATE.test(f)).slice(0, 60);
+/** What was changed since the last saved step, for whoever judges it, with new files as a whole. */
+export async function changesSince(root: string, files: string[], max = 24_000): Promise<string> {
+  const wanted = [...new Set(files.map((f) => f.replaceAll('\\', '/')))].filter((f) => f && !f.startsWith('../') && !PRIVATE.test(f)).slice(0, 80);
   if (!wanted.length || !(await git(root, 'rev-parse', '--verify', 'HEAD').catch(() => ''))) return '';
   const diff = await git(root, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '-U2', 'HEAD', '--', ...wanted).catch(() => '');
   const fresh = (await git(root, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...wanted).catch(() => '')).split('\0').filter(Boolean);
-  return [diff.length > max ? `${diff.slice(0, max)}\n[… the rest is in the files]` : diff, fresh.length ? `New files: ${fresh.join(', ')}` : ''].filter(Boolean).join('\n');
+  const parts = diff ? diff.split(/^(?=diff --git )/m) : [];
+  for (const f of fresh) {
+    const text = await readFile(path.join(root, f), 'utf8').catch(() => '');
+    parts.push(`New file ${f}${text.includes('\0') ? ' (not text)' : `:\n${text}`}`);
+  }
+  // Every file gets its share, so that one long one does not hide the others.
+  const share = Math.max(1500, Math.floor(max / Math.max(1, parts.length)));
+  let left = max;
+  return parts.sort((a, b) => a.length - b.length).map((p, i) => {
+    const room = Math.max(share, Math.floor(left / (parts.length - i)));
+    const text = p.length > room ? `${p.slice(0, room)}\n[… ${p.length - room} more characters in the file]` : p.trimEnd();
+    left -= text.length;
+    return text;
+  }).join('\n').slice(0, max + 2000);
 }

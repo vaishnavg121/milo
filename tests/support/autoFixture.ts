@@ -49,7 +49,7 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
       pending.delete(chatId);
       if (answer instanceof Error) throw answer;
       // A builder changes the project, unless the test says what it changed.
-      if (turn.role === 'worker' && (typeof answer === 'string' || (answer.outcome ?? 'complete') === 'complete') && !(typeof answer === 'object' && answer.files)) await writeFile(path.join(folder, 'work.js'), `// ${turns.length}\n`);
+      if (turn.role === 'worker' && (typeof answer === 'string' || (answer.outcome ?? 'complete') === 'complete') && !(typeof answer === 'object' && answer.files)) await writeFile(path.join((projects.get(chatId) as { path: string }).path, "work.js"), `// ${turns.length}\n`);
       return { outcome: 'complete', text: '', issue: null, usage: null, files: [], ...(typeof answer === 'string' ? { text: answer } : answer) };
     },
     stop: async (chatId: string) => {

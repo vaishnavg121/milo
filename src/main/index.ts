@@ -1123,6 +1123,11 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.looks': return auto.looks(input.chatId);
     case 'auto.pause': return auto.pause(input.chatId);
     case 'auto.resume': return auto.resume(input.chatId);
+    case 'auto.guide': return auto.guide(input.chatId, input.agent, input.text);
+    case 'auto.step': return auto.step(input.chatId, input.stepId, input.action);
+    case 'auto.models': return auto.models(input.chatId, input.stepId);
+    case 'auto.model': return auto.model(input.chatId, input.stepId, { ...input, route: input.route as CliRoute });
+    case 'auto.login': return auto.login(input.chatId, input.loginId, input.action, input.values);
     case 'auto.budget': return auto.budget(input.chatId, input.budget);
     case 'auto.stop': return auto.stop(input.chatId);
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
