@@ -2,6 +2,8 @@ import { existsSync, realpathSync } from 'node:fs';
 import { lstat, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageCssFaults } from './pageCss';
+import { tryPage, type PageTry } from './pageTry';
 
 /** Built pages first: the page beside the sources of a bundled app does not run by itself. */
 const PAGES = ['dist/index.html', 'build/index.html', 'out/index.html', 'index.html'];
@@ -11,11 +13,13 @@ export function prototypePage(root: string): string | null {
   return PAGES.map((p) => path.join(root, p)).find((p) => existsSync(p)) || null;
 }
 
-/** `wide`: where the page scrolls sideways on a phone, which is a fault whoever judges the look. */
-export type PageLook = { text: string; pictures: string[]; wide: string[] };
+/** `faults`: what is wrong with the page whoever judges its look. Milo measured each one. */
+export type PageLook = { text: string; pictures: string[]; faults: string[] };
 /** Milo's own folder in the project; its ignore file keeps it out of Git. */
 export const LOOKS = '.milo';
 const SECTIONS = 5;
+/** How long Milo uses the page: enough for about forty buttons. */
+const USE_MS = 80_000;
 const SIZES = [{ name: 'desktop', width: 1280, height: 800 }, { name: 'phone', width: 390, height: 844 }];
 
 /**
@@ -88,6 +92,7 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
   storage.setPermissionRequestHandler((_c, _p, answer) => answer(false));
   storage.on('will-download', (e) => e.preventDefault());
   const problems: string[] = [];
+  const styles = pageCssFaults(root, page);
   storage.webRequest.onBeforeRequest((details, answer) => {
     let ok = /^(https|data|blob):/.test(details.url);
     if (details.url.startsWith('file:'))
@@ -98,15 +103,22 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
       }
     answer({ cancel: !ok });
   });
-  storage.webRequest.onErrorOccurred((d) => void problems.push(`Not loaded: ${name(d.url, root)}`));
+  const away = new Set<string>();
+  storage.webRequest.onErrorOccurred((d) => {
+    if (d.error === 'net::ERR_ABORTED') return;
+    // Something from the internet can be missing only today, or only here.
+    if (d.url.startsWith('file:')) problems.push(`Not loaded: ${name(d.url, root)}`);
+    else away.add(`Not loaded: ${d.url.slice(0, 200)}`);
+  });
   const window = new BrowserWindow({ show: false, paintWhenInitiallyHidden: true, useContentSize: true, width: 1280, height: 800, webPreferences: { session: storage, sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true, backgroundThrottling: false } });
   try {
     const web = window.webContents;
     web.setAudioMuted(true);
     web.setWindowOpenHandler(() => ({ action: 'deny' }));
     web.on('will-navigate', (e) => e.preventDefault());
+    web.on('will-prevent-unload', (e) => e.preventDefault());
     web.on('console-message', (e) => {
-      if (e.level === 'error') problems.push(`Error in the page: ${e.message.slice(0, 400)}`);
+      if (e.level === 'error' && !/^Failed to load resource/.test(e.message)) problems.push(`Error in the page: ${e.message.slice(0, 400)}`);
     });
     const limit = (ms: number) => {
       const late = new Promise<never>((_r, reject) => setTimeout(() => reject(Error('It did not finish loading.')), ms));
@@ -124,6 +136,9 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
     const wide: string[] = [];
     const overlaps: string[] = [];
     const sections: string[] = [];
+    const labels: string[] = [];
+    const thin: string[] = [];
+    let used: PageTry = { faults: [], notes: [], tried: 0 };
     const run = <T>(code: string): Promise<T> => Promise.race([web.executeJavaScript(code), late]);
     const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
     // A picture that fails is only missing: the facts below still count.
@@ -131,6 +146,7 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
       const folder = await looksFolder(root);
       const take = async (prefix: string, where: string) => {
         const taken: string[] = [];
+        let words = 0;
         for (const { name: size, width, height } of SIZES) {
           window.setContentSize(width, height);
           // A phone draws no scrollbar beside the page: on Windows it would take 15 of the 390 pixels.
@@ -141,6 +157,9 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
           // The whole page, as far as it is still readable.
           window.setContentSize(width, Math.min(Math.max(now.full, height), 2400));
           await pause(400);
+          const here = (await run<string>("(document.querySelector('main') || document.body).innerText")).split(/\s+/).length;
+          if (size === 'phone' && words > 60 && here < words / 4) thin.push(`On a phone, ${where} shows ${here} words, on a desktop ${words}: look whether its content is missing there.`);
+          words = here;
           for (const pair of await run<string[]>(OVERLAPS)) overlaps.push(`On a ${size}, on ${where}: ${pair}`);
           const image = await Promise.race([web.capturePage(undefined, { stayHidden: true }), late]);
           if (bare) await web.removeInsertedCSS(bare);
@@ -164,22 +183,41 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
         const text = await run<string>('document.body.innerText');
         if (text === before) continue;
         before = text;
+        labels.push(label);
         const taken = await take(`section-${sections.length + 1}-`, `“${label}”`);
         sections.push(`After a click on “${label}”: ${taken.join(' and ') || 'no picture'}\n${text.trim().slice(0, 700)}`);
       }
     } catch {}
-    return { pictures, wide, text: [
+    const broken = [...new Set(problems)];
+    try {
+      used = await tryPage({
+        run: (code) => Promise.race([web.executeJavaScript(code, true), limit(8_000)]),
+        open: async (fresh) => {
+          if (fresh) {
+            await web.loadURL('about:blank');
+            await storage.clearStorageData();
+          }
+          await Promise.race([window.loadFile(page), limit(8_000)]);
+          await pause(150);
+        },
+        errors: () => [...new Set(problems)],
+        menu: MENU,
+      }, labels, Date.now() + USE_MS);
+    } catch {}
+    const lies = [...new Set(overlaps)].slice(0, 12).map((o) => `Lying on top of each other. ${o}`);
+    const faults = [...styles, ...broken, ...wide, ...lies, ...used.faults].slice(0, 25);
+    return { pictures, faults, text: [
       `Milo opened ${path.relative(root, page).replaceAll('\\', '/')} as a file in a browser window of 1280 by 800.`,
       `Title: ${seen.title || '(none)'}. Buttons, fields and links: ${seen.controls}.`,
-      problems.length ? [...new Set(problems)].slice(0, 10).join('\n') : 'No errors in the page.',
-      ...wide,
-      overlaps.length ? `Texts or controls that lie on top of each other (measured, so check each one in its picture or its styles):\n${overlaps.slice(0, 12).map((o) => `- ${o}`).join('\n')}` : '',
+      faults.length ? `Faults that Milo measured. They are real, so each one has to be fixed:\n${faults.map((f) => `- ${f}`).join('\n')}` : 'Milo measured no faults.',
+      used.tried ? `Milo clicked ${used.tried} buttons in a copy of the page’s data, and filled in and saved the forms they open.` : '',
+      away.size || thin.length || used.notes.length ? `To look at, as it may be meant so:\n${[...away].slice(0, 5).concat(thin, used.notes).map((f) => `- ${f}`).join('\n')}` : '',
       seen.text.trim() ? `Visible text before any click:\n${seen.text.trim()}` : 'The page shows no text.',
       ...sections,
       pictures.length ? `Pictures, in the project folder: ${LOOKS}/desktop.png (1280 wide) and ${LOOKS}/phone.png (390 wide)${sections.length ? ', and the ones named above for the other sections' : ''}. Open them with your tool for reading files or viewing images, if you can see images.` : '',
     ].filter(Boolean).join('\n') };
   } catch (e) {
-    return { pictures: [], wide: [], text: `Milo tried to open ${path.relative(root, page).replaceAll('\\', '/')} in a browser window, but: ${(e as Error).message.slice(0, 300)}\n${[...new Set(problems)].slice(0, 10).join('\n')}`.trim() };
+    return { pictures: [], faults: [...styles, `The page could not be opened: ${(e as Error).message.slice(0, 300)}`], text: `Milo tried to open ${path.relative(root, page).replaceAll('\\', '/')} in a browser window, but: ${(e as Error).message.slice(0, 300)}\n${[...new Set(problems)].slice(0, 10).join('\n')}`.trim() };
   } finally {
     window.destroy();
   }

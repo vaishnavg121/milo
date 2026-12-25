@@ -63,6 +63,11 @@ export function openCodeActions(request: { action: string; resources: string[]; 
   if (!resources.length) return [{ kind: 'other' }];
   if (action === 'read') return [{ kind: 'read', paths: resources }];
   if (action === 'edit') return [{ kind: 'edit', paths: resources, deletes: /\/dev\/null|"delete|"move|"remove/i.test(JSON.stringify(metadata || {})) }];
+  if (action === 'glob' || action === 'grep') {
+    // Milo's rules deny OpenCode every folder outside the project. For grep, the resource is the words it looks for.
+    const filters = [...(action === 'glob' ? resources : []), ...[metadata?.path, metadata?.include].filter((v): v is string => typeof v === 'string')];
+    return [filters.some(climbs) ? { kind: 'other' } : { kind: 'read', paths: filters }];
+  }
   if (action !== 'shell') return [{ kind: 'other' }];
   const full = typeof metadata?.command === 'string' ? metadata.command : null;
   if (!full && resources.some((r) => r.includes('*'))) return [{ kind: 'other' }];
@@ -200,7 +205,7 @@ function unwrap(command: string, shell: Shell): { command: string; shell: Shell 
 }
 
 const READ_ONLY = new Set(
-  ('ls dir cat type head tail wc pwd echo grep egrep fgrep rg findstr find stat du diff basename dirname cut tr nl which true ' +
+  ('ls dir cat type head tail wc pwd echo grep egrep fgrep rg findstr find stat du diff basename dirname cut tr nl which true test strings hexdump od ' +
     'get-childitem gci get-content gc select-string sls get-location gl test-path measure-object measure select-object select ' +
     'sort-object format-table ft format-list fl out-string get-item gi resolve-path get-filehash get-command gcm where write-output write-host').split(' '),
 );
@@ -336,7 +341,7 @@ async function reviewStep(level: ApprovalLevel, base: string, name: string, args
   }
   if (name === 'node') {
     // Only the reporters that are part of Node: another name would load code.
-    const rest = args.filter((a) => !/^(--test|--check|-c|--test-reporter=(spec|tap|dot)|--test-only|--test-concurrency=\d+|--test-name-pattern=.+)$/.test(a));
+    const rest = args.filter((a) => !/^(--test|--check|-c|--test-reporter=(spec|tap|dot)|--test-only|--trace-warnings|--experimental-test-coverage|--test-concurrency=\d+|--test-name-pattern=.+)$/.test(a));
     return rest.length ? (/^[^-].*\.[cm]?[jt]s$/i.test(rest[0]) ? ok() : stop(UNKNOWN)) : args.includes('--test') ? ok([]) : stop(UNKNOWN);
   }
   if (/^(python|python3|py)$/.test(name)) {

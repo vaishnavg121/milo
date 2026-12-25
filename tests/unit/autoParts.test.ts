@@ -5,6 +5,8 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { autoPlanSchema, autoTestSchema, readAnswer, type AutoCandidate } from '../../src/shared/auto';
+import { z } from 'zod';
+import { cssFaults } from '../../src/main/pageCss';
 import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/main/autoRouter';
 import { freeModels } from '../../src/main/autoOpenCode';
 import { changedSince, runCheck } from '../../src/main/autoChecks';
@@ -136,4 +138,22 @@ test('OpenCode offers Auto Mode only free models with tools, of providers the us
     model('for-everyone', { providerId: 'opencode' }), model('own-zen', { providerId: 'opencode', connected: true, contextLimit: 200_000 }),
   ]).map((m) => m.id);
   assert.deepEqual(ids, ['favourite', 'own-zen', 'plain']);
+});
+
+test('slightly broken JSON is mended, and what is not JSON stays an error', () => {
+  const schema = z.object({ a: z.string(), b: z.array(z.string()).default([]) });
+  const read = (t: string) => readAnswer(t, schema);
+  assert.deepEqual(read('{"a":"Say "hello" to\n--bg: #FFF;","b":["x",],}'), { ok: true, value: { a: 'Say "hello" to\n--bg: #FFF;', b: ['x'] } });
+  assert.deepEqual(read('{"a":"a regex \\d+ and C:\\\\x"}'), { ok: true, value: { a: 'a regex \\d+ and C:\\x', b: [] } });
+  assert.equal(read('{"a": hello').ok, false);
+  assert.equal(read('{"b":["x"]}').ok, false);
+});
+
+test('styles that a browser would ignore are found, valid ones are not', () => {
+  const good = ':root{--bg:#fff;--a:url(data:image/png;base64,AA==)}@media (min-width:1px){.a{color:var(--bg);&:hover{color:red}}}@import "x.css";.b::after{content:"a;b}"}@keyframes k{from{top:0}to{top:1px}} .c{color:var(--js);width:var(--none, 3px)}';
+  assert.deepEqual(cssFaults('a.css', good, "style.setProperty('--js', 1)"), []);
+  const bad = cssFaults('a.css', ':root {\n  --bg #FAF6EF;\n  --ink: #111;\n}\nbody { color: var(--bg); background: var(--ink) }');
+  assert.equal(bad.length, 2);
+  assert.match(bad[0], /line 2: “--bg #FAF6EF”/);
+  assert.match(bad[1], /never set: --bg\./);
 });

@@ -40,6 +40,11 @@ import {
 import { runtimeLabel, type CliRoute } from '../shared/runtimes';
 import type { z } from 'zod';
 
+/** Shown among a step's checks when the project has a page. */
+const PAGE_CHECK = { type: 'command' as const, command: 'Milo opens and uses the page' };
+/** After this time a model that gave no answer is tried again. */
+const BACK_MS = 20 * 60_000;
+
 type Deps = {
   cli: AutoAgents;
   projects: Pick<ConversationProjects, 'get' | 'set'>;
@@ -591,9 +596,12 @@ export class AutoService {
     if (plan.features?.length && (first || !fixes)) run.features = first ? plan.features : [...new Set([...(run.features || []), ...plan.features])].slice(-40);
     if (plan.acceptance?.length) run.acceptance = first ? plan.acceptance : [...new Set([...(run.acceptance || []), ...plan.acceptance])].slice(-40);
     if (plan.howToRun && !(fixes && run.howToRun)) run.howToRun = plan.howToRun;
-    if (!plan.steps?.length && run.issues.length) {
-      this.commit(run, signal, { phase: 'finish' });
-      return;
+    if (!plan.steps?.length && fixes) {
+      // Known problems are never left because an answer had no steps in it.
+      const list = run.issues.map((i) => `- ${i}`).join('\n');
+      plan.steps = [{ title: 'Repair what the final test found', goal: `These problems are gone:\n${list}`.slice(0, 4000), difficulty: 'normal', checks: this.known(run) }];
+      plan.prompt = [plan.prompt, `The final test found these problems. Repair every one that is real, and say for the others why they are not:\n${list}`].filter(Boolean).join('\n\n');
+      this.log(run, 'The plan named no steps for the problems that were found, so Milo made one of them.');
     }
     run.issues = [];
     if (!plan.steps?.length) {
@@ -724,8 +732,9 @@ export class AutoService {
   private async review(run: AutoRun, signal: AbortSignal) {
     const step = run.steps.find((s) => s.id === run.current)!;
     const attempt = step.attempts.at(-1)!;
-    const passed = () => attempt.checks.every((c) => c.status === 'passed');
     const left = AUTO_LIMITS.fixes - (step.attempts.filter((a) => !a.interrupted).length - 1);
+    // A fault of the page that no fix solved does not end the project: the polish and the final test bring it up again.
+    const passed = () => attempt.checks.every((c) => c.status === 'passed' || (left <= 0 && checkText(c.check) === PAGE_CHECK.command));
     // A different agent looks at a problem that two fixes did not solve.
     if (left <= 0 && !passed() && !step.escalated) {
       step.escalated = true;
@@ -733,6 +742,9 @@ export class AutoService {
     }
     // Checks pass on a screen that looks broken, so the lead sees every step, not only the finished whole.
     const seen = this.page(run.chatId) ? await this.see(run, signal) : null;
+    const opened = (): AutoCheckResult[] => (seen ? [{ check: PAGE_CHECK, status: seen.faults.length ? 'failed' : 'passed', detail: seen.faults.join('\n') }] : []);
+    attempt.checks = [...attempt.checks.filter((c) => checkText(c.check) !== PAGE_CHECK.command), ...opened()];
+    if (seen?.faults.length) this.log(run, `Milo used the page and found ${seen.faults.length} fault${seen.faults.length === 1 ? '' : 's'}.`);
     for (let round = 0; round < 3; round++) {
       const answer = await this.lead(run, signal, () => reviewRequest(run, step, attempt, left, seen?.text || null), autoReviewSchema, (r) =>
         r.ask ? '' : !r.verdict ? '"verdict" is missing.' : r.verdict === 'replan' && !r.steps?.length ? '"steps" is missing for "replan".' : r.verdict === 'fix' && left > 0 && !r.prompt ? '"prompt" is missing for "fix".' : '');
@@ -742,7 +754,15 @@ export class AutoService {
         if (!passed() && answer.checks) {
           this.log(run, `The lead corrected the checks of “${step.title}”: ${answer.reason}`);
           step.checks = answer.checks;
-          attempt.checks = await this.runChecks(run, signal, step.checks);
+          attempt.checks = [...(await this.runChecks(run, signal, step.checks)), ...opened()];
+        }
+        if (!passed() && round > 0 && left > 0) {
+          // It accepts what does not pass a second time: the facts go straight back to an agent.
+          const bad = attempt.checks.filter((c) => c.status !== 'passed');
+          step.verdict = 'Not every check passed.';
+          this.commit(run, signal, { phase: 'work', prompt: `This step is not finished: ${bad.map((c) => checkText(c.check)).join(', ')} did not pass. Repair the cause, in the project’s own files, and keep everything that works:\n${bad.map((c) => c.detail.slice(0, 3000)).join('\n')}` });
+          this.log(run, `“${step.title}” needs a fix: ${bad.map((c) => checkText(c.check)).join(', ')} did not pass.`);
+          return;
         }
         if (!passed()) {
           run.notices.push('Milo did not accept the step, because not every check passed. See the results below.');
@@ -782,6 +802,11 @@ export class AutoService {
     throw new Halt(`“${step.title}” could not be finished, also after planning it again. ${bad.length ? `Not passing: ${bad.map((c) => checkText(c.check)).join(', ')}. ` : ''}Tell me how to go on, or what to leave out.`);
   }
 
+  /** The checks of everything that works so far, commands first: that a file exists says little. */
+  private known(run: AutoRun) {
+    const all = [...new Map(run.steps.filter((s) => s.status === 'done').flatMap((s) => s.checks).map((c) => [checkText(c), c])).values()];
+    return [...all.filter((c) => c.type === 'file'), ...all.filter((c) => c.type === 'command')].slice(-8).reverse();
+  }
   /** The lead looks at the whole product as its designer. Fixes from the final test do not start this again. */
   private async polish(run: AutoRun, signal: AbortSignal) {
     const rounds = run.polishRounds || 0;
@@ -790,15 +815,18 @@ export class AutoService {
     const seen = await this.see(run, signal);
     this.log(run, 'The lead looks at the whole product.');
     const answer = await this.lead(run, signal, () => polishRequest(run, seen?.text || null), autoPolishSchema, (a) => (a.ask ? '' : !a.verdict ? '"verdict" is missing.' : a.verdict === 'improve' && !a.prompt ? '"prompt" is missing for "improve".' : ''));
+    if (answer.verdict !== 'improve' && seen?.faults.length) {
+      // Content or not: what Milo measured is wrong.
+      const list = seen.faults.map((f) => `- ${f}`).join('\n');
+      Object.assign(answer, { verdict: 'improve', title: 'Repair what Milo found in the page', goal: 'The page works without the faults that Milo measured.', reason: `Milo measured ${seen.faults.length} faults.`, prompt: `Milo opened and used the finished page. Repair every fault, in the page’s own files, and change nothing else:\n${list}` });
+    }
     if (answer.verdict !== 'improve') {
       this.commit(run, signal, { phase: 'test', polishRounds: wanted });
       this.log(run, `The lead is content with the whole. ${answer.reason}`);
       return;
     }
     // Everything that worked has to go on working: the same checks once more.
-    // Commands first: that a file exists says little.
-    const all = [...new Map(run.steps.filter((s) => s.status === 'done').flatMap((s) => s.checks).map((c) => [checkText(c), c])).values()];
-    const checks = [...all.filter((c) => c.type === 'file'), ...all.filter((c) => c.type === 'command')].slice(-8).reverse();
+    const checks = this.known(run);
     const [step] = this.addSteps(run, [{ title: answer.title || 'Polish the whole product', goal: answer.goal || answer.reason || 'Improve the look and feel.', difficulty: 'normal', checks }]);
     this.commit(run, signal, { phase: 'work', current: step.id, prompt: answer.prompt!, polishRounds: rounds + 1 });
     this.log(run, `The lead wants to improve the whole: ${answer.reason}`);
@@ -817,7 +845,7 @@ export class AutoService {
     const seen = await this.see(run, signal);
     if (seen) this.log(run, 'Milo opened the page for the tester.');
     // Measured, so it does not depend on how closely the tester looks.
-    if (seen) issues.push(...seen.wide);
+    if (seen) issues.push(...seen.faults);
     const attempt = await this.attempt(run, signal, step, () => testRequest(run, seen?.text || null));
     let answer = readAnswer(attempt.report, autoTestSchema);
     // A quick look is no test: everything on the acceptance list is tried, or named as not tried.
@@ -886,6 +914,7 @@ export class AutoService {
 
   /** Every model of every signed-in account that can work now. Waits, or asks, when there is none. */
   private async candidates(run: AutoRun, step: AutoStep | null): Promise<AutoCandidate[]> {
+    this.letBack(run);
     const agents = await this.agents(run);
     this.agentsRead = { at: Date.now(), value: agents, key: JSON.stringify([run.accounts, run.options]) };
     const attempts = run.steps.filter((s) => s.kind === 'build').flatMap((s) => s.attempts).filter((a) => !a.interrupted);
@@ -1021,11 +1050,21 @@ export class AutoService {
         this.signedOut.set(`${pick.runtime}:${pick.route}`, Date.now());
         throw new Again(`${agentName(pick)} is not signed in any more.`);
       case 'unavailable':
-        run.excluded.push(`${pick.runtime}/${pick.route}/${pick.model}`);
+        this.leaveOut(run, `${pick.runtime}/${pick.route}/${pick.model}`);
         this.save(run);
         throw new Again(pick.runtime === 'opencode' ? `${agentName(pick)}: ${issue.message}` : `${agentName(pick)} is not available on this account.`);
     }
     return { result, refused: live.refused };
+  }
+
+  /** A free model that goes silent often answers again later: it is left out for a while, and for good the third time. */
+  private leaveOut(run: AutoRun, key: string) {
+    run.excluded.push(key);
+    (run.failures ||= {})[key] = { at: Date.now(), times: (run.failures[key]?.times || 0) + 1 };
+  }
+  private letBack(run: AutoRun) {
+    for (const [key, { at, times }] of Object.entries(run.failures || {}))
+      if (times < 3 && Date.now() - at > BACK_MS) run.excluded = run.excluded.filter((x) => x !== key);
   }
 
   /** Ask the lead, choosing one first when there is none or it should not go on. */

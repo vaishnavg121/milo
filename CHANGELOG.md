@@ -8,7 +8,11 @@
 - Ask much more of the agents. The primary agent now decides on a concrete design and on what "finished" means before it plans the steps, writes far more detailed prompts, and every agent gets that design word for word.
 - Look at the page after every step, and behind its own tabs and menu entries, on a desktop and on a phone. The primary agent judges the pictures together with the checks, so a broken layout goes back at once.
 - Run the test commands of all finished steps again after every new step, so later work cannot quietly break earlier work.
-- Find text and controls that lie on top of each other, and pages that scroll sideways on a phone, by measuring them. The final tester now has to go through every point of the agreed list, and a page that scrolls sideways goes back.
+- Let Milo itself find what is wrong with a page, whatever the agents say: styles that a browser ignores, script errors, text and controls on top of each other, and sideways scrolling on a phone. A step with such a fault is not done.
+- Let Milo use the page like a person: it clicks the buttons in every section, fills in and saves the forms, and opens the page again. Things that vanish, show too late or do nothing go back to an agent. It does this in a copy of the page's data that is thrown away.
+- Make the final tester go through every point of the agreed list.
+- Read an agent's answer despite small slips in its format, instead of asking for the whole plan again. Problems that the final test finds always get a step.
+- Let free models search the project's files, and try one again later that gave no answer.
 - Look at the whole product before the final test. For a web page, Milo takes pictures at desktop and phone width, and the primary agent can ask for up to two rounds of polish.
 - See who is on the project: the primary agent and why it was chosen, who works now, on what and for how long, the check that Milo is running with its output, the page as it looks right now, and everyone who has helped.
 - Show the project's page in Milo's own browser as soon as there is one, and bring it up to date after each step.

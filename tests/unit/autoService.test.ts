@@ -87,13 +87,37 @@ test('a quick look is no final test, and a page that scrolls sideways on a phone
     if (t.role === 'worker') return Promise.all([good(t), writeFile(path.join(t.folder, 'index.html'), '<p>x</p>')]).then(() => 'Built.');
     if (isPlan(t)) return json({ summary: 'S', acceptance: ['adds', 'keeps'], steps: [step('one')], prompt: 'PROMPT' });
     return /look at the whole product/.test(t.text) ? json({ verdict: 'good', reason: 'Fine.' }) : json({ verdict: 'accept', reason: 'Fine.' });
-  }, null, { look: async () => ({ text: 'seen', pictures: [], wide: ++looks < 5 ? ['At a phone width of 390 the page is 394 wide, so it scrolls sideways.'] : [] }) });
+  }, null, { look: async () => ({ text: 'seen', pictures: [], faults: ++looks === 3 ? ['At a phone width of 390 the page is 394 wide, so it scrolls sideways.'] : [] }) });
   try {
     f.auto.start(f.chatId, 'x', { installs: false });
     const run = await f.until('finished', 'needs-you', 'paused');
     assert.equal(run.status, 'finished', run.note);
     assert.ok(f.turns.some((t) => t.role === 'tester' && /- adds\n- keeps/.test(t.text)), 'asked to go through the list');
     assert.ok(f.turns.some((t) => isPlan(t) && /394 wide/.test(t.text)), 'the measured fault is planned as a fix');
+    assert.deepEqual(run.issues, []);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a fault that Milo measured in the page: the lead cannot accept it, and problems without a plan still get a step', async () => {
+  let looks = 0;
+  const f = await autoFixture((t) => {
+    if (t.role === 'tester') return works;
+    if (t.role === 'worker') return Promise.all([good(t), writeFile(path.join(t.folder, 'index.html'), '<p>x</p>')]).then(() => 'Built.');
+    if (isPlan(t)) return /gone after a reload/.test(t.text) ? json({ summary: 'I would fix it.' }) : plan('one');
+    if (/look at the whole product/.test(t.text)) return json({ verdict: 'good', reason: 'Fine.' });
+    return /Milo did not accept/.test(t.text) ? json({ verdict: 'fix', reason: 'Colon.', prompt: 'FIX' }) : json({ verdict: 'accept', reason: 'Fine.' });
+  }, null, { look: async () => ({ text: 'seen', pictures: [], faults: { 1: ['a colon is missing'], 3: ['nothing moves'], 6: ['gone after a reload'] }[++looks] || [] }) });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.equal(run.steps[0].attempts.length, 2);
+    const workers = f.turns.filter((t) => t.role === 'worker').map((t) => t.text);
+    assert.match(workers[1], /a colon is missing/, 'the next agent reads the fault');
+    assert.deepEqual(run.steps.map((s) => s.title), ['one', 'Repair what Milo found in the page', 'Test the finished prototype', 'Repair what the final test found', 'Test the finished prototype']);
+    assert.match(workers.at(-1)!, /gone after a reload/);
     assert.deepEqual(run.issues, []);
   } finally {
     await f.close();

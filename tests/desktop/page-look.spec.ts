@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { lookOutside } from '../support/lookOutside';
@@ -15,12 +15,54 @@ test('Milo sees what lies behind the menu of a page, overlapping text and sidewa
     expect(look.pictures).toHaveLength(6);
     expect(look.text).toContain('After a click on “Week”');
     expect(look.text).not.toContain('GONE');
-    expect(look.wide).toHaveLength(1); // not the long “Week”, whose exact width only a scrollbar would exceed
-    expect(look.wide[0]).toContain('“Marks” is 5');
-    const overlaps = look.text.split('\n').filter((l) => /^- On a/.test(l));
+    expect(look.faults.filter((f) => /sideways/.test(f))).toHaveLength(1); // not the long “Week”, whose exact width only a scrollbar would exceed
+    expect(look.faults[0]).toContain('“Marks” is 5');
+    const overlaps = look.text.split('\n').filter((l) => /^- Lying on top/.test(l));
     expect(overlaps).toHaveLength(2);
     for (const line of overlaps) expect(line).toContain('on “Marks”: “Assignment 3: Balanced search trees” and “Edit mark”');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+const page = (broken: boolean) => `<!doctype html><title>Tasks</title><style>:root{--bg${broken ? '' : ':'} #fff;--ink: #222}body{background:var(--bg);color:var(--ink)}.dark{--bg:#111;--ink:#eee}dialog{${broken ? 'background:transparent' : ''}}</style>
+<button id="theme">Dark mode</button><button id="start">Start</button><b id="left">25:00</b><button id="clear">Clear all</button><button id="new">New task</button><button id="noop">Weekly report</button>
+<ul id="list"></ul><dialog id="d"><form id="f"><label>Name <input name="n" required></label><label>Due <input type="date" name="d" required></label><button>Save</button></form></dialog>
+<script>
+const broken=${broken};let items=JSON.parse(localStorage.items||'["Essay"]');
+const save=()=>{localStorage.items=JSON.stringify(items)};const draw=()=>{list.innerHTML=items.map((i)=>'<li>'+i+'</li>').join('')};
+save();draw();
+theme.onclick=()=>{document.body.classList.toggle(broken?'other':'dark')};
+start.onclick=()=>{start.textContent='Pause';if(broken)return;let s=1500;setInterval(()=>{s--;left.textContent=Math.floor(s/60)+':'+s%60},1000)};
+clear.onclick=()=>{if(!confirm('Sure?'))return;items=[];draw();if(!broken)save()};
+document.getElementById('new').onclick=()=>d.showModal();
+noop.onclick=()=>{if(!broken)document.title='Report',list.append('Report: 1 task')};
+f.onsubmit=(e)=>{e.preventDefault();items.push(f.n.value);save();if(!broken)draw();d.close()};
+</script>`;
+async function lookAt(html: string) {
+  const outer = mkdtempSync(path.join(os.tmpdir(), 'milo-page-'));
+  const root = path.join(outer, 'project');
+  mkdirSync(root);
+  writeFileSync(path.join(outer, 'private.js'), 'document.title = "PRIVATE";');
+  try {
+    writeFileSync(path.join(root, 'index.html'), html);
+    return (await lookOutside()(root))!;
+  } finally {
+    rmSync(outer, { recursive: true, force: true });
+  }
+}
+test('Milo uses a page like a person: a working one has no faults', async () => {
+  const look = await lookAt(page(false));
+  expect(look.faults).toEqual([]);
+  expect(look.text).toContain('Milo clicked 5 buttons');
+  expect(look.text).not.toContain('changed nothing');
+});
+test('Milo uses a page like a person: what is broken is named', async () => {
+  const look = await lookAt(page(true).replace('<script>', '<script src="../private.js"></script><script>').replace("d.close()", "d.close();nothing()"));
+  const all = look.faults.join('\n');
+  for (const part of ['“--bg #fff” is not a valid setting', '“Dark mode” changes nothing that one can see', 'After “Start” nothing moves', '“Clear all” took away is back', 'dialog of “New task” has no background', '“New task” shows only after the page is opened again', 'A click on “New task”: Error in the page: Uncaught ReferenceError: nothing']) expect(all).toContain(part);
+  // A file outside the project is never read.
+  expect(all).toMatch(/Not loaded: \.\.\/private\.js/);
+  expect(look.text).not.toContain('PRIVATE');
+  expect(look.text).toContain('Buttons that changed nothing: “Weekly report”.');
 });

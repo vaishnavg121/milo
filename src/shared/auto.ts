@@ -201,6 +201,8 @@ export type AutoRun = {
   accounts: AutoAccounts;
   /** Models that an account turned out not to offer, as runtime/route/model. */
   excluded: string[];
+  /** When and how often a model gave no answer: it comes back after a while. */
+  failures?: Record<string, { at: number; times: number }>;
   status: AutoStatus;
   /** Why it waits, paused or stopped, or what it asks. */
   note: string;
@@ -302,6 +304,34 @@ export interface AutoOperations {
   'auto.stop': { input: { chatId: string }; output: AutoView };
 }
 
+/**
+ * Small slips of a model in otherwise good JSON: line breaks and quotes inside a text that are not escaped, and a
+ * comma too many. Nothing is guessed about the content, and the result is checked like any other answer.
+ */
+export function mendJson(text: string) {
+  let out = '';
+  let inside = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (!inside) {
+      if (c === ',' && /^\s*[}\]]/.test(text.slice(i + 1, i + 200))) continue;
+      if (c === '"') inside = true;
+      out += c;
+    } else if (c === '\\') {
+      const next = text[++i] ?? '';
+      out += /["\\/bfnrtu]/.test(next) ? c + next : `\\\\${next}`;
+    } else if (c === '"') {
+      // A quote ends the text only where JSON goes on after it.
+      const rest = text.slice(i + 1, i + 200);
+      if (/^\s*(?:[}\]]|:|$|,\s*(?:["{[\]}\d-]|true|false|null))/.test(rest)) {
+        inside = false;
+        out += c;
+      } else out += '\\"';
+    } else out += c === '\n' ? '\\n' : c === '\r' ? '' : c === '\t' ? '\\t' : c;
+  }
+  return out;
+}
+
 /** The last JSON object in an agent's answer, checked against what was asked for. */
 export function readAnswer<T>(text: string, schema: z.ZodType<T>): { ok: true; value: T } | { ok: false; error: string } {
   const blocks = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n\s*```/g)].map((m) => m[1]).reverse();
@@ -314,8 +344,12 @@ export function readAnswer<T>(text: string, schema: z.ZodType<T>): { ok: true; v
     try {
       value = JSON.parse(block);
     } catch (e) {
-      error = `The JSON could not be read: ${(e as Error).message}`;
-      continue;
+      try {
+        value = JSON.parse(mendJson(block));
+      } catch {
+        error = `The JSON could not be read: ${(e as Error).message}`;
+        continue;
+      }
     }
     const parsed = schema.safeParse(value);
     if (parsed.success) return { ok: true, value: parsed.data };

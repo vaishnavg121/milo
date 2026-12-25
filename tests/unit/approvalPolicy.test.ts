@@ -104,6 +104,9 @@ test('approval levels: only known tools of Claude Code and whole OpenCode comman
   assert.equal(claudeAction('Bash', { command: 'ls' }, []).kind, 'command');
   for (const [tool, input] of [['Bash', { command: 'ls', run_in_background: true }], ['WebFetch', { url: 'x' }], ['KillShell', {}], ['Glob', { pattern: '../**' }]] as const)
     assert.equal(claudeAction(tool, input, []).kind, 'other', tool);
+  assert.deepEqual(openCodeActions({ action: 'glob', resources: ['**/*.js'] }), [{ kind: 'read', paths: ['**/*.js'] }]);
+  assert.deepEqual(openCodeActions({ action: 'glob', resources: ['../*.js'] }), [{ kind: 'other' }]);
+  assert.deepEqual(openCodeActions({ action: 'grep', resources: ['TODO'], metadata: { path: '../x' } }), [{ kind: 'other' }]);
   assert.deepEqual(openCodeActions({ action: 'shell', resources: ['git status *'] }), [{ kind: 'other' }]);
   assert.equal(openCodeActions({ action: 'shell', resources: ['ls', 'rm x'] }).length, 2);
   assert.equal(openCodeActions({ action: 'shell', resources: [] })[0].kind, 'other');
