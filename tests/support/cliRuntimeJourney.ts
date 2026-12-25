@@ -121,7 +121,7 @@ export async function cliRuntimeJourney(
   await shot(page, 'codex-after-restart.png');
   await page.getByLabel('Codex draft message').fill('Hello again.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect.poll(log, { timeout: 20000 }).toContain('thread/resume:thread-1');
+  await expect.poll(log, { timeout: 20000 }).toMatch(/thread\/resume:thread-(\d+-\w+-)?1\b/);
 
   // 4. Claude Code: its own sign-in in a terminal tab, then a denied write.
   await page.getByRole('button', { name: 'New chat', exact: false }).first().click();

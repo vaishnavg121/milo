@@ -214,9 +214,11 @@ export async function ambientJourney(
     await page.getByRole('button', { name: 'Milo home', exact: true }).click();
     await page.mouse.move(800, 300);
     await page.waitForTimeout(350);
-    const solid0 = await page.screenshot({ path: `${out}/solid-0.png`, caret: 'hide' });
+    // Milo blinks; the background behind him must not move.
+    const mask = [page.locator('canvas')];
+    const solid0 = await page.screenshot({ path: `${out}/solid-0.png`, caret: 'hide', mask });
     await page.waitForTimeout(900);
-    const solid1 = await page.screenshot({ path: `${out}/solid-900.png`, caret: 'hide' });
+    const solid1 = await page.screenshot({ path: `${out}/solid-900.png`, caret: 'hide', mask });
     expect(solid1.equals(solid0)).toBe(true);
     await appearance();
     await page.getByLabel('Background style').selectOption('mesh');

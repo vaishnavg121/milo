@@ -119,8 +119,8 @@ test('fonts render for real: Comic Sans MS, bundled and downloaded fonts, six in
     await page.reload();
     await openTypography();
     await expect(group.locator('.font-status.is-missing').first()).toContainText('Not A Real Font Family is unavailable', { timeout: 15000 });
-    // The stack's next family (Segoe UI Variable, reported by Windows as Segoe UI) draws it.
-    await expect.poll(async () => main(await rendered(page, '.typography-preview .preview-chat'))?.familyName, { timeout: 15000 }).toMatch(/^Segoe UI/);
+    // The stack's next family, Milo's own font, draws it.
+    await expect.poll(async () => main(await rendered(page, '.typography-preview .preview-chat'))?.familyName, { timeout: 15000 }).toBe('Google Sans Flex');
     await page.evaluate(async (t) => (window as any).milo.invoke('preferences.update', { typography: t }), prefs);
     await page.reload();
     await openTypography();

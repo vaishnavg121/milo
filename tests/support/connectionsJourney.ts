@@ -223,6 +223,7 @@ export async function connectionsJourney(
     await expect(setup.getByRole('button',{name:'Continue with Google',exact:true})).toHaveCount(0);
     await setup.getByRole('button',{name:'Close dialog',exact:true}).click();
     await page.getByRole('button',{name:'About & Legal',exact:true}).click();
+    await openPage(page, 'Legal and provider information');
     await page.getByRole('button',{name:'Antigravity terms',exact:true}).click();
     expect(await app.evaluate(() => (globalThis as any).legalLink)).toBe('https://antigravity.google/terms');
     await page.screenshot({path:out+'/about.png',caret:'hide'});

@@ -163,6 +163,8 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await page.getByRole('button', { name: 'Focus Mode', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Terminal', exact: true })).toHaveCount(0);
     await expect(page.getByText('Layout saved locally', { exact: false })).toBeVisible();
+    // Shades are worked out from the chosen colour, and come back the same.
+    const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
     await app.close();
     app = await launch(data);
     page = await app.firstWindow();
@@ -173,7 +175,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
           getComputedStyle(document.documentElement).getPropertyValue('--accent'),
         )
       ).trim(),
-    ).toBe('#c1b2e8');
+    ).toBe(accent);
     await page.keyboard.press('Control+Shift+W');
     await expect(page.getByRole('button', { name: 'Exit Focus Mode' })).toBeVisible();
     await page.getByRole('button', { name: 'Exit Focus Mode' }).click();

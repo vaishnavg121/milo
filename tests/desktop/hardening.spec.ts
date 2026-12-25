@@ -16,7 +16,7 @@ test('new-chat OpenCode setup can scroll to its final action in a small window',
       BrowserWindow.getAllWindows()[0].setBounds({ width: 900, height: 640 }),
     );
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
-    const panel = page.locator('.chat-view > .opencode-panel');
+    const panel = page.locator('.chat-view .opencode-panel');
     await panel.getByLabel('Draft message').fill('Unsent setup draft');
     await panel.hover();
     await page.mouse.wheel(0, 1200);

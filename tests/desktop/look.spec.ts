@@ -36,6 +36,9 @@ test('quick fonts apply in one click and stay, and menus bounce unless motion is
     expect(animated).toEqual(['scale', 'transform', 'translate']);
 
     // The moving background holds still while something springs, then goes on.
+    await openPage(page, 'Background and motion');
+    await page.getByLabel('Background style').selectOption('mesh');
+    group = await typography();
     const background = () => page.locator('.ambient-background i').first().evaluate((el) => el.getAnimations()[0]?.playState);
     await page.mouse.move(0, 0);
     await expect.poll(background).toBe('running');

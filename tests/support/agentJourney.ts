@@ -89,7 +89,7 @@ export async function agentConnectionJourney(
   if (refreshed.ok) expect(refreshed.value.selected?.remoteId).toBe(session!.remoteId);
 
   await panel.getByText('Open in Chats ↗', { exact: true }).click();
-  const connected = page.locator('.chat-view > .opencode-panel');
+  const connected = page.locator('.chat-view .opencode-panel');
   await expect(connected.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled();
   await mkdir(evidence, { recursive: true });
   await page.screenshot({ path: `${evidence}/opencode-connected.png`, animations: 'disabled' });
@@ -155,7 +155,7 @@ export async function agentResumeJourney(
   },
 ) {
   const page = await app.firstWindow();
-  const panel = page.locator('.chat-view > .opencode-panel');
+  const panel = page.locator('.chat-view .opencode-panel');
   await panel.getByRole('button', { name: 'Resume saved session', exact: true }).click();
   await expect(panel.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled({
     timeout: 90000,

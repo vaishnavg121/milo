@@ -275,6 +275,7 @@ test('Settings exposes complete actual model diagnostics without automatic infer
     await page.getByLabel('Audit provider').selectOption('nvidia');
     await page.getByLabel('Audit status').selectOption('configured');
     await expect(page.locator('.diagnostic-table tbody tr').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Back to the list', exact: true }).click();
     await page.locator('#model-diagnostic-details>summary').click();
     await page.locator('.verification-batch summary').click();
     await expect(page.getByRole('button', { name: 'Run approved batch' })).toBeDisabled();

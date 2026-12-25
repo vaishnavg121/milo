@@ -38,7 +38,13 @@ test('Settings → AI & Agents → Jev: key, test connection, Playground and a n
         return new Response(JSON.stringify({ model: 'jev-1.14.0', answers, usage: { input_tokens: 500, output_tokens: 10 } }), { status: 200 });
       };
     });
-    const calls = () => app.evaluate(() => (globalThis as any).__jevCalls as { url: string; auth: string; body: any }[]);
+    // Looking for model servers on this computer (Ollama, LM Studio) is not a Jev request, and never carries the key.
+    const calls = async () => {
+      const all = await app.evaluate(() => (globalThis as any).__jevCalls as { url: string; auth: string; body: any }[]);
+      const local = (c: { url: string }) => /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(String(c.url));
+      expect(all.filter(local).every((c) => !JSON.stringify(c).includes(KEY))).toBe(true);
+      return all.filter((c) => !local(c));
+    };
 
     // Jev is not a coding model: the picker does not list it.
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
