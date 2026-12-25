@@ -44,6 +44,8 @@ import type { z } from 'zod';
 const PAGE_CHECK = { type: 'command' as const, command: 'Milo opens and uses the page' };
 /** After this time a model that gave no answer is tried again. */
 const BACK_MS = 20 * 60_000;
+/** So often a measured fault of the page is sent back. */
+const FAULT_TRIES = 3;
 
 type Deps = {
   cli: AutoAgents;
@@ -229,6 +231,12 @@ export class AutoService {
     const seen = root && this.deps.look ? await this.deps.look(root).catch(() => null) : null;
     if (signal.aborted) throw new Ended();
     if (seen) {
+      // Milo can be wrong too. What several agents could not repair is told to the user instead of asked for again.
+      const times = (run.faultSeen ||= {});
+      for (const fault of seen.faults) times[fault] = (times[fault] || 0) + 1;
+      const stuck = seen.faults.filter((f) => times[f] > FAULT_TRIES);
+      run.stuck = stuck;
+      seen.faults = seen.faults.filter((f) => !stuck.includes(f));
       run.looked = new Date().toISOString();
       const page = this.page(run.chatId);
       if (page) await this.deps.show?.(run.chatId, page, false).catch(() => false);
@@ -750,6 +758,8 @@ export class AutoService {
         r.ask ? '' : !r.verdict ? '"verdict" is missing.' : r.verdict === 'replan' && !r.steps?.length ? '"steps" is missing for "replan".' : r.verdict === 'fix' && left > 0 && !r.prompt ? '"prompt" is missing for "fix".' : '');
       run.assumptions = [...new Set([...run.assumptions, ...(answer.assumptions || [])])].slice(-40);
       if (answer.howToRun) run.howToRun = answer.howToRun;
+      // No fixes are left and all that is wrong is a fault of the page: the project goes on, and the final test names it.
+      if (answer.verdict === 'fix' && left <= 0 && round > 0 && passed()) answer.verdict = 'accept';
       if (answer.verdict === 'accept') {
         if (!passed() && answer.checks) {
           this.log(run, `The lead corrected the checks of “${step.title}”: ${answer.reason}`);
@@ -865,7 +875,7 @@ export class AutoService {
         return;
       }
     }
-    const minor = answer.ok ? answer.value.issues.filter((i) => i.severity === 'minor').map((i) => i.title) : [];
+    const minor = [...(answer.ok ? answer.value.issues.filter((i) => i.severity === 'minor').map((i) => i.title) : []), ...(run.stuck || []).map((f) => `Milo still measures this, although several agents worked on it: ${f}`)];
     if (answer.ok) {
       issues.push(...answer.value.issues.filter((i) => i.severity === 'blocker').map((i) => `${i.title}: ${i.detail}`));
       run.untested = answer.value.untested;

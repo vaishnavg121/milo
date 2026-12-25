@@ -112,6 +112,8 @@ const CLEAR_LAYER = `(() => { ${HELP}
 })()`;
 /** Fields that the page itself marks as wrong: it refused the sample, so nothing is lost. */
 const REFUSED = `(() => { ${HELP} return fields(document).some((e) => e.getAttribute('aria-invalid') === 'true' || e.matches(':user-invalid')); })()`;
+/** Fades and slides come to their end first, as a person would wait for them. */
+const SETTLE = `Promise.race([Promise.all(document.getAnimations().filter((a) => (a.effect?.getComputedTiming().endTime ?? Infinity) < 3000).map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 1500))]).then(() => 1)`;
 const CLOCK = /(?<!\d)\d{1,2}:\d{2}(?!\d)/;
 
 const TAKES = /\b(delete|remove|clear|reset|empty)\b/i;
@@ -119,6 +121,10 @@ const MOST = 45;
 
 export async function tryPage({ run, open, errors, menu }: Tools, sections: string[], until: number): Promise<PageTry> {
   const faults: string[] = [];
+  const look = async () => {
+    await run(SETTLE);
+    return run<State>(STATE);
+  };
   const dead: string[] = [];
   const notes: string[] = [];
   const seen = new Set<string>();
@@ -156,16 +162,16 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
             faults.push(`${then ? `After “${label}”${at}, a click on “${then}”` : `A click on “${label}”${at}`}: ${e}`);
           }
       };
-      const before = await run<State>(STATE);
+      const before = await look();
       const did = await run<string | null>(CLICK(label));
       if (!did) continue;
       let after = before;
       if (did === 'clicked') {
         await pause(350);
-        after = await run<State>(STATE);
+        after = await look();
         if (after.all === before.all) {
           await pause(700);
-          after = await run<State>(STATE);
+          after = await look();
           if (after.all === before.all && !errors().some((e) => !known.has(e))) dead.push(`“${label}”${at}`);
         }
         failed();
@@ -174,12 +180,12 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
         if (after.layers > before.layers && (await run<boolean>(AGREE))) {
           await pause(500);
           failed();
-          after = await run<State>(STATE);
+          after = await look();
         }
         const open_ = after.layers > before.layers;
         if (/\b(dark|light|theme|night)\b/i.test(label) && after.all !== before.all && !open_) {
           await pause(500);
-          if ((await run<State>(STATE)).look === before.look) faults.push(`“${label}”${at} changes nothing that one can see: the page keeps its colours.`);
+          if ((await look()).look === before.look) faults.push(`“${label}”${at} changes nothing that one can see: the page keeps its colours.`);
         }
       }
       let filled: { word: string; named: boolean } | null = null;
@@ -190,12 +196,12 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
         failed();
       }
       if (/^(start|resume|play|begin)\b/i.test(label) || /^(start|begin)\b/i.test(filled?.word || '')) {
-        const first = await run<State>(STATE);
+        const first = await look();
         // Only where a clock is shown, in the same section: such a button may also just lead there.
         if (first.layers <= before.layers && first.heads === before.heads && CLOCK.test(first.text)) {
           await pause(2200);
           failed();
-          if ((await run<State>(STATE)).text === first.text) faults.push(`After “${label}”${at} nothing moves: the display stays the same for two seconds.`);
+          if ((await look()).text === first.text) faults.push(`After “${label}”${at} nothing moves: the display stays the same for two seconds.`);
           for (const next of (await run<string[]>(LIST)).filter((n) => /^(pause|stop|resume|reset)\b/i.test(n))) {
             await run(CLICK(next));
             await pause(400);
@@ -205,7 +211,7 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
         continue;
       }
       if (filled) {
-        const saved = await run<State>(STATE);
+        const saved = await look();
         if (!filled.named || (await run<boolean>(REFUSED))) continue;
         const now = saved.text.includes(SAMPLE);
         if (saved.layers > before.layers) {
@@ -214,7 +220,7 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
         }
         await go(false);
         failed();
-        const later = (await run<State>(STATE)).text.includes(SAMPLE);
+        const later = (await look()).text.includes(SAMPLE);
         if (now && !later && before.stored) faults.push(`What was saved with “${label}”${at} is gone when the page is opened again.`);
         else if (!now && later) faults.push(`What was saved with “${label}”${at} shows only after the page is opened again.`);
         else if (!now) {
@@ -224,7 +230,7 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
             if (found || Date.now() > until) break;
             await run(`${menu}.get(${JSON.stringify(other)})?.click()`);
             await pause(300);
-            found = (await run<State>(STATE)).text.includes(SAMPLE);
+            found = (await look()).text.includes(SAMPLE);
           }
           if (found) notes.push(`After “${label}”${at} and “${filled.word}”, the new name was to be seen only in another section.`);
           else faults.push(`What was entered with “${label}”${at} and “${filled.word}” is nowhere to be seen, also when the page is opened again.`);
@@ -233,7 +239,7 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
         if (after.text === before.text || after.layers > before.layers) continue;
         await go(false);
         failed();
-        if ((await run<State>(STATE)).text === before.text) faults.push(`What “${label}”${at} took away is back when the page is opened again.`);
+        if ((await look()).text === before.text) faults.push(`What “${label}”${at} took away is back when the page is opened again.`);
       }
     }
   }

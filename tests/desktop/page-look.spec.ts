@@ -67,6 +67,20 @@ test('Milo uses a page like a person: what is broken is named', async () => {
   expect(look.text).toContain('Buttons that changed nothing: “Weekly report”.');
 });
 
+test('what fades in, closes after its transition or is drawn frame by frame works as on the screen', async () => {
+  const look = await lookAt(`<!doctype html><title>Motion</title><style>@keyframes in{from{opacity:0}to{opacity:1}}.scrim{position:fixed;inset:0;background:#0006;animation:in .25s both}.scrim.out{opacity:0;transition:opacity .2s}.box{background:#fff;margin:80px;padding:20px;animation:in .4s both}</style>
+<main><b id="clock">25:00</b><button id="run">Start</button><button id="wipe">Delete essay</button><button id="add">Add item</button><ul id="list"></ul></main><script>
+let list=JSON.parse(localStorage.list||'["Essay"]');const keep=()=>{localStorage.list=JSON.stringify(list);draw()};const draw=()=>{document.getElementById('list').innerHTML=list.map((i)=>'<li>'+i+'</li>').join('')};keep();
+const ask=(html,yes)=>{const s=document.createElement('div');s.className='scrim';s.innerHTML='<div class="box"><h2>'+html+'</h2><button>'+yes+'</button></div>';document.body.append(s);return new Promise((r)=>{s.querySelector('button').onclick=()=>{r(s);s.style.animation='none';requestAnimationFrame(()=>requestAnimationFrame(()=>s.classList.add('out')));s.ontransitionend=()=>s.remove()}})};
+wipe.onclick=async()=>{await ask('Delete it?','Delete');list.shift();keep()};
+add.onclick=async()=>{const s=await ask('<input type="text">','Save');list.push(s.querySelector('input').value);keep()};
+run.onclick=()=>{const t=Date.now();(function f(){const n=1500-Math.floor((Date.now()-t)/1000);clock.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');requestAnimationFrame(f)})()};
+</script>`);
+  expect(look.faults).toEqual([]);
+  expect(look.text).not.toContain('stayed open');
+  expect(look.text).not.toContain('changed nothing');
+});
+
 test('dialogs without a role, a button that only leads to the timer, number fields and a phone layout chosen once', async () => {
   const plain = (broken: boolean) => `<!doctype html><title>Plain</title><style>.scrim{position:fixed;inset:0;background:rgba(0,0,0,.4)}.box{${broken ? '' : 'background:#fff;'}margin:80px;padding:20px}.night{background:#111;color:#eee}</style>
 <nav><button data-s="today">Today</button><button data-s="focus">Focus</button><button data-s="plan">Plan</button></nav><main id="m"></main>

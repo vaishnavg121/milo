@@ -201,6 +201,9 @@ export type AutoRun = {
   accounts: AutoAccounts;
   /** Models that an account turned out not to offer, as runtime/route/model. */
   excluded: string[];
+  /** How often each fault of the page came back after work on it. One that stays is reported, and holds up nothing. */
+  faultSeen?: Record<string, number>;
+  stuck?: string[];
   /** When and how often a model gave no answer: it comes back after a while. */
   failures?: Record<string, { at: number; times: number }>;
   status: AutoStatus;

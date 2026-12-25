@@ -124,6 +124,25 @@ test('a fault that Milo measured in the page: the lead cannot accept it, and pro
   }
 });
 
+test('a fault that stays whatever the agents do holds up nothing: the user reads about it', async () => {
+  const f = await autoFixture((t) => {
+    if (t.role === 'tester') return works;
+    if (t.role === 'worker') return Promise.all([good(t), writeFile(path.join(t.folder, 'index.html'), '<p>x</p>')]).then(() => 'Built.');
+    if (isPlan(t)) return plan('one');
+    if (/look at the whole product/.test(t.text)) return json({ verdict: 'good', reason: 'Fine.' });
+    return /Milo opens and uses the page: failed/.test(t.text) ? json({ verdict: 'fix', reason: 'Again.', prompt: 'FIX' }) : json({ verdict: 'accept', reason: 'Fine.' });
+  }, null, { look: async () => ({ text: 'seen', pictures: [], faults: ['a false alarm'] }) });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.ok(f.turns.filter((t) => t.role === 'worker').length <= 4);
+    assert.match(run.issues.join(), /still measures this[\s\S]*a false alarm/);
+  } finally {
+    await f.close();
+  }
+});
+
 test('two fixes, a new plan with a new lead, then the user is asked', async () => {
   const f = await autoFixture((t) => {
     if (t.role === 'worker') return bad(t);

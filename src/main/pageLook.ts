@@ -110,10 +110,12 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
     if (d.url.startsWith('file:')) problems.push(`Not loaded: ${name(d.url, root)}`);
     else away.add(`Not loaded: ${d.url.slice(0, 200)}`);
   });
-  const window = new BrowserWindow({ show: false, paintWhenInitiallyHidden: true, useContentSize: true, width: 1280, height: 800, webPreferences: { session: storage, sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true, backgroundThrottling: false } });
+  // Off-screen, a page draws its frames as if it were seen. In a merely hidden window, fades and frame-by-frame drawing stand still.
+  const window = new BrowserWindow({ show: false, useContentSize: true, width: 1280, height: 800, webPreferences: { offscreen: true, session: storage, sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true, backgroundThrottling: false } });
   try {
     const web = window.webContents;
     web.setAudioMuted(true);
+    web.setFrameRate(30);
     web.setWindowOpenHandler(() => ({ action: 'deny' }));
     web.on('will-navigate', (e) => e.preventDefault());
     web.on('will-prevent-unload', (e) => e.preventDefault());
@@ -162,7 +164,7 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
         if (kind === 'phone' && large > 60 && here < large / 4) poor.push({ where, large });
         words.set(where, here);
         for (const pair of await run<string[]>(OVERLAPS)) overlaps.push(`On a ${kind}, on ${where}: ${pair}`);
-        const image = await Promise.race([web.capturePage(undefined, { stayHidden: true }), late]);
+        const image = await Promise.race([web.capturePage(), late]);
         if (bare) await web.removeInsertedCSS(bare);
         window.setContentSize(width, height);
         await pause(200);
