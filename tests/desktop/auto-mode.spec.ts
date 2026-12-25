@@ -56,6 +56,12 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await page.getByRole('button', { name: 'Start the talk' }).click();
     const status = page.locator('.auto-status');
     await expect(status).toContainText('Your turn', { timeout: 20_000 });
+    // The project's folder cannot be changed under an unfinished project.
+    await page.locator('.chat-header').getByRole('button', { name: /^Project: / }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose project' });
+    await picker.getByRole('option', { name: /No project/ }).click();
+    await expect(picker.getByRole('alert')).toContainText('Auto Mode has an unfinished project');
+    await page.keyboard.press('Escape');
     expect(readFileSync(path.join(project, 'references', 'idea.md'), 'utf8')).toBe('A paper receipt.');
     await expect(page.locator('.attachment-chip')).toHaveCount(0);
     await shot('auto-talk');
@@ -206,6 +212,81 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(page.locator('.auto-status')).toContainText('Finished', { timeout: 60_000 });
     await expect(page.getByText('The prototype is ready for you to try.')).toHaveCount(2);
+  } finally {
+    await closeMilo(app).catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});
+
+test('Auto Mode: several agents at once, and a sign-in that holds up only its own step', async () => {
+  test.setTimeout(120_000);
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-auto-team-'));
+  const project = path.join(root, 'term planner');
+  await mkdir(project, { recursive: true });
+  await writeFile(path.join(project, 'README.md'), '# Term\n');
+  const fakes = installFakeClis(root);
+  const delay = (ms: number) => {
+    writeFileSync(path.join(fakes.codexDir, 'codex-state.json'), JSON.stringify({ log: fakes.codexState().log || [], signedIn: true, autoDelay: ms }));
+    writeFileSync(path.join(fakes.claudeDir, 'claude-state.json'), JSON.stringify({ log: fakes.claudeState().log || [], loggedIn: true, autoDelay: ms }));
+  };
+  delay(1500);
+  const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1' };
+  const app = await electron.launch({ args: ['.', ...(shots ? ['--force-device-scale-factor=2'] : [])], env });
+  try {
+    const page = await app.firstWindow();
+    const shot = async (name: string) => {
+      if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
+    };
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, project);
+    await page.evaluate(async () => {
+      const r = await (window as any).milo.invoke('workspace.open', {});
+      if (!r.ok) throw Error(r.error);
+    });
+    await page.getByRole('button', { name: 'Work', exact: true }).click();
+    await page.getByRole('button', { name: 'Auto', exact: true }).click();
+    await page.getByRole('radio', { name: 'Quick' }).check();
+    await page.getByLabel('Project statement').fill('A term planner in parts.');
+    const openCode = page.getByRole('checkbox', { name: /OpenCode’s free models may help/ });
+    if (await openCode.isVisible()) await openCode.uncheck();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    const board = page.getByRole('region', { name: 'Working now' });
+    const builders = board.getByRole('article', { name: /^Builder/ });
+    await expect(builders).toHaveCount(1, { timeout: 30_000 });
+    delay(6000);
+    await expect(builders).toHaveCount(2, { timeout: 40_000 });
+    await expect(board).toContainText('The week part');
+    await expect(board).toContainText('The marks part');
+    const signIns = page.getByRole('region', { name: 'Sign-ins' });
+    await expect(signIns).toContainText('Cloud Notes needs your sign-in');
+    await shot('auto-team');
+    await builders.first().getByRole('button', { name: /^More for/ }).click();
+    await expect(page.getByRole('menuitem', { name: 'Change model' })).toBeInViewport({ ratio: 1 });
+    await shot('auto-team-menu');
+    await page.keyboard.press('Escape');
+    // Held by the user: the other one goes on.
+    await builders.first().getByRole('button', { name: 'Pause step' }).click();
+    const rests = board.getByRole('article', { name: /^Paused by you/ });
+    await expect(rests).toBeVisible();
+    await expect(builders).toHaveCount(1);
+    delay(300);
+    await rests.getByRole('button', { name: 'Go on' }).click();
+    // Only the step that needs the account is left, and Milo says so.
+    const status = page.locator('.auto-status');
+    await expect(status).toContainText('Your turn', { timeout: 40_000 });
+    expect(existsSync(path.join(project, 'week.js')) && existsSync(path.join(project, 'marks.js'))).toBe(true);
+    expect(existsSync(path.join(project, 'cloud.js'))).toBe(false);
+    await shot('auto-login');
+    await signIns.getByRole('button', { name: 'Enter its values' }).click();
+    await signIns.getByLabel('NOTES_URL').fill('https://notes.example/1');
+    await signIns.getByRole('button', { name: 'Save and go on' }).click();
+    await expect(signIns).toHaveCount(0);
+    await expect(status).toContainText('Finished', { timeout: 40_000 });
+    expect(existsSync(path.join(project, 'cloud.js'))).toBe(true);
+    expect(readFileSync(path.join(project, '.env'), 'utf8')).toContain('NOTES_URL');
+    expect(readFileSync(path.join(project, '.gitignore'), 'utf8')).toContain('.env');
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

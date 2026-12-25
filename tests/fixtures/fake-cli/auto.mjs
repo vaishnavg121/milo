@@ -7,7 +7,26 @@ const files = (cwd, name, right) => [
   { path: path.join(cwd, `${name}.js`), content: `exports.${name} = (a, b) => ${right ? 'a + b' : 'a - b'};\n` },
   { path: path.join(cwd, `${name}.test.js`), content: `const { ${name} } = require('./${name}.js');\nrequire('node:test')('${name} adds', () => require('node:assert').equal(${name}(2, 3), 5));\n` },
 ];
+/** A project whose parts can be built at the same time, and one that waits for a sign-in. */
+const PARTS = ['base', 'week', 'marks', 'cloud'];
+function teamAnswer(text, cwd) {
+  if (/# Now: plan/.test(text)) {
+    const steps = PARTS.map((name) => ({ ...step(`The ${name} part`, name), files: [`${name}.js`, `${name}.test.js`], after: name === 'base' ? [] : [1], login: name === 'cloud' ? { service: 'Cloud Notes', url: 'https://cloud-notes.invalid/', why: 'Your notes are kept there.', values: [{ name: 'NOTES_URL', about: 'Settings, Address' }] } : null }));
+    return { files: [], text: json({ summary: 'A term planner in parts.', features: ['See the week'], design: 'Calm.', acceptance: ['All parts work'], assumptions: [], howToRun: 'Run node week.js.', steps, prompt: 'TEAMPART base.' }) };
+  }
+  if (/# Now: judge/.test(text)) {
+    const freed = [...(text.match(/These steps can start then[^\n]*/)?.[0] || '').matchAll(/(\d+)\. “The (\w+) part”/g)];
+    const next = text.match(/next step, “The (\w+) part”/)?.[1];
+    return { files: [], text: json({ verdict: 'accept', reason: 'It does what was asked.', prompt: next ? `TEAMPART ${next}.` : '', prompts: Object.fromEntries(freed.map((m) => [m[1], `TEAMPART ${m[2]}.`])) }) };
+  }
+  const part = text.match(/TEAMPART (\w+)/)?.[1];
+  return part ? { files: files(cwd, part, true), text: `I wrote ${part}.js and its test.` } : null;
+}
 export function autoAnswer(text, cwd) {
+  if (/TEAMPART|term planner in parts|The \w+ part”/.test(text) && !/You are the tester|look at the whole product/.test(text)) {
+    const answer = teamAnswer(text, cwd);
+    if (answer) return answer;
+  }
   if (/You are the tester in Milo Auto Mode/.test(text))
     return { files: [], text: json({ works: true, summary: 'I ran it with several amounts, also zero and a negative one. All results were right.', issues: [{ title: 'No thousands separator', detail: '', severity: 'minor' }] }) };
   if (/# Now: (start the talk|answer the user)/.test(text)) {

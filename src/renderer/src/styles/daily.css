@@ -103,9 +103,7 @@ html[data-theme='light'] textarea {
 .clean-conversation .chat-header h1 {
   font-size: 17px;
 }
-.chat-context-line > select,
-.chat-context-line > .button,
-.project-context {
+.chat-context-line > .button {
   font-size: 12px;
 }
 .interface-mode button,

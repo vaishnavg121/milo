@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { Repository } from './database';
 import { selectedDirectory } from './policy';
-import type { ConversationProject, ProjectChoice, ProjectTarget } from '../shared/conversationProject';
+import { projectFolderName, type ConversationProject, type ProjectChoice, type ProjectTarget } from '../shared/conversationProject';
 import { HandoffService } from './handoffService';
 import { DEFAULT_SIDE_CONFIG, type SideChatConfig } from '../shared/sideChat';
 
@@ -82,11 +82,58 @@ export class ConversationProjects {
     return { projects, folders, unlinked: snapshot.projects.filter((p) => !p.directory).map((p) => ({ id: p.id, name: p.name })) };
   }
 
-  /** Change the conversation's project. Refused while its agent works; native sessions do not move. */
-  set(chatId: string, target: ProjectTarget): ConversationProject {
+  /** Refuses a change of project where one is not possible now. */
+  private changeable(chatId: string) {
     if (this.parentOf(chatId)) throw new Error('A side conversation uses its main conversation’s project.');
     const busy = this.deps.busy(chatId);
     if (busy) throw new Error(`${busy} Let it finish or stop it before changing this conversation’s project, or start a new conversation.`);
+  }
+
+  /**
+   * A new project with a new folder of its own inside `location`, used by this conversation. A folder
+   * that already holds something is never taken over: the user opens it instead.
+   */
+  create(chatId: string, name: string, location: string): ConversationProject {
+    this.changeable(chatId);
+    const folder = projectFolderName(name);
+    if (!folder) throw new Error('Use letters or numbers in the project’s name.');
+    mkdirSync(location, { recursive: true });
+    const directory = path.join(selectedDirectory(location), folder);
+    const existed = existsSync(directory);
+    if (existed && (!statSync(directory).isDirectory() || readdirSync(directory).length))
+      throw new Error(`“${folder}” already exists in this place and is not empty. Choose another name, or use Open folder… to work in it.`);
+    if (!existed) mkdirSync(directory);
+    try {
+      const root = selectedDirectory(directory);
+      const known = this.repo.snapshot().projects.find((p) => p.directory && same(p.directory, root));
+      return this.set(chatId, { kind: 'project', projectId: (known || this.repo.createProject(name, '', root)).id });
+    } catch (error) {
+      // Only the empty folder made a moment ago; rmdir refuses anything else.
+      if (!existed && !this.repo.snapshot().projects.some((p) => p.directory && same(p.directory, directory)))
+        try {
+          rmdirSync(directory);
+        } catch {
+          /* it stays, empty */
+        }
+      throw error;
+    }
+  }
+
+  /** A conversation started from a project works in that project's folder. */
+  adopt(chatId: string, projectId: string | null) {
+    if (!projectId) return;
+    const now = this.get(chatId);
+    if (now.kind !== 'none' || now.source !== 'default' || !this.repo.project(projectId).directory) return;
+    try {
+      this.set(chatId, { kind: 'project', projectId });
+    } catch {
+      /* the folder is missing: the project picker says so */
+    }
+  }
+
+  /** Change the conversation's project. Refused while its agent works; native sessions do not move. */
+  set(chatId: string, target: ProjectTarget): ConversationProject {
+    this.changeable(chatId);
     const before = this.get(chatId);
     let next: Stored;
     let projectId: string | null = null;

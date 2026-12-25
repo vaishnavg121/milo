@@ -5,13 +5,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { ConversationProjects } from '../../src/main/conversationProjects';
 import { HubService } from '../../src/main/hubService';
-import { projectKey } from '../../src/shared/conversationProject';
+import { projectFolderName, projectKey } from '../../src/shared/conversationProject';
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.email=fixture@example.invalid', '-c', 'user.name=Fixture', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
@@ -284,4 +284,72 @@ test('agents run in the conversation’s project: no project → its own empty f
   } finally {
     await f.close();
   }
+});
+
+test('a new project gets a folder of its own; nothing existing is taken over, and a refusal leaves nothing behind', async () => {
+  const { root, repo, projects, state } = await setup();
+  try {
+    const place = path.join(root, 'Milo Projects');
+    const a = repo.createChat('A').id;
+    const made = projects.create(a, 'Budget: 2027?', place);
+    assert.equal(made.kind === 'folder' && made.name, 'Budget: 2027?');
+    assert.deepEqual(readdirSync(place), ['Budget 2027']);
+    assert.equal(repo.chat(a).chat.projectId, made.kind === 'folder' && made.projectId);
+    // A folder with something in it stays as it is.
+    await writeFile(path.join(place, 'Budget 2027', 'mine.txt'), 'x');
+    const b = repo.createChat('B').id;
+    assert.throws(() => projects.create(b, 'Budget 2027', place), /already exists.*not empty/);
+    assert.equal(projects.get(b).kind, 'none');
+    // Refused while an agent works: no folder and no project appear.
+    state.busy = 'Codex is still working on this conversation.';
+    assert.throws(() => projects.create(b, 'Later', place), /still working/);
+    state.busy = null;
+    assert.throws(() => projects.create(b, '???', place), /letters or numbers/);
+    assert.deepEqual(readdirSync(place), ['Budget 2027']);
+    assert.equal(repo.snapshot().projects.length, 1);
+    // An empty folder may be used, and never makes a second project of the same folder.
+    await mkdir(path.join(place, 'Empty'));
+    projects.create(b, 'Empty', place);
+    projects.create(a, 'Empty', place);
+    assert.equal(repo.snapshot().projects.filter((p) => p.name === 'Empty').length, 1);
+  } finally {
+    try { repo.close(); } catch {}
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a chat started from a project works in its folder; an explicit choice is kept', async () => {
+  const { root, repo, projects } = await setup();
+  try {
+    const one = path.join(root, 'one');
+    await mkdir(one);
+    const linked = repo.createProject('One', '', one).id;
+    const bare = repo.createProject('Idea', '', null).id;
+    const a = repo.createChat('A', linked).id;
+    projects.adopt(a, linked);
+    const now = projects.get(a);
+    assert.equal(now.kind === 'folder' && now.projectId, linked);
+    const b = repo.createChat('B', bare).id;
+    projects.adopt(b, bare);
+    assert.deepEqual(projects.get(b), { kind: 'none', source: 'default' });
+    const c = repo.createChat('C').id;
+    projects.set(c, { kind: 'none' });
+    projects.adopt(c, linked);
+    assert.equal(projects.get(c).kind, 'none');
+  } finally {
+    try { repo.close(); } catch {}
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('folder names that Windows accepts', () => {
+  assert.equal(projectFolderName('  My   app  '), 'My app');
+  assert.equal(projectFolderName('a/b\\c:d*'), 'a b c d');
+  assert.equal(projectFolderName('..'), '');
+  assert.equal(projectFolderName('../../etc'), 'etc');
+  assert.equal(projectFolderName('Notes...'), 'Notes');
+  assert.equal(projectFolderName('con'), 'con project');
+  assert.equal(projectFolderName('AUX.txt'), 'AUX project');
+  assert.equal(projectFolderName('पैसा 💰'), 'पैसा 💰');
+  assert.ok(projectFolderName('x'.repeat(79) + ' y').length <= 80);
 });

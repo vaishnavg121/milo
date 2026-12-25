@@ -109,7 +109,7 @@ if (args[0] === '--version') {
             const answer = await ask('item/commandExecution/requestApproval', { threadId, turnId, itemId: 'ap1', command: 'git push', cwd, reason: 'Publish', startedAtMs: Date.now() });
             log('auto-push:' + answer?.decision);
           }
-          await new Promise((r) => setTimeout(r, Number(read().autoDelay) || 0));
+          for (let left = Number(read().autoDelay) || 0; left > 0 && !turn.interrupted; left -= 100) await new Promise((r) => setTimeout(r, Math.min(left, 100)));
           if (turn.interrupted) return note('turn/completed', { turn: { id: turnId, items: [], status: 'interrupted' } });
           note('thread/tokenUsage/updated', { tokenUsage: { last: { inputTokens: 9000, outputTokens: 200 }, total: { totalTokens: 9200 }, modelContextWindow: 100000 } });
           await say([auto.text]);

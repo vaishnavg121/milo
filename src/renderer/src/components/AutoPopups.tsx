@@ -52,7 +52,7 @@ function Popup({ item, close, open }: { item: Item; close: () => void; open: () 
       <Icon size={16} aria-hidden="true" />
       <button type="button" className="auto-popup-body" onClick={open} title={`Open ${item.project}`}>
         <strong>{WORD[item.kind] ? `${WORD[item.kind]}: ` : ''}{item.title}</strong>
-        {item.text && <span>{item.text}</span>}
+        {item.text && item.kind !== 'start' && <span>{item.text}</span>}
       </button>
       <button type="button" className="auto-popup-close" onClick={close} aria-label="Dismiss"><X size={14} aria-hidden="true" /></button>
     </article>

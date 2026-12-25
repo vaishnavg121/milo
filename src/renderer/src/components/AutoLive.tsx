@@ -13,9 +13,10 @@ const COST = ['Free', 'Low cost', 'Moderate cost', 'High cost', 'Last resort'];
 /** Everyone who works right now, side by side, with what the user can do about each. */
 export function LiveBoard({ chatId, view, run, act, openChat }: { chatId: string; view: AutoView; run: AutoRun; act: Act; openChat: (id: string) => void }) {
   const [choosing, setChoosing] = useState<{ step: AutoStep | null } | null>(null);
-  const working = run.status === 'working' ? view.live : [];
   const build = run.steps.filter((s) => s.kind === 'build' && s.status !== 'replaced');
   const stepOf = (id: string | null) => run.steps.find((s) => s.id === id) || null;
+  // An agent the user just paused may need a moment to end; its step already shows as paused.
+  const working = run.status === 'working' ? view.live.filter((l) => l.role !== 'worker' || !(stepOf(l.stepId)?.held || stepOf(l.stepId)?.mine)) : [];
   const step = (s: AutoStep, action: 'hold' | 'go' | 'take' | 'back') => void act(() => request('auto.step', { chatId, stepId: s.id, action }));
   const resting = ['finished', 'stopped'].includes(run.status) ? [] : build.filter((s) => (s.held || s.mine) && ['waiting', 'working'].includes(s.status));
   const checks = run.status === 'working' ? view.checking : [];
@@ -124,6 +125,8 @@ export function Logins({ chatId, run, act }: { chatId: string; run: AutoRun; act
 function Login({ chatId, login, waits, act }: { chatId: string; login: AutoLogin; waits: string[]; act: Act }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [opened, setOpened] = useState(false);
+  const asks = login.values.length > 0;
+  const [writing, setWriting] = useState(false);
   const send = (action: 'open' | 'done' | 'skip') => act(() => request('auto.login', { chatId, loginId: login.id, action, ...(action === 'done' ? { values } : {}) }));
   return (
     <article>
@@ -131,7 +134,7 @@ function Login({ chatId, login, waits, act }: { chatId: string; login: AutoLogin
         <strong>{login.service} needs your sign-in</strong>
         <p>{login.why} Do it whenever it suits you: only {waits.map((w) => `“${w}”`).join(', ')} waits for it.</p>
       </div>
-      {login.values.length > 0 && (
+      {asks && writing && (
         <div className="auto-login-values">
           {login.values.map((v) => (
             <label key={v.name}>
@@ -144,8 +147,8 @@ function Login({ chatId, login, waits, act }: { chatId: string; login: AutoLogin
         </div>
       )}
       <footer>
-        <Button type="button" variant={opened ? 'secondary' : 'primary'} onClick={() => void send('open').then((ok) => ok && setOpened(true))}>Open {login.service}</Button>
-        <Button type="button" variant={opened ? 'primary' : 'secondary'} onClick={() => void send('done').then((ok) => ok && setValues({}))}>{login.values.length ? 'Save and go on' : 'I am signed in'}</Button>
+        <Button type="button" variant={opened ? 'secondary' : 'primary'} onClick={() => void send('open').then((ok) => { if (!ok) return; setOpened(true); setWriting(true); })}>Open {login.service}</Button>
+        <Button type="button" variant={opened ? 'primary' : 'secondary'} onClick={() => (asks && !writing ? setWriting(true) : void send('done').then((ok) => ok && setValues({})))}>{!asks ? 'I am signed in' : writing ? 'Save and go on' : 'Enter its values'}</Button>
         <Button type="button" variant="ghost" onClick={() => void send('skip')}>Go on without it</Button>
       </footer>
     </article>
