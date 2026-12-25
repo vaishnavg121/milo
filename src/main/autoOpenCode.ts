@@ -340,3 +340,10 @@ export function autoAgents(cli: Cli, openCode: AutoOpenCode): AutoAgents {
     leave: (folder) => openCode.leave(folder),
   };
 }
+
+/** What an agent does right now, in a few words: paths as they are in the project, not on this computer. */
+export function nowDoing(doing: string | null | undefined, root: string | null) {
+  let now = (doing || '').replace(/^Its latest step: /, '').replace(/ \[(completed|in_progress|running|inProgress)\]$/, '');
+  if (root) for (const p of [`${root}${path.sep}`, `${root.replaceAll('\\', '/')}/`]) now = now.replaceAll(p, '');
+  return now;
+}

@@ -11,6 +11,7 @@ import {
   GitBranch,
   MessagesSquare,
   LayoutDashboard,
+  Users,
 } from 'lucide-react';
 import { RightDock, type DockTab } from '../components/RightDock';
 import { SideChatPanel, askSideChat } from '../components/SideChatPanel';
@@ -24,6 +25,8 @@ import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from '../components/AttachmentTray';
 import { AutoTextarea } from '../components/AutoTextarea';
+import { MentionHint, TeamBoard, TeamDialog, useTeam } from '../components/TeamStrip';
+import { readMentions } from '../../../shared/team';
 import { AutoPanel, useAuto } from '../components/AutoPanel';
 import { AgentPanel } from '../components/AgentPanel';
 import type { RuntimeControl } from '../components/SessionToolbar';
@@ -48,6 +51,9 @@ export function ChatView({
 }) {
   const { data, attempt, refresh, notify } = useMilo();
   const auto = useAuto(id);
+  const team = useTeam(id);
+  const [planning, setPlanning] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [detail, setDetail] = useState<ChatDetail | null>(null),
     [text, setText] = useState(''),
     [error, setError] = useState(''),
@@ -190,6 +196,15 @@ export function ChatView({
       setBusy(false);
     }
   }
+  /** "@Codex …" and "@Claude …" in the message box: each agent gets its part, and the main agent is not asked. */
+  const mentioned = auto.view?.parent ? null : readMentions(text);
+  async function startTeam() {
+    if (!mentioned || starting) return;
+    setStarting(true);
+    const message = text;
+    if (await team.act(() => request('team.start', { chatId: id, tasks: mentioned, message }))) setText((now) => (now === message ? '' : now));
+    setStarting(false);
+  }
   if (!detail) return <div className="view-loading">{error || 'Opening conversation…'}</div>;
   const { chat, messages } = detail;
   const agentChat = messages.some((m) => m.agentId);
@@ -302,6 +317,11 @@ export function ChatView({
             >
               <MessagesSquare size={16} />
             </IconButton>
+            {!auto.open && !auto.view?.parent && (chat.agentSessionId || useAI) && (
+              <IconButton label="Several agents at once" title="Several agents at once: give each its own task. You can also write @Codex … @Claude … in the message box." className="toolbar-panel-button" onClick={() => setPlanning(true)}>
+                <Users size={16} />
+              </IconButton>
+            )}
             <IconButton
               ref={hubButton}
               label="Workspace hub"
@@ -436,6 +456,23 @@ export function ChatView({
           <AutoPanel chatId={id} auto={auto} messages={messages} openChat={opened} reload={async () => { setDetail(await request('chat.get', { id })); await refresh(); }} />
         ) : chat.agentSessionId || useAI ? (
           <ChatScope.Provider value={id}>
+            <TeamBoard chatId={id} team={team} openChat={opened} />
+            <div
+              className="team-scope"
+              onSubmitCapture={(e) => {
+                if (!mentioned || !(e.target as HTMLElement).matches('.agent-configuration, .agent-composer')) return;
+                e.preventDefault();
+                e.stopPropagation();
+                void startTeam();
+              }}
+              onKeyDownCapture={(e) => {
+                // The main agent may be at work, when its own box does not send.
+                if (!mentioned || e.key !== 'Enter' || e.nativeEvent.isComposing || !(e.target as HTMLElement).matches('textarea') || !(e.ctrlKey || (data.preferences.sendWithEnter && !e.shiftKey))) return;
+                e.preventDefault();
+                e.stopPropagation();
+                void startTeam();
+              }}
+            >
             <AgentPanel
               initialChoice={detail.pendingConfiguration || undefined}
               chatId={id}
@@ -447,6 +484,9 @@ export function ChatView({
               openChat={opened}
               archivedMessages={messages}
             />
+            </div>
+            {mentioned && <MentionHint tasks={mentioned} mode={mode} busy={starting} start={() => void startTeam()} choose={() => setPlanning(true)} />}
+            {planning && <TeamDialog chatId={id} mode={mode} first={text} team={team} close={() => setPlanning(false)} started={() => { setPlanning(false); setText(''); }} />}
           </ChatScope.Provider>
         ) : (
           <>

@@ -27,11 +27,13 @@ export type AgentCardProps = {
   output?: string;
   /** Sends the agent a word while it works. */
   guide?: (text: string) => Promise<boolean>;
+  /** The name of that button. */
+  guideLabel?: string;
   children?: ReactNode;
 };
 
 /** One agent at work: what it does right now, what it did before, and what one can do about it. Auto Mode and chats share it. */
-export function AgentCard({ runtime, role, who, task, busy, startedAt, doing, before = [], files = [], contextPercent, tags = [], output, guide, children }: AgentCardProps) {
+export function AgentCard({ runtime, role, who, task, busy, startedAt, doing, before = [], files = [], contextPercent, tags = [], output, guide, guideLabel = 'Guide', children }: AgentCardProps) {
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -78,13 +80,13 @@ export function AgentCard({ runtime, role, who, task, busy, startedAt, doing, be
             void send();
           }}
         >
-          <input ref={field} aria-label={`Tell ${who}`} value={text} onChange={(e) => setText(e.target.value)} placeholder="It stops, reads this and goes on…" onKeyDown={(e) => e.key === 'Escape' && setWriting(false)} />
-          <button className="button button-primary" disabled={sending || !text.trim()}>Tell it</button>
+          <input ref={field} aria-label={`Tell ${who}`} value={text} onChange={(e) => setText(e.target.value)} placeholder={busy ? 'It stops, reads this and goes on…' : 'Its next task…'} onKeyDown={(e) => e.key === 'Escape' && setWriting(false)} />
+          <button className="button button-primary" disabled={sending || !text.trim()}>{busy ? 'Tell it' : 'Send'}</button>
         </form>
       ) : (
         (children || guide) && (
           <footer>
-            {guide && <button type="button" className="button button-secondary" onClick={() => setWriting(true)}>Guide</button>}
+            {guide && <button type="button" className="button button-secondary" onClick={() => setWriting(true)}>{guideLabel}</button>}
             {children}
           </footer>
         )

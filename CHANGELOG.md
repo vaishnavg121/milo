@@ -13,7 +13,14 @@
 - Make the final tester go through every point of the agreed list.
 - Read an agent's answer despite small slips in its format, instead of asking for the whole plan again. Problems that the final test finds always get a step.
 - Let free models search the project's files, and try one again later that gave no answer.
-- Look at the whole product before the final test. For a web page, Milo takes pictures at desktop and phone width, and the primary agent can ask for up to two rounds of polish.
+- Look at the whole product before the final test. For a web page, Milo takes pictures at desktop and phone width, and the primary agent can ask for one round of polish.
+- Use far less of your plans in Auto Mode. Milo tests every model on something tiny, keeps the scores, and gives each step to the cheapest model that can do it. Stronger ones build where it clearly shows in the result, and the most costly ones are a last resort.
+- Set how much of your weekly plan a project may use (15% per service at first). Milo asks before it goes over, and can go on with free models instead.
+- Build several steps at the same time: up to three agents work on separate files, each in a copy of the project, and Milo joins and tests their work.
+- Watch every agent live on its own card: what it does this moment, its files, model, cost and time. Tell one something, pause its step, change its model or take it over, while the others go on.
+- See a popup when a step starts, finishes or needs you, wherever you are in Milo.
+- Sign in to services that a project needs, such as Supabase, in Milo's browser whenever it suits you. Only the step that needs it waits.
+- Ask several agents at once in any conversation: "@Codex fix the header. @Claude write its tests." In Chat they read and answer. In Work each one changes its own copy of the project, and you look at the changes and add them with one click.
 - See who is on the project: the primary agent and why it was chosen, who works now, on what and for how long, the check that Milo is running with its output, the page as it looks right now, and everyone who has helped.
 - Show the project's page in Milo's own browser as soon as there is one, and bring it up to date after each step.
 - Keep the page that agents build in a browser session of its own: it never sees the sites you are signed in to.

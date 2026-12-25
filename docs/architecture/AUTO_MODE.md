@@ -10,8 +10,8 @@ The owner's decisions (2026-12-24): there are two ways to start. In **Quick**, t
 1. **Plan.** Jev picks the lead (read-only Chat mode). It reads the folder and answers with steps, a check for each, and the first prompt, as JSON. It also fixes the design in exact values, the features and what must be true at the end (`acceptance`); workers get the design word for word, the tester the acceptance list. In Discuss first the run rests with `awaiting: 'approval'`; whatever the user says there changes the plan, and `auto.next` is their yes.
 2. **Work.** Jev picks a model and thinking level for the step. The worker runs in Work mode in a conversation of its own.
 3. **Check.** Milo runs the step's checks (`autoChecks.ts`): one simple command, or a file that must exist. An agent's word is never enough.
-4. **Review.** The lead sees the report and the real output, and accepts, writes a fix prompt, or plans differently. Milo refuses an accept while a check fails. After two fixes a new lead takes over; after one new plan the user is asked.
-5. **Polish.** The lead looks at the whole product as its designer and may ask for one more step, twice for a web page, once for something else in Discuss first, never in Quick without a page. All earlier checks run again after it.
+4. **Review.** The lead sees the report and the real output, and accepts, writes a fix prompt, or plans differently. Milo refuses an accept while a check fails. After its fixes are used up a new lead takes over; after one new plan the user is asked.
+5. **Polish.** The lead looks at the whole product as its designer and may ask for one more step, once. All earlier checks run again after it.
 6. **Test.** All checks run again. Agents have no browser, so Milo opens a web page once, unseen and closed off (`pageLook.ts`), and tells them its text and errors, with pictures at 1280 and 390 pixels wide in `.milo` (a folder that ignores itself in Git). It also clicks up to five of the page's own tabs and menu entries and takes pictures there, and it measures faults: ignored styles (`pageCss.ts`), script errors, missing files, overlaps and sideways scrolling. Then it uses the page with fresh storage (`pageTry.ts`, at most 80 seconds): it clicks buttons, saves forms with sample values and opens the page again. Each fault counts as a failed check of the step, a reason for a polish step and a problem in the final test, whatever the agents say. When no fixes are left, a page fault alone does not stop the project. A fault that Milo measured more than three times is told to the user at the end instead of asked for again, as Milo can be wrong too. The window is off-screen, not hidden: a hidden one draws no frames, so fades and frame-by-frame drawing would stand still. The lead gets the same look at every step's review and in the polish round. A tester, a model that built none of it while there is one, uses the prototype and answers for each point of the acceptance list; a shorter answer is asked for again once. Blockers go back to planning, up to two rounds.
 7. **Finish.** The result, how to run it, the evidence, known problems and assumptions are written into the conversation. Feedback starts at step 1 again, without a new approval.
 
@@ -20,6 +20,30 @@ The owner's decisions (2026-12-24): there are two ways to start. In **Quick**, t
 - **Files.** `AttachmentService.copyInto` copies attachments to `references/` in the project and never replaces a file. Every agent reads them there by itself, whichever service it belongs to.
 - **Git** (`autoGit.ts`). Before the first change, Milo starts a history in a folder that has none, or a branch `milo/auto-…` in one that has. It stays out of a folder with uncommitted changes, of a part of a larger repository, and of a computer where Git has no name and email. After each accepted step it commits the files that the agents changed, with hooks off, never `.env` or key files, and never pushes. If someone changes the branch meanwhile, it stops saving.
 - **Browser** (`autoPreview.ts`). Milo's browser opens web addresses only, so a small server on 127.0.0.1 shows the folder of the page: it only reads, checks the host name, and serves nothing hidden or outside. The tab has a session of its own (`persist:milo-project`), apart from the browser's, which can hold the user's sign-ins. The screen opens it the first time a page appears during a run.
+
+## Little usage, good results
+
+The owner's rule (2026-12-25): the best result for the least usage. Costly models are used rarely, but from the start where a little extra clearly improves the product (`matters` on a step).
+
+- **Small test** (`autoScores.ts`). Every free model does one tiny task per project, Codex and Claude models once ever. Milo measures the result; real work changes the score afterwards. Jev sees the points and the cost of each candidate.
+- **Cost** (`costOf` in `autoRouter.ts`): 0 free to 4 last resort. At most two turns per project go to cost 4 or to extra-high thinking.
+- **Budget** (`autoBudget.ts`). A share of the weekly limit per service, 15% unless the user changes it. Reaching it rests the run with `awaiting: 'budget'`: allow more, or go on with free models.
+- **Short contexts.** Workers get a map of the project (`autoMap.ts`) and their own files. A failed check goes back to the same worker without a turn of the lead. After one failed fix another model takes over.
+- The lead does not build, a builder never judges, and a step that changed nothing is not done.
+
+## Several agents at once
+
+Each step names its files and the steps it needs (`after`). Up to three steps that share no file run together, each in a Git worktree outside the project (`autoPlaces.ts`). An accepted step is put on top of the others' work, checked again if the project moved, and joined one at a time. Where lines clash, its agent brings both together. Without Git, steps run one after another.
+
+The user can guide, pause or take over one step, or change its model, while the others go on (`auto.guide`, `auto.step`, `auto.model`).
+
+## Sign-ins
+
+A step may name an account it needs (`login`). Milo opens the page in the user's own browser session, which agents cannot see, and only that step waits. Values the user enters go to `.env`, which Milo first adds to `.gitignore`; no agent, log or message gets them.
+
+## In ordinary conversations
+
+`teamService.ts` runs up to four agents beside the main one, from "@Codex … @Claude …" in the message box or the dialog. Each has its own hidden conversation. In Chat mode they only read. In Work mode each has a full copy of the project as it is, uncommitted work included (`teamCopy.ts`), with a small Git history of its own; the user's history is never touched. **Add to project** merges the changes as uncommitted ones, all or none. Files that an agent removed are only named. The main agent hears the others' answers with its next turn. `AgentCard.tsx` is shared with Auto Mode.
 
 ## Who decides what
 
@@ -33,7 +57,7 @@ Agents never have to work out where things stand. Milo writes a short handoff fr
 
 ## OpenCode
 
-`autoOpenCode.ts` runs a second OpenCode program for the project folder, so the session the user has open is not touched; it ends when no run is active. It does steps and tests. It leads only with "Use free models only", or when neither Codex nor Claude Code is signed in: its Chat mode has no tools, so an OpenCode lead runs in Work mode with `readOnly`, which refuses every edit and command. Only models that cost nothing by OpenCode's price list, can use tools and belong to a provider the user set up are offered, six at most. Listed models are often silent, so all are asked first, at once, to list the folder: only those that do it within 20 seconds count, for the next 30 minutes. The switch next to Start is on at first and says that code goes to those providers. A model that fails is left out for the rest of the run; the others stay. A request that needs the user is rejected with a reason, after which OpenCode goes on with its turn.
+`autoOpenCode.ts` runs a second OpenCode program for the project folder, so the session the user has open is not touched; it ends when no run is active. It does steps and tests. It leads only with "Use free models only", or when neither Codex nor Claude Code is signed in: its Chat mode has no tools, so an OpenCode lead runs in Work mode with `readOnly`, which refuses every edit and command. Only models that cost nothing by OpenCode's price list, can use tools and belong to a provider the user set up are offered, 24 at most, and up to three programs run at once, one per folder. Listed models are often silent, so all are asked first, at once, to list the folder: only those that do it within 20 seconds count, for the next 30 minutes. The switch next to Start is on at first and says that code goes to those providers. A model that fails is left out for the rest of the run; the others stay. A request that needs the user is rejected with a reason, after which OpenCode goes on with its turn.
 
 ## Permissions without the user
 

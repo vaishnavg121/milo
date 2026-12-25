@@ -475,7 +475,7 @@ function Desktop() {
         />
       )}
       {search && <SearchDialog close={() => setSearch(false)} navigate={setRoute} />}
-      <AutoPopups open={(id) => { void request('auto.open', { chatId: id, open: true }); setRoute({ page: 'chat', id }); }} />
+      <AutoPopups open={(id, team) => { if (!team) void request('auto.open', { chatId: id, open: true }); setRoute({ page: 'chat', id }); }} />
     </div>
   );
 }

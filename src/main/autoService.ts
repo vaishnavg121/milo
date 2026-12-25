@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { Repository } from './database';
 import type { TurnResult, Unattended } from './cliRuntimeService';
 import type { AutoAgents } from './autoOpenCode';
+import { nowDoing } from './autoOpenCode';
 import type { ConversationProjects } from './conversationProjects';
 import { AutoRouter, costOf, describeModel, newest, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
 import { AutoScores, judge, noAnswer, TRYOUT, tryoutFolder } from './autoScores';
@@ -265,10 +266,8 @@ export class AutoService {
   /** What the working agent does, and what it did just before, as this screen has seen it. */
   private doing(kept: Working): AutoLive {
     const { refused: _refused, parent: _parent, guide: _guide, drop: _drop, read: _read, ...live } = kept;
-    let now = (this.deps.cli.live(live.chatId)?.doing || 'Thinking').replace(/^Its latest step: /, '').replace(/ \[(completed|in_progress|running|inProgress)\]$/, '');
-    // Paths as they are in the project, not on this computer.
     const root = this.folder(live.chatId);
-    if (root) for (const p of [`${root}${path.sep}`, `${root.replaceAll('\\', '/')}/`]) now = now.replaceAll(p, '');
+    const now = nowDoing(this.deps.cli.live(live.chatId)?.doing, root) || 'Thinking';
     if (now !== kept.doing) {
       if (kept.doing && kept.doing !== 'Thinking') kept.before = [kept.doing, ...kept.before].slice(0, 5);
       kept.doing = now;

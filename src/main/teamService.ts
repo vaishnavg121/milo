@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { Repository } from './database';
 import type { ConversationProjects } from './conversationProjects';
-import type { AutoAgents } from './autoOpenCode';
+import { nowDoing, type AutoAgents } from './autoOpenCode';
 import type { TurnResult, Unattended } from './cliRuntimeService';
 import type { HandoffService } from './handoffService';
 import { costOf, newest } from './autoRouter';
@@ -83,7 +83,8 @@ export class TeamService {
       live: helpers.flatMap((h) => {
         const working = this.live.get(h.id);
         if (!working) return [];
-        const doing = this.deps.agents.live(h.id)?.doing || '';
+        const at = this.deps.projects.get(h.id);
+        const doing = nowDoing(this.deps.agents.live(h.id)?.doing, at.kind === 'folder' ? at.path : null);
         if (doing && doing !== working.doing) {
           if (working.doing) working.before = [working.doing, ...working.before].slice(0, 4);
           working.doing = doing;
@@ -138,7 +139,15 @@ export class TeamService {
     });
     const said = message.trim() || chosen.map((c) => `**${c.agent.name}:** ${c.text}`).join('\n\n');
     this.repo.addRuntimeMessage(chatId, 'user', said, { runtime: 'milo:team' });
-    const added = chosen.map((c): Stored => {
+    const before = this.read(chatId);
+    // "@Codex now also …": the one that is known here goes on, with everything it knows.
+    const again: { h: Stored; text: string }[] = [];
+    const fresh = chosen.filter((c) => {
+      const h = c.route || c.model.id !== c.agent.usual || c.effort ? null : before.findLast((x) => x.runtime === c.runtime && x.mode === mode && ['done', 'stopped'].includes(x.status) && !again.some((a) => a.h.id === x.id));
+      if (h) again.push({ h, text: c.text });
+      return !h;
+    });
+    const added = fresh.map((c): Stored => {
       const { id } = this.repo.createChat(`${c.agent.name} · ${c.text}`.slice(0, 120), parent.projectId);
       this.repo.db.prepare('DELETE FROM activity WHERE itemId=?').run(id);
       this.repo.saveSetting('sidechat.all', [...this.repo.setting<string[]>('sidechat.all', []), id]);
@@ -156,10 +165,12 @@ export class TeamService {
         place: mode === 'work' || c.runtime === 'opencode' ? path.join(this.deps.places, id) : null,
       };
     });
-    const old = this.read(chatId);
-    this.save(chatId, [...old, ...added].slice(-Math.max(KEPT, added.length)));
-    for (const h of old.slice(0, Math.max(0, old.length + added.length - KEPT))) void this.clear(h).catch(() => {});
+    // The oldest ones make room, but never one whose changes the user has not decided on.
+    const spare = before.filter((h) => h.status !== 'working' && (h.addedAt || !h.files.length) && !again.some((a) => a.h.id === h.id)).slice(0, Math.max(0, before.length + added.length - KEPT));
+    this.save(chatId, [...before.filter((h) => !spare.includes(h)), ...added]);
+    for (const h of spare) void this.clear(h).catch(() => {});
     for (const h of added) void this.first(chatId, h, added);
+    for (const { h, text } of again) await this.next(chatId, h, text);
     return this.view(chatId);
   }
 
@@ -242,11 +253,17 @@ export class TeamService {
     }
     if (this.read(parent).filter((x) => x.status === 'working').length >= TEAM_MOST) throw Error(`At most ${TEAM_MOST} agents work at the same time in one conversation.`);
     this.repo.addRuntimeMessage(parent, 'user', `**${h.who}:** ${text}`, { runtime: 'milo:team' });
-    // What was added is in the project now: it goes on from there, and from what the others added.
-    if (h.place && h.addedAt) await this.renew(parent, h);
-    this.change(parent, id, { status: 'working', startedAt: new Date().toISOString(), endedAt: null, task: text, text: '', problem: '', refused: [], conflicts: [] });
-    void this.turn(parent, id, text);
+    await this.next(parent, h, text);
     return this.view(parent);
+  }
+  /** Another task for an agent that has finished one. */
+  private async next(parent: string, h: Stored, text: string) {
+    // It hears what was said since. What was added is in the project now: it goes on from there.
+    const since = this.repo.chat(parent).messages.filter((m) => h.endedAt && m.createdAt > h.endedAt && ['user', 'assistant'].includes(m.role) && m.agentId !== 'milo:team' && m.content !== h.text).slice(-6);
+    if (h.place && (h.addedAt || !h.files.length)) await this.renew(parent, h);
+    this.change(parent, h.id, { status: 'working', startedAt: new Date().toISOString(), endedAt: null, task: text, text: '', problem: '', refused: [], conflicts: [] });
+    const said = since.map((m) => `${m.role === 'user' ? 'The user' : 'An agent'}: ${m.content.slice(0, 2000)}`).join('\n\n');
+    void this.turn(parent, h.id, [said && `# Said in the conversation meanwhile (background)\n${said}`, `# Your next task\n${text}`].filter(Boolean).join('\n\n'));
   }
 
   async stop(parent: string, id: string): Promise<TeamView> {
