@@ -27,6 +27,16 @@ const CUT_OFF = /finish.?reason|stream (ended|closed|error)|premature|unexpected
 /** How often the same answer may be cut off before the model is told, and before another one takes over. */
 const CUTS = 2;
 const SHORTER = `Your last answer was cut off ${CUTS} times because it took too long, so nothing of it arrived. Go on with the same task in short answers: write one file per answer and wait for its result. When a file needs more than about 150 lines, write its first part, then add the next parts with your edit tool. Files that are already there stay as they are. End as you were asked to before.`;
+/** The model only repeats itself: the same action four times in a row, or two in turns, with nothing written in between. */
+export function circles(tools: { name?: string; target?: string; status?: string }[]) {
+  const done = tools.filter((t) => t.status === 'completed' || t.status === 'error');
+  const kinds = (n: number) => {
+    const last = done.slice(-n);
+    // Without a target it is not known whether two actions are the same.
+    return last.length < n || last.some((t) => !t.target || /write|edit|patch/i.test(t.name || '')) ? Infinity : new Set(last.map((t) => `${t.name} ${t.target}`)).size;
+  };
+  return kinds(4) === 1 || kinds(8) <= 2;
+}
 /** The primary agent holds up everybody, and another model can take over at once. */
 const QUIET_LEAD_MS = 3 * 60_000;
 /** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
@@ -371,8 +381,12 @@ export class AutoOpenCode {
         const fresh = s.messages.filter((m) => !before.has(m.id));
         for (const a of s.activity) if (a.type === 'session.retry.scheduled' && !old.has(a.id) && CUT_OFF.test(a.detail)) cuts.add(a.id);
         // Cut off inside a tool call, it comes back to the model as a tool that failed.
-        const tools = fresh.flatMap((m) => (m.toolEvents as { id: string; status?: string; detail?: string }[]).map((t) => ({ ...t, id: `${m.id}/${t.id}` })));
+        const tools = fresh.flatMap((m) => (m.toolEvents as { id: string; name?: string; target?: string; status?: string; detail?: string }[]).map((t) => ({ ...t, id: `${m.id}/${t.id}` })));
         for (const t of tools) if (t.status === 'error' && !old.has(t.id) && /\bended without finish_reason/i.test(t.detail || '')) cuts.add(t.id);
+        if (circles(tools) && !running.stopped) {
+          await agent.stop(id, s.selected!.id).catch(() => {});
+          return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('It only repeated the same action.') };
+        }
         // Work that arrives in between shows that the model gets on.
         const arrived = tools.filter((t) => t.status === 'completed').length;
         if (arrived > got) {

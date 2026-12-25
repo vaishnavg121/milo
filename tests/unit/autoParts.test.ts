@@ -11,6 +11,7 @@ import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/ma
 import { freeModels } from '../../src/main/autoOpenCode';
 import { namedFiles } from '../../src/main/autoPrompts';
 import { safeDetail } from '../../src/main/agentPolicy';
+import { circles } from '../../src/main/autoOpenCode';
 import { changedSince, emptyTests, runCheck, withTests } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
 import { claudeLimit, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
@@ -193,4 +194,15 @@ test('tests that cannot fail are found', async () => {
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('a model that only repeats itself is found', () => {
+  const run = (target: string, name = 'shell') => ({ name, target, status: 'completed' });
+  const times = (n: number, ...some: object[]) => Array.from({ length: n }, () => some).flat();
+  assert.ok(circles(times(4, run('echo ok'))));
+  assert.ok(circles(times(4, run('echo ok'), run('ls'))));
+  assert.ok(!circles(times(3, run('echo ok'))));
+  assert.ok(!circles(times(5, run('node --test'), run('a.js', 'edit'))), 'testing after every change is work');
+  assert.ok(!circles(times(6, { name: 'other', target: '', status: 'completed' })));
+  assert.ok(!circles(['a', 'b', 'c', 'd', 'e'].map((f) => run(f, 'read'))));
 });

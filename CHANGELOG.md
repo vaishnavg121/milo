@@ -35,6 +35,7 @@
 - Tell a free model to answer in shorter parts when its service cuts long answers off, and change the model if that does not help.
 - Plan pages that open by double-clicking without modules, and keep steps that are built at the same time out of each other's files.
 - Give work to a free model that did the small test well, also when it missed Milo's first short question.
+- End the turn of a free model that only repeats the same action, and give the step to another one.
 - Send tests back that pass whatever the code does.
 - Score a free model over several days instead of by its last test alone.
 - Say which option came second when Jev chooses a model.
