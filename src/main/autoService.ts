@@ -1,4 +1,4 @@
-import { cp, lstat, mkdir, readFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readdir, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -8,7 +8,7 @@ import type { AutoAgents } from './autoOpenCode';
 import { nowDoing } from './autoOpenCode';
 import type { ConversationProjects } from './conversationProjects';
 import { AutoRouter, costOf, describeModel, newest, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
-import { AutoScores, judge, noAnswer, TRYOUT, tryoutFolder } from './autoScores';
+import { AutoScores, judge, noAnswer, reminder, TRYOUT, tryoutFolder } from './autoScores';
 import { costAfter, overBudget, reading, rise, spend, type TurnCost } from './autoBudget';
 import { projectMap } from './autoMap';
 import { changedSince, runCheck } from './autoChecks';
@@ -1185,13 +1185,14 @@ export class AutoService {
         await tryout(folder, TRYOUT, (model) => this.scores.due('opencode', model), signal, (d) => {
           line = line.then(async () => {
             if (signal.aborted) return;
-            const test = d.error && !d.text ? noAnswer(d.error.slice(0, 160)) : await judge(d.folder, d.text, d.seconds, { look, env, signal });
-            if (d.error && d.text && test.tools < 15) test.note = `${test.note}. ${d.error}`.slice(0, 400);
+            const test = !d.text && !(await readdir(d.folder).catch(() => [])).length ? noAnswer(d.error.slice(0, 160)) : await judge(d.folder, d.text, d.seconds, { look, env, signal });
+            // What it did explains the points better than its own words.
+            if (d.error && d.text && test.points < GOOD_POINTS) test.note = `${test.note}. ${d.error}`.slice(0, 400);
             this.scores.tested('opencode', d.model, test);
             note(d.name, test.points, test.note);
             if (test.points >= GOOD_POINTS && ++good >= 2) start();
           }).catch((e: Error) => this.log(run, `${d.name} could not be scored: ${e.message.split('\n')[0].slice(0, 200)}`));
-        });
+        }, reminder);
         await line;
         // Interrupted: what is missing is tested when the project goes on.
         if (signal.aborted) run.tried = false;

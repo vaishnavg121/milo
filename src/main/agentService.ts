@@ -2020,7 +2020,7 @@ export class AgentService {
    * Gives several models the same small task at once, each in a folder of its own. They may read and write there and
    * nothing else: no commands, no other folder, no network tools. Returns what each one said, and how long it took.
    */
-  async tryout(jobs: { providerId: string; id: string; folder: string }[], text: string, limitMs: number, stop?: AbortSignal, each?: (key: string, result: { text: string; seconds: number; error: string }) => void): Promise<Map<string, { text: string; seconds: number; error: string }>> {
+  async tryout(jobs: { providerId: string; id: string; folder: string }[], text: string, limitMs: number, stop?: AbortSignal, each?: (key: string, result: { text: string; seconds: number; error: string }) => void, /** What to say to a model that says it is done; empty when it is. */ remind?: (folder: string) => Promise<string>): Promise<Map<string, { text: string; seconds: number; error: string }>> {
     const client = this.ready();
     const agent = this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id;
     const results = new Map<string, { text: string; seconds: number; error: string }>();
@@ -2039,21 +2039,50 @@ export class AgentService {
         const remote = await client.session.create({ location: { directory: job.folder }, title: 'Milo model test', agent, model: { providerID: job.providerId, id: job.id }, permissions: [{ action: '*', resource: '*', effect: 'deny' }, ...allow, { action: 'external_directory', resource: '*', effect: 'deny' }, ...outside] });
         sessionID = remote.id;
         await client.session.prompt({ sessionID, text }, { signal });
-        for (let quiet = 0; ; ) {
+        const go = async (words: string) => {
+          await client.session.prompt({ sessionID, text: words }, { signal });
+          quiet = 0;
+          known = seen;
+        };
+        let quiet = 0;
+        let known = 0;
+        let seen = 0;
+        let waited = false;
+        let reminded = false;
+        for (;;) {
           await new Promise((r) => setTimeout(r, 500));
           signal.throwIfAborted();
           const active = await client.session.active({ signal });
           // Just after the prompt it is not listed yet, and between two answers it can be missing for a moment.
           quiet = active[sessionID] ? 0 : quiet + 1;
           if (quiet < 4) continue;
-          const list = await client.message.list({ sessionID, limit: 20, order: 'desc' }, { signal });
+          const list = await client.message.list({ sessionID, limit: 100, order: 'desc' }, { signal });
           const said = list.data.filter((x) => x.type === 'assistant');
-          if (!said.length && quiet < 20) continue;
-          const failed = said.find((x) => x.error)?.error as { message?: string } | undefined;
+          seen = said.length;
+          if (seen === known && quiet < 20) continue;
+          const failed = said[0]?.error as { message?: string } | undefined;
           // A tool that did not work explains a missing file better than the model does.
           const broken = said.flatMap((x) => x.content).flatMap((p) => (p.type === 'tool' && p.state.status === 'error' ? [`${p.name}: ${p.state.error.message}`] : []));
+          // Free plans count tokens per minute: that says nothing about the model, so it gets one more chance.
+          if (failed && classifyProviderError(failed).kind === 'quota') {
+            if (waited) return end('', `Its free plan allows too little per minute for an agent: ${failed.message || 'limit reached'}`);
+            waited = true;
+            const wait = Math.min(90, Number(/(?:retry|again) (?:in|after) (\d+)/i.exec(failed.message || '')?.[1] || 60) + 2);
+            for (const until = Date.now() + wait * 1000; Date.now() < until; await new Promise((r) => setTimeout(r, 300))) signal.throwIfAborted();
+            await go('Go on with the task from where you are.');
+            continue;
+          }
+          const missing = !failed && !reminded && remind ? await remind(job.folder) : '';
+          if (missing) {
+            reminded = true;
+            await go(missing);
+            continue;
+          }
+          const used = new Map<string, number>();
+          for (const x of said) for (const p of x.content) if (p.type === 'tool') used.set(p.name, (used.get(p.name) || 0) + 1);
+          const did = `${reminded ? 'It said it was done before it was, and was reminded once. ' : ''}${used.size ? `It used ${[...used].map(([n, times]) => `${n} ${times}×`).join(', ')}.` : 'It used no tool.'}`;
           const words = said.map((x) => x.content.map((p) => (p.type === 'text' ? p.text : '')).join('')).find((t) => t.trim()) || '';
-          return end(words, broken.length ? `Tools that failed: ${[...new Set(broken)].join('; ')}` : words ? '' : failed?.message || 'It gave no answer.');
+          return end(words, [failed?.message || (words ? '' : 'It gave no answer.'), broken.length ? `Tools that failed: ${[...new Set(broken)].join('; ')}.` : '', did].filter(Boolean).join(' '));
         }
       } catch (e) {
         end('', signal.aborted ? 'It did not finish in time.' : (e as Error).message);

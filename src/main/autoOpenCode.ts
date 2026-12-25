@@ -240,7 +240,7 @@ export class AutoOpenCode {
    * The tiny task for every free model that `due` names, each in a folder of its own under `base`. It uses a second
    * OpenCode program that ends with the test, so a project can go on meanwhile.
    */
-  async tryout(base: string, text: string, due: (model: string) => boolean, stop?: AbortSignal, each?: (done: Tried) => void): Promise<Tried[]> {
+  async tryout(base: string, text: string, due: (model: string) => boolean, stop?: AbortSignal, each?: (done: Tried) => void, remind?: (folder: string) => Promise<string>): Promise<Tried[]> {
     const id = `auto-tryout-${createHash('sha256').update(base).digest('hex').slice(0, 16)}`;
     const state = { recent: [{ id, path: base, name: 'Model test', openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
     const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
@@ -262,12 +262,12 @@ export class AutoOpenCode {
         const j = jobs.find((x) => `${x.providerId}/${x.id}` === model)!;
         each?.({ model, name: j.name, folder: j.folder, ...one });
       };
-      const online = agent.tryout(jobs.filter((j) => !j.local), text, TRYOUT_MS, stop, tell);
+      const online = agent.tryout(jobs.filter((j) => !j.local), text, TRYOUT_MS, stop, tell, remind);
       const said = new Map<string, { text: string; seconds: number; error: string }>();
       for (const j of jobs.filter((j) => j.local)) {
         const done = await this.turn(() => Boolean(stop?.aborted));
         try {
-          const one = stop?.aborted ? null : (await agent.tryout([j], text, LOCAL_TRYOUT_MS, stop)).get(`${j.providerId}/${j.id}`);
+          const one = stop?.aborted ? null : (await agent.tryout([j], text, LOCAL_TRYOUT_MS, stop, undefined, remind)).get(`${j.providerId}/${j.id}`);
           // With too little room it would fail for a reason that the user can change, so it gets no score.
           if (one && ((await this.context(j)) ?? LEAST_CONTEXT) >= LEAST_CONTEXT) {
             said.set(`${j.providerId}/${j.id}`, one);

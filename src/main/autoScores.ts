@@ -132,6 +132,13 @@ export async function judge(folder: string, said: string, seconds: number, optio
   return { at: Date.now(), points: logic + shown + tools + answer, logic, page: shown, tools, answer, seconds: Math.round(seconds), note: notes.join(', ') };
 }
 
+/** Weak models like to say that they are done. A real step would send them back too, so they hear it once here. */
+export async function reminder(folder: string) {
+  const there = new Set(await readdir(folder).catch(() => []));
+  const lost = ['split.js', 'index.html'].filter((f) => !there.has(f));
+  return lost.length ? `${lost.join(' and ')} ${lost.length === 1 ? 'is' : 'are'} not in the folder. Write ${lost.length === 1 ? 'it' : 'them'} now with your write tool, complete and as described. Then give the JSON answer again.` : '';
+}
+
 export const noAnswer = (note: string): ModelTest => ({ at: Date.now(), points: 0, logic: 0, page: 0, tools: 0, answer: 0, seconds: 0, note });
 
 /** An empty folder for tryouts, Milo's own and outside every project. */

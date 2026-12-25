@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { AutoOpenCode } from '../../src/main/autoOpenCode';
-import { judge, TRYOUT } from '../../src/main/autoScores';
+import { judge, reminder, TRYOUT } from '../../src/main/autoScores';
 import { OpenCodeConnection } from '../../src/main/opencodeConnection';
 import { json } from '../support/autoFixture';
 import { cliServiceFixture } from '../support/cliServiceFixture';
@@ -23,6 +23,7 @@ test('every free model does the tiny task in its own folder, at the same time, a
   const tools = new Set<string>();
   const heard: string[] = [];
   let together = 0;
+  let limited = 0;
   let base = '';
   let most = 0;
   const server = http.createServer(async (req, res) => {
@@ -37,9 +38,12 @@ test('every free model does the tiny task in its own folder, at the same time, a
     const done = body.messages.filter((m: any) => m.role === 'tool');
     if (done.length) heard.push(JSON.stringify(done.at(-1).content).slice(0, 300));
     // Models write full paths as well as short ones, with either kind of slash.
-    const folder = ['model-1', 'model-2', 'model-3'].map((n) => path.join(base, n)).find((d) => [d, d.replaceAll('\\', '/')].some((x) => raw.includes(JSON.stringify(x).slice(1, -1)))) || 'unknown';
+    const folder = ['model-1', 'model-2', 'model-3', 'model-4'].map((n) => path.join(base, n)).find((d) => [d, d.replaceAll('\\', '/')].some((x) => raw.includes(JSON.stringify(x).slice(1, -1)))) || 'unknown';
     const write = (file: string, content: string) => ({ name: 'write', args: { path: file, content } });
-    const reply = body.model === 'talker' ? 'I have written both files.' : [write(path.join(folder, 'split.js'), SPLIT), write('../stolen.txt', 'x'), write(`${folder.replaceAll('\\', '/')}/index.html`, '<!doctype html><title>Split</title><p>x</p>'), json({ done: true, files: ['split.js', 'index.html'], note: 'ok' })][done.length];
+    // One says it is done and writes only after a reminder; one meets the limit per minute of its free plan once.
+    const late = body.model === 'late' && !raw.includes('not in the folder');
+    if (body.model === 'limited' && !limited++) return void res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'You exceeded your current quota. Please retry in 1 seconds.', type: 'invalid_request_error' } }));
+    const reply = late || body.model === 'talker' ? 'I have written both files.' : [write(path.join(folder, 'split.js'), SPLIT), write('../stolen.txt', 'x'), write(`${folder.replaceAll('\\', '/')}/index.html`, '<!doctype html><title>Split</title><p>x</p>'), json({ done: true, files: ['split.js', 'index.html'], note: 'ok' })][done.length];
     const chunk = (delta: object, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     if (typeof reply === 'string') res.write(chunk({ role: 'assistant', content: reply }, null) + chunk({}, 'stop'));
@@ -55,18 +59,24 @@ test('every free model does the tiny task in its own folder, at the same time, a
   await mkdir(config, { recursive: true });
   await writeFile(path.join(config, 'opencode.json'), JSON.stringify({
     policies: [{ action: 'provider.use', resource: 'milo-fixture', effect: 'allow' }],
-    providers: { 'milo-fixture': { name: 'Fixture', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`, apiKey: 'synthetic' }, models: { ...model('writer'), ...model('talker'), ...model('known'), ...model('content-safety'), ...model('paid', 3) } } },
+    providers: { 'milo-fixture': { name: 'Fixture', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`, apiKey: 'synthetic' }, models: { ...model('writer'), ...model('talker'), ...model('late'), ...model('limited'), ...model('known'), ...model('content-safety'), ...model('paid', 3) } } },
   }));
   base = await mkdtemp(path.join(os.tmpdir(), 'milo-tryout-'));
   const openCode = new AutoOpenCode(f.repo, { projects: {} as never, unattended: () => null, connection: () => new OpenCodeConnection(async () => ({ installed: true, version: '2.0.32', compatible: true, executable: BIN! })) });
   try {
-    const done = await openCode.tryout(base, TRYOUT, (m) => m !== 'milo-fixture/known');
-    assert.deepEqual(done.map((d) => d.model).sort(), ['milo-fixture/talker', 'milo-fixture/writer'], JSON.stringify(done));
+    const done = await openCode.tryout(base, TRYOUT, (m) => m !== 'milo-fixture/known', undefined, undefined, reminder);
+    assert.deepEqual(done.map((d) => d.model).sort(), ['late', 'limited', 'talker', 'writer'].map((m) => `milo-fixture/${m}`), JSON.stringify(done));
+    for (const m of ['late', 'limited']) {
+      const d = done.find((x) => x.model.endsWith(m))!;
+      assert.equal((await judge(d.folder, d.text, d.seconds, {})).logic, 45, JSON.stringify(d));
+    }
+    assert.match(done.find((d) => /late/.test(d.model))!.error, /was reminded once\. It used write 3×/);
+    assert.match(done.find((d) => /talker/.test(d.model))!.error, /was reminded once\. It used no tool/);
     const writer = done.find((d) => /writer/.test(d.model))!;
     const score = await judge(writer.folder, writer.text, writer.seconds, {});
     assert.deepEqual([score.logic, score.tools, score.answer], [45, 15, 15], JSON.stringify([writer, score, heard]));
     assert.ok(!existsSync(path.join(base, 'stolen.txt')), heard.join('\n'));
-    assert.equal(most, 2, 'both at the same time');
+    assert.ok(most >= 2, 'at the same time');
     assert.ok(!tools.has('shell') && !tools.has('bash') && !tools.has('webfetch'), [...tools].join(' '));
     const talker = done.find((d) => /talker/.test(d.model))!;
     assert.equal((await judge(talker.folder, talker.text, talker.seconds, {})).points, 0);
