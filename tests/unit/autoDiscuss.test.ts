@@ -115,7 +115,7 @@ test('a page gets a polish round from the lead, with pictures, and each step is 
     assert.match(f.turns.find((t) => /# Now: look at/.test(t.text))!.text, /desktop\.png/);
     assert.ok(shown.length && !shown.includes(true), 'the browser is only refreshed, never opened by the run');
     const log = execFileSync('git', ['log', '--format=%an|%s|%b'], { cwd: f.folder, encoding: 'utf8' }).trim().split('\n').filter(Boolean);
-    assert.deepEqual(log, ['Ada|More depth|', 'Ada|the page|']);
+    assert.deepEqual(log, ['Ada|More depth|', 'Ada|the page|', 'Ada|Start of the project|']);
     assert.doesNotMatch(execFileSync('git', ['ls-files'], { cwd: f.folder, encoding: 'utf8' }), /\.env/);
     assert.ok(f.run().steps[0].commit);
   } finally {

@@ -1849,6 +1849,7 @@ export class AutoService {
         continue;
       }
       // Its answers cannot be used: someone else leads.
+      this.log(run, `${agentName(lead)} gave no answer that Milo can use, so another primary agent takes over.`);
       run.excluded.push(`lead/${lead.runtime}/${lead.model}`);
       run.lead = null;
       this.save(run);

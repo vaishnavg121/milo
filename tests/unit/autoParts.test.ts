@@ -176,4 +176,5 @@ test('a step that writes tests has to pass them', () => {
   assert.deepEqual(commands(['cli.py', 'tests/test_cli.py']), ['python -m unittest']);
   assert.deepEqual(commands(['index.html', 'a b.test.js', '../x.test.js']), []);
   assert.deepEqual(commands(['split.test.js'], [{ type: 'command', command: 'npm test' }]), ['npm test']);
+  assert.deepEqual(commands(['split.js', 'split.test.js'], [{ type: 'command', command: 'node --test' }]), ['node --test split.test.js'], 'a stray test file of someone else does not count');
 });

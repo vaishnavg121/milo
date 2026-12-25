@@ -31,6 +31,7 @@
 - Use the free plans of Google AI Studio, Groq and Cloudflare. Auto Mode uses such a key only after you say that it is on the free plan.
 - Connect providers that need more than a key, such as Cloudflare with its account ID.
 - Start building as soon as two good free models are known, end a step whose agent only keeps polishing, and keep to the file names you ask for.
+- Build independent parts of a new project at the same time from the very first step.
 - Say which option came second when Jev chooses a model.
 - Fix Milo restarting OpenCode's folders every few seconds after a model list was refreshed or a provider connected. It cancelled what free models were writing in their small test, and used computing power for nothing.
 - Fix free models that could not start for two minutes, with “Reconnect OpenCode”, while Milo read OpenCode's model list again in the background.

@@ -22,6 +22,8 @@ const QUIET_MS = 6 * 60_000;
 /** A model that says nothing at all at first is given up sooner. */
 const LOST_MS = 45_000;
 const SILENT_MS = 2 * 60_000;
+/** The primary agent holds up everybody, and another model can take over at once. */
+const QUIET_LEAD_MS = 3 * 60_000;
 /** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
 const ANSWER_MS = 20_000;
 const ANSWER_VALID_MS = 30 * 60_000;
@@ -362,7 +364,11 @@ export class AutoOpenCode {
         if (now !== seen) {
           seen = now;
           changed = Date.now();
-        } else if (Date.now() - changed > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? QUIET_MS : local ? LOCAL_SILENT_MS : SILENT_MS)) {
+        } else if (
+          Date.now() - changed > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? QUIET_MS : local ? LOCAL_SILENT_MS : SILENT_MS) ||
+          // A model that thinks sends events all the time; without any it is gone.
+          (answered && !local && this.deps.unattended(chatId)?.readOnly && Date.now() - Math.max(changed, s.selected?.lastEventAt || 0) > QUIET_LEAD_MS)
+        ) {
           await agent.stop(id, s.selected!.id).catch(() => {});
           return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('OpenCode’s model did not answer any more.') };
         }

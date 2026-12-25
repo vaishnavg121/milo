@@ -342,6 +342,8 @@ async function reviewStep(level: ApprovalLevel, base: string, name: string, args
   if (name === 'node') {
     // Only the reporters that are part of Node: another name would load code.
     const rest = args.filter((a) => !/^(--test|--check|-c|--test-reporter=(spec|tap|dot)|--test-only|--trace-warnings|--experimental-test-coverage|--test-concurrency=\d+|--test-name-pattern=.+)$/.test(a));
+    // The files, folders or patterns to test; each has to stay in the project like any other path.
+    if (args.includes('--test') && rest.every((a) => !a.startsWith('-'))) return ok();
     return rest.length ? (/^[^-].*\.[cm]?[jt]s$/i.test(rest[0]) ? ok() : stop(UNKNOWN)) : args.includes('--test') ? ok([]) : stop(UNKNOWN);
   }
   if (/^(python|python3|py)$/.test(name)) {

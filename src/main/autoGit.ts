@@ -33,16 +33,23 @@ export async function openGit(root: string, now = new Date()): Promise<AutoGitSt
   if (!(await known('user.name')) || !(await known('user.email'))) return off('Git does not know your name and email yet, so steps are not saved in Git.');
   if (top === null) {
     await git(root, 'init');
+    await begin(root);
     return { on: true, note: 'Milo started a Git history for this project.', branch: await git(root, 'symbolic-ref', '--short', 'HEAD').catch(() => '') };
   }
   if (await git(root, 'status', '--porcelain')) return off('The project has changes that are not committed yet, so Milo leaves Git to you.');
   const head = await git(root, 'rev-parse', '--verify', 'HEAD').catch(() => '');
   const current = await git(root, 'symbolic-ref', '--short', 'HEAD').catch(() => '');
-  if (!head) return { on: true, note: '', branch: current };
+  if (!head) {
+    await begin(root);
+    return { on: true, note: '', branch: current };
+  }
   const branch = `milo/auto-${now.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')}`;
   await git(root, 'switch', '-c', branch);
   return { on: true, note: `Milo works on its own branch, ${branch}. Your branch ${current || 'before that'} is unchanged.`, branch };
 }
+
+/** Copies of a project start from something saved, so a new history begins with an empty entry. */
+const begin = (root: string) => git(root, 'commit', '--no-verify', '-q', '--allow-empty', '-m', 'Start of the project');
 
 /** Saves these files as one commit. Null when nothing changed. */
 export async function saveStep(root: string, state: AutoGitState, files: string[], message: string): Promise<string | null> {

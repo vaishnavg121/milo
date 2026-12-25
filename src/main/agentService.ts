@@ -1017,6 +1017,8 @@ export class AgentService {
         const relative = path.isAbsolute(resource)
           ? path.relative(session.directory, resource).split(path.sep).join('/')
           : resource.replaceAll('\\', '/');
+        // The project folder itself: that only lists its files.
+        if (permission.action === 'read' && (relative === '' || relative === '.')) continue;
         if (
           !relativePath.safeParse(relative).success ||
           !relative ||
