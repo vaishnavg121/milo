@@ -410,7 +410,7 @@ export interface AutoOperations {
   /** Use only this account of an agent (null: Jev picks). Only the user changes this, never a limit. */
   'auto.account': { input: { chatId: string; runtime: AutoRuntime; route: CliRoute | null }; output: AutoView };
   /** What happened in any project since then, for popups wherever the user is in Milo. */
-  'auto.news': { input: { after: string }; output: { chatId: string; title: string; items: AutoNews[] }[] };
+  'auto.news': { input: { after: string }; output: { chatId: string; title: string; /** From several agents in an ordinary conversation, not from an Auto project. */ team?: boolean; items: AutoNews[] }[] };
   /** A word to one agent at work: it stops, reads it and goes on in the same conversation. */
   'auto.guide': { input: { chatId: string; agent: string; text: string }; output: AutoView };
   /** One step: rest, go on, work on it yourself, or hand it back. */

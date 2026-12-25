@@ -11,7 +11,7 @@ export const git = async (root: string, ...args: string[]) =>
   })).stdout.trim();
 
 /** Never saved, whatever the project's own ignore file says. */
-const PRIVATE = /(^|\/)(\.env(\..*)?|\.milo|node_modules|id_(rsa|ed25519|ecdsa).*|credentials(\.json)?|[^/]+\.(pem|pfx|p12|key|keystore))(\/|$)/i;
+export const PRIVATE = /(^|\/)(\.env(\..*)?|\.milo|node_modules|id_(rsa|ed25519|ecdsa).*|credentials(\.json)?|[^/]+\.(pem|pfx|p12|key|keystore))(\/|$)/i;
 
 export type AutoGitState = { on: boolean; note: string; branch: string };
 

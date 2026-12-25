@@ -79,6 +79,9 @@ import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
 import { autoAgents, AutoOpenCode } from './autoOpenCode';
 import { AutoService } from './autoService';
+import { TeamService } from './teamService';
+import type { TeamTask } from '../shared/team';
+import type { AutoNews } from '../shared/auto';
 import { AutoPreview } from './autoPreview';
 import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
@@ -129,6 +132,9 @@ let projectIntel: ProjectIntelService;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
+let team: TeamService;
+/** What agents of ordinary conversations finished lately, for the popups. */
+let teamNews: { chatId: string; title: string; team: true; items: AutoNews[] }[] = [];
 const autoPreview = new AutoPreview();
 /** The browser tab that shows the project of an Auto run. */
 let autoTab: { id: string; chatId: string } | null = null;
@@ -949,7 +955,7 @@ async function dispatch(operation: Operation, input: any) {
       });
       if (result.response !== 1) return false;
       // Its side conversations go with it; a side conversation is unlinked from its parent.
-      for (const child of [...sideChats.childrenOf(input.id), ...(await auto.forget(input.id))]) {
+      for (const child of [...sideChats.childrenOf(input.id), ...(await auto.forget(input.id)), ...(await team.forget(input.id))]) {
         await cliRuntimes.stop(child).catch(() => {});
         sideChats.forget(child);
         try {
@@ -1124,7 +1130,15 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.looks': return auto.looks(input.chatId);
     case 'auto.pause': return auto.pause(input.chatId);
     case 'auto.resume': return auto.resume(input.chatId);
-    case 'auto.news': return auto.since(input.after);
+    case 'auto.news': return [...auto.since(input.after), ...teamNews.filter((n) => n.items[0].at > input.after)];
+    case 'team.view': return team.view(input.chatId);
+    case 'team.agents': return team.agents(input.chatId);
+    case 'team.start': return team.start(input.chatId, input.tasks as TeamTask[], input.message);
+    case 'team.tell': return team.tell(input.chatId, input.helper, input.text);
+    case 'team.stop': return team.stop(input.chatId, input.helper);
+    case 'team.add': return team.add(input.chatId, input.helper, input.sort);
+    case 'team.diff': return team.diff(input.chatId, input.helper);
+    case 'team.dismiss': return team.dismiss(input.chatId, input.helper);
     case 'auto.guide': return auto.guide(input.chatId, input.agent, input.text);
     case 'auto.step': return auto.step(input.chatId, input.stepId, input.action);
     case 'auto.models': return auto.models(input.chatId, input.stepId);
@@ -1505,8 +1519,8 @@ if (ownInstance)
           if (!own && !main) return null;
           return { text: [own?.text || '[Milo context recovery: this is a new session.]', main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
-        unattended: (chatId) => auto?.unattended(chatId) ?? null,
-        remind: (chatId, workspaceId, runtime, queued) => handoffs.remind(chatId, workspaceId, runtime, queued),
+        unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
+        remind: (chatId, workspaceId, runtime, queued) => team.remind(chatId, handoffs.remind(chatId, workspaceId, runtime, queued)),
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),
@@ -1588,7 +1602,26 @@ if (ownInstance)
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
         dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
       });
-      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId), leases });
+      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases });
+      team = new TeamService(repository, {
+        agents: autoAgents(cliRuntimes, autoOpenCode),
+        projects: conversationProjects,
+        modeOf: (chatId) => repository.chat(chatId).interfaceMode || 'chat',
+        context: async (chatId, helper, runtime) => {
+          // The task itself is the last message by now.
+          if (repository.chat(chatId).messages.filter((m) => m.role !== 'system').length < 2) return null;
+          const pkg = await handoffs.sideContext(chatId, undefined, runtime, null, { strategy: 'smart' }, { record: { chatId: helper, name: 'main-conversation' }, team: true });
+          if (pkg.record) {
+            await records.write(pkg.record.file, pkg.record.text);
+            HandoffService.readable(repository, helper, [pkg.record.file]);
+          }
+          return pkg.text;
+        },
+        places: join(app.getPath('userData'), 'team-work'),
+        news: (chatId, title, text) => {
+          teamNews = [...teamNews.slice(-30), { chatId, title: repository.chat(chatId).chat.title, team: true, items: [{ id: randomUUID(), at: new Date().toISOString(), kind: 'finished', title, text }] }];
+        },
+      });
       auto = new AutoService(repository, {
         cli: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
@@ -1691,7 +1724,7 @@ if (ownInstance)
         undefined,
         attachments,
         () => plugins ?? null,
-        (chatId, workspaceId, queued) => handoffs.remind(chatId, workspaceId, 'opencode', queued),
+        (chatId, workspaceId, queued) => team.remind(chatId, handoffs.remind(chatId, workspaceId, 'opencode', queued)),
       );
       protocol.handle('milo', async (request) => {
         try {
