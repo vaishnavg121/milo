@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
+import { openPage } from '../support/ui';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 
 const out = 'artifacts/v0.10.5-verification/fonts';
@@ -69,6 +70,7 @@ test('fonts render for real: Comic Sans MS, bundled and downloaded fonts, six in
   const openTypography = async () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Appearance', exact: true }).click();
+    await openPage(page, 'Typography');
     const group = page.locator('#typography');
     await group.scrollIntoViewIfNeeded();
     return group;

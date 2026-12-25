@@ -184,7 +184,7 @@ export async function uxJourney(
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await expect(
-      page.getByRole('heading', { name: 'Milo Theme Studio', exact: true }),
+      page.getByRole('region', { name: 'Milo Theme Studio', exact: true }),
     ).toBeVisible();
     expect(await app.evaluate(() => (globalThis as any).uxPromptCount)).toBe(0);
     await app.close();

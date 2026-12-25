@@ -1,6 +1,7 @@
 // v0.10.5 packaged check: every new entry point works in the packaged Milo.exe (not the development
 // build). STUB CLIs, a disposable Git project, the MCP fixture server. Screenshots:
 // artifacts/v0.10.5-verification/packaged/.
+import { openPage } from '../support/ui';
 import { expect, test, _electron as electron } from '@playwright/test';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -65,6 +66,7 @@ test('packaged 0.10.5: Workspace Hub pop-up, Build with Milo Side Chat, plugins 
     // Comic Sans MS is the genuine system font when this computer has it.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Appearance', exact: true }).click();
+    await openPage(page, 'Typography');
     const typography = page.locator('#typography');
     await typography.scrollIntoViewIfNeeded();
     const lib = await page.evaluate(async () => (await (window as any).milo.invoke('fonts.library', undefined)).value.local.map((f: any) => `${f.family}:${f.source}`));

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { chatAction } from './ui';
+import { chatAction, openPage } from './ui';
 export async function dailyJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   evidence: string,
@@ -303,6 +303,7 @@ export async function dailyJourney(
       .getByLabel('Write a local note')
       .fill('Unsent draft survives layout and zoom changes');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await openPage(page, 'Interface');
     await page.getByLabel('Interface font').selectOption('arial');
     await expect
       .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontFamily))

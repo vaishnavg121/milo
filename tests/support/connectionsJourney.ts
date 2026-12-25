@@ -151,6 +151,7 @@ export async function connectionsJourney(
     );
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Account Management', exact: true }).click();
+    await openPage(page, 'Connections');
     await expect(
       page.getByRole('article', { name: 'Connection Calculator API', exact: true }),
     ).toContainText('Verification required');
@@ -164,6 +165,7 @@ export async function connectionsJourney(
     page = await app.firstWindow();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Account Management', exact: true }).click();
+    await openPage(page, 'Connections');
     await expect(
       page.getByRole('button', { name: 'Manage Calculator API', exact: true }),
     ).toBeVisible();
