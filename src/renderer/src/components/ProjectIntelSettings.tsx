@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FactKind, ProjectIntelState } from '../../../shared/projectIntel';
+import { MEMORY_LABEL, memoryLine, type MemoryKind, type MemoryView } from '../../../shared/projectMemory';
 import { runtimeLabel } from '../../../shared/runtimes';
 import { request } from '../state';
 import { requestOpenFile } from '../openFile';
@@ -35,12 +36,15 @@ export function ProjectIntelSettings({ onOpenFile }: { onOpenFile?: () => void }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
+  const [memory, setMemory] = useState<MemoryView | null>(null);
   useEffect(() => {
     void request('workspace.state', undefined).then(async (w) => {
       const active = w.recent.find((x) => x.id === w.activeId) || null;
       setWorkspaceId(active?.id || null);
       setName(active?.name || '');
-      if (active) setState(await request('intel.state', { workspaceId: active.id }).catch(() => null));
+      if (!active) return;
+      setState(await request('intel.state', { workspaceId: active.id }).catch(() => null));
+      setMemory(await request('memory.state', { workspaceId: active.id }).catch(() => null));
     });
   }, []);
   const run = async (work: () => Promise<ProjectIntelState | void>) => {
@@ -55,6 +59,7 @@ export function ProjectIntelSettings({ onOpenFile }: { onOpenFile?: () => void }
       setBusy(false);
     }
   };
+  const remember = (work: Promise<MemoryView>) => void run(async () => setMemory(await work));
   const p = state?.profile;
   const fresh = state?.freshness;
   const excluded = new Set(state?.user.excluded || []);
@@ -178,6 +183,46 @@ export function ProjectIntelSettings({ onOpenFile }: { onOpenFile?: () => void }
               <input aria-label="New project note" maxLength={500} placeholder="For example: never edit generated/ by hand" value={note} onChange={(e) => setNote(e.target.value)} />
               <Button type="submit" disabled={busy || !note.trim()}>Add note</Button>
             </form>
+          </section>
+          <section className="intel-group" aria-label="What agents remember">
+            <h3>What agents remember</h3>
+            <p className="muted">Agents and Auto Mode add short lines here when they learn something about this project, and every new conversation in it gets them. Milo keeps them on this computer and never treats them as rules: a lasting rule asks you first.</p>
+            <label className="memory-switch">
+              <input
+                role="switch"
+                type="checkbox"
+                aria-label="Let agents fill the project memory"
+                checked={memory?.enabled ?? true}
+                disabled={!memory || busy}
+                onChange={(e) => {
+                  const enabled = e.target.checked;
+                  void run(async () => {
+                    await request('memory.configure', { enabled });
+                    setMemory(await request('memory.state', { workspaceId }));
+                  });
+                }}
+              />{' '}
+              Fill it and give it to agents, in every project
+            </label>
+            {memory?.entries.length === 0 && <p className="muted">Nothing yet.</p>}
+            {(Object.keys(MEMORY_LABEL) as MemoryKind[]).map((k) => [k, memory?.entries.filter((e) => e.kind === k) || []] as const).filter(([, all]) => all.length).map(([k, all]) => (
+              <div key={k}>
+                <h4>{MEMORY_LABEL[k]}</h4>
+                <ul>
+                  {all.map((e) => (
+                    <li key={e.id}>
+                      {memoryLine(e)} <small className="muted">{e.by}, {new Date(e.at).toLocaleDateString()}</small>{' '}
+                      <button type="button" className="link-button" aria-label={`Forget: ${memoryLine(e).slice(0, 40)}`} disabled={busy} onClick={() => remember(request('memory.remove', { workspaceId, id: e.id }))}>
+                        Forget
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {Boolean(memory?.entries.length) && (
+              <Button data-tone="destructive" disabled={busy} onClick={() => remember(request('memory.clear', { workspaceId }))}>Forget everything</Button>
+            )}
           </section>
           {state && state.outcomes.length > 0 && (
             <section className="intel-group" aria-label="Recent outcomes in this folder">

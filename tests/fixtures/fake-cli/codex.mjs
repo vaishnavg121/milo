@@ -1,6 +1,6 @@
 // STUB Codex CLI for journeys: speaks the app-server JSON-lines protocol recorded from codex-cli
 // 0.172.0 (tests/fixtures/codex/recorded-turn-0.172.0.jsonl). No network, no OpenAI, no models.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -86,6 +86,7 @@ if (args[0] === '--version') {
         const turnId = `turn-${++turnSeq}`;
         const received = m.params.input[0].text;
         writeFileSync(path.join(home, 'last-input.txt'), received); // the whole message Milo sent, for tests
+        appendFileSync(path.join(home, 'inputs.txt'), `\n=== ${process.cwd()}\n${received}\n`);
         const text = received.includes('The user’s message:\n') ? received.split('The user’s message:\n').at(-1) : received;
         const cwd = threads.get(threadId)?.cwd;
         const turn = { interrupted: false };

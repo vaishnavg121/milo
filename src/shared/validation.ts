@@ -658,6 +658,12 @@ export const schemas = {
   'free.view': z.strictObject({}),
   'free.plan': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
   'free.page': z.strictObject({ source: z.string().max(100) }),
+  'memory.state': z.union([z.strictObject({ chatId: id }), z.strictObject({ workspaceId: id })]),
+  'memory.configure': z.strictObject({ enabled: z.boolean() }),
+  'memory.remove': z.strictObject({ workspaceId: id, id: z.string().min(1).max(40) }),
+  'memory.clear': z.strictObject({ workspaceId: id }),
+  'memory.answer': z.strictObject({ chatId: id, id: z.string().min(1).max(40), yes: z.boolean() }),
+  'memory.saved': z.strictObject({ chatId: id, action: z.enum(['undo', 'close']) }),
   'team.view': z.strictObject({ chatId: id }),
   'team.agents': z.strictObject({ chatId: id, runtimes: z.array(z.enum(['codex', 'claude-code', 'opencode'])).max(3).optional() }),
   'team.start': z.strictObject({

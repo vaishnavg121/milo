@@ -122,6 +122,8 @@ export class AutoOpenCode {
     private deps: {
       projects: Pick<ConversationProjects, 'get'>;
       unattended: (chatId: string) => Unattended | null;
+      /** The user's project notes and the project's memory, as Codex and Claude Code get them. */
+      remind?: ConstructorParameters<typeof AgentService>[7];
       connection?: () => OpenCodeConnection;
       leases?: ExecutionLeases;
       local?: () => Promise<LocalState[]>;
@@ -171,7 +173,7 @@ export class AutoOpenCode {
     const id = `auto-${createHash('sha256').update(project.path.toLowerCase()).digest('hex').slice(0, 24)}`;
     const state = { recent: [{ id, path: project.path, name: project.name, openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
     const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
-    const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, undefined, { unattended: this.deps.unattended }) };
+    const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, this.deps.remind, { unattended: this.deps.unattended }) };
     this.slots.push(slot);
     return slot;
   }

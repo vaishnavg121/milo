@@ -166,7 +166,7 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     'If a check itself is wrong (not the work), or one from an earlier step no longer fits on purpose, give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
     next || fixesLeft <= 0 ? CHECKS : '',
     `${ANSWER}
-{"verdict":"accept|fix|replan","reason":"one or two sentences","prompt":"…",${freed.length > 1 ? `"prompts":{${freed.map((s) => `"${plan.indexOf(s) + 1}":"…"`).join(',')}},` : ''}"steps":[…only for replan…],"checks":[…only when the checks were wrong…],"assumptions":["…new ones…"],"howToRun":"…only if the way to open the prototype itself changed, never how to run its tests…"}`,
+{"verdict":"accept|fix|replan","reason":"one or two sentences","prompt":"…",${freed.length > 1 ? `"prompts":{${freed.map((s) => `"${plan.indexOf(s) + 1}":"…"`).join(',')}},` : ''}"steps":[…only for replan…],"checks":[…only when the checks were wrong…],"assumptions":["…new ones…"],"learned":["…only what would keep a later agent from repeating a mistake here, one short sentence; usually left out…"],"howToRun":"…only if the way to open the prototype itself changed, never how to run its tests…"}`,
   );
 }
 

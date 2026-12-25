@@ -21,6 +21,8 @@ type Deps = {
   dropRecords?: (chatId: string) => void;
 };
 
+/** The project itself, for a conversation whose agent works in a copy of it. */
+export const PROJECT_HOME = (chatId: string) => `project.home/${chatId}`;
 const KEY = (chatId: string) => `chat.project/${chatId}`;
 type Stored = { kind: 'none' } | { kind: 'folder'; path: string };
 

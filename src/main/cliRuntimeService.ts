@@ -39,6 +39,7 @@ import type { TelemetryService } from './telemetryService';
 import type { ExecutionLeases } from './executionLeases';
 import type { ExecutionOutcome } from '../shared/telemetry';
 import { withContext } from '../shared/handoff';
+import { splitMemory, withoutMemory, type MemoryReport } from '../shared/projectMemory';
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 import { same, type ConversationProjects } from './conversationProjects';
@@ -258,6 +259,8 @@ export class CliRuntimeService {
       unattended?: (chatId: string) => Unattended | null;
       /** What the agent needs to hear again: instructions after its session was summarised, new project notes. */
       remind?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, queued: string | null) => ReturnType<HandoffService['remind']>;
+      /** An answer ended: what it reports for the project's memory, and the files it changed. */
+      learn?: (chatId: string, runtime: CliRuntimeId, report: MemoryReport | null, files: string[]) => void;
     },
   ) {}
 
@@ -1010,7 +1013,7 @@ export class CliRuntimeService {
     s.approvals = [...run.pending.values()].map(({ resolve: _r, ...a }) => a);
     s.questions = [...run.questions.values()].map(({ resolve: _r, ...q }) => q);
     s.notice = turnNotice(runtime, s.clock, Date.now(), run.pending.size > 0, this.deps.timing?.quietAfterMs);
-    return structuredClone(s);
+    return { ...structuredClone(s), text: withoutMemory(s.text) };
   }
 
   async configure(runtime: CliRuntimeId, chatId: string, input: { model?: string; effort?: string; route?: CliRoute }) {
@@ -2022,6 +2025,9 @@ export class CliRuntimeService {
     run.stopTimer = null;
     this.denyAll(run);
     if (problem?.kind === 'authentication') this.markExpired(s.runtime, s.route);
+    // The report for the project's memory is not part of the answer.
+    const { text: answer, report } = splitMemory(s.text);
+    s.text = answer;
     if (after.phase === 'error') {
       let shown = problem || issue('runtime', `${runtimeLabel[s.runtime]} error`, `${runtimeLabel[s.runtime]} ended the turn without a result.`);
       if (tooLong(shown.message)) {
@@ -2064,6 +2070,10 @@ export class CliRuntimeService {
       if (!answered.includes(model)) this.repo.saveSetting(key, [...answered, model].slice(-200));
     }
     if (after.phase === 'complete') this.accepted(run);
+    if (after.phase === 'complete')
+      try {
+        this.deps.learn?.(s.chatId, s.runtime, report, s.mode === 'work' ? this.changedFiles(run) : []);
+      } catch {}
     const interrupted = after.phase === 'stopped' && Boolean(run.stopReason?.startsWith('Interrupted:'));
     this.endTurn(run, interrupted ? 'interrupted' : after.phase === 'stopped' ? (after.unconfirmedStop ? 'stop-unconfirmed' : 'stopped') : 'complete', null);
   }
@@ -2090,12 +2100,15 @@ export class CliRuntimeService {
     run.lease = null;
   }
 
+  private changedFiles(run: ChatRun) {
+    return [...new Set([...(run.earlierActivity || []), ...run.state.activity].filter((a) => a.kind === 'file' && !/fail|declin/i.test(a.status || '')).flatMap((a) => a.paths || []))];
+  }
+
   /** Telemetry and the workspace lease at the single end of a turn. Telemetry never breaks a turn. */
   private endTurn(run: ChatRun, outcome: ExecutionOutcome, errorKind: string | null) {
     const s = run.state;
     const m = run.metrics;
     run.metrics = undefined;
-    const activity = [...(run.earlierActivity || []), ...s.activity];
     const waiting = this.waiting.get(`${s.chatId}:${s.runtime}`);
     // After the lease below is free again, so the next turn can start at once.
     if (waiting)
@@ -2105,7 +2118,7 @@ export class CliRuntimeService {
           text: s.text,
           issue: s.issue,
           usage: s.usage,
-          files: [...new Set(activity.filter((a) => a.kind === 'file' && !/fail|declin/i.test(a.status || '')).flatMap((a) => a.paths || []))],
+          files: this.changedFiles(run),
         }),
       );
     if (!run.awaitingStopConfirmation) {
@@ -2206,7 +2219,7 @@ export class CliRuntimeService {
     const s = run.state;
     const step = [...s.activity].reverse().find((a) => a.kind === 'command' || a.kind === 'file' || a.kind === 'tool');
     const waiting = run.pending.size ? 'It is waiting for the user to approve a step.' : run.questions.size ? 'It is waiting for the user to answer a question.' : null;
-    return { runtime: s.runtime as string, text: s.text, doing: waiting || (step ? `Its latest step: ${(step.command || step.title).slice(0, 300)}${step.status ? ` [${step.status}]` : ''}` : null) };
+    return { runtime: s.runtime as string, text: withoutMemory(s.text), doing: waiting || (step ? `Its latest step: ${(step.command || step.title).slice(0, 300)}${step.status ? ` [${step.status}]` : ''}` : null) };
   }
 
   /** Why this conversation cannot switch runtime right now, or null. */

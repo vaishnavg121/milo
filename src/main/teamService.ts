@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Repository } from './database';
-import type { ConversationProjects } from './conversationProjects';
+import { PROJECT_HOME, type ConversationProjects } from './conversationProjects';
 import { nowDoing, type AutoAgents } from './autoOpenCode';
 import type { TurnResult, Unattended } from './cliRuntimeService';
 import type { HandoffService } from './handoffService';
@@ -182,6 +182,7 @@ export class TeamService {
       if (h.place && project.kind === 'folder') {
         await openCopy(project.path, h.place);
         this.deps.projects.set(h.id, { kind: 'path', path: h.place });
+        this.repo.saveSetting(PROJECT_HOME(h.id), project.path);
       } else this.deps.projects.set(h.id, project.kind === 'folder' ? { kind: 'path', path: project.path } : { kind: 'none' });
       const context = await this.deps.context(parent, h.id, h.runtime, h.mode).catch(() => null);
       const others = all.filter((x) => x.id !== h.id);

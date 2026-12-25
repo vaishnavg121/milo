@@ -25,6 +25,8 @@
 - Show the project's page in Milo's own browser as soon as there is one, and bring it up to date after each step.
 - Keep the page that agents build in a browser session of its own: it never sees the sites you are signed in to.
 - Save each finished step in the project's Git history, on this computer only and under your name. In a project that already has a history, Milo works on a branch of its own, and it leaves Git alone while you have changes of your own there.
+- Let each project remember what agents learned: key facts, where the work stands, what worked and what did not. Agents add short lines when they learn something, Auto Mode adds the result of each run, and the next conversation starts with them, whichever agent it uses. An agent that wants a lasting rule asks you first. See, forget or switch it off under Settings > Workspace.
+- Give your project notes to every agent of Auto Mode, also to those that work in a copy of the project and to OpenCode. They did not get them before.
 - Use free models only, if you like: OpenCode's free models can then lead a project too. No Codex or Claude plan is used.
 - See every source of free models in one place, under Settings > AI & Agents > Free models: what each one allows, what it does with your text, and how to connect it.
 - Use models on your own computer through Ollama and LM Studio, in Auto Mode and for OpenCode agents in Chat and Work. Milo tests them first and tells you when one reads too little at once.

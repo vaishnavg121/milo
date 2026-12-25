@@ -6,7 +6,7 @@ import type { Repository } from './database';
 import type { TurnResult, Unattended } from './cliRuntimeService';
 import type { AutoAgents } from './autoOpenCode';
 import { nowDoing } from './autoOpenCode';
-import type { ConversationProjects } from './conversationProjects';
+import { PROJECT_HOME, type ConversationProjects } from './conversationProjects';
 import { AutoRouter, costOf, describeModel, newest, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
 import { AutoScores, judge, noAnswer, reminder, TRYOUT, tryoutFolder } from './autoScores';
 import { costAfter, overBudget, reading, rise, spend, type TurnCost } from './autoBudget';
@@ -83,6 +83,8 @@ type Deps = {
   news?: (chatId: string, news: AutoNews) => void;
   /** Copies attached files into the project folder and lists them on the user's message. */
   attachments?: { copyInto: (chatId: string, ids: string[], root: string) => Promise<{ files: AutoReference[]; refs: { id: string }[] }>; sentWith: (chatId: string, messageId: string, refs: any[]) => void };
+  /** The run finished, stopped or needs the user: the project's memory takes down what it learned. */
+  learned?: (run: AutoRun) => void;
   /** Shows the project's page in Milo's browser; without "open" it only reloads a page that is already shown. */
   show?: (chatId: string, page: string, open: boolean) => Promise<boolean>;
 };
@@ -220,6 +222,11 @@ export class AutoService {
     Object.assign(run, { status, note, until });
     this.log(run, note || (status === 'working' ? 'Working.' : status));
     this.deps.active?.(this.anyActive());
+    // What it learned helps the next project here, also when this one was given up.
+    if (['finished', 'stopped', 'needs-you'].includes(status))
+      try {
+        this.deps.learned?.(run);
+      } catch {}
   }
   private anyActive() {
     return this.repo.setting<string[]>('auto.runs', []).some((id) => ['working', 'waiting'].includes(this.read(id)?.status || ''));
@@ -1388,6 +1395,7 @@ export class AutoService {
       const answer = await this.lead(run, signal, () => [note && `# From Milo\n- ${note}`, reviewRequest(run, step, attempt, left, seen?.text || null, changes, (next = freed()))].filter(Boolean).join('\n\n'), autoReviewSchema, (r) =>
         r.ask ? '' : !r.verdict ? '"verdict" is missing.' : r.verdict === 'replan' && !r.steps?.length ? '"steps" is missing for "replan".' : r.verdict === 'fix' && left > 0 && !r.prompt ? '"prompt" is missing for "fix".' : '', undefined, key(attempt.pick));
       run.assumptions = [...new Set([...run.assumptions, ...(answer.assumptions || [])])].slice(-40);
+      if (answer.learned?.length) run.learned = [...new Set([...(run.learned || []), ...answer.learned])].slice(-10);
       if (answer.howToRun) run.howToRun = answer.howToRun;
       // No fixes are left and all that is wrong is a fault of the page: the project goes on, and the final test names it.
       if (answer.verdict === 'fix' && left <= 0 && round > 0 && passed()) answer.verdict = 'accept';
@@ -1678,6 +1686,9 @@ export class AutoService {
     // Straight to this conversation: the user's own defaults and recent models stay as they are.
     this.repo.saveSetting(`cliRuntime.choice/${id}/${pick.runtime}`, { model: pick.model, ...(pick.effort ? { effort: pick.effort } : {}), route: pick.route });
     this.deps.projects.set(id, { kind: 'path', path: folder });
+    // A copy of the project: its notes and memory are those of the project itself. The small tests have neither.
+    const home = this.folder(run.chatId);
+    if (home && home !== folder && this.deps.places && folder.startsWith(this.deps.places)) this.repo.saveSetting(PROJECT_HOME(id), home);
     return id;
   }
 

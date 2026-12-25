@@ -21,6 +21,7 @@ export const settingsRegistry = [
   {section:'models',label:'Free models',keywords:'free models ollama lm studio local computer groq google gemini openrouter nvidia cloudflare api key plan limits',selector:'#free-models'},
   {section:'models',label:'Performance',keywords:'telemetry metrics statistics outcomes verified tests duration tokens handoff retention export delete privacy',selector:'#performance-management'},
   {section:'workspace',label:'Project intelligence',keywords:'project memory profile languages scripts commands manifest refresh freshness worktree git',selector:'#project-intelligence'},
+  {section:'workspace',label:'Project memory',keywords:'remember agents learned facts failed worked forget auto mode',selector:'#project-intelligence'},
   {section:'models',label:'Jev decisions',keywords:'jev typesafe vercel gateway api key playground auto mode evaluation decision journal',selector:'#jev-management'},
   {section:'models',label:'Antigravity setup',keywords:'agy executable API key authentication terminal models Google account sign out change login logout',selector:'#antigravity-management'},
   {section:'workspace',label:'Open ordinary links',keywords:'browser default internal external oauth',selector:'[aria-label="Open ordinary links"]'},

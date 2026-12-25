@@ -64,6 +64,8 @@ Prerequisites for C, none built yet:
 | B. Add facts you write ("pinned notes"), stored with your name as the source | — | Your effort; clearly labelled as yours, not the repository's |
 | C. Agent-proposed facts, accepted by you, stored with the conversation as source | Execution events | Must never turn repository text into Milo policy; you review every one |
 
+Built on 2026-12-25 at the user's request: A and B, and C with one difference. Facts and results that agents report are kept without a question, shown at once with Undo, and passed on as information only. Every lasting rule still needs the user's yes. See `AUTO_MODE.md`, Project notes and memory.
+
 Rule that holds in every alternative: instruction files such as `AGENTS.md` stay data for the agents to read themselves. Their text never becomes Milo's own instructions or approvals.
 
 ## 6. Telemetry defaults

@@ -244,6 +244,9 @@ test('Auto Mode: several agents at once, and a sign-in that holds up only its ow
     await page.evaluate(async () => {
       const r = await (window as any).milo.invoke('workspace.open', {});
       if (!r.ok) throw Error(r.error);
+      const workspaceId = (await (window as any).milo.invoke('workspace.state')).value.activeId;
+      const n = await (window as any).milo.invoke('intel.note', { workspaceId, action: 'add', text: 'Weeks start on Monday.' });
+      if (!n.ok) throw Error(n.error);
     });
     await page.getByRole('button', { name: 'Work', exact: true }).click();
     await page.getByRole('button', { name: 'Auto', exact: true }).click();
@@ -287,6 +290,16 @@ test('Auto Mode: several agents at once, and a sign-in that holds up only its ow
     expect(existsSync(path.join(project, 'cloud.js'))).toBe(true);
     expect(readFileSync(path.join(project, '.env'), 'utf8')).toContain('NOTES_URL');
     expect(readFileSync(path.join(project, '.gitignore'), 'utf8')).toContain('.env');
+    // Each agent knew the project's notes, also the ones that worked in a copy of it.
+    const inputs = [fakes.codexDir, fakes.claudeDir].map((d) => path.join(d, 'inputs.txt')).filter(existsSync).flatMap((f) => readFileSync(f, 'utf8').split(/^=== .*$/m));
+    for (const part of ['week', 'marks']) expect(inputs.find((x) => x.includes(`TEAMPART ${part}.`) && !x.includes('# Now:'))).toContain('Weeks start on Monday.');
+    // The run is in the project's memory, for whoever works here next.
+    const memory = await page.evaluate(async () => {
+      const invoke = (window as any).milo.invoke;
+      return (await invoke('memory.state', { workspaceId: (await invoke('workspace.state')).value.activeId })).value;
+    });
+    expect(memory.entries.map((e: { kind: string }) => e.kind)).toEqual(expect.arrayContaining(['state', 'fact']));
+    expect(JSON.stringify(memory)).not.toContain('notes.example');
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

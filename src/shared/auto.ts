@@ -78,7 +78,7 @@ const tidy = <T extends z.ZodType>(schema: T) =>
     if (v.checks && !z.array(autoCheckSchema).min(1).max(8).safeParse(v.checks).success) delete v.checks;
     if (v.verdict === 'fix') delete v.checks;
     if (Array.isArray(v.prompts)) v.prompts = Object.fromEntries(v.prompts.filter((p) => p && typeof p === 'object' && 'step' in p).map((p) => [String(p.step), p.prompt]));
-    for (const key of ['assumptions', 'features', 'acceptance']) if (typeof v[key] === 'string') v[key] = [v[key]];
+    for (const key of ['assumptions', 'features', 'acceptance', 'learned']) if (typeof v[key] === 'string') v[key] = [v[key]];
     return v;
   }, schema);
 /** Why the lead cannot go on alone. Only `unclear` can be answered with an assumption. */
@@ -124,6 +124,8 @@ export const autoReviewSchema = tidy(z.object({
   /** A check that was itself wrong. */
   checks: z.array(autoCheckSchema).min(1).max(8).nullish(),
   assumptions: z.array(line(600)).max(20).nullish(),
+  /** For the project's memory. Never a reason to refuse an answer. */
+  learned: z.array(line(400)).max(20).nullish().catch(null),
   howToRun: z.string().trim().max(2000).nullish(),
 }));
 /** The lead's look at the whole prototype before the final test. */
@@ -330,6 +332,8 @@ export type AutoRun = {
   /** Agent turns since the user last said something. */
   turns: number;
   issues: string[];
+  /** What the lead found worth knowing for later work on this project. */
+  learned?: string[];
   /** What the last final test could not try. */
   untested?: string[];
   /** What the lead waits for from the user: an answer, or a yes to the plan. */

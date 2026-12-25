@@ -32,6 +32,7 @@ import type { Repository } from './database';
 import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
 import { HandoffService } from './handoffService';
 import { withContext, withoutContext } from '../shared/handoff';
+import { splitMemory, withoutMemory, type MemoryReport } from '../shared/projectMemory';
 import { declinedInAuto, installsPackages, openCodeActions, reviewAction } from './approvalPolicy';
 import type { Unattended } from './cliRuntimeService';
 
@@ -43,6 +44,11 @@ const emptyCatalogue = (): AgentCatalogue => ({
   source: '',
   retrievedAt: '',
 });
+const answerText = (m: { content?: unknown }) =>
+  (Array.isArray(m.content) ? m.content : [])
+    .filter((p) => p.type === 'text')
+    .map((p) => p.text)
+    .join('\n');
 export function normalizeMessages(
   session: AgentSession,
   input: readonly SessionMessageInfo[],
@@ -111,10 +117,7 @@ export function normalizeMessages(
         m.type === 'user'
           ? withoutContext(m.text).message
           : assistant
-            ? (Array.isArray(assistant.content) ? assistant.content : [])
-                .filter((p) => p.type === 'text')
-                .map((p) => p.text)
-                .join('\n')
+            ? withoutMemory(answerText(assistant))
             : '';
       const timestamp = Number.isFinite(m.time?.created) ? m.time.created : Date.now();
       return {
@@ -188,6 +191,8 @@ export class AgentService {
     private remind?: (chatId: string, workspaceId: string | undefined, queued: string | null) => ReturnType<HandoffService['remind']>,
     /** Auto Mode's own OpenCode: nobody is there to approve, and the user's recent models stay as they are. */
     private background?: { unattended: (chatId: string) => Unattended | null },
+    /** An answer ended: what it reports for the project's memory, and the files it changed. */
+    private learn?: (chatId: string, report: MemoryReport | null, files: string[]) => void,
   ) {
     this.store = new AgentRepository(repo);
     this.modelCatalogue = new ModelCatalogue(repo, seed);
@@ -1158,6 +1163,20 @@ export class AgentService {
       void this.reconcile().catch(() => {});
     }, 120);
   }
+  /** The turn that just ended, for the project's memory. `newest`: OpenCode's messages, newest first. */
+  private learned(session: AgentSession, newest: readonly SessionMessageInfo[]) {
+    const end = newest.findIndex((m) => m.type === 'user');
+    const turn = newest.slice(0, end < 0 ? newest.length : end).filter((m) => m.type === 'assistant');
+    const ids = new Set(turn.map((m) => agentMessageId(session.id, m.id)));
+    const files = this.messages
+      .filter((m) => ids.has(m.id))
+      .flatMap((m) => m.toolEvents as AgentTool[])
+      .filter((t) => /^(edit|write|patch|multiedit)$/i.test(t.name) && t.status === 'completed' && t.target)
+      .map((t) => (path.isAbsolute(t.target!) ? path.relative(session.directory, t.target!) : t.target!));
+    try {
+      this.learn!(session.chatId, turn.map((m) => splitMemory(answerText(m)).report).find(Boolean) || null, [...new Set(files)]);
+    } catch {}
+  }
   async reconcile(force = false): Promise<void> {
     if (this.syncing) {
       const pending = this.syncing;
@@ -1248,6 +1267,7 @@ export class AgentService {
           for (const m of this.messages)
             if (m.state === 'streaming') m.state = info.outcome === 'failed' ? 'error' : 'complete';
         if (info.outcome === 'succeeded' && !active[selected.remoteId]) this.providerNotice = '';
+        if (wasWorking && selected.state === 'idle' && this.learn) this.learned(selected, messages.data);
         const failure = [...messages.data].find((m) => m.type === 'assistant');
         selected.error =
           failure?.type === 'assistant' && failure.error

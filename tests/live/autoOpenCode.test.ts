@@ -23,6 +23,7 @@ const shell = 'shell';
 
 test('Auto Mode gives steps to the real OpenCode program, free models only, and refuses what needs the user', { skip: BIN ? false : 'set MILO_OPENCODE_BIN', timeout: 110_000 }, async () => {
   const results: string[] = [];
+  let noted = false;
   const used = new Set<string>();
   const broken = new Set<unknown>();
   let lostUntil = 0;
@@ -47,6 +48,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
   const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
+    if (/BUILDADD/.test(raw) && /NOTE: weeks start on Monday/.test(raw)) noted = true;
     const body = JSON.parse(raw || '{}');
     const chunk = (delta: object, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
     let reply: ReturnType<typeof answer> = 'A title';
@@ -91,6 +93,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
   const leases = new ExecutionLeases(f.repo);
   const openCode = new AutoOpenCode(f.repo, {
     projects, leases, unattended: (id) => auto.unattended(id),
+    remind: async (_chat, _workspace, queued) => ({ text: `NOTE: weeks start on Monday\n${queued || ''}`, files: [], delivered: () => {} }),
     connection: () => new (class extends OpenCodeConnection {
       // For a moment, in the middle of the first step, requests to OpenCode fail.
       override async connect(directory: string) {
@@ -147,6 +150,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
     assert.ok(step.files.includes('add.js'), JSON.stringify(step.files));
     assert.equal(existsSync(path.join(project, 'add.js')), true);
     assert.equal(existsSync(path.join(f.root, 'outside.txt')), false);
+    assert.ok(noted, 'the project’s notes reach the program');
     assert.deepEqual(f.repo.setting('agent.recentModels', []), [], 'the user’s recent models stay');
   } finally {
     auto.close();

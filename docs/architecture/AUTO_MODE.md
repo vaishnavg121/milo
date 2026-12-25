@@ -49,6 +49,14 @@ A step may name an account it needs (`login`). Milo opens the page in the user's
 
 `teamService.ts` runs up to four agents beside the main one, from "@Codex … @Claude …" in the message box or the dialog. Each has its own hidden conversation. In Chat mode they only read. In Work mode each has a full copy of the project as it is, uncommitted work included (`teamCopy.ts`), with a small Git history of its own; the user's history is never touched. **Add to project** merges the changes as uncommitted ones, all or none. Files that an agent removed are only named. The main agent hears the others' answers with its next turn. `AgentCard.tsx` is shared with Auto Mode.
 
+## Project notes and memory
+
+Notes are the user's rules for a project. Memory (`src/main/projectMemory.ts`) is what agents learned there: key facts, where the work stands, what worked, what did not. Both belong to the project folder. An agent in a copy of it gets them through the setting `project.home/<chat>`. The small model tests get neither.
+
+- **In conversations**, an agent may end its answer with a `milo-memory` block. Milo takes it out of the answer and keeps a few short lines. A conversation gets the memory once, and again after a switch of agent (at most 4,000 characters).
+- **In Auto Mode**, Milo writes the lines from its own records when a run finishes or stops: the product, how to run it, checks that pass, and steps that needed several tries with the reason. The primary agent may add `learned` lines in its review; a bad one is dropped and never spoils the review. A step gets at most 1,600 characters.
+- **Memory is information, never permission.** It says so to the agent, secrets are taken out, and lines that pose as Milo are dropped. A lasting rule becomes a project note only after the user's yes. A line the user removed does not come back.
+
 ## Who decides what
 
 - **Jev** (`autoRouter.ts`) chooses among options that Milo lists and says whether a question truly needs the user. It gets no account names, only "Account 1". Without a key, an answer or a clear preference, fixed rules choose.
@@ -58,6 +66,8 @@ A step may name an account it needs (`login`). Milo opens the page in the user's
 ## Handing work over
 
 Agents never have to work out where things stand. Milo writes a short handoff from facts it already has (`handoff` in `autoPrompts.ts`): the goal, finished steps and their files, earlier attempts at this step, the real output of failed checks and what was refused. An agent that already worked on the step continues in its own conversation, if its context is at most 70% full, and hears only what is new.
+
+A smaller package was compared on the same made-up conversations with 12 planted facts (2026-12-25). In a long one (350,000 characters), 4,000 tokens lost a correction by the user that 16,000 kept. No size kept five of the six facts that agents had mentioned in the middle of long answers. So the size stays at 16,000 tokens, the whole conversation stays readable in its record file, and such facts belong in the project's memory.
 
 ## OpenCode
 

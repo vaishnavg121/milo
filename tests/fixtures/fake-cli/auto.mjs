@@ -23,6 +23,8 @@ function teamAnswer(text, cwd) {
   return part ? { files: files(cwd, part, true), text: `I wrote ${part}.js and its test.` } : null;
 }
 export function autoAnswer(text, cwd) {
+  // An answer with a report for the project's memory.
+  if (/^LEARN:/.test(text)) return { files: [], text: `Noted.\n\n\`\`\`milo-memory\n${JSON.stringify({ facts: { Database: 'SQLite' }, state: 'The tables exist', failed: ['sql.js was too slow'], rules: ['Keep every date as ISO text'] })}\n\`\`\`` };
   if (/TEAMPART|term planner in parts|The \w+ part”/.test(text) && !/You are the tester|look at the whole product/.test(text)) {
     const answer = teamAnswer(text, cwd);
     if (answer) return answer;

@@ -9,6 +9,7 @@ import type { FontOperations, Typography } from './typography';
 import type { SideChatOperations } from './sideChat';
 import type { AutoOperations } from './auto';
 import type { TeamOperations } from './team';
+import type { MemoryOperations } from './projectMemory';
 import type { FreeOperations } from './freeSources';
 import type { HubOperations } from './hub';
 import type { FontLibraryOperations } from './fontLibrary';
@@ -141,7 +142,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, FreeOperations, HubOperations, PluginOperations, ConversationProjectOperations {
+  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, FreeOperations, HubOperations, PluginOperations, ConversationProjectOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };

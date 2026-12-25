@@ -69,12 +69,14 @@ import { applicationURL, BROWSER_HOME } from './urlRouting';
 import { AgentService } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
+import { ProjectMemory } from './projectMemory';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
 import { PluginService, dependencyInstall } from './pluginService';
 import { PluginRegistry } from './pluginRegistry';
-import { ConversationProjects, same as sameDirectory } from './conversationProjects';
+import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
+import type { CodingRuntime } from '../shared/antigravity';
 import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
 import { autoAgents, AutoOpenCode, FREE_PLANS } from './autoOpenCode';
@@ -131,6 +133,7 @@ let records: ContextArchive;
 let jev: JevService;
 let telemetry: TelemetryService;
 let projectIntel: ProjectIntelService;
+let memory: ProjectMemory;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
@@ -1165,6 +1168,12 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
+    case 'memory.state': return 'chatId' in input ? memory.viewOf(input.chatId) : memory.view(workspace.root(input.workspaceId));
+    case 'memory.configure': return memory.configure(input.enabled);
+    case 'memory.remove': memory.remove(workspace.root(input.workspaceId), input.id); return memory.view(workspace.root(input.workspaceId));
+    case 'memory.clear': memory.clear(workspace.root(input.workspaceId)); return memory.view(workspace.root(input.workspaceId));
+    case 'memory.answer': memory.answer(input.chatId, input.id, input.yes); return memory.viewOf(input.chatId);
+    case 'memory.saved': memory.saved(input.chatId, input.action); return memory.viewOf(input.chatId);
     case 'project.remember': {
       const project = conversationProjects.get(input.chatId);
       if (project.kind !== 'folder') throw Error('This conversation has no project. Choose one at the top of the conversation first.');
@@ -1512,6 +1521,24 @@ if (ownInstance)
         outcomes: (workspaceId) =>
           telemetry.summary({ workspaceId }).recent.map((r) => ({ at: r.endedAt, runtime: r.runtime, model: r.model, outcome: r.outcome, evidence: r.evidence.status, reason: r.evidence.reason })),
       });
+      // The project a conversation belongs to, also while its agent works in a copy of it.
+      const projectRoot = (chatId: string, workspaceId?: string) => {
+        const home = repository.setting<string | null>(PROJECT_HOME(chatId), null);
+        if (home) return home;
+        const project = conversationProjects.get(chatId);
+        // A conversation that never chose a project has none, except OpenCode's, which works in the open folder.
+        return project.kind === 'folder' ? project.path : project.source === 'default' && workspaceId && antigravity.runtime(chatId) === 'opencode' ? workspace.root(workspaceId) : null;
+      };
+      memory = new ProjectMemory(repository, {
+        root: projectRoot,
+        name: (root) => repository.snapshot().projects.find((p) => p.directory && sameDirectory(p.directory, root))?.name || path.basename(root),
+        redact: (text) => antigravityCredentials.redact(text),
+        note: (root, text) => projectIntel.noteFor(root, { action: 'add', text }),
+        notes: (root) => projectIntel.userOf(root).notes.map((n) => n.text),
+      });
+      /** Everything an agent has to hear besides the user's message, whichever agent it is. */
+      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null) =>
+        team.remind(chatId, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued)));
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
         approvals: approvalServer,
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
@@ -1533,10 +1560,11 @@ if (ownInstance)
           const own = await handoffs.recover(chatId, workspaceId, runtime, exclude);
           const main = SideChatService.isSide(repository, chatId) ? await sideChats.again(chatId, workspaceId) : null;
           if (!own && !main) return null;
-          return { text: [own?.text || '[Milo context recovery: this is a new session.]', main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
+          return { text: [own?.text || '[Milo context recovery: this is a new session.]', memory.again(chatId, workspaceId), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
         unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
-        remind: (chatId, workspaceId, runtime, queued) => team.remind(chatId, handoffs.remind(chatId, workspaceId, runtime, queued)),
+        remind,
+        learn: (chatId, runtime, report, files) => memory.learn(chatId, runtimeLabel[runtime], report, files),
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),
@@ -1573,9 +1601,7 @@ if (ownInstance)
           return profile ? { profile, stale: (await projectIntel.freshness(workspaceId, profile)).status !== 'fresh', user: projectIntel.user(workspaceId) } : null;
         },
         projectNotes: (chatId, workspaceId) => {
-          const project = conversationProjects.get(chatId);
-          // A conversation that never chose a project has none, except OpenCode's, which works in the open folder.
-          const root = project.kind === 'folder' ? project.path : project.source === 'default' && workspaceId && antigravity.runtime(chatId) === 'opencode' ? workspace.root(workspaceId) : null;
+          const root = projectRoot(chatId, workspaceId);
           return root ? projectIntel.userOf(root).notes.map((n) => n.text) : null;
         },
         metrics: (m) => telemetry.handoffApproved(m),
@@ -1618,7 +1644,7 @@ if (ownInstance)
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
         dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
       });
-      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases });
+      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued) => remind(chatId, undefined, 'opencode', queued) });
       team = new TeamService(repository, {
         agents: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
@@ -1644,6 +1670,7 @@ if (ownInstance)
         jev: () => (jev.status().keyPresent ? (input) => jev.evaluate(input) : null),
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
         look: lookAtPage,
+        learned: (run) => memory.learnAuto(run),
         tryouts: join(app.getPath('userData'), 'model-tests'),
         places: join(app.getPath('userData'), 'auto-work'),
         // The user's own browser session, which agents never see or control.
@@ -1740,7 +1767,9 @@ if (ownInstance)
         undefined,
         attachments,
         () => plugins ?? null,
-        (chatId, workspaceId, queued) => team.remind(chatId, handoffs.remind(chatId, workspaceId, 'opencode', queued)),
+        (chatId, workspaceId, queued) => remind(chatId, workspaceId, 'opencode', queued),
+        undefined,
+        (chatId, report, files) => memory.learn(chatId, 'OpenCode', report, files),
       );
       protocol.handle('milo', async (request) => {
         try {

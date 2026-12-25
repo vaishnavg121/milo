@@ -25,6 +25,7 @@ import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
 import { AttachmentTray, attachmentsChanged, dropped, pasted } from '../components/AttachmentTray';
 import { AutoTextarea } from '../components/AutoTextarea';
+import { MemoryCard } from '../components/MemoryCard';
 import { MentionHint, TeamBoard, TeamDialog, useTeam } from '../components/TeamStrip';
 import { readMentions } from '../../../shared/team';
 import { AutoPanel, useAuto } from '../components/AutoPanel';
@@ -457,6 +458,7 @@ export function ChatView({
         ) : chat.agentSessionId || useAI ? (
           <ChatScope.Provider value={id}>
             <TeamBoard chatId={id} team={team} openChat={opened} />
+            <MemoryCard chatId={id} turn={messages.at(-1)?.id || ''} />
             <div
               className="team-scope"
               onSubmitCapture={(e) => {
