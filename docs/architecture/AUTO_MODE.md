@@ -25,7 +25,8 @@ The owner's decisions (2026-12-24): there are two ways to start. In **Quick**, t
 
 The owner's rule (2026-12-25): the best result for the least usage. Costly models are used rarely, but from the start where a little extra clearly improves the product (`matters` on a step).
 
-- **Small test** (`autoScores.ts`). Every free model does one tiny task per project, Codex and Claude models once ever. Milo measures the result; real work changes the score afterwards. Jev sees the points and the cost of each candidate.
+- **Small test** (`autoScores.ts`). Every free model does one tiny task per project, Codex and Claude models once ever. Milo measures the result; real work changes the score afterwards. Jev sees the points and the cost of each candidate. A new result of a free model counts half beside its earlier ones, and silence on one day only lowers the score.
+- **Cut-off answers** (`autoOpenCode.ts`). When a service ends the same answer half way twice in a row, Milo stops the turn, asks for one file per answer in the same conversation, and changes the model if that does not help.
 - **No waiting for the test.** Work starts when two free models have 60 points, or after five minutes; the rest are tested beside it. A tool that failed in the test is named in the log, so a zero can be explained.
 - **Enough is enough** (`AUTO_LIMITS.enoughMin`). When every file of a step was written after 10 to 20 minutes (free models) or 20 to 40 (plans), Milo ends the turn and runs the checks, because some models go on polishing for ever.
 - **The user's words.** A plan that leaves out a file the user named is sent back once. Parts that share nothing start at once, without a base step.

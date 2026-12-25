@@ -28,6 +28,8 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
   let lostUntil = 0;
   let project = '';
   let silent = 0;
+  let cut = 0;
+  let shorter = 0;
   const answer = (prompt: string, done: number): { name: string; args: object } | string => {
     const run = (command: string) => ({ name: shell, args: { command, description: 'Run it' } });
     if (/You are the tester/.test(prompt)) return [run('node --test'), json({ works: true, summary: 'It adds.', issues: [] })][done];
@@ -53,13 +55,19 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
       used.add(body.model);
       const text = (m: any) => (typeof m.content === 'string' ? m.content : (m.content || []).map((c: any) => c.text || '').join('\n'));
       const last = body.messages.map((m: any) => m.role === 'user' && /You are the tester|BUILDADD/.test(text(m))).lastIndexOf(true);
-      const back = body.messages.slice(last + 1).filter((m: any) => m.role === 'tool');
+      const back = body.messages.slice(last + 1).filter((m: any) => m.role === 'tool' && !/without finish_reason/.test(text(m)));
       const prompt = last < 0 ? '' : text(body.messages[last]);
       if (back.length) results.push(`${/You are the tester/.test(prompt) ? 'tester' : 'worker'} ${back.length}: ${text(back.at(-1)).slice(0, 400)}`);
       if (!back.length && process.env.MILO_SHOW) console.log(body.tools.map((t: any) => `${t.function.name}(${Object.keys(t.function.parameters?.properties || {})})`).join(' '));
       reply = last < 0 ? (body.messages.some((m: any) => m.role === 'tool') ? 'OK' : { name: 'glob', args: { pattern: '*' } }) : answer(prompt, back.length) || 'Done.';
     }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (/cut off 2 times/.test(raw) && !shorter) shorter = cut;
+    // The service ends the first long answer half way until the model is told to give shorter ones.
+    if (typeof reply !== 'string' && reply.name === 'write' && !shorter) {
+      cut++;
+      return void res.end(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call-cut', type: 'function', function: { name: 'write', arguments: '{"path":"' } }] }, null));
+    }
     if (typeof reply === 'string') res.write(chunk({ role: 'assistant', content: String(reply) }, null) + chunk({}, 'stop'));
     else res.write(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: `call-${Math.random().toString(36).slice(2)}`, type: 'function', function: { name: reply.name, arguments: JSON.stringify(reply.args) } }] }, null) + chunk({}, 'tool_calls'));
     res.end('data: [DONE]\n\n');
@@ -129,6 +137,8 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
     assert.ok(silent > 0, 'a listed model that never answers was asked, and not offered');
     assert.equal(run.lead!.runtime, 'codex');
     assert.equal(broken.size, 1);
+    // A third try may already be on its way when Milo stops the second.
+    assert.ok(shorter === 2 || shorter === 3, `cut off ${cut} times`);
     assert.equal(run.steps[0].attempts.length, 1, 'a lost request does not end the turn');
     const step = run.steps[0].attempts[0];
     assert.equal(step.pick.runtime, 'opencode');

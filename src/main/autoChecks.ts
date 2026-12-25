@@ -98,12 +98,20 @@ export async function runCheck(root: string, check: AutoCheck, options: { instal
   });
 }
 
-/** A step that writes tests has to pass them, also when its plan only asks whether the files are there. */
-export function withTests(checks: AutoCheck[], files: string[]): AutoCheck[] {
+/**
+ * A step that writes tests has to pass them, also when its plan only asks whether the files are there.
+ * `plainNode`: "npm test" means nothing else than Node's own tests in this project.
+ */
+export function withTests(checks: AutoCheck[], files: string[], plainNode = false): AutoCheck[] {
   const plain = files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')).filter((f) => /^[\w./-]+$/.test(f) && !f.includes('..'));
   const js = plain.filter((f) => /\.(test|spec)\.[cm]?js$/.test(f)).slice(0, 5);
   // Without names Node runs every test file in the folder, also a broken trial that nobody can delete.
-  if (js.length && checks.some((c) => c.type === 'command' && c.command.trim() === 'node --test')) return checks.map((c) => (c.type === 'command' && c.command.trim() === 'node --test' ? { ...c, command: `node --test ${js.join(' ')}` } : c));
+  // "npm test" also needs a package.json, which another step may only be writing.
+  const every = (c: AutoCheck) => c.type === 'command' && (c.command.trim() === 'node --test' || (plainNode && !plain.includes('package.json') && /^npm (run )?test$/.test(c.command.trim())));
+  if (js.length && checks.some(every)) {
+    const own: AutoCheck = { type: 'command', command: `node --test ${js.join(' ')}` };
+    return [...checks.filter((c) => !every(c) && !(c.type === 'command' && c.command === own.command)), own];
+  }
   if (checks.some((c) => c.type === 'command')) return checks;
   if (js.length) return [...checks, { type: 'command', command: `node --test ${js.join(' ')}` }];
   return plain.some((f) => /(^|\/)test_\w+\.py$/.test(f)) ? [...checks, { type: 'command', command: 'python -m unittest' }] : checks;

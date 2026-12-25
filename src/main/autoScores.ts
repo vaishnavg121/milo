@@ -33,7 +33,17 @@ export class AutoScores {
     all[`${runtime}/${model}`] = { ...all[`${runtime}/${model}`], ...change };
     this.repo.saveSetting(KEY, all);
   }
+  /** One day says little about a free service: a new result counts half, and silence today only lowers what it once showed. */
   tested(runtime: AutoRuntime, model: string, test: ModelTest) {
+    const before = this.get(runtime, model).test;
+    if (before?.points) {
+      const silent = !test.points && !test.seconds;
+      const mix = (a: number, b: number) => Math.round(silent ? a * 0.75 : (a + b) / 2);
+      test = {
+        ...test, points: mix(before.points, test.points), logic: mix(before.logic, test.logic), page: mix(before.page, test.page), tools: mix(before.tools, test.tools), answer: mix(before.answer, test.answer),
+        seconds: silent ? before.seconds : test.seconds,
+      };
+    }
     this.put(runtime, model, { test });
   }
   /** Codex and Claude models are tested once, so that testing does not use up a plan. */

@@ -57,6 +57,11 @@ test('scores: the tiny test first, then real steps; plan models are tested once'
   assert.ok(scores.due('opencode', 'a/b'));
   scores.tested('opencode', 'silent', noAnswer('silent'));
   assert.ok(!scores.due('opencode', 'silent') && scores.due('opencode', 'silent', Date.now() + 25 * 3600_000), 'tomorrow it gets another chance');
+  scores.tested('opencode', 'a/c', { ...noAnswer(''), points: 100, seconds: 30 });
+  scores.tested('opencode', 'a/c', noAnswer('too slow today'));
+  assert.equal(scores.points('opencode', 'a/c'), 75, 'silence today does not wipe out what it once showed');
+  scores.tested('opencode', 'a/c', { ...noAnswer(''), points: 25, seconds: 30 });
+  assert.equal(scores.points('opencode', 'a/c'), 50);
   for (let i = 0; i < 4; i++) scores.worked('codex', 'sol', false, 'normal');
   assert.ok(scores.points('codex', 'sol')! < 50, 'real failures weigh more than a good test');
   assert.match(scores.words('codex', 'sol'), /80 of 100[\s\S]*0% passed/);

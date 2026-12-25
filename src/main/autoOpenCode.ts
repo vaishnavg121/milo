@@ -22,6 +22,11 @@ const QUIET_MS = 6 * 60_000;
 /** A model that says nothing at all at first is given up sooner. */
 const LOST_MS = 45_000;
 const SILENT_MS = 2 * 60_000;
+/** The service ended the answer half way. OpenCode asks for the same long answer again, and again. */
+const CUT_OFF = /finish.?reason|stream (ended|closed|error)|premature|unexpected end|terminated|socket hang up|ECONNRESET/i;
+/** How often the same answer may be cut off before the model is told, and before another one takes over. */
+const CUTS = 2;
+const SHORTER = `Your last answer was cut off ${CUTS} times because it took too long, so nothing of it arrived. Go on with the same task in short answers: write one file per answer and wait for its result. When a file needs more than about 150 lines, write its first part, then add the next parts with your edit tool. Files that are already there stay as they are. End as you were asked to before.`;
 /** The primary agent holds up everybody, and another model can take over at once. */
 const QUIET_LEAD_MS = 3 * 60_000;
 /** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
@@ -346,6 +351,10 @@ export class AutoOpenCode {
       let seen = '';
       let changed = Date.now();
       let lost = 0;
+      let told = false;
+      let got = 0;
+      const old = new Set(session().activity.map((a) => a.id));
+      const cuts = new Set<string>();
       for (;;) {
         await new Promise((r) => setTimeout(r, 400));
         // This also answers the requests that wait for an approval.
@@ -358,6 +367,32 @@ export class AutoOpenCode {
           if (Date.now() - lost < LOST_MS) continue;
         } else lost = 0;
         const fresh = s.messages.filter((m) => !before.has(m.id));
+        for (const a of s.activity) if (a.type === 'session.retry.scheduled' && !old.has(a.id) && CUT_OFF.test(a.detail)) cuts.add(a.id);
+        // Cut off inside a tool call, it comes back to the model as a tool that failed.
+        const tools = fresh.flatMap((m) => (m.toolEvents as { id: string; status?: string; detail?: string }[]).map((t) => ({ ...t, id: `${m.id}/${t.id}` })));
+        for (const t of tools) if (t.status === 'error' && !old.has(t.id) && /\bended without finish_reason/i.test(t.detail || '')) cuts.add(t.id);
+        // Work that arrives in between shows that the model gets on.
+        const arrived = tools.filter((t) => t.status === 'completed').length;
+        if (arrived > got) {
+          got = arrived;
+          for (const c of cuts) old.add(c);
+          cuts.clear();
+        }
+        if (cuts.size >= CUTS && !running.stopped) {
+          await agent.stop(id, s.selected!.id).catch(() => {});
+          for (const end = Date.now() + 15_000; Date.now() < end && ['running', 'permission', 'stopping'].includes(session().selected?.state || ''); ) {
+            await new Promise((r) => setTimeout(r, 300));
+            await agent.reconcile(true);
+          }
+          if (running.stopped) return this.result(session(), before, running.stopped);
+          const again = !told && (await agent.prompt(id, session().selected!.id, SHORTER));
+          if (!again) return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('Its answers were cut off again and again.') };
+          told = true;
+          for (const c of [...cuts, ...session().activity.map((a) => a.id)]) old.add(c);
+          cuts.clear();
+          changed = Date.now();
+          continue;
+        }
         const answered = fresh.some((m) => m.role === 'assistant');
         if (!['running', 'permission', 'stopping'].includes(state || '') && (answered || state !== 'idle' || Date.now() - changed > 15_000)) return this.result(s, before, running.stopped);
         const now = JSON.stringify(fresh.map((m) => [m.content.length, (m.toolEvents as { status?: string }[]).map((t) => t.status)]));

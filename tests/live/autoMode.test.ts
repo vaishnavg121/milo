@@ -58,7 +58,7 @@ const CASES: Record<string, Case> = {
   /** Small, and with parts that do not depend on each other: model scores, agents at once and joining their work. */
   'tools-free': {
     free: true,
-    statement: 'Build three small helpers in plain Node.js without packages, each in its own file with its own tests for "node --test". split.js exports splitBill(totalCents, people): an array of whole cents that adds up exactly, larger shares first. slug.js exports slug(text): lower case, words joined with "-", no other signs, accents removed. duration.js exports duration(seconds): "1h 2m 3s", without parts that are zero, and "0s" for 0. Then index.html, which opens by double-clicking and has a small form for each of the three.',
+    statement: 'Build three small helpers in plain Node.js without packages, each in its own file, exported by its name, with its own tests for "node --test". split.js exports splitBill(totalCents, people): an array of whole cents that adds up exactly, larger shares first. slug.js exports slug(text): lower case, words joined with "-", no other signs, accents removed. duration.js exports duration(seconds): "1h 2m 3s", without parts that are zero, and "0s" for 0. Then index.html, which opens by double-clicking and has a small form for each of the three.',
     accept: (dir) => {
       const run = (code: string) => JSON.parse(node(dir, '-e', `console.log(JSON.stringify(${code}))`));
       assert.deepEqual(run("require('./split.js').splitBill(10000, 3)"), [3334, 3333, 3333]);

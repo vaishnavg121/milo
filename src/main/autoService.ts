@@ -1,5 +1,5 @@
 import { cp, lstat, mkdir, readdir, readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Repository } from './database';
@@ -822,6 +822,17 @@ export class AutoService {
     this.save(run);
   }
 
+  /** Whether "npm test" runs Node's own tests here: that is what a project without packages can do. */
+  private plainNode(run: AutoRun) {
+    const root = this.folder(run.chatId);
+    if (!root) return false;
+    try {
+      return /^node --test\b/.test(JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts?.test || '');
+    } catch {
+      return !existsSync(path.join(root, 'package.json')) && !run.options.installs;
+    }
+  }
+
   private addSteps(run: AutoRun, steps: { title: string; goal: string; difficulty: AutoStep['difficulty']; checks: AutoStep['checks']; files?: string[] | null; after?: number[] | null; matters?: boolean | null; login?: Omit<AutoLogin, 'id' | 'state'> | null }[], replanned = 0) {
     // Only planned, never worked on: nothing of it has to be remembered.
     run.steps = run.steps.filter((s) => s.status !== 'waiting' || s.attempts.length);
@@ -838,8 +849,9 @@ export class AutoService {
       (run.logins ||= []).push(login);
       return login.id;
     };
+    const plain = this.plainNode(run);
     const added = steps.map(({ files, after, matters, login, ...s }, i): AutoStep => ({
-      id: ids[i], ...s, checks: withTests(s.checks, files || []), ...(files?.length ? { files: files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')) } : {}), ...(matters ? { matters } : {}), ...(login ? { login: signIn(login) } : {}),
+      id: ids[i], ...s, checks: withTests(s.checks, files || [], plain), ...(files?.length ? { files: files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')) } : {}), ...(matters ? { matters } : {}), ...(login ? { login: signIn(login) } : {}),
       // Only what stands before it can come before it. Without a word about it, that is everything.
       after: (after ? after.filter((n) => n <= i) : steps.slice(0, i).map((_s, n) => n + 1)).map((n) => ids[n - 1]), kind: 'build', replanned: i ? 0 : replanned, status: 'waiting', attempts: [], verdict: '',
     }));
