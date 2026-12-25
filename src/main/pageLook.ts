@@ -138,6 +138,7 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
     const sections: string[] = [];
     const labels: string[] = [];
     const thin: string[] = [];
+    const poor: { where: string; large: number }[] = [];
     let used: PageTry = { faults: [], notes: [], tried: 0 };
     const run = <T>(code: string): Promise<T> => Promise.race([web.executeJavaScript(code), late]);
     const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -155,9 +156,10 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
         // The whole page, as far as it is still readable.
         window.setContentSize(width, Math.min(Math.max(now.full, height), 2400));
         await pause(400);
-        const here = (await run<string>("(document.querySelector('main') || document.body).innerText")).split(/\s+/).length;
+        const count = async () => (await run<string>("(document.querySelector('main') || document.body).innerText")).split(/\s+/).length;
+        const here = await count();
         const large = words.get(where) || 0;
-        if (kind === 'phone' && large > 60 && here < large / 4) thin.push(`On a phone, ${where} shows ${here} words, on a desktop ${large}: look whether its content is missing there.`);
+        if (kind === 'phone' && large > 60 && here < large / 4) poor.push({ where, large });
         words.set(where, here);
         for (const pair of await run<string[]>(OVERLAPS)) overlaps.push(`On a ${kind}, on ${where}: ${pair}`);
         const image = await Promise.race([web.capturePage(undefined, { stayHidden: true }), late]);
@@ -201,6 +203,17 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
         }
         await pause(500);
         await take(phone, `section-${n + 1}-`, `“${label}”`);
+        const least = poor.at(-1);
+        if (least?.where !== `“${label}”`) continue;
+        // One day or one part at a time is a good layout for a phone: the others are opened before it counts as empty.
+        let most = 0;
+        for (let i = 0; i < 8; i++) {
+          const more = await run<number>(`(() => { const root = document.querySelector('main') || document.body; const e = [...root.querySelectorAll('button,[role=tab]')].filter((b) => b.getClientRects().length && b.innerText.trim() && b.innerText.trim().length <= 14 && !/add|new|delete|remove|clear|reset|save|import|export/i.test(b.innerText))[${i}]; e?.click(); return e ? 1 : 0; })()`);
+          if (!more) break;
+          await pause(250);
+          most = Math.max(most, (await run<string>("(document.querySelector('main') || document.body).innerText")).split(/\s+/).length);
+        }
+        if (most < least.large / 4) thin.push(`On a phone, “${label}” is nearly empty: ${most || 'only a few'} words, on a desktop ${least.large}. Milo also tried its buttons there.`);
       }
       window.setContentSize(desktop.width, desktop.height);
     } catch {}
@@ -221,13 +234,13 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
       }, labels, Date.now() + USE_MS);
     } catch {}
     const lies = [...new Set(overlaps)].slice(0, 12).map((o) => `Lying on top of each other. ${o}`);
-    const faults = [...styles, ...broken, ...wide, ...lies, ...used.faults].slice(0, 25);
+    const faults = [...styles, ...broken, ...wide, ...thin, ...lies, ...used.faults].slice(0, 25);
     return { pictures, faults, text: [
       `Milo opened ${path.relative(root, page).replaceAll('\\', '/')} as a file in a browser window of 1280 by 800.`,
       `Title: ${seen.title || '(none)'}. Buttons, fields and links: ${seen.controls}.`,
       faults.length ? `Faults that Milo measured. They are real, so each one has to be fixed:\n${faults.map((f) => `- ${f}`).join('\n')}` : 'Milo measured no faults.',
       used.tried ? `Milo clicked ${used.tried} buttons in a copy of the page’s data, and filled in and saved the forms they open.` : '',
-      away.size || thin.length || used.notes.length ? `To look at, as it may be meant so:\n${[...away].slice(0, 5).concat(thin, used.notes).map((f) => `- ${f}`).join('\n')}` : '',
+      away.size || used.notes.length ? `To look at, as it may be meant so:\n${[...away].slice(0, 5).concat(used.notes).map((f) => `- ${f}`).join('\n')}` : '',
       seen.text.trim() ? `Visible text before any click:\n${seen.text.trim()}` : 'The page shows no text.',
       ...sections,
       pictures.length ? `Pictures, in the project folder: ${LOOKS}/desktop.png (1280 wide) and ${LOOKS}/phone.png (390 wide)${sections.length ? ', and the ones named above for the other sections' : ''}. Open them with your tool for reading files or viewing images, if you can see images.` : '',

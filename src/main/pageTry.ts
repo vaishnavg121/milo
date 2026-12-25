@@ -149,11 +149,11 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
       seen.add(label);
       tried++;
       await go(true);
-      const failed = () => {
+      const failed = (then = '') => {
         for (const e of errors())
           if (!known.has(e)) {
             known.add(e);
-            faults.push(`A click on “${label}”${at}: ${e}`);
+            faults.push(`${then ? `After “${label}”${at}, a click on “${then}”` : `A click on “${label}”${at}`}: ${e}`);
           }
       };
       const before = await run<State>(STATE);
@@ -194,12 +194,13 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
         // Only where a clock is shown, in the same section: such a button may also just lead there.
         if (first.layers <= before.layers && first.heads === before.heads && CLOCK.test(first.text)) {
           await pause(2200);
+          failed();
           if ((await run<State>(STATE)).text === first.text) faults.push(`After “${label}”${at} nothing moves: the display stays the same for two seconds.`);
           for (const next of (await run<string[]>(LIST)).filter((n) => /^(pause|stop|resume|reset)\b/i.test(n))) {
             await run(CLICK(next));
             await pause(400);
+            failed(next);
           }
-          failed();
         }
         continue;
       }
@@ -216,7 +217,18 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
         const later = (await run<State>(STATE)).text.includes(SAMPLE);
         if (now && !later && before.stored) faults.push(`What was saved with “${label}”${at} is gone when the page is opened again.`);
         else if (!now && later) faults.push(`What was saved with “${label}”${at} shows only after the page is opened again.`);
-        else if (!now) notes.push(`After “${label}”${at} and “${filled.word}”, the new name was not to be seen in that section.`);
+        else if (!now) {
+          // It may belong to another section. Nowhere, also after opening the page again, means that it was never kept.
+          let found = false;
+          for (const other of sections) {
+            if (found || Date.now() > until) break;
+            await run(`${menu}.get(${JSON.stringify(other)})?.click()`);
+            await pause(300);
+            found = (await run<State>(STATE)).text.includes(SAMPLE);
+          }
+          if (found) notes.push(`After “${label}”${at} and “${filled.word}”, the new name was to be seen only in another section.`);
+          else faults.push(`What was entered with “${label}”${at} and “${filled.word}” is nowhere to be seen, also when the page is opened again.`);
+        }
       } else if (TAKES.test(label)) {
         if (after.text === before.text || after.layers > before.layers) continue;
         await go(false);
