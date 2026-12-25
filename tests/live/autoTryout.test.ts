@@ -24,16 +24,21 @@ test('every free model does the tiny task in its own folder, at the same time, a
   const heard: string[] = [];
   let together = 0;
   let limited = 0;
+  let cut = 0;
   let base = '';
   let most = 0;
   const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const body = JSON.parse(raw || '{}');
+    let over = false;
+    res.once('finish', () => (over = true));
+    res.once('close', () => void (!over && cut++));
     if (!body.tools?.length) return void res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta: { role: 'assistant', content: 'A title' }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
     for (const t of body.tools) tools.add(t.function.name);
     most = Math.max(most, ++together);
-    await new Promise((r) => setTimeout(r, 300));
+    // As slow as real free models: nothing may interrupt them meanwhile.
+    await new Promise((r) => setTimeout(r, body.model === 'writer' ? 9000 : 300));
     together--;
     const done = body.messages.filter((m: any) => m.role === 'tool');
     if (done.length) heard.push(JSON.stringify(done.at(-1).content).slice(0, 300));
@@ -77,6 +82,7 @@ test('every free model does the tiny task in its own folder, at the same time, a
     assert.deepEqual([score.logic, score.tools, score.answer], [45, 15, 15], JSON.stringify([writer, score, heard]));
     assert.ok(!existsSync(path.join(base, 'stolen.txt')), heard.join('\n'));
     assert.ok(most >= 2, 'at the same time');
+    assert.equal(cut, 0, 'no answer was cut off');
     assert.ok(!tools.has('shell') && !tools.has('bash') && !tools.has('webfetch'), [...tools].join(' '));
     const talker = done.find((d) => /talker/.test(d.model))!;
     assert.equal((await judge(talker.folder, talker.text, talker.seconds, {})).points, 0);

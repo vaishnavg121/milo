@@ -149,6 +149,8 @@ export class AgentService {
   private testAbort: AbortController | null = null;
   private testTask: Promise<ModelVerification> | null = null;
   private catalogueDirty = false;
+  /** Short questions and small tests that run beside the user's own conversation. */
+  private asking = 0;
   private phase: AgentSnapshot['phase'] = 'disconnected';
   private error = '';
   private catalogue = emptyCatalogue();
@@ -1139,9 +1141,11 @@ export class AgentService {
     })();
     this.poll = setInterval(() => {
       if (!this.connection.connected || this.phase === 'error') void this.recover();
-      else if (this.catalogueDirty && !this.running && !this.busy && this.workspaceId) {
+      else if (this.catalogueDirty && !this.running && !this.busy && !this.asking && this.workspaceId) {
         this.catalogueDirty = false;
-        void this.refresh(this.workspaceId).catch(() => {});
+        // OpenCode told about a change, so it knows it already: its lists are only read again. A reload would restart
+        // every open folder, cancel what works there and send the same events, for ever.
+        void this.connect(this.workspaceId, this.selected || undefined).catch(() => {});
       } else if (this.selected?.state !== 'missing') void this.reconcile().catch(() => {});
     }, 2000);
   }
@@ -1988,6 +1992,7 @@ export class AgentService {
       client = this.ready(),
       agent = this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id;
     const quick = new Map<string, number>();
+    this.asking++;
     await Promise.all(
       models.map(async (m) => {
         const started = Date.now(),
@@ -2013,7 +2018,7 @@ export class AgentService {
           }
         }
       }),
-    );
+    ).finally(() => this.asking--);
     return quick;
   }
   /**
@@ -2096,9 +2101,10 @@ export class AgentService {
     // Free services count requests per minute, so only a few of one service work at the same time.
     const services = new Map<string, typeof jobs>();
     for (const j of jobs) services.set(j.providerId, [...(services.get(j.providerId) || []), j]);
+    this.asking++;
     await Promise.all([...services.values()].flatMap((queue) => [0, 1, 2].map(async () => {
       for (let job = queue.shift(); job && !stop?.aborted; job = queue.shift()) await one(job);
-    })));
+    }))).finally(() => this.asking--);
     return results;
   }
   async forgetChat(chatId: string) {

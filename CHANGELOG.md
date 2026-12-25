@@ -32,6 +32,7 @@
 - Connect providers that need more than a key, such as Cloudflare with its account ID.
 - Start building as soon as two good free models are known, end a step whose agent only keeps polishing, and keep to the file names you ask for.
 - Say which option came second when Jev chooses a model.
+- Fix Milo restarting OpenCode's folders every few seconds after a model list was refreshed or a provider connected. It cancelled what free models were writing in their small test, and used computing power for nothing.
 - Fix free models that could not start for two minutes, with “Reconnect OpenCode”, while Milo read OpenCode's model list again in the background.
 - Go on with a free model after a lost request to OpenCode, instead of leaving it out, and never let its unfinished work keep the next agent from starting.
 - Create a project from any conversation: **New project…** in the project picker, in Chat, Work, Auto and notes. Give it a name; Milo shows where its folder goes, makes it, and the conversation works there.
