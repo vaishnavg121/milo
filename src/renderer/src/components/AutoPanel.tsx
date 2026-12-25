@@ -480,10 +480,10 @@ function Team({ view, run, openChat }: { view: AutoView; run: AutoRun; openChat:
           {now}
         </article>
       )}
-      {checking && (
+      {checking[0] && (
         <article className="auto-member auto-terminal is-busy">
-          <small><SquareTerminal size={13} aria-hidden="true" /> Milo runs a check · {since(checking.startedAt)}</small>
-          <pre>{`> ${checking.command}\n${checking.output.slice(-1200)}`.trimEnd()}</pre>
+          <small><SquareTerminal size={13} aria-hidden="true" /> Milo runs a check · {since(checking[0].startedAt)}</small>
+          <pre>{`> ${checking[0].command}\n${checking[0].output.slice(-1200)}`.trimEnd()}</pre>
         </article>
       )}
       {helped.size > 0 && (

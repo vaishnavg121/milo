@@ -102,6 +102,7 @@ export function planRequest(run: AutoRun) {
       ? 'Look at the project folder first. Then plan as few steps as the work really needs, each a complete piece that can be checked.'
       : 'Look at the project folder first. Decide what the product is and how it looks before you cut it into steps. Then plan steps that each end in something complete that can be checked: foundation and design system first, then the main path, then the rest. The first step builds the shared base that all others stand on: structure, design variables, common components, data and its functions, and an entry file that loads the parts. After it, each step owns files of its own and is as independent of the others as it can be, so that steps without a common file can be built at the same time: one file or folder per view or feature, never one large file that every step edits. A small tool is one or two steps; a product with several views is usually four to eight. Do not squeeze a large product into one step.',
     `For each step give "files": every file that it creates or changes, with exact paths; "after": the numbers of the steps that must be finished before it, counted from 1 in this list ([1] when it needs only the base); "difficulty": "easy" when an exact description leaves no decisions open, "hard" only for real design or engineering difficulty; and "matters": true for the few steps, about one in three at most, that decide how good the finished product looks and feels. Milo gives those to stronger models and the others to cheaper ones, so an honest judgment saves the user a lot.`,
+    `When a step truly needs an account of the user’s, such as a Supabase project or a GitHub app, give that step "login": the service, the https address of the page where the user signs in and finds what is needed, why it is needed, and in "values" the names of the settings to copy into the project’s .env file, each with where to find it. Milo asks the user, who does it whenever it suits them; that step waits meanwhile and all others go on. So keep everything that works without the account in steps of its own, with local data, and never ask for an account that the user did not ask for or that the product can do without.`,
     'Do not plan a separate testing step at the end: Milo has the prototype looked at and tested by other agents.',
     again ? 'List only new steps. Work that is already done stays. When nothing needs to be built (the user only asked something), leave "steps" out and answer in "summary".' : '',
     run.options.free ? FREE : '',
@@ -110,8 +111,8 @@ export function planRequest(run: AutoRun) {
     CHECKS,
     PROMPTS,
     `${ANSWER}
-{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…","acceptance":["…"],"assumptions":["…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests","steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","matters":false,"files":["…"],"after":[1],"checks":[…]}],"prompt":"the complete prompt for the first step"}
-At most ${AUTO_LIMITS.steps} steps.`,
+{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…","acceptance":["…"],"assumptions":["…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests","steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","matters":false,"files":["…"],"after":[1],"login":null,"checks":[…]}],"prompt":"the complete prompt for the first step"}
+"login" is null, or {"service":"Supabase","url":"https://…","why":"…","values":[{"name":"SUPABASE_URL","about":"Project settings, API"}]}. At most ${AUTO_LIMITS.steps} steps.`,
   );
 }
 
@@ -134,12 +135,16 @@ export function polishRequest(run: AutoRun, seen: string | null) {
 
 const checkLine = (r: AutoCheckResult) => `- ${checkText(r.check)}: ${r.status}${r.detail && r.status !== 'passed' ? `\n${cut(r.detail, 3500)}` : ''}`;
 
-export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt, fixesLeft: number, seen: string | null = null, changes = '') {
+export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt, fixesLeft: number, seen: string | null = null, changes = '', freed: AutoStep[] = []) {
   const next = run.steps.find((s) => s.status === 'waiting');
+  const plan = run.steps.filter((s) => s.kind === 'build' && s.status !== 'replaced');
+  const beside = plan.filter((s) => s !== step && s.status === 'working');
   return join(
     `# Now: judge the step “${step.title}”`,
     section('Goal', step.goal),
-    `Done by ${attempt.pick.modelName}.`,
+    `Done by ${attempt.byUser ? 'the user themselves' : attempt.pick.modelName}.`,
+    step.place ? 'It was done in a copy of the project of its own, which you cannot open. Everything it changed is below, and its pictures are where the facts of the page say.' : '',
+    beside.length ? `Other agents work on these at the same moment, so nothing of them is to be expected here: ${beside.map((s) => `“${s.title}”`).join(', ')}.` : '',
     attempt.problem ? `The turn had a problem: ${attempt.problem}` : '',
     section('Its report', cut(attempt.report || '(no report)', 5000)),
     attempt.files.length ? `Changed files: ${attempt.files.slice(0, 40).join(', ')}` : '',
@@ -149,7 +154,7 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     section('What changed since the last finished step', changes ? `\`\`\`diff\n${changes}\n\`\`\`` : ''),
     `${changes ? 'Judge what changed, and open a file only where the changes above do not tell enough.' : 'Read the changed files where you need to.'} Do not take the report’s word for it. Judge the behaviour and, for a screen, whether the agreed design was really carried out.`,
     seen ? 'If you can see images, open the pictures of what this step changed, desktop and phone, before you decide. Passing checks do not show a broken layout: things on top of each other, a grid that is not one, styles that never apply, a phone view that is only squeezed. That is worth a fix now. Parts that later steps build may still be missing.' : '',
-    `- "accept": all checks passed and the goal is met. ${next ? `Give the complete prompt for the next step, “${next.title}”.` : 'It was the last step, so no prompt is needed.'}`,
+    `- "accept": all checks passed and the goal is met. ${freed.length === 1 ? `Give the complete prompt for the next step, “${freed[0].title}”, in "prompt".` : freed.length ? `These steps can start then, at the same time and by different agents that do not see each other’s work: ${freed.map((s) => `${plan.indexOf(s) + 1}. “${s.title}”`).join(', ')}. Give a complete prompt for each in "prompts", by its number, and name exactly what each one may rely on and which files are its own.` : 'No other step waits for its prompt.'}`,
     fixesLeft > 0
       ? `- "fix": only for something that the goal asks for, or that a user would soon notice, such as a crash on something they can type or an error that does not say what is wrong. When every check passed and only small polish or rare cases are left, accept, and mention them in "reason": there is a round for polish later. Give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
       : '- "fix" is not possible any more for this step.',
@@ -157,7 +162,7 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     'If a check itself is wrong (not the work), or one from an earlier step no longer fits on purpose, give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
     next || fixesLeft <= 0 ? CHECKS : '',
     `${ANSWER}
-{"verdict":"accept|fix|replan","reason":"one or two sentences","prompt":"…","steps":[…only for replan…],"checks":[…only when the checks were wrong…],"assumptions":["…new ones…"],"howToRun":"…only if the way to open the prototype itself changed, never how to run its tests…"}`,
+{"verdict":"accept|fix|replan","reason":"one or two sentences","prompt":"…",${freed.length > 1 ? `"prompts":{${freed.map((s) => `"${plan.indexOf(s) + 1}":"…"`).join(',')}},` : ''}"steps":[…only for replan…],"checks":[…only when the checks were wrong…],"assumptions":["…new ones…"],"howToRun":"…only if the way to open the prototype itself changed, never how to run its tests…"}`,
   );
 }
 
@@ -195,7 +200,7 @@ export function handoff(run: AutoRun, step: AutoStep, since: number, name: (pick
 /** The step's own checks and the commands of every finished step: new work must not break the old. */
 export function allChecks(run: AutoRun, step: AutoStep) {
   const own = new Map(step.checks.map((c) => [checkText(c), c]));
-  const earlier = run.steps.filter((s) => s.status === 'done' && s.kind === 'build' && s !== step).flatMap((s) => s.checks).filter((c) => c.type === 'command');
+  const earlier = run.steps.filter((s) => s.status === 'done' && s.kind === 'build' && s !== step && (!step.holds || step.holds.includes(s.id))).flatMap((s) => s.checks).filter((c) => c.type === 'command');
   for (const c of earlier.reverse()) if (own.size < step.checks.length + 6) own.has(checkText(c)) || own.set(checkText(c), c);
   return [...own.values()];
 }

@@ -45,6 +45,14 @@ export const autoStepSchema = z.object({
   files: z.array(line(300)).max(40).nullish().catch(null),
   /** Numbers of the steps, from 1, that have to be finished first. Left out: all earlier ones. */
   after: z.array(z.number().int().min(1).max(40)).max(20).nullish().catch(null),
+  /** An account of the user's that this step cannot do without. It waits for the sign-in while the others go on. */
+  login: z.object({
+    service: line(60),
+    url: z.string().url().startsWith('https://').max(500),
+    why: line(400),
+    /** What the user copies from there into the project's own settings file, such as SUPABASE_URL. */
+    values: z.array(z.object({ name: z.string().regex(/^[A-Z][A-Z0-9_]{1,60}$/), about: z.string().trim().max(300).catch('').default('') })).max(8).catch([]).default([]),
+  }).nullish().catch(null),
   /** It decides how good the finished product looks or works, so a stronger model is worth its price. */
   matters: z.boolean().nullish().catch(null),
 });
@@ -67,6 +75,7 @@ const tidy = <T extends z.ZodType>(schema: T) =>
     if (v.verdict === 'accept' || v.verdict === 'fix') delete v.steps;
     if (v.checks && !z.array(autoCheckSchema).min(1).max(8).safeParse(v.checks).success) delete v.checks;
     if (v.verdict === 'fix') delete v.checks;
+    if (Array.isArray(v.prompts)) v.prompts = Object.fromEntries(v.prompts.filter((p) => p && typeof p === 'object' && 'step' in p).map((p) => [String(p.step), p.prompt]));
     for (const key of ['assumptions', 'features', 'acceptance']) if (typeof v[key] === 'string') v[key] = [v[key]];
     return v;
   }, schema);
@@ -106,6 +115,8 @@ export const autoReviewSchema = tidy(z.object({
   reason: z.string().trim().max(2000).default(''),
   /** The next step's prompt (accept), the fix prompt (fix) or the first new step's prompt (replan). */
   prompt: z.string().trim().max(40_000).nullish(),
+  /** Several steps can start after this one: a prompt for each, by its number. */
+  prompts: z.record(z.string(), z.string().trim().max(40_000)).nullish().catch(null),
   /** Replaces this step and everything after it (replan). */
   steps: steps.nullish(),
   /** A check that was itself wrong. */
@@ -193,6 +204,8 @@ export type AutoAttempt = {
   checks: AutoCheckResult[];
   /** What the turn used, as far as the agent reports it: tokens, and percent of the week's plan. */
   used?: { tokens: number | null; week: number | null };
+  /** The user did it, with or without the agent. */
+  byUser?: boolean;
 };
 export type AutoStep = {
   id: string;
@@ -205,6 +218,23 @@ export type AutoStep = {
   /** Steps that have to be finished first. Missing in projects of an earlier version: all before it. */
   after?: string[];
   matters?: boolean;
+  /** Where its work is right now; missing: not started. */
+  phase?: 'work' | 'check' | 'review';
+  /** What its next agent is told. */
+  prompt?: string;
+  /** Its own copy of the project, while others work beside it. */
+  place?: string;
+  /** Finished steps that its copy holds. */
+  holds?: string[];
+  /** Repairs that only fitted it to what others had changed meanwhile: they are not its own faults. */
+  joins?: number;
+  /** The user paused this step alone, or works on it with the agent themselves. */
+  held?: boolean;
+  mine?: string;
+  /** The model the user chose for it. */
+  wanted?: AutoPick;
+  /** The sign-in it needs. */
+  login?: string;
   /** How often this part of the work was planned again. */
   replanned: number;
   status: 'waiting' | 'working' | 'done' | 'failed' | 'replaced';
@@ -216,6 +246,10 @@ export type AutoStep = {
   /** Where Milo saved this step in the project's own Git history. */
   commit?: string;
 };
+/** A sign-in that only the user can do. They do it in Milo's browser whenever it suits them. */
+export type AutoLogin = { id: string; service: string; url: string; why: string; values: { name: string; about: string }[]; state: 'open' | 'done' | 'skipped' };
+/** Something the user may want to know at once: shown as a popup, and kept for the list. */
+export type AutoNews = { id: string; at: string; kind: 'start' | 'done' | 'fix' | 'login' | 'needs-you' | 'finished'; title: string; text: string; stepId?: string };
 export type AutoStatus = 'working' | 'waiting' | 'needs-you' | 'paused' | 'finished' | 'stopped';
 export type AutoPhase = 'discuss' | 'plan' | 'work' | 'check' | 'review' | 'polish' | 'test' | 'finish';
 /** Accounts the user chose for this run. Without a choice, Jev picks among all signed-in ones. */
@@ -233,7 +267,10 @@ export type AutoOptions = {
   git?: boolean;
   /** Percent of a week's plan this project may use, of each service. Milo asks before it goes over. Missing or 0: no limit. */
   budget?: number;
+  /** How many agents may build at the same time. */
+  agents?: number;
 };
+export const AUTO_AGENTS = 3;
 /** The usual allowance; the user can change it before the start and while it runs. */
 export const AUTO_BUDGET = 15;
 /** A file the user gave, as a copy in the project folder, where every agent can read it. */
@@ -254,6 +291,10 @@ export type AutoRun = {
   stuck?: string[];
   /** What the project used of each service. */
   spent?: Partial<Record<AutoRuntime, { week: number; turns: number; tokens: number; /** The service reports its weekly limit. */ known: boolean }>>;
+  logins?: AutoLogin[];
+  news?: AutoNews[];
+  /** The primary agent the user chose. */
+  wantedLead?: AutoPick;
   /** The models were given their tiny task. */
   tried?: boolean;
   /** Turns of the costliest models so far. */
@@ -290,7 +331,7 @@ export type AutoRun = {
   /** What the last final test could not try. */
   untested?: string[];
   /** What the lead waits for from the user: an answer, or a yes to the plan. */
-  awaiting?: 'reply' | 'approval' | 'budget' | null;
+  awaiting?: 'reply' | 'approval' | 'budget' | 'login' | 'held' | null;
   approved?: boolean;
   /** The talk with the user before the plan, for a new lead. */
   discussion?: { by: 'user' | 'lead'; text: string }[];
@@ -336,8 +377,8 @@ export type AutoView = {
   run: AutoRun | null;
   /** Every agent at work right now. */
   live: AutoLive[];
-  /** The check Milo is running itself. */
-  checking: { command: string; output: string; startedAt: string } | null;
+  /** The checks Milo is running itself. */
+  checking: { stepId: string | null; command: string; output: string; startedAt: string }[];
   /** The project has a page that Milo's browser can show. */
   page: boolean;
   agents: AutoAgent[];
@@ -345,6 +386,8 @@ export type AutoView = {
   /** This is one agent's own conversation in that Auto project. */
   parent: string | null;
 };
+/** One model on offer, for the user's own choice. */
+export type AutoChoice = Pick<AutoCandidate, 'runtime' | 'route' | 'model' | 'modelName' | 'efforts' | 'cost' | 'points' | 'usedPercent'>;
 export interface AutoOperations {
   'auto.state': { input: { chatId: string }; output: AutoView };
   /** Show Auto (or the ordinary conversation) for this chat. */
@@ -362,6 +405,15 @@ export interface AutoOperations {
   'auto.resume': { input: { chatId: string }; output: AutoView };
   /** Use only this account of an agent (null: Jev picks). Only the user changes this, never a limit. */
   'auto.account': { input: { chatId: string; runtime: AutoRuntime; route: CliRoute | null }; output: AutoView };
+  /** A word to one agent at work: it stops, reads it and goes on in the same conversation. */
+  'auto.guide': { input: { chatId: string; agent: string; text: string }; output: AutoView };
+  /** One step: rest, go on, work on it yourself, or hand it back. */
+  'auto.step': { input: { chatId: string; stepId: string; action: 'hold' | 'go' | 'take' | 'back' }; output: AutoView };
+  /** The models that could do this step, or lead (null). */
+  'auto.models': { input: { chatId: string; stepId: string | null }; output: AutoChoice[] };
+  'auto.model': { input: { chatId: string; stepId: string | null; runtime: AutoRuntime; route: CliRoute; model: string; effort: string | null }; output: AutoView };
+  /** A sign-in: show its page in Milo's browser, say that it is done, or go on without it. */
+  'auto.login': { input: { chatId: string; loginId: string; action: 'open' | 'done' | 'skip'; values?: Record<string, string> }; output: AutoView };
   /** More of the plan for this project, or on with free models only. */
   'auto.budget': { input: { chatId: string; budget: number | 'free' }; output: AutoView };
   'auto.stop': { input: { chatId: string }; output: AutoView };

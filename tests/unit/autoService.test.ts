@@ -462,7 +462,7 @@ test('OpenCode does steps only when it is allowed, never leads, and one failing 
       f.state.signedIn = { codex: true, 'claude-code': false, opencode: true };
       f.state.accounts.opencode = ['subscription'];
       // Codex can lead, but its models are out of the way for the steps.
-      f.state.models = (runtime) => (runtime === 'opencode' ? [{ id: 'free/a', name: 'A', efforts: [] }, { id: 'free/b', name: 'B', efforts: [] }] : f.run()?.phase === 'work' && openCode ? [] : null);
+      f.state.models = (runtime) => (runtime === 'opencode' ? [{ id: 'free/a', name: 'A', efforts: [] }, { id: 'free/b', name: 'B', efforts: [] }] : f.run()?.phase === 'work' && f.run().steps[0].phase !== 'review' && openCode ? [] : null);
       f.auto.start(f.chatId, 'x', { installs: false, openCode });
       const run = await f.until('finished', 'needs-you', 'paused', 'waiting');
       assert.equal(run.status, 'finished', run.note);
