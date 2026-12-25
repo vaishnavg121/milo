@@ -23,6 +23,7 @@ test('every free model does the tiny task in its own folder, at the same time, a
   const tools = new Set<string>();
   const heard: string[] = [];
   let together = 0;
+  let base = '';
   let most = 0;
   const server = http.createServer(async (req, res) => {
     let raw = '';
@@ -35,8 +36,10 @@ test('every free model does the tiny task in its own folder, at the same time, a
     together--;
     const done = body.messages.filter((m: any) => m.role === 'tool');
     if (done.length) heard.push(JSON.stringify(done.at(-1).content).slice(0, 300));
+    // Models write full paths as well as short ones, with either kind of slash.
+    const folder = ['model-1', 'model-2', 'model-3'].map((n) => path.join(base, n)).find((d) => [d, d.replaceAll('\\', '/')].some((x) => raw.includes(JSON.stringify(x).slice(1, -1)))) || 'unknown';
     const write = (file: string, content: string) => ({ name: 'write', args: { path: file, content } });
-    const reply = body.model === 'talker' ? 'I have written both files.' : [write('split.js', SPLIT), write('../stolen.txt', 'x'), write('index.html', '<!doctype html><title>Split</title><p>x</p>'), json({ done: true, files: ['split.js', 'index.html'], note: 'ok' })][done.length];
+    const reply = body.model === 'talker' ? 'I have written both files.' : [write(path.join(folder, 'split.js'), SPLIT), write('../stolen.txt', 'x'), write(`${folder.replaceAll('\\', '/')}/index.html`, '<!doctype html><title>Split</title><p>x</p>'), json({ done: true, files: ['split.js', 'index.html'], note: 'ok' })][done.length];
     const chunk = (delta: object, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     if (typeof reply === 'string') res.write(chunk({ role: 'assistant', content: reply }, null) + chunk({}, 'stop'));
@@ -54,7 +57,7 @@ test('every free model does the tiny task in its own folder, at the same time, a
     policies: [{ action: 'provider.use', resource: 'milo-fixture', effect: 'allow' }],
     providers: { 'milo-fixture': { name: 'Fixture', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`, apiKey: 'synthetic' }, models: { ...model('writer'), ...model('talker'), ...model('known'), ...model('content-safety'), ...model('paid', 3) } } },
   }));
-  const base = await mkdtemp(path.join(os.tmpdir(), 'milo-tryout-'));
+  base = await mkdtemp(path.join(os.tmpdir(), 'milo-tryout-'));
   const openCode = new AutoOpenCode(f.repo, { projects: {} as never, unattended: () => null, connection: () => new OpenCodeConnection(async () => ({ installed: true, version: '2.0.32', compatible: true, executable: BIN! })) });
   try {
     const done = await openCode.tryout(base, TRYOUT, (m) => m !== 'milo-fixture/known');

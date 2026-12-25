@@ -26,6 +26,8 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
     accounts: { codex: ['subscription'], 'claude-code': ['subscription'], opencode: [] } as Record<string, string[]>,
     /** Other models than the usual ones; null keeps those. */
     models: (_runtime: AutoRuntime): object[] | null => null,
+    /** The small test of free models. */
+    tryout: undefined as undefined | ((base: string, text: string, due: (m: string) => boolean, stop: AbortSignal, each: (d: { model: string; name: string; folder: string; text: string; seconds: number; error: string }) => void) => Promise<unknown>),
   };
   const turns: Turn[] = [];
   const stops: string[] = [];
@@ -57,6 +59,9 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
       pending.get(chatId)?.();
     },
     live: () => null,
+    get tryout() {
+      return state.tryout;
+    },
   };
   const projects = new ConversationProjects(repo, { dataRoot: root, recent: () => [], toolsPath: () => null, busy: () => null, detach: () => {} });
   const active: boolean[] = [];

@@ -30,6 +30,7 @@
 - Use models on your own computer through Ollama and LM Studio, in Auto Mode and for OpenCode agents in Chat and Work. Milo tests them first and tells you when one reads too little at once.
 - Use the free plans of Google AI Studio, Groq and Cloudflare. Auto Mode uses such a key only after you say that it is on the free plan.
 - Connect providers that need more than a key, such as Cloudflare with its account ID.
+- Start building as soon as two good free models are known, end a step whose agent only keeps polishing, and keep to the file names you ask for.
 - Say which option came second when Jev chooses a model.
 - Fix free models that could not start for two minutes, with “Reconnect OpenCode”, while Milo read OpenCode's model list again in the background.
 - Go on with a free model after a lost request to OpenCode, instead of leaving it out, and never let its unfinished work keep the next agent from starting.

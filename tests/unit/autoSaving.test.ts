@@ -14,6 +14,7 @@ import { autoFixture, json, step, type Turn } from '../support/autoFixture';
 
 const c = (model: string, cost: 0 | 1 | 2 | 3 | 4, points: number | null = null): AutoCandidate => ({ runtime: cost ? 'codex' : 'opencode', route: 'subscription', model, modelName: model, about: '', efforts: ['low', 'high'], tier: cost || 1, usedPercent: null, contextWindow: null, session: null, passed: 0, failed: 0, cost, points, known: '' });
 const task = (extra: Partial<AutoTask> = {}): AutoTask => ({ role: 'worker', title: 't', detail: 'd', difficulty: 'normal', problems: [], builtBy: [], costlyLeft: 2, ...extra });
+const SPLIT = "function splitBill(total, people, tip) { if (!Number.isInteger(people) || people < 1 || total < 0 || tip < 0) throw new RangeError('no'); const sum = Math.round(total * (100 + tip) / 100), base = Math.floor(sum / people); return Array.from({ length: people }, (_, i) => base + (i < sum - base * people ? 1 : 0)); }\nif (typeof module !== 'undefined') module.exports = { splitBill };\n";
 const names = (t: AutoTask, all: AutoCandidate[]) => shortlist(t, all).map((x) => x.model).join(' ');
 const team = [c('weak', 0, 30), c('fair', 0, 70), c('good', 0, 88), c('luna', 1), c('terra', 2), c('sol', 3), c('astra', 4)];
 
@@ -187,5 +188,59 @@ test('models are tried once on the tiny task, the costliest never, and the free 
   } finally {
     await f.close();
     await rm(tryouts, { recursive: true, force: true });
+  }
+});
+
+test('work starts when two good free models are known; the others are tested beside it and say why they failed', async () => {
+  const tryouts = await mkdtemp(path.join(os.tmpdir(), 'milo-tryouts-'));
+  const f = await autoFixture((t) => (t.role === 'lead' ? lead(t, 'one') : t.role === 'tester' ? works : pass(t)), null, { tryouts });
+  try {
+    f.state.accounts.opencode = ['subscription'];
+    f.state.signedIn = { codex: false, 'claude-code': false, opencode: true };
+    f.state.models = (r) => (r === 'opencode' ? ['x/one', 'x/two', 'x/slow'].map((id) => ({ id, name: id, efforts: [] })) : []);
+    let last = () => {};
+    f.state.tryout = async (base, _text, _due, _stop, each) => {
+      const one = async (id: string, good: boolean, error = '') => {
+        const folder = path.join(base, id);
+        await mkdir(folder, { recursive: true });
+        if (good) {
+          await writeFile(path.join(folder, 'split.js'), SPLIT);
+          await writeFile(path.join(folder, 'index.html'), '<p>x</p>');
+        }
+        each({ model: `x/${id}`, name: id, folder, text: '```json\n{"done":true,"files":[]}\n```', seconds: 3, error });
+      };
+      await one('one', true);
+      await one('two', true);
+      await new Promise<void>((r) => (last = r));
+      await one('slow', false, 'Tools that failed: write: Permission denied');
+    };
+    f.auto.start(f.chatId, 'x', { installs: false, free: true, openCode: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
+    assert.ok(!run.log.some((l) => /slow got/.test(l.text)), 'nobody waited for the slow one');
+    last();
+    for (let i = 0; i < 300 && !f.run().log.some((l) => /slow got/.test(l.text)); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.match(f.run().log.map((l) => l.text).join('\n'), /slow got 15 of 100 points \(no file was written\. Tools that failed: write: Permission denied\)/);
+  } finally {
+    await f.close();
+    await rm(tryouts, { recursive: true, force: true });
+  }
+});
+
+test('a builder that goes on changing finished files is ended, and the checks decide', async () => {
+  const f = await autoFixture(async (t) => {
+    if (t.role === 'lead') return lead(t, 'one');
+    if (t.role === 'tester') return works;
+    await writeFile(path.join(f.folder, 'work.js'), '// done\n');
+    return await new Promise<never>(() => {});
+  }, null, { enoughMinutes: 0.005 });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
+    assert.equal(run.steps[0].attempts.length, 1);
+    assert.match(run.log.map((l) => l.text).join('\n'), /had written its files and went on changing them/);
+  } finally {
+    await f.close();
   }
 });

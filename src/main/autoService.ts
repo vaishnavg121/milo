@@ -17,7 +17,7 @@ import { LOOKS, prototypePage, type PageLook } from './pageLook';
 import { changesSince, openGit, saveStep } from './autoGit';
 import { canCopy, closePlace, joinPlace, openPlace, refreshPlace } from './autoPlaces';
 import { addSettings } from './autoSettings';
-import { allChecks, handoff, goOn, leadBrief, planRequest, polishRequest, reviewRequest, stepPrompt, talkRequest, testAll, testRequest, unreadable, workerRules } from './autoPrompts';
+import { allChecks, handoff, goOn, leadBrief, namedFiles, planRequest, polishRequest, reviewRequest, stepPrompt, talkRequest, testAll, testRequest, unreadable, workerRules } from './autoPrompts';
 import {
   AUTO_AGENTS,
   AUTO_LIMITS,
@@ -55,6 +55,10 @@ import type { z } from 'zod';
 const PAGE_CHECK = { type: 'command' as const, command: 'Milo opens and uses the page' };
 /** After this time a model that gave no answer is tried again. */
 const BACK_MS = 20 * 60_000;
+/** The first step waits at most this long for the small tests of free models. */
+const ENOUGH_MS = 5 * 60_000;
+/** With so many points in the small test, a free model can do real steps. */
+const GOOD_POINTS = 60;
 /** So often a measured fault of the page is sent back. */
 const FAULT_TRIES = 3;
 
@@ -69,6 +73,8 @@ type Deps = {
   look?: (folder: string, quick?: boolean) => Promise<PageLook | null>;
   /** Where models are tried on a tiny task, outside every project. Without it, nothing is tested. */
   tryouts?: string;
+  /** For tests: another limit than `AUTO_LIMITS.enoughMin`. */
+  enoughMinutes?: number;
   /** Where the copies of a project are kept that several agents work in. Without it, they work one after another. */
   places?: string;
   /** Opens a sign-in page in the user's own tab of Milo's browser. */
@@ -870,7 +876,15 @@ export class AutoService {
 
   private async plan(run: AutoRun, signal: AbortSignal) {
     const first = !run.steps.some((s) => s.attempts.length);
-    const plan = await this.lead(run, signal, () => planRequest(run), autoPlanSchema, (p) => (first && !p.steps?.length && !p.ask ? '"steps" is missing.' : ''));
+    let asked = false;
+    const plan = await this.lead(run, signal, () => planRequest(run), autoPlanSchema, (p) => {
+      if (first && !p.steps?.length && !p.ask) return '"steps" is missing.';
+      // Asked about once: the user may have named a file for another reason.
+      const lost = first && !asked && p.steps?.length ? namedFiles(run.statement).filter((f) => !JSON.stringify([p.steps, p.prompt]).includes(f)) : [];
+      if (!lost.length) return '';
+      asked = true;
+      return `the user named ${lost.join(', ')}, and no step mentions ${lost.length === 1 ? 'it' : 'them'}. Use exactly these names where the user asked for such a file. Give the whole plan again.`;
+    });
     // A plan that only fixes problems describes the fix. The user still gets the description of the whole result.
     const fixes = !first && run.issues.length > 0;
     if (plan.summary && (first || (plan.steps?.length && !fixes) || !run.summary)) run.summary = plan.summary;
@@ -1140,6 +1154,8 @@ export class AutoService {
 
   /** Free models at their tiny task, while the project goes on. */
   private trying = new Map<string, Promise<void>>();
+  /** Work starts as soon as two good ones are known, or after a few minutes; the others are tested beside it. */
+  private enough = new Map<string, Promise<void>>();
   /**
    * Once per project: every model that Milo does not know yet does one tiny task, and Milo measures the result. Free
    * models do it beside the project; Codex and Claude models once ever, a few at a time and never the costliest.
@@ -1155,21 +1171,37 @@ export class AutoService {
     if (!base) return;
     if ((run.options.openCode || run.options.free) && this.deps.cli.tryout) {
       const { tryout } = this.deps.cli;
+      let start = () => {};
+      const limit = setTimeout(() => start(), ENOUGH_MS);
+      limit.unref();
+      this.enough.set(run.chatId, new Promise<void>((r) => (start = r)));
+      signal.addEventListener('abort', () => start(), { once: true });
       const free = (async () => {
         const folder = path.join(base, 'free');
         await tryoutFolder(folder);
-        const done = await tryout(folder, TRYOUT, (model) => this.scores.due('opencode', model), signal);
         // One after another: a page is measured best when nothing else is drawn.
-        for (const d of done) {
-          if (signal.aborted) break;
-          const test = d.error && !d.text ? noAnswer(d.error.slice(0, 160)) : await judge(d.folder, d.text, d.seconds, { look, env, signal });
-          this.scores.tested('opencode', d.model, test);
-          note(d.name, test.points, test.note);
-        }
+        let line = Promise.resolve();
+        let good = 0;
+        await tryout(folder, TRYOUT, (model) => this.scores.due('opencode', model), signal, (d) => {
+          line = line.then(async () => {
+            if (signal.aborted) return;
+            const test = d.error && !d.text ? noAnswer(d.error.slice(0, 160)) : await judge(d.folder, d.text, d.seconds, { look, env, signal });
+            if (d.error && d.text && test.tools < 15) test.note = `${test.note}. ${d.error}`.slice(0, 400);
+            this.scores.tested('opencode', d.model, test);
+            note(d.name, test.points, test.note);
+            if (test.points >= GOOD_POINTS && ++good >= 2) start();
+          }).catch((e: Error) => this.log(run, `${d.name} could not be scored: ${e.message.split('\n')[0].slice(0, 200)}`));
+        });
+        await line;
         // Interrupted: what is missing is tested when the project goes on.
         if (signal.aborted) run.tried = false;
       })().catch((e: Error) => void (!signal.aborted && this.log(run, `The free models could not be tested: ${e.message.split('\n')[0].slice(0, 200)}`)));
-      this.trying.set(run.chatId, free.finally(() => this.trying.delete(run.chatId)));
+      this.trying.set(run.chatId, free.finally(() => {
+        clearTimeout(limit);
+        start();
+        this.trying.delete(run.chatId);
+        this.enough.delete(run.chatId);
+      }));
     }
     if (run.options.free) return;
     const due: AutoPick[] = [];
@@ -1222,7 +1254,7 @@ export class AutoService {
       matters: step.matters,
       costlyLeft: AUTO_LIMITS.costly - (run.costly || 0),
     };
-    await this.trying.get(run.chatId);
+    await this.enough.get(run.chatId);
     const all = await this.candidates(run, step);
     // Nobody tests their own work while another agent is there. Free models of unknown quality alone do not count.
     const others = step.kind === 'test' ? all.filter((c) => !task.builtBy.includes(key(c))) : all.filter((c) => !run.lead || key(c) !== key(run.lead));
@@ -1244,7 +1276,7 @@ export class AutoService {
     };
     step.attempts.push(attempt);
     this.log(run, `“${step.title}” goes to ${agentName(pick)}. ${pick.why}`);
-    const { result, refused, used } = await this.turn(run, signal, pick, attempt.chatId, request, step.kind === 'test' ? 'tester' : 'worker', step.id);
+    const { result, refused, used } = await this.turn(run, signal, pick, attempt.chatId, request, step.kind === 'test' ? 'tester' : 'worker', step.id, step.kind === 'build' ? { minutes: this.deps.enoughMinutes ?? AUTO_LIMITS.enoughMin[pick.runtime === 'opencode' ? 'free' : 'plan'][step.difficulty], there: () => this.written(run, step, Date.parse(attempt.startedAt)) } : null);
     const root = this.place(run, step);
     // File systems keep times less exactly than the clock does.
     const written = root ? await changedSince(root, Date.parse(attempt.startedAt) - 1000) : [];
@@ -1258,6 +1290,17 @@ export class AutoService {
     });
     this.save(run);
     return attempt;
+  }
+
+  /** Every file that this step owns was written since then; without a list, any file of the product. */
+  private async written(run: AutoRun, step: AutoStep, since: number) {
+    const root = this.place(run, step);
+    if (!root) return false;
+    const changed = new Set((await changedSince(root, since - 50)).map((f) => f.replaceAll('\\', '/')));
+    const own = (step.files || []).map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')).filter((f) => !/[*{]|\/$/.test(f));
+    // A repair touches only what is wrong.
+    const repair = step.attempts.filter((a) => !a.interrupted).length > 1;
+    return own.length && !repair ? own.every((f) => changed.has(f)) : changed.size > 0;
   }
 
   private async runChecks(run: AutoRun, signal: AbortSignal, checks: AutoStep['checks'], step: AutoStep | null = null) {
@@ -1611,7 +1654,7 @@ export class AutoService {
     return id;
   }
 
-  private async turn(run: AutoRun, signal: AbortSignal, pick: AutoPick, chatId: string, text: string, role: AutoLive['role'], stepId = ''): Promise<{ result: TurnResult; refused: string[]; used: { tokens: number | null; week: number | null } }> {
+  private async turn(run: AutoRun, signal: AbortSignal, pick: AutoPick, chatId: string, text: string, role: AutoLive['role'], stepId = '', enough: { minutes: number; there: () => Promise<boolean> } | null = null): Promise<{ result: TurnResult; refused: string[]; used: { tokens: number | null; week: number | null } }> {
     if (signal.aborted) throw new Ended();
     if (run.turns >= AUTO_LIMITS.turns) throw new Halt(`Auto Mode used ${AUTO_LIMITS.turns} agent turns on this. Continue if it should go on.`);
     run.turns++;
@@ -1626,11 +1669,20 @@ export class AutoService {
       void this.deps.cli.stop(chatId, `Milo ended this turn after ${AUTO_LIMITS.turnMs / 60_000} minutes.`);
     }, AUTO_LIMITS.turnMs);
     timer.unref();
+    // Some models read and change finished files for ever. What is there goes to the checks instead.
+    let wrapped = false;
+    const began = Date.now();
+    const looking = enough && setInterval(async () => {
+      if (wrapped || late || Date.now() - began < enough.minutes * 60_000 || live.guide || !(await enough.there().catch(() => false)) || wrapped || live.guide) return;
+      wrapped = true;
+      void this.deps.cli.stop(chatId, `Its files were written, so Milo ended this turn after ${enough.minutes} minutes and runs the checks.`);
+    }, Math.min(20_000, enough.minutes * 20_000));
+    if (looking) looking.unref();
     let result: TurnResult;
     try {
       for (let message = text; ; ) {
         result = await this.deps.cli.sendAndWait(pick.runtime, chatId, message);
-        if (!live.guide || live.drop || late || signal.aborted || result.outcome === 'error') break;
+        if (!live.guide || live.drop || late || wrapped || signal.aborted || result.outcome === 'error') break;
         // The user's word goes into the same conversation, and the work goes on.
         message = `The user interrupts with this. It comes before what you were told so far:\n${live.guide}\n\nGo on with your task from where you are, following it, and end as you were asked to before.`;
         live.guide = '';
@@ -1647,6 +1699,7 @@ export class AutoService {
       throw new Again(`${agentName(pick)} could not start: ${message}`);
     } finally {
       clearTimeout(timer);
+      if (looking) clearInterval(looking);
       this.live.delete(chatId);
     }
     // Counted also when the turn was stopped: it was used all the same.
@@ -1664,6 +1717,10 @@ export class AutoService {
     const held = usage?.contextTokens ?? null;
     if (held !== null && usage?.contextWindow) this.repo.saveSetting(`auto.context/${chatId}`, Math.min(100, (held / usage.contextWindow) * 100));
     if (result.outcome === 'complete') return { result, refused: live.refused, used };
+    if (wrapped && !live.drop && result.outcome === 'stopped') {
+      this.log(run, `${agentName(pick)} had written its files and went on changing them, so Milo ended the turn after ${enough!.minutes} minutes and checks what is there.`);
+      return { result: { ...result, outcome: 'complete', issue: null, text: `${result.text}\n\n(Milo ended this turn after ${enough!.minutes} minutes, because all files of the step were written.)`.trim() }, refused: live.refused, used };
+    }
     if (late) return { result: { ...result, issue: { kind: 'runtime', title: 'Too long', message: `It was not finished after ${AUTO_LIMITS.turnMs / 60_000} minutes.`, status: null, retryAfterSeconds: null, resetAt: null } }, refused: live.refused, used };
     const rest = (until: string, why: string): never => {
       this.cooldown.set(`${pick.runtime}:${pick.route}`, until);
@@ -1719,7 +1776,7 @@ export class AutoService {
   }
   private async askLead<T extends { ask?: AutoAsk | null }>(run: AutoRun, signal: AbortSignal, request: () => string, schema: z.ZodType<T>, wrong: (answer: T) => string, plain: (text: string) => T | null = () => null, builder = ''): Promise<T> {
     await this.tryModels(run, signal);
-    if (run.options.free) await this.trying.get(run.chatId);
+    if (run.options.free) await this.enough.get(run.chatId);
     for (let tries = 0; tries < 3; tries++) {
       const offered = await this.candidates(run, null);
       // Nobody judges their own work while someone else can.

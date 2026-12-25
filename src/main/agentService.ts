@@ -2020,7 +2020,7 @@ export class AgentService {
    * Gives several models the same small task at once, each in a folder of its own. They may read and write there and
    * nothing else: no commands, no other folder, no network tools. Returns what each one said, and how long it took.
    */
-  async tryout(jobs: { providerId: string; id: string; folder: string }[], text: string, limitMs: number, stop?: AbortSignal): Promise<Map<string, { text: string; seconds: number; error: string }>> {
+  async tryout(jobs: { providerId: string; id: string; folder: string }[], text: string, limitMs: number, stop?: AbortSignal, each?: (key: string, result: { text: string; seconds: number; error: string }) => void): Promise<Map<string, { text: string; seconds: number; error: string }>> {
     const client = this.ready();
     const agent = this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id;
     const results = new Map<string, { text: string; seconds: number; error: string }>();
@@ -2029,7 +2029,11 @@ export class AgentService {
     const one = async (job: (typeof jobs)[number]) => {
       const started = Date.now();
       const signal = AbortSignal.any([AbortSignal.timeout(limitMs), ...(stop ? [stop] : [])]);
-      const end = (said: string, error: string) => void results.set(`${job.providerId}/${job.id}`, { text: said, seconds: (Date.now() - started) / 1000, error });
+      const end = (said: string, error: string) => {
+        const result = { text: said, seconds: (Date.now() - started) / 1000, error: safeDetail(error, 300) };
+        results.set(`${job.providerId}/${job.id}`, result);
+        if (!stop?.aborted) each?.(`${job.providerId}/${job.id}`, result);
+      };
       let sessionID = '';
       try {
         const remote = await client.session.create({ location: { directory: job.folder }, title: 'Milo model test', agent, model: { providerID: job.providerId, id: job.id }, permissions: [{ action: '*', resource: '*', effect: 'deny' }, ...allow, { action: 'external_directory', resource: '*', effect: 'deny' }, ...outside] });
@@ -2046,8 +2050,10 @@ export class AgentService {
           const said = list.data.filter((x) => x.type === 'assistant');
           if (!said.length && quiet < 20) continue;
           const failed = said.find((x) => x.error)?.error as { message?: string } | undefined;
+          // A tool that did not work explains a missing file better than the model does.
+          const broken = said.flatMap((x) => x.content).flatMap((p) => (p.type === 'tool' && p.state.status === 'error' ? [`${p.name}: ${p.state.error.message}`] : []));
           const words = said.map((x) => x.content.map((p) => (p.type === 'text' ? p.text : '')).join('')).find((t) => t.trim()) || '';
-          return end(words, words ? '' : failed?.message || 'It gave no answer.');
+          return end(words, broken.length ? `Tools that failed: ${[...new Set(broken)].join('; ')}` : words ? '' : failed?.message || 'It gave no answer.');
         }
       } catch (e) {
         end('', signal.aborted ? 'It did not finish in time.' : (e as Error).message);

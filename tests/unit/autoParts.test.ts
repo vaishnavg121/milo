@@ -9,6 +9,8 @@ import { z } from 'zod';
 import { cssFaults } from '../../src/main/pageCss';
 import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/main/autoRouter';
 import { freeModels } from '../../src/main/autoOpenCode';
+import { namedFiles } from '../../src/main/autoPrompts';
+import { safeDetail } from '../../src/main/agentPolicy';
 import { changedSince, runCheck } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
 import { claudeLimit, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
@@ -156,4 +158,13 @@ test('styles that a browser would ignore are found, valid ones are not', () => {
   assert.equal(bad.length, 2);
   assert.match(bad[0], /line 2: “--bg #FAF6EF”/);
   assert.match(bad[1], /never set: --bg\./);
+});
+
+test('files that the user named are known; names of tools are not files', () => {
+  assert.deepEqual(namedFiles('In plain Node.js, without Vue.js: split.js exports splitBill(a, b). Then index.html, styles in css/main.css. See https://example.com/x.html and me@site.py. Use "node split.js 100 4", version 1.2.3.'), ['split.js', 'index.html', 'css/main.css']);
+});
+
+test('errors never carry the id of an account', () => {
+  assert.equal(safeDetail("Function 'x': Not found for account 'a1B2c3D4e5F6g7H8i9J0'"), "Function 'x': Not found for account [hidden]");
+  assert.equal(safeDetail('organization org-1234567890abcd has no user interface-elements'), 'organization [hidden] has no user interface-elements');
 });

@@ -28,6 +28,8 @@ export const AUTO_LIMITS = {
   costly: 2,
   /** One agent turn, however busy it looks. */
   turnMs: 45 * 60_000,
+  /** When a step's own files are all written after this many minutes, Milo ends the polishing and runs the checks. */
+  enoughMin: { free: { easy: 10, normal: 15, hard: 20 }, plan: { easy: 20, normal: 30, hard: 40 } },
   checkMs: 5 * 60_000,
 } as const;
 
