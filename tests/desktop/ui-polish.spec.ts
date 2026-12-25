@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { openPage } from '../support/ui';
 
 async function start() {
   const root = await mkdtemp(path.join(tmpdir(), 'milo-polish-'));
@@ -52,6 +53,7 @@ test('buttons give immediate press feedback; disabled ones do nothing; reduced m
   try {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Jev');
     const jev = page.locator('#jev-management');
     await jev.scrollIntoViewIfNeeded();
     // The request-preview toggle (its label alternates between Preview and Hide when clicked).

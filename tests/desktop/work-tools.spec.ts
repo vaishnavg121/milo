@@ -1,3 +1,4 @@
+import { openPage } from '../support/ui';
 import { expect, test } from '@playwright/test';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -198,6 +199,7 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.locator('.settings-categories').getByRole('button', { name: /Workspace/ }).click();
     cleared = true;
+    await openPage(page, 'Browser and Git');
     await page.getByRole('button', { name: 'Clear browser logins', exact: true }).click();
     await expect(page.getByText('Browser logins and site data cleared.')).toBeVisible();
     const left = await app.evaluate(({ session }) => session.fromPartition('persist:milo-browser').cookies.get({}));

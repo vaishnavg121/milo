@@ -2,6 +2,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { chatAction } from './ui';
 type Launcher = (data: string) => Promise<ElectronApplication>;
 export async function draftNavigationJourney(launch: Launcher) {
   const data = await mkdtemp(path.join(tmpdir(), 'milo-qa-draft-'));
@@ -9,7 +10,7 @@ export async function draftNavigationJourney(launch: Launcher) {
   try {
     let page = await app.firstWindow();
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await page.getByLabel('Write a local note').fill('Saved anchor note');
     await page.getByRole('button', { name: 'Save local note', exact: true }).click();
     await expect(page.locator('.message')).toHaveCount(1);
@@ -38,7 +39,7 @@ export async function attachmentKeyboardJourney(launch: Launcher) {
   try {
     const page = await app.firstWindow();
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await page.getByRole('button', { name: 'Add attachment', exact: true }).click();
     await expect(page.getByRole('menu')).toBeVisible();
     await expect(page.getByRole('menuitem').first()).toBeFocused();

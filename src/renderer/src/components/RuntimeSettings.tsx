@@ -1,3 +1,4 @@
+import { ChartPie, Gauge, Info, MessageSquare, Scale } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AntigravityState } from '../../../shared/antigravity';
 import type { ConnectionView } from '../../../shared/connections';
@@ -53,6 +54,7 @@ export function ActiveConnection({ chatId }: { chatId?: string }) {
   if (!chatId) return null;
   return (
     <SettingsGroup
+      icon={<MessageSquare size={20} />}
       title="Current conversation"
       id="active-connection"
       description="Existing conversations retain their runtime and saved connection."
@@ -153,6 +155,7 @@ export function UsageSettings({ chatId }: { chatId?: string }) {
   return (
     <>
       <SettingsGroup
+        icon={<ChartPie size={20} />}
         title="Conversation usage"
         id="provider-usage"
         description="Usage appears when reported by the connected provider."
@@ -188,6 +191,7 @@ export function UsageSettings({ chatId }: { chatId?: string }) {
         </SettingsRow>
       </SettingsGroup>
       <SettingsGroup
+        icon={<Gauge size={20} />}
         title="Provider limits"
         description="A configured model may still have access restrictions or incur charges. Confirm pricing with your provider before sending requests."
       >
@@ -245,7 +249,7 @@ export function ProviderInformation() {
   }, []);
   return (
     <>
-      <SettingsGroup title="About Milo" id="provider-information">
+      <SettingsGroup icon={<Info size={20} />} title="About Milo" id="provider-information" description="Version and what it is.">
         <SettingsRow
           title="Application"
           description={info?.version ? 'Milo v' + info.version : 'Version unavailable'}
@@ -265,6 +269,7 @@ export function ProviderInformation() {
         />
       </SettingsGroup>
       <SettingsGroup
+        icon={<Scale size={20} />}
         title="Legal and provider information"
         description="Milo’s terms and privacy policy are not yet published. External services have their own terms, usage limits and billing."
       >

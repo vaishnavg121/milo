@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import type { CodingRuntime } from '../../../shared/antigravity';
+import { Milo } from '../mascot/Milo';
+import { AgentLogo } from './AgentLogo';
 
 /** How long something has been going on. */
 export function since(iso: string, until?: string | null) {
   const s = Math.max(0, Math.round(((until ? Date.parse(until) : Date.now()) - Date.parse(iso)) / 1000));
   return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60 ? `${s % 60} s` : ''}`.trim() : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
 }
-const MARK: Record<string, string> = { codex: 'Cx', 'claude-code': 'Cl', opencode: 'Oc', cursor: 'Cu', antigravity: 'Ag', milo: 'Mi' };
 
 export type AgentCardProps = {
   runtime: CodingRuntime | 'milo';
@@ -27,13 +28,15 @@ export type AgentCardProps = {
   output?: string;
   /** Sends the agent a word while it works. */
   guide?: (text: string) => Promise<boolean>;
+  /** A small pill that opens over the page when you point at it or focus it, so nothing around it moves. */
+  pill?: boolean;
   /** The name of that button. */
   guideLabel?: string;
   children?: ReactNode;
 };
 
 /** One agent at work: what it does right now, what it did before, and what one can do about it. Auto Mode and chats share it. */
-export function AgentCard({ runtime, role, who, task, busy, startedAt, doing, before = [], files = [], contextPercent, tags = [], output, guide, guideLabel = 'Guide', children }: AgentCardProps) {
+export function AgentCard({ runtime, role, who, task, busy, startedAt, doing, before = [], files = [], contextPercent, tags = [], output, guide, guideLabel = 'Guide', pill = false, children }: AgentCardProps) {
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -50,15 +53,23 @@ export function AgentCard({ runtime, role, who, task, busy, startedAt, doing, be
     setText('');
     setWriting(false);
   }
-  return (
-    <article className={`agent-card is-${runtime}${busy ? ' is-busy' : ''}`} aria-label={`${role}: ${who}`}>
+  const card = (
+    <article
+      className={`agent-card is-${runtime}${busy ? ' is-busy' : ''}${writing ? ' is-open' : ''}`}
+      aria-label={`${role}: ${who}`}
+      tabIndex={pill ? 0 : undefined}
+      onKeyDown={(e) => {
+        if (pill && e.key === 'Escape' && !e.defaultPrevented) (document.activeElement as HTMLElement | null)?.blur();
+      }}
+    >
       <header>
-        <span className="agent-mark" aria-hidden="true">{MARK[runtime]}</span>
+        {runtime === 'milo' ? <span className="agent-logo"><Milo face size={2} /></span> : <AgentLogo runtime={runtime} model={who} size={34} busy={busy} />}
         <div>
-          <small>{role}{busy && startedAt ? ` · ${since(startedAt)}` : ''}</small>
           <strong title={who}>{who}</strong>
+          <small>{pill && <span className="agent-brief">{task || doing}</span>}<span className="agent-role">{role}{busy && startedAt ? ` · ${since(startedAt)}` : ''}</span></small>
         </div>
       </header>
+      <div className="agent-more">
       {task && <p className="agent-task" title={task}>{task}</p>}
       <div className="agent-now">
         {/* The key makes each new action slide in. */}
@@ -80,7 +91,11 @@ export function AgentCard({ runtime, role, who, task, busy, startedAt, doing, be
             void send();
           }}
         >
-          <input ref={field} aria-label={`Tell ${who}`} value={text} onChange={(e) => setText(e.target.value)} placeholder={busy ? 'It stops, reads this and goes on…' : 'Its next task…'} onKeyDown={(e) => e.key === 'Escape' && setWriting(false)} />
+          <input ref={field} aria-label={`Tell ${who}`} value={text} onChange={(e) => setText(e.target.value)} placeholder={busy ? 'It stops, reads this and goes on…' : 'Its next task…'} onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            setWriting(false);
+          }} />
           <button className="button button-primary" disabled={sending || !text.trim()}>{busy ? 'Tell it' : 'Send'}</button>
         </form>
       ) : (
@@ -91,6 +106,8 @@ export function AgentCard({ runtime, role, who, task, busy, startedAt, doing, be
           </footer>
         )
       )}
+      </div>
     </article>
   );
+  return pill ? <div className="agent-slot">{card}</div> : card;
 }

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launch } from './helpers';
+import { openPage } from '../support/ui';
 
 const out = 'evidence/local/0100/jev-desktop';
 const KEY = 'jev-test-key-not-real-000000000000';
@@ -46,6 +47,7 @@ test('Settings → AI & Agents → Jev: key, test connection, Playground and a n
 
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Jev');
     const jev = page.locator('#jev-management');
     await jev.scrollIntoViewIfNeeded();
     await expect(jev).toContainText('No key saved for TypeSafe (direct).');

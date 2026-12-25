@@ -27,7 +27,10 @@ import { QuestionCard } from './QuestionCard';
 import { AgentEventView } from './AgentEventView';
 import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
-import { Brand, Button } from './ui';
+import { Sitter } from '../mascot/Sitter';
+import { useReportWork } from '../work';
+import { AgentLogo } from './AgentLogo';
+import { Button } from './ui';
 import { ChatNotice, OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
 import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
 import { isLive, noticeText } from '../../../shared/turnLifecycle';
@@ -565,6 +568,27 @@ export function CliRuntimePanel({
     void sendText(message);
   }, [state?.turn]);
 
+  const running = live && state ? state : null;
+  const last = running?.activity.at(-1);
+  const steps = running ? running.activity.map((a) => a.command || a.title).filter(Boolean) : [];
+  useReportWork(
+    control.chatId,
+    running
+      ? {
+          runtime,
+          who: running.models.find((m) => m.id === running.model)?.name || name,
+          mode: running.mode,
+          state: running.turn === 'stopping' ? 'stopping' : running.approvals.length || running.questions.length ? 'asks' : running.text ? 'answering' : last ? 'working' : 'thinking',
+          doing: running.approvals.length ? 'Waits for your approval' : running.questions.length ? 'Waits for your answer' : running.text ? 'Writing its answer' : steps.at(-1) || 'Thinking',
+          before: (running.text ? steps : steps.slice(0, -1)).slice(-2).reverse(),
+          files: [...new Set(running.activity.flatMap((a) => (a.kind === 'file' ? a.paths || [] : [])))],
+          startedAt: running.clock.startedAt ? new Date(running.clock.startedAt).toISOString() : undefined,
+          contextPercent: running.usage?.contextWindow && running.usage.contextTokens ? (running.usage.contextTokens / running.usage.contextWindow) * 100 : null,
+          stop: () => void stop(),
+        }
+      : null,
+  );
+
   const gate = state?.gate;
   const usage = state?.usage;
   const notice = state?.notice || { kind: 'none' as const };
@@ -632,7 +656,7 @@ export function CliRuntimePanel({
         ))}
         {!archivedMessages.length && !live && (
           <div className="conversation-welcome">
-            <Brand size={42} />
+            <Sitter chatId={control.chatId} size={7} className="milo-host" />
             <h2>Build with Milo</h2>
             <span className="welcome-runtime">
               {name} · {state?.mode === 'work' ? 'Work mode' : 'Chat mode'}
@@ -673,7 +697,7 @@ export function CliRuntimePanel({
         )}
         {live && (
           <article className="message agent-message cli-live" aria-label={`${name} is working`}>
-            <div className="note-avatar"><Brand size={22} /></div>
+            <div className="note-avatar"><AgentLogo runtime={runtime} size={34} busy /></div>
             <div className="message-body">
               <AgentSteps steps={state!.activity} current={(item) => item.command || item.title} render={(item) => <ActivityCard item={item} runtime={runtime} />} />
               {state!.text ? (
@@ -738,6 +762,7 @@ export function CliRuntimePanel({
           if (!live && !busy && text.trim()) void sendText(text);
         }}
       >
+        <Sitter chatId={control.chatId} />
         <div className="attachment-slot" ref={setFileSlot} />
         <label className="setup-draft">
           Message

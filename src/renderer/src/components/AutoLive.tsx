@@ -22,13 +22,13 @@ export function LiveBoard({ chatId, view, run, act, openChat }: { chatId: string
   const checks = run.status === 'working' ? view.checking : [];
   if (!working.length && !resting.length && !checks.length) return null;
   return (
-    <section className="auto-live" aria-label="Working now">
+    <section className="agent-dock" aria-label="Working now">
       {working.map((l) => {
         const s = stepOf(l.stepId);
         const pick = l.role === 'lead' ? run.lead : s?.attempts.at(-1)?.pick;
         return (
           <AgentCard
-            key={l.chatId}
+            key={l.chatId} pill
             runtime={l.runtime} role={ROLE[l.role]} who={l.who} busy startedAt={l.startedAt} doing={l.doing || 'Thinking'} before={l.before} files={l.files} contextPercent={l.contextPercent}
             task={s ? `${s.kind === 'build' ? `Step ${build.indexOf(s) + 1}: ` : ''}${s.title}` : l.role === 'lead' ? leadTask(run) : 'Milo tests each model once'}
             tags={[pick?.cost !== undefined ? COST[pick.cost] : '', s?.place ? 'Own copy' : ''].filter(Boolean)}
@@ -50,11 +50,11 @@ export function LiveBoard({ chatId, view, run, act, openChat }: { chatId: string
       })}
       {checks.map((c) => {
         const s = stepOf(c.stepId);
-        return <AgentCard key={`check-${c.stepId}`} runtime="milo" role="Milo checks" who={s ? s.title : 'The whole project'} busy startedAt={c.startedAt} doing={`> ${c.command}`} output={c.output.slice(-500).trim() || undefined} tags={['Uses no plan']} />;
+        return <AgentCard key={`check-${c.stepId}`} pill runtime="milo" role="Milo checks" who={s ? s.title : 'The whole project'} busy startedAt={c.startedAt} doing={`> ${c.command}`} output={c.output.slice(-500).trim() || undefined} tags={['Uses no plan']} />;
       })}
       {resting.map((s) => (
         <AgentCard
-          key={s.id} runtime={s.attempts.at(-1)?.pick.runtime || 'milo'} role={s.mine ? 'In your hands' : 'Paused by you'} who={s.title} busy={false}
+          key={s.id} pill runtime={s.attempts.at(-1)?.pick.runtime || 'milo'} role={s.mine ? 'In your hands' : 'Paused by you'} who={s.title} busy={false}
           doing={s.mine ? 'Work with its agent in its conversation, or edit the files yourself. Milo checks everything when you hand it back.' : 'It rests until you let it go on. The others are not held up.'}
           tags={s.place && s.mine ? ['Own copy'] : []}
         >

@@ -1,4 +1,6 @@
+import { hueOf, tone } from './tones';
 export type PaletteId =
+  | 'milo'
   | 'aurora'
   | 'forest'
   | 'oceanic'
@@ -8,7 +10,8 @@ export type PaletteId =
   | 'obsidian'
   | 'custom';
 export type ThemeStudio = {
-  version: 1;
+  /** 1: chosen before the redesign, which took the moving backgrounds away (see `studioForLegacy`). */
+  version: 1 | 2;
   base: 'dark' | 'light' | 'black' | 'system';
   palette: PaletteId;
   accentMode: 'single' | 'dual' | 'triple';
@@ -36,6 +39,12 @@ export const palettes: {
   description: string;
   colors: [string, string, string];
 }[] = [
+  {
+    id: 'milo',
+    name: 'Milo',
+    description: 'Dinosaur green',
+    colors: ['#6fbf8b', '#9cc7a4', '#7dbdd0'],
+  },
   {
     id: 'aurora',
     name: 'Aurora',
@@ -80,12 +89,12 @@ export const palettes: {
   },
 ];
 export const defaultStudio: ThemeStudio = {
-  version: 1,
+  version: 2,
   base: 'dark',
-  palette: 'aurora',
+  palette: 'milo',
   accentMode: 'triple',
   colors: [...palettes[0].colors],
-  background: 'aurora',
+  background: 'solid',
   glass: 'off',
   motion: 'normal',
   gradientIntensity: 26,
@@ -120,12 +129,21 @@ export const defaultLayout: WorkspaceLayout = {
 };
 
 export function studioForLegacy(theme: 'obsidian' | 'warm', studio?: ThemeStudio): ThemeStudio {
-  if (studio) return studio;
+  if (studio?.version === 2) return studio;
+  // Saved before the redesign: colours and brightness stay, the moving background becomes calm. Who never
+  // chose colours gets Milo's green.
+  if (studio)
+    return {
+      ...studio,
+      version: 2,
+      background: 'solid',
+      ...(studio.palette === 'aurora' ? { palette: defaultStudio.palette, colors: [...defaultStudio.colors] } : {}),
+    };
   return theme === 'warm'
     ? {
         ...defaultStudio,
         palette: 'sunset',
-        colors: [...palettes[3].colors],
+        colors: [...palettes.find((p) => p.id === 'sunset')!.colors],
         accentMode: 'single',
         background: 'solid',
         motion: 'off',
@@ -185,61 +203,90 @@ function tintSurface(base: string, accent: string, amount: number) {
 export function gradientOpacity(intensity: number, light: boolean) {
   return Math.sqrt(intensity / 100) * (light ? 0.26 : 0.44);
 }
-const TONES = {
-  light: { text: '#252837', secondary: '#42495d', muted: '#596175', faint: '#636a7d', success: '#1f7a45', warning: '#8a5a00', danger: '#a62d43' },
-  dark: { text: '#eeeff5', secondary: '#c0c3d0', muted: '#a6aabd', faint: '#969bb0', success: '#7fcf9a', warning: '#e3bd6f', danger: '#efa7ac' },
-};
 /** The contrast each kind of text keeps on every background of the theme. */
 const RATIOS = { text: 7, secondary: 5.5, muted: 4.8, faint: 4.5, success: 4.5, warning: 4.5, danger: 4.5 };
+/** Tones per role: [dark, light]. The first five are surfaces, from the page up to what lies on top of it. */
+const ROLES = {
+  background: [6, 98],
+  sidebar: [10, 95.5],
+  surface: [13, 93.5],
+  raised: [17, 91.5],
+  highest: [22, 89.5],
+  code: [4, 100],
+  text: [90, 10],
+  secondary: [80, 30],
+  muted: [70, 40],
+  faint: [66, 43],
+  line: [30, 80],
+} as const;
 export function resolveTheme(studio: ThemeStudio, systemLight = false) {
   const base = studio.base === 'system' ? (systemLight ? 'light' : 'dark') : studio.base;
-  const surface = tintSurface(
-    base === 'light' ? '#ffffff' : base === 'black' ? '#111116' : '#20212b',
-    studio.colors[0],
-    studio.palette === 'obsidian' ? 0 : 0.035,
-  );
-  const [primary, secondary, tertiary] = studio.colors;
-  const background =
-    base === 'black'
-      ? '#000000'
-      : tintSurface(
-          base === 'light' ? '#f2f3f8' : '#17181e',
-          primary,
-          studio.palette === 'obsidian' ? 0 : 0.035,
-        );
-  const raised = tintSurface(
-    base === 'light' ? '#e6e8f1' : base === 'black' ? '#1b1c24' : '#292b36',
-    primary,
-    studio.palette === 'obsidian' ? 0 : 0.05,
-  );
-  const accents = [primary, studio.accentMode === 'single' ? primary : secondary, studio.accentMode === 'triple' ? tertiary : primary];
   const light = base === 'light';
+  const pick = (dark: number, bright: number) => (light ? bright : dark);
+  const seeds = [
+    studio.colors[0],
+    studio.accentMode === 'single' ? studio.colors[0] : studio.colors[1],
+    studio.accentMode === 'triple' ? studio.colors[2] : studio.colors[0],
+  ].map(hueOf);
+  const [seed] = seeds;
+  // A grey seed stays grey everywhere.
+  const colour = Math.min(1, seed.chroma / 0.06);
+  const neutral = (at: number, chroma = 0.01) => tone(seed.hue, chroma * colour, at);
+  const role = (name: keyof typeof ROLES, chroma?: number) => {
+    let at: number = ROLES[name][light ? 1 : 0];
+    if (base === 'black' && at < 25) at = name === 'background' || name === 'code' ? 0 : at - 4;
+    return neutral(at, chroma);
+  };
+  const accents = seeds.map((s) => tone(s.hue, Math.min(s.chroma, 0.105), pick(80, 40)));
+  const container = (i: number, amount: number, dark: number, bright: number) =>
+    tone(seeds[i].hue, Math.min(seeds[i].chroma, amount), pick(dark, bright));
+  const background = role('background');
+  const highest = role('highest');
   const ambient = studio.background === 'solid' ? 0 : gradientOpacity(studio.gradientIntensity, light);
-  // Where text is hardest to read: the brightest (or in light themes the darkest) spot of the moving
-  // background, also under a selected row's tint.
-  const hardest = [raised, ...accents.map((accent) => tintSurface(background, accent, ambient))]
-    .map((color) => tintSurface(color, primary, 0.13))
+  // Where text is hardest to read: the brightest (or in light themes the darkest) surface, or the moving
+  // background's strongest spot, also under a selected row's tint.
+  const hardest = [highest, ...accents.map((accent) => tintSurface(background, accent, ambient))]
+    .map((color, i) => (i ? tintSurface(color, accents[0], 0.13) : color))
     .reduce((a, b) => (luminance(a) > luminance(b) === light ? b : a));
   const readable = (color: string, ratio: number) => readableAccent(color, hardest, ratio);
-  const tones = TONES[light ? 'light' : 'dark'];
+  const status = { success: tone(2.65, 0.1, pick(80, 38)), warning: tone(1.4, 0.1, pick(80, 38)), danger: tone(0.45, 0.12, pick(80, 38)) };
+  const tones = { text: role('text', 0.006), secondary: role('secondary'), muted: role('muted'), faint: role('faint'), ...status };
   return {
     base,
-    surface,
     background,
-    text: Object.fromEntries((Object.keys(RATIOS) as (keyof typeof RATIOS)[]).map((tone) => [tone, readable(tones[tone], RATIOS[tone])])) as Record<keyof typeof RATIOS, string>,
+    sidebar: role('sidebar'),
+    surface: role('surface'),
+    raised: role('raised'),
+    highest,
+    code: role('code'),
+    line: role('line'),
+    text: Object.fromEntries((Object.keys(RATIOS) as (keyof typeof RATIOS)[]).map((name) => [name, readable(tones[name], RATIOS[name])])) as Record<keyof typeof RATIOS, string>,
     gradientOpacity: ambient,
-    sidebar: tintSurface(
-      base === 'light' ? '#ebedf5' : base === 'black' ? '#08090c' : '#1b1c23',
-      primary,
-      studio.palette === 'obsidian' ? 0 : 0.1,
-    ),
-    raised,
-    code: base === 'light' ? '#f0f2f8' : base === 'black' ? '#050609' : '#13151b',
-    primary,
+    primary: accents[0],
     secondary: accents[1],
     tertiary: accents[2],
-    accentText: readable(primary, 4.5),
+    accentText: readable(accents[0], 4.5),
     secondaryText: readable(accents[1], 4.5),
-    onAccent: contrast('#111111', primary) >= contrast('#ffffff', primary) ? '#111111' : '#ffffff',
+    onAccent: container(0, 0.09, 20, 100),
+    /** Filled surfaces of the three accents, and what is written on them. */
+    containers: {
+      primary: container(0, 0.09, 30, 90),
+      onPrimary: container(0, 0.09, 90, 22),
+      secondary: container(0, 0.03, 30, 88),
+      onSecondary: container(0, 0.03, 90, 22),
+      tertiary: container(2, 0.06, 30, 90),
+      onTertiary: container(2, 0.06, 90, 22),
+      danger: tone(0.45, 0.12, pick(30, 90)),
+      onDanger: tone(0.45, 0.08, pick(90, 25)),
+    },
+    /** Milo himself: body, shade, belly and spikes. */
+    milo: {
+      body: tone(seed.hue, Math.min(0.11, 0.02 + seed.chroma), 71),
+      shade: tone(seed.hue, Math.min(0.11, 0.02 + seed.chroma), 56),
+      belly: tone(seed.hue, Math.min(0.06, 0.01 + seed.chroma), 92),
+      spikes: tone(seeds[2].hue, 0.05, pick(78, 62)),
+    },
+    inverse: neutral(pick(90, 20)),
+    onInverse: neutral(pick(20, 95)),
   };
 }

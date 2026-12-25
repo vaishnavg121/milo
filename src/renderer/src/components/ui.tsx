@@ -63,12 +63,10 @@ export function Empty({
   );
 }
 export function PageHeader({
-  eyebrow,
   title,
   description,
   action,
 }: {
-  eyebrow: string;
   title: string;
   description: string;
   action?: ReactNode;
@@ -76,9 +74,8 @@ export function PageHeader({
   return (
     <header className="page-heading">
       <div>
-        <span className="eyebrow">{eyebrow}</span>
         <h1>{title}</h1>
-        <p>{description}</p>
+        {description && <p>{description}</p>}
       </div>
       {action}
     </header>
@@ -122,7 +119,6 @@ export function Dialog({
     >
       <div className="dialog-header">
         <div>
-          <span className="eyebrow">YOUR LOCAL SPACE</span>
           <h2>{title}</h2>
         </div>
         <IconButton label="Close dialog" onClick={close}>

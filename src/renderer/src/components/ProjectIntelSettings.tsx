@@ -1,3 +1,4 @@
+import { Brain } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FactKind, ProjectIntelState } from '../../../shared/projectIntel';
 import { MEMORY_LABEL, memoryLine, type MemoryKind, type MemoryView } from '../../../shared/projectMemory';
@@ -66,6 +67,7 @@ export function ProjectIntelSettings({ onOpenFile }: { onOpenFile?: () => void }
   const groups = p ? (Object.keys(KIND_LABEL) as FactKind[]).map((k) => [k, p.facts.filter((f) => f.kind === k)] as const).filter(([, f]) => f.length) : [];
   return (
     <SettingsGroup
+      icon={<Brain size={20} />}
       title="Project intelligence"
       id="project-intelligence"
       description="Facts Milo reads from the open folder’s file list and manifest files (package.json, pyproject.toml, Makefile…), with where each came from. Built only when you choose Refresh, stored on this computer, never sent anywhere except inside a handoff you review. Credentials, dependencies and build output are never read; instruction files are noted, not copied."
@@ -186,7 +188,7 @@ export function ProjectIntelSettings({ onOpenFile }: { onOpenFile?: () => void }
           </section>
           <section className="intel-group" aria-label="What agents remember">
             <h3>What agents remember</h3>
-            <p className="muted">Agents and Auto Mode add short lines here when they learn something about this project, and every new conversation in it gets them. Milo keeps them on this computer and never treats them as rules: a lasting rule asks you first.</p>
+            <p className="muted">Agents and Milo mode add short lines here when they learn something about this project, and every new conversation in it gets them. Milo keeps them on this computer and never treats them as rules: a lasting rule asks you first.</p>
             <label className="memory-switch">
               <input
                 role="switch"

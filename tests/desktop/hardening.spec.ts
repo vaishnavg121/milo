@@ -4,6 +4,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { launch } from './helpers';
 import { draftNavigationJourney, attachmentKeyboardJourney } from '../support/hardeningJourney';
+import { chatAction } from '../support/ui';
 
 const evidence = 'evidence/local/072/hardening';
 test('new-chat OpenCode setup can scroll to its final action in a small window', async () => {
@@ -106,7 +107,7 @@ test('small-window conversation, long titles and attachments keep actions reacha
     );
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
     await page.screenshot({ path: `${evidence}/new-chat.png` });
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await page
       .getByLabel('Write a local note')
       .fill('Synthetic conversation for layout verification.\n\n```python\nprint("hello")\n```');

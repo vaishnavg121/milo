@@ -3,6 +3,7 @@ import type { AntigravityDetection, AntigravityOperations } from '../../../share
 import { request } from '../state';
 import { useAgent } from '../agentState';
 import { Button } from './ui';
+import { AgentLogo } from './AgentLogo';
 import { SettingsGroup } from './SettingsControls';
 import { AntigravityAccountCard } from './AntigravityAccountCard';
 
@@ -80,6 +81,7 @@ export function AntigravitySettings({
   const modes = inspection?.options.find((o) => o.category === 'mode');
   return (
     <SettingsGroup
+      icon={<AgentLogo runtime="antigravity" size={40} />}
       title="Antigravity"
       id="antigravity-management"
       description="Connection, installation, models and account management for Google Antigravity."

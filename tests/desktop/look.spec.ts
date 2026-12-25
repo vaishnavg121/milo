@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { closeMilo, launch } from './helpers';
+import { openPage } from '../support/ui';
 
 const out = 'evidence/local/0110/look';
 
@@ -15,6 +16,7 @@ test('quick fonts apply in one click and stay, and menus bounce unless motion is
     const typography = async () => {
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+      await openPage(page, 'Typography');
       const group = page.getByRole('group', { name: 'Quick fonts' });
       await group.scrollIntoViewIfNeeded();
       return group;

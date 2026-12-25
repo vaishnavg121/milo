@@ -368,7 +368,7 @@ function Desktop() {
                 setPickerSettings({ id: route.id, runtime, connect });
                 setSettingsSection(runtime === 'antigravity' ? 'accounts' : 'models');
                 // Land on that runtime's own section, not the top of the page.
-                setSettingsTarget(runtime === 'antigravity' ? undefined : runtime === 'opencode' ? '#provider-management' : `#${runtime}-management`);
+                setSettingsTarget(runtime === 'antigravity' ? undefined : runtime === 'opencode' ? '#runtime-management' : `#${runtime}-management`);
                 setRoute({ page: 'settings' });
               }}
               reopenPicker={reopenPicker === route.id ? () => setReopenPicker(null) : undefined}

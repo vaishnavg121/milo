@@ -1,11 +1,10 @@
 import { SidebarMenu } from './SidebarMenu';
 import { useRef, useState, useEffect } from 'react';
 import {
-  Blocks,
+  Bot,
   Puzzle,
   ChevronRight,
   Folder,
-  Home,
   MessageCircle,
   MessageSquarePlus,
   Minus,
@@ -15,13 +14,12 @@ import {
   MoreHorizontal,
   Search,
   Settings2,
-  ShieldCheck,
   Square,
-  TerminalSquare,
   X,
   Copy,
 } from 'lucide-react';
-import { Brand, IconButton, Button, Dialog } from './ui';
+import { Milo } from '../mascot/Milo';
+import { IconButton, Button, Dialog } from './ui';
 import { request, useMilo, type Route } from '../state';
 
 type Props = {
@@ -319,7 +317,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings }:
           aria-label="Milo home"
           onClick={() => navigate({ page: 'home' })}
         >
-          <Brand size={28} />
+          <Milo face size={2} />
           <span className="wordmark">Milo</span>
         </button>
         <IconButton
@@ -349,7 +347,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings }:
           title="New chat · Ctrl+N"
           onClick={newChat}
         >
-          <MessageSquarePlus size={17} />
+          <MessageSquarePlus size={18} />
           <span>New chat</span>
           <kbd>Ctrl N</kbd>
         </button>
@@ -359,7 +357,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings }:
           title="Projects"
           onClick={() => navigate({ page: 'projects' })}
         >
-          <Folder size={17} />
+          <Folder size={18} />
           <span>Projects</span>
         </button>
         <button
@@ -368,18 +366,18 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings }:
           title="Plugins: tools for your coding agents"
           onClick={() => navigate({ page: 'plugins' })}
         >
-          <Puzzle size={17} />
+          <Puzzle size={18} />
           <span>Plugins</span>
         </button>
         <button className="nav-item" aria-label="Search" title="Search · Ctrl+K" onClick={search}>
-          <Search size={17} />
+          <Search size={18} />
           <span>Search</span>
           <kbd>Ctrl K</kbd>
         </button>
       </nav>
       <div className="sidebar-scroll">
-        <details className="pinned-section" open>
-          <summary className="sidebar-label">PINNED</summary>
+        {(pinned.length > 0 || data.projects.some((p) => p.pinned)) && <details className="pinned-section" open>
+          <summary className="sidebar-label">Pinned</summary>
           {pinned.map(row)}
           {data.projects
             .filter((p) => p.pinned)
@@ -416,11 +414,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings }:
                 </button>
               </div>
             ))}
-          {!pinned.length && !data.projects.some((p) => p.pinned) && (
-            <p className="sidebar-hint">Pin a conversation or project for quick access.</p>
-          )}
-        </details>
-        <div className="sidebar-label">RECENT CHATS</div>
+        </details>}
+        <div className="sidebar-label">Recent</div>
         {recent.map((chat, index) => (
           <div key={chat.id}>
             {(!index || group(recent[index - 1].updatedAt) !== group(chat.updatedAt)) && (
@@ -433,12 +428,21 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings }:
       </div>
       <div className="sidebar-bottom">
         <button
+          className="nav-item"
+          title="Agents: accounts, models and how each one works"
+          aria-label="Agents"
+          onClick={() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models' } }))}
+        >
+          <Bot size={18} />
+          <span>Agents</span>
+        </button>
+        <button
           className={`nav-item settings-nav ${route.page === 'settings' ? 'active' : ''}`}
           title="Settings"
           aria-label="Settings"
           onClick={() => navigate({ page: 'settings' })}
         >
-          <Settings2 size={17} />
+          <Settings2 size={18} />
           <span>Settings</span>
           <small>v{info?.version || '0.5.0'}</small>
         </button>

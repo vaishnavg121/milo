@@ -3,6 +3,7 @@ import { Check, FileDiff, MessageSquare, Plus, Square, Users, X } from 'lucide-r
 import { autoLabel } from '../../../shared/auto';
 import { TEAM_MOST, readMentions, type TeamAgent, type TeamHelper, type TeamTask, type TeamView } from '../../../shared/team';
 import { request, useMilo } from '../state';
+import { useWork } from '../work';
 import { AgentCard } from './AgentCard';
 import { Button, Dialog } from './ui';
 
@@ -59,7 +60,8 @@ export function TeamBoard({ chatId, team, openChat }: { chatId: string; team: Te
   const [shown, setShown] = useState<{ who: string; text: string } | null>(null);
   const shownHelpers = view.helpers.filter(matters);
   const [problem, setProblem] = useState('');
-  if (!shownHelpers.length && !error && !problem) return null;
+  const work = useWork(chatId);
+  if (!shownHelpers.length && !work && !error && !problem) return null;
   const add = (h: TeamHelper, sort = false) =>
     void act(() => request('team.add', { chatId, helper: h.id, ...(sort ? { sort } : {}) }).then((v) => {
       const now = v.helpers.find((x) => x.id === h.id);
@@ -69,9 +71,17 @@ export function TeamBoard({ chatId, team, openChat }: { chatId: string; team: Te
   return (
     <>
       {(error || problem) && <p className="inline-error" role="alert">{error || problem}</p>}
-      {shownHelpers.length > 0 && (
-        <section className="auto-live team-board" aria-label="Agents at work">
-          {shownHelpers.map((h) => {
+      {(shownHelpers.length > 0 || work) && (
+        <section className="agent-dock" aria-label="Agents at work">
+          {work && (
+            <AgentCard
+              pill runtime={work.runtime} role={work.state === 'asks' ? 'Waits for you' : work.mode === 'work' ? 'In your conversation' : 'Answering you'} who={work.who} busy
+              startedAt={work.startedAt} doing={work.doing} before={work.before} files={work.files} contextPercent={work.contextPercent}
+            >
+              <Button type="button" disabled={work.state === 'stopping'} aria-label={`Stop ${work.who}`} onClick={work.stop}><Square size={12} aria-hidden="true" /> Stop</Button>
+            </AgentCard>
+          )}
+          {[...shownHelpers].sort((a, b) => Number(b.status === 'working') - Number(a.status === 'working')).map((h) => {
             const live = view.live.find((l) => l.id === h.id);
             const busy = h.status === 'working';
             const doing = busy ? live?.doing || 'Thinking'
@@ -81,7 +91,7 @@ export function TeamBoard({ chatId, team, openChat }: { chatId: string; team: Te
               : `Done. Look at its changes, then add them to the project.${h.removed.length ? ` It also removed ${h.removed.join(', ')}; Milo leaves that to you.` : ''}`;
             return (
               <AgentCard
-                key={h.id} runtime={h.runtime} role={busy ? (h.mode === 'work' ? 'Working' : 'Answering') : h.status === 'done' ? 'Finished' : h.status === 'failed' ? 'Did not finish' : 'Stopped'}
+                key={h.id} pill={busy} runtime={h.runtime} role={busy ? (h.mode === 'work' ? 'Working' : 'Answering') : h.status === 'done' ? 'Finished' : h.status === 'failed' ? 'Did not finish' : 'Stopped'}
                 who={h.who} task={h.task} busy={busy} startedAt={h.startedAt} doing={doing} before={live?.before} files={h.files} contextPercent={live?.contextPercent}
                 tags={[COST[h.cost], h.mode === 'work' ? 'Own copy' : 'Reads only', h.refused.length ? `${h.refused.length} action${h.refused.length === 1 ? '' : 's'} not allowed` : ''].filter(Boolean)}
                 guideLabel={busy ? 'Guide' : 'Next task'}

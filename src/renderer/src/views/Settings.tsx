@@ -1,5 +1,6 @@
 import { zoomSteps } from '../../../shared/zoom';
 import { useState, useEffect, useRef } from 'react';
+import { Code2, Globe, MessagesSquare, Monitor, PanelsTopLeft, Power, ShieldCheck, SquareTerminal } from 'lucide-react';
 import { ModelDiagnostics } from '../components/ModelDiagnostics';
 import { AntigravitySettings } from '../components/AntigravitySettings';
 import { CliRuntimeSettings } from '../components/CliRuntimeSettings';
@@ -21,12 +22,13 @@ import { ThemeStudioView } from '../components/ThemeStudio';
 import type { Preferences } from '../../../shared/contracts';
 import { Button, PageHeader, Dialog } from '../components/ui';
 import { request, useMilo } from '../state';
-import { SettingsGroup, SettingsRow } from '../components/SettingsControls';
+import { SettingsGroup, SettingsPages, SettingsRow, pagesAround } from '../components/SettingsControls';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
 import { defaultLayout } from '../../../shared/appearance';
 import { resetDockLayout } from '../../../shared/dock';
 import { NumberSetting } from '../components/NumberSetting';
 import { AdvancedSettings, DataPrivacySettings } from '../components/DataSettings';
+import { AgentLogo } from '../components/AgentLogo';
 import { settingsSections, findSettings, type SettingsSection } from '../settingsRegistry';
 export function SettingsView({
   openWorkspace,
@@ -53,6 +55,12 @@ export function SettingsView({
     () => (initialSection || data.preferences.settingsSection || 'general') as SettingsSection,
   );
   const [query, setQuery] = useState('');
+  /** The page open inside the section, and the page inside that one. */
+  const [path, setPath] = useState<string[]>([]);
+  const openPage = (next: string[]) => {
+    setPath(next);
+    scroll.current?.scrollTo(0, 0);
+  };
   const [profileId, setProfileId] = useState<string>();
   const [preferredProfile, setPreferredProfile] = useState<string>();
   useEffect(() => {
@@ -105,11 +113,20 @@ export function SettingsView({
         }),
       );
     };
-    const found = container.querySelector<HTMLElement>(selector);
-    if (found && found.offsetParent) return show(found);
-    const observer = new MutationObserver(() => {
+    /** Opens the pages around the target first; it is ready once it has a place on the screen. */
+    const ready = () => {
       const target = container.querySelector<HTMLElement>(selector);
-      if (target && target.offsetParent) {
+      if (!target) return null;
+      const around = pagesAround(target.closest('[data-page]') ? target : target.querySelector('[data-page]') || target);
+      setPath((now) => (now.join('\n') === around.join('\n') ? now : around));
+      const card = target.matches('[data-page]') ? target.querySelector<HTMLElement>('.control-card') : target;
+      return card?.offsetParent ? target : null;
+    };
+    const found = ready();
+    if (found) return show(found);
+    const observer = new MutationObserver(() => {
+      const target = ready();
+      if (target) {
         stop();
         show(target);
       }
@@ -128,6 +145,7 @@ export function SettingsView({
   function navigate(next: SettingsSection, selector?: string) {
     const changed = next !== section;
     setSection(next);
+    setPath([]);
     setQuery('');
     void attempt(async () => {
       await request('preferences.update', { settingsSection: next });
@@ -164,9 +182,8 @@ export function SettingsView({
   return (
     <div className="settings-page page-enter">
       <PageHeader
-        eyebrow="MILO"
         title="Settings"
-        description="Appearance, models, workspace tools and local data."
+        description=""
         action={returnToPicker && <Button onClick={returnToPicker}>Back to conversation</Button>}
       />
       <div className="settings-control-center">
@@ -218,20 +235,26 @@ export function SettingsView({
             ))}
           </select>
         </aside>
-        <div className="settings-content" ref={scroll}>
+        <div className={`settings-content${path.length ? ' is-deeper' : ''}`} ref={scroll}>
+          <SettingsPages path={path} open={openPage}>
+          {!path.length && <h2 className="settings-title">{settingsSections.find((s) => s[0] === section)?.[1]}</h2>}
           <div hidden={section !== 'models'}>
-            <ModelDiagnostics startConnecting={connectRuntime === 'opencode'} />
-            {section === 'models' && <ApprovalSettings level={preferences.approvalLevel || 'ask'} onChange={(approvalLevel) => save({ approvalLevel })} />}
+            <h3 className="page-list-title">Coding agents</h3>
+            <SettingsGroup icon={<AgentLogo runtime="opencode" size={40} />} title="OpenCode" id="opencode-management" description="Connection, providers and models for OpenCode.">
+              <ModelDiagnostics startConnecting={connectRuntime === 'opencode'} />
+            </SettingsGroup>
+            {section === 'models' && <CliRuntimeSettings runtime="codex" />}
+            {section === 'models' && <CliRuntimeSettings runtime="claude-code" />}
+            {section === 'models' && <CliRuntimeSettings runtime="cursor" />}
             {section === 'models' && (
               <AntigravitySettings
                 profileId={profileId}
                 manageConnections={() => navigate('accounts')}
               />
             )}
-            {section === 'models' && <CliRuntimeSettings runtime="codex" />}
-            {section === 'models' && <CliRuntimeSettings runtime="claude-code" />}
-            {section === 'models' && <CliRuntimeSettings runtime="cursor" />}
             {section === 'models' && <FreeModels />}
+            <h3 className="page-list-title">For every agent</h3>
+            {section === 'models' && <ApprovalSettings level={preferences.approvalLevel || 'ask'} onChange={(approvalLevel) => save({ approvalLevel })} />}
             {section === 'models' && <PluginSettings />}
             {section === 'models' && <PerformanceSettings />}
             {section === 'models' && <JevSettings />}
@@ -266,9 +289,9 @@ export function SettingsView({
           )}
           <div hidden={section !== 'workspace'}>
             {section === 'workspace' && <ProjectIntelSettings onOpenFile={openWorkspace} />}
-            <SettingsGroup
+            <SettingsGroup icon={<Code2 size={20} />}
               title="Editor"
-              description="Preferences apply to the existing Monaco editor."
+              description="Text size and line wrapping."
             >
               <SettingsRow title="Editor font size" description="11–22 pixels.">
                 <NumberSetting
@@ -306,7 +329,7 @@ export function SettingsView({
                 </Button>
               </SettingsRow>
             </SettingsGroup>
-            <SettingsGroup title="Terminal">
+            <SettingsGroup icon={<SquareTerminal size={20} />} title="Terminal" description="Text size and what closing does.">
               <SettingsRow
                 title="Terminal font size"
                 description="10–22 pixels. Uses the installed PowerShell shell."
@@ -336,7 +359,7 @@ export function SettingsView({
                 </Button>
               </SettingsRow>
             </SettingsGroup>
-            <SettingsGroup title="Panels and layout" id="workspace-layout">
+            <SettingsGroup icon={<PanelsTopLeft size={20} />} title="Panels and layout" id="workspace-layout" description="Saved panes and dividers.">
               <SettingsRow
                 title="Saved workspace layout"
                 description="Resize dividers, move tabs and split panes in Work. Layouts are saved per workspace."
@@ -347,7 +370,7 @@ export function SettingsView({
                 <Button onClick={openWorkspace}>Open work tools</Button>
               </SettingsRow>
             </SettingsGroup>
-            <SettingsGroup title="Browser and Git" id="workspace-browser">
+            <SettingsGroup icon={<Globe size={20} />} title="Browser and Git" id="workspace-browser" description="Links, logins, zoom and Git status.">
               <SettingsRow
                 title="Browser preview"
                 description="New tabs open Google. Pages run in a sandbox and cannot reach Milo, your files or your agents."
@@ -421,7 +444,7 @@ export function SettingsView({
                 <span className="settings-status">Read-only</span>
               </SettingsRow>
             </SettingsGroup>
-            <SettingsGroup title="Permissions">
+            <SettingsGroup icon={<ShieldCheck size={20} />} title="Permissions" description="What agents may do in Chat and Work.">
               <SettingsRow
                 title="Chat and Work"
                 description="Chat denies agent tools. Work follows native OpenCode rules and asks for approvals. Build and Plan are separate primary-agent choices."
@@ -445,7 +468,7 @@ export function SettingsView({
             {section === 'appearance' && <TypographySettings />}
           </div>
           <div hidden={section !== 'general'}>
-            <SettingsGroup title="Startup and defaults">
+            <SettingsGroup icon={<Power size={20} />} title="Startup and defaults" description="What opens first, and what new conversations use.">
               <SettingsRow title="When Milo opens">
                 <select
                   aria-label="Startup behavior"
@@ -515,10 +538,10 @@ export function SettingsView({
                 </select>
               </SettingsRow>
             </SettingsGroup>
-            <SettingsGroup title="Interface" description="Make Milo comfortable on your display.">
+            <SettingsGroup icon={<Monitor size={20} />} title="Interface" description="Font, zoom and sidebar.">
               <SettingsRow
                 title="Interface font"
-                description="Use system fonts available on Windows."
+                description="More fonts are under Appearance, Typography."
               >
                 <select
                   aria-label="Interface font"
@@ -531,7 +554,7 @@ export function SettingsView({
                     })
                   }
                 >
-                  <option value="system">System UI</option>
+                  <option value="system">Milo default</option>
                   <option value="segoe">Segoe UI</option>
                   <option value="arial">Arial</option>
                 </select>
@@ -612,7 +635,7 @@ export function SettingsView({
                 </select>
               </SettingsRow>
             </SettingsGroup>
-            <SettingsGroup title="Conversation behavior">
+            <SettingsGroup icon={<MessagesSquare size={20} />} title="Conversation behavior" description="Sending and drafts.">
               <SettingsRow
                 title="Send with Enter"
                 description="Enter sends an AI message or saves a local note. Shift+Enter adds a line. Ctrl+Enter always submits."
@@ -652,6 +675,7 @@ export function SettingsView({
           <div hidden={section !== 'advanced'}>
             <AdvancedSettings active={section === 'advanced'} />
           </div>
+          </SettingsPages>
           {resetLayout && (
             <Dialog title="Reset workspace layout?" close={() => setResetLayout(false)}>
               <p>

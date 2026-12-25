@@ -3,6 +3,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { environment } from '../desktop/helpers';
+import { chatAction, openPage } from '../support/ui';
 test('packaged Milo runs locally, keeps data across restart, and handles close', async () => {
   const data = await mkdtemp(path.join(os.tmpdir(), 'milo-packaged-'));
   const executablePath =
@@ -18,7 +19,7 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
     expect(page.url()).toBe('milo://app/index.html');
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await page
       .getByLabel('Write a local note')
       .fill('Packaged milestone evidence: local persistence works.');
@@ -31,7 +32,7 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
     await expect(
       page.getByRole('status').filter({ hasText: 'Saved on this device' }),
     ).toBeVisible();
-    await page.locator('.advanced-appearance').evaluate((el)=>{(el as HTMLDetailsElement).open=true;});
+    await openPage(page, 'Background and motion');
     await page.getByLabel('Motion preference').selectOption('reduced');
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Expand sidebar', exact: true })).toBeVisible();

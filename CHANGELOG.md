@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0-stage-a.13
+
+- Give the whole app a new look: round shapes, calm surfaces in one colour, clear buttons with a short bounce, and Google Sans as the default font. The moving gradients and waves are gone from the start, and your own palettes, backgrounds and fonts still work.
+- Meet Milo the dinosaur. He sits on your message box, watches you type, thinks, celebrates and naps, and only ever shows what is really happening. With reduced motion he stands still.
+- Auto Mode is now called Milo. He walks through a small landscape from stage to stage and hands each job to an agent, and he says what he is doing.
+- Type to Milo while he works: the agents move together at the top, the conversation opens, and everything goes back to its place when he continues. Escape brings the stage back at once and keeps your draft.
+- Answer Milo's questions about a new project in a pop-up, one at a time, instead of reading a long form first.
+- See who is working in one place in every mode: a pill for each agent with its own logo. Point at it to see what it does, its files and its time, and to stop it.
+- Find your way in Settings and Agents: short lists, where each row opens a page of its own and Back returns.
+- Hide every scroll bar. Scrolling works as before.
+- Move Copy, Export, Pin, Local notes and Open browser into the "Chat actions" menu at the top of a conversation.
+- Keep what you type in the first moment after a conversation opens. It could be replaced by the saved draft.
+
 ## 0.11.0-stage-a.12
 
 - Start an Auto Mode project in one of two ways. **Discuss first** is new: Jev picks a primary agent for your project, you talk it through with that agent, and nothing is built until you approve its plan. **Quick** works as before: your statement is enough.

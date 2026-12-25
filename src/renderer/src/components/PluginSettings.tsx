@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { request } from '../state';
 import { Button } from './ui';
+import { Puzzle } from 'lucide-react';
 import { SettingsGroup, SettingsRow } from './SettingsControls';
 import { pluginRuntimeLabel, type PluginRecord, type RuntimeSupport } from '../../../shared/plugins';
 
@@ -13,7 +14,7 @@ export function PluginSettings() {
   const open = (tab: string) => window.dispatchEvent(new CustomEvent('milo:open-plugins', { detail: { tab } }));
   const ready = data?.plugins.filter((p) => p.enabled && p.health.state === 'ready').length || 0;
   return (
-    <SettingsGroup title="Plugins" id="plugin-management" description="MCP servers and tools you install once in Milo and allow per agent. Milo hands them to each agent through its own documented interface; your own agent configurations are never changed.">
+    <SettingsGroup icon={<Puzzle size={20} />} title="Plugins" id="plugin-management" description="MCP servers and tools you install once in Milo and allow per agent. Milo hands them to each agent through its own documented interface; your own agent configurations are never changed.">
       <SettingsRow title="Installed" description={data ? `${data.plugins.length} installed · ${ready} ready` : 'Reading…'}>
         <div className="settings-actions">
           <Button onClick={() => open('installed')}>Manage plugins</Button>

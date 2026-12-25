@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, RefreshCw } from 'lucide-react';
+import { ExternalLink, RefreshCw, Gift } from 'lucide-react';
 import { GOOD_CONTEXT, LEAST_CONTEXT, LOCAL_SOURCES, ONLINE_SOURCES, SOURCES_CHECKED, type FreeView, type LocalSource, type LocalState } from '../../../shared/freeSources';
 import { useAgent } from '../agentState';
 import { request } from '../state';
@@ -42,7 +42,7 @@ function Local({ source }: { source: LocalState }) {
 
 /**
  * Settings → AI & Agents → Free models: every source that costs nothing, what it allows, and how to connect it.
- * Auto Mode and the agents named in Chat and Work use what is connected here.
+ * Milo mode and the agents named in Chat and Work use what is connected here.
  */
 export function FreeModels() {
   const { state, workspace, run, busy } = useAgent();
@@ -75,8 +75,9 @@ export function FreeModels() {
   return (
     <SettingsGroup
       id="free-models"
+      icon={<Gift size={20} />}
       title="Free models"
-      description="Models that use no Codex or Claude plan. Auto Mode, and OpenCode agents in Chat and Work, can use everything connected here."
+      description="Models that use no Codex or Claude plan. Milo mode, and OpenCode agents in Chat and Work, can use everything connected here."
     >
       <div className="free-part">
         <div className="free-part-head">
@@ -111,7 +112,7 @@ export function FreeModels() {
               {s.free === 'plan' && (connected || view?.plans.includes(s.id)) && (
                 <label className="free-plan">
                   <span className="control-value"><input type="checkbox" role="switch" checked={view?.plans.includes(s.id) ?? false} disabled={!view} onChange={(e) => plan(s.id, e.target.checked)} /></span>
-                  <span>My {s.name} key is on the free plan <small>Without this, Auto Mode does not use it, because the same key costs money on a paid account.</small></span>
+                  <span>My {s.name} key is on the free plan <small>Without this, Milo mode does not use it, because the same key costs money on a paid account.</small></span>
                 </label>
               )}
             </div>

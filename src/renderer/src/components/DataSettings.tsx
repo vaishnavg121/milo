@@ -1,3 +1,4 @@
+import { Database, Info, Lock, Stethoscope } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
@@ -8,6 +9,7 @@ export function DataPrivacySettings() {
   return (
     <>
       <SettingsGroup
+        icon={<Database size={20} />}
         title="Local data"
         description="Chats, projects, drafts and preferences live in Milo's local SQLite database."
       >
@@ -42,7 +44,7 @@ export function DataPrivacySettings() {
           </Button>
         </SettingsRow>
       </SettingsGroup>
-      <SettingsGroup title="Privacy and export">
+      <SettingsGroup icon={<Lock size={20} />} title="Privacy and export" description="What leaves this computer, and how to export it.">
         <SettingsRow
           title="Local-first conversations"
           description="Local notes stay on this device. Explicitly submitted OpenCode prompts use the selected provider; attached content is sent only through that workflow."
@@ -87,6 +89,7 @@ export function AdvancedSettings({ active }: { active: boolean }) {
   return (
     <>
       <SettingsGroup
+        icon={<Stethoscope size={20} />}
         title="Diagnostics"
         description="Structured application events only. Prompts, credentials, raw provider responses and file contents are not logged."
         id="application-diagnostics"
@@ -163,7 +166,7 @@ export function AdvancedSettings({ active }: { active: boolean }) {
           )}
         </details>
       </SettingsGroup>
-      <SettingsGroup title="Application information">
+      <SettingsGroup icon={<Info size={20} />} title="Application information" description="Versions of Milo and its parts.">
         <div className="build-facts" tabIndex={-1}>
           {[
             ['Milo', info?.version],

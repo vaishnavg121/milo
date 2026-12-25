@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launch } from './helpers';
+import { chatAction, openPage } from '../support/ui';
 
 test('Theme Studio, shared colors, home composer, Working Mode, motion, and restart', async () => {
   const data = await mkdtemp(path.join(tmpdir(), 'milo-theme-'));
@@ -11,13 +12,13 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     let page = await app.firstWindow();
     await mkdir('evidence/local/072/themes', { recursive: true });
     await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
-    await expect(page.locator('html')).toHaveAttribute('data-palette', 'aurora');
-    await expect(page.locator('html')).toHaveAttribute('data-background', 'aurora');
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'milo');
+    await expect(page.locator('html')).toHaveAttribute('data-background', 'solid');
     await page.screenshot({
       path: 'evidence/local/072/themes/home-aurora.png',
       animations: 'disabled',
     });
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await page.getByLabel('Write a local note').fill('A quieter place to build.');
     await page.getByRole('button', { name: 'Save local note' }).click();
     await expect(page.locator('.message')).toContainText('A quieter place to build.');
@@ -50,6 +51,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: 'Dark', exact: true }).click();
+    await openPage(page, 'Your own colours');
     await page.getByRole('button', { name: 'Single', exact: true }).click();
     expect(
       await page.evaluate(() =>
@@ -85,7 +87,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
         element.dispatchEvent(new Event('change', { bubbles: true }));
       }, value);
     }
-    await page.getByText('Advanced Appearance',{exact:true}).click();
+    await openPage(page, 'Background and motion');
     for (const background of ['solid', 'waves', 'aurora', 'radial', 'mesh']) {
       await page.getByLabel('Background style').selectOption(background);
       await expect(page.locator('html')).toHaveAttribute('data-background', background);

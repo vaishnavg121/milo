@@ -1861,7 +1861,7 @@ export class CliRuntimeService {
       const why = approval.why || 'This tool always asks.';
       const files = approval.kind === 'file' ? approval.paths.map((p) => path.basename(p)).join(', ') : '';
       auto.refused(files ? `${approval.title}: ${files}` : approval.title, why);
-      this.activity(run, { id: randomUUID(), kind: 'notice', title: `Refused in Auto Mode: ${approval.title}`.slice(0, 300), text: why });
+      this.activity(run, { id: randomUUID(), kind: 'notice', title: `Refused in Milo mode: ${approval.title}`.slice(0, 300), text: why });
       return 'decline';
     }
     // Stopped while the request was being checked: nobody is left to answer it.
@@ -1891,7 +1891,7 @@ export class CliRuntimeService {
     // Milo never answers for the user: the agent hears that nobody is there, and goes on with an assumption.
     if (this.unattended(run)) {
       this.signal(run, { type: 'event', at: Date.now() });
-      this.activity(run, { id: `question-${question.id}`, kind: 'question', title: 'Question not answered (Auto Mode)', text: question.items.map((i) => i.question).join('\n'), status: 'dismissed' });
+      this.activity(run, { id: `question-${question.id}`, kind: 'question', title: 'Question not answered (Milo mode)', text: question.items.map((i) => i.question).join('\n'), status: 'dismissed' });
       return Promise.resolve(null);
     }
     this.signal(run, { type: 'event', at: Date.now() });

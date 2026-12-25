@@ -61,12 +61,12 @@ export const FONT_WEIGHTS = [300, 400, 500, 600, 700] as const;
 
 /** Default stacks: what Milo uses when no family is chosen, and the fallback after a chosen one. */
 export const DEFAULT_STACK: Record<FontCategory, string> = {
-  ui: "'Segoe UI Variable', 'Segoe UI', sans-serif",
-  chat: "'Segoe UI Variable', 'Segoe UI', sans-serif",
-  sideChat: "'Segoe UI Variable', 'Segoe UI', sans-serif",
-  code: "'Cascadia Code', Consolas, monospace",
-  editor: "'Cascadia Code', Consolas, monospace",
-  terminal: "'Cascadia Mono', 'Cascadia Code', Consolas, monospace",
+  ui: "'Google Sans Flex', 'Segoe UI Variable', 'Segoe UI', sans-serif",
+  chat: "'Google Sans Flex', 'Segoe UI Variable', 'Segoe UI', sans-serif",
+  sideChat: "'Google Sans Flex', 'Segoe UI Variable', 'Segoe UI', sans-serif",
+  code: "'Google Sans Code', 'Cascadia Code', Consolas, monospace",
+  editor: "'Google Sans Code', 'Cascadia Code', Consolas, monospace",
+  terminal: "'Google Sans Code', 'Cascadia Mono', 'Cascadia Code', Consolas, monospace",
 };
 
 /** Add a family to the front of the recent list (at most 8, no duplicates). */
@@ -78,7 +78,7 @@ export function withRecent(recent: string[], family: string | null) {
 export const COMIC_SANS = 'Comic Sans MS';
 /** One-click fonts for the interface and conversations, shown as samples in Settings. null = Milo's default. */
 export const QUICK_FONTS: { family: string | null; name: string; style: string }[] = [
-  { family: null, name: 'Segoe UI', style: 'Default' },
+  { family: null, name: 'Google Sans', style: 'Default' },
   { family: COMIC_SANS, name: 'Comic Sans', style: 'Casual' },
   { family: 'Nunito', name: 'Nunito', style: 'Rounded' },
   { family: 'Quicksand', name: 'Quicksand', style: 'Light and round' },

@@ -68,9 +68,10 @@ const empty = z.undefined();
 const previewId = z.string().max(60).regex(/^browser(?::[a-f0-9-]{36})?$/);
 const projectId = id.nullable();
 export const themeStudioSchema = z.strictObject({
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   base: z.enum(['dark', 'light', 'black', 'system']),
   palette: z.enum([
+    'milo',
     'aurora',
     'forest',
     'oceanic',

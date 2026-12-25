@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { launch } from './helpers';
+import { chatAction, openPage } from '../support/ui';
 
 test('projects, local notes, search, preferences, window state, and restart', async () => {
   const data = await mkdtemp(path.join(os.tmpdir(), 'milo-journey-'));
@@ -31,7 +32,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
       page.locator('.pinned-section').getByRole('button', { name: 'Lighthouse', exact: true }),
     ).toBeVisible();
     await page.getByRole('button', { name: 'New project chat', exact: true }).click();
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     const note =
       '# Lighthouse architecture\n\nKeep the core small.\n\n```typescript\nconst localFirst = true;\n```\n\nA private nebula for ideas.';
     await page.getByLabel('Write a local note').fill(note);
@@ -46,9 +47,9 @@ test('projects, local notes, search, preferences, window state, and restart', as
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(
       'const localFirst = true;',
     );
-    await page.getByRole('button', { name: 'Pin chat', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Unpin chat', exact: true })).toBeVisible();
+    await chatAction(page, 'Pin chat');
     await page.getByRole('button', { name: 'Chat actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Unpin chat', exact: true })).toBeVisible();
     await page.getByRole('menuitem', { name: 'Rename chat' }).click();
     await page.getByLabel('Chat title').fill('Architecture notebook');
     await page.getByRole('button', { name: 'Save title' }).click();
@@ -72,9 +73,10 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Sunset palette' }).click();
-    await page.locator('.advanced-appearance').evaluate((el)=>{(el as HTMLDetailsElement).open=true;});
+    await openPage(page, 'Background and motion');
     await page.getByLabel('Motion preference').selectOption('reduced');
     await page.getByRole('button', { name: 'General', exact: true }).click();
+    await openPage(page, 'Conversation behavior');
     await page.getByLabel('Send with Enter').uncheck();
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0];
@@ -102,6 +104,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     );
     await expect(page.getByLabel('Motion preference')).toHaveValue('reduced');
     await page.getByRole('button', { name: 'General', exact: true }).click();
+    await openPage(page, 'Conversation behavior');
     await expect(page.getByLabel('Send with Enter')).not.toBeChecked();
     expect(
       await page.evaluate(() =>
@@ -185,7 +188,7 @@ test('IPC rejects unsafe input; renderer content and navigation stay isolated; w
     });
     expect(rejected).toMatchObject({ ok: false, error: 'Untrusted IPC sender.' });
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await page
       .getByLabel('Write a local note')
       .fill(

@@ -35,7 +35,6 @@ export function Library({
   return (
     <div className="library-page page-enter">
       <PageHeader
-        eyebrow={isChat ? 'YOUR THOUGHTS, COLLECTED' : 'ROOM FOR THE WORK THAT MATTERS'}
         title={isChat ? 'Conversations' : 'Projects'}
         description={
           isChat

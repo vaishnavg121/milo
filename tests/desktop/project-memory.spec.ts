@@ -7,6 +7,7 @@ import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { closeMilo, environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { openPage } from '../support/ui';
 
 const shots = process.env.MILO_SHOTS;
 
@@ -84,6 +85,7 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     await page.reload();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Workspace', exact: true }).click();
+    await openPage(page, 'Project intelligence');
     const remembered = page.getByRole('region', { name: 'What agents remember' });
     await remembered.scrollIntoViewIfNeeded();
     if (shots) await page.screenshot({ path: path.join(shots, 'memory-settings.png') });

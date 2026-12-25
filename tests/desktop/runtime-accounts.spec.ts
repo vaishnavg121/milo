@@ -96,7 +96,7 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     await page.keyboard.press('Escape');
     await composer.fill('which code word was it');
     await send.click();
-    await expect(page.getByText('Codex continues with “College”')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText('Codex continues with “College”').first()).toBeVisible({ timeout: 20000 });
     await expect(page.getByText('Done with the request.')).toHaveCount(2, { timeout: 20000 });
     await page.screenshot({ path: `${out}/continued.png` });
 

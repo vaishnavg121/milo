@@ -2,6 +2,7 @@ import {expect,type ElectronApplication} from '@playwright/test';
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import path from 'node:path';import os from 'node:os';
+import { chatAction } from './ui';
 export async function browserTabsJourney(launch:(data:string)=>Promise<ElectronApplication>,out:string){
  const root=await mkdtemp(path.join(os.tmpdir(),'milo071-browser-')),folder=path.join(root,'workspace'),data=path.join(root,'data');await mkdir(folder);await mkdir(out,{recursive:true});await writeFile(path.join(folder,'hello.py'),'print("browser split")\n');
  const requests:string[]=[];
@@ -18,7 +19,7 @@ export async function browserTabsJourney(launch:(data:string)=>Promise<ElectronA
    const old=(ipcMain as any)._invokeHandlers.get('milo:invoke');(globalThis as any).browserLaunches=[];(globalThis as any).terminalStarts=[];
    ipcMain.removeHandler('milo:invoke');ipcMain.handle('milo:invoke',async(e,op,input)=>{const r=await old(e,op,input);if(op==='tools.take'&&r.ok&&r.value?.kind==='browser')(globalThis as any).browserLaunches.push(r.value.id);if(op==='terminal.start'&&r.ok)(globalThis as any).terminalStarts.push(r.value);return r;});
   },folder);
-  await page.getByRole('button',{name:'Local notes',exact:true}).click();await page.getByLabel('Write a local note').fill(`[Open test documentation](${base}/one?private=not-saved)`);await page.getByRole('button',{name:'Save local note',exact:true}).click();
+  await chatAction(page, 'Local notes');await page.getByLabel('Write a local note').fill(`[Open test documentation](${base}/one?private=not-saved)`);await page.getByRole('button',{name:'Save local note',exact:true}).click();
   await page.getByRole('button',{name:'Open test documentation',exact:true}).click();
   await expect(page.getByRole('tab',{name:'First document',exact:true})).toBeVisible();
   const id=await app.evaluate(()=>(globalThis as any).browserLaunches[0]);
@@ -68,7 +69,7 @@ export async function browserTabsJourney(launch:(data:string)=>Promise<ElectronA
   expect(await readFile(path.join(folder,'hello.py'),'utf8')).toBe('print("browser split")\n');
   const before=(await state()).url;
   await close();app=await launch(data);page=await app.firstWindow();
-  await page.getByRole('button',{name:'Open browser',exact:true}).click();
+  await chatAction(page, 'Open browser');
   await expect.poll(async()=>(await state()).url).toContain('/one');
   expect((await state()).url).not.toContain('private=');
   await writeFile(out+'/facts.json',JSON.stringify({defaultInternal:true,multipleTabs:true,popupRequiresClick:true,closeReopen:true,history:true,reload:true,stop:true,privilegedSchemesBlocked:true,remoteIpcDenied:true,cameraMicrophoneDenied:true,notificationsDenied:true,oauthSystemRouting:true,liveOAuth:false,pageZoom:true,copyUrl:true,downloadsDenied:true,networkFailure:true,editorSplit:true,nativeTerminal:true,restoration:true,queryNotPersisted:true,modelRequests:0},null,2));

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
+import { chatAction } from './ui';
 export async function dailyJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   evidence: string,
@@ -50,7 +51,7 @@ export async function dailyJourney(
       BrowserWindow.getAllWindows()[0].maximize();
     }, folder);
     await expect(page.getByRole('heading', { name: 'New chat', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await page
       .getByLabel('Write a local note')
       .fill(
@@ -59,7 +60,8 @@ export async function dailyJourney(
     await page.getByRole('button', { name: 'Save local note', exact: true }).click();
     await expect(page.locator('.markdown pre')).toBeVisible();
     const width = await page.locator('.message').evaluate((e) => e.getBoundingClientRect().width);
-    expect(width).toBeGreaterThan(850);
+    // A readable column, as wide as the message box.
+    expect(width).toBeGreaterThan(780);
     await page.screenshot({ path: `${evidence}/full-width-chat.png` });
     await page.getByRole('button', { name: 'Work', exact: true }).click();
     await page.getByRole('button', { name: 'Tools', exact: true }).click();

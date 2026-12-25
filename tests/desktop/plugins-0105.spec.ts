@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { openPage } from '../support/ui';
 
 const out = 'artifacts/v0.10.5-verification/plugins';
 const fixture = path.resolve('tests/fixtures/mcp/fixture-server.mjs');
@@ -234,6 +235,7 @@ test('plugins: install once (fixture MCP server), choose agents, tools in Claude
     // Settings → AI & Agents → Plugins.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Plugins');
     const group = page.locator('#plugin-management');
     await group.scrollIntoViewIfNeeded();
     await expect(group).toContainText('2 installed');

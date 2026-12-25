@@ -1640,7 +1640,7 @@ if (ownInstance)
         busy: (chatId) =>
           cliRuntimes.busy(chatId) ||
           (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null) ||
-          (['working', 'waiting', 'needs-you', 'paused'].includes(auto?.view(chatId).run?.status || '') ? 'Auto Mode has an unfinished project in this conversation.' : null),
+          (['working', 'waiting', 'needs-you', 'paused'].includes(auto?.view(chatId).run?.status || '') ? 'Milo has an unfinished project in this conversation.' : null),
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
         dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
       });

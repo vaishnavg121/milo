@@ -77,9 +77,9 @@ export const settingsRegistry = [
   },
   {
     section: 'appearance',
-    label: 'Advanced Appearance',
+    label: 'Background and motion',
     keywords: 'background effects glass ambient motion gradient animation speed',
-    selector: '.advanced-appearance summary',
+    selector: '#background-motion',
   },
   {
     section: 'models',

@@ -2,6 +2,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { openPage } from './ui';
 export async function settingsShellJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   evidence: string,
@@ -87,8 +88,10 @@ export async function settingsEverydayJourney(
   try {
     let page = await app.firstWindow();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByLabel('Interface font', { exact: true }).selectOption('arial');
+    await openPage(page, 'Conversation behavior');
     await page.getByRole('switch', { name: 'Send with Enter', exact: true }).uncheck();
+    await openPage(page, 'Interface');
+    await page.getByLabel('Interface font', { exact: true }).selectOption('arial');
     await page.getByLabel('Application zoom', { exact: true }).selectOption('1.25');
     await expect
       .poll(() =>
@@ -97,15 +100,17 @@ export async function settingsEverydayJourney(
         ),
       )
       .toBe(1.25);
+    await openPage(page, 'Keyboard Shortcuts');
     await page.getByLabel('Search keyboard shortcuts').fill('zoom');
     await expect(page.locator('.shortcuts-list>div')).toHaveCount(3);
     await page.screenshot({ path: `${evidence}/general.png` });
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Forest palette', exact: true }).click();
+    await openPage(page, 'Your own colours');
     await page.getByRole('button', { name: 'Triple', exact: true }).click();
     await page.getByLabel('Primary accent color').fill('#ccbbef');
     await expect(page.locator('html')).toHaveAttribute('data-palette', 'custom');
-    await page.getByText('Advanced Appearance', { exact: true }).click();
+    await openPage(page, 'Background and motion');
     await page.getByLabel('Background style').selectOption('mesh');
     await page.getByLabel('Ambient motion').selectOption('subtle');
     await page.getByLabel('Motion preference').selectOption('reduced');
@@ -113,13 +118,14 @@ export async function settingsEverydayJourney(
       page.getByRole('status').filter({ hasText: 'Saved on this device' }),
     ).toBeVisible();
     await page.screenshot({ path: `${evidence}/appearance.png` });
+    await page.getByRole('button', { name: 'Back to the list' }).click();
     await page.getByRole('button', { name: 'Reset theme', exact: true }).click();
     await page.getByRole('button', { name: 'Keep theme', exact: true }).click();
     await expect(page.getByLabel('Background style')).toHaveValue('mesh');
     await page.getByRole('button', { name: 'Reset theme', exact: true }).click();
     await page.getByRole('button', { name: 'Restore default theme', exact: true }).click();
-    await expect(page.getByLabel('Background style')).toHaveValue('aurora');
-    await expect(page.getByRole('button', { name: 'Aurora palette', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Background style')).toHaveValue('solid');
+    await expect(page.getByRole('button', { name: 'Milo palette', exact: true })).toHaveAttribute('aria-pressed', 'true');
     const prefs = await page.evaluate(async () => {
       const r = await window.milo.invoke('snapshot', undefined);
       return r.ok ? r.value.preferences : null;
@@ -131,7 +137,7 @@ export async function settingsEverydayJourney(
     await app.close();
     app = await launch(data);
     page = await app.firstWindow();
-    await expect(page.locator('html')).toHaveAttribute('data-background', 'aurora');
+    await expect(page.locator('html')).toHaveAttribute('data-background', 'solid');
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Appearance', exact: true })).toHaveAttribute(
@@ -139,10 +145,12 @@ export async function settingsEverydayJourney(
       'true',
     );
     await page.getByRole('button', { name: 'General', exact: true }).click();
-    await expect(page.getByLabel('Interface font', { exact: true })).toHaveValue('arial');
+    await openPage(page, 'Conversation behavior');
     await expect(
       page.getByRole('switch', { name: 'Send with Enter', exact: true }),
     ).not.toBeChecked();
+    await openPage(page, 'Interface');
+    await expect(page.getByLabel('Interface font', { exact: true })).toHaveValue('arial');
     await expect(page.getByLabel('Application zoom', { exact: true })).toHaveValue('1.25');
     await writeFile(
       `${evidence}/everyday.json`,
@@ -212,19 +220,24 @@ export async function settingsDataJourney(
     });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await openPage(page, 'Editor');
     await page.getByLabel('Editor font size', { exact: true }).fill('18');
     await page.getByLabel('Editor font size', { exact: true }).press('Tab');
+    await openPage(page, 'Terminal');
     await page.getByLabel('Terminal font size', { exact: true }).fill('16');
     await page.getByLabel('Terminal font size', { exact: true }).press('Tab');
+    await openPage(page, 'Editor');
     await page.getByRole('switch', { name: 'Wrap editor lines', exact: true }).check();
     await page.getByLabel('Editor font size', { exact: true }).fill('99');
     await page.getByLabel('Editor font size', { exact: true }).press('Tab');
     await expect(page.getByRole('alert').filter({ hasText: 'Enter a whole number' })).toBeVisible();
     await page.getByRole('button', { name: 'General', exact: true }).click();
     await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await openPage(page, 'Editor');
     await expect(page.getByLabel('Editor font size', { exact: true })).toHaveValue('99');
     await page.getByLabel('Editor font size', { exact: true }).fill('18');
     await page.getByLabel('Editor font size', { exact: true }).press('Tab');
+    await openPage(page, 'Panels and layout');
     await page.getByRole('button', { name: 'Reset saved workspace layout', exact: true }).click();
     await page.getByRole('button', { name: 'Keep layout', exact: true }).click();
     await page.getByRole('button', { name: 'Reset saved workspace layout', exact: true }).click();
@@ -239,6 +252,7 @@ export async function settingsDataJourney(
       .toBe(1);
     await page.screenshot({ path: `${evidence}/workspace.png` });
     await page.getByRole('button', { name: 'Data & Privacy', exact: true }).click();
+    await openPage(page, 'Local data');
     await expect(page.locator('.data-directory')).toHaveText(data);
     await page.getByRole('button', { name: 'Copy path', exact: true }).click();
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(data);
@@ -249,6 +263,7 @@ export async function settingsDataJourney(
     );
     expect(unsafe.ok).toBe(false);
     await page.getByRole('button', { name: 'Advanced', exact: true }).click();
+    await openPage(page, 'Diagnostics');
     await page.getByRole('button', { name: 'Open logs folder', exact: true }).click();
     await page.getByRole('button', { name: 'Copy diagnostic information', exact: true }).click();
     const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
@@ -336,6 +351,7 @@ export async function settingsLiveResetJourney(
     await page.getByRole('button', { name: 'Split Right', exact: true }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await openPage(page, 'Panels and layout');
     await page.getByRole('button', { name: 'Reset saved workspace layout', exact: true }).click();
     await page.getByRole('button', { name: 'Reset layout', exact: true }).click();
     await expect
@@ -480,6 +496,8 @@ export async function settingsVisualJourney(
         .filter({ has: page.getByText(entry.label, { exact: true }) })
         .click();
       await expect(page.locator('.settings-content').locator(entry.selector).first()).toBeVisible();
+      // The target takes the focus two frames later; typing before that would land in it.
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
     }
     expect(errors).toEqual([]);
     await writeFile(

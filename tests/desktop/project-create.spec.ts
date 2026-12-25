@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { closeMilo, launch } from './helpers';
+import { chatAction } from '../support/ui';
 
 const shots = process.env.MILO_SHOTS;
 const chip = (page: Page, name: string | RegExp) => page.locator('.chat-header').getByRole('button', { name: typeof name === 'string' ? `Project: ${name}. Change project` : name });
@@ -60,17 +61,17 @@ test('create and choose a project in Chat, Work, Auto, notes and OpenCode conver
     await expect(chip(page, 'Recipe book')).toBeVisible();
 
     // Auto: the same picker on its start screen.
-    await page.getByRole('button', { name: 'Auto', exact: true }).click();
-    await page.locator('.auto-folder').getByRole('button', { name: any }).click();
+    await page.getByRole('button', { name: 'Milo', exact: true }).click();
+    await page.locator('.auto-setup').getByRole('button', { name: any }).click();
     await create(page, 'Tip calculator');
-    await expect(page.locator('.auto-folder').getByRole('button', { name: /Tip calculator/ })).toBeVisible();
+    await expect(page.locator('.auto-setup').getByRole('button', { name: /Tip calculator/ })).toBeVisible();
     await expect(chip(page, 'Tip calculator')).toBeVisible();
     await shot('auto-start');
 
     // Notes: the same picker, and a project without a folder can hold them.
     await page.evaluate(async () => void (await (window as any).milo.invoke('project.create', { name: 'Someday', description: '' })));
     await newChat(page);
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await chip(page, any).click();
     await menu(page).getByRole('option', { name: /Someday/ }).click();
     await expect(chip(page, 'Someday')).toBeVisible();

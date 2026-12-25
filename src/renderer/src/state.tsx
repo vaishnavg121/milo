@@ -10,7 +10,7 @@ import {
 import type { AppInfo, Operation, Operations, Snapshot } from '../../shared/contracts';
 import { studioForLegacy, type ThemeStudio } from '../../shared/appearance';
 import { useAppearance } from './theme';
-import { cssFamily, normalizeTypography } from '../../shared/typography';
+import { cssFamily, DEFAULT_STACK, normalizeTypography } from '../../shared/typography';
 import { loadFontFaces } from './fontFaces';
 
 export async function request<K extends Operation>(
@@ -103,7 +103,7 @@ export function MiloProvider({ children }: { children: ReactNode }) {
         ? 'Arial, sans-serif'
         : data.preferences.fontFamily === 'segoe'
           ? "'Segoe UI', sans-serif"
-          : "'Segoe UI Variable', 'Segoe UI', sans-serif";
+          : DEFAULT_STACK.ui;
     const ui = t.ui ? cssFamily('ui', t.ui) : preset;
     root.style.fontFamily = ui;
     root.style.setProperty('--font-ui', ui);

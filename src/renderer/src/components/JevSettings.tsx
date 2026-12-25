@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { JEV_PROVIDERS, JEV_TEMPLATES, type JevAnswer, type JevJournalEntry, type JevProvider, type JevQuestion, type JevQuestions, type JevResult, type JevStatus } from '../../../shared/jev';
 import { request } from '../state';
 import { Button } from './ui';
+import { Scale } from 'lucide-react';
 import { SettingsGroup } from './SettingsControls';
 import { AutoModePreview } from './AutoModePreview';
 import { AutoModeLab } from './AutoModeLab';
@@ -237,7 +238,7 @@ function Playground({ status }: { status: JevStatus | null }) {
   );
 }
 
-/** Settings → AI & Agents → Jev: connection, Playground and the Auto Mode preview. */
+/** Settings → AI & Agents → Jev: connection, Playground and the Milo mode preview. */
 export function JevSettings() {
   const [status, setStatus] = useState<JevStatus | null>(null);
   const [key, setKey] = useState('');
@@ -264,7 +265,7 @@ export function JevSettings() {
   const info = JEV_PROVIDERS[provider];
   const options = [...new Set([...info.models, ...models.map((m) => (provider === 'vercel-gateway' && !m.includes('/') ? `typesafe-ai/${m}` : m))])];
   return (
-    <SettingsGroup title="Jev" id="jev-management" description="Decision evaluations by TypeSafe’s Jev, used by Auto Mode to pick the lead and the models. Not a coding model.">
+    <SettingsGroup icon={<Scale size={20} />} title="Jev" id="jev-management" description="Decision evaluations by TypeSafe’s Jev, used by Milo mode to pick the lead and the models. Not a coding model.">
       <div className="antigravity-settings jev-settings">
         <h3>Connection</h3>
         <p role="status">

@@ -179,7 +179,7 @@ export class ProjectMemory {
     const lines = root ? fromAuto(run) : [];
     if (!root || !lines.length) return;
     const rest = this.read(root).entries.filter((e) => !(e.auto && e.chatId === run.chatId));
-    this.add(root, run.chatId, 'Auto Mode', lines, [], rest);
+    this.add(root, run.chatId, 'Milo mode', lines, [], rest);
   }
 
   // ---------- giving it to agents ----------
@@ -268,7 +268,7 @@ export function fromAuto(run: AutoRun): New[] {
     { kind: 'fact', name: 'Product', text: first(run.summary, 300) },
     { kind: 'fact', name: 'How to run it', text: first(run.howToRun, 240) },
     { kind: 'fact', name: 'Checks that pass', text: checks.slice(0, 5).join('; ') },
-    { kind: 'state', text: `Auto Mode ${run.status === 'finished' ? 'finished' : 'did not finish'}: ${done.length} of ${build.filter((s) => s.status !== 'replaced').length} steps done.${issues.length ? ` Known problems: ${issues.join('; ')}` : ''}` },
+    { kind: 'state', text: `Milo mode ${run.status === 'finished' ? 'finished' : 'did not finish'}: ${done.length} of ${build.filter((s) => s.status !== 'replaced').length} steps done.${issues.length ? ` Known problems: ${issues.join('; ')}` : ''}` },
     ...failed.map((f): New => ({ kind: 'failed', text: f.text })),
     ...(run.learned || []).slice(-5).map((text): New => ({ kind: 'worked', text })),
   ];

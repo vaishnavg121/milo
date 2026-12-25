@@ -3,6 +3,7 @@ import { launch } from './helpers';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { openPage } from '../support/ui';
 test('Settings runtime management separates metadata, authentication and inference', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'milo063-model-settings-')),
     app = await launch(path.join(root, 'data'));
@@ -141,12 +142,15 @@ test('Settings runtime management separates metadata, authentication and inferen
     const page = await app.firstWindow();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'OpenCode', 'Model catalog');
     await expect(page.getByText('No model metadata loaded', { exact: true })).toBeVisible();
     await expect(page.locator('.diagnostic-pagination')).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: 'Refresh Metadata', exact: true }),
     ).toBeDisabled();
+    await openPage(page, 'OpenCode', 'Connection');
     await page.getByRole('button', { name: 'Choose audit workspace', exact: true }).click();
+    await openPage(page, 'OpenCode', 'Model catalog');
     await page.getByRole('button', { name: 'Refresh Metadata', exact: true }).click();
     await expect(page.locator('.diagnostic-table tbody tr')).toHaveCount(2);
     await expect(page.locator('.diagnostic-table')).toContainText('Configured, not verified');
@@ -157,11 +161,12 @@ test('Settings runtime management separates metadata, authentication and inferen
     await expect(details).toContainText('128,000');
     await expect(details).toContainText('high, custom');
     await page.keyboard.press('Escape');
+    await openPage(page, 'OpenCode', 'Inference providers');
     await page.getByRole('button', { name: 'Configure Google', exact: true }).click();
     await expect(
       page.getByRole('status').filter({ hasText: 'Native setup fixture' }),
     ).toBeVisible();
-    await page.getByRole('button', { name: 'Manage OpenCode', exact: true }).click();
+    await openPage(page, 'OpenCode', 'Connection');
     await expect(
       page.getByRole('button', { name: 'Reconnect OpenCode', exact: true }),
     ).toBeVisible();

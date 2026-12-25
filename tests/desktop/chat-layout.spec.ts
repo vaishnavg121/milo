@@ -6,6 +6,7 @@ import { Repository } from '../../src/main/database';
 import { idleClock } from '../../src/shared/turnLifecycle';
 import { closeMilo, launch } from './helpers';
 import { openCodeCalls, stubOpenCode } from '../support/openCodeStub';
+import { chatAction, openPage } from '../support/ui';
 
 const out = 'evidence/local/0110/chat-layout';
 const formula = 'The price satisfies\n\n$$\\frac{\\partial V}{\\partial t} + \\frac{1}{2}\\sigma^2 S^2 \\frac{\\partial^2 V}{\\partial S^2} + rS\\frac{\\partial V}{\\partial S} - rV = 0$$\n\n';
@@ -101,7 +102,7 @@ test('attached files keep every control inside the message box, at any width', a
       const text = page.locator('.cli-runtime-panel .setup-draft textarea');
       await text.focus();
       await expect(text).toHaveCSS('outline-width', '0px');
-      await expect(page.locator('.cli-runtime-panel .agent-configuration')).toHaveCSS('box-shadow', /inset$/);
+      await expect(page.locator('.cli-runtime-panel .agent-configuration')).toHaveCSS('outline-width', '2px');
       const chip = (await page.locator('.cli-runtime-panel .model-chip').boundingBox())!;
       const send = (await page.locator('.cli-runtime-panel .composer-action').boundingBox())!;
       expect(Math.abs(chip.y + chip.height / 2 - send.y - send.height / 2), 'the controls stay on one row').toBeLessThan(6);
@@ -216,7 +217,7 @@ test('after a switch to OpenCode the history stays, without a welcome, and one b
     await expect(panel.locator('.handoff-event').first()).toContainText('Switched from Codex to OpenCode');
     await expect(panel).not.toContainText('What are we building?');
     // An agent's conversation never gets stuck as local notes.
-    await page.getByRole('button', { name: 'Write a note', exact: true }).click();
+    await chatAction(page, 'Write a note');
     await expect(page.getByPlaceholder(/local note/)).toBeVisible();
     await page.getByRole('button', { name: 'Use AI', exact: true }).click();
     await expect(panel).toBeVisible();
@@ -265,6 +266,7 @@ test('the approval level is one choice in Settings, saved, and named under the m
     await expect(status).toContainText('edits and commands ask for your approval');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('navigation', { name: /settings/i }).getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Approvals in Work mode');
     const levels = page.getByRole('radiogroup', { name: 'Approvals in Work mode' });
     await expect(levels.getByRole('radio', { name: /Ask every time/ })).toBeChecked();
     await expect(page.getByText('This is not a sandbox.')).toHaveCount(0);
@@ -275,6 +277,7 @@ test('the approval level is one choice in Settings, saved, and named under the m
     await page.reload();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('navigation', { name: /settings/i }).getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Approvals in Work mode');
     await expect(levels.getByRole('radio', { name: /Only ask for serious things/ })).toBeChecked();
     await page.getByRole('button', { name: /Black-Scholes slides/ }).first().click();
     await codex(app, { turn: 'running', clock: { ...idleClock(), phase: 'running', startedAt: Date.now() }, approvals: [{ id: 'a', kind: 'command', title: 'Run: rm notes.txt', detail: 'In the project', paths: [], why: 'This deletes or discards files.', choices: ['accept', 'decline'] }] });

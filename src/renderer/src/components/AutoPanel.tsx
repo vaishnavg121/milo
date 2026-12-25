@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Circle, CircleAlert, GitCommitHorizontal, Globe, LoaderCircle, MessagesSquare, Minus, Zap } from 'lucide-react';
+import { Check, Circle, CircleAlert, GitCommitHorizontal, Globe, ListChecks, LoaderCircle, MessagesSquare, Minus, Pause, Play, Square, X, Zap } from 'lucide-react';
 import { AUTO_AGENTS, AUTO_BUDGET, autoLabel, type AutoAgent, type AutoPick, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
 import type { Message } from '../../../shared/contracts';
 import type { CliRoute } from '../../../shared/runtimes';
@@ -8,8 +8,11 @@ import { AttachmentTray, dropped, pasted } from './AttachmentTray';
 import { LiveBoard, Logins, Usage } from './AutoLive';
 import { AutoTextarea } from './AutoTextarea';
 import { ConversationMessage } from './ConversationMessage';
-import { ProjectChip } from './ProjectPicker';
-import { Button, Dialog } from './ui';
+import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
+import { Button, Dialog, IconButton } from './ui';
+import { Milo, useMoment } from '../mascot/Milo';
+import { MiloStage, type Job } from './MiloStage';
+import { AgentLogo } from './AgentLogo';
 
 const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
 
@@ -50,40 +53,70 @@ const PHASE: Record<AutoRun['phase'], string> = {
 const who = (p: AutoPick) => `${autoLabel[p.runtime]} ${p.modelName}${p.effort ? ` · ${p.effort}` : ''}`;
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-/** Where the project is, as a row of stages. */
-function Stages({ run }: { run: AutoRun }) {
-  const names = [...(run.options.discuss ? ['Discuss'] : []), 'Plan', 'Build', 'Polish', 'Test', 'Ready'];
-  const now = run.status === 'finished' ? 'Ready' : run.awaiting === 'approval' ? 'Plan' : { discuss: 'Discuss', plan: 'Plan', work: 'Build', check: 'Build', review: 'Build', polish: 'Polish', test: 'Test', finish: 'Ready' }[run.phase];
-  const at = names.indexOf(now);
-  return (
-    <ol className="auto-stages" aria-label="Stages">
-      {names.map((n, i) => (
-        <li key={n} className={i < at || run.status === 'finished' ? 'is-done' : i === at ? 'is-now' : ''} aria-current={i === at ? 'step' : undefined}>
-          {n}
-        </li>
-      ))}
-    </ol>
-  );
+/** Milo's questions before a start, answered as last time. */
+type Answers = { discuss: boolean; free: boolean; openCode: boolean; git: boolean; installs: boolean; budget: number; together: number };
+const USUAL: Answers = { discuss: true, free: false, openCode: true, git: true, installs: false, budget: AUTO_BUDGET, together: AUTO_AGENTS };
+const KEPT = 'milo-start-answers';
+function kept(): Answers | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEPT) || 'null');
+    return saved && typeof saved === 'object' ? { ...USUAL, ...Object.fromEntries(Object.entries(saved).filter(([k, v]) => k in USUAL && typeof v === typeof USUAL[k as keyof Answers])) } : null;
+  } catch {
+    return null;
+  }
 }
+/** What an agent's work is called on the stage. */
+const TITLE: Record<AutoRun['phase'], string> = { discuss: 'Your project', plan: 'The plan', work: 'The project', check: 'The checks', review: 'The review', polish: 'The whole product', test: 'The final test', finish: 'The result' };
 
 export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId: string; auto: AutoControl; messages: Message[]; openChat: (id: string) => void; reload: () => Promise<void> }) {
   const { data } = useMilo();
   const { view } = auto;
   const run = view?.run || null;
   const [text, setText] = useState('');
-  const [discuss, setDiscuss] = useState(true);
-  const [free, setFree] = useState(false);
-  const [git, setGit] = useState(true);
-  const [installs, setInstalls] = useState(false);
-  const [openCode, setOpenCode] = useState(true);
-  const [budget, setBudget] = useState(AUTO_BUDGET);
-  const [together, setTogether] = useState(AUTO_AGENTS);
+  const [asking, setAsking] = useState(false);
   const [files, setFiles] = useState<string[]>([]);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  /** In a narrow window the conversation and the progress take turns. */
   const [progress, setProgress] = useState(false);
+  /** The conversation has the stage: because the user writes (`warm`), asked for it (`held`), or Milo needs an answer. */
+  const [warm, setWarm] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [room, setRoom] = useState(true);
+  const [typing, setTyping] = useState(0);
+  const back = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const linger = useRef(900);
+  const talk = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const drafted = Boolean(text.trim()) || files.length > 0;
+  const before = useRef({ text: '', files: -1 });
+  const leave = (ms: number) => {
+    clearTimeout(back.current);
+    back.current = setTimeout(() => (talk.current?.matches(':hover') || talk.current?.contains(document.activeElement) ? leave(1500) : setWarm(false)), ms);
+  };
+  useEffect(() => {
+    const was = before.current;
+    before.current = { text, files: files.length };
+    clearTimeout(back.current);
+    // Files that were there when the project opened are not something the user just did.
+    if ((text !== was.text && text.trim()) || (was.files >= 0 && files.length > was.files)) return setWarm(true);
+    if (drafted) return;
+    leave(linger.current);
+    linger.current = 900;
+  }, [text, files.length]);
+  useEffect(() => () => clearTimeout(back.current), []);
+  const needs = run?.status === 'needs-you';
+  const talking = !room || held || needs || warm;
+  // Once Milo has his answer he goes back to work, also when an unsent draft is left in the box.
+  const asked = useRef(needs);
+  useEffect(() => {
+    // The pointer still rests on the button that was just pressed, so it does not hold the conversation open here.
+    if (asked.current && !needs) {
+      clearTimeout(back.current);
+      back.current = setTimeout(() => setWarm(false), linger.current);
+    }
+    asked.current = needs;
+  }, [needs]);
   const scroll = useRef<HTMLDivElement>(null);
   // What Auto wrote into the conversation shows up with the state that wrote it.
   useEffect(() => {
@@ -96,7 +129,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     // Messages take their full height a moment after they appear.
     const t = setTimeout(() => target?.scrollIntoView({ block: run?.awaiting || run?.status === 'finished' ? 'start' : 'nearest' }), 120);
     return () => clearTimeout(t);
-  }, [messages.length, run?.awaiting, run?.status]);
+  }, [messages.length, run?.awaiting, run?.status, talking]);
   // What needs reading is in the conversation.
   useEffect(() => {
     if (run?.awaiting || run?.status === 'finished' || run?.status === 'needs-you') setProgress(false);
@@ -144,19 +177,28 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const openPage = () => void request('auto.preview', { chatId }).catch((e: Error) => setError(e.message));
   // Offered only where OpenCode is there to use.
   const hasOpenCode = Boolean(view?.agents.some((a) => a.runtime === 'opencode' && a.ready));
-  const freeOnly = free && hasOpenCode;
-  async function send(value = text.trim()) {
+  async function send(answers?: Answers) {
+    const value = text.trim();
     if (!value) return;
-    const sent = await act(() =>
-      run
-        ? request('auto.say', { chatId, text: value, attachments: files })
-        : request('auto.start', { chatId, statement: value, options: { installs, openCode: (openCode || freeOnly) && hasOpenCode, discuss, free: freeOnly, git, budget: freeOnly ? 0 : budget, agents: together }, attachments: files }),
-    );
+    if (!run && !answers) return setAsking(true);
+    const a = answers || USUAL;
+    const freeOnly = a.free && hasOpenCode;
+    const sent = await act(async () => {
+      if (run) return request('auto.say', { chatId, text: value, attachments: files });
+      // As in Work mode, a conversation without a project takes the open folder, which the project button already names.
+      await request('chat.mode', { id: chatId, mode: 'work' });
+      window.dispatchEvent(new CustomEvent('milo:interface-mode', { detail: { id: chatId, mode: 'work' } }));
+      window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId } }));
+      return request('auto.start', { chatId, statement: value, options: { installs: a.installs, openCode: (a.openCode || freeOnly) && hasOpenCode, discuss: a.discuss, free: freeOnly, git: a.git, budget: freeOnly ? 0 : a.budget, agents: a.together }, attachments: files });
+    });
     if (!sent) return;
+    setAsking(false);
+    // The message stays in view for a moment before the work comes back.
+    linger.current = 3500;
     window.dispatchEvent(new Event('milo:attachments'));
-    if (value === text.trim()) setText('');
+    setText((now) => (now.trim() === value ? '' : now));
   }
-  if (!view) return <div className="view-loading">Opening Auto Mode…</div>;
+  if (!view) return <div className="view-loading">Opening Milo…</div>;
   const active = run && ['working', 'waiting'].includes(run.status);
   const composer = (
     <form
@@ -168,23 +210,30 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     >
       <div className="attachment-slot" ref={setSlot} />
       <AutoTextarea
-        aria-label={run ? 'Message to Auto Mode' : 'Project statement'}
+        aria-label={run ? 'Message to Milo' : 'Project statement'}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setTyping((n) => n + 1);
+        }}
         placeholder={
           !run
-            ? discuss
-              ? 'What do you want to make? A sentence is enough: the primary agent asks about the rest…'
-              : 'Describe the project: what it should do, for whom, how it should look, and anything it must have…'
+            ? 'A term planner with my classes, deadlines and grades…'
             : run.awaiting === 'reply'
               ? 'Describe it in as much detail as you like. Add pictures, files and examples with +…'
               : run.awaiting === 'approval'
                 ? 'Say what should change in the plan…'
                 : active
-                  ? 'Add something. The primary agent reads it with its next turn…'
+                  ? 'Tell Milo something. The team keeps working…'
                   : 'Say what should change, or answer the question…'
         }
         onKeyDown={(e) => {
+          if (e.key === 'Escape' && run) {
+            // Back to the work at once. The draft stays in the box.
+            clearTimeout(back.current);
+            setWarm(false);
+            setHeld(false);
+          }
           // A project statement often has several lines, so Enter alone never starts a project.
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && (e.ctrlKey || (run && data.preferences.sendWithEnter && !e.shiftKey))) {
             e.preventDefault();
@@ -194,9 +243,10 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       />
       <div className="composer-toolbar">
         <AttachmentTray slot={slot} chatId={chatId} onChange={setFiles} disabled={busy} />
+        {!run && <ProjectChip chatId={chatId} mode="work" />}
         {run && !run.awaiting && <small className="auto-hint">{active ? 'It keeps working meanwhile.' : run.status === 'paused' ? 'It is read when you continue.' : 'Sending starts the work again.'}</small>}
         <Button variant="primary" disabled={busy || !text.trim()}>
-          {run ? 'Send' : discuss ? 'Start the talk' : 'Start'}
+          {run ? 'Send' : 'Start'}
         </Button>
       </div>
     </form>
@@ -206,99 +256,66 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     return (
       <div className="auto-panel auto-setup" {...taking}>
         <div className="auto-setup-body">
-          <h2>What should be built?</h2>
-          <fieldset className="auto-modes">
-            <legend className="sr-only">How Auto Mode starts</legend>
-            <ModeCard icon={<MessagesSquare size={18} aria-hidden="true" />} title="Discuss first" checked={discuss} choose={() => setDiscuss(true)}>
-              Jev picks a primary agent for your project. Talk it through, share pictures and files, and approve the plan before anything is built.
-            </ModeCard>
-            <ModeCard icon={<Zap size={18} aria-hidden="true" />} title="Quick" checked={!discuss} choose={() => setDiscuss(false)}>
-              Your statement is enough. The agents plan it, build it, check it and test it, and ask only when they cannot go on without you.
-            </ModeCard>
-          </fieldset>
-          <div className="auto-folder">
-            <span>Project folder</span>
-            <ProjectChip chatId={chatId} mode="work" />
-          </div>
+          <SetupMilo typing={typing} />
+          <h2>What are we building?</h2>
+          <p>Tell me the idea. I plan it, hand the work to your agents, check it and show you the result.</p>
           {composer}
-          {error && <p className="inline-error" role="alert">{error}</p>}
-          <div className="auto-switches">
-            {hasOpenCode && (
-              <Switch checked={freeOnly} set={setFree} title="Use free models only">
-                OpenCode’s free models do everything, and no Codex or Claude plan is used. It takes longer, and results vary more. Connect more of them in Settings &gt; AI &amp; Agents &gt; Free models.
-              </Switch>
-            )}
-            {hasOpenCode && !freeOnly && (
-              <Switch checked={openCode} set={setOpenCode} title="OpenCode’s free models may help">
-                Your prompts and code then also go to the providers you connected in OpenCode.
-              </Switch>
-            )}
-            <Switch checked={git} set={setGit} title="Save each step in Git">
-              On this computer only. Nothing is ever pushed.
-            </Switch>
-            <Switch checked={installs} set={setInstalls} title="Agents may install npm packages">
-              Packages run code from the internet on this computer.
-            </Switch>
-          </div>
-          <div className="auto-limits">
-            {!freeOnly && (
-              <label>
-                <span>Plan this project may use</span>
-                <select value={budget} onChange={(e) => setBudget(Number(e.target.value))}>
-                  {[5, 10, 15, 25, 40, 60].map((n) => <option key={n} value={n}>{n}% of a week</option>)}
-                  <option value={0}>No limit</option>
-                </select>
-                <small>Of each service. Milo asks you before it goes over.</small>
-              </label>
-            )}
-            <label>
-              <span>Agents at the same time</span>
-              <select value={together} onChange={(e) => setTogether(Number(e.target.value))}>
-                {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? 'One' : `Up to ${n}`}</option>)}
-              </select>
-              <small>{together > 1 && !git ? 'More than one needs “Save each step in Git”.' : 'Only on parts that do not depend on each other.'}</small>
-            </label>
-          </div>
-          <p className="auto-quiet">Agents work inside the project folder. They never delete files, push to Git or use paid extras.</p>
+          {error && !asking && <p className="inline-error" role="alert">{error}</p>}
           {agents}
         </div>
+        {asking && <StartQuestions hasOpenCode={hasOpenCode} busy={busy} error={error} close={() => setAsking(false)} start={(a) => void send(a)} />}
       </div>
     );
-  return (
-    <div className="auto-panel" {...taking}>
-      <div className={`auto-status is-${run.status}`} role="status">
-        <Stages run={run} />
+  const stepOf = (id: string | null) => run.steps.find((s) => s.id === id);
+  const jobs: Job[] =
+    run.status !== 'working' ? [] : view.live.filter((l) => l.role !== 'worker' || !(stepOf(l.stepId)?.held || stepOf(l.stepId)?.mine)).map((l) => ({
+      id: `${l.chatId}${l.stepId || ''}`, runtime: l.runtime, who: l.who, title: l.role === 'tryout' ? 'A small test' : stepOf(l.stepId)?.title || TITLE[run.phase], doing: l.doing || 'Thinking', back: l.role !== 'worker', chatId: l.chatId,
+    }));
+  const waits = run.steps.filter((s) => s.kind === 'build' && s.status === 'waiting').length;
+  const phase = run.phase === 'work' && jobs.length ? `${jobs.length === 1 ? 'One agent' : `${jobs.length} agents`} at work${waits ? `, ${waits} piece${waits === 1 ? '' : 's'} waiting` : ''}` : PHASE[run.phase];
+  const head = (
+    <div className={`auto-status is-${run.status}`} role="status">
+      <div>
         <strong>{run.awaiting && run.status === 'needs-you' ? 'Your turn' : STATUS[run.status]}</strong>
-        <span>
-          {run.status === 'working' ? PHASE[run.phase] : run.note}
-          {run.status === 'working' && view.live.length > 0 && <small className="auto-now">{view.live.map((l) => `${l.who}: ${l.doing || 'Thinking'}`).join(' · ')}</small>}
-          {run.status === 'waiting' && run.until && <small>{`Next try ${day(run.until)}. Keep Milo open.`}</small>}
+        <span title={run.status === 'working' ? undefined : run.note}>
+          {run.status === 'working' ? phase : run.note}
+          {run.status === 'waiting' && run.until && <small>{` Next try ${day(run.until)}. Keep Milo open.`}</small>}
         </span>
-        <div className="auto-actions">
-          <Button className="auto-turns" aria-pressed={progress} onClick={() => setProgress(!progress)}>{progress ? 'Conversation' : 'Progress'}</Button>
-          {view.page && <Button onClick={openPage}>Open in browser</Button>}
-          {run.status === 'working' && <Button disabled={busy} onClick={() => void act(() => request('auto.pause', { chatId }))}>Pause</Button>}
-          {run.status === 'waiting' && <Button disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}>Try now</Button>}
-          {run.awaiting === 'budget' && run.status === 'needs-you' && <><Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: (run.options.budget || 0) + 10 }))}>Allow 10% more</Button>{hasOpenCode && <Button disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: 'free' }))}>Go on with free models</Button>}</>}
-          {(['paused', 'stopped'].includes(run.status) || (run.status === 'needs-you' && !run.awaiting)) && <Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}>Continue</Button>}
-          {['working', 'waiting', 'paused', 'needs-you'].includes(run.status) && <Button disabled={busy} onClick={() => void act(() => request('auto.stop', { chatId }))}>Stop</Button>}
-        </div>
       </div>
+      <div className="auto-actions">
+        {run.awaiting === 'budget' && run.status === 'needs-you' && <><Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: (run.options.budget || 0) + 10 }))}>Allow 10% more</Button>{hasOpenCode && <Button disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: 'free' }))}>Go on with free models</Button>}</>}
+        {(['paused', 'stopped'].includes(run.status) || (run.status === 'needs-you' && !run.awaiting)) && <Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}><Play size={15} aria-hidden="true" /> Continue</Button>}
+        {run.status === 'waiting' && <Button disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}>Try now</Button>}
+        {view.page && <Button aria-label="Open in browser" title="Open the page in Milo’s browser" variant={run.status === 'finished' ? 'primary' : 'secondary'} onClick={openPage}><Globe size={15} aria-hidden="true" /> {run.status === 'finished' ? 'Try it' : 'Look'}</Button>}
+        <Button aria-pressed={progress} onClick={() => setProgress(!progress)}><ListChecks size={15} aria-hidden="true" /> Progress</Button>
+        {room && !needs && <Button aria-pressed={held} onClick={() => { setHeld(!held); if (held) setWarm(false); }}><MessagesSquare size={15} aria-hidden="true" /> Conversation</Button>}
+        {run.status === 'working' && <IconButton label="Pause" disabled={busy} onClick={() => void act(() => request('auto.pause', { chatId }))}><Pause size={16} aria-hidden="true" /></IconButton>}
+        {['working', 'waiting', 'paused', 'needs-you'].includes(run.status) && <IconButton label="Stop" className="is-stop" disabled={busy} onClick={() => void act(() => request('auto.stop', { chatId }))}><Square size={14} aria-hidden="true" /></IconButton>}
+      </div>
+    </div>
+  );
+  return (
+    <div className="auto-panel milo-mode" {...taking}>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <Logins chatId={chatId} run={run} act={act} />
       <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />
       <div className={`auto-body${progress ? ' shows-progress' : ''}`}>
-        <div className="auto-talk">
-          <div className="message-scroll" ref={scroll}>
-            {messages.map((m) => <ConversationMessage key={m.id} message={m} />)}
-            {run.awaiting === 'reply' && run.status === 'needs-you' && (
-              <Replies key={run.discussion?.length} run={run} busy={busy} plan={() => void act(() => request('auto.next', { chatId }))} add={(answer) => setText((t) => (t.trim() ? `${t.trimEnd()}\n\n${answer}` : answer))} />
-            )}
-            {run.awaiting === 'approval' && run.status === 'needs-you' && <Plan run={run} busy={busy} approve={() => void act(() => request('auto.next', { chatId }))} />}
-          </div>
-          <div className="composer-area">{composer}</div>
+        <div className="milo-main">
+          <MiloStage run={run} view={view} jobs={jobs} talking={talking} typing={typing} busy={busy} composer={box} onRoom={setRoom} open={openChat} head={head}>
+            <div className="auto-talk" ref={talk} inert={!talking}>
+              <div className="message-scroll" ref={scroll}>
+                {messages.map((m) => <ConversationMessage key={m.id} message={m} />)}
+                {run.awaiting === 'reply' && run.status === 'needs-you' && (
+                  <Replies key={run.discussion?.length} run={run} busy={busy} plan={() => void act(() => request('auto.next', { chatId }))} add={(answer) => setText((t) => (t.trim() ? `${t.trimEnd()}\n\n${answer}` : answer))} />
+                )}
+                {run.awaiting === 'approval' && run.status === 'needs-you' && <Plan run={run} busy={busy} approve={() => void act(() => request('auto.next', { chatId }))} />}
+              </div>
+            </div>
+          </MiloStage>
+          <div className="composer-area" ref={box}>{composer}</div>
         </div>
-        <aside className="auto-side" aria-label="Progress">
+        {progress && <aside className="auto-side" aria-label="Progress">
+          <header><h2>Progress</h2><IconButton label="Close progress" onClick={() => setProgress(false)}><X size={18} aria-hidden="true" /></IconButton></header>
           <Team view={view} run={run} openChat={openChat} />
           <Usage chatId={chatId} run={run} act={act} />
           {run.looked && <Looks chatId={chatId} at={run.looked} open={openPage} />}
@@ -326,9 +343,92 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
               ))}
             </ol>
           </details>
-        </aside>
+        </aside>}
       </div>
     </div>
+  );
+}
+
+/** Milo above the box where a project starts. He watches you write. */
+function SetupMilo({ typing }: { typing: number }) {
+  const [moment, play] = useMoment();
+  useEffect(() => {
+    if (typing) play('typing', 900);
+  }, [typing]);
+  return <Milo size={7} move={moment || 'idle'} />;
+}
+
+/** What Milo asks before he starts: one thing at a time, answered as last time. */
+function StartQuestions({ hasOpenCode, busy, error, close, start }: { hasOpenCode: boolean; busy: boolean; error: string; close: () => void; start: (answers: Answers) => void }) {
+  const [usual] = useState(kept);
+  const [a, setA] = useState<Answers>(usual || USUAL);
+  const [page, setPage] = useState(0);
+  const set = (next: Partial<Answers>) => setA((now) => ({ ...now, ...next }));
+  const free = a.free && hasOpenCode;
+  const go = (answers: Answers) => {
+    localStorage.setItem(KEPT, JSON.stringify(answers));
+    start(answers);
+  };
+  const pages = [
+    {
+      title: 'Shall we talk it through first?',
+      body: (
+        <fieldset className="auto-modes">
+          <legend className="sr-only">How Milo starts</legend>
+          <ModeCard icon={<MessagesSquare size={20} aria-hidden="true" />} title="Discuss first" checked={a.discuss} choose={() => set({ discuss: true })}>We settle the plan together. Nothing is built before you say yes.</ModeCard>
+          <ModeCard icon={<Zap size={20} aria-hidden="true" />} title="Quick" checked={!a.discuss} choose={() => set({ discuss: false })}>I decide the details and show you a first version.</ModeCard>
+        </fieldset>
+      ),
+    },
+    {
+      title: 'Who may help?',
+      body: (
+        <div className="start-rows">
+          {hasOpenCode && <Switch checked={free} set={(on) => set({ free: on })} title="Use free models only">No Codex or Claude plan is used. It takes longer, and results vary more.</Switch>}
+          {hasOpenCode && !free && <Switch checked={a.openCode} set={(on) => set({ openCode: on })} title="OpenCode’s free models may help">Your prompts and code then also go to the providers you connected there.</Switch>}
+          {!free && (
+            <label className="start-row">
+              <span>Plan this project may use<small>Of each service. I ask before I go over.</small></span>
+              <select value={a.budget} onChange={(e) => set({ budget: Number(e.target.value) })}>
+                {[5, 10, 15, 25, 40, 60].map((n) => <option key={n} value={n}>{n}% of a week</option>)}
+                <option value={0}>No limit</option>
+              </select>
+            </label>
+          )}
+          <label className="start-row">
+            <span>Agents at the same time<small>{a.together > 1 && !a.git ? 'More than one needs “Save each step in Git”.' : 'Only on parts that do not depend on each other.'}</small></span>
+            <select value={a.together} onChange={(e) => set({ together: Number(e.target.value) })}>
+              {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? 'One' : `Up to ${n}`}</option>)}
+            </select>
+          </label>
+        </div>
+      ),
+    },
+    {
+      title: 'What may they do?',
+      body: (
+        <div className="start-rows">
+          <Switch checked={a.git} set={(on) => set({ git: on })} title="Save each step in Git">On this computer only. Nothing is ever pushed.</Switch>
+          <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on this computer.</Switch>
+          <p className="auto-quiet">Agents stay inside the project folder. They never delete files, push to Git or use paid extras.</p>
+        </div>
+      ),
+    },
+  ];
+  const last = page === pages.length - 1;
+  return (
+    <Dialog title={pages[page].title} close={close}>
+      <div className="start-questions">
+        <Milo size={3} move="talk" />
+        <div key={page} className="start-page">{pages[page].body}</div>
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        <footer>
+          <span className="pips" role="img" aria-label={`Question ${page + 1} of ${pages.length}`}>{pages.map((p, i) => <i key={p.title} className={i === page ? 'is-on' : ''} />)}</span>
+          {page > 0 ? <Button type="button" onClick={() => setPage(page - 1)}>Back</Button> : <Button type="button" disabled={busy} onClick={() => go(usual || USUAL)}>{usual ? 'Use my usual answers' : 'Decide for me'}</Button>}
+          <Button type="button" variant="primary" disabled={busy} onClick={() => (last ? go(a) : setPage(page + 1))}>{last ? (a.discuss ? 'Start the talk' : 'Build it') : 'Next'}</Button>
+        </footer>
+      </div>
+    </Dialog>
   );
 }
 
@@ -574,6 +674,7 @@ function Agents({ view, run, busy, choose }: { view: AutoView; run: AutoRun | nu
         const used = accounts.map((x) => x.usedPercent).filter((n): n is number => n !== null);
         return (
           <div className="auto-agent" key={a.runtime}>
+            <AgentLogo runtime={a.runtime} size={30} />
             <strong>{autoLabel[a.runtime]}</strong>
             <span>{a.until ? `Limit reached until ${day(a.until)}` : a.reason || [accounts.length > 1 ? `${accounts.length} accounts` : 'Ready', used.length ? `${Math.round(Math.max(...used))}% used` : '', a.runtime === 'opencode' ? 'free models only' : ''].filter(Boolean).join(' · ')}</span>
             {run && accounts.length > 1 && (
@@ -590,7 +691,7 @@ function Agents({ view, run, busy, choose }: { view: AutoView; run: AutoRun | nu
           </div>
         );
       })}
-      <p className="auto-quiet">{view.jevKey ? 'Jev picks the primary agent and the model for each step.' : 'No Jev key is saved, so Milo picks the models with fixed rules. Add one in Settings > AI & Agents.'}</p>
+      <p className="auto-quiet auto-jev">{view.jevKey ? 'Jev picks the primary agent and the model for each step.' : 'No Jev key is saved, so Milo picks the models with fixed rules. Add one in Settings > AI & Agents.'}</p>
     </section>
   );
 }

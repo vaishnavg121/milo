@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
+import { openPage } from './ui';
 async function pixelChange(first: Buffer, second: Buffer) {
   const a = await sharp(first).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const b = await sharp(second).removeAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -41,13 +42,14 @@ export async function ambientJourney(
     const appearance = async () => {
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-      await page.locator('.advanced-appearance').evaluate((e) => {
-        (e as HTMLDetailsElement).open = true;
-      });
+      await openPage(page, 'Background and motion');
     };
     await appearance();
+    await page.getByRole('button', { name: 'Back to the list' }).click();
     await page.getByRole('button', { name: 'Aurora palette', exact: true }).click();
+    await openPage(page, 'Your own colours');
     await page.getByRole('button', { name: 'Triple', exact: true }).click();
+    await openPage(page, 'Background and motion');
     await page.getByLabel('Background style').selectOption('aurora');
     await page.getByLabel('Ambient motion', { exact: true }).selectOption('normal');
     const sample = () =>
@@ -175,7 +177,9 @@ export async function ambientJourney(
       ['radial', 'Cosmic'],
     ] as const) {
       await appearance();
+      await page.getByRole('button', { name: 'Back to the list' }).click();
       await page.getByRole('button', { name: `${palette} palette`, exact: true }).click();
+      await openPage(page, 'Background and motion');
       await page.getByLabel('Background style').selectOption(background);
       const preview = await page.evaluate(() => {
         const main = getComputedStyle(
@@ -218,6 +222,7 @@ export async function ambientJourney(
     await page.getByLabel('Background style').selectOption('mesh');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+    await openPage(page, 'Your own colours');
     await expect(
       page.getByText('Reduced motion is active. The preview stays static for accessibility.', {
         exact: true,
@@ -230,6 +235,7 @@ export async function ambientJourney(
         .evaluate((e) => getComputedStyle(e).animationName),
     ).toBe('none');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.getByRole('button', { name: 'Back to the list' }).click();
     await expect(
       page.getByRole('status').filter({ hasText: 'Saved on this device' }),
     ).toBeVisible();

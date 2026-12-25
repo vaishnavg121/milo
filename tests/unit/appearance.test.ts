@@ -38,13 +38,15 @@ test('single, dual, triple accents and System resolution stay independent', () =
   assert.notEqual(dual.secondary, dual.primary);
   assert.equal(dual.tertiary, dual.primary);
   const triple = resolveTheme({ ...defaultStudio, accentMode: 'triple' });
-  assert.equal(triple.tertiary, defaultStudio.colors[2]);
+  assert.notEqual(triple.tertiary, triple.primary);
+  assert.notEqual(triple.tertiary, triple.secondary);
   assert.equal(resolveTheme({ ...defaultStudio, base: 'system' }, true).base, 'light');
   assert.equal(resolveTheme({ ...defaultStudio, base: 'system' }, false).base, 'dark');
 });
-test('unset studio preferences use animated Aurora and saved themes take precedence', () => {
+test('unset studio preferences are Milo green on a still background, and saved themes take precedence', () => {
   assert.equal(studioForLegacy('obsidian'), defaultStudio);
-  assert.equal(defaultStudio.background, 'aurora');
+  assert.equal(defaultStudio.background, 'solid');
+  assert.equal(defaultStudio.palette, 'milo');
   assert.equal(defaultStudio.motion, 'normal');
   assert.equal(studioForLegacy('warm').palette, 'sunset');
   assert.equal(studioForLegacy('warm').motion, 'off');
@@ -127,8 +129,6 @@ test('every theme keeps its text readable, even on the brightest moving backgrou
           for (const color of [...Object.values(theme.text), theme.accentText]) assert.ok(contrast(color, background) >= 4.5, `${base} ${palette.id} ${color} on ${background}`);
         assert.ok(contrast(theme.text.text, theme.surface) >= 7);
       }
-  // The usual look is unchanged: colours move only as far as the background needs.
-  assert.equal(resolveTheme({ ...defaultStudio, background: 'solid' }).text.text, '#eeeff5');
 });
 test('the background moves in about 12 steps a second, eased, with its three layers in step', () => {
   for (const speed of [10, 35, 100]) {

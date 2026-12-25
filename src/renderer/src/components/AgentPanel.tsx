@@ -9,6 +9,8 @@ import { ArrowUp, ExternalLink, Square, RefreshCw } from 'lucide-react';
 import { useAgent } from '../agentState';
 import type { Message } from '../../../shared/contracts';
 import { request, useMilo } from '../state';
+import { Sitter } from '../mascot/Sitter';
+import { useReportWork } from '../work';
 import { Brand, Button } from './ui';
 import { OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
 import { ComposerAction, ComposerStatus, HistoryFrame, useNow } from './ConversationFrame';
@@ -187,6 +189,25 @@ function OpenCodePanel({
   // What was said before the switch to OpenCode stays on screen; the welcome is only for an empty conversation.
   const history = archivedMessages.filter((m) => m.chatId === chatId);
   const shownError = error || state?.error || (matches && session?.error) || '';
+  // What it does, for the agent pills and Milo.
+  const answer = running ? state?.messages.filter((m) => m.chatId === session?.chatId && m.role === 'assistant' && m.state === 'streaming').at(-1) : undefined;
+  const steps = ((answer?.toolEvents || []) as { name: string; target?: string }[]).map((t) => [t.name, t.target].filter(Boolean).join(' '));
+  useReportWork(
+    chatId,
+    running && session
+      ? {
+          runtime: 'opencode',
+          who: selectedModel?.name || session.modelId,
+          mode: interfaceMode,
+          state: session.state === 'stopping' ? 'stopping' : session.state === 'permission' ? 'asks' : answer?.content ? 'answering' : steps.length ? 'working' : 'thinking',
+          doing: session.state === 'permission' ? 'Waits for your approval' : answer?.content ? 'Writing its answer' : steps.at(-1) || 'Thinking',
+          before: (answer?.content ? steps : steps.slice(0, -1)).slice(-2).reverse(),
+          files: interfaceMode === 'work' ? (state?.changes || []).map((c) => c.file) : [],
+          startedAt: answer?.createdAt,
+          stop: stopSession,
+        }
+      : null,
+  );
   const quietFor = running && session?.state === 'running' && session.lastEventAt ? now - session.lastEventAt : 0;
   const offline = useOffline();
   const status: { text: string; tone: 'muted' | 'error' | 'warning'; actions?: import('react').ReactNode } =
@@ -564,7 +585,7 @@ function OpenCodePanel({
             ))}
           {showSetup && !history.length && (
             <div className="conversation-welcome">
-              <Brand size={42} />
+              <Sitter chatId={chatId} size={7} className="milo-host" />
               <h2>What are we building?</h2>
               <p>Ask a question, shape an idea, or make something work.</p>
               {!ready && <span>Choose a workspace below, or keep a local note.</span>}
@@ -629,6 +650,7 @@ function OpenCodePanel({
               authentication.
             </p>
           )}
+          {chatId && <Sitter chatId={chatId} />}
           {chatId && <div className="attachment-slot" ref={setFileSlot} />}
           {chatId && (
             <label className="setup-draft">
@@ -734,7 +756,7 @@ function OpenCodePanel({
                   .map((message) => <ConversationMessage key={message.id} message={message} />)
               ) : (
                 <div className="agent-empty">
-                  <Brand size={32} />
+                  <Sitter chatId={chatId} size={6} className="milo-host" />
                   <p>Ready when you are.</p>
                   <small>Your next idea starts here.</small>
                 </div>
@@ -766,6 +788,7 @@ function OpenCodePanel({
                 void send();
               }}
             >
+              <Sitter chatId={chatId} />
               <div className="attachment-slot" ref={setFileSlot} />
               <label className="setup-draft">
                 Message

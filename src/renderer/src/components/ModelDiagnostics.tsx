@@ -14,8 +14,7 @@ import { Button, Dialog } from './ui';
 import { ModelPicker } from './ModelPicker';
 export function ModelDiagnostics({ startConnecting = false }: { startConnecting?: boolean }) {
   const { data, refresh } = useMilo();
-  const [providerDetails, setProviderDetails] = useState(false);
-  const [manage, setManage] = useState(startConnecting),
+  const [providerDetails, setProviderDetails] = useState(false),
     [inspected, setInspected] = useState<AgentModel | null>(null),
     [checkedAt, setCheckedAt] = useState<string | null>(null),
     [diagnostics, setDiagnostics] = useState(false);
@@ -102,9 +101,45 @@ export function ModelDiagnostics({ startConnecting = false }: { startConnecting?
   }
   return (
     <section className="model-diagnostics">
+      {providerDetails && (
+        <ModelPicker
+          initialDetailed
+          value={state?.selected || choice}
+          close={() => setProviderDetails(false)}
+          select={(m) => {
+            const next = {
+              providerId: m.providerId,
+              modelId: m.id,
+              agentId: state?.selected?.agentId || choice.agentId,
+              variantId:
+                state?.selected?.variantId && m.variants.includes(state.selected.variantId)
+                  ? state.selected.variantId
+                  : null,
+            };
+            if (state?.selected && workspace)
+              void run(() =>
+                request('agent.configure', {
+                  workspaceId: workspace.id,
+                  id: state.selected!.id,
+                  ...next,
+                }),
+              );
+            else {
+              setChoice(next);
+              setMessage(`${m.name} is configured. Choose it in your conversation to start.`);
+            }
+            setProviderDetails(false);
+          }}
+        />
+      )}
+      {message && (
+        <p role="status" className="page-message">
+          {message}
+        </p>
+      )}
       <SettingsGroup
-        title="Coding runtimes"
-        description="Connect a coding runtime, then manage its inference providers and models."
+        title="Connection"
+        description="The OpenCode service, and the folder it works in."
         id="runtime-management"
       >
         <SettingsRow
@@ -118,9 +153,6 @@ export function ModelDiagnostics({ startConnecting = false }: { startConnecting?
                 ? 'Setup required'
                 : 'Not connected'}
           </span>
-          <Button aria-expanded={manage} onClick={() => setManage(!manage)}>
-            {manage ? 'Hide management' : 'Manage OpenCode'}
-          </Button>
         </SettingsRow>
         <SettingsRow
           title="Workspace"
@@ -132,9 +164,6 @@ export function ModelDiagnostics({ startConnecting = false }: { startConnecting?
             Choose audit workspace
           </Button>
         </SettingsRow>
-      </SettingsGroup>
-      <div hidden={!manage} className="runtime-management-details">
-        <SettingsGroup title="OpenCode connection">
           <SettingsRow
             title="Service status"
             description={`${state?.phase || 'Disconnected'} · Last metadata check: ${checkedAt ? new Date(checkedAt).toLocaleString() : 'Not checked in this view'}`}
@@ -174,8 +203,7 @@ export function ModelDiagnostics({ startConnecting = false }: { startConnecting?
               Providers &amp; model details
             </Button>
           </SettingsRow>
-        </SettingsGroup>
-      </div>
+      </SettingsGroup>
       {error && (
         <p className="inline-error" role="alert">
           {safeDetail(error)}
@@ -292,47 +320,14 @@ export function ModelDiagnostics({ startConnecting = false }: { startConnecting?
           )}
         </SettingsRow>
       </SettingsGroup>
+      <SettingsGroup title="Model catalog" id="model-catalog" description="Every model OpenCode reports, and whether it has worked here.">
       <section className="model-catalog" aria-label="Model catalog">
         <div className="settings-section-actions">
-          <div>
-            <h2>Model catalog</h2>
-            <p>Metadata refresh never submits an inference request.</p>
-          </div>
+          <p>Metadata refresh never submits an inference request.</p>
           <Button disabled={!workspace || busy} onClick={() => void load()}>
             Refresh Metadata
           </Button>
         </div>
-        {providerDetails && (
-          <ModelPicker
-            initialDetailed
-            value={state?.selected || choice}
-            close={() => setProviderDetails(false)}
-            select={(m) => {
-              const next = {
-                providerId: m.providerId,
-                modelId: m.id,
-                agentId: state?.selected?.agentId || choice.agentId,
-                variantId:
-                  state?.selected?.variantId && m.variants.includes(state.selected.variantId)
-                    ? state.selected.variantId
-                    : null,
-              };
-              if (state?.selected && workspace)
-                void run(() =>
-                  request('agent.configure', {
-                    workspaceId: workspace.id,
-                    id: state.selected!.id,
-                    ...next,
-                  }),
-                );
-              else {
-                setChoice(next);
-                setMessage(`${m.name} is configured. Choose it in your conversation to start.`);
-              }
-              setProviderDetails(false);
-            }}
-          />
-        )}
         <p role="status">
           {message || 'Choose a folder, then refresh metadata. No inference is automatic.'}
         </p>
@@ -443,6 +438,11 @@ export function ModelDiagnostics({ startConnecting = false }: { startConnecting?
               Choose a workspace and select Refresh Metadata. This checks availability without using
               a model.
             </p>
+            {!workspace && (
+              <Button disabled={busy} onClick={() => void run(() => request('workspace.open', {}))}>
+                Choose a workspace
+              </Button>
+            )}
           </div>
         )}
         {models.length > 0 && !filtered.length && (
@@ -465,6 +465,7 @@ export function ModelDiagnostics({ startConnecting = false }: { startConnecting?
           </div>
         )}
       </section>
+      </SettingsGroup>
       <details
         id="model-diagnostic-details"
         className="settings-disclosure"

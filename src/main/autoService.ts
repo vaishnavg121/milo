@@ -193,7 +193,7 @@ export class AutoService {
       const run = this.read(id);
       if (run?.status === 'working') {
         this.interruptOpen(run);
-        this.set(run, 'paused', 'Milo was closed while Auto Mode was working. Continue when you are ready.');
+        this.set(run, 'paused', 'Milo was closed during the work. Continue when you are ready.');
       } else if (run?.status === 'waiting') this.arm(run);
     }
   }
@@ -415,11 +415,11 @@ export class AutoService {
   /** Why a new project cannot start here, as an error; the project folder otherwise. */
   private startable(chatId: string) {
     const before = this.read(chatId);
-    if (before && ['working', 'waiting', 'needs-you', 'paused'].includes(before.status)) throw Error('Auto Mode already has a project in this conversation. Stop it first, or start a new conversation.');
+    if (before && ['working', 'waiting', 'needs-you', 'paused'].includes(before.status)) throw Error('Milo already has a project in this conversation. Stop it first, or start a new conversation.');
     const project = this.deps.projects.get(chatId);
-    if (project.kind !== 'folder') throw Error('Choose a project folder first. Auto Mode works only inside that folder.');
+    if (project.kind !== 'folder') throw Error('Choose a project folder first. Milo works only inside that folder.');
     if (!project.available) throw Error(project.error);
-    if (this.others(chatId).some((id) => ['working', 'waiting'].includes(this.read(id)?.status || ''))) throw Error('Auto Mode is already working in another conversation. One project at a time.');
+    if (this.others(chatId).some((id) => ['working', 'waiting'].includes(this.read(id)?.status || ''))) throw Error('Milo is already working in another conversation. One project at a time.');
     return project.path;
   }
   private others(chatId: string) {
@@ -685,7 +685,7 @@ export class AutoService {
 
   private need(chatId: string) {
     const run = this.read(chatId);
-    if (!run) throw Error('There is no Auto Mode project in this conversation yet.');
+    if (!run) throw Error('There is no Milo project in this conversation yet.');
     return run;
   }
   private async end(chatId: string, status: 'paused' | 'stopped', note: string) {
@@ -791,8 +791,8 @@ export class AutoService {
         if (halt instanceof Budget) run.awaiting = 'budget';
         if (halt instanceof Rest) run.awaiting = halt.why;
         this.set(run, halt.status, halt.message);
-        this.news(run, 'needs-you', halt instanceof Rest ? 'Auto Mode waits for you' : halt.status === 'needs-you' ? 'Auto Mode needs you' : 'Auto Mode paused', halt.message);
-        if (!(halt instanceof Rest)) this.tell(run, halt.status === 'needs-you' ? `**Auto Mode needs you.** ${halt.message}` : `**Auto Mode paused.** ${halt.message}`);
+        this.news(run, 'needs-you', halt instanceof Rest ? 'Milo waits for you' : halt.status === 'needs-you' ? 'Milo needs you' : 'Milo paused', halt.message);
+        if (!(halt instanceof Rest)) this.tell(run, halt.status === 'needs-you' ? `**Milo needs you.** ${halt.message}` : `**Milo paused.** ${halt.message}`);
       }
     } finally {
       this.driving.delete(chatId);
@@ -1027,7 +1027,7 @@ export class AutoService {
       const open = (run.logins || []).filter((l) => l.state === 'open' && left.some((s) => s.login === l.id));
       const held = left.filter((s) => s.held || s.mine);
       if (held.length) throw new Rest(`${held.map((s) => `“${s.title}”`).join(' and ')} ${held.some((s) => s.mine) ? 'is in your hands' : 'was paused by you'}, and nothing else can go on without it.`, 'held');
-      if (open.length) throw new Rest(`Everything that does not need ${open.map((l) => l.service).join(' or ')} is done. Sign in, and Auto Mode goes on.`, 'login');
+      if (open.length) throw new Rest(`Everything that does not need ${open.map((l) => l.service).join(' or ')} is done. Sign in, and Milo goes on.`, 'login');
       // Nothing can hold these any more: what they waited for is gone.
       for (const s of left) s.after = [];
       return this.save(run);
@@ -1581,10 +1581,10 @@ export class AutoService {
       run.assumptions.length ? `**Assumptions**\n${run.assumptions.map((a) => `- ${a}`).join('\n')}` : '',
       run.git?.on && run.steps.some((s) => s.commit) ? `**Git:** each step is saved on this computer, on the branch ${run.git.branch}. Nothing was pushed.` : '',
       `**Agents:** ${used.join(', ')}.`,
-      'Tell me what should change, and Auto Mode goes on from here.',
+      'Tell me what should change, and Milo goes on from here.',
     ].filter(Boolean).join('\n\n'));
     this.news(run, 'finished', 'Your project is ready to try', run.summary);
-    this.set(run, 'finished', run.issues.length ? 'The prototype is ready to try. It has known problems, listed below.' : 'The prototype is ready to try.');
+    this.set(run, 'finished', run.issues.length ? 'The prototype is ready to try. Its known problems are in the conversation.' : 'The prototype is ready to try.');
   }
 
   // ---------- agents ----------
@@ -1662,7 +1662,7 @@ export class AutoService {
     if (over && !run.options.free && !out.some((c) => c.cost > 0)) throw new Budget(`This project has used the ${run.options.budget}% of a week’s plan that you allow for it. Allow more, or go on with free models only.`);
     if (out.length) return out;
     const resets = [...agents.map((a) => a.until), ...tight].filter((u): u is string => Boolean(u)).sort();
-    if (resets.length) throw new Wait(`No agent is free right now: each one has reached a limit, is busy or could not start. Auto Mode goes on by itself ${clock(resets[0])}.${agents.some((a) => a.until && a.accounts.filter((x) => x.signedIn).length > 1) ? ' You can also choose another account yourself.' : ''}`, resets[0]);
+    if (resets.length) throw new Wait(`No agent is free right now: each one has reached a limit, is busy or could not start. Milo goes on by itself ${clock(resets[0])}.${agents.some((a) => a.until && a.accounts.filter((x) => x.signedIn).length > 1) ? ' You can also choose another account yourself.' : ''}`, resets[0]);
     throw new Halt(`No agent can ${step ? 'work' : 'lead'} now. ${agents.map((a) => `${autoLabel[a.runtime]}: ${a.reason || 'no models offered'}`).join(' ')}`);
   }
 
@@ -1694,7 +1694,7 @@ export class AutoService {
 
   private async turn(run: AutoRun, signal: AbortSignal, pick: AutoPick, chatId: string, text: string, role: AutoLive['role'], stepId = '', enough: { minutes: number; there: () => Promise<boolean> } | null = null): Promise<{ result: TurnResult; refused: string[]; used: { tokens: number | null; week: number | null } }> {
     if (signal.aborted) throw new Ended();
-    if (run.turns >= AUTO_LIMITS.turns) throw new Halt(`Auto Mode used ${AUTO_LIMITS.turns} agent turns on this. Continue if it should go on.`);
+    if (run.turns >= AUTO_LIMITS.turns) throw new Halt(`Milo used ${AUTO_LIMITS.turns} agent turns on this. Continue if it should go on.`);
     run.turns++;
     this.save(run);
     const live: Working = { parent: run.chatId, runtime: pick.runtime, model: pick.model, chatId, role, stepId: stepId || null, who: agentName(pick), startedAt: new Date().toISOString(), doing: '', before: [] as string[], refused: [] as string[], guide: '', drop: false, read: Date.now(), files: [], contextPercent: this.repo.setting<number | null>(`auto.context/${chatId}`, null) };
@@ -1729,7 +1729,7 @@ export class AutoService {
       if (signal.aborted) throw new Ended();
       const message = (e as Error).message;
       // Someone else works in this folder: wait for them.
-      if (/working in this folder|still working/i.test(message)) throw new Wait(`${message} Auto Mode tries again shortly.`, soon(2));
+      if (/working in this folder|still working/i.test(message)) throw new Wait(`${message} Milo tries again shortly.`, soon(2));
       if (/not signed in|sign-in|sign in|log ?in/i.test(message)) this.signedOut.set(`${pick.runtime}:${pick.route}`, Date.now());
       else if (/no longer offers/i.test(message)) run.excluded.push(`${pick.runtime}/${pick.route}/${pick.model}`);
       else this.cooldown.set(`${pick.runtime}:${pick.route}`, soon(2));
@@ -1782,7 +1782,7 @@ export class AutoService {
       case 'rate-limit':
         return rest(soon(3), 'the service is busy.');
       case 'network':
-        throw new Wait('No connection to the agent’s service. Auto Mode tries again shortly.', soon(2));
+        throw new Wait('No connection to the agent’s service. Milo tries again shortly.', soon(2));
       case 'authentication':
         this.signedOut.set(`${pick.runtime}:${pick.route}`, Date.now());
         throw new Again(`${agentName(pick)} is not signed in any more.`);

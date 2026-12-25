@@ -7,6 +7,7 @@ import path from 'node:path';
 import { closeMilo, launch } from './helpers';
 import { fakeOllama } from '../support/fakeOllama';
 import { stubOpenCode } from '../support/openCodeStub';
+import { openPage } from '../support/ui';
 
 const shots = process.env.MILO_SHOTS;
 
@@ -32,6 +33,7 @@ test('free models: what runs here, what is online, and a paid-for key is never t
     await stubOpenCode(app, project, { installed: true, phase: 'disconnected' });
     await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
     await page.getByLabel('Settings sections').getByRole('button', { name: 'AI & Agents' }).click();
+    await openPage(page, 'Free models');
     const part = page.locator('#free-models');
     await part.scrollIntoViewIfNeeded();
     await expect(part.getByText('Running, 2 models')).toBeVisible();
