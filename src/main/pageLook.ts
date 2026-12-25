@@ -37,6 +37,9 @@ const OVERLAPS = `(() => {
     }
     return true;
   };
+  const solid = (e) => { const s = getComputedStyle(e), c = /rgba\\(.*, ([\\d.]+)\\)$/.exec(s.backgroundColor); return c ? Number(c[1]) > 0.8 : s.backgroundColor !== 'transparent'; };
+  const meet = (x, y) => Math.min(x.right, y.right) - Math.max(x.left, y.left) > 2 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 2;
+  const wordsOf = (e) => { const r = document.createRange(); r.selectNodeContents(e); const texts = []; const walk = document.createTreeWalker(e, 4); while (walk.nextNode()) if (walk.currentNode.data.trim()) { r.selectNodeContents(walk.currentNode); texts.push(...r.getClientRects()); } return texts; };
   const control = 'button,input,select,textarea';
   for (const e of document.body.querySelectorAll('*')) {
     if (parts.length > 1200) break;
@@ -60,6 +63,8 @@ const OVERLAPS = `(() => {
     if ((a.box || b.box) && (a.e.closest('label') || b.e.closest('label'))) continue;
     const inside = (x, y) => x.left <= y.left + 1 && x.right >= y.right - 1 && x.top <= y.top + 1 && x.bottom >= y.bottom - 1;
     if ((a.box && inside(a.r, b.r)) || (b.box && inside(b.r, a.r))) continue;
+    // A small label with its own colour over the edge of a button, such as the time now in a calendar, only disturbs on the button's words.
+    if (a.box !== b.box && solid((a.box ? b : a).e) && !wordsOf((a.box ? a : b).e).some((w) => meet(w, (a.box ? b : a).r))) continue;
     // Both are really drawn there: neither is cut off by a scrolling or closed container.
     const x = (left + right) / 2, y = (top + bottom) / 2;
     if (drawn(a.e, x, y) && drawn(b.e, x, y)) found.add('“' + a.name + '” and “' + b.name + '”');

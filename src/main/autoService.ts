@@ -233,8 +233,10 @@ export class AutoService {
     if (seen) {
       // Milo can be wrong too. What several agents could not repair is told to the user instead of asked for again.
       const times = (run.faultSeen ||= {});
-      for (const fault of seen.faults) times[fault] = (times[fault] || 0) + 1;
-      const stuck = seen.faults.filter((f) => times[f] > FAULT_TRIES);
+      // A time or a size in it may differ each time.
+      const same = (fault: string) => fault.replace(/\d+/g, '#');
+      for (const fault of new Set(seen.faults.map(same))) times[fault] = (times[fault] || 0) + 1;
+      const stuck = seen.faults.filter((f) => times[same(f)] > FAULT_TRIES);
       run.stuck = stuck;
       seen.faults = seen.faults.filter((f) => !stuck.includes(f));
       run.looked = new Date().toISOString();
