@@ -53,6 +53,21 @@ test('Milo reacts, the working agent is a pill that opens, settings open as page
     await expect(page.getByLabel('Application zoom', { exact: true })).toBeVisible();
     await expect(page.locator('.page-head h2:visible')).toHaveText('Interface');
 
+    // A project without a folder can get one inside the start questions.
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, project);
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await page.getByRole('button', { name: 'Milo', exact: true }).click();
+    await page.getByLabel('Project statement').fill('A planner for my semester');
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    const ask = page.getByRole('dialog', { name: 'Shall we talk it through first?' });
+    await ask.getByRole('button', { name: 'Decide for me', exact: true }).click();
+    await ask.getByRole('button', { name: 'Choose a folder', exact: true }).click();
+    await expect(ask.getByRole('alert')).toHaveCount(0);
+    await ask.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await expect(page.getByRole('button', { name: /^Project: planner/ }).first()).toBeVisible();
+
     // Milo stands still for people who ask for less motion, and is still there.
     await page.evaluate(() => window.milo.invoke('preferences.update', { motion: 'reduced' }));
     await page.reload();

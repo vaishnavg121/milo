@@ -177,6 +177,16 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const openPage = () => void request('auto.preview', { chatId }).catch((e: Error) => setError(e.message));
   // Offered only where OpenCode is there to use.
   const hasOpenCode = Boolean(view?.agents.some((a) => a.runtime === 'opencode' && a.ready));
+  /** From the start questions, so a project without a folder can go on right there. */
+  async function chooseFolder() {
+    try {
+      if (!(await request('project.chooseFolder', { chatId }))) return;
+      setError('');
+      window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId } }));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   async function send(answers?: Answers) {
     const value = text.trim();
     if (!value) return;
@@ -263,7 +273,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           {error && !asking && <p className="inline-error" role="alert">{error}</p>}
           {agents}
         </div>
-        {asking && <StartQuestions hasOpenCode={hasOpenCode} busy={busy} error={error} close={() => setAsking(false)} start={(a) => void send(a)} />}
+        {asking && <StartQuestions hasOpenCode={hasOpenCode} busy={busy} error={error} chooseFolder={() => void chooseFolder()} close={() => setAsking(false)} start={(a) => void send(a)} />}
       </div>
     );
   const stepOf = (id: string | null) => run.steps.find((s) => s.id === id);
@@ -359,7 +369,7 @@ function SetupMilo({ typing }: { typing: number }) {
 }
 
 /** What Milo asks before he starts: one thing at a time, answered as last time. */
-function StartQuestions({ hasOpenCode, busy, error, close, start }: { hasOpenCode: boolean; busy: boolean; error: string; close: () => void; start: (answers: Answers) => void }) {
+function StartQuestions({ hasOpenCode, busy, error, chooseFolder, close, start }: { hasOpenCode: boolean; busy: boolean; error: string; chooseFolder: () => void; close: () => void; start: (answers: Answers) => void }) {
   const [usual] = useState(kept);
   const [a, setA] = useState<Answers>(usual || USUAL);
   const [page, setPage] = useState(0);
@@ -422,6 +432,7 @@ function StartQuestions({ hasOpenCode, busy, error, close, start }: { hasOpenCod
         <Milo size={3} move="talk" />
         <div key={page} className="start-page">{pages[page].body}</div>
         {error && <p className="inline-error" role="alert">{error}</p>}
+        {error.startsWith('Choose a project folder') && <Button type="button" onClick={chooseFolder}>Choose a folder</Button>}
         <footer>
           <span className="pips" role="img" aria-label={`Question ${page + 1} of ${pages.length}`}>{pages.map((p, i) => <i key={p.title} className={i === page ? 'is-on' : ''} />)}</span>
           {page > 0 ? <Button type="button" onClick={() => setPage(page - 1)}>Back</Button> : <Button type="button" disabled={busy} onClick={() => go(usual || USUAL)}>{usual ? 'Use my usual answers' : 'Decide for me'}</Button>}
