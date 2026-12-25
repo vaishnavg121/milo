@@ -11,6 +11,33 @@ const CLAUDE_ABOUT: Record<string, { about: string; tier: number }> = {
   haiku: { about: 'The smallest and quickest Claude model: simple, well-described changes.', tier: 1 },
 };
 
+/** What a turn takes of a plan: 0 nothing, 1 little, 2 a normal amount, 3 much, 4 so much that it is a last resort. */
+export type Cost = 0 | 1 | 2 | 3 | 4;
+export const COST_WORDS = ['free', 'low', 'moderate', 'high', 'very high'] as const;
+export function costOf(runtime: AutoRuntime, m: Pick<CliModel, 'id' | 'name' | 'isDefault'>): Cost {
+  if (runtime === 'opencode') return 0;
+  const words = `${m.id} ${m.name}`.replace(/[-_]/g, ' ').toLowerCase();
+  if (runtime === 'claude-code') return /fable/.test(words) ? 4 : /opus/.test(words) ? 3 : /haiku/.test(words) ? 1 : 2;
+  if (/\b(astra|ultra|max|pro)\b/.test(words)) return 4;
+  if (/\b(luna|mini|nano|fast|lite|spark|small)\b/.test(words)) return 1;
+  if (/\bterra\b/.test(words)) return 2;
+  return /\bsol\b/.test(words) || m.isDefault ? 3 : 2;
+}
+
+/** Of one family only the newest version is offered: GPT-6.2-Sol, not also GPT-6-Sol and GPT-5.6-Sol. */
+export function newest<M extends Pick<CliModel, 'id'>>(models: M[]): M[] {
+  const read = (m: M) => /^gpt-(\d+(?:\.\d+)?)-([a-z]+)$/i.exec(m.id);
+  const best = new Map<string, number>();
+  for (const m of models) {
+    const v = read(m);
+    if (v) best.set(v[2], Math.max(best.get(v[2]) || 0, Number(v[1])));
+  }
+  return models.filter((m) => {
+    const v = read(m);
+    return !v || Number(v[1]) === best.get(v[2]);
+  });
+}
+
 export function describeModel(runtime: AutoRuntime, m: CliModel): { about: string; tier: number } {
   if (runtime === 'claude-code') return CLAUDE_ABOUT[m.id] || { about: 'A Claude model.', tier: 2 };
   const small = /\b(mini|nano|fast|lite|spark|small)\b/i.test(`${m.id} ${m.name}`.replace(/[-_]/g, ' '));
@@ -43,7 +70,57 @@ export type AutoTask = {
   problems: string[];
   /** Who did the work so far: a tester is best someone else. */
   builtBy: string[];
+  /** The step shapes the finished product, so a stronger model is worth its price. */
+  matters?: boolean;
+  /** Whoever tried it is not asked again. */
+  other?: boolean;
+  /** How often a model of the highest cost may still be used in this project. */
+  costlyLeft?: number;
 };
+
+/** The points a free model needs before it is trusted with such work. */
+const NEEDS = { easy: 60, normal: 82, hard: 90 };
+/** What is assumed about a model that was never tested. */
+const ASSUMED = [35, 65, 82, 92, 96];
+export const pointsOf = (c: Pick<AutoCandidate, 'points' | 'cost'>) => c.points ?? ASSUMED[c.cost];
+
+/**
+ * The models that fit this task at a sensible price, from which Jev chooses. The cheapest that can do it is the
+ * rule; a stronger one is offered from the start where the finished product gains from it, and takes over after
+ * a fix that did not help. The costliest ones come last, and only a few times in a project.
+ */
+export function shortlist(task: AutoTask, all: AutoCandidate[]): AutoCandidate[] {
+  const costly = (c: AutoCandidate) => c.cost === 4;
+  const plain = all.filter((c) => !costly(c));
+  if (!plain.length) return all;
+  const first = (...groups: AutoCandidate[][]) => groups.find((g) => g.length) || plain;
+  const cost = (...want: number[]) => plain.filter((c) => want.includes(c.cost));
+  const free = (points: number) => plain.filter((c) => c.cost === 0 && pointsOf(c) >= points);
+  /** Among free models alone: the ones near the best. */
+  const bestFree = (from: AutoCandidate[]) => {
+    const top = Math.max(...from.map(pointsOf));
+    return from.filter((c) => pointsOf(c) >= top - 15);
+  };
+  if (plain.every((c) => c.cost === 0) && !all.some(costly)) {
+    const tried = (task.other || task.problems.length > 1) && task.role === 'worker' ? plain.filter((c) => !task.builtBy.includes(`${c.runtime}/${c.model}`)) : plain;
+    const from = tried.length ? tried : plain;
+    return task.role === 'worker' && task.difficulty === 'easy' && !task.matters ? first(from.filter((c) => pointsOf(c) >= NEEDS.easy), bestFree(from)) : bestFree(from);
+  }
+  if (task.role === 'lead') return first(cost(2, 3), cost(1));
+  if (task.role === 'tester') return first([...cost(1, 2), ...free(NEEDS.normal)], cost(3));
+  if (task.other || task.problems.length > 1) {
+    // One fix did not help: someone stronger than whoever tried.
+    const tried = all.filter((c) => task.builtBy.includes(`${c.runtime}/${c.model}`));
+    const reached = Math.max(0, ...tried.map((c) => c.cost));
+    const last = reached >= 3 && (task.costlyLeft ?? 0) > 0 ? all.filter(costly) : [];
+    const fresh = plain.filter((c) => !tried.includes(c));
+    return first(fresh.filter((c) => c.cost > reached), last, fresh.filter((c) => c.cost === reached), fresh);
+  }
+  if (task.difficulty === 'hard') return first(cost(3), cost(2));
+  if (task.matters) return first(cost(2, 3));
+  if (task.difficulty === 'easy') return first(free(NEEDS.easy), cost(1), cost(2));
+  return first([...cost(2), ...free(NEEDS.normal)], cost(3), cost(1));
+}
 type Depth = 'light' | 'normal' | 'deep';
 
 const name = (c: AutoCandidate) => `${autoLabel[c.runtime]} ${c.modelName}`;
@@ -54,13 +131,16 @@ export function ruleScore(task: AutoTask, c: AutoCandidate) {
   const want = task.role === 'lead' || task.difficulty === 'hard' || task.problems.length > 1 ? 3 : task.difficulty === 'easy' ? 2 : 3;
   let score = -Math.abs(c.tier - want);
   score -= (c.usedPercent ?? 40) / 50;
+  score += (pointsOf(c) - 75) / 25;
   score += Math.min(2, c.passed) * 0.3 - c.failed * 0.8;
   if (c.session) score += (c.session.contextPercent ?? 0) > 60 ? -1 : 0.4;
   if (task.role === 'tester' && task.builtBy.some((k) => same(c, k))) score -= 0.7;
   return score;
 }
 
-const depthFor = (task: AutoTask): Depth => (task.role === 'lead' || task.difficulty === 'hard' || task.problems.length ? 'deep' : task.difficulty === 'easy' ? 'light' : 'normal');
+const depthFor = (task: AutoTask): Depth => (task.role === 'lead' || task.difficulty === 'hard' || task.problems.length > 1 ? 'deep' : task.difficulty === 'easy' && !task.matters ? 'light' : 'normal');
+/** More thinking costs more, so simple work never gets the most. */
+const most = (task: AutoTask, depth: Depth): Depth => (depth === 'deep' && task.role === 'worker' && task.difficulty === 'easy' && !task.problems.length ? 'normal' : depth);
 
 /** The nearest thinking level this model really offers; null keeps its own default. */
 export function effortFor(c: Pick<AutoCandidate, 'efforts'>, depth: Depth): string | null {
@@ -71,6 +151,7 @@ export function effortFor(c: Pick<AutoCandidate, 'efforts'>, depth: Depth): stri
 const describe = (c: AutoCandidate) =>
   [
     `${name(c)}. ${c.about}`,
+    `Cost: ${COST_WORDS[c.cost]}. ${c.known}`,
     `Plan usage: ${c.usedPercent === null ? 'not reported' : `${Math.round(c.usedPercent)}% used`}.`,
     c.contextWindow ? `Context window: ${c.contextWindow.toLocaleString('en-US')} tokens.` : '',
     c.session ? `Already knows this work${c.session.contextPercent === null ? '' : `; its context is ${Math.round(c.session.contextPercent)}% full`}.` : 'Starts fresh.',
@@ -84,9 +165,9 @@ const ROLE: Record<AutoTask['role'], string> = {
 };
 
 const CHOOSE: Record<AutoTask['role'], string> = {
-  lead: 'Which option should lead this project from the first talk to the finished product? The lead decides the quality of everything: it understands what the user wants, designs the product and its look, writes detailed prompts for other agents and judges their work. Choose the strongest one for this kind of product, by judgment, design sense and clear writing. Plan usage and context matter only when little is left.',
-  worker: 'Which option should do this task? Weigh the quality the task needs, above all where users see the result, then the plan usage left, the context left and the results so far. Do not spend the largest model on simple work, and do not give work that shapes the look or the core of the product to the smallest one.',
-  tester: 'Which option should test this product? Weigh how carefully it finds real problems, then the plan usage left, the context left and the results so far. Do not spend the largest model on a simple product.',
+  lead: 'Which option should lead this project from the first talk to the finished product? It understands what the user wants, designs the product and its look, writes the prompts for other agents and judges their work, so judgment, design sense and clear writing count most. It has many short turns. Where two would lead equally well, take the one that costs less or has more of its plan left.',
+  worker: 'Which option should do this task? The aim is the best finished product for the least usage. Take the cheapest option that will do this task well at the first try: a failed try costs more than it saves. Take a stronger one where a little more usage clearly improves what the user finally sees and uses. Trust test points and results in this project more than general descriptions, and weigh the plan usage and the context left.',
+  tester: 'Which option should test this product? Weigh how carefully it finds real problems, then its cost, the plan usage left and the results so far. A careful cheap option is better than a costly one.',
 };
 
 export type Evaluate = (input: { requestId: string; state: string; questions: JevQuestions; decisionType: string }) => Promise<JevResult>;
@@ -95,11 +176,12 @@ export class AutoRouter {
   /** `evaluate` is null when there is no Jev key. */
   constructor(private evaluate: () => Evaluate | null) {}
 
-  async pick(task: AutoTask, candidates: AutoCandidate[]): Promise<AutoPick> {
+  async pick(task: AutoTask, offered: AutoCandidate[]): Promise<AutoPick> {
+    const candidates = shortlist(task, offered);
     if (!candidates.length) throw Error('No agent can take this right now.');
     const ranked = candidates.map((c, i) => ({ c, i, score: ruleScore(task, c) })).sort((a, b) => b.score - a.score || a.i - b.i);
     const rules = (why: string): AutoPick => this.result(ranked[0].c, effortFor(ranked[0].c, depthFor(task)), 'rules', why);
-    if (candidates.length === 1) return rules('The only one available right now.');
+    if (candidates.length === 1) return rules(offered.length === 1 ? 'The only one available right now.' : 'The only one that fits this task at a sensible price.');
     const evaluate = this.evaluate();
     if (!evaluate) return rules('Milo’s own rules (no Jev key saved).');
     const keys = new Map(candidates.map((c, i) => [`option-${i + 1}`, c]));
@@ -124,6 +206,7 @@ export class AutoRouter {
       `Role. ${ROLE[task.role]}`,
       `Task: ${task.title}`,
       `Difficulty as the lead sees it: ${task.difficulty}`,
+      task.matters ? 'The lead says that this step decides how good the finished product is.' : '',
       task.detail.slice(0, 6000),
       task.problems.length ? `Problems so far:\n${task.problems.map((p) => `- ${p.slice(0, 800)}`).join('\n')}` : '',
       task.role === 'tester' && task.builtBy.length ? `Built by: ${task.builtBy.join(', ')}. Someone else sees more.` : '',
@@ -143,7 +226,7 @@ export class AutoRouter {
     const best = tie ? order[1] : order[0];
     const thinking = result.answers.thinking;
     const depth: Depth = thinking?.type === 'choice' && ['light', 'normal', 'deep'].includes(thinking.choice) ? (thinking.choice as Depth) : depthFor(task);
-    return this.result(best.c, effortFor(best.c, depth), tie ? 'rules' : 'jev', tie ? `Jev saw almost no difference to ${name(order[0].c)}, so Milo’s own rules chose.` : `Jev’s choice among ${candidates.length} options, ${Math.round(best.p * 100)}% sure.${order[1]?.p ? ` Next was ${name(order[1].c)}, ${Math.round(order[1].p * 100)}%.` : ''}`);
+    return this.result(best.c, effortFor(best.c, most(task, depth)), tie ? 'rules' : 'jev', tie ? `Jev saw almost no difference to ${name(order[0].c)}, so Milo’s own rules chose.` : `Jev’s choice among ${candidates.length} options, ${Math.round(best.p * 100)}% sure.${order[1]?.p ? ` Next was ${name(order[1].c)}, ${Math.round(order[1].p * 100)}%.` : ''}`);
   }
 
   private accountNumber(all: AutoCandidate[], c: AutoCandidate) {
@@ -151,7 +234,7 @@ export class AutoRouter {
   }
 
   private result(c: AutoCandidate, effort: string | null, by: AutoPick['by'], why: string): AutoPick {
-    return { runtime: c.runtime, route: c.route, model: c.model, modelName: c.modelName, effort, by, why };
+    return { runtime: c.runtime, route: c.route, model: c.model, modelName: c.modelName, effort, cost: c.cost, by, why };
   }
 
   /** Is an answer from the user truly needed? Without Jev the lead goes on with an assumption. */

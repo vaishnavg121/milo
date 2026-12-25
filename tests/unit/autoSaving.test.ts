@@ -1,0 +1,191 @@
+// The best result for the least usage: who gets which step, what models are worth, budgets, and short contexts.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { autoPlanSchema, autoReviewSchema, readAnswer, type AutoCandidate, type AutoRun } from '../../src/shared/auto';
+import { costOf, newest, shortlist, type AutoTask } from '../../src/main/autoRouter';
+import { AutoScores, judge, noAnswer } from '../../src/main/autoScores';
+import { overBudget, reading, rise, spend } from '../../src/main/autoBudget';
+import { outline, projectMap } from '../../src/main/autoMap';
+import { autoFixture, json, step, type Turn } from '../support/autoFixture';
+
+const c = (model: string, cost: 0 | 1 | 2 | 3 | 4, points: number | null = null): AutoCandidate => ({ runtime: cost ? 'codex' : 'opencode', route: 'subscription', model, modelName: model, about: '', efforts: ['low', 'high'], tier: cost || 1, usedPercent: null, contextWindow: null, session: null, passed: 0, failed: 0, cost, points, known: '' });
+const task = (extra: Partial<AutoTask> = {}): AutoTask => ({ role: 'worker', title: 't', detail: 'd', difficulty: 'normal', problems: [], builtBy: [], costlyLeft: 2, ...extra });
+const names = (t: AutoTask, all: AutoCandidate[]) => shortlist(t, all).map((x) => x.model).join(' ');
+const team = [c('weak', 0, 30), c('fair', 0, 70), c('good', 0, 88), c('luna', 1), c('terra', 2), c('sol', 3), c('astra', 4)];
+
+test('each step goes to the cheapest models that can do it, and stronger ones take what shapes the result', () => {
+  assert.equal(names(task({ difficulty: 'easy' }), team), 'fair good');
+  assert.equal(names(task(), team), 'terra good');
+  assert.equal(names(task({ difficulty: 'hard' }), team), 'sol');
+  assert.equal(names(task({ matters: true }), team), 'terra sol', 'Jev weighs whether the stronger one is worth it');
+  assert.equal(names(task({ role: 'lead' }), team), 'terra sol');
+  assert.equal(names(task({ role: 'tester' }), team), 'luna terra good');
+  // After a fix that did not help: someone stronger, and the costliest only when Sol failed too.
+  assert.equal(names(task({ problems: ['a', 'b'], builtBy: ['codex/terra'] }), team), 'sol');
+  assert.equal(names(task({ problems: ['a', 'b'], builtBy: ['opencode/good'] }), team), 'luna terra sol');
+  assert.equal(names(task({ problems: ['a', 'b'], builtBy: ['codex/sol'] }), team), 'astra');
+  assert.doesNotMatch(names(task({ problems: ['a', 'b'], builtBy: ['codex/sol'], costlyLeft: 0 }), team), /astra/);
+  // Free models alone: the best of them, and another one after two failures.
+  const free = team.slice(0, 3);
+  assert.equal(names(task(), free), 'good');
+  assert.equal(names(task({ difficulty: 'easy' }), free), 'fair good');
+  assert.equal(names(task({ problems: ['a', 'b'], builtBy: ['opencode/good'] }), free), 'fair');
+  assert.equal(names(task(), [c('astra', 4)]), 'astra', 'the only one there is');
+});
+
+test('what a model costs, and only the newest of a family', () => {
+  const cost = (id: string, runtime: 'codex' | 'claude-code' | 'opencode' = 'codex') => costOf(runtime, { id, name: id, isDefault: false });
+  assert.deepEqual(['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'].map((m) => cost(m)), [4, 3, 2, 1]);
+  assert.deepEqual(['fable', 'opus', 'sonnet', 'haiku'].map((m) => cost(m, 'claude-code')), [4, 3, 2, 1]);
+  assert.equal(cost('nvidia/nemotron-3-ultra', 'opencode'), 0);
+  assert.deepEqual(newest(['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-sol', 'gpt-6-luna', 'other'].map((id) => ({ id }))).map((m) => m.id), ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-luna', 'other']);
+});
+
+test('scores: the tiny test first, then real steps; plan models are tested once', () => {
+  const kept = new Map<string, unknown>();
+  const scores = new AutoScores({ setting: (k: string, d: unknown) => kept.get(k) ?? d, saveSetting: (k: string, v: unknown) => void kept.set(k, v) } as never);
+  assert.equal(scores.points('codex', 'sol'), null);
+  assert.ok(scores.due('codex', 'sol'));
+  scores.tested('codex', 'sol', { ...noAnswer(''), points: 80, at: 0 });
+  assert.ok(!scores.due('codex', 'sol'), 'also years later');
+  scores.tested('opencode', 'a/b', { ...noAnswer(''), points: 80, at: 0 });
+  assert.ok(scores.due('opencode', 'a/b'));
+  scores.tested('opencode', 'silent', noAnswer('silent'));
+  assert.ok(!scores.due('opencode', 'silent') && scores.due('opencode', 'silent', Date.now() + 25 * 3600_000), 'tomorrow it gets another chance');
+  for (let i = 0; i < 4; i++) scores.worked('codex', 'sol', false, 'normal');
+  assert.ok(scores.points('codex', 'sol')! < 50, 'real failures weigh more than a good test');
+  assert.match(scores.words('codex', 'sol'), /80 of 100[\s\S]*0% passed/);
+});
+
+test('the tiny task is measured by Milo, not by what the model says', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'milo-judge-'));
+  const good = `function splitBill(total, people, tip) { if (!Number.isInteger(people) || people < 1 || total < 0 || tip < 0) throw new RangeError('no'); const sum = Math.round(total * (100 + tip) / 100), base = Math.floor(sum / people); return Array.from({ length: people }, (_, i) => base + (i < sum - base * people ? 1 : 0)); }\nif (typeof module !== 'undefined') module.exports = { splitBill };`;
+  const look = async () => ({ text: '', pictures: [], faults: [] as string[] });
+  const said = json({ done: true, files: ['split.js', 'index.html'], note: 'x' });
+  const at = async (name: string, files: Record<string, string>) => {
+    const folder = path.join(root, name);
+    await mkdir(folder);
+    for (const [f, text] of Object.entries(files)) await writeFile(path.join(folder, f), text);
+    return folder;
+  };
+  try {
+    const best = await judge(await at('best', { 'split.js': good, 'index.html': '<p>x' }), said, 41.6, { look });
+    assert.deepEqual([best.points, best.logic, best.page, best.tools, best.answer, best.seconds, best.note], [100, 45, 25, 15, 15, 42, '']);
+    const half = await judge(await at('half', { 'split.js': good.replace('throw new RangeError', 'return ['  + '0]; if (0) throw new RangeError'), 'index.html': '<p>x' }), 'Done! {"done":true,"files":[]}', 9, { look: async () => ({ text: '', pictures: [], faults: ['a', 'b'] }) });
+    assert.ok(half.logic < 45 && half.logic > 20 && half.page === 9 && half.answer === 9, JSON.stringify(half));
+    const none = await judge(await at('none', {}), 'I have written both files.', 5, { look });
+    assert.equal(none.points, 0);
+    assert.match(none.note, /no file was written/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('what a project used is the rise of the limits, also when one starts again in between', () => {
+  const at = (week: number, short: number, reset = 'a') => reading([{ label: '7-day limit', usedPercent: week, resetsAt: 'w' }, { label: '5-hour limit', usedPercent: short, resetsAt: reset }]);
+  assert.deepEqual(rise(at(10, 40), at(12, 47)), { week: 2, short: 7 });
+  assert.deepEqual(rise(at(10, 90), at(12, 5, 'b')), { week: 2, short: 5 });
+  assert.deepEqual(rise({}, at(12, 5)), { week: null, short: null }, 'seen for the first time');
+  const run = { options: { budget: 10 } } as AutoRun;
+  assert.ok(!overBudget(run, 'codex'));
+  for (let i = 0; i < 3; i++) spend(run, 'codex', 3, 1000);
+  assert.deepEqual(run.spent!.codex, { week: 9, turns: 3, tokens: 3000, known: true });
+  assert.ok(overBudget(run, 'codex'), 'one more turn would go over');
+  assert.ok(!overBudget({ ...run, options: { ...run.options, budget: 0 } }, 'codex'));
+});
+
+test('the map names what is in each file, and stays short', async () => {
+  assert.deepEqual(outline('a.js', 'export function one() {}\nconst two = 2;\n  const inner = 1;\nexport default class Three {}'), ['one', 'two', 'Three']);
+  assert.deepEqual(outline('a.html', '<main id="app"><p id=\'x\'>'), ['#app', '#x']);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'milo-map-'));
+  try {
+    for (let i = 0; i < 60; i++) await writeFile(path.join(root, `file-${i}.js`), Array.from({ length: 50 }, (_, n) => `function name${i}_${n}() {}`).join('\n'));
+    const map = await projectMap(root);
+    assert.ok(map.length <= 5000 && map.includes('file-59.js') && map.includes('file-0.js (50 lines): name0_0'), String(map.length));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a clear decision is not refused over parts it does not need', () => {
+  const read = (v: object) => readAnswer(JSON.stringify(v), autoReviewSchema);
+  const accepted = read({ verdict: 'Accepted', reason: 'Good.', prompt: '', steps: [], checks: [], assumptions: [], ask: { reason: '', question: '' }, howToRun: null });
+  assert.ok(accepted.ok && accepted.value.verdict === 'accept' && !accepted.value.steps && !accepted.value.ask, JSON.stringify(accepted));
+  assert.ok(read({ verdict: 'accept', steps: [{ title: 'half' }] }).ok);
+  const replan = read({ verdict: 'replan', steps: [{ title: 'half' }] });
+  assert.ok(!replan.ok && /steps/.test(replan.error), 'what it does need is still checked');
+  const plan = readAnswer(JSON.stringify({ summary: 's', steps: [{ ...step('a'), files: ['./a.js'], after: 'none', matters: 'yes' }], features: 'one', acceptance: [] }), autoPlanSchema);
+  assert.ok(plan.ok && plan.value.features!.length === 1 && plan.value.steps![0].files![0] === './a.js' && !plan.value.steps![0].after);
+});
+
+const works = json({ works: true, summary: 'ok', issues: [] });
+const pass = (t: Turn) => writeFile(path.join(t.folder, 'a.test.js'), "require('node:test')('a', () => {});").then(() => 'Done.');
+const lead = (t: Turn, ...steps: string[]) => (/# Now: plan/.test(t.text) ? json({ summary: 'S', steps: steps.map((s) => step(s)), prompt: 'PROMPT' }) : json({ verdict: 'accept', reason: 'ok' }));
+
+test('a step that changes nothing in the product is not done, whatever anyone says', async () => {
+  const f = await autoFixture((t) => (t.role === 'lead' ? lead(t, 'one') : t.role === 'tester' ? works : pass(t).then(() => ({ text: 'All done.', files: ['a.test.js', 'notes.md'] }))));
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'needs-you');
+    assert.match(run.note, /The step changed the project/);
+    const workers = f.turns.filter((t) => t.role === 'worker');
+    assert.match(workers[1].text, /PROMPT[\s\S]*No file of the product was changed/, 'the whole task goes to the next one');
+    assert.notEqual(workers[1].model, workers[0].model);
+  } finally {
+    await f.close();
+  }
+});
+
+test('nobody judges their own work, and before the budget is gone the user is asked', async () => {
+  let week = 20;
+  const f = await autoFixture((t) => {
+    week += 3;
+    f.state.limits['codex:subscription'] = [{ label: '7-day limit', usedPercent: week, resetsAt: null }];
+    return t.role === 'lead' ? lead(t, 'one', 'two', 'three', 'four') : t.role === 'tester' ? works : pass(t);
+  });
+  try {
+    f.state.signedIn['claude-code'] = false;
+    f.state.limits['codex:subscription'] = [{ label: '7-day limit', usedPercent: week, resetsAt: null }];
+    f.auto.start(f.chatId, 'x', { installs: false, budget: 15 });
+    const run = await f.until('needs-you', 'finished', 'paused');
+    assert.equal(run.awaiting, 'budget', run.note);
+    assert.ok(run.spent!.codex!.week <= 15 && run.spent!.codex!.week >= 9, JSON.stringify(run.spent));
+    assert.ok(run.steps.some((s) => s.status === 'done') && run.steps.some((s) => s.status === 'waiting'), 'what is done stays, the rest waits');
+    f.auto.say(f.chatId, 'Make it blue.');
+    assert.equal(f.run().awaiting, 'budget', 'words do not spend anything');
+    f.auto.budget(f.chatId, 100);
+    const done = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(done.status, 'finished', done.note);
+    assert.equal(done.steps.filter((s) => s.kind === 'build' && s.status === 'done').length, 4);
+    assert.ok(f.turns.some((t) => t.role === 'lead' && /Make it blue/.test(t.text)));
+    for (const s of done.steps.filter((x) => x.kind === 'build')) assert.notEqual(s.attempts.at(-1)!.pick.model, done.lead!.model);
+  } finally {
+    await f.close();
+  }
+});
+
+test('models are tried once on the tiny task, the costliest never, and the free ones beside the project', async () => {
+  const tryouts = await mkdtemp(path.join(os.tmpdir(), 'milo-tryouts-'));
+  const asked: string[] = [];
+  const f = await autoFixture((t) => (/Build a very small web page/.test(t.text) ? `${asked.push(t.model) && ''}no` : t.role === 'lead' ? lead(t, 'one') : t.role === 'tester' ? works : pass(t)), null, { tryouts });
+  try {
+    f.state.models = (r) => (r === 'codex' ? ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna'].map((id) => ({ id, name: id, efforts: ['low'] })) : [{ id: 'sonnet', name: 'Sonnet', efforts: [] }]);
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.deepEqual(asked.sort(), ['gpt-6-luna', 'gpt-6.2-sol', 'sonnet']);
+    assert.ok(run.log.some((l) => /Small test: Codex gpt-6\.2-sol \(low\) got 0 of 100/.test(l.text)), run.log.map((l) => l.text).join('\n'));
+    assert.ok(!existsSync(path.join(f.folder, 'plan-1')), 'nothing of it is in the project');
+    f.auto.say(f.chatId, 'Again.');
+    await f.until('finished', 'needs-you', 'paused');
+    assert.equal(asked.length, 3);
+  } finally {
+    await f.close();
+    await rm(tryouts, { recursive: true, force: true });
+  }
+});

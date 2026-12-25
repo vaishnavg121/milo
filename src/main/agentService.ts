@@ -2012,6 +2012,56 @@ export class AgentService {
     );
     return quick;
   }
+  /**
+   * Gives several models the same small task at once, each in a folder of its own. They may read and write there and
+   * nothing else: no commands, no other folder, no network tools. Returns what each one said, and how long it took.
+   */
+  async tryout(jobs: { providerId: string; id: string; folder: string }[], text: string, limitMs: number, stop?: AbortSignal): Promise<Map<string, { text: string; seconds: number; error: string }>> {
+    const client = this.ready();
+    const agent = this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id;
+    const results = new Map<string, { text: string; seconds: number; error: string }>();
+    const allow = ['read', 'glob', 'grep', 'edit'].map((action) => ({ action, resource: '*', effect: 'allow' as const }));
+    const outside = ['read', 'edit'].flatMap((action) => ['../*', '*/../*', '/*', '?:/*', '.git/*', '*.env', '*.env.*', 'opencode.json*', '.opencode/*'].map((resource) => ({ action, resource, effect: 'deny' as const })));
+    const one = async (job: (typeof jobs)[number]) => {
+      const started = Date.now();
+      const signal = AbortSignal.any([AbortSignal.timeout(limitMs), ...(stop ? [stop] : [])]);
+      const end = (said: string, error: string) => void results.set(`${job.providerId}/${job.id}`, { text: said, seconds: (Date.now() - started) / 1000, error });
+      let sessionID = '';
+      try {
+        const remote = await client.session.create({ location: { directory: job.folder }, title: 'Milo model test', agent, model: { providerID: job.providerId, id: job.id }, permissions: [{ action: '*', resource: '*', effect: 'deny' }, ...allow, { action: 'external_directory', resource: '*', effect: 'deny' }, ...outside] });
+        sessionID = remote.id;
+        await client.session.prompt({ sessionID, text }, { signal });
+        for (let quiet = 0; ; ) {
+          await new Promise((r) => setTimeout(r, 500));
+          signal.throwIfAborted();
+          const active = await client.session.active({ signal });
+          // Just after the prompt it is not listed yet, and between two answers it can be missing for a moment.
+          quiet = active[sessionID] ? 0 : quiet + 1;
+          if (quiet < 4) continue;
+          const list = await client.message.list({ sessionID, limit: 20, order: 'desc' }, { signal });
+          const said = list.data.filter((x) => x.type === 'assistant');
+          if (!said.length && quiet < 20) continue;
+          const failed = said.find((x) => x.error)?.error as { message?: string } | undefined;
+          const words = said.map((x) => x.content.map((p) => (p.type === 'text' ? p.text : '')).join('')).find((t) => t.trim()) || '';
+          return end(words, words ? '' : failed?.message || 'It gave no answer.');
+        }
+      } catch (e) {
+        end('', signal.aborted ? 'It did not finish in time.' : (e as Error).message);
+      } finally {
+        if (sessionID) {
+          await client.session.interrupt({ sessionID, resume: false }).catch(() => {});
+          await client.session.remove({ sessionID }).catch(() => {});
+        }
+      }
+    };
+    // Free services count requests per minute, so only a few of one service work at the same time.
+    const services = new Map<string, typeof jobs>();
+    for (const j of jobs) services.set(j.providerId, [...(services.get(j.providerId) || []), j]);
+    await Promise.all([...services.values()].flatMap((queue) => [0, 1, 2].map(async () => {
+      for (let job = queue.shift(); job && !stop?.aborted; job = queue.shift()) await one(job);
+    })));
+    return results;
+  }
   async forgetChat(chatId: string) {
     if (this.selected?.chatId !== chatId) return;
     await this.disconnect();

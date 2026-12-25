@@ -14,7 +14,7 @@ export function prototypePage(root: string): string | null {
 }
 
 /** `faults`: what is wrong with the page whoever judges its look. Milo measured each one. */
-export type PageLook = { text: string; pictures: string[]; faults: string[] };
+export type PageLook = { text: string; pictures: string[]; faults: string[]; /** Parts that are only announced: fine while later steps build them, a fault in a finished product. */ unfinished?: string[] };
 /** Milo's own folder in the project; its ignore file keeps it out of Git. */
 export const LOOKS = '.milo';
 const SECTIONS = 5;
@@ -29,7 +29,8 @@ const SIZES = [{ name: 'desktop', width: 1280, height: 800 }, { name: 'phone', w
 const OVERLAPS = `(() => {
   const parts = [];
   const layer = (e) => e.closest('dialog,[role=dialog],[role=alert],[role=status],[role=tooltip],[popover]');
-  const floats = (e) => { for (; e && e !== document.body; e = e.parentElement) if (/fixed|sticky/.test(getComputedStyle(e).position)) return true; return false; };
+  // A bar that stays in place may cover what scrolls below it. At the top of the page, and within itself, nothing may be covered.
+  const floats = (e) => { for (; e && e !== document.body; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === 'fixed' || p === 'sticky') return { root: e, rests: p === 'sticky' || (e.getBoundingClientRect().top <= 1 && e.getBoundingClientRect().height < innerHeight / 3) }; } return null; };
   const drawn = (e, x, y) => {
     for (; e && e !== document.body; e = e.parentElement) {
       const r = e.getBoundingClientRect();
@@ -48,16 +49,17 @@ const OVERLAPS = `(() => {
     if (!box && e.closest(control)) continue;
     const texts = [...e.childNodes].filter((n) => n.nodeType === 3 && n.data.trim());
     if (!box && !texts.length) continue;
-    if (floats(e)) continue;
+    const bar = floats(e);
     const name = (box ? e.innerText || e.getAttribute('aria-label') || e.placeholder || e.tagName.toLowerCase() : texts.map((n) => n.data).join(' ')).trim().replace(/\\s+/g, ' ').slice(0, 50);
     const range = document.createRange();
     const rects = box ? [e.getBoundingClientRect()] : texts.flatMap((n) => (range.selectNodeContents(n), [...range.getClientRects()]));
-    for (const r of rects) if (r.width > 4 && r.height > 4) parts.push({ e, name, box, r, layer: layer(e) });
+    for (const r of rects) if (r.width > 4 && r.height > 4) parts.push({ e, name, box, r, bar, layer: layer(e) });
   }
   const found = new Set();
   for (let i = 0; i < parts.length && found.size < 6; i++) for (let k = i + 1; k < parts.length && found.size < 6; k++) {
     const a = parts[i], b = parts[k];
     if (a.e === b.e || a.layer !== b.layer || a.e.contains(b.e) || b.e.contains(a.e)) continue;
+    if (a.bar?.root !== b.bar?.root && (scrollY > 0 || !(a.bar?.rests ?? true) || !(b.bar?.rests ?? true))) continue;
     const left = Math.max(a.r.left, b.r.left), right = Math.min(a.r.right, b.r.right), top = Math.max(a.r.top, b.r.top), bottom = Math.min(a.r.bottom, b.r.bottom);
     if (right - left < 6 || bottom - top < 0.4 * Math.min(a.r.height, b.r.height)) continue;
     if ((a.box || b.box) && (a.e.closest('label') || b.e.closest('label'))) continue;
@@ -71,6 +73,34 @@ const OVERLAPS = `(() => {
   }
   return [...found];
 })()`;
+
+/** Headings, labels and controls that end at an edge in the middle of a word. Runs in the page. */
+const CUT = `(() => {
+  const found = new Set();
+  for (const e of document.querySelectorAll('h1,h2,h3,button,label,nav a,[role=tab],th')) {
+    if (found.size >= 5) break;
+    if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || e.closest('[aria-hidden=true]')) continue;
+    const name = e.innerText.trim().replace(/\\s+/g, ' ').slice(0, 50);
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    const r = range.getBoundingClientRect();
+    if (!name || r.width < 8 || r.height < 6) continue;
+    let left = 0, right = innerWidth, scrolls = false, dots = false;
+    for (let p = e; p && p !== document.documentElement; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.textOverflow === 'ellipsis') dots = true;
+      if (/auto|scroll/.test(s.overflowX)) { scrolls = true; break; }
+      if (/hidden|clip/.test(s.overflowX) && p !== document.body) { const b = p.getBoundingClientRect(); left = Math.max(left, b.left); right = Math.min(right, b.right); }
+    }
+    if (scrolls || dots || right - left < 8) continue;
+    const seen = Math.min(r.right, right) - Math.max(r.left, left);
+    // Wholly outside is hidden on purpose, such as a link for screen readers.
+    if (seen > 8 && r.width - seen > 6) found.add('“' + name + '”');
+  }
+  return [...found];
+})()`;
+/** Words of a section that is only announced. */
+const LATER = /\b(coming soon|under construction|not (yet )?implemented|placeholder|will (appear|go|be (shown|added|here|available)) here|to be (done|added)|lorem ipsum)\b/i;
 
 /** The page's own tabs and menu entries, by their words. Runs in the page. */
 const MENU = `(() => {
@@ -86,9 +116,10 @@ const MENU = `(() => {
 /**
  * Opens the page once, unseen, the way the user will: from its file. Agents have no browser, so the lead and
  * the final tester get what happened, with pictures of the page on a desktop and on a phone. The page runs without Node, without permissions and with storage
- * that is thrown away, and it reaches no file outside the project.
+ * that is thrown away, and it reaches no file outside the project. `quick` only opens it at both sizes.
  */
-export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook | null> {
+export async function lookAtPage(root: string, quick = false): Promise<PageLook | null> {
+  const waitMs = quick ? 700 : 2500;
   const page = prototypePage(root);
   if (!page) return null;
   const { BrowserWindow, session } = await import('electron');
@@ -142,6 +173,8 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
     const pictures: string[] = [];
     const wide: string[] = [];
     const overlaps: string[] = [];
+    const cut: string[] = [];
+    const unfinished: string[] = [];
     const sections: string[] = [];
     const labels: string[] = [];
     const thin: string[] = [];
@@ -168,6 +201,9 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
         const large = words.get(where) || 0;
         if (kind === 'phone' && large > 60 && here < large / 4) poor.push({ where, large });
         words.set(where, here);
+        for (const label of await run<string[]>(CUT)) cut.push(`On a ${kind}, on ${where}, ${label} is cut off at the edge.`);
+        const later = kind === 'desktop' ? LATER.exec(await run<string>('document.body.innerText')) : null;
+        if (later) unfinished.push(`${where[0].toUpperCase()}${where.slice(1)} still says “${later[0]}”.`);
         for (const pair of await run<string[]>(OVERLAPS)) overlaps.push(`On a ${kind}, on ${where}: ${pair}`);
         const image = await Promise.race([web.capturePage(), late]);
         if (bare) await web.removeInsertedCSS(bare);
@@ -179,7 +215,7 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
       };
       await take(SIZES[0], '', 'the page');
       // What sits behind the page's own tabs and menu, too: a broken section is not seen from the first one.
-      const names = await run<string[]>(`[...${MENU}.keys()]`);
+      const names = quick ? [] : await run<string[]>(`[...${MENU}.keys()]`);
       let before = await run<string>('document.body.innerText');
       for (const label of names) {
         if (labels.length >= SECTIONS) break;
@@ -225,7 +261,7 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
       window.setContentSize(desktop.width, desktop.height);
     } catch {}
     const broken = [...new Set(problems)];
-    try {
+    if (!quick) try {
       used = await tryPage({
         run: (code) => Promise.race([web.executeJavaScript(code, true), limit(8_000)]),
         open: async (fresh) => {
@@ -241,12 +277,13 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
       }, labels, Date.now() + USE_MS);
     } catch {}
     const lies = [...new Set(overlaps)].slice(0, 12).map((o) => `Lying on top of each other. ${o}`);
-    const faults = [...styles, ...broken, ...wide, ...thin, ...lies, ...used.faults].slice(0, 25);
-    return { pictures, faults, text: [
+    const faults = [...styles, ...broken, ...wide, ...thin, ...new Set(cut), ...lies, ...used.faults].slice(0, 25);
+    return { pictures, faults, unfinished: [...new Set(unfinished)], text: [
       `Milo opened ${path.relative(root, page).replaceAll('\\', '/')} as a file in a browser window of 1280 by 800.`,
       `Title: ${seen.title || '(none)'}. Buttons, fields and links: ${seen.controls}.`,
       faults.length ? `Faults that Milo measured. They are real, so each one has to be fixed:\n${faults.map((f) => `- ${f}`).join('\n')}` : 'Milo measured no faults.',
       used.tried ? `Milo clicked ${used.tried} buttons in a copy of the page’s data, and filled in and saved the forms they open.` : '',
+      unfinished.length ? `Only announced so far:\n${[...new Set(unfinished)].map((u) => `- ${u}`).join('\n')}` : '',
       away.size || used.notes.length ? `To look at, as it may be meant so:\n${[...away].slice(0, 5).concat(used.notes).map((f) => `- ${f}`).join('\n')}` : '',
       seen.text.trim() ? `Visible text before any click:\n${seen.text.trim()}` : 'The page shows no text.',
       ...sections,

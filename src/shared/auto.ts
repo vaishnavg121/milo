@@ -23,7 +23,9 @@ export const AUTO_LIMITS = {
   turns: 80,
   steps: 16,
   /** Design rounds over the built prototype, before the final test. */
-  polishRounds: 2,
+  polishRounds: 1,
+  /** Turns of the costliest models in one project. */
+  costly: 2,
   /** One agent turn, however busy it looks. */
   turnMs: 45 * 60_000,
   checkMs: 5 * 60_000,
@@ -39,8 +41,35 @@ export const autoStepSchema = z.object({
   goal: line(4000),
   difficulty: z.enum(['easy', 'normal', 'hard']).catch('normal'),
   checks: z.array(autoCheckSchema).min(1).max(8),
+  /** The files only this step writes. Steps with separate files can run at the same time. */
+  files: z.array(line(300)).max(40).nullish().catch(null),
+  /** Numbers of the steps, from 1, that have to be finished first. Left out: all earlier ones. */
+  after: z.array(z.number().int().min(1).max(40)).max(20).nullish().catch(null),
+  /** It decides how good the finished product looks or works, so a stronger model is worth its price. */
+  matters: z.boolean().nullish().catch(null),
 });
 const steps = z.array(autoStepSchema).min(1).max(AUTO_LIMITS.steps);
+const VERDICTS: Record<string, string> = { accepted: 'accept', approve: 'accept', approved: 'accept', pass: 'accept', fixes: 'fix', improvements: 'improve' };
+/**
+ * A clear decision is not refused over parts it does not need: empty lists and nulls count as left out, and an
+ * "accept" or a "fix" needs no steps, whatever stands there.
+ */
+const tidy = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    const v = Object.fromEntries(Object.entries(value).filter(([, x]) => x !== null && !(Array.isArray(x) && !x.length) && !(typeof x === 'string' && !x.trim())));
+    if (typeof v.verdict === 'string') {
+      const word = v.verdict.trim().toLowerCase();
+      v.verdict = VERDICTS[word] || word;
+    }
+    // {"reason": "", "question": ""} asks nothing.
+    if (v.ask && !(typeof v.ask === 'object' && String((v.ask as { question?: unknown }).question || '').trim())) delete v.ask;
+    if (v.verdict === 'accept' || v.verdict === 'fix') delete v.steps;
+    if (v.checks && !z.array(autoCheckSchema).min(1).max(8).safeParse(v.checks).success) delete v.checks;
+    if (v.verdict === 'fix') delete v.checks;
+    for (const key of ['assumptions', 'features', 'acceptance']) if (typeof v[key] === 'string') v[key] = [v[key]];
+    return v;
+  }, schema);
 /** Why the lead cannot go on alone. Only `unclear` can be answered with an assumption. */
 export const ASK_REASONS = ['secret', 'payment', 'account', 'publish', 'delete', 'unclear'] as const;
 const ask = z.object({ reason: z.enum(ASK_REASONS), question: line(2000) });
@@ -53,7 +82,7 @@ export const autoTalkSchema = z.object({
   /** The user asked for the plan, so there is nothing more to talk about. */
   ready: z.boolean().catch(false).default(false),
 });
-export const autoPlanSchema = z.object({
+export const autoPlanSchema = tidy(z.object({
   ask: ask.nullish(),
   /** A direct word to the user, when they asked something about the plan. */
   message: z.string().trim().max(6000).nullish(),
@@ -70,8 +99,8 @@ export const autoPlanSchema = z.object({
   steps: steps.nullish(),
   /** The full prompt for the first step. */
   prompt: z.string().trim().max(40_000).nullish(),
-});
-export const autoReviewSchema = z.object({
+}));
+export const autoReviewSchema = tidy(z.object({
   ask: ask.nullish(),
   verdict: z.enum(['accept', 'fix', 'replan']).nullish(),
   reason: z.string().trim().max(2000).default(''),
@@ -83,16 +112,16 @@ export const autoReviewSchema = z.object({
   checks: z.array(autoCheckSchema).min(1).max(8).nullish(),
   assumptions: z.array(line(600)).max(20).nullish(),
   howToRun: z.string().trim().max(2000).nullish(),
-});
+}));
 /** The lead's look at the whole prototype before the final test. */
-export const autoPolishSchema = z.object({
+export const autoPolishSchema = tidy(z.object({
   ask: ask.nullish(),
   verdict: z.enum(['good', 'improve']).nullish(),
   reason: z.string().trim().max(3000).default(''),
   title: z.string().trim().max(200).nullish(),
   goal: z.string().trim().max(4000).nullish(),
   prompt: z.string().trim().max(40_000).nullish(),
-});
+}));
 export const autoTestSchema = z.object({
   works: z.boolean(),
   summary: z.string().trim().max(4000).default(''),
@@ -129,6 +158,12 @@ export type AutoCandidate = {
   session: { chatId: string; contextPercent: number | null } | null;
   passed: number;
   failed: number;
+  /** 0 (free) to 4 (a last resort): what a turn takes of a plan. */
+  cost: 0 | 1 | 2 | 3 | 4;
+  /** 0 to 100 from Milo's small test and real steps; null when nothing is known. */
+  points: number | null;
+  /** The same in words. */
+  known: string;
 };
 export type AutoPick = {
   runtime: AutoRuntime;
@@ -136,6 +171,7 @@ export type AutoPick = {
   model: string;
   modelName: string;
   effort: string | null;
+  cost?: 0 | 1 | 2 | 3 | 4;
   by: 'jev' | 'rules';
   /** Plain words for the user. */
   why: string;
@@ -155,6 +191,8 @@ export type AutoAttempt = {
   /** Ended by a limit, a pause or a lost connection: it says nothing about the work and is not counted. */
   interrupted: boolean;
   checks: AutoCheckResult[];
+  /** What the turn used, as far as the agent reports it: tokens, and percent of the week's plan. */
+  used?: { tokens: number | null; week: number | null };
 };
 export type AutoStep = {
   id: string;
@@ -163,6 +201,10 @@ export type AutoStep = {
   difficulty: 'easy' | 'normal' | 'hard';
   checks: AutoCheck[];
   kind: 'build' | 'test';
+  files?: string[];
+  /** Steps that have to be finished first. Missing in projects of an earlier version: all before it. */
+  after?: string[];
+  matters?: boolean;
   /** How often this part of the work was planned again. */
   replanned: number;
   status: 'waiting' | 'working' | 'done' | 'failed' | 'replaced';
@@ -189,7 +231,11 @@ export type AutoOptions = {
   free?: boolean;
   /** Save each finished step in the project's Git history, on this computer only. */
   git?: boolean;
+  /** Percent of a week's plan this project may use, of each service. Milo asks before it goes over. Missing or 0: no limit. */
+  budget?: number;
 };
+/** The usual allowance; the user can change it before the start and while it runs. */
+export const AUTO_BUDGET = 15;
 /** A file the user gave, as a copy in the project folder, where every agent can read it. */
 export type AutoReference = { name: string; path: string; kind: string };
 export type AutoRun = {
@@ -203,7 +249,15 @@ export type AutoRun = {
   excluded: string[];
   /** How often each fault of the page came back after work on it. One that stays is reported, and holds up nothing. */
   faultSeen?: Record<string, number>;
+  /** How many attempts there were when Milo last counted the faults. */
+  faultsAt?: number;
   stuck?: string[];
+  /** What the project used of each service. */
+  spent?: Partial<Record<AutoRuntime, { week: number; turns: number; tokens: number; /** The service reports its weekly limit. */ known: boolean }>>;
+  /** The models were given their tiny task. */
+  tried?: boolean;
+  /** Turns of the costliest models so far. */
+  costly?: number;
   /** When and how often a model gave no answer: it comes back after a while. */
   failures?: Record<string, { at: number; times: number }>;
   status: AutoStatus;
@@ -236,7 +290,7 @@ export type AutoRun = {
   /** What the last final test could not try. */
   untested?: string[];
   /** What the lead waits for from the user: an answer, or a yes to the plan. */
-  awaiting?: 'reply' | 'approval' | null;
+  awaiting?: 'reply' | 'approval' | 'budget' | null;
   approved?: boolean;
   /** The talk with the user before the plan, for a new lead. */
   discussion?: { by: 'user' | 'lead'; text: string }[];
@@ -266,18 +320,22 @@ export type AutoAgent = {
 export type AutoLive = {
   runtime: AutoRuntime;
   chatId: string;
-  role: 'lead' | 'worker' | 'tester';
+  role: 'lead' | 'worker' | 'tester' | 'tryout';
+  model: string;
+  /** The step it works on. */
+  stepId: string | null;
   who: string;
   startedAt: string;
   doing: string;
   /** What it did before that, newest first. */
   before: string[];
 };
-/** What the Auto screen shows: the run, and what its agent is doing now. */
+/** What the Auto screen shows: the run, and what its agents are doing now. */
 export type AutoView = {
   open: boolean;
   run: AutoRun | null;
-  live: AutoLive | null;
+  /** Every agent at work right now. */
+  live: AutoLive[];
   /** The check Milo is running itself. */
   checking: { command: string; output: string; startedAt: string } | null;
   /** The project has a page that Milo's browser can show. */
@@ -304,6 +362,8 @@ export interface AutoOperations {
   'auto.resume': { input: { chatId: string }; output: AutoView };
   /** Use only this account of an agent (null: Jev picks). Only the user changes this, never a limit. */
   'auto.account': { input: { chatId: string; runtime: AutoRuntime; route: CliRoute | null }; output: AutoView };
+  /** More of the plan for this project, or on with free models only. */
+  'auto.budget': { input: { chatId: string; budget: number | 'free' }; output: AutoView };
   'auto.stop': { input: { chatId: string }; output: AutoView };
 }
 

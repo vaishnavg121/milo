@@ -1123,6 +1123,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.looks': return auto.looks(input.chatId);
     case 'auto.pause': return auto.pause(input.chatId);
     case 'auto.resume': return auto.resume(input.chatId);
+    case 'auto.budget': return auto.budget(input.chatId, input.budget);
     case 'auto.stop': return auto.stop(input.chatId);
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
@@ -1587,6 +1588,7 @@ if (ownInstance)
         jev: () => (jev.status().keyPresent ? (input) => jev.evaluate(input) : null),
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
         look: lookAtPage,
+        tryouts: join(app.getPath('userData'), 'model-tests'),
         // Made later than this service, so it is looked up when it is used.
         attachments: { copyInto: (...a) => attachments.copyInto(...a), sentWith: (...a) => attachments.sentWith(...a) },
         show: async (chatId, page, open) => {

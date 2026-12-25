@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
 import type { AgentModel } from '../shared/agent';
 import type { AutoRuntime } from '../shared/auto';
 import type { ConnectionIssue } from '../shared/connections';
@@ -21,8 +23,14 @@ const SILENT_MS = 2 * 60_000;
 /** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
 const ANSWER_MS = 20_000;
 const ANSWER_VALID_MS = 30 * 60_000;
-const MOST_ASKED = 16;
-const MOST_MODELS = 6;
+const MOST_ASKED = 40;
+const MOST_MODELS = 24;
+/** So many models are asked for a sign of life at once: more run into the limits of a free service. */
+const AT_ONCE = 8;
+/** The tiny task takes a quick model half a minute. */
+const TRYOUT_MS = 4 * 60_000;
+/** Models that look at pictures or judge texts, and do no work. */
+const NO_AGENT = /\b(safety|guard|embed(ding)?|rerank|reward|ocr|tts|asr|translate)\b/i;
 
 type Cli = Pick<CliRuntimeService, 'status' | 'models' | 'namedAccounts' | 'sendAndWait' | 'stop' | 'live'>;
 /** What Auto Mode needs from any agent. Codex and Claude Code answer through CliRuntimeService. */
@@ -34,6 +42,8 @@ export type AutoAgents = {
   sendAndWait: (runtime: AutoRuntime, chatId: string, text: string) => Promise<TurnResult>;
   stop: (chatId: string, reason: string) => Promise<unknown>;
   live: (chatId: string) => { doing: string | null } | null;
+  /** The tiny test for free models. */
+  tryout?: AutoOpenCode['tryout'];
 };
 
 /**
@@ -43,7 +53,7 @@ export type AutoAgents = {
 export function freeModels(models: AgentModel[]): AgentModel[] {
   const rank = (m: AgentModel) => (m.favorite ? 4 : 0) + (m.recentAt ? 2 : 0) + (m.readiness === 'VERIFIED' ? 2 : 0) + Math.min(1, (m.contextLimit || 0) / 1_000_000);
   return models
-    .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && m.inputCost === 0 && m.outputCost === 0 && ['CONFIGURED', 'VERIFIED'].includes(m.readiness) && m.capabilities.tools === true && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
+    .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && m.inputCost === 0 && m.outputCost === 0 && ['CONFIGURED', 'VERIFIED'].includes(m.readiness) && m.capabilities.tools === true && !NO_AGENT.test(`${m.id} ${m.name}`.replace(/[-_/]/g, ' ')) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
     .sort((a, b) => rank(b) - rank(a))
     .slice(0, MOST_ASKED);
 }
@@ -113,8 +123,11 @@ export class AutoOpenCode {
     const key = (m: AgentModel) => `${m.providerId}/${m.id}`;
     const unknown = free.filter((m) => !(Date.now() - (this.asked.get(key(m))?.at ?? 0) < ANSWER_VALID_MS));
     if (unknown.length) {
-      const quick = await agent.answering(this.workspaceId, unknown, ANSWER_MS);
-      for (const m of unknown) this.asked.set(key(m), { at: Date.now(), answers: quick.has(key(m)) });
+      for (let i = 0; i < unknown.length; i += AT_ONCE) {
+        const some = unknown.slice(i, i + AT_ONCE);
+        const quick = await agent.answering(this.workspaceId, some, ANSWER_MS);
+        for (const m of some) this.asked.set(key(m), { at: Date.now(), answers: quick.has(key(m)) });
+      }
     }
     free = free.filter((m) => this.asked.get(key(m))!.answers).slice(0, MOST_MODELS);
     if (!free.length) throw Error('None of the free models connected in OpenCode answered just now.');
@@ -128,6 +141,35 @@ export class AutoOpenCode {
       images: false,
       contextWindow: m.contextLimit,
     })) as CliModel[];
+  }
+
+  /**
+   * The tiny task for every free model that `due` names, each in a folder of its own under `base`. It uses a second
+   * OpenCode program that ends with the test, so a project can go on meanwhile.
+   */
+  async tryout(base: string, text: string, due: (model: string) => boolean, stop?: AbortSignal): Promise<{ model: string; name: string; folder: string; text: string; seconds: number; error: string }[]> {
+    const id = `auto-tryout-${createHash('sha256').update(base).digest('hex').slice(0, 16)}`;
+    const state = { recent: [{ id, path: base, name: 'Model test', openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
+    const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
+    const agent = new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, undefined, { unattended: () => null });
+    try {
+      await agent.connect(id);
+      let free: AgentModel[] = [];
+      for (let tries = 0; !free.length && tries < 5; tries++) {
+        await new Promise((r) => setTimeout(r, 800));
+        free = freeModels((await agent.connect(id)).catalogue.models);
+      }
+      const wanted = free.filter((m) => due(`${m.providerId}/${m.id}`));
+      const jobs = await Promise.all(wanted.map(async (m, i) => {
+        const folder = path.join(base, `model-${i + 1}`);
+        await mkdir(folder, { recursive: true });
+        return { providerId: m.providerId, id: m.id, name: m.name, folder };
+      }));
+      const said = await agent.tryout(jobs, text, TRYOUT_MS, stop);
+      return jobs.filter((j) => said.has(`${j.providerId}/${j.id}`)).map((j) => ({ model: `${j.providerId}/${j.id}`, name: j.name, folder: j.folder, ...said.get(`${j.providerId}/${j.id}`)! }));
+    } finally {
+      await agent.disconnect().catch(() => {});
+    }
   }
 
   busy(chatId: string) {
@@ -256,5 +298,6 @@ export function autoAgents(cli: Cli, openCode: AutoOpenCode): AutoAgents {
     sendAndWait: (runtime, chatId, text) => (runtime === 'opencode' ? openCode.sendAndWait(chatId, text) : cli.sendAndWait(runtime, chatId, text)),
     stop: async (chatId, reason) => void (await Promise.all([openCode.stop(chatId, reason), cli.stop(chatId, reason)])),
     live: (chatId) => openCode.live(chatId) || cli.live(chatId),
+    tryout: (...a) => openCode.tryout(...a),
   };
 }

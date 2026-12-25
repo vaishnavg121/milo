@@ -57,3 +57,12 @@ export async function saveStep(root: string, state: AutoGitState, files: string[
   await git(root, 'commit', '--no-verify', '-q', '-m', message.slice(0, 200), '--', ...listed);
   return git(root, 'rev-parse', '--short', 'HEAD');
 }
+
+/** What an attempt changed since the last saved step, for whoever judges it. New files are only named. */
+export async function changesSince(root: string, files: string[], max = 14_000): Promise<string> {
+  const wanted = [...new Set(files.map((f) => f.replaceAll('\\', '/')))].filter((f) => f && !f.startsWith('../') && !PRIVATE.test(f)).slice(0, 60);
+  if (!wanted.length || !(await git(root, 'rev-parse', '--verify', 'HEAD').catch(() => ''))) return '';
+  const diff = await git(root, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '-U2', 'HEAD', '--', ...wanted).catch(() => '');
+  const fresh = (await git(root, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...wanted).catch(() => '')).split('\0').filter(Boolean);
+  return [diff.length > max ? `${diff.slice(0, max)}\n[… the rest is in the files]` : diff, fresh.length ? `New files: ${fresh.join(', ')}` : ''].filter(Boolean).join('\n');
+}

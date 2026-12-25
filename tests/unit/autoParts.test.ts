@@ -13,7 +13,7 @@ import { changedSince, runCheck } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
 import { claudeLimit, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
 
-const candidate = (extra: Partial<AutoCandidate> = {}): AutoCandidate => ({ runtime: 'codex', route: 'subscription', model: 'm', modelName: 'M', about: 'A model.', efforts: ['low', 'high'], tier: 2, usedPercent: null, contextWindow: null, session: null, passed: 0, failed: 0, ...extra });
+const candidate = (extra: Partial<AutoCandidate> = {}): AutoCandidate => ({ runtime: 'codex', route: 'subscription', model: 'm', modelName: 'M', about: 'A model.', efforts: ['low', 'high'], tier: 2, usedPercent: null, contextWindow: null, session: null, passed: 0, failed: 0, points: null, known: '', ...extra, cost: extra.cost ?? (extra.tier ?? 2) as 2 });
 const task = (extra: Partial<AutoTask> = {}): AutoTask => ({ role: 'worker', title: 't', detail: 'd', difficulty: 'normal', problems: [], builtBy: [], ...extra });
 
 test('answers are read from fences or bare JSON, also when a prompt inside holds code fences', () => {
@@ -112,11 +112,11 @@ test('files written with commands are found, but not old or generated ones', asy
 
 test('a near tie is decided by the rules, and the reason says so', async () => {
   const answer = (a: number, b: number) => async () => ({ validation: { ok: true, errors: [] }, answers: { agent: { type: 'choice', choice: 'option-1', confidence: 1, probabilities: { 'option-1': a, 'option-2': b } } } });
-  const options = [candidate({ model: 's', modelName: 'Small', tier: 1 }), candidate({ model: 'b', modelName: 'Big', tier: 3 })];
-  const near = await new AutoRouter(() => answer(0.5, 0.48) as never).pick(task(), options);
+  const options = [candidate({ model: 's', modelName: 'Small', tier: 2 }), candidate({ model: 'b', modelName: 'Big', tier: 3 })];
+  const near = await new AutoRouter(() => answer(0.5, 0.48) as never).pick(task({ matters: true }), options);
   assert.deepEqual([near.model, near.by], ['b', 'rules']);
   assert.match(near.why, /almost no difference to Codex Small/);
-  const clear = await new AutoRouter(() => answer(0.7, 0.3) as never).pick(task(), options);
+  const clear = await new AutoRouter(() => answer(0.7, 0.3) as never).pick(task({ matters: true }), options);
   assert.deepEqual([clear.model, clear.by], ['s', 'jev']);
 });
 
