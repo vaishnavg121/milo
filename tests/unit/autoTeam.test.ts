@@ -56,7 +56,9 @@ test('independent steps are built at the same time in copies, and joined with al
     assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
     assert.equal(most, 2, 'week and marks together; base first, focus after both');
     assert.deepEqual(seen, { base: false, week: true, marks: true, focus: true });
-    assert.deepEqual(log(), ['focus', 'week', 'marks', 'base']);
+    // Whichever of the two is done first is joined first.
+    const kept = log();
+    assert.deepEqual([kept[0], ...kept.slice(1, 3).sort(), kept[3]], ['focus', 'marks', 'week', 'base']);
     for (const name of ['base', 'week', 'marks', 'focus']) assert.ok(existsSync(path.join(f.folder, `${name}.js`)));
     assert.ok(!run.steps.some((s) => s.place) && !existsSync(path.join(outer, 'places', f.chatId.slice(0, 8), run.steps[1].id.slice(0, 8))), 'the copies are gone');
     const both = f.turns.find((t) => t.role === 'lead' && /These steps can start then/.test(t.text))!;
