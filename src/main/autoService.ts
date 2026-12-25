@@ -930,7 +930,7 @@ export class AutoService {
     }
     if (out.length) return out;
     const resets = agents.map((a) => a.until).filter((u): u is string => Boolean(u)).sort();
-    if (resets.length) throw new Wait(`Every agent has reached a limit or is busy. Auto Mode goes on by itself ${clock(resets[0])}.${agents.some((a) => a.until && a.accounts.filter((x) => x.signedIn).length > 1) ? ' You can also choose another account yourself.' : ''}`, resets[0]);
+    if (resets.length) throw new Wait(`No agent is free right now: each one has reached a limit, is busy or could not start. Auto Mode goes on by itself ${clock(resets[0])}.${agents.some((a) => a.until && a.accounts.filter((x) => x.signedIn).length > 1) ? ' You can also choose another account yourself.' : ''}`, resets[0]);
     throw new Halt(`No agent can ${step ? 'work' : 'lead'} now. ${agents.map((a) => `${autoLabel[a.runtime]}: ${a.reason || 'no models offered'}`).join(' ')}`);
   }
 

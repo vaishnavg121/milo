@@ -16,6 +16,7 @@
 - Save each finished step in the project's Git history, on this computer only and under your name. In a project that already has a history, Milo works on a branch of its own, and it leaves Git alone while you have changes of your own there.
 - Use free models only, if you like: OpenCode's free models can then lead a project too. No Codex or Claude plan is used.
 - Say which option came second when Jev chooses a model.
+- Fix free models that could not start for two minutes, with “Reconnect OpenCode”, while Milo read OpenCode's model list again in the background.
 - Name the agent that wrote a reply when you send it from Side Chat to Main Chat, also when another agent is chosen by now.
 
 ## 0.11.0-stage-a.11.1

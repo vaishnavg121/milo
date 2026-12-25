@@ -484,6 +484,26 @@ test('discovery retries transient empty projections before exposing setup-requir
   }
 });
 
+test('a task that starts while the models are read again waits for it instead of failing (mock)', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.workspaceId);
+    const normal = f.api.model.list;
+    f.api.model.list = async () => (await new Promise((r) => setTimeout(r, 60)), normal());
+    const again = () => void f.service.connect(f.workspaceId);
+    again();
+    await f.create();
+    again();
+    const id = f.service.snapshot(f.workspaceId).selected!.id;
+    await f.service.resume(f.workspaceId, id);
+    again();
+    assert.equal(await f.service.prompt(f.workspaceId, id, 'Go'), true);
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, 1);
+  } finally {
+    await f.close();
+  }
+});
+
 test('a conversation switched to OpenCode keeps its history and sends the reviewed context once (mock)', async () => {
   const f = fixture();
   try {

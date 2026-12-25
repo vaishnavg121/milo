@@ -304,7 +304,14 @@ export class AgentService {
   private bump() {
     this.revision++;
   }
-  async connect(workspaceId: string, requiredModel?: Pick<AgentSession, 'providerId' | 'modelId'>) {
+  /** One connection at a time: Milo also reads the models again, or reconnects, by itself in the background. */
+  connect(workspaceId: string, requiredModel?: Pick<AgentSession, 'providerId' | 'modelId'>) {
+    const next = this.connecting.then(() => this.open(workspaceId, requiredModel));
+    this.connecting = next.then(() => {}, () => {});
+    return next;
+  }
+  private connecting: Promise<void> = Promise.resolve();
+  private async open(workspaceId: string, requiredModel?: Pick<AgentSession, 'providerId' | 'modelId'>) {
     const directory = this.workspaces.root(workspaceId);
     this.wanted = true;
     if (this.workspaceId !== workspaceId && this.running)
@@ -425,6 +432,11 @@ export class AgentService {
   /** False as well when the OpenCode program ended after it was connected. */
   isReady(workspaceId: string) {
     return Boolean(this.client && this.connection.connected && this.phase === 'ready' && this.workspaceId === workspaceId);
+  }
+  /** A task that starts during such a background connection waits for it instead of failing. */
+  private async settled() {
+    await this.connecting;
+    return this.ready();
   }
   private ready() {
     if (!this.client || !this.connection.connected || this.phase !== 'ready')
@@ -576,10 +588,10 @@ export class AgentService {
     interfaceMode?: 'chat' | 'work';
     chatId?: string;
   }) {
+    const directory = this.workspaces.root(input.workspaceId),
+      client = await this.settled();
     if (this.busy || this.running)
       throw new Error('Stop the current task before creating another session.');
-    const directory = this.workspaces.root(input.workspaceId),
-      client = this.ready();
     if (this.workspaceId !== input.workspaceId)
       throw new Error('Connect the selected workspace first.');
     const original = input.chatId ? this.repo.chat(input.chatId) : null;
@@ -670,6 +682,7 @@ export class AgentService {
     if (this.promptPreparation) throw new Error('Wait for the current prompt preparation, or stop it first.');
     if (this.running && session.id !== this.selected?.id)
       throw new Error('Stop the current task before changing sessions.');
+    await this.connecting;
     if (!this.connection.connected || this.workspaceId !== workspaceId || this.phase !== 'ready')
       await this.connect(workspaceId, session);
     const client = this.ready();
@@ -720,15 +733,14 @@ export class AgentService {
     expected?: { providerId: string; modelId: string; agentId: string; variantId: string | null },
     attachmentIds: string[] = [],
   ) {
-    const session = this.scope(workspaceId, id),
-      client = this.ready();
+    const session = this.scope(workspaceId, id);
     if (session.id !== this.selected?.id)
       throw new Error('Resume this session before sending a prompt.');
     if (this.running || this.busy) throw new Error('Wait for the current task, or stop it first.');
     const preparation = new AbortController();
     this.promptPreparation = preparation;
     try {
-      return await this.submitPrompt(client, session, text, expected || session, attachmentIds, preparation);
+      return await this.submitPrompt(await this.settled(), session, text, expected || session, attachmentIds, preparation);
     } finally {
       if (this.promptPreparation === preparation) this.promptPreparation = null;
     }
