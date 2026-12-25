@@ -244,3 +244,32 @@ test('a builder that goes on changing finished files is ended, and the checks de
     await f.close();
   }
 });
+
+test('when every free model failed the small test, the run goes on with one that answered', async () => {
+  const f = await autoFixture((t) => (t.role === 'lead' ? lead(t, 'one') : t.role === 'tester' ? works : pass(t)));
+  try {
+    f.state.accounts.opencode = ['subscription'];
+    f.state.signedIn = { codex: false, 'claude-code': false, opencode: true };
+    f.state.models = (r) => (r === 'opencode' ? ['x/silent', 'x/weak', 'x/proven'].map((id) => ({ id, name: id, efforts: [] })) : []);
+    const scores = new AutoScores(f.repo);
+    scores.tested('opencode', 'x/silent', noAnswer('silent'));
+    scores.tested('opencode', 'x/weak', { ...noAnswer('wrote nothing'), seconds: 20 });
+    f.auto.start(f.chatId, 'x', { installs: false, free: true, openCode: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.ok(f.turns.every((t) => t.model === 'x/proven'), 'zeros wait while someone else is there');
+    // A real step that went well counts more than the small test.
+    scores.tested('opencode', 'x/proven', noAnswer('cut off'));
+    f.auto.say(f.chatId, 'Again.');
+    assert.equal((await f.until('finished', 'needs-you', 'paused')).status, 'finished');
+    assert.ok(f.turns.every((t) => t.model === 'x/proven'));
+    f.state.models = (r) => (r === 'opencode' ? ['x/silent', 'x/weak'].map((id) => ({ id, name: id, efforts: [] })) : []);
+    const before = f.turns.length;
+    f.auto.say(f.chatId, 'And again.');
+    const last = await f.until('finished', 'needs-you', 'paused');
+    assert.ok(!/No agent can/.test(last.note), last.note);
+    assert.ok(f.turns.slice(before).some((t) => t.model === 'x/weak'));
+  } finally {
+    await f.close();
+  }
+});

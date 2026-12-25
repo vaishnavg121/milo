@@ -11,7 +11,7 @@ import { AutoRouter, costOf, describeModel, newest, serviceUsage, type AutoTask,
 import { AutoScores, judge, noAnswer, reminder, TRYOUT, tryoutFolder } from './autoScores';
 import { costAfter, overBudget, reading, rise, spend, type TurnCost } from './autoBudget';
 import { projectMap } from './autoMap';
-import { changedSince, runCheck } from './autoChecks';
+import { changedSince, runCheck, withTests } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
 import { changesSince, openGit, saveStep } from './autoGit';
@@ -839,7 +839,7 @@ export class AutoService {
       return login.id;
     };
     const added = steps.map(({ files, after, matters, login, ...s }, i): AutoStep => ({
-      id: ids[i], ...s, ...(files?.length ? { files: files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')) } : {}), ...(matters ? { matters } : {}), ...(login ? { login: signIn(login) } : {}),
+      id: ids[i], ...s, checks: withTests(s.checks, files || []), ...(files?.length ? { files: files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')) } : {}), ...(matters ? { matters } : {}), ...(login ? { login: signIn(login) } : {}),
       // Only what stands before it can come before it. Without a word about it, that is everything.
       after: (after ? after.filter((n) => n <= i) : steps.slice(0, i).map((_s, n) => n + 1)).map((n) => ids[n - 1]), kind: 'build', replanned: i ? 0 : replanned, status: 'waiting', attempts: [], verdict: '',
     }));
@@ -1566,6 +1566,7 @@ export class AutoService {
     this.agentsRead = { at: Date.now(), value: agents, key: JSON.stringify([run.accounts, run.options]) };
     const attempts = run.steps.filter((s) => s.kind === 'build').flatMap((s) => s.attempts).filter((a) => !a.interrupted);
     const out: AutoCandidate[] = [];
+    const reserve: AutoCandidate[] = [];
     let over = false;
     /** When a limit that leaves too little for a whole turn starts again. */
     const tight: string[] = [];
@@ -1596,8 +1597,8 @@ export class AutoService {
         const models = await this.deps.cli.models(runtime, route, run.chatId).catch((e: Error) => ((problem = e.message), []));
         for (const m of newest(models)) {
           const known = this.scores.get(runtime, m.id);
-          // Listed, but it did not even do the tiny task.
-          if (runtime === 'opencode' && known.test?.points === 0 && !this.scores.due(runtime, m.id)) continue;
+          // Listed, but it did not even do the tiny task: only for when nobody else is there. Real work counts more.
+          const weak = runtime === 'opencode' && known.test?.points === 0 && !known.good && !this.scores.due(runtime, m.id);
           // A step that is cut off half way by a limit is paid for twice.
           const turn = this.repo.setting<TurnCost | null>(`auto.cost/${runtime}/${m.id}`, null);
           const left = 100 - Math.max(0, ...used);
@@ -1612,7 +1613,7 @@ export class AutoService {
           const good = own.filter((a) => a.checks.length && !a.problem && a.checks.every((c) => c.status === 'passed')).length;
           const since = this.knownBy(step, { runtime, route, model: m.id });
           const knows = since ? step!.attempts[since - 1] : null;
-          out.push({
+          (weak ? reserve : out).push({
             runtime, route, model: m.id, modelName: m.name.replace(/ \(alias\)$/, ''), ...describeModel(runtime, m), efforts: m.efforts,
             usedPercent: used.length ? Math.max(...used) : null,
             contextWindow: m.contextWindow ?? this.repo.setting<number | null>(`cliRuntime.window/${runtime}/${m.id}`, null),
@@ -1624,6 +1625,9 @@ export class AutoService {
       }
       skipped(out.length > before ? '' : problem || 'It offers no model that can do this.');
     }
+    // The ones that at least answered come first.
+    const answered = (c: AutoCandidate) => Number(Boolean(this.scores.get(c.runtime, c.model).test?.seconds));
+    if (!out.length) out.push(...reserve.sort((a, b) => answered(b) - answered(a)).slice(0, 3));
     // Free models alone would now do what a plan was meant for: the user decides that.
     if (over && !run.options.free && !out.some((c) => c.cost > 0)) throw new Budget(`This project has used the ${run.options.budget}% of a week’s plan that you allow for it. Allow more, or go on with free models only.`);
     if (out.length) return out;

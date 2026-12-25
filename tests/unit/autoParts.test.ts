@@ -11,7 +11,7 @@ import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/ma
 import { freeModels } from '../../src/main/autoOpenCode';
 import { namedFiles } from '../../src/main/autoPrompts';
 import { safeDetail } from '../../src/main/agentPolicy';
-import { changedSince, runCheck } from '../../src/main/autoChecks';
+import { changedSince, runCheck, withTests } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
 import { claudeLimit, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
 
@@ -167,4 +167,13 @@ test('files that the user named are known; names of tools are not files', () => 
 test('errors never carry the id of an account', () => {
   assert.equal(safeDetail("Function 'x': Not found for account 'a1B2c3D4e5F6g7H8i9J0'"), "Function 'x': Not found for account [hidden]");
   assert.equal(safeDetail('organization org-1234567890abcd has no user interface-elements'), 'organization [hidden] has no user interface-elements');
+});
+
+test('a step that writes tests has to pass them', () => {
+  const there = [{ type: 'file' as const, path: 'split.js' }];
+  const commands = (files: string[], checks: Parameters<typeof withTests>[0] = there) => withTests(checks, files).flatMap((c) => (c.type === 'command' ? [c.command] : []));
+  assert.deepEqual(commands(['split.js', './split.test.js', 'lib\\slug.test.mjs']), ['node --test split.test.js lib/slug.test.mjs']);
+  assert.deepEqual(commands(['cli.py', 'tests/test_cli.py']), ['python -m unittest']);
+  assert.deepEqual(commands(['index.html', 'a b.test.js', '../x.test.js']), []);
+  assert.deepEqual(commands(['split.test.js'], [{ type: 'command', command: 'npm test' }]), ['npm test']);
 });

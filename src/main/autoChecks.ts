@@ -97,3 +97,12 @@ export async function runCheck(root: string, check: AutoCheck, options: { instal
     child.on('close', (code) => finish(code));
   });
 }
+
+/** A step that writes tests has to pass them, also when its plan only asks whether the files are there. */
+export function withTests(checks: AutoCheck[], files: string[]): AutoCheck[] {
+  if (checks.some((c) => c.type === 'command')) return checks;
+  const plain = files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')).filter((f) => /^[\w./-]+$/.test(f) && !f.includes('..'));
+  const js = plain.filter((f) => /\.(test|spec)\.[cm]?js$/.test(f)).slice(0, 5);
+  if (js.length) return [...checks, { type: 'command', command: `node --test ${js.join(' ')}` }];
+  return plain.some((f) => /(^|\/)test_\w+\.py$/.test(f)) ? [...checks, { type: 'command', command: 'python -m unittest' }] : checks;
+}
