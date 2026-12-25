@@ -6,6 +6,10 @@
 //   MILO_LIVE_AUTO_OPENCODE=1       OpenCode's free models may do steps too
 //   MILO_LIVE_AUTO_HOURS=8          how long a run may wait for a plan limit to reset
 //   MILO_LIVE_AUTO_MINUTES=60       end the run after this time, finished or not
+//   MILO_LIVE_AUTO_BUDGET=15        percent of a week's plan the run may use, per service
+//   MILO_LIVE_CODEX_ACCOUNT=<home>  use only this added Codex account: its folder, .../codex-accounts/account-xxxxxxxx,
+//                                   is used where it is and never copied, read or removed here
+//   MILO_LIVE_AUTO_DRY=1            only say whether that account is signed in, sandboxed and what is left; no turn
 // Results: evidence/local/auto/<case>/ (ignored by Git).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -109,6 +113,9 @@ const CASES: Record<string, Case> = {
   },
 };
 
+/** The same project with the plans allowed, to compare what it uses. */
+CASES['tools-plans'] = { ...CASES['tools-free'], free: false };
+
 /** The provider and model the owner chose, read without changing that database. */
 function jevChoice(data: string) {
   const db = new DatabaseSync(path.join(data, 'milo.sqlite3'), { readOnly: true });
@@ -148,6 +155,25 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
       { has: () => false, get: async () => null, set: async () => {}, remove: async () => {} },
       { approvals, dataRoot: path.join(root, 'cli'), openUrl: async () => {}, leases, projects: () => projects, unattended: (id) => auto.unattended(id) },
     );
+    const home = process.env.MILO_LIVE_CODEX_ACCOUNT;
+    const route = home ? (path.basename(home) as `account-${string}`) : null;
+    if (home && route) {
+      assert.ok(/^account-[0-9a-f]{8}$/.test(route) && existsSync(home), 'MILO_LIVE_CODEX_ACCOUNT is not the folder of an added account.');
+      repo.saveSetting('cliRuntime.accounts/codex', [{ route, name: 'Second account' }]);
+      const own = cli as unknown as { accountHome: (runtime: string, r: string) => string };
+      const usual = own.accountHome.bind(cli);
+      own.accountHome = (runtime, r) => (runtime === 'codex' && r === route ? home : usual(runtime, r));
+      const s = await cli.status('codex', true, route);
+      console.log(`[${name}] second Codex account: signed in ${s.account.signedIn}, may work ${s.gate.workEnabled} ${s.gate.workReason}, limits ${JSON.stringify(s.rateLimits)}`);
+      assert.ok(s.account.signedIn, 'The second Codex account is not signed in.');
+    }
+    if (process.env.MILO_LIVE_AUTO_DRY === '1') {
+      const c = await cli.status('claude-code', true, 'subscription');
+      console.log(`[${name}] Claude: signed in ${c.account.signedIn}, limits ${JSON.stringify(c.rateLimits)}`);
+      cli.close();
+      approvals.close();
+      return repo.close();
+    }
     projects = new ConversationProjects(repo, { dataRoot: path.join(root, 'cli'), recent: () => [], toolsPath: () => null, busy: (id) => cli.busy(id), detach: (id) => repo.forgetRuntimeSessions(id) });
     const openCode = new AutoOpenCode(repo, { projects, leases, unattended: (id) => auto.unattended(id) });
     auto = new AutoService(repo, { cli: autoAgents(cli, openCode), projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null), look: lookOutside(), places: path.join(root, 'places'), tryouts: path.join(root, 'model-tests') });
@@ -178,11 +204,13 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
       }
     };
     try {
-      auto.start(chatId, c.statement, { installs: Boolean(c.installs), openCode: process.env.MILO_LIVE_AUTO_OPENCODE === '1' || Boolean(c.free), free: Boolean(c.free), discuss: Boolean(c.answers), git: true });
+      auto.start(chatId, c.statement, { installs: Boolean(c.installs), openCode: process.env.MILO_LIVE_AUTO_OPENCODE === '1' || Boolean(c.free), free: Boolean(c.free), discuss: Boolean(c.answers), git: true, budget: Number(process.env.MILO_LIVE_AUTO_BUDGET || 15) });
+      if (route) auto.account(chatId, 'codex', route);
       let run = await settle();
       const answers = [...(c.answers || [])];
       while (run.awaiting) {
         console.log(`[${name}] the user's turn: ${run.awaiting}`);
+        assert.notEqual(run.awaiting, 'budget', 'It reached its budget; nobody allows more here.');
         const answer = run.awaiting === 'reply' ? answers.shift() : undefined;
         if (answer) auto.say(chatId, answer);
         else auto.next(chatId);
