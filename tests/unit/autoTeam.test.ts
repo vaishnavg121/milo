@@ -105,7 +105,8 @@ test('two steps that changed the same lines after all: the second one brings bot
     f.auto.start(f.chatId, 'x', { installs: false, git: true });
     const run = await f.until('finished', 'needs-you', 'paused');
     assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
-    assert.match(asked, /<<<<<<<[\s\S]*marks[\s\S]*week/);
+    // Either may be joined first.
+    assert.match(asked, /<<<<<<<[\s\S]*\/\/ (marks[\s\S]*=======[\s\S]*\/\/ week|week[\s\S]*=======[\s\S]*\/\/ marks)/);
     assert.equal(readFileSync(path.join(f.folder, 'base.js'), 'utf8'), "module.exports = 'base'; // week and marks\n");
   } finally {
     await close();

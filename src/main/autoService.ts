@@ -236,6 +236,9 @@ export class AutoService {
     return [...this.live.values()].filter((l) => l.parent === chatId);
   }
 
+  /** Steps the lead accepted whose work is still being joined. */
+  private readonly accepted = new Set<string>();
+
   since(after: string) {
     return this.repo.setting<string[]>('auto.runs', []).flatMap((chatId) => {
       const items = (this.read(chatId)?.news || []).filter((n) => n.at > after);
@@ -1319,10 +1322,11 @@ export class AutoService {
     /** What Milo has to say about the answer before. */
     let note = '';
     // Steps that can start once this one is done, and that nobody has described yet.
-    const freed = () => run.steps.filter((s) => s.kind === 'build' && s.status === 'waiting' && !s.prompt && (s.after || []).every((id) => id === step.id || !run.steps.some((x) => x.id === id && !['done', 'replaced'].includes(x.status))));
+    const freed = () => run.steps.filter((s) => s.kind === 'build' && s.status === 'waiting' && !s.prompt && (s.after || []).every((id) => id === step.id || this.accepted.has(id) || !run.steps.some((x) => x.id === id && !['done', 'replaced'].includes(x.status))));
     for (let round = 0; round < 3; round++) {
-      const next = freed();
-      const answer = await this.lead(run, signal, () => [note && `# From Milo\n- ${note}`, reviewRequest(run, step, attempt, left, seen?.text || null, changes, next)].filter(Boolean).join('\n\n'), autoReviewSchema, (r) =>
+      // Read when the lead's turn begins: a step built beside this one may have been accepted while this one waited.
+      let next: AutoStep[] = [];
+      const answer = await this.lead(run, signal, () => [note && `# From Milo\n- ${note}`, reviewRequest(run, step, attempt, left, seen?.text || null, changes, (next = freed()))].filter(Boolean).join('\n\n'), autoReviewSchema, (r) =>
         r.ask ? '' : !r.verdict ? '"verdict" is missing.' : r.verdict === 'replan' && !r.steps?.length ? '"steps" is missing for "replan".' : r.verdict === 'fix' && left > 0 && !r.prompt ? '"prompt" is missing for "fix".' : '', undefined, key(attempt.pick));
       run.assumptions = [...new Set([...run.assumptions, ...(answer.assumptions || [])])].slice(-40);
       if (answer.howToRun) run.howToRun = answer.howToRun;
@@ -1352,8 +1356,13 @@ export class AutoService {
         const only = answer.prompt && next.length === 1 ? next[0] : null;
         if (only) only.prompt = answer.prompt!;
         for (const s of next) s.prompt ||= answer.prompts?.[String(run.steps.filter((x) => x.kind === 'build' && x.status !== 'replaced').indexOf(s) + 1)] || '';
-        if (!(await this.inTurn(`join/${run.chatId}`, () => this.join(run, signal, step)))) return;
-        step.status = 'done';
+        this.accepted.add(step.id);
+        try {
+          if (!(await this.inTurn(`join/${run.chatId}`, () => this.join(run, signal, step)))) return;
+          step.status = 'done';
+        } finally {
+          this.accepted.delete(step.id);
+        }
         this.score(step, attempt, true);
         if (!step.commit) await this.checkpoint(run, step);
         this.save(run);
