@@ -5,6 +5,7 @@
 //   MILO_LIVE_AUTO_CASES=tool,web   choose cases (default: all, one after another)
 //   MILO_LIVE_AUTO_OPENCODE=1       OpenCode's free models may do steps too
 //   MILO_LIVE_AUTO_HOURS=8          how long a run may wait for a plan limit to reset
+//   MILO_LIVE_AUTO_MINUTES=60       end the run after this time, finished or not
 // Results: evidence/local/auto/<case>/ (ignored by Git).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,6 +27,7 @@ import { lookOutside } from '../support/lookOutside';
 
 const live = process.env.MILO_LIVE_AUTO === '1';
 const hours = Number(process.env.MILO_LIVE_AUTO_HOURS || 8);
+const minutes = Number(process.env.MILO_LIVE_AUTO_MINUTES || 0);
 const node = (cwd: string, ...args: string[]) => execFileSync(process.execPath, args, { cwd, encoding: 'utf8', timeout: 60_000 }).trim();
 /** Folders that a sandboxed test made can stay closed to this user. */
 const readable = (f: string) => {
@@ -53,6 +55,17 @@ The look: warm and confident, like a well-designed print magazine, not like a da
 const CASES: Record<string, Case> = {
   semester: { statement: SEMESTER, answers: [SEMESTER_DETAILS] },
   'semester-free': { statement: SEMESTER, answers: [SEMESTER_DETAILS], free: true },
+  /** Small, and with parts that do not depend on each other: model scores, agents at once and joining their work. */
+  'tools-free': {
+    free: true,
+    statement: 'Build three small helpers in plain Node.js without packages, each in its own file with its own tests for "node --test". split.js exports splitBill(totalCents, people): an array of whole cents that adds up exactly, larger shares first. slug.js exports slug(text): lower case, words joined with "-", no other signs, accents removed. duration.js exports duration(seconds): "1h 2m 3s", without parts that are zero, and "0s" for 0. Then index.html, which opens by double-clicking and has a small form for each of the three.',
+    accept: (dir) => {
+      const run = (code: string) => JSON.parse(node(dir, '-e', `console.log(JSON.stringify(${code}))`));
+      assert.deepEqual(run("require('./split.js').splitBill(10000, 3)"), [3334, 3333, 3333]);
+      assert.equal(run("require('./slug.js').slug('  Crème Brûlée & Tea! ')"), 'creme-brulee-tea');
+      assert.deepEqual(run("[0, 59, 3600, 3723].map(require('./duration.js').duration)"), ['0s', '59s', '1h', '1h 2m 3s']);
+    },
+  },
   tool: {
     statement: 'Build a command line tool "split.js" in plain Node.js, without packages. "node split.js 100 4" prints how much each of 4 people pays, with 2 decimals. The amounts must add up to the bill exactly to the cent, so "node split.js 100 3" prints 33.34, 33.33 and 33.33, one per line. Wrong input prints a short message to stderr and exits with code 1.',
     feedback: 'Please add an optional --tip 10 that adds a tip in percent before splitting.',
@@ -137,18 +150,20 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
     );
     projects = new ConversationProjects(repo, { dataRoot: path.join(root, 'cli'), recent: () => [], toolsPath: () => null, busy: (id) => cli.busy(id), detach: (id) => repo.forgetRuntimeSessions(id) });
     const openCode = new AutoOpenCode(repo, { projects, leases, unattended: (id) => auto.unattended(id) });
-    auto = new AutoService(repo, { cli: autoAgents(cli, openCode), projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null), look: lookOutside() });
+    auto = new AutoService(repo, { cli: autoAgents(cli, openCode), projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null), look: lookOutside(), places: path.join(root, 'places'), tryouts: path.join(root, 'model-tests') });
     const chatId = repo.createChat(name).id;
     projects.set(chatId, { kind: 'path', path: project });
     const started = Date.now();
     let shown = 0;
+    let together = 0;
     const save = () => {
       const run = auto.view(chatId).run!;
+      together = Math.max(together, run.steps.filter((s) => s.phase && s.status !== 'done').length);
       const all = [...run.log];
       for (const l of all.slice(shown)) console.log(`[${name}] ${l.at.slice(11, 19)} ${l.text}`);
       shown = all.length;
       const talks = repo.setting<string[]>(`auto.children/${chatId}`, []).map((id) => ({ title: repo.chat(id).chat.title, messages: repo.chat(id).messages.map((m) => ({ role: m.role, by: m.agentId, model: m.modelId, state: m.state, content: m.content })) }));
-      const text = JSON.stringify({ case: name, minutes: Math.round((Date.now() - started) / 6000) / 10, jev: jev?.status().usage || null, run, said: repo.chat(chatId).messages.map((m) => ({ role: m.role, content: m.content })), talks }, null, 2);
+      const text = JSON.stringify({ case: name, minutes: Math.round((Date.now() - started) / 6000) / 10, jev: jev?.status().usage || null, stepsAtOnce: together, scores: repo.setting('auto.scores', null), run, said: repo.chat(chatId).messages.map((m) => ({ role: m.role, content: m.content })), talks }, null, 2);
       // Shared evidence never carries this computer's user folder.
       writeFileSync(path.join(evidence, 'run.json'), [JSON.stringify(os.homedir()).slice(1, -1), os.homedir(), os.homedir().replaceAll('\\', '/')].reduce((t, home) => t.split(home).join('~'), text));
       return run;
@@ -158,6 +173,7 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
         const run = save();
         if (!['working', 'waiting'].includes(run.status)) return run;
         assert.ok(Date.now() - started < (hours + 2) * 3600_000, `still ${run.status} after ${hours + 2} hours`);
+        if (minutes && Date.now() - started > minutes * 60_000) assert.fail(`The time for this run is over (${minutes} minutes); it was ${run.status}.`);
         await new Promise((r) => setTimeout(r, 3000));
       }
     };
