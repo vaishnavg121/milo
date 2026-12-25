@@ -343,6 +343,8 @@ export type AutoRun = {
   design?: string;
   acceptance?: string[];
   polishRounds?: number;
+  /** Agents that did not finish the look at the whole product. */
+  polishFailed?: number;
   /** Milo saves steps in Git here; or why it does not. */
   git?: { on: boolean; note: string; branch: string };
   /** When Milo last took pictures of the page. */

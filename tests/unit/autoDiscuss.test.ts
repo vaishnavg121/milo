@@ -217,3 +217,27 @@ test('attached files are copied next to the project, never over something', asyn
     await f.close();
   }
 });
+
+test('a finished product is not held up when nobody finishes the look at the whole', async () => {
+  let asked = 0;
+  const f = await autoFixture(async (t) => {
+    if (t.role === 'tester') return tested;
+    if (t.role === 'worker') {
+      await writeFile(path.join(t.folder, 'index.html'), '<h1>x</h1>');
+      await writeFile(path.join(t.folder, 'a.test.js'), passing);
+      return 'Built.';
+    }
+    if (/# Now: plan/.test(t.text)) return plan();
+    if (/# Now: look at/.test(t.text)) return { outcome: 'error', issue: { kind: ++asked && 'unavailable', title: '', message: 'silent', status: null, retryAfterSeconds: null, resetAt: null } } as never;
+    return json({ verdict: 'accept', reason: 'Good.' });
+  }, null, { look: async () => ({ text: 'x', pictures: [], faults: [] }) });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    await f.until('finished', 'needs-you', 'paused');
+    assert.equal(f.run().status, 'finished', f.run().note);
+    assert.equal(asked, 2);
+    assert.match(f.run().log.map((l) => l.text).join('\n'), /goes on without it/);
+  } finally {
+    await f.close();
+  }
+});

@@ -470,7 +470,7 @@ export class AutoService {
       // Something new to plan: what is done stays, what was only planned is planned again.
       for (const s of run.steps) if (s.status !== 'done' && s.status !== 'replaced') s.status = 'replaced';
       void this.dropPlaces(run);
-      Object.assign(run, { phase: 'plan', current: null, prompt: '', finalRounds: 0, polishRounds: 0, issues: [], untested: [] });
+      Object.assign(run, { phase: 'plan', current: null, prompt: '', finalRounds: 0, polishRounds: 0, polishFailed: 0, issues: [], untested: [] });
       this.go(run, 'Going on with what you said.');
     }
     return this.view(chatId);
@@ -1475,7 +1475,13 @@ export class AutoService {
     if (rounds >= wanted || run.finalRounds) return this.commit(run, signal, { phase: 'test' });
     const seen = await this.see(run, signal, true);
     this.log(run, 'The lead looks at the whole product.');
-    const answer = await this.lead(run, signal, () => polishRequest(run, seen?.text || null), autoPolishSchema, (a) => (a.ask ? '' : !a.verdict ? '"verdict" is missing.' : a.verdict === 'improve' && !a.prompt ? '"prompt" is missing for "improve".' : ''));
+    // A finished product does not wait for an opinion: after two agents that gave none, it goes on to the test.
+    const skip = (run.polishFailed || 0) >= 2 && !run.feedback.length;
+    if (skip) this.log(run, 'Two primary agents did not finish the look at the whole, so Milo goes on without it.');
+    const answer = skip ? { ...autoPolishSchema.parse({ verdict: 'good' }), reason: 'Nobody looked at the whole; Milo measured the page.' } : await this.lead(run, signal, () => polishRequest(run, seen?.text || null), autoPolishSchema, (a) => (a.ask ? '' : !a.verdict ? '"verdict" is missing.' : a.verdict === 'improve' && !a.prompt ? '"prompt" is missing for "improve".' : '')).catch((e) => {
+      if (e instanceof Again && !signal.aborted) this.commit(run, signal, { polishFailed: (run.polishFailed || 0) + 1 });
+      throw e;
+    });
     if (answer.verdict !== 'improve' && seen?.faults.length) {
       // Content or not: what Milo measured is wrong.
       const list = seen.faults.map((f) => `- ${f}`).join('\n');
@@ -1483,7 +1489,7 @@ export class AutoService {
     }
     if (answer.verdict !== 'improve') {
       this.commit(run, signal, { phase: 'test', polishRounds: wanted });
-      this.log(run, `The lead is content with the whole. ${answer.reason}`);
+      if (!skip) this.log(run, `The lead is content with the whole. ${answer.reason}`);
       return;
     }
     // Everything that worked has to go on working: the same checks once more.
@@ -1770,6 +1776,8 @@ export class AutoService {
         this.signedOut.set(`${pick.runtime}:${pick.route}`, Date.now());
         throw new Again(`${agentName(pick)} is not signed in any more.`);
       case 'unavailable':
+        // The small test shows only that it can; a real step that it left undone shows that it does not.
+        if (role === 'worker' && pick.runtime === 'opencode') this.scores.worked(pick.runtime, pick.model, false, 'normal');
         this.leaveOut(run, `${pick.runtime}/${pick.route}/${pick.model}`);
         this.save(run);
         throw new Again(pick.runtime === 'opencode' ? `${agentName(pick)}: ${issue.message}` : `${agentName(pick)} is not available on this account.`);
