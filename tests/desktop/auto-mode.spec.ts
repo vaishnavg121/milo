@@ -56,6 +56,12 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await page.getByRole('button', { name: 'Start the talk' }).click();
     const status = page.locator('.auto-status');
     await expect(status).toContainText('Your turn', { timeout: 20_000 });
+    // The project's folder cannot be changed under an unfinished project.
+    await page.locator('.chat-header').getByRole('button', { name: /^Project: / }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose project' });
+    await picker.getByRole('option', { name: /No project/ }).click();
+    await expect(picker.getByRole('alert')).toContainText('Auto Mode has an unfinished project');
+    await page.keyboard.press('Escape');
     expect(readFileSync(path.join(project, 'references', 'idea.md'), 'utf8')).toBe('A paper receipt.');
     await expect(page.locator('.attachment-chip')).toHaveCount(0);
     await shot('auto-talk');

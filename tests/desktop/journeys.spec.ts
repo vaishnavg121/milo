@@ -41,7 +41,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     ).toBeVisible();
     await expect(page.locator('.message')).toHaveCount(1);
     await expect(page.locator('.hljs-keyword').first()).toHaveText('const');
-    await expect(page.getByLabel('Project', { exact: true })).toHaveValue(/.+/);
+    await expect(page.locator('.chat-view').getByRole('button', { name: 'Project: Lighthouse. Change project' })).toBeVisible();
     await page.getByRole('button', { name: 'Copy code', exact: true }).click();
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(
       'const localFirst = true;',
@@ -143,7 +143,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     );
     await page.keyboard.press('Control+Shift+L');
     await page.locator('.chat-library-row').filter({ hasText: 'Architecture notebook' }).click();
-    await expect(page.getByLabel('Project', { exact: true })).toHaveValue('');
+    await expect(page.locator('.chat-view').getByRole('button', { name: /^Project: / })).toBeVisible();
     await page.getByRole('button', { name: 'Chat actions' }).click();
     await page.getByRole('menuitem', { name: 'Delete chat' }).click();
     await expect(page.locator('.chat-library-row')).toHaveCount(0);

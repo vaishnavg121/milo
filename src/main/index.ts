@@ -18,7 +18,7 @@ import {
 } from 'electron';
 import { join, dirname, isAbsolute, normalize, resolve, relative, extname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { Repository } from './database';
@@ -416,7 +416,9 @@ function saveWindow() {
 /** A conversation's project as the renderer shows it: plus the folder open in the tools and a scope key. */
 function projectView(chatId: string) {
   const p = conversationProjects.get(chatId);
-  return { ...p, toolsPath: conversationProjects.toolsPath(), key: projectKey(p) };
+  const own = p.kind === 'none' ? repository.chat(chatId).chat.projectId : null;
+  const linked = own ? repository.snapshot().projects.find((x) => x.id === own)?.name || null : null;
+  return { ...p, toolsPath: conversationProjects.toolsPath(), key: projectKey(p), linked };
 }
 /** An image inside `root` (after resolving links), for display only. */
 async function readImageIn(root: string, requested: string) {
@@ -443,6 +445,11 @@ function sideWorkspace(chatId: string) {
   const s = workspace.snapshot();
   const open = s.recent.find((w) => w.id === s.activeId);
   return open && open.path.toLowerCase() === p.path.toLowerCase() ? open.id : undefined;
+}
+/** Where a new project's folder goes unless the user picks another place. */
+function newProjectLocation() {
+  const last = repository.setting<string>('projects.location', '');
+  return last && existsSync(last) ? last : join(app.getPath('documents'), 'Milo Projects');
 }
 function takeDirectory(token?: string): string | undefined {
   if (!token) return undefined;
@@ -918,10 +925,13 @@ async function dispatch(operation: Operation, input: any) {
       writeFileSync(target.filePath, content, 'utf8');
       return true;
     }
-    case 'chat.create':
-      return input.draft
+    case 'chat.create': {
+      const chat = input.draft
         ? repository.beginChat(input.projectId, input.fresh)
         : repository.createChat(input.title, input.projectId);
+      conversationProjects.adopt(chat.id, chat.projectId);
+      return chat;
+    }
     case 'chat.update':
       return repository.updateChat(input);
     case 'chat.remove': {
@@ -1129,11 +1139,24 @@ async function dispatch(operation: Operation, input: any) {
       conversationProjects.set(input.chatId, input.target);
       return projectView(input.chatId);
     }
+    case 'project.newLocation': return newProjectLocation();
+    case 'project.createForChat': {
+      const location = takeDirectory(input.locationToken) ?? newProjectLocation();
+      const project = conversationProjects.create(input.chatId, input.name, location);
+      if (project.kind === 'folder') workspace.remember(project.path);
+      repository.saveSetting('projects.location', location);
+      return projectView(input.chatId);
+    }
     case 'project.chooseFolder': {
       const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose this conversation’s project folder', properties: ['openDirectory', 'dontAddToRecent'] });
       if (chosen.canceled || !chosen.filePaths[0]) return null;
       workspace.remember(chosen.filePaths[0]);
       conversationProjects.set(input.chatId, { kind: 'path', path: chosen.filePaths[0] });
+      if (input.projectId) {
+        const project = repository.project(input.projectId);
+        repository.updateProject(project.id, project.name, project.description, selectedDirectory(chosen.filePaths[0]));
+        repository.updateChat({ id: input.chatId, projectId: project.id });
+      }
       return projectView(input.chatId);
     }
     case 'project.image': {
@@ -1550,7 +1573,10 @@ if (ownInstance)
           const s = workspace.snapshot();
           return s.recent.find((x) => x.id === s.activeId)?.path || null;
         },
-        busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
+        busy: (chatId) =>
+          cliRuntimes.busy(chatId) ||
+          (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null) ||
+          (['working', 'waiting', 'needs-you', 'paused'].includes(auto?.view(chatId).run?.status || '') ? 'Auto Mode has an unfinished project in this conversation.' : null),
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
         dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
       });

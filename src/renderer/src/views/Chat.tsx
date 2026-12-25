@@ -29,7 +29,6 @@ import { AgentPanel } from '../components/AgentPanel';
 import type { RuntimeControl } from '../components/SessionToolbar';
 import { ConversationMessage } from '../components/ConversationMessage';
 import { request, useMilo } from '../state';
-import { useAgent } from '../agentState';
 export function ChatView({
   id,
   removed,
@@ -48,7 +47,6 @@ export function ChatView({
   activeTool?: string | null;
 }) {
   const { data, attempt, refresh, notify } = useMilo();
-  const { workspace } = useAgent();
   const auto = useAuto(id);
   const [detail, setDetail] = useState<ChatDetail | null>(null),
     [text, setText] = useState(''),
@@ -146,7 +144,7 @@ export function ChatView({
     // the final keystrokes when navigating away from a conversation.
     void request('chat.draft', { id, text }).catch((e) => setError(e.message));
   }, [id, text, Boolean(detail)]);
-  async function update(input: { title?: string; pinned?: boolean; projectId?: string | null }) {
+  async function update(input: { title?: string; pinned?: boolean }) {
     await request('chat.update', { id, ...input });
     setDetail(await request('chat.get', { id }));
     await refresh();
@@ -233,53 +231,38 @@ export function ChatView({
                   : 'New chat'
                 : chat.title}
             </h1>
-            {chat.agentSessionId ? (
-              <small className="project-context" title={useAI ? workspace?.path : undefined}>
-                {data.projects.find((p) => p.id === chat.projectId)?.name ||
-                  (useAI && workspace ? workspace.name : 'Personal space')}
-              </small>
-            ) : (
-              <div className="chat-context-line">
-                {useAI ? (
-                  <ProjectChip chatId={id} mode={mode} />
-                ) : (
-                  <select
-                    aria-label="Project"
-                    value={chat.projectId || ''}
-                    title="Conversation project"
-                    onChange={(e) =>
-                      void attempt(() => update({ projectId: e.target.value || null }))
-                    }
-                  >
-                    <option value="">Personal space</option>
-                    {data.projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {!useAI && (
+            <div className="chat-context-line">
+              <ProjectChip
+                chatId={id}
+                mode={mode}
+                notes={!useAI && !chat.agentSessionId}
+                locked={auto.view?.parent ? 'This conversation works in its Auto Mode project’s folder.' : undefined}
+                moved={chat.agentSessionId ? opened : undefined}
+              />
+              {!chat.agentSessionId && (
+                <>
+                  {!useAI && (
+                    <Button
+                      aria-label="Use AI"
+                      title={agentChat || !messages.length ? undefined : 'This conversation holds local notes. Start a new chat to use an agent.'}
+                      disabled={messages.length > 0 && !agentChat}
+                      onClick={() => setAI(true)}
+                    >
+                      Use AI
+                    </Button>
+                  )}
+                  {/* In an agent's conversation "Local notes" read like its status, so there it names the action. */}
                   <Button
-                    aria-label="Use AI"
-                    title={agentChat || !messages.length ? undefined : 'This conversation holds local notes. Start a new chat to use an agent.'}
-                    disabled={messages.length > 0 && !agentChat}
-                    onClick={() => setAI(true)}
+                    aria-label={useAI && agentChat ? 'Write a note' : 'Local notes'}
+                    aria-pressed={!useAI}
+                    title={useAI && agentChat ? 'Add a note of your own here without sending it to the agent' : undefined}
+                    onClick={() => setAI(false)}
                   >
-                    Use AI
+                    {useAI ? (agentChat ? 'Write a note' : 'Local notes') : 'Notes'}
                   </Button>
-                )}
-                {/* In an agent's conversation "Local notes" read like its status, so there it names the action. */}
-                <Button
-                  aria-label={useAI && agentChat ? 'Write a note' : 'Local notes'}
-                  aria-pressed={!useAI}
-                  title={useAI && agentChat ? 'Add a note of your own here without sending it to the agent' : undefined}
-                  onClick={() => setAI(false)}
-                >
-                  {useAI ? (agentChat ? 'Write a note' : 'Local notes') : 'Notes'}
-                </Button>
-              </div>
-            )}
+                </>
+              )}
+            </div>
           </div>
           <div className="interface-mode" role="group" aria-label="Milo interface mode">
             <Button

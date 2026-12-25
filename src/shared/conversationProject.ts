@@ -29,15 +29,40 @@ export type ProjectChoice = {
   unlinked: { id: string; name: string }[];
 };
 
+export type ConversationProjectView = ConversationProject & {
+  toolsPath: string | null;
+  key: string;
+  /** The Milo project this conversation belongs to while that project has no folder yet. */
+  linked: string | null;
+};
+
+/** Longest folder name Milo creates; Windows paths are short enough as it is. */
+const FOLDER_NAME = 80;
+/** The folder a new project gets: its name without what Windows does not allow. Empty when nothing is left. */
+export function projectFolderName(name: string) {
+  const clean = name
+    .normalize('NFC')
+    .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, FOLDER_NAME)
+    .replace(/^[. ]+|[. ]+$/g, '');
+  return /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(clean) ? `${clean.split('.')[0]} project` : clean;
+}
+
 export interface ConversationProjectOperations {
-  'project.forChat': { input: { chatId: string }; output: ConversationProject & { toolsPath: string | null; key: string } };
+  'project.forChat': { input: { chatId: string }; output: ConversationProjectView };
   /** Add a note every agent gets in every conversation of this project. Returns the project's name. */
   'project.remember': { input: { chatId: string; text: string }; output: string };
   'project.choices': { input: undefined; output: ProjectChoice };
   /** Change this conversation's project (refused while its agent is working). */
-  'project.setForChat': { input: { chatId: string; target: ProjectTarget }; output: ConversationProject & { toolsPath: string | null; key: string } };
-  /** Choose a folder in the system dialog and use it for this conversation. */
-  'project.chooseFolder': { input: { chatId: string }; output: (ConversationProject & { toolsPath: string | null; key: string }) | null };
+  'project.setForChat': { input: { chatId: string; target: ProjectTarget }; output: ConversationProjectView };
+  /** Choose a folder in the system dialog and use it for this conversation; it becomes the folder of `projectId` when given. */
+  'project.chooseFolder': { input: { chatId: string; projectId?: string }; output: ConversationProjectView | null };
+  /** Where new projects are created unless the user picks another place: the last one used, or Documents. */
+  'project.newLocation': { input: undefined; output: string };
+  /** Create a project with a new folder of its own, and use it for this conversation. */
+  'project.createForChat': { input: { chatId: string; name: string; locationToken?: string }; output: ConversationProjectView };
   /** Open this conversation's folder in the shared tools (files, editor, terminals, OpenCode). */
   'project.showInTools': { input: { chatId: string }; output: boolean };
   /** An image inside this conversation's folder (its project or its private folder), for display. */
