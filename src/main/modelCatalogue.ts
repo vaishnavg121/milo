@@ -1,3 +1,4 @@
+import { LOCAL_SOURCES, runsInCloud } from '../shared/freeSources';
 import { compareModels, compareProviders } from '../shared/modelOrder';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -21,6 +22,20 @@ type PublicModel = {
   input: string[];
   output: string[];
 };
+/** The text fields that OpenCode requires with a key. Other kinds of fields stay with OpenCode's own window. */
+function needed(method: unknown): { key: string; title: string; placeholder: string }[] {
+  const form = (method as { form?: unknown }).form;
+  return (Array.isArray(form) ? form : [])
+    .filter((f) => f?.type === 'string' && f.required && typeof f.key === 'string')
+    .slice(0, 6)
+    .map((f) => ({ key: f.key, title: safeDetail(f.title || f.key, 200), placeholder: safeDetail(f.placeholder || '', 200) }));
+}
+/** Only the known local programs count: another server on this computer may pass requests on to a paid service. */
+function runsHere(m: ModelInfo) {
+  if (!Object.hasOwn(LOCAL_SOURCES, m.providerID) || runsInCloud(m.id)) return false;
+  const url = (m.settings as { baseURL?: unknown } | undefined)?.baseURL;
+  return typeof url === 'string' && URL.canParse(url) && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname);
+}
 export function loadModelSeed(file = path.resolve('resources/opencode-catalog.json')): {
   source: string;
   retrievedAt: string;
@@ -266,6 +281,7 @@ export class ModelCatalogue {
                   : m.type,
               300,
             ),
+            ...(m.type === 'key' ? { fields: needed(m) } : {}),
           })),
           profiles,
         } as AgentProviderInfo;
@@ -328,6 +344,7 @@ export class ModelCatalogue {
         favorite: favorite.includes(key),
         recentAt: recent[key] || null,
         source: native ? 'project' : 'models.dev',
+        local: Boolean(native && runsHere(native)),
       });
     };
     for (const m of this.seed.models) if (ids.has(m.providerId)) add(m);

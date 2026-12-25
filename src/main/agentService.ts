@@ -1500,11 +1500,15 @@ export class AgentService {
   }
 
   /** API key: handed straight to OpenCode, which stores it in its own credential store. Milo keeps nothing. */
-  async connectKey(workspaceId: string, providerId: string, key: string) {
+  async connectKey(workspaceId: string, providerId: string, key: string, fields: Record<string, string> = {}) {
     const { client, directory, provider, integrationID } = this.integrationFor(workspaceId, providerId);
     if (!provider.methods.some((m) => m.type === 'key')) throw Error(`${provider.name} does not take an API key in OpenCode.`);
+    const asked = provider.methods.find((m) => m.type === 'key')!.fields || [];
+    const missing = asked.find((f) => !fields[f.key]);
+    if (missing) throw Error(`${provider.name} also needs this: ${missing.title}.`);
+    const answer = Object.fromEntries(asked.map((f) => [f.key, fields[f.key]]));
     try {
-      await client.integration.connect.key({ integrationID, location: { directory }, key, label: 'Added in Milo' });
+      await client.integration.connect.key({ integrationID, location: { directory }, key, ...(asked.length ? { answer } : {}), label: 'Added in Milo' });
     } catch (error) {
       throw Error(`OpenCode did not accept the key for ${provider.name}: ${classifyProviderError(error).error}`);
     }

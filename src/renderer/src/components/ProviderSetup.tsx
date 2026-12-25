@@ -21,9 +21,10 @@ const providerReadiness = (p: AgentProviderInfo): Readiness => {
 type Attempt = { attemptId: string; mode: 'auto' | 'code'; instructions: string };
 
 /** One provider's sign-in, inline: API key, browser sign-in, or OpenCode's own window as a fallback. */
-function ProviderConnect({ provider, onDone, onCancel }: { provider: AgentProviderInfo; onDone: (message: string) => void; onCancel: () => void }) {
+export function ProviderConnect({ provider, onDone, onCancel }: { provider: AgentProviderInfo; onDone: (message: string) => void; onCancel: () => void }) {
   const { workspace, run } = useAgent();
   const [key, setKey] = useState('');
+  const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState<Attempt | null>(null);
@@ -33,6 +34,7 @@ function ProviderConnect({ provider, onDone, onCancel }: { provider: AgentProvid
   useEffect(() => () => void (live.current = false), []);
   const ws = workspace?.id;
   const keyMethod = provider.methods.find((m) => m.type === 'key');
+  const asked = keyMethod?.fields || [];
   const oauth = provider.methods.filter((m) => m.type === 'oauth' && m.id);
   const other = provider.methods.filter((m) => !['key', 'oauth', 'env'].includes(m.type));
   const models = (s: { catalogue: { models: { providerId: string }[] } } | undefined) => s?.catalogue.models.filter((m) => m.providerId === provider.id).length ?? 0;
@@ -50,7 +52,7 @@ function ProviderConnect({ provider, onDone, onCancel }: { provider: AgentProvid
   }
   const saveKey = () =>
     act(async () => {
-      const snapshot = await request('agent.connectKey', { workspaceId: ws!, providerId: provider.id, key: key.trim() });
+      const snapshot = await request('agent.connectKey', { workspaceId: ws!, providerId: provider.id, key: key.trim(), ...(asked.length ? { fields } : {}) });
       setKey('');
       onDone(`${provider.name} is connected: ${models(snapshot)} model${models(snapshot) === 1 ? '' : 's'} available.`);
     });
@@ -131,8 +133,11 @@ function ProviderConnect({ provider, onDone, onCancel }: { provider: AgentProvid
         <>
           {keyMethod && (
             <form className="connect-key" onSubmit={(e) => (e.preventDefault(), void saveKey())}>
+              {asked.map((f) => (
+                <input key={f.key} autoComplete="off" spellCheck={false} aria-label={f.title} placeholder={f.title} title={f.placeholder} value={fields[f.key] || ''} disabled={busy} onChange={(e) => setFields({ ...fields, [f.key]: e.target.value })} />
+              ))}
               <input type="password" autoComplete="off" spellCheck={false} aria-label={`${provider.name} API key`} placeholder={keyMethod.label && keyMethod.label !== 'key' ? keyMethod.label : 'API key'} value={key} disabled={busy} onChange={(e) => setKey(e.target.value)} />
-              <Button type="submit" variant="primary" aria-busy={busy} disabled={busy || key.trim().length < 8}>Connect</Button>
+              <Button type="submit" variant="primary" aria-busy={busy} disabled={busy || key.trim().length < 8 || asked.some((f) => !fields[f.key]?.trim())}>Connect</Button>
             </form>
           )}
           {oauth.map((m) => (

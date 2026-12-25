@@ -346,6 +346,29 @@
 .provider-row .provider-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .provider-row .provider-name > span:last-child { min-width: 0; }
 .provider-connect { display: grid; gap: 8px; }
-.provider-connect .connect-key { display: flex; gap: 8px; }
-.provider-connect .connect-key input { flex: 1; min-width: 0; }
+.provider-connect .connect-key { display: flex; flex-wrap: wrap; gap: 8px; }
+.provider-connect .connect-key input { flex: 1 1 200px; min-width: 0; }
 .provider-heading { display: flex; align-items: center; gap: 8px; margin: 0; }
+
+/* --------------------------------------------------------- Free models */
+.settings-page .control-card .free-part { display: grid; gap: var(--space-3); padding: var(--space-4) 18px; }
+.free-part + .free-part { border-top: 1px solid var(--border); }
+/* Follow-on groups in a settings card have no padding above. */
+.free-part + .free-part > .free-part-head { padding-top: var(--space-4); }
+.settings-page .settings-content .control-card .free-part p { margin: 0; line-height: 1.5; }
+.free-part-head, .free-source-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.free-part-head { align-items: center; }
+.free-part-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.free-source:last-child { padding-bottom: 0; }
+.free-source { display: grid; gap: var(--space-2); padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+.free-source h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
+.free-source-head p, .free-hint { color: var(--muted); font-size: 13px; max-width: 62ch; }
+.free-actions { display: flex; flex-shrink: 0; gap: var(--space-2); }
+.free-on { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.free-models { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.free-models li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 13px; }
+.free-models span { overflow-wrap: anywhere; }
+.free-models small, .free-plan small { color: var(--muted); font-size: 12.5px; }
+.free-plan { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.free-plan small { display: block; margin-top: 2px; }
+@media (max-width: 760px) { .free-source-head { flex-wrap: wrap; } }

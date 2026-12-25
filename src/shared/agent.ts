@@ -51,7 +51,7 @@ export type AgentProviderInfo = {
   connected: boolean | null;
   auth: 'configured' | 'required' | 'unknown';
   /** Sign-in methods OpenCode offers for this provider (`id` for OAuth, external and command methods). */
-  methods: { id: string | null; type: string; label: string }[];
+  methods: { id: string | null; type: string; label: string; /** What the provider needs besides the key, such as an account ID. */ fields?: { key: string; title: string; placeholder: string }[] }[];
   profiles: { id: string; label: string; type: string; needsAuth: boolean }[];
 };
 export type AgentModel = {
@@ -74,6 +74,8 @@ export type AgentModel = {
   favorite: boolean;
   recentAt: string | null;
   source: 'project' | 'models.dev';
+  /** It runs in Ollama or LM Studio on this computer. */
+  local?: boolean;
 };
 export type AgentCatalogue = {
   providers: AgentProviderInfo[];
@@ -247,7 +249,7 @@ export interface AgentOperations {
     output: AgentSnapshot;
   };
   /** Store an API key with OpenCode's own credential store (OpenCode `integration.connect.key`). */
-  'agent.connectKey': { input: { workspaceId: string; providerId: string; key: string }; output: AgentSnapshot };
+  'agent.connectKey': { input: { workspaceId: string; providerId: string; key: string; fields?: Record<string, string> }; output: AgentSnapshot };
   /** OpenCode's browser sign-in (`integration.oauth.*`): start, poll, complete with a code, or cancel. */
   'agent.oauth': {
     input:

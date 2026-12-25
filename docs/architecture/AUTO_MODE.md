@@ -57,7 +57,17 @@ Agents never have to work out where things stand. Milo writes a short handoff fr
 
 ## OpenCode
 
-`autoOpenCode.ts` runs a second OpenCode program for the project folder, so the session the user has open is not touched; it ends when no run is active. It does steps and tests. It leads only with "Use free models only", or when neither Codex nor Claude Code is signed in: its Chat mode has no tools, so an OpenCode lead runs in Work mode with `readOnly`, which refuses every edit and command. Only models that cost nothing by OpenCode's price list, can use tools and belong to a provider the user set up are offered, 24 at most, and up to three programs run at once, one per folder. Listed models are often silent, so all are asked first, at once, to list the folder: only those that do it within 20 seconds count, for the next 30 minutes. The switch next to Start is on at first and says that code goes to those providers. A model that fails is left out for the rest of the run; the others stay. A request that needs the user is rejected with a reason, after which OpenCode goes on with its turn.
+`autoOpenCode.ts` runs a second OpenCode program for the project folder, so the session the user has open is not touched; it ends when no run is active. It does steps and tests. It leads only with "Use free models only", or when neither Codex nor Claude Code is signed in: its Chat mode has no tools, so an OpenCode lead runs in Work mode with `readOnly`, which refuses every edit and command. Only models that cost nothing (see below), can use tools and belong to a provider the user set up are offered, 24 at most, and up to three programs run at once, one per folder. Listed models are often silent, so all are asked first, at once, to list the folder: only those that do it within 20 seconds count, for the next 30 minutes. The switch next to Start is on at first and says that code goes to those providers. A model that fails is left out for the rest of the run; the others stay. A request that needs the user is rejected with a reason, after which OpenCode goes on with its turn.
+
+### What counts as free
+
+`src/shared/freeSources.ts` lists the sources with their limits; Settings > AI & Agents > Free models shows them.
+
+- **By price:** both prices are 0 in OpenCode's list (NVIDIA, OpenRouter's `:free` models, OpenCode's own service once connected).
+- **By plan:** Google AI Studio, Groq and Cloudflare have list prices, and the same key costs money on a paid account. They count only after the user switched on that their key is on the free plan (`free.plans`).
+- **On this computer:** Ollama and LM Studio at a loopback address, which OpenCode finds by itself. Ollama's `-cloud` models and other local servers do not count, because they may pass requests on to a paid service.
+
+A check costs a request, so only the first few models are tried where a free plan counts them (`most`). Local models are tried and used one at a time, two at most, and get two minutes for their first answer because they have to be loaded. OpenCode reports a local model's maximum context, not the one it was loaded with (4,096 tokens in Ollama on most cards). `localModels.ts` asks the program itself; under 16,000 tokens the model is left out, and the settings screen says what to change.
 
 ## Permissions without the user
 

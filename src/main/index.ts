@@ -77,7 +77,9 @@ import { PluginRegistry } from './pluginRegistry';
 import { ConversationProjects, same as sameDirectory } from './conversationProjects';
 import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
-import { autoAgents, AutoOpenCode } from './autoOpenCode';
+import { autoAgents, AutoOpenCode, FREE_PLANS } from './autoOpenCode';
+import { localModels } from './localModels';
+import { LOCAL_SOURCES, ONLINE_SOURCES, type LocalSource } from '../shared/freeSources';
 import { AutoService } from './autoService';
 import { TeamService } from './teamService';
 import type { TeamTask } from '../shared/team';
@@ -139,6 +141,7 @@ const autoPreview = new AutoPreview();
 /** The browser tab that shows the project of an Auto run. */
 let autoTab: { id: string; chatId: string } | null = null;
 let autoOpenCode: AutoOpenCode;
+const freeView = async () => ({ local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []) });
 let awake: number | null = null;
 let hub: HubService;
 let fontLibrary: FontLibrary;
@@ -205,7 +208,7 @@ async function agentDispatch(operation: Operation, input: any) {
     case 'agent.configure':
       return agents.configure(input);
     case 'agent.connectKey':
-      return agents.connectKey(input.workspaceId, input.providerId, input.key);
+      return agents.connectKey(input.workspaceId, input.providerId, input.key, input.fields);
     case 'agent.oauth':
       return agents.oauth(input, async (url) => void (await shell.openExternal(url)));
     case 'agent.auth':
@@ -1131,6 +1134,19 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.pause': return auto.pause(input.chatId);
     case 'auto.resume': return auto.resume(input.chatId);
     case 'auto.news': return [...auto.since(input.after), ...teamNews.filter((n) => n.items[0].at > input.after)];
+    case 'free.view': return freeView();
+    case 'free.plan': {
+      if (!ONLINE_SOURCES.some((s) => s.id === input.provider && s.free === 'plan')) throw Error('This service has no such setting.');
+      const plans = repository.setting<string[]>(FREE_PLANS, []).filter((p) => p !== input.provider);
+      repository.saveSetting(FREE_PLANS, input.on ? [...plans, input.provider] : plans);
+      autoOpenCode.forget();
+      return freeView();
+    }
+    case 'free.page': {
+      const url = ONLINE_SOURCES.find((s) => s.id === input.source)?.url || (Object.hasOwn(LOCAL_SOURCES, input.source) ? LOCAL_SOURCES[input.source as LocalSource].url : '');
+      if (!url) throw Error('This source has no page.');
+      return shell.openExternal(url);
+    }
     case 'team.view': return team.view(input.chatId);
     case 'team.agents': return team.agents(input.chatId);
     case 'team.start': return team.start(input.chatId, input.tasks as TeamTask[], input.message);

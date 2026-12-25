@@ -8,6 +8,7 @@ import { PerformanceSettings } from '../components/PerformanceSettings';
 import { ProjectIntelSettings } from '../components/ProjectIntelSettings';
 import { TypographySettings } from '../components/TypographySettings';
 import { ApprovalSettings } from '../components/ApprovalSettings';
+import { FreeModels } from '../components/FreeModels';
 import { PluginSettings } from '../components/PluginSettings';
 import { ConnectionManager } from '../components/ConnectionManager';
 import {
@@ -230,6 +231,7 @@ export function SettingsView({
             {section === 'models' && <CliRuntimeSettings runtime="codex" />}
             {section === 'models' && <CliRuntimeSettings runtime="claude-code" />}
             {section === 'models' && <CliRuntimeSettings runtime="cursor" />}
+            {section === 'models' && <FreeModels />}
             {section === 'models' && <PluginSettings />}
             {section === 'models' && <PerformanceSettings />}
             {section === 'models' && <JevSettings />}

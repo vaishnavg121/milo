@@ -225,7 +225,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           <div className="auto-switches">
             {hasOpenCode && (
               <Switch checked={freeOnly} set={setFree} title="Use free models only">
-                OpenCode’s free models do everything, and no Codex or Claude plan is used. It takes longer, and results vary more.
+                OpenCode’s free models do everything, and no Codex or Claude plan is used. It takes longer, and results vary more. Connect more of them in Settings &gt; AI &amp; Agents &gt; Free models.
               </Switch>
             )}
             {hasOpenCode && !freeOnly && (

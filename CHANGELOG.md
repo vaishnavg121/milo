@@ -26,6 +26,10 @@
 - Keep the page that agents build in a browser session of its own: it never sees the sites you are signed in to.
 - Save each finished step in the project's Git history, on this computer only and under your name. In a project that already has a history, Milo works on a branch of its own, and it leaves Git alone while you have changes of your own there.
 - Use free models only, if you like: OpenCode's free models can then lead a project too. No Codex or Claude plan is used.
+- See every source of free models in one place, under Settings > AI & Agents > Free models: what each one allows, what it does with your text, and how to connect it.
+- Use models on your own computer through Ollama and LM Studio, in Auto Mode and for OpenCode agents in Chat and Work. Milo tests them first and tells you when one reads too little at once.
+- Use the free plans of Google AI Studio, Groq and Cloudflare. Auto Mode uses such a key only after you say that it is on the free plan.
+- Connect providers that need more than a key, such as Cloudflare with its account ID.
 - Say which option came second when Jev chooses a model.
 - Fix free models that could not start for two minutes, with “Reconnect OpenCode”, while Milo read OpenCode's model list again in the background.
 - Go on with a free model after a lost request to OpenCode, instead of leaving it out, and never let its unfinished work keep the next agent from starting.

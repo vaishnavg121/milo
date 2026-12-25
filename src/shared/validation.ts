@@ -377,7 +377,7 @@ export const schemas = {
     agentId: z.string().min(1).max(200),
     variantId: z.string().min(1).max(100).nullable(),
   }),
-  'agent.connectKey': z.strictObject({ workspaceId: id, providerId: z.string().min(1).max(200), key: z.string().trim().min(8).max(4096) }),
+  'agent.connectKey': z.strictObject({ workspaceId: id, providerId: z.string().min(1).max(200), key: z.string().trim().min(8).max(4096), fields: z.record(z.string().max(100), z.string().trim().min(1).max(500)).optional() }),
   'agent.oauth': z.union([
     z.strictObject({ workspaceId: id, providerId: z.string().min(1).max(200), action: z.literal('start'), methodId: z.string().min(1).max(200) }),
     z.strictObject({ workspaceId: id, providerId: z.string().min(1).max(200), action: z.enum(['status', 'cancel']), attemptId: z.string().min(1).max(200) }),
@@ -655,6 +655,9 @@ export const schemas = {
   'auto.say': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(100_000), attachments: z.array(id).max(50).optional() }),
   'auto.pause': z.strictObject({ chatId: id }),
   'auto.resume': z.strictObject({ chatId: id }),
+  'free.view': z.strictObject({}),
+  'free.plan': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
+  'free.page': z.strictObject({ source: z.string().max(100) }),
   'team.view': z.strictObject({ chatId: id }),
   'team.agents': z.strictObject({ chatId: id }),
   'team.start': z.strictObject({
