@@ -66,3 +66,30 @@ test('Milo uses a page like a person: what is broken is named', async () => {
   expect(look.text).not.toContain('PRIVATE');
   expect(look.text).toContain('Buttons that changed nothing: “Weekly report”.');
 });
+
+test('dialogs without a role, a button that only leads to the timer, number fields and a phone layout chosen once', async () => {
+  const plain = (broken: boolean) => `<!doctype html><title>Plain</title><style>.scrim{position:fixed;inset:0;background:rgba(0,0,0,.4)}.box{${broken ? '' : 'background:#fff;'}margin:80px;padding:20px}.night{background:#111;color:#eee}</style>
+<nav><button data-s="today">Today</button><button data-s="focus">Focus</button><button data-s="plan">Plan</button></nav><main id="m"></main>
+<script>
+const broken=${broken},phone=innerWidth<600;let tick=0,left=1500,list=JSON.parse(localStorage.list||'["Essay"]'),len=localStorage.len||'25';localStorage.list=JSON.stringify(list);
+const ask=(html,yes)=>{const s=document.createElement('div');s.className='scrim';s.innerHTML='<div class="box"><h2>'+html+'</h2><button class="no">Cancel</button><button class="yes">'+yes+'</button></div>';document.body.append(s);s.querySelector('.no').onclick=()=>s.remove();return new Promise((r)=>{s.querySelector('.yes').onclick=()=>{r(s);s.remove()}})};
+const go=(s)=>{clearInterval(tick);const many='<p>'+'one two three four five six seven eight '.repeat(12)+'</p>';
+m.innerHTML=s==='focus'?'<h1>Focus</h1><b id="clock">25:00</b><button id="run">Start session</button><button id="len">Length</button>':s==='plan'?'<h1>Plan</h1>'+(phone&&broken?'':many):'<h1>Today</h1><p>09:00 Class</p><ul>'+list.map((i)=>'<li>'+i+'</li>').join('')+'</ul><button id="to">Start focusing</button><button id="add">Add deadline</button><button id="wipe">Clear all data</button><button id="look">Switch theme</button>';
+const on=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
+on('to',()=>go('focus'));
+on('run',async()=>{await ask('Ready?','Start');if(!broken)tick=setInterval(()=>{left--;clock.textContent=Math.floor(left/60)+':'+left%60},1000);m.insertAdjacentHTML('beforeend','<button id="reset">Reset</button>');on('reset',()=>{if(broken)missing();clearInterval(tick)})});
+on('len',async()=>{const s=await ask('<input id="n" type="text" inputmode="numeric" value="'+len+'">','Apply');const v=s.querySelector('#n').value;if(/^\\d+$/.test(v))localStorage.len=len=v});
+on('add',async()=>{const s=await ask('<input class="n" type="text">','Save');list.push(s.querySelector('.n').value);localStorage.list=JSON.stringify(list);if(!broken)go('today')});
+on('wipe',async()=>{await ask('Clear everything?','Clear');list=[];if(!broken)localStorage.list='[]';go('today')});
+on('look',async()=>{await ask('Change it?','Switch');document.body.classList.toggle(broken?'x':'night')});
+};document.querySelectorAll('nav button').forEach((b)=>b.onclick=()=>go(b.dataset.s));go('today');
+</script>`;
+  const [good, bad] = await Promise.all([lookAt(plain(false)), lookAt(plain(true))]);
+  expect(good.faults).toEqual([]);
+  expect(good.text).not.toContain('On a phone');
+  const all = bad.faults.join('\n');
+  for (const part of ['dialog of “Add deadline” has no background', '“Add deadline” shows only after', '“Clear all data” took away is back', '“Switch theme” changes nothing', 'After “Start session” in “Focus” nothing moves', 'A click on “Start session” in “Focus”: Error in the page: Uncaught ReferenceError: missing']) expect(all).toContain(part);
+  expect(all).not.toContain('Start focusing');
+  expect(all).not.toContain('Length” in “Focus” is gone');
+  expect(bad.text).toMatch(/On a phone, “Plan” shows \d words/);
+});

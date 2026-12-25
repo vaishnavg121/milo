@@ -126,7 +126,7 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
       return late;
     };
     await Promise.race([window.loadFile(page), limit(15_000)]);
-    const late = limit(40_000);
+    const late = limit(70_000);
     await new Promise((r) => setTimeout(r, waitMs));
     const seen: { title: string; text: string; controls: number } = await Promise.race([
       web.executeJavaScript(`({ title: document.title, text: (document.body?.innerText || '').slice(0, 1500), controls: document.querySelectorAll('button,input,select,textarea,a[href]').length })`),
@@ -144,49 +144,65 @@ export async function lookAtPage(root: string, waitMs = 2500): Promise<PageLook 
     // A picture that fails is only missing: the facts below still count.
     try {
       const folder = await looksFolder(root);
-      const take = async (prefix: string, where: string) => {
-        const taken: string[] = [];
-        let words = 0;
-        for (const { name: size, width, height } of SIZES) {
-          window.setContentSize(width, height);
-          // A phone draws no scrollbar beside the page: on Windows it would take 15 of the 390 pixels.
-          const bare = size === 'phone' ? await web.insertCSS('::-webkit-scrollbar { display: none !important; } * { scrollbar-width: none !important; }', { cssOrigin: 'user' }) : null;
-          await pause(400);
-          const now = await run<{ full: number; wide: number; room: number }>('({ full: document.documentElement.scrollHeight, wide: document.documentElement.scrollWidth, room: document.documentElement.clientWidth })');
-          if (size === 'phone' && now.wide > now.room + 1) wide.push(`At a phone width of ${width} ${where} is ${now.wide} wide, so it scrolls sideways.`);
-          // The whole page, as far as it is still readable.
-          window.setContentSize(width, Math.min(Math.max(now.full, height), 2400));
-          await pause(400);
-          const here = (await run<string>("(document.querySelector('main') || document.body).innerText")).split(/\s+/).length;
-          if (size === 'phone' && words > 60 && here < words / 4) thin.push(`On a phone, ${where} shows ${here} words, on a desktop ${words}: look whether its content is missing there.`);
-          words = here;
-          for (const pair of await run<string[]>(OVERLAPS)) overlaps.push(`On a ${size}, on ${where}: ${pair}`);
-          const image = await Promise.race([web.capturePage(undefined, { stayHidden: true }), late]);
-          if (bare) await web.removeInsertedCSS(bare);
-          if (image.isEmpty()) continue;
-          await writeFile(path.join(folder, `${prefix}${size}.png`), image.toPNG());
-          taken.push(`${LOOKS}/${prefix}${size}.png`);
-        }
-        window.setContentSize(SIZES[0].width, SIZES[0].height);
+      const words = new Map<string, number>();
+      const take = async (size: (typeof SIZES)[number], prefix: string, where: string) => {
+        const { name: kind, width, height } = size;
+        // A phone draws no scrollbar beside the page: on Windows it would take 15 of the 390 pixels.
+        const bare = kind === 'phone' ? await web.insertCSS('::-webkit-scrollbar { display: none !important; } * { scrollbar-width: none !important; }', { cssOrigin: 'user' }) : null;
         await pause(300);
-        pictures.push(...taken);
-        return taken;
+        const now = await run<{ full: number; wide: number; room: number }>('({ full: document.documentElement.scrollHeight, wide: document.documentElement.scrollWidth, room: document.documentElement.clientWidth })');
+        if (kind === 'phone' && now.wide > now.room + 1) wide.push(`At a phone width of ${width} ${where} is ${now.wide} wide, so it scrolls sideways.`);
+        // The whole page, as far as it is still readable.
+        window.setContentSize(width, Math.min(Math.max(now.full, height), 2400));
+        await pause(400);
+        const here = (await run<string>("(document.querySelector('main') || document.body).innerText")).split(/\s+/).length;
+        const large = words.get(where) || 0;
+        if (kind === 'phone' && large > 60 && here < large / 4) thin.push(`On a phone, ${where} shows ${here} words, on a desktop ${large}: look whether its content is missing there.`);
+        words.set(where, here);
+        for (const pair of await run<string[]>(OVERLAPS)) overlaps.push(`On a ${kind}, on ${where}: ${pair}`);
+        const image = await Promise.race([web.capturePage(undefined, { stayHidden: true }), late]);
+        if (bare) await web.removeInsertedCSS(bare);
+        window.setContentSize(width, height);
+        await pause(200);
+        if (image.isEmpty()) return;
+        await writeFile(path.join(folder, `${prefix}${kind}.png`), image.toPNG());
+        pictures.push(`${LOOKS}/${prefix}${kind}.png`);
       };
-      await take('', 'the page');
+      await take(SIZES[0], '', 'the page');
       // What sits behind the page's own tabs and menu, too: a broken section is not seen from the first one.
       const names = await run<string[]>(`[...${MENU}.keys()]`);
       let before = await run<string>('document.body.innerText');
       for (const label of names) {
-        if (sections.length >= SECTIONS) break;
+        if (labels.length >= SECTIONS) break;
         await run(`${MENU}.get(${JSON.stringify(label)})?.click()`);
         await pause(700);
         const text = await run<string>('document.body.innerText');
         if (text === before) continue;
         before = text;
         labels.push(label);
-        const taken = await take(`section-${sections.length + 1}-`, `“${label}”`);
-        sections.push(`After a click on “${label}”: ${taken.join(' and ') || 'no picture'}\n${text.trim().slice(0, 700)}`);
+        const n = labels.length;
+        await take(SIZES[0], `section-${n}-`, `“${label}”`);
+        sections.push(`After a click on “${label}”: ${LOOKS}/section-${n}-desktop.png and ${LOOKS}/section-${n}-phone.png\n${text.trim().slice(0, 700)}`);
       }
+      // On a phone the page opens at that width: some pages choose their layout only once.
+      const [desktop, phone] = SIZES;
+      window.setContentSize(phone.width, phone.height);
+      await Promise.race([window.loadFile(page), late]);
+      await pause(700);
+      await take(phone, '', 'the page');
+      for (const [n, label] of labels.entries()) {
+        const click = `(() => { const e = ${MENU}.get(${JSON.stringify(label)}); e?.click(); return Boolean(e); })()`;
+        if (!(await run<boolean>(click))) {
+          // The menu is folded away on a phone.
+          window.setContentSize(desktop.width, desktop.height);
+          await pause(300);
+          await run(click);
+          window.setContentSize(phone.width, phone.height);
+        }
+        await pause(500);
+        await take(phone, `section-${n + 1}-`, `“${label}”`);
+      }
+      window.setContentSize(desktop.width, desktop.height);
     } catch {}
     const broken = [...new Set(problems)];
     try {

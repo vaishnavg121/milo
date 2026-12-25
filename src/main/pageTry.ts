@@ -25,7 +25,9 @@ const HELP = `
   const FIELDS = 'input:not([type=hidden]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]),textarea,select';
   const fields = (root) => [...root.querySelectorAll(FIELDS)].filter((e) => shown(e) && !e.disabled && !e.readOnly);
   const text = () => document.body.innerText + '\\n' + [...document.querySelectorAll('input,textarea')].filter(shown).map((e) => e.value).join('\\n');
-  const layers = () => [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog]')].filter(shown);
+  // Many pages build their dialogs from plain elements: one that is fixed over most of the window is a dialog too.
+  const covers = (e) => { const s = getComputedStyle(e); if (s.position !== 'fixed' || s.pointerEvents === 'none') return false; const r = e.getBoundingClientRect(); return r.width >= innerWidth * 0.8 && r.height >= innerHeight * 0.8 && e.innerText.trim() !== ''; };
+  const layers = () => { const all = [...document.body.querySelectorAll('*')].filter((e) => (e.matches('dialog[open],[role=dialog],[role=alertdialog]') || covers(e)) && shown(e)); return all.filter((e) => !all.some((o) => o !== e && e.contains(o))); };
   const menu = () => new Set([...document.querySelectorAll('[role=tab], nav a, nav button, [role=navigation] a, [role=navigation] button')]);
   const buttons = () => { const m = menu(); return [...document.querySelectorAll('button,[role=button],input[type=submit],input[type=button]')].filter((e) => shown(e) && !e.disabled && e.getAttribute('aria-disabled') !== 'true' && !m.has(e)); };
 `;
@@ -42,10 +44,10 @@ const STATE = `(() => { ${HELP}
   let stored = '';
   try { stored = JSON.stringify(localStorage); } catch {}
   const s = getComputedStyle(document.body), h = getComputedStyle(document.documentElement);
-  return { all: document.documentElement.outerHTML + text() + stored + location.hash + scrollY + [...document.querySelectorAll('*')].indexOf(document.activeElement), text: text(), fields: fields(document).length, stored: stored.length > 2, layers: layers().length,
+  return { all: document.documentElement.outerHTML + text() + stored + location.hash + scrollY + [...document.querySelectorAll('*')].indexOf(document.activeElement), text: text(), fields: fields(document).length, stored: stored.length > 2, layers: layers().length, heads: [...document.querySelectorAll('h1,h2')].filter(shown).map((e) => e.innerText).join('|'),
     look: [s.backgroundColor, s.backgroundImage, s.color, h.backgroundColor, h.backgroundImage].join('|') };
 })()`;
-type State = { all: string; text: string; fields: number; stored: boolean; layers: number; look: string };
+type State = { all: string; text: string; fields: number; stored: boolean; layers: number; heads: string; look: string };
 const CLICK = (label: string) => `(() => { ${HELP}
   const e = buttons().find((b) => (name(b) || b.value) === ${JSON.stringify(label)});
   if (!e) return null;
@@ -68,6 +70,9 @@ const FILL = (label: string) => `(() => { ${HELP}
   let named = false, hour = 10;
   const day = new Date(Date.now() + 7 * 864e5), two = (n) => String(n).padStart(2, '0'), date = day.getFullYear() + '-' + two(day.getMonth() + 1) + '-' + two(day.getDate());
   for (const e of fields(box)) {
+    // A number, a time or a length in a plain text field: what stands there is a good value.
+    const counts = /^(numeric|decimal|tel)$/.test(e.inputMode || '') || /^\\d/.test(e.value || '');
+    if (counts && e.type !== 'date' && e.type !== 'time' && !(e instanceof HTMLSelectElement)) { if (!e.value) set(e, '10'); continue; }
     if (e instanceof HTMLSelectElement) { if (!e.value) { const o = [...e.options].find((o) => o.value && !o.disabled); if (o) set(e, o.value); } }
     else if (e.type === 'date') set(e, e.max && e.max < date ? e.max : e.min && e.min > date ? e.min : date);
     else if (e.type === 'time') set(e, two(hour++) + ':00');
@@ -83,7 +88,7 @@ const FILL = (label: string) => `(() => { ${HELP}
     }
   }
   const all = [...box.querySelectorAll('button,input[type=submit]')].filter((b) => shown(b) && !b.disabled);
-  const save = all.find((b) => /^(save|add|create|done|ok|apply|update|submit)\\b/i.test(name(b) || b.value)) || all.find((b) => b.type === 'submit' && b.closest('form'));
+  const save = all.find((b) => /^(save|add|create|done|ok|apply|update|submit|start|begin)\\b/i.test(name(b) || b.value)) || all.find((b) => b.type === 'submit' && b.closest('form'));
   if (!save) return null;
   const word = name(save) || save.value;
   save.click();
@@ -93,15 +98,21 @@ const FILL = (label: string) => `(() => { ${HELP}
 const AGREE = `(() => { ${HELP}
   const box = layers().at(-1);
   if (!box || fields(box).some((f) => f.type !== 'checkbox')) return false;
-  const yes = [...box.querySelectorAll('button')].find((b) => shown(b) && /\\b(delete|remove|clear|reset|yes|confirm|ok)\\b/i.test(name(b)) && !/^(cancel|keep|no)\\b/i.test(name(b)));
+  const yes = [...box.querySelectorAll('button')].find((b) => shown(b) && /\\b(delete|remove|clear|reset|yes|confirm|ok|start|begin|continue|switch|change|apply)\\b/i.test(name(b)) && !/^(cancel|keep|no)\\b/i.test(name(b)));
   yes?.click();
   return Boolean(yes);
 })()`;
 const CLEAR_LAYER = `(() => { ${HELP}
-  const bare = (e) => { const s = getComputedStyle(e); return s.backgroundImage === 'none' && s.backdropFilter === 'none' && /^(transparent|rgba\\(.*, 0\\))$/.test(s.backgroundColor); };
   const box = layers().at(-1);
-  return Boolean(box && bare(box) && (box.parentElement === document.body || !box.parentElement || bare(box.parentElement)) && ![...box.children].some((c) => !bare(c) && c.getBoundingClientRect().height > box.getBoundingClientRect().height * 0.6));
+  if (!box) return false;
+  const solid = (e) => { const s = getComputedStyle(e), c = /rgba\\(.*, ([\\d.]+)\\)$/.exec(s.backgroundColor); return s.backgroundImage !== 'none' || (s.backdropFilter || 'none') !== 'none' || (c ? Number(c[1]) > 0.8 : s.backgroundColor !== 'transparent'); };
+  const word = [...box.querySelectorAll('h1,h2,h3,h4,label,p,button')].filter((e) => shown(e) && !e.matches('button')).at(0) || box;
+  for (let e = word; e && e !== document.body; e = e.parentElement) if ((box.contains(e) || /fixed|absolute/.test(getComputedStyle(e).position)) && solid(e)) return false;
+  return true;
 })()`;
+/** Fields that the page itself marks as wrong: it refused the sample, so nothing is lost. */
+const REFUSED = `(() => { ${HELP} return fields(document).some((e) => e.getAttribute('aria-invalid') === 'true' || e.matches(':user-invalid')); })()`;
+const CLOCK = /(?<!\d)\d{1,2}:\d{2}(?!\d)/;
 
 const TAKES = /\b(delete|remove|clear|reset|empty)\b/i;
 const MOST = 45;
@@ -158,25 +169,43 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
           if (after.all === before.all && !errors().some((e) => !known.has(e))) dead.push(`“${label}”${at}`);
         }
         failed();
-        if (/\b(dark|light|theme|night)\b/i.test(label) && after.all !== before.all && !after.layers) {
+        if (after.layers > before.layers && !faults.some((f) => /has no background/.test(f)) && (await run<boolean>(CLEAR_LAYER))) faults.push(`The dialog of “${label}”${at} has no background, so its text lies on top of the page.`);
+        // The page asks first: yes.
+        if (after.layers > before.layers && (await run<boolean>(AGREE))) {
+          await pause(500);
+          failed();
+          after = await run<State>(STATE);
+        }
+        const open_ = after.layers > before.layers;
+        if (/\b(dark|light|theme|night)\b/i.test(label) && after.all !== before.all && !open_) {
           await pause(500);
           if ((await run<State>(STATE)).look === before.look) faults.push(`“${label}”${at} changes nothing that one can see: the page keeps its colours.`);
         }
-        if (/^(start|resume|play)\b/i.test(label) && !after.layers) {
-          const first = (await run<State>(STATE)).text;
-          await pause(2200);
-          if ((await run<State>(STATE)).text === first) faults.push(`After “${label}”${at} nothing moves: the display stays the same for two seconds.`);
-          failed();
-        }
-        if (after.layers > before.layers && (await run<boolean>(CLEAR_LAYER))) faults.push(`The dialog of “${label}”${at} has no background, so its text lies on top of the page.`);
       }
+      let filled: { word: string; named: boolean } | null = null;
       if (did === 'form' || after.fields > before.fields || (after.layers > before.layers && after.fields)) {
-        const filled = await run<{ word: string; named: boolean } | null>(FILL(label));
+        filled = await run<{ word: string; named: boolean } | null>(FILL(label));
         if (!filled) continue;
         await pause(500);
         failed();
+      }
+      if (/^(start|resume|play|begin)\b/i.test(label) || /^(start|begin)\b/i.test(filled?.word || '')) {
+        const first = await run<State>(STATE);
+        // Only where a clock is shown, in the same section: such a button may also just lead there.
+        if (first.layers <= before.layers && first.heads === before.heads && CLOCK.test(first.text)) {
+          await pause(2200);
+          if ((await run<State>(STATE)).text === first.text) faults.push(`After “${label}”${at} nothing moves: the display stays the same for two seconds.`);
+          for (const next of (await run<string[]>(LIST)).filter((n) => /^(pause|stop|resume|reset)\b/i.test(n))) {
+            await run(CLICK(next));
+            await pause(400);
+          }
+          failed();
+        }
+        continue;
+      }
+      if (filled) {
         const saved = await run<State>(STATE);
-        if (!filled.named) continue;
+        if (!filled.named || (await run<boolean>(REFUSED))) continue;
         const now = saved.text.includes(SAMPLE);
         if (saved.layers > before.layers) {
           notes.push(`The form of “${label}”${at} stayed open after “${filled.word}”, with ordinary values in every field.`);
@@ -189,12 +218,6 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
         else if (!now && later) faults.push(`What was saved with “${label}”${at} shows only after the page is opened again.`);
         else if (!now) notes.push(`After “${label}”${at} and “${filled.word}”, the new name was not to be seen in that section.`);
       } else if (TAKES.test(label)) {
-        if (after.layers > before.layers) {
-          if (!(await run<boolean>(AGREE))) continue;
-          await pause(500);
-          failed();
-          after = await run<State>(STATE);
-        }
         if (after.text === before.text || after.layers > before.layers) continue;
         await go(false);
         failed();
