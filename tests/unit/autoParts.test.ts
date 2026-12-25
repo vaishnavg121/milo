@@ -11,7 +11,7 @@ import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/ma
 import { freeModels } from '../../src/main/autoOpenCode';
 import { namedFiles } from '../../src/main/autoPrompts';
 import { safeDetail } from '../../src/main/agentPolicy';
-import { changedSince, runCheck, withTests } from '../../src/main/autoChecks';
+import { changedSince, emptyTests, runCheck, withTests } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
 import { claudeLimit, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
 
@@ -181,4 +181,16 @@ test('a step that writes tests has to pass them', () => {
   assert.deepEqual(npm(['split.js', 'split.test.js'], true), ['node --test split.test.js'], 'no package.json is needed');
   assert.deepEqual(npm(['split.js', 'split.test.js'], false), ['npm test'], 'another test program stays');
   assert.deepEqual(npm(['package.json', 'split.test.js'], true), ['npm test']);
+});
+
+test('tests that cannot fail are found', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'milo-empty-tests-'));
+  try {
+    await writeFile(path.join(root, 'a.test.js'), "const test = require('node:test');\nconst assert = require('node:assert');\ntest('a', () => console.assert(1 === 2, 'x'));");
+    await writeFile(path.join(root, 'b.test.js'), "const assert = require('node:assert');\nassert.equal(1, 1); console.assert(true);");
+    await writeFile(path.join(root, 'c.js'), 'console.assert(1);');
+    assert.deepEqual(await emptyTests(root, ['a.test.js', 'a.test.js', 'b.test.js', 'c.js', 'missing.test.js']), ['a.test.js']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

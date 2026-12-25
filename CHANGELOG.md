@@ -34,6 +34,8 @@
 - Build independent parts of a new project at the same time from the very first step.
 - Tell a free model to answer in shorter parts when its service cuts long answers off, and change the model if that does not help.
 - Plan pages that open by double-clicking without modules, and keep steps that are built at the same time out of each other's files.
+- Give work to a free model that did the small test well, also when it missed Milo's first short question.
+- Send tests back that pass whatever the code does.
 - Score a free model over several days instead of by its last test alone.
 - Say which option came second when Jev chooses a model.
 - Fix Milo restarting OpenCode's folders every few seconds after a model list was refreshed or a provider connected. It cancelled what free models were writing in their small test, and used computing power for nothing.

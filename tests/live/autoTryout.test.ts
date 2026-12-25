@@ -84,6 +84,8 @@ test('every free model does the tiny task in its own folder, at the same time, a
     assert.ok(most >= 2, 'at the same time');
     assert.equal(cut, 0, 'no answer was cut off');
     assert.ok(!tools.has('shell') && !tools.has('bash') && !tools.has('webfetch'), [...tools].join(' '));
+    const offered = (openCode as unknown as { asked: Map<string, { answers: boolean }> }).asked;
+    assert.ok(offered.get('milo-fixture/writer')?.answers, 'whoever did the task is offered for work');
     const talker = done.find((d) => /talker/.test(d.model))!;
     assert.equal((await judge(talker.folder, talker.text, talker.seconds, {})).points, 0);
   } finally {

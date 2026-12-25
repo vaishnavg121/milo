@@ -11,7 +11,7 @@ import { AutoRouter, costOf, describeModel, newest, serviceUsage, type AutoTask,
 import { AutoScores, judge, noAnswer, reminder, TRYOUT, tryoutFolder } from './autoScores';
 import { costAfter, overBudget, reading, rise, spend, type TurnCost } from './autoBudget';
 import { projectMap } from './autoMap';
-import { changedSince, runCheck, withTests } from './autoChecks';
+import { changedSince, emptyTests, runCheck, withTests } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
 import { changesSince, openGit, saveStep } from './autoGit';
@@ -136,6 +136,7 @@ const LEAD_CONTEXT = 70;
 const WORK_CONTEXT = 35;
 /** Milo's own check: a step that changed nothing in the product is not done. */
 const WORK_CHECK = { type: 'command' as const, command: 'The step changed the project' };
+const TEST_CHECK = { type: 'command' as const, command: 'The tests can fail' };
 /** Notes, tests and Milo's own files are no product. */
 const ASIDE = /(^|[\\/])(\.milo|references|tests?|__tests__)([\\/]|$)|[._-](test|spec)\.\w+$|(^|[\\/])test_[^\\/]*$|\.(md|txt|log)$/i;
 /** Codex and Claude models tested at the start of a project, at most: the rest is tested another time. */
@@ -1336,6 +1337,9 @@ export class AutoService {
     attempt.checks = await this.runChecks(run, signal, allChecks(run, step), step);
     const worked = step.attempts.some((a) => didWork(step, a));
     if (!worked) attempt.checks.unshift({ check: WORK_CHECK, status: 'failed', detail: 'No file of the product was changed by this step. Tests and notes alone do not count.' });
+    const root = this.place(run, step);
+    const empty = root ? await emptyTests(root, [...(step.files || []), ...attempt.files]) : [];
+    if (empty.length) attempt.checks.push({ check: TEST_CHECK, status: 'failed', detail: `${empty.join(', ')}: console.assert only prints a line, so these tests pass whatever the code does. Use node:assert/strict, such as assert.equal(actual, expected), and correct the code if they fail then.` });
     const bad = attempt.checks.filter((c) => c.status !== 'passed');
     // The first failure needs no judge: what Milo measured goes straight back, which saves a turn of the lead.
     const first = step.attempts.filter((a) => !a.interrupted).length === 1;
@@ -1391,7 +1395,7 @@ export class AutoService {
         if (!passed() && answer.checks) {
           this.log(run, `The lead corrected the checks of “${step.title}”: ${answer.reason}`);
           step.checks = answer.checks;
-          attempt.checks = [...attempt.checks.filter((c) => checkText(c.check) === WORK_CHECK.command), ...(await this.runChecks(run, signal, step.checks, step)), ...opened()];
+          attempt.checks = [...attempt.checks.filter((c) => [WORK_CHECK.command, TEST_CHECK.command].includes(checkText(c.check))), ...(await this.runChecks(run, signal, step.checks, step)), ...opened()];
         }
         if (!passed() && round > 0 && left > 0) {
           // It accepts what does not pass a second time: the facts go straight back to an agent.

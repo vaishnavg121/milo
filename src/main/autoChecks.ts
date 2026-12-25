@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { AutoCheck, AutoCheckResult } from '../shared/auto';
 import { AUTO_LIMITS } from '../shared/auto';
@@ -96,6 +96,18 @@ export async function runCheck(root: string, check: AutoCheck, options: { instal
     child.on('error', (e) => finish(null, e.message));
     child.on('close', (code) => finish(code));
   });
+}
+
+/** Test files that pass whatever the code does: `console.assert` only prints a line when something is wrong. */
+export async function emptyTests(root: string, files: string[]): Promise<string[]> {
+  const found: string[] = [];
+  for (const f of new Set(files.map((x) => x.replaceAll('\\', '/')))) {
+    if (!/\.(test|spec)\.[cm]?[jt]sx?$/.test(f)) continue;
+    const text = await readFile(path.join(root, f), 'utf8').catch(() => '');
+    if (!/\bconsole\.assert\s*\(/.test(text)) continue;
+    if (!/(?<!console\.)\bassert(\.\w+)*\s*\(|\b(expect|equal|strictEqual|deepEqual|deepStrictEqual|notEqual|match|throws|rejects|ok)\s*\(|\bthrow\b|\bprocess\.exit/.test(text.replace(/console\.assert/g, ''))) found.push(f);
+  }
+  return found;
 }
 
 /**

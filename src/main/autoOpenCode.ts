@@ -267,6 +267,8 @@ export class AutoOpenCode {
       }));
       const tell = (model: string, one: { text: string; seconds: number; error: string }) => {
         const j = jobs.find((x) => `${x.providerId}/${x.id}` === model)!;
+        // It may have missed the short sign of life, when many are asked at once. Whoever does the task is there.
+        if (one.text) this.asked.set(model, { ...this.asked.get(model), at: Date.now(), answers: true });
         each?.({ model, name: j.name, folder: j.folder, ...one });
       };
       const online = agent.tryout(jobs.filter((j) => !j.local), text, TRYOUT_MS, stop, tell, remind);
