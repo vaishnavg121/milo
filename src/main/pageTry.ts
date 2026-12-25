@@ -137,7 +137,7 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
     const go = async (fresh: boolean) => {
       await open(fresh);
       // A question to the user is answered with yes: this copy of the data is thrown away.
-      await run('window.confirm = () => true; window.alert = () => {}; window.prompt = () => null; 1');
+      await run('window.confirm = () => true; window.miloSaid = []; window.alert = (m) => { window.miloSaid.push(String(m)); }; window.prompt = () => null; 1');
       if (section) await run(`${menu}.get(${JSON.stringify(section)})?.click()`);
       await pause(300);
     };
@@ -155,7 +155,10 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
       seen.add(label);
       tried++;
       await go(true);
-      const failed = (then = '') => {
+      const failed = async (then = '') => {
+        // A page that catches its own error and shows it in a message has failed all the same.
+        for (const said of await run<string[]>('(window.miloSaid || []).splice(0)').catch(() => []))
+          if (/\b(error|failed|undefined|not defined|not a function|cannot|could not|NaN|\[object)/i.test(said) && !faults.some((f) => f.includes(said.slice(0, 200)))) faults.push(`${then ? `After “${label}”${at}, a click on “${then}”` : `A click on “${label}”${at}`}: the page shows the message “${said.slice(0, 200)}”.`);
         for (const e of errors())
           if (!known.has(e)) {
             known.add(e);
@@ -174,12 +177,12 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
           after = await look();
           if (after.all === before.all && !errors().some((e) => !known.has(e))) dead.push(`“${label}”${at}`);
         }
-        failed();
+        await failed();
         if (after.layers > before.layers && !faults.some((f) => /has no background/.test(f)) && (await run<boolean>(CLEAR_LAYER))) faults.push(`The dialog of “${label}”${at} has no background, so its text lies on top of the page.`);
         // The page asks first: yes.
         if (after.layers > before.layers && (await run<boolean>(AGREE))) {
           await pause(500);
-          failed();
+          await failed();
           after = await look();
         }
         const open_ = after.layers > before.layers;
@@ -193,19 +196,19 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
         filled = await run<{ word: string; named: boolean } | null>(FILL(label));
         if (!filled) continue;
         await pause(500);
-        failed();
+        await failed();
       }
       if (/^(start|resume|play|begin)\b/i.test(label) || /^(start|begin)\b/i.test(filled?.word || '')) {
         const first = await look();
         // Only where a clock is shown, in the same section: such a button may also just lead there.
         if (first.layers <= before.layers && first.heads === before.heads && CLOCK.test(first.text)) {
           await pause(2200);
-          failed();
+          await failed();
           if ((await look()).text === first.text) faults.push(`After “${label}”${at} nothing moves: the display stays the same for two seconds.`);
           for (const next of (await run<string[]>(LIST)).filter((n) => /^(pause|stop|resume|reset)\b/i.test(n))) {
             await run(CLICK(next));
             await pause(400);
-            failed(next);
+            await failed(next);
           }
         }
         continue;
@@ -219,7 +222,7 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
           continue;
         }
         await go(false);
-        failed();
+        await failed();
         const later = (await look()).text.includes(SAMPLE);
         if (now && !later && before.stored) faults.push(`What was saved with “${label}”${at} is gone when the page is opened again.`);
         else if (!now && later) faults.push(`What was saved with “${label}”${at} shows only after the page is opened again.`);
@@ -238,7 +241,7 @@ export async function tryPage({ run, open, errors, menu }: Tools, sections: stri
       } else if (TAKES.test(label)) {
         if (after.text === before.text || after.layers > before.layers) continue;
         await go(false);
-        failed();
+        await failed();
         if ((await look()).text === before.text) faults.push(`What “${label}”${at} took away is back when the page is opened again.`);
       }
     }

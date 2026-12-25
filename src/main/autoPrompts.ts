@@ -100,7 +100,8 @@ export function planRequest(run: AutoRun) {
     proposal ? `The user has not approved this plan yet. Give the whole plan again with what they want changed. If they asked something, answer it in "message".\n${stepsText(run)}` : '',
     again
       ? 'Look at the project folder first. Then plan as few steps as the work really needs, each a complete piece that can be checked.'
-      : 'Look at the project folder first. Decide what the product is and how it looks before you cut it into steps. Then plan steps that each end in something complete that can be checked: foundation and design system first, then the main path, then the rest. A small tool is one or two steps; a product with several views is usually four to eight. Do not squeeze a large product into one step.',
+      : 'Look at the project folder first. Decide what the product is and how it looks before you cut it into steps. Then plan steps that each end in something complete that can be checked: foundation and design system first, then the main path, then the rest. The first step builds the shared base that all others stand on: structure, design variables, common components, data and its functions, and an entry file that loads the parts. After it, each step owns files of its own and is as independent of the others as it can be, so that steps without a common file can be built at the same time: one file or folder per view or feature, never one large file that every step edits. A small tool is one or two steps; a product with several views is usually four to eight. Do not squeeze a large product into one step.',
+    `For each step give "files": every file that it creates or changes, with exact paths; "after": the numbers of the steps that must be finished before it, counted from 1 in this list ([1] when it needs only the base); "difficulty": "easy" when an exact description leaves no decisions open, "hard" only for real design or engineering difficulty; and "matters": true for the few steps, about one in three at most, that decide how good the finished product looks and feels. Milo gives those to stronger models and the others to cheaper ones, so an honest judgment saves the user a lot.`,
     'Do not plan a separate testing step at the end: Milo has the prototype looked at and tested by other agents.',
     again ? 'List only new steps. Work that is already done stays. When nothing needs to be built (the user only asked something), leave "steps" out and answer in "summary".' : '',
     run.options.free ? FREE : '',
@@ -109,7 +110,7 @@ export function planRequest(run: AutoRun) {
     CHECKS,
     PROMPTS,
     `${ANSWER}
-{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…","acceptance":["…"],"assumptions":["…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests","steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","checks":[…]}],"prompt":"the complete prompt for the first step"}
+{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…","acceptance":["…"],"assumptions":["…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests","steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","matters":false,"files":["…"],"after":[1],"checks":[…]}],"prompt":"the complete prompt for the first step"}
 At most ${AUTO_LIMITS.steps} steps.`,
   );
 }
@@ -124,7 +125,7 @@ export function polishRequest(run: AutoRun, seen: string | null) {
     section('What must be true of the finished product', list(run.acceptance || [])),
     'Settle every measured overlap and sideways scroll above first: they are real until you have looked. Then go through the sections one by one, the last as carefully as the first, on both widths. An elegant but timid result is not enough either: where the design promises character, it shows in every section, forms too.',
     'Compare it with the design, the acceptance list and the quality bar: hierarchy, spacing, alignment, type, colour, states, motion, phone width, texts, and whether it feels like one product. Look also for what a first-time user would stumble over.',
-    '- "good": you would show this to the user as it is.\n- "improve": give one step that brings it there: a "title", the "goal", and a complete "prompt" with every change, named file by file and value by value. Choose the changes that a user notices most. Everything that works has to go on working.',
+    '- "good": you would show this to the user as it is.\n- "improve": give one step that brings it there: a "title", the "goal", and a complete "prompt" with every change, named file by file and value by value. There is one such round only, and a cheaper model does it: choose the changes that a user notices most. Everything that works has to go on working.',
     PROMPTS,
     `${ANSWER}
 {"verdict":"good|improve","reason":"what you saw, in two or three sentences","title":"…","goal":"…","prompt":"…"}`,
@@ -133,7 +134,7 @@ export function polishRequest(run: AutoRun, seen: string | null) {
 
 const checkLine = (r: AutoCheckResult) => `- ${checkText(r.check)}: ${r.status}${r.detail && r.status !== 'passed' ? `\n${cut(r.detail, 3500)}` : ''}`;
 
-export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt, fixesLeft: number, seen: string | null = null) {
+export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt, fixesLeft: number, seen: string | null = null, changes = '') {
   const next = run.steps.find((s) => s.status === 'waiting');
   return join(
     `# Now: judge the step “${step.title}”`,
@@ -145,7 +146,8 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     attempt.refused.length ? `Milo refused:\n${list(attempt.refused.slice(0, 10))}` : '',
     `Milo ran the checks:\n${attempt.checks.map(checkLine).join('\n')}`,
     section('The page in a browser now (facts from Milo)', seen || ''),
-    'Read the changed files where you need to. Do not take the report’s word for it. Judge the behaviour and, for a screen, whether the agreed design was really carried out.',
+    section('What changed since the last finished step', changes ? `\`\`\`diff\n${changes}\n\`\`\`` : ''),
+    `${changes ? 'Judge what changed, and open a file only where the changes above do not tell enough.' : 'Read the changed files where you need to.'} Do not take the report’s word for it. Judge the behaviour and, for a screen, whether the agreed design was really carried out.`,
     seen ? 'If you can see images, open the pictures of what this step changed, desktop and phone, before you decide. Passing checks do not show a broken layout: things on top of each other, a grid that is not one, styles that never apply, a phone view that is only squeezed. That is worth a fix now. Parts that later steps build may still be missing.' : '',
     `- "accept": all checks passed and the goal is met. ${next ? `Give the complete prompt for the next step, “${next.title}”.` : 'It was the last step, so no prompt is needed.'}`,
     fixesLeft > 0
@@ -199,9 +201,20 @@ export function allChecks(run: AutoRun, step: AutoStep) {
 }
 
 /** What every working agent hears after the lead's prompt. */
-export function workerRules(run: AutoRun, step: AutoStep) {
+export function workerRules(run: AutoRun, step: AutoStep, known = false, map = '') {
+  const own = step.files?.length ? `This step owns these files: ${step.files.join(', ')}. Change others only where the step cannot work without it, and as little as possible.` : '';
+  if (known)
+    return join(
+      '---',
+      `The rules, the design and the limits from before still hold. Look only at what this fix needs. Milo then runs these checks again:\n${list(allChecks(run, step).map(checkText))}`,
+      own,
+      'End with a short report: what was wrong, what you changed, and what is not certain.',
+    );
   return join(
     '---',
+    section('The project folder now', map),
+    `Work thriftily: everything you read is sent again with each of your requests. Start from the map above, search for names, and read only the parts that you need, each one once. Make related edits together, and run the checks when the work is complete, not after every edit. Keep each file to one concern and below about 300 lines; a new part gets files of its own.`,
+    own,
     `You work in the project folder without the user. ${POLICY(run.options.installs)} If something is refused, find another way.`,
     section('Files from the user', references(run)),
     section('The design, agreed for the whole product. Follow its values exactly', run.design || ''),

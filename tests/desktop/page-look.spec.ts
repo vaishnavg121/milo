@@ -107,3 +107,20 @@ on('look',async()=>{await ask('Change it?','Switch');document.body.classList.tog
   expect(all).not.toContain('Start focusing');
   expect(all).not.toContain('Length” in “Focus” is gone');
 });
+test('a bar over the title, words cut at the edge, errors shown as messages and sections that are only announced', async () => {
+  const make = (bad: boolean) => `<!doctype html><title>Plan</title><meta name="viewport" content="width=device-width"><style>body{margin:0;overflow-x:hidden;font:16px sans-serif}header{position:${bad ? 'fixed' : 'sticky'};top:0;left:0;right:0;height:56px;background:#fff}nav button{padding:8px}h1{margin:${bad ? 8 : 16}px 0;font-size:28px;white-space:nowrap;${bad ? 'width:520px;margin-left:120px' : 'overflow:hidden;text-overflow:ellipsis'}}.strip{overflow-x:auto;display:flex}.strip h2{flex:none;width:300px}#fab{position:fixed;right:8px;bottom:8px}</style>
+<header><nav><button aria-current="page">Today</button><button onclick="m.innerHTML='<h2>Focus</h2><p>${bad ? 'This section will appear here soon.' : 'Pick a task for 25 minutes.'}</p>'">Focus</button></nav></header>
+<main id="m"><h1>Thursday, the twenty-fifth of December</h1><div class="strip"><h2>Monday morning</h2><h2>Tuesday morning</h2><h2>Wednesday morning</h2></div><p style="height:900px">Text</p><p>Last line of the page</p></main>
+<button id="add">Add course</button><button id="fab" title="Help" onclick="this.title='Shown'">?</button>
+<script>add.onclick=()=>{try{${bad ? 'store.add()' : "m.append('Added')"}}catch(e){alert('Error: '+e.message)}}</script>`;
+  const good = await lookAt(make(false));
+  expect(good.faults).toEqual([]);
+  expect(good.unfinished).toEqual([]);
+  const bad = await lookAt(make(true));
+  const all = bad.faults.join('\n');
+  expect(all).toContain("On a phone, on “Focus”: “Today” and “Focus”");
+  expect(all).toContain('On a phone, on the page, “Thursday, the twenty-fifth of December” is cut off');
+  expect(all).toMatch(/“Add course”.*shows the message “Error: store is not defined”/);
+  expect(bad.unfinished!.join()).toContain('“Focus” still says “will appear here”');
+  expect(all).not.toContain('will appear here');
+});

@@ -255,7 +255,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         <strong>{run.awaiting && run.status === 'needs-you' ? 'Your turn' : STATUS[run.status]}</strong>
         <span>
           {run.status === 'working' ? PHASE[run.phase] : run.note}
-          {run.status === 'working' && view.live && <small className="auto-now" title={view.live.doing}>{`${view.live.who}: ${view.live.doing}`}</small>}
+          {run.status === 'working' && view.live[0] && <small className="auto-now" title={view.live[0].doing}>{`${view.live[0].who}: ${view.live[0].doing}`}</small>}
           {run.status === 'waiting' && run.until && <small>{`Next try ${day(run.until)}. Keep Milo open.`}</small>}
         </span>
         <div className="auto-actions">
@@ -431,10 +431,11 @@ function Plan({ run, busy, approve }: { run: AutoRun; busy: boolean; approve: ()
   );
 }
 
-const ROLE = { lead: 'Primary agent', worker: 'Builder', tester: 'Tester' };
+const ROLE = { lead: 'Primary agent', worker: 'Builder', tester: 'Tester', tryout: 'Small test' };
 /** Who is on the project: the primary agent, whoever works now, and everyone who has helped. */
 function Team({ view, run, openChat }: { view: AutoView; run: AutoRun; openChat: (id: string) => void }) {
-  const { live, checking } = view;
+  const { checking } = view;
+  const live = view.live[0] || null;
   const working = run.status === 'working';
   const step = run.steps.find((s) => s.id === run.current);
   const helped = new Map<string, { pick: AutoPick; done: number; tested: boolean; chatId: string }>();

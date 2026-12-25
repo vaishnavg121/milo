@@ -55,8 +55,10 @@ test('a claim does not count: failing checks lead to a fix, and the lead cannot 
     f.auto.start(f.chatId, 'x', { installs: false });
     const run = await f.until('finished', 'needs-you', 'paused');
     assert.equal(run.status, 'finished', run.note);
-    assert.match(f.turns[3].text, /Milo did not accept the step/);
-    assert.equal(run.steps[0].attempts.length, 2);
+    assert.ok(f.turns.some((t) => /Milo did not accept the step/.test(t.text)));
+    assert.deepEqual(f.turns.slice(0, 4).map((t) => t.role), ['lead', 'worker', 'worker', 'lead'], 'the first failure goes straight back, without a turn of the lead');
+    assert.match(f.turns[2].text, /not finished[\s\S]*boom-a/);
+    assert.equal(run.steps[0].attempts.length, 3);
   } finally {
     await f.close();
   }
@@ -65,7 +67,7 @@ test('a claim does not count: failing checks lead to a fix, and the lead cannot 
 test('a later step that breaks an earlier one is not accepted, although its own check passes', async () => {
   const f = await autoFixture((t) => {
     if (t.role === 'tester') return works;
-    if (t.role === 'worker') return /FIXPROMPT|^PROMPT one/.test(t.text) ? good(t) : bad(t).then(() => good(t, 'b'));
+    if (t.role === 'worker') return /not finished|^PROMPT one/.test(t.text) ? good(t) : bad(t).then(() => good(t, 'b'));
     if (isPlan(t)) return json({ summary: 'S', steps: [step('one', 'node --test a.test.js'), step('two', 'node --test b.test.js')], prompt: 'PROMPT one' });
     return /boom-a/.test(t.text) ? json({ verdict: 'fix', reason: 'It broke step one.', prompt: 'FIXPROMPT' }) : json({ verdict: 'accept', reason: 'Fine.', prompt: 'PROMPT two' });
   });
@@ -108,7 +110,7 @@ test('a fault that Milo measured in the page: the lead cannot accept it, and pro
     if (isPlan(t)) return /gone after a reload/.test(t.text) ? json({ summary: 'I would fix it.' }) : plan('one');
     if (/look at the whole product/.test(t.text)) return json({ verdict: 'good', reason: 'Fine.' });
     return /Milo did not accept/.test(t.text) ? json({ verdict: 'fix', reason: 'Colon.', prompt: 'FIX' }) : json({ verdict: 'accept', reason: 'Fine.' });
-  }, null, { look: async () => ({ text: 'seen', pictures: [], faults: { 1: ['a colon is missing'], 3: ['nothing moves'], 6: ['gone after a reload'] }[++looks] || [] }) });
+  }, null, { look: async () => ({ text: 'seen', pictures: [], faults: { 1: ['a colon is missing'], 3: ['nothing moves'], 5: ['gone after a reload'] }[++looks] || [] }) });
   try {
     f.auto.start(f.chatId, 'x', { installs: false });
     const run = await f.until('finished', 'needs-you', 'paused');
@@ -267,19 +269,21 @@ test('Jev sees every signed-in account, and its choice is used', async () => {
     async ({ questions }) => {
       const options = (questions.agent as { criteria: Record<string, string> }).criteria;
       seen.push(Object.values(options));
-      const choice = Object.keys(options).find((k) => /Codex GPT Mini/.test(options[k]) && /Account 2/.test(options[k]))!;
+const choice = Object.keys(options).find((k) => /Terra/.test(options[k]) && /Account 2/.test(options[k])) || Object.keys(options).find((k) => /Sol/.test(options[k]) && /Account 2/.test(options[k]))!;
       return { answers: { agent: { type: 'choice', choice, confidence: 1, probabilities: { [choice]: 1 } }, thinking: { type: 'choice', choice: 'light', confidence: 1, probabilities: { light: 1 } } }, validation: { ok: true, errors: [] } } as never;
     },
   );
   try {
     f.state.accounts.codex = ['subscription', 'account-0000000a'];
+    f.state.models = (runtime) => (runtime === 'codex' ? ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-sol'].map((id) => ({ id, name: id.replace(/-(\w)(\w+)$/, (_m, a: string, b: string) => `-${a.toUpperCase()}${b}`), efforts: ['low', 'high', 'xhigh'] })) : null);
     f.auto.start(f.chatId, 'x', { installs: false });
     await f.until('finished');
-    assert.equal(seen[0].length, 7, 'two models on two Codex accounts, two Claude models, and no preference');
-    const built = f.turns.filter((t) => t.role !== 'tester');
-    assert.ok(built.every((t) => t.route === 'account-0000000a' && t.model === 'gpt-mini' && t.effort === 'low'));
-    assert.equal(seen.at(-1)!.length, 5, 'the builder is not offered for the final test, on either account');
-    assert.notEqual(f.turns.find((t) => t.role === 'tester')!.model, 'gpt-mini');
+    assert.equal(seen[0].length, 6, 'Terra and the newest Sol on two accounts, Opus, and no preference; the costliest and the smallest do not lead');
+    assert.ok(f.turns.filter((t) => t.role === 'lead').every((t) => t.route === 'account-0000000a' && t.model === 'gpt-6.1-terra' && t.effort === 'low'));
+    assert.equal(seen[1].length, 4, 'the lead does not build: Sol on two accounts, Opus, and no preference');
+    assert.equal(f.turns.find((t) => t.role === 'worker')!.model, 'gpt-6.2-sol');
+    assert.ok(!seen.at(-1)!.some((d) => /Sol/.test(d)), 'the builder is not offered for the final test, on either account');
+    assert.ok(!seen.flat().some((d) => /Astra|GPT-6-Sol/i.test(d)));
     assert.ok(!seen.flat().some((d) => /Main account/.test(d)), 'account names stay in Milo');
   } finally {
     await f.close();
@@ -409,7 +413,7 @@ test('an agent whose sign-in fails is not offered again, until the user continue
 
 test('the next agent hears from Milo what the last one did; an agent that comes back hears only what is new', async () => {
   let reviews = 0;
-  const picks = ['Codex GPT Big', 'Claude Code Haiku', 'Codex GPT Big'];
+  const picks = ['Codex GPT Big', 'Codex GPT Big', 'Claude Code Haiku'];
   let worked = 0;
   const f = await autoFixture(
     (t) => {
@@ -420,7 +424,7 @@ test('the next agent hears from Milo what the last one did; an agent that comes 
     },
     async ({ questions, decisionType }) => {
       const options = (questions.agent as { criteria: Record<string, string> }).criteria;
-      const want = decisionType === 'auto-worker' ? picks[worked] : 'Codex GPT Mini';
+      const want = decisionType === 'auto-worker' ? picks[worked] : 'Claude Code Opus';
       const choice = Object.keys(options).find((k) => options[k].startsWith(want))!;
       return { answers: { agent: { type: 'choice', choice, confidence: 1, probabilities: { [choice]: 1 } } }, validation: { ok: true, errors: [] } } as never;
     },
@@ -431,10 +435,14 @@ test('the next agent hears from Milo what the last one did; an agent that comes 
     assert.equal(run.status, 'finished', run.note);
     const [first, second, third] = f.turns.filter((t) => t.role === 'worker');
     assert.doesNotMatch(first.text, /# Handoff/);
-    assert.match(second.text, /FIX-1[\s\S]*# Handoff[\s\S]*Build one\.[\s\S]*Codex GPT Big[\s\S]*REPORT-1[\s\S]*did not pass[\s\S]*boom-/);
-    assert.equal(third.chatId, first.chatId, 'it goes on in its own conversation');
-    assert.match(third.text, /FIX-2[\s\S]*Since your last turn[\s\S]*Claude Code Haiku[\s\S]*REPORT-2/);
-    assert.doesNotMatch(third.text, /REPORT-1|Build one\./, 'what it already knows is not sent again');
+    assert.equal(second.chatId, first.chatId, 'the first repair goes on in the same conversation');
+    assert.match(second.text, /not finished[\s\S]*boom-/);
+    assert.doesNotMatch(second.text, /# Handoff|REPORT-1|Build one\./, 'what it already knows is not sent again');
+    assert.equal(third.model, 'haiku', 'after a repair that did not help someone else takes over');
+    assert.match(third.text, /FIX-1[\s\S]*# Handoff[\s\S]*Build one\.[\s\S]*Codex GPT Big[\s\S]*REPORT-1[\s\S]*REPORT-2[\s\S]*did not pass[\s\S]*boom-/);
+    const back = handoff(run, { ...run.steps[0], attempts: run.steps[0].attempts.slice(0, 2) }, 1, () => 'Agent');
+    assert.match(back, /Since your last turn[\s\S]*REPORT-2/);
+    assert.doesNotMatch(back, /REPORT-1|Build one\./);
     const long = structuredClone(run.steps[0]);
     for (const a of long.attempts) Object.assign(a, { report: 'r'.repeat(20_000), problem: 'p'.repeat(5000), files: Array.from({ length: 200 }, (_, i) => `src/file-${i}.ts`) });
     assert.ok(handoff(run, long, 0, () => 'Agent').length < 9000, 'short, however much happened');

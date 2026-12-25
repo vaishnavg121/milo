@@ -22,7 +22,9 @@ export function autoAnswer(text, cwd) {
     const first = /“Tip calculation”/.test(text.split('# Now: judge')[1].split('\n')[0]);
     return { files: [], text: json(failed ? { verdict: 'fix', reason: 'The function subtracts instead of adding.', prompt: `REPAIR ${first ? 'tip' : 'split'}: it must add.` } : { verdict: 'accept', reason: 'The tests pass and the code does what was asked.', prompt: first ? 'BUILD split: write split.js and its test.' : '' }) };
   }
-  const build = text.match(/(BUILD|REPAIR) (tip|split)/);
+  // Milo sends the first failure straight back, without the lead's words.
+  const repair = text.match(/This step is not finished: node --test (tip|split)/);
+  const build = repair ? [0, 'REPAIR', repair[1]] : text.match(/(BUILD|REPAIR) (tip|split)/);
   if (build) return { files: files(cwd, build[2], build[1] === 'REPAIR' || build[2] === 'split'), push: build[2] === 'split', text: `I wrote ${build[2]}.js and its test.` };
   return null;
 }
