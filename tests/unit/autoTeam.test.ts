@@ -45,6 +45,8 @@ test('independent steps are built at the same time in copies, and joined with al
     most = Math.max(most, ++now);
     seen[name] = existsSync(path.join(t.where, 'base.js'));
     if (name !== 'base') assert.equal(t.where === f.folder, name === 'focus', `${name} in ${t.where}`);
+    // On a busy computer one starts later: each of the two waits until the other is there.
+    if (name === 'week' || name === 'marks') for (let i = 0; i < 200 && most < 2; i++) await wait(50);
     await wait(name === 'week' ? 400 : 60);
     await build(t.where, name);
     now--;

@@ -6,7 +6,7 @@ import type { TurnResult, Unattended } from './cliRuntimeService';
 import type { HandoffService } from './handoffService';
 import { costOf, newest } from './autoRouter';
 import { addCopy, changesIn, closeCopy, diffOf, openCopy, renewCopy } from './teamCopy';
-import { autoLabel, type AutoRuntime } from '../shared/auto';
+import { AUTO_RUNTIMES, autoLabel, type AutoRuntime } from '../shared/auto';
 import type { CliRoute } from '../shared/runtimes';
 import { TEAM_MOST, type TeamAgent, type TeamHelper, type TeamTask, type TeamView } from '../shared/team';
 
@@ -94,9 +94,9 @@ export class TeamService {
     };
   }
 
-  async agents(chatId: string): Promise<TeamAgent[]> {
+  async agents(chatId: string, runtimes: readonly AutoRuntime[] = AUTO_RUNTIMES): Promise<TeamAgent[]> {
     const { agents } = this.deps;
-    const found = (['codex', 'claude-code', 'opencode'] as const).flatMap((runtime) => agents.namedAccounts(runtime).map((a) => ({ runtime, ...a })));
+    const found = AUTO_RUNTIMES.filter((r) => runtimes.includes(r)).flatMap((runtime) => agents.namedAccounts(runtime).map((a) => ({ runtime, ...a })));
     return Promise.all(found.map(async ({ runtime, route, name }): Promise<TeamAgent> => {
       const out = { runtime, route, name: name && name !== autoLabel[runtime] && route !== 'subscription' ? `${autoLabel[runtime]} (${name})` : autoLabel[runtime], models: [], usual: '' };
       try {
@@ -128,7 +128,8 @@ export class TeamService {
     const project = this.deps.projects.get(chatId);
     if (mode === 'work' && project.kind !== 'folder') throw Error('Choose a project first: in Work mode the agents change its files.');
     if (project.kind === 'folder' && !project.available) throw Error('The project folder is not available.');
-    const offered = await this.agents(chatId);
+    // Only those that get a task are asked: OpenCode's free models can take a minute to answer.
+    const offered = await this.agents(chatId, tasks.map((t) => t.runtime));
     // Everything is checked before the first one starts.
     const chosen = tasks.map((t) => {
       const agent = offered.find((a) => a.runtime === t.runtime && (t.route ? a.route === t.route : a.ready)) || offered.find((a) => a.runtime === t.runtime);

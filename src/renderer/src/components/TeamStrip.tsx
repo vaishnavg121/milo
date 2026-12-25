@@ -8,6 +8,9 @@ import { Button, Dialog } from './ui';
 
 export type Team = { view: TeamView; act: (work: () => Promise<TeamView>) => Promise<boolean>; error: string };
 
+/** A row whose agent is OpenCode, while that is still finding out which free models answer. */
+const WAITS = 'opencode…';
+
 /** Several agents of one conversation: what they do, kept fresh while anyone works. */
 export function useTeam(chatId: string): Team {
   const { refresh } = useMilo();
@@ -126,16 +129,38 @@ const key = (a: TeamAgent) => `${a.runtime}/${a.route}`;
 export function TeamDialog({ chatId, mode, first, team, close, started }: { chatId: string; mode: 'chat' | 'work'; first: string; team: Team; close: () => void; started: () => void }) {
   const [agents, setAgents] = useState<TeamAgent[] | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
+  const [asking, setAsking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    void request('team.agents', { chatId }).then((list) => {
-      setAgents(list);
-      const ready = list.filter((a) => a.ready);
-      const asked = readMentions(first);
-      const row = (a: TeamAgent | undefined, text: string): Row => ({ agent: a ? key(a) : '', model: a?.usual || '', effort: '', text });
-      setRows(asked ? asked.map((t) => row(ready.find((a) => a.runtime === t.runtime) || ready[0], t.text)) : [row(ready[0], first), row(ready.find((a) => a.runtime !== ready[0]?.runtime) || ready[0], '')]);
-    }).catch((e: Error) => setError(e.message));
+    let live = true;
+    const row = (a: TeamAgent | undefined, text: string): Row => ({ agent: a ? key(a) : '', model: a?.usual || '', effort: '', text });
+    const asked = readMentions(first);
+    const read = async () => {
+      // OpenCode tries its free models first, which can take a minute. The others are there meanwhile.
+      const free = request('team.agents', { chatId, runtimes: ['opencode'] });
+      free.catch(() => {});
+      const plans = await request('team.agents', { chatId, runtimes: ['codex', 'claude-code'] });
+      if (!live) return;
+      const ready = plans.filter((a) => a.ready);
+      setAgents(plans);
+      setRows(asked
+        ? asked.map((t) => (t.runtime === 'opencode' ? { ...row(undefined, t.text), agent: WAITS } : row(ready.find((a) => a.runtime === t.runtime) || ready[0], t.text)))
+        : [row(ready[0], first), row(ready.find((a) => a.runtime !== ready[0]?.runtime) || ready[0], '')]);
+      const all = [...plans, ...(await free)];
+      if (!live) return;
+      const now = all.filter((a) => a.ready);
+      setAgents(all);
+      setAsking(false);
+      // Rows that waited for it, or had nobody, get an agent. What the user chose meanwhile stays.
+      setRows((rows) => rows.map((r) => (r.agent && r.agent !== WAITS ? r : { ...row((r.agent === WAITS && now.find((a) => a.runtime === 'opencode')) || now[0], r.text) })));
+    };
+    void read().catch((e: Error) => {
+      if (!live) return;
+      setAsking(false);
+      setError(e.message);
+    });
+    return () => void (live = false);
   }, [chatId]);
   const ready = agents?.filter((a) => a.ready) || [];
   const away = agents?.filter((a) => !a.ready) || [];
@@ -161,20 +186,21 @@ export function TeamDialog({ chatId, mode, first, team, close, started }: { chat
       <form className="team-form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         <p className="auto-quiet">{mode === 'work' ? 'Each works in its own copy of the project. You look at the changes and add them.' : 'Each reads the project and answers here. In Work mode they can change files.'}</p>
         {!agents && !error && <p className="auto-quiet">Asking the agents for their models…</p>}
-        {agents && !ready.length && <p className="inline-error" role="alert">No agent is ready. {away.map((a) => `${a.name}: ${a.reason}`).join(' ')}</p>}
-        {ready.length > 0 && rows.map((r, i) => {
-          const a = ready.find((x) => key(x) === r.agent) || ready[0];
-          const m = a.models.find((x) => x.id === r.model);
+        {agents && !asking && !ready.length && <p className="inline-error" role="alert">No agent is ready. {away.map((a) => `${a.name}: ${a.reason}`).join(' ')}</p>}
+        {agents && (ready.length > 0 || asking) && rows.map((r, i) => {
+          const a = ready.find((x) => key(x) === r.agent);
+          const m = a?.models.find((x) => x.id === r.model);
           return (
             <fieldset key={i}>
               <legend>Agent {i + 1}</legend>
               <div>
-                <select aria-label={`Agent ${i + 1}`} value={key(a)} onChange={(e) => { const next = ready.find((x) => key(x) === e.target.value)!; set(i, { agent: key(next), model: next.usual, effort: '' }); }}>
+                <select aria-label={`Agent ${i + 1}`} value={a ? key(a) : WAITS} onChange={(e) => { const next = ready.find((x) => key(x) === e.target.value); set(i, { agent: next ? key(next) : WAITS, model: next?.usual || '', effort: '' }); }}>
                   {ready.map((x) => <option key={key(x)} value={key(x)}>{x.name}</option>)}
+                  {(asking || !a) && <option value={WAITS}>OpenCode, finding free models…</option>}
                 </select>
-                <select aria-label={`Model of agent ${i + 1}`} value={r.model} onChange={(e) => set(i, { model: e.target.value, effort: '' })}>
+                {a && <select aria-label={`Model of agent ${i + 1}`} value={r.model} onChange={(e) => set(i, { model: e.target.value, effort: '' })}>
                   {[...a.models].sort((x, y) => x.cost - y.cost).map((x) => <option key={x.id} value={x.id}>{x.name} · {COST[x.cost].toLowerCase()}</option>)}
-                </select>
+                </select>}
                 {m && m.efforts.length > 0 && (
                   <select aria-label={`Thinking of agent ${i + 1}`} value={r.effort} onChange={(e) => set(i, { effort: e.target.value })}>
                     <option value="">Usual thinking</option>
@@ -187,11 +213,12 @@ export function TeamDialog({ chatId, mode, first, team, close, started }: { chat
             </fieldset>
           );
         })}
+        {asking && agents && <p className="auto-quiet" role="status">OpenCode is trying its free models, which can take a minute. You can start the others now.</p>}
         {away.length > 0 && ready.length > 0 && <p className="auto-quiet">Not available: {away.map((a) => `${a.name} (${a.reason.replace(/\.$/, '')})`).join(', ')}.</p>}
         {error && <p className="inline-error" role="alert">{error}</p>}
         <div className="dialog-actions">
           {rows.length < TEAM_MOST && ready.length > 0 && <Button type="button" onClick={() => setRows([...rows, { agent: key(ready[0]), model: ready[0].usual, effort: '', text: '' }])}><Plus size={14} aria-hidden="true" /> Add agent</Button>}
-          <Button variant="primary" disabled={busy || !ready.length || rows.some((r) => !r.text.trim())}>{rows.length === 1 ? 'Start' : `Start ${rows.length} agents`}</Button>
+          <Button variant="primary" disabled={busy || !ready.length || rows.some((r) => !r.text.trim() || !ready.some((x) => key(x) === r.agent))}>{rows.length === 1 ? 'Start' : `Start ${rows.length} agents`}</Button>
         </div>
       </form>
     </Dialog>

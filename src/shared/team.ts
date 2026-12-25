@@ -51,7 +51,8 @@ export type TeamAgent = {
 
 export type TeamOperations = {
   'team.view': { input: { chatId: string }; output: TeamView };
-  'team.agents': { input: { chatId: string }; output: TeamAgent[] };
+  /** Codex and Claude Code answer at once; OpenCode's free models are tried first, which can take a minute. */
+  'team.agents': { input: { chatId: string; runtimes?: AutoRuntime[] }; output: TeamAgent[] };
   'team.start': { input: { chatId: string; tasks: TeamTask[]; message?: string }; output: TeamView };
   /** A word to one agent: while it works it stops, reads it and goes on; afterwards it is its next task. */
   'team.tell': { input: { chatId: string; helper: string; text: string }; output: TeamView };

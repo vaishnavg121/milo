@@ -1148,7 +1148,7 @@ async function dispatch(operation: Operation, input: any) {
       return shell.openExternal(url);
     }
     case 'team.view': return team.view(input.chatId);
-    case 'team.agents': return team.agents(input.chatId);
+    case 'team.agents': return team.agents(input.chatId, input.runtimes);
     case 'team.start': return team.start(input.chatId, input.tasks as TeamTask[], input.message);
     case 'team.tell': return team.tell(input.chatId, input.helper, input.text);
     case 'team.stop': return team.stop(input.chatId, input.helper);

@@ -64,7 +64,8 @@ if (args[0] === '--version') {
         ] });
       }
       case 'thread/start': {
-        const id = `thread-${threads.size + 1}`;
+        // Like the real one, it never gives the same id again after a restart.
+        const id = `thread-${process.pid}-${Date.now().toString(36)}-${threads.size + 1}`;
         threads.set(id, m.params);
         log(`thread/start:${m.params.sandbox}:${m.params.approvalPolicy}:${JSON.stringify(m.params.config)}`);
         log(`cwd:${m.params.cwd}`);

@@ -146,7 +146,11 @@ async function fixture(say: Say, mode: 'chat' | 'work' = 'work') {
     throw Error('still waiting: ' + JSON.stringify(team.view(chatId)));
   };
   const rest = () => until(() => team.view(chatId).helpers.every((h) => h.status !== 'working'));
-  return { ...f, repo, team, chatId, until, rest, make };
+  const close = async () => {
+    repo.close();
+    await f.close();
+  };
+  return { ...f, repo, team, chatId, until, rest, make, close };
 }
 
 test('two agents work at the same time in copies; their answers and changes reach the conversation', async () => {

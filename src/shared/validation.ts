@@ -659,7 +659,7 @@ export const schemas = {
   'free.plan': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
   'free.page': z.strictObject({ source: z.string().max(100) }),
   'team.view': z.strictObject({ chatId: id }),
-  'team.agents': z.strictObject({ chatId: id }),
+  'team.agents': z.strictObject({ chatId: id, runtimes: z.array(z.enum(['codex', 'claude-code', 'opencode'])).max(3).optional() }),
   'team.start': z.strictObject({
     chatId: id,
     tasks: z.array(z.strictObject({ runtime: z.enum(['codex', 'claude-code', 'opencode']), text: z.string().trim().min(1).max(100_000), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').optional(), model: z.string().min(1).max(200).optional(), effort: z.string().max(40).nullable().optional() })).min(1).max(4),
