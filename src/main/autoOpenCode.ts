@@ -16,6 +16,7 @@ import { WorkspaceService } from './workspace';
 /** A turn in which nothing happens for this long is over: OpenCode repeats a refused request for ever. */
 const QUIET_MS = 6 * 60_000;
 /** A model that says nothing at all at first is given up sooner. */
+const LOST_MS = 45_000;
 const SILENT_MS = 2 * 60_000;
 /** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
 const ANSWER_MS = 20_000;
@@ -180,12 +181,18 @@ export class AutoOpenCode {
       if (!(await agent.prompt(id, session().selected!.id, text))) return this.result(session(), before, '');
       let seen = '';
       let changed = Date.now();
+      let lost = 0;
       for (;;) {
         await new Promise((r) => setTimeout(r, 400));
         // This also answers the requests that wait for an approval.
         await agent.reconcile(true);
         const s = session();
         const state = s.selected?.state;
+        // One request that failed ends nothing: Milo connects again by itself, and the model goes on meanwhile.
+        if (state === 'disconnected' && !running.stopped) {
+          lost ||= Date.now();
+          if (Date.now() - lost < LOST_MS) continue;
+        } else lost = 0;
         const fresh = s.messages.filter((m) => !before.has(m.id));
         const answered = fresh.some((m) => m.role === 'assistant');
         if (!['running', 'permission', 'stopping'].includes(state || '') && (answered || state !== 'idle' || Date.now() - changed > 15_000)) return this.result(s, before, running.stopped);
@@ -199,6 +206,9 @@ export class AutoOpenCode {
         }
       }
     } finally {
+      // Whatever still runs there must not work beside the next agent, or keep it from starting.
+      const left = this.agent?.snapshot(this.workspaceId);
+      if (this.agent && (this.agent.running || left?.selected?.state === 'disconnected')) await this.close();
       this.running = null;
       if (key) this.deps.leases!.release(key, chatId);
     }

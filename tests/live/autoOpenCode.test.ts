@@ -24,6 +24,8 @@ const shell = 'shell';
 test('Auto Mode gives steps to the real OpenCode program, free models only, and refuses what needs the user', { skip: BIN ? false : 'set MILO_OPENCODE_BIN', timeout: 110_000 }, async () => {
   const results: string[] = [];
   const used = new Set<string>();
+  const broken = new Set<unknown>();
+  let lostUntil = 0;
   let project = '';
   let silent = 0;
   const answer = (prompt: string, done: number): { name: string; args: object } | string => {
@@ -81,7 +83,22 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
   const leases = new ExecutionLeases(f.repo);
   const openCode = new AutoOpenCode(f.repo, {
     projects, leases, unattended: (id) => auto.unattended(id),
-    connection: () => new OpenCodeConnection(async () => ({ installed: true, version: '2.0.32', compatible: true, executable: BIN! })),
+    connection: () => new (class extends OpenCodeConnection {
+      // For a moment, in the middle of the first step, requests to OpenCode fail.
+      override async connect(directory: string) {
+        const client: any = await super.connect(directory);
+        const list = client.session.active;
+        if (!broken.has(client))
+          client.session.active = async (...args: unknown[]) => {
+            if (results.length === 2 && !broken.size) (broken.add(client), (lostUntil = Date.now() + 1500));
+            if (Date.now() < lostUntil) {
+              throw Error('A request was lost.');
+            }
+            return list.apply(client.session, args);
+          };
+        return client;
+      }
+    })(async () => ({ installed: true, version: '2.0.32', compatible: true, executable: BIN! })),
   });
   const real = autoAgents({ namedAccounts: () => [{ route: 'subscription', name: 'Main' }], stop: async () => {}, live: () => null } as never, openCode);
   const lead = { id: 'lead', name: 'Lead', efforts: [], defaultEffort: null, verified: true, images: false };
@@ -111,6 +128,8 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
     assert.deepEqual([...used], ['free-one'], 'a model with a price is never used');
     assert.ok(silent > 0, 'a listed model that never answers was asked, and not offered');
     assert.equal(run.lead!.runtime, 'codex');
+    assert.equal(broken.size, 1);
+    assert.equal(run.steps[0].attempts.length, 1, 'a lost request does not end the turn');
     const step = run.steps[0].attempts[0];
     assert.equal(step.pick.runtime, 'opencode');
     assert.equal(step.refused.length, 3, step.refused.join('\n'));

@@ -21,6 +21,7 @@
 - Use free models only, if you like: OpenCode's free models can then lead a project too. No Codex or Claude plan is used.
 - Say which option came second when Jev chooses a model.
 - Fix free models that could not start for two minutes, with “Reconnect OpenCode”, while Milo read OpenCode's model list again in the background.
+- Go on with a free model after a lost request to OpenCode, instead of leaving it out, and never let its unfinished work keep the next agent from starting.
 - Name the agent that wrote a reply when you send it from Side Chat to Main Chat, also when another agent is chosen by now.
 
 ## 0.11.0-stage-a.11.1
