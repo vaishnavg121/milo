@@ -132,16 +132,41 @@ type Depth = 'light' | 'normal' | 'deep';
 const name = (c: AutoCandidate) => `${autoLabel[c.runtime]} ${c.modelName}`;
 const same = (c: AutoCandidate, key: string) => `${c.runtime}/${c.model}` === key;
 
-/** Milo's own order, used when Jev cannot be asked or does not decide. Higher is better. */
+/** How good a model has to be for such work. More than that helps only a little. */
+const demanding = (task: AutoTask) => task.role === 'lead' || task.difficulty === 'hard' || Boolean(task.matters) || task.problems.length > 1;
+const enough = (task: AutoTask) => (demanding(task) ? 95 : task.difficulty === 'easy' && task.role === 'worker' ? 70 : 85);
+
+/**
+ * Milo's own order, used when there is no Jev or he does not decide: the expected quality in test points, less what
+ * the turn costs and how far the plan is used up. Higher is better.
+ */
 export function ruleScore(task: AutoTask, c: AutoCandidate) {
-  const want = task.role === 'lead' || task.difficulty === 'hard' || task.problems.length > 1 ? 3 : task.difficulty === 'easy' ? 2 : 3;
-  let score = -Math.abs(c.tier - want);
-  score -= (c.usedPercent ?? 40) / 50;
-  score += (pointsOf(c) - 75) / 25;
-  score += Math.min(2, c.passed) * 0.3 - c.failed * 0.8;
-  if (c.session) score += (c.session.contextPercent ?? 0) > 60 ? -1 : 0.4;
-  if (task.role === 'tester' && task.builtBy.some((k) => same(c, k))) score -= 0.7;
+  const points = pointsOf(c) + Math.min(2, c.passed) * 4 - c.failed * 12;
+  const need = enough(task);
+  let score = Math.min(points, need) + Math.max(0, points - need) * 0.25;
+  // The small test is easy for strong models, so it does not show what they add to difficult work.
+  score += demanding(task) ? (c.cost >= 3 ? 8 : c.cost === 2 ? 3 : 0) : -3 * c.cost;
+  if (c.cost > 0) {
+    const used = c.usedPercent ?? 40;
+    score -= used * 0.12 + Math.max(0, used - 75) * 0.8;
+    // Work is spread over the plans, so that none runs out early.
+    score -= Math.min(8, c.turnsHere ?? 0);
+  }
+  // Whoever knows the work already does not have to read it again, until its context gets full.
+  if (c.session) score += (c.session.contextPercent ?? 0) > 60 ? -15 : 10;
+  if (task.role === 'tester' && task.builtBy.some((k) => same(c, k))) score -= 15;
   return score;
+}
+
+/** Why Milo chose it, in the user's words. */
+function ruleReason(c: AutoCandidate, all: AutoCandidate[]) {
+  const facts = [
+    c.points === null || c.points === undefined ? 'not tested yet' : `${c.points} of 100 test points`,
+    c.cost === 0 ? 'free' : `${COST_WORDS[c.cost]} cost`,
+    c.cost > 0 && c.usedPercent !== null ? `${Math.round(c.usedPercent)}% of its plan used` : '',
+    c.session ? 'knows this work already' : '',
+  ].filter(Boolean);
+  return `Milo’s choice among ${all.length} options: ${facts.join(', ')}.`;
 }
 
 const depthFor = (task: AutoTask): Depth => (task.role === 'lead' || task.difficulty === 'hard' || task.problems.length > 1 ? 'deep' : task.difficulty === 'easy' && !task.matters ? 'light' : 'normal');
@@ -187,10 +212,11 @@ export class AutoRouter {
     const candidates = shortlist(task, offered);
     if (!candidates.length) throw Error('No agent can take this right now.');
     const ranked = candidates.map((c, i) => ({ c, i, score: ruleScore(task, c) })).sort((a, b) => b.score - a.score || a.i - b.i);
-    const rules = (why: string): AutoPick => this.result(ranked[0].c, effortFor(ranked[0].c, depthFor(task)), 'rules', why);
+    const rules = (why = ruleReason(ranked[0].c, candidates)): AutoPick => this.result(ranked[0].c, effortFor(ranked[0].c, depthFor(task)), 'rules', why);
+    const instead = (what: string) => rules(`${ruleReason(ranked[0].c, candidates)} ${what}`);
     if (candidates.length === 1) return rules(offered.length === 1 ? 'The only one available right now.' : 'The only one that fits this task at a sensible price.');
     const evaluate = this.evaluate();
-    if (!evaluate) return rules('Milo’s own rules (no Jev key saved).');
+    if (!evaluate) return rules();
     const keys = new Map(candidates.map((c, i) => [`option-${i + 1}`, c]));
     // Accounts of one service are told apart by their name only, never by which one has more left.
     const twice = (c: AutoCandidate) => candidates.some((o) => o !== c && o.runtime === c.runtime && o.model === c.model);
@@ -223,18 +249,18 @@ export class AutoRouter {
     try {
       result = await evaluate({ requestId: randomUUID(), state, questions, decisionType: `auto-${task.role}` });
     } catch (e) {
-      return rules(`Milo’s own rules (Jev did not answer: ${(e as Error).message.slice(0, 160)})`);
+      return instead(`Jev did not answer: ${(e as Error).message.slice(0, 160)}`);
     }
     const agent = result.answers.agent;
-    if (!result.validation.ok || agent?.type !== 'choice') return rules('Milo’s own rules (Jev’s answer could not be used).');
+    if (!result.validation.ok || agent?.type !== 'choice') return instead('Jev’s answer could not be used.');
     const order = [...keys].map(([key, c]) => ({ c, p: agent.probabilities[key] || 0, score: ruleScore(task, c) })).sort((a, b) => b.p - a.p);
-    if (!keys.has(agent.choice)) return rules('Milo’s own rules (Jev had no preference).');
+    if (!keys.has(agent.choice)) return instead('Jev had no preference.');
     // A near tie is no decision: Milo's rules choose between the two.
     const tie = Boolean(order[1] && order[0].p - order[1].p < 0.03 && order[1].score > order[0].score);
     const best = tie ? order[1] : order[0];
     const thinking = result.answers.thinking;
     const depth: Depth = thinking?.type === 'choice' && ['light', 'normal', 'deep'].includes(thinking.choice) ? (thinking.choice as Depth) : depthFor(task);
-    return this.result(best.c, effortFor(best.c, most(task, depth)), tie ? 'rules' : 'jev', tie ? `Jev saw almost no difference to ${name(order[0].c)}, so Milo’s own rules chose.` : `Jev’s choice among ${candidates.length} options, ${Math.round(best.p * 100)}% sure.${order[1]?.p ? ` Next was ${name(order[1].c)}, ${Math.round(order[1].p * 100)}%.` : ''}`);
+    return this.result(best.c, effortFor(best.c, most(task, depth)), tie ? 'rules' : 'jev', tie ? `Jev saw almost no difference to ${name(order[0].c)}, so Milo chose.` : `Jev’s choice among ${candidates.length} options, ${Math.round(best.p * 100)}% sure.${order[1]?.p ? ` Next was ${name(order[1].c)}, ${Math.round(order[1].p * 100)}%.` : ''}`);
   }
 
   private accountNumber(all: AutoCandidate[], c: AutoCandidate) {

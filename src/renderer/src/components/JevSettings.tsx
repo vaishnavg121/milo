@@ -265,14 +265,14 @@ export function JevSettings() {
   const info = JEV_PROVIDERS[provider];
   const options = [...new Set([...info.models, ...models.map((m) => (provider === 'vercel-gateway' && !m.includes('/') ? `typesafe-ai/${m}` : m))])];
   return (
-    <SettingsGroup icon={<Scale size={20} />} title="Jev" id="jev-management" description="Decision evaluations by TypeSafe’s Jev, used by Milo mode to pick the lead and the models. Not a coding model.">
+    <SettingsGroup icon={<Scale size={20} />} title="Jev" id="jev-management" description="Optional. Milo mode works without it: Milo then picks the agents himself, by their test results, cost and what is left of your plans. With a key, TypeSafe’s Jev weighs these choices. It is not a coding model.">
       <div className="antigravity-settings jev-settings">
         <h3>Connection</h3>
         <p role="status">
           {!status
             ? 'Checking…'
             : !status.keyPresent
-              ? `No key saved for ${info.label}.`
+              ? 'No key saved. Milo works without one.'
               : status.verifiedAt
                 ? `Verified with ${status.verifiedModel} at ${new Date(status.verifiedAt).toLocaleString()}.`
                 : 'Key saved (encrypted for your Windows user). Not verified yet: choose Test connection.'}

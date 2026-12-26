@@ -88,7 +88,7 @@ Milo keeps three things on this computer. The user sees, changes and deletes all
 
 ## Who decides what
 
-- **Jev** (`autoRouter.ts`) chooses among options that Milo lists and says whether a question truly needs the user. It gets no account names, only "Account 1". Without a key, an answer or a clear preference, fixed rules choose.
+- **Jev** (`autoRouter.ts`) chooses among options that Milo lists and says whether a question truly needs the user. It gets no account names, only "Account 1". Without a key, an answer or a clear preference, `ruleScore` chooses from the same shortlist: points from the small test and real steps, results in this project, cost, how far the plan is used, turns this project already used of the service, and whether the model knows the work. Jev is optional: nothing else depends on him, and nothing in Milo mode asks for a key.
 - **The lead** writes prompts and judges. It cannot edit.
 - **Milo** owns permissions, checks, limits and stopping.
 

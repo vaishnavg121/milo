@@ -953,7 +953,7 @@ export class AutoService {
     if (route) run.accounts[runtime] = route;
     else delete run.accounts[runtime];
     this.agentsRead = null;
-    this.log(run, `${autoLabel[runtime]}: ${account ? `only the account “${account.name}” from the next turn on, chosen by you` : 'Jev picks the account again'}.`);
+    this.log(run, `${autoLabel[runtime]}: ${account ? `only the account “${account.name}” from the next turn on, chosen by you` : 'every signed-in account may be used again'}.`);
     if (run.status === 'waiting') this.go(run, 'Trying again with your account choice.');
     return this.view(chatId);
   }
