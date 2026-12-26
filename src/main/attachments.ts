@@ -379,6 +379,10 @@ export class AttachmentService {
     }
     return { files, refs: rows.map(publicly) };
   }
+  /** The text of a document that already is in a project, such as one from before Milo kept the text beside it. */
+  async read(name: string, data: Buffer): Promise<string> {
+    return (await this.reader.read(name, data))?.text || '';
+  }
   /**
    * Documents attached in a main conversation, for its Side Chat: the same content its agent got.
    * Only attachments recorded on that conversation's own messages are read.

@@ -320,8 +320,14 @@ function operands(args: string[]): string[] | null {
   return out;
 }
 
+/** Programs for which a colon inside a word is only a character. PowerShell's own commands read `env:NAME` as a place. */
+const PLAIN_COLON = /^(rg|grep|egrep|fgrep|node|python|python3|py)$/;
+/** `slots:` or `range:1-8` names no place. Its parts are still checked, so `.env:x` stays refused, and so does `C:x`. */
+const colons = (word: string) => (/^[^:\\/]{2,}:[^\\/]*$/.test(word) ? word.split(':').filter(Boolean) : [word]);
+
 async function reviewStep(level: ApprovalLevel, base: string, name: string, args: string[]): Promise<Step> {
-  const files = operands(args);
+  const found = operands(args);
+  const files = found && PLAIN_COLON.test(name) ? found.flatMap(colons) : found;
   const ok = (paths = files): Step => (paths ? { why: '', paths } : stop(OUTSIDE));
   const has = (pattern: RegExp) => args.some((a) => pattern.test(a));
   if (DELETE.test(name)) return stop(DELETES);
@@ -332,6 +338,13 @@ async function reviewStep(level: ApprovalLevel, base: string, name: string, args
     if (name === 'find' && has(/^-(exec|execdir|ok|okdir|delete|fprint|fprintf|fprint0|fls)$/i)) return stop(has(/^-delete$/i) ? DELETES : UNKNOWN);
     if (name === 'rg' && has(/^--(pre|hostname-bin)/)) return stop(UNKNOWN);
     return ok();
+  }
+  if (name === 'pdfinfo' || name === 'pdftotext') {
+    // Without "-" at the end, pdftotext writes a file beside the PDF. Only options that shape the output are known here.
+    const rest = args.filter((a, i) => !/^-(layout|raw|simple|table|nopgbrk|f|l|enc|v)$/.test(a) && !(/^-[fl]$/.test(args[i - 1] || '') && /^\d+$/.test(a)) && !(args[i - 1] === '-enc' && /^[\w-]+$/.test(a)));
+    if (args.length === 1 && args[0] === '-v') return ok([]);
+    if (name === 'pdftotext' && rest.pop() !== '-') return stop('Without “-” at the end, this writes a file.');
+    return rest.length === 1 && !rest[0].startsWith('-') ? ok(rest) : stop(UNKNOWN);
   }
   if (name === 'git') return reviewGit(level, args, ok);
   if (INSTALL.test(name)) return stop(INSTALLS);

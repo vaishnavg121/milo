@@ -161,7 +161,8 @@ const describe = (c: AutoCandidate) =>
     `Plan usage: ${c.usedPercent === null ? 'not reported' : `${Math.round(c.usedPercent)}% used`}.`,
     c.contextWindow ? `Context window: ${c.contextWindow.toLocaleString('en-US')} tokens.` : '',
     c.session ? `Already knows this work${c.session.contextPercent === null ? '' : `; its context is ${Math.round(c.session.contextPercent)}% full`}.` : 'Starts fresh.',
-    c.passed || c.failed ? `In this project so far: ${c.passed} step(s) passed their checks, ${c.failed} attempt(s) failed.` : 'No results in this project yet.',
+    c.passed || c.failed ? `In this project so far: ${c.passed} step(s) passed their checks, ${c.failed} attempt(s) failed.` : 'No results in this project yet, which says nothing against it.',
+    c.cost > 0 && c.turnsHere !== undefined ? `This project has used ${c.turnsHere} turn(s) of ${autoLabel[c.runtime]} so far.` : '',
   ].filter(Boolean).join(' ');
 
 const ROLE: Record<AutoTask['role'], string> = {
@@ -172,7 +173,7 @@ const ROLE: Record<AutoTask['role'], string> = {
 
 const CHOOSE: Record<AutoTask['role'], string> = {
   lead: 'Which option should lead this project from the first talk to the finished product? It understands what the user wants, designs the product and its look, writes the prompts for other agents and judges their work, so judgment, design sense and clear writing count most. It has many short turns. Where two would lead equally well, take the one that costs less or has more of its plan left.',
-  worker: 'Which option should do this task? The aim is the best finished product for the least usage. Take the cheapest option that will do this task well at the first try: a failed try costs more than it saves. Take a stronger one where a little more usage clearly improves what the user finally sees and uses. Trust test points and results in this project more than general descriptions, and weigh the plan usage and the context left.',
+  worker: 'Which option should do this task? The aim is the best finished product for the least usage. Take the cheapest option that will do this task well at the first try: a failed try costs more than it saves. Take a stronger one where a little more usage clearly improves what the user finally sees and uses. Trust test points and results in this project more than general descriptions, and weigh the plan usage and the context left. Where two paid options would do it about equally well, take the one of the service that this project has used less, so that no plan runs out early.',
   tester: 'Which option should test this product? Weigh how carefully it finds real problems, then its cost, the plan usage left and the results so far. A careful cheap option is better than a costly one.',
 };
 

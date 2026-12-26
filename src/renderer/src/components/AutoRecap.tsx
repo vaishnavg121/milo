@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Check, CircleAlert, CircleHelp } from 'lucide-react';
 import type { AutoRecap as Recap } from '../../../shared/auto';
+import { ORDER } from '../../../shared/autoRecap';
 import { AutoTextarea } from './AutoTextarea';
 import { Button } from './ui';
 
@@ -25,7 +26,7 @@ export function AutoRecap({ recap, tryIt, busy, say }: { recap: Recap; tryIt: Re
       onSubmit={(e) => {
         e.preventDefault();
         if (!wishes.length || busy) return;
-        void say(`Please do this:\n${wishes.map((w) => `- ${w}`).join('\n')}`).then((sent) => {
+        void say(`${ORDER}${wishes.map((w) => `- ${w}`).join('\n')}`).then((sent) => {
           if (!sent) return;
           setPicked([]);
           setOwn('');

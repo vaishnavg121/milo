@@ -156,7 +156,7 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     if (!(await team.isVisible())) await page.getByRole('button', { name: 'Progress', exact: true }).click();
     await expect(page.getByRole('region', { name: 'How it looks' }).getByRole('img')).toHaveCount(2, { timeout: 40_000 });
     await shot('auto-browser');
-    await expect(status).toContainText('Finished', { timeout: 60_000 });
+    await expect(status).toContainText('Ready to try', { timeout: 60_000 });
     // Beside the open browser there is no room for it on the stage; Progress always has it.
     if (!(await team.isVisible())) await page.getByRole('button', { name: 'Progress', exact: true }).click();
     await expect(page.getByRole('region', { name: 'The way so far' }).first().getByText('Ready to try')).toBeVisible();
@@ -231,10 +231,10 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(status).toContainText('Paused by you.');
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await expect(status).toContainText('Finished', { timeout: 60_000 });
+    await expect(status).toContainText('Ready to try', { timeout: 60_000 });
     await page.getByRole('button', { name: 'Conversation', exact: true }).click();
     await expect(page.getByText('The prototype is ready for you to try.')).toBeVisible();
-    await expect(page.getByText('No thousands separator')).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Summary' }).getByRole('checkbox', { name: /No thousands separator/ })).toBeVisible();
     await shot(page, 'auto-finished');
     expect(readFileSync(path.join(project, 'tip.js'), 'utf8')).toContain('a + b');
     expect(existsSync(path.join(project, 'split.js'))).toBe(true);
@@ -250,20 +250,33 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     await side.getByRole('button', { name: 'Open', exact: true }).last().click();
     await expect(page.getByText('This agent works for Milo.', { exact: false })).toBeVisible();
     await page.getByRole('button', { name: 'Back to Milo' }).click();
-    await expect(status).toContainText('Finished');
+    await expect(status).toContainText('Ready to try');
     await expect(page.getByText(/^Auto · /)).toHaveCount(0);
 
+    // A question to the primary agent is answered and starts nothing.
+    delay(1500);
+    await page.getByLabel('Message to Milo').fill('How far are we?');
+    await shot(page, 'auto-ask');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.locator('.auto-answering')).toContainText('answers you', { timeout: 10_000 });
+    await expect(page.locator('.auto-answering')).toBeInViewport();
+    await shot(page, 'auto-answering');
+    await expect(page.getByText('All 2 steps done.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.auto-answering')).toHaveCount(0);
+    await shot(page, 'auto-answered');
+    await expect(status).toContainText('Ready to try');
+
     // Feedback starts another round; closing Milo pauses it, and it continues after a restart.
-    delay(4000);
+    delay(2500);
     await page.getByLabel('Message to Milo').fill('Please also round to cents.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(status).toContainText(/Planning|Building|Repairing|Polishing|Testing/);
+    await expect(status).toContainText(/Planning|Building|Repairing|Polishing|Testing/, { timeout: 15_000 });
     await closeMilo(app);
     delay(100);
     ({ app, page } = await start());
     await expect(page.locator('.auto-status')).toContainText('Milo was closed during the work', { timeout: 20_000 });
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await expect(page.locator('.auto-status')).toContainText('Finished', { timeout: 60_000 });
+    await expect(page.locator('.auto-status')).toContainText('Ready to try', { timeout: 60_000 });
     await expect(page.getByText('The prototype is ready for you to try.')).toHaveCount(2);
   } finally {
     await closeMilo(app).catch(() => {});
@@ -339,7 +352,7 @@ test('Auto Mode: several agents at once, and a sign-in that holds up only its ow
     await signIns.getByLabel('NOTES_URL').fill('https://notes.example/1');
     await signIns.getByRole('button', { name: 'Save and go on' }).click();
     await expect(signIns).toHaveCount(0);
-    await expect(status).toContainText('Finished', { timeout: 40_000 });
+    await expect(status).toContainText('Ready to try', { timeout: 40_000 });
     expect(existsSync(path.join(project, 'cloud.js'))).toBe(true);
     expect(readFileSync(path.join(project, '.env'), 'utf8')).toContain('NOTES_URL');
     expect(readFileSync(path.join(project, '.gitignore'), 'utf8')).toContain('.env');

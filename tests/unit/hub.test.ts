@@ -116,3 +116,16 @@ test('Hub answers: a slow Git answer overtaken by a light refresh is still shown
   assert.equal(mergeHubAnswer(git.hub, git.order, 2, true, answer('2', 'other', 'q')), null);
   assert.equal(mergeHubAnswer(git.hub, git.order, 4, false, answer('4', null, 'q'))!.hub.git, null);
 });
+
+test('What needs you: a failure once and with its reason, a project that asks, and never a helper that Milo works around', async () => {
+  const settings: Record<string, unknown> = { 'auto.parent/helper': 'project', 'auto.runs': ['project'], 'auto.run/project': { status: 'needs-you', note: 'Which bank?\nMore.' } };
+  const repo = { setting: (k: string, d: unknown) => settings[k] ?? d, chat: (id: string) => ({ chat: { title: id === 'mine' ? 'Fix the header' : id }, messages: [] }) };
+  const failed = (chatId: string) => ({ chatId, runtime: 'claude-code', model: 'haiku', effort: 'low', mode: 'work', turn: 'error', startedAt: null, current: null, approvals: 0, questions: 0, issue: 'Claude Code stopped before it answered: out of memory', running: false });
+  const hub = new HubService(repo as never, { project: () => null, workspace: () => null, cli: { activeRuns: () => [failed('helper'), failed('mine')] }, openCode: () => null, accounts: () => null, plugins: () => null, browserTabs: () => [], terminals: () => [], unsaved: () => 0 } as never);
+  const s = await hub.state(undefined, false);
+  assert.deepEqual(s.pending.map((p) => [p.title, p.detail]), [
+    ['Milo needs you', 'project: Which bank?'],
+    ['Claude Code’s last turn failed', 'Fix the header: Claude Code stopped before it answered: out of memory'],
+  ]);
+  assert.deepEqual(s.agents, [], 'the list of agents is for those at work');
+});

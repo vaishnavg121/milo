@@ -239,6 +239,7 @@ export class ClaudeTurn {
   private child: ChildProcessWithoutNullStreams | null = null;
   private parser = new ClaudeStreamParser();
   private finished = false;
+  private errors = '';
   stopped = false;
 
   constructor(
@@ -247,7 +248,8 @@ export class ClaudeTurn {
     private options: ClaudeTurnOptions,
     private cwd: string,
     private onEvent: (event: ClaudeEvent) => void,
-    private onExit: (code: number | null, gotResult: boolean) => void,
+    /** `why`: the end of what Claude Code wrote to its error output. */
+    private onExit: (code: number | null, gotResult: boolean, why?: string) => void,
     private spawnProcess: Launch = launch,
   ) {}
 
@@ -275,7 +277,8 @@ export class ClaudeTurn {
         receive(line);
       }
     });
-    this.child.stderr.on('data', () => {});
+    this.child.stderr.setEncoding('utf8');
+    this.child.stderr.on('data', (chunk: string) => (this.errors = (this.errors + chunk).slice(-8000)));
     const end = (code: number | null) => {
       clearTimeout(drain);
       receive(buffer.trim()); // A last line without a newline still counts.
@@ -283,7 +286,10 @@ export class ClaudeTurn {
       this.finish(code, gotResult);
     };
     let drain: NodeJS.Timeout | undefined;
-    this.child.on('error', () => this.finish(null, gotResult));
+    this.child.on('error', (e) => {
+      this.errors ||= e.message;
+      this.finish(null, gotResult);
+    });
     // 'exit' can arrive before the last output has been read; 'close' follows once it has. A command
     // Claude Code left behind can hold the output open, so the wait after an exit is limited.
     this.child.on('exit', (code) => {
@@ -299,7 +305,7 @@ export class ClaudeTurn {
   private finish(code: number | null, gotResult: boolean) {
     if (this.finished) return;
     this.finished = true;
-    this.onExit(code, gotResult);
+    this.onExit(code, gotResult, this.errors);
   }
 
   /** Stop the run: Claude Code ends when its process is terminated (no partial replay). */

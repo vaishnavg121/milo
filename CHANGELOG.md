@@ -8,6 +8,13 @@
 
 ## 0.11.0-stage-a.18
 
+- Trust "Ready to try": Milo compares every page of your PDFs, Office files and tables with the product himself, sends back what is missing, and says at the top what he could not check.
+- Read a short summary when a project is done: what is done, what is still open, and ideas for what could come next. The long report is kept beside it.
+- Let agents look into a PDF of the project, and search for words with a colon, without being refused.
+- Ask Milo mode anything about your project while the team works, while it is paused and after it is finished: how it is going, what changed, what was agreed. The primary agent answers at once, and the team keeps working. A question never starts work. Say what should change, and it passes that on.
+- See why Claude Code stopped, in plain words. Before, Milo showed only an exit code.
+- Find under "Needs you" only what really needs you, once. Small tests and helpers that Milo works around by himself are not listed there any more, and a project that waits for your answer is.
+- Choose agents more fairly. A small test that broke off is done once more, one bad step says little about a new model, and Jev hears how much of each service this project has used, so that work is spread over your plans.
 - See what Milo does now at the top: Building, Repairing, Polishing or Testing, and why. The row of stages at the bottom is gone.
 - Follow the way so far at the side: what really happened, one line after another, with its time. It never jumps back.
 - Keep building, repairing and polishing apart. Work after a failed test is called repairing and counted on its own, also in the list of steps.
@@ -18,6 +25,8 @@
 - Drop pictures from a web page and files from a mail or chat app straight into Milo. Before, only files from a folder worked, and the others gave "Invalid dropped files".
 - Say in the message box which file could not be taken and why. The note goes away by itself.
 - Let text that you drag into the message box land there.
+- Speak your messages in Chat, Work and Milo mode: click the microphone in the message box or press Ctrl+Shift+M. The words appear while you speak, at the cursor, and you can correct them before you send. Sending while you speak waits for the last words.
+- Voice typing is free and runs on this computer. It needs one download of 661 MB, which can be paused, and understands English. What you say is neither sent anywhere nor saved.
 
 ## 0.11.0-stage-a.17
 

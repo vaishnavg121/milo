@@ -25,12 +25,17 @@ function teamAnswer(text, cwd) {
 export function autoAnswer(text, cwd) {
   // An answer with a report for the project's memory.
   if (/^LEARN:/.test(text)) return { files: [], text: `Noted.\n\n\`\`\`milo-memory\n${JSON.stringify({ facts: { Database: 'SQLite' }, state: 'The tables exist', failed: ['sql.js was too slow'], rules: ['Keep every date as ISO text'] })}\n\`\`\`` };
-  if (/TEAMPART|term planner in parts|The \w+ part”/.test(text) && !/You are the tester|look at the whole product/.test(text)) {
+  if (/TEAMPART|term planner in parts|The \w+ part”/.test(text) && !/You are the tester|# Now: look at the whole product/.test(text)) {
     const answer = teamAnswer(text, cwd);
     if (answer) return answer;
   }
   if (/You are the tester in Milo Auto Mode/.test(text))
     return { files: [], text: json({ works: true, summary: 'I ran it with several amounts, also zero and a negative one. All results were right.', issues: [{ title: 'No thousands separator', detail: '', severity: 'minor' }] }) };
+  // The talk beside the work: a question changes nothing.
+  if (/# Where the project stands/.test(text)) {
+    const words = /# The user just wrote\n([\s\S]*?)\n\nAnswer exactly/.exec(text)?.[1] || '';
+    return { files: [], text: json(words.includes('?') ? { message: `**${/(\d+ of \d+ steps? done|All \d+ steps done|Steps? [\d, and]+ of \d+)/.exec(text)?.[1] || 'Not much'}.** You find it all in the project folder.`, change: null } : { message: 'I pass that on to the team.', change: words }) };
+  }
   if (/# Now: (start the talk|answer the user)/.test(text)) {
     const first = /# Now: start/.test(text);
     return { files: [], text: json({ message: first ? 'So you want to **split a bill** quickly at the table. I would make it feel like a small receipt: one big amount, clear buttons, and the share per person always in view.' : 'Good, a warm and light look it is. I know enough to plan it.', ...(first && /with skills/.test(text) ? { findSkills: ['receipt design'] } : {}), questions: first ? [{ question: 'Who will use it most?', options: ['Friends at dinner', 'A shared flat', 'Travel groups'] }, { question: 'Which look do you like?', options: ['Warm and light', 'Dark and calm'] }] : [], ready: false }) };
