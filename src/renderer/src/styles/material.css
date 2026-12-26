@@ -2343,6 +2343,16 @@
     line-height: 1.4;
     animation: pop 320ms 420ms var(--bounce) backwards;
   }
+  .milo-line > .button {
+    display: flex;
+    margin-top: 10px;
+  }
+  .auto-talk .auto-try {
+    position: sticky;
+    bottom: 12px;
+    z-index: 2;
+    margin: 0 0 18px 50px;
+  }
   .milo-line > small {
     color: inherit;
     margin-top: 3px;

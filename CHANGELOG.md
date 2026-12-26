@@ -5,6 +5,8 @@
 - See what Milo does now at the top: Building, Repairing, Polishing or Testing, and why. The row of stages at the bottom is gone.
 - Follow the way so far at the side: what really happened, one line after another, with its time. It never jumps back.
 - Keep building, repairing and polishing apart. Work after a failed test is called repairing and counted on its own, also in the list of steps.
+- Try a finished project right where Milo says that it is ready, and under his last message.
+- Keep to one calm palette. Milo's world, the robots and the small signs take their shades from your theme's colour. Only the agents' logos keep their own colours.
 
 ## 0.11.0-stage-a.17
 

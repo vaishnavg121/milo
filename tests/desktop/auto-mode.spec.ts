@@ -159,6 +159,7 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await expect(page.getByRole('region', { name: 'The way so far' }).first().getByText('Ready to try')).toBeVisible();
     if (await page.getByRole('button', { name: 'Conversation', exact: true }).isVisible()) await page.getByRole('button', { name: 'Conversation', exact: true }).click();
     await expect(page.getByText('The prototype is ready for you to try.')).toBeInViewport();
+    await expect(page.locator('.auto-try').getByRole('button', { name: 'Try it now' })).toBeInViewport();
     await shot('auto-done');
     // Its tab closes like any other.
     await page.getByRole('button', { name: 'Close Tips', exact: true }).click();

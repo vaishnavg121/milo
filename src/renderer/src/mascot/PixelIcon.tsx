@@ -7,7 +7,8 @@ const ICONS = {
   test: ['..ttttt..', '...tbt...', '...tbt...', '...tbt...', '..tbbbt..', '..tqqqt..', '.tqqqqqt.', '.tqqwqqt.', '..ttttt..'],
   ready: ['.t.......', '.tyyyy...', '.tyyyyyy.', '.tyyyyyyy', '.tyyyyyy.', '.tyyyy...', '.t.......', '.t.......', '.t.......'],
 };
-const INK: Record<string, string> = { y: '#f0bd4a', r: '#e0635c', w: '#ffffff', n: '#a5764c', b: '#79b7df', t: '#98a4ad', q: '#9a7be0' };
+/** In the colours of the theme. */
+const INK: Record<string, string> = { y: 'var(--accent)', r: 'var(--accent)', q: 'var(--accent)', w: 'var(--text)', b: 'var(--secondary-container)', n: 'var(--secondary)', t: 'var(--secondary)' };
 
 /** A small pixel sign for each part of the work. */
 export function PixelIcon({ name, size = 18 }: { name: string; size?: number }) {

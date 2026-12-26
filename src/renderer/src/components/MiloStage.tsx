@@ -108,7 +108,7 @@ function hops(from: number, to: number, y: number): Keyframe[] {
  * Milo at work. He walks along the stages and hands the agents their work; `talking` makes room for the conversation,
  * and he sits on the message box meanwhile. docs/architecture/UI_REDESIGN.md has the rules and the edge cases.
  */
-export function MiloStage({ run, view, jobs, talking, typing, busy, composer, onRoom, open, team, head, children }: { run: AutoRun; view: AutoView; jobs: Job[]; talking: boolean; typing: { n: number; what: Short }; busy: boolean; composer: RefObject<HTMLElement | null>; onRoom: (enough: boolean, wide: boolean) => void; /** Everyone at work, for the column at the side. */ team: ReactNode; open: (chatId: string) => void; head: ReactNode; children: ReactNode }) {
+export function MiloStage({ run, view, jobs, talking, typing, busy, composer, onRoom, open, team, head, ready, children }: { run: AutoRun; view: AutoView; jobs: Job[]; talking: boolean; typing: { n: number; what: Short }; busy: boolean; composer: RefObject<HTMLElement | null>; onRoom: (enough: boolean, wide: boolean) => void; /** Everyone at work, for the column at the side. */ team: ReactNode; open: (chatId: string) => void; head: ReactNode; /** What the user can do with a finished project, right where Milo says so. */ ready: ReactNode; children: ReactNode }) {
   const stage = useRef<HTMLElement>(null);
   const milo = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<Size | null>(null);
@@ -301,7 +301,7 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
           )}
         </aside>
       )}
-      {size && !talking && <p key={line} className={`milo-line${flip ? ' is-left' : ''}`} style={flip ? { right: Math.min(size.w - mouth, size.w - 296), ...above } : { left: mouth - 24, ...above }}>{line}{why && <small>{why}</small>}</p>}
+      {size && !talking && <div key={line} className={`milo-line${flip ? ' is-left' : ''}`} style={flip ? { right: Math.min(size.w - mouth, size.w - 296), ...above } : { left: mouth - 24, ...above }}>{line}{why && <small>{why}</small>}{run.status === 'finished' && !scene && ready}</div>}
       {children}
       <div ref={milo} className="milo-walker"><Milo size={art} move={move} look={look} /></div>
     </section>
