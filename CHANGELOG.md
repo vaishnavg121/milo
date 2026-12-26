@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0-stage-a.20
+
+- See at a glance what each conversation is: a speech bubble for Chat, a briefcase for Work, Milo for a project in Milo mode. The signs stand in the list at the side, on the page of all conversations, in projects and in search, and follow when you switch the mode.
+- Show all conversations, or only Chat, Work or Milo, with the dropdown above the list. Pinned conversations follow it too. Each time Milo starts, it shows all of them again.
+
 ## 0.11.0-stage-a.19
 
 - The message box in Milo mode stands in the middle, under Chat, Work and Milo, and stays there when Progress, Controls or Summary opens.

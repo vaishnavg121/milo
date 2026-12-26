@@ -681,7 +681,21 @@ export class Repository {
       return next;
     });
   }
+  /** Every setting whose key is the name, a slash and an id, by id. */
+  private settingsOf<T>(name: string) {
+    const found = new Map<string, T>();
+    // '0' is the character after '/'.
+    for (const row of this.all<{ key: string; value: string }>('SELECT key,value FROM settings WHERE key>=? AND key<?', `${name}/`, `${name}0`))
+      try {
+        found.set(row.key.slice(name.length + 1), JSON.parse(row.value) as T);
+      } catch {} // As in setting(): a damaged one counts as not set.
+    return found;
+  }
   snapshot(): Snapshot {
+    const modes = this.settingsOf<'chat' | 'work'>('chat.mode');
+    const open = this.settingsOf<boolean>('auto.open');
+    // A conversation with a Milo project stays one, whatever mode it is looked at in.
+    const projects = new Set(this.setting<string[]>('auto.runs', []));
     const side = new Set([...this.setting<string[]>('sidechat.all', []), ...this.setting<string[]>('auto.all', [])]);
     let route = this.setting<SavedRoute>('ui.route', { page: 'home' });
     if (
@@ -703,7 +717,7 @@ export class Repository {
         'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount, (SELECT id FROM agent_sessions a WHERE a.chatId=c.id) AS agentSessionId FROM chats c ORDER BY pinned DESC,updatedAt DESC,c.rowid DESC',
       )
         .filter((c) => !side.has(c.id))
-        .map((c) => ({ ...c, pinned: Boolean(c.pinned) })),
+        .map((c) => ({ ...c, pinned: Boolean(c.pinned), kind: projects.has(c.id) || open.get(c.id) ? 'milo' : modes.get(c.id) || (c.agentSessionId ? 'work' : 'chat') })),
       activity: this.all<Activity>('SELECT * FROM activity ORDER BY id DESC LIMIT 30'),
       preferences: this.preferences(),
     };
