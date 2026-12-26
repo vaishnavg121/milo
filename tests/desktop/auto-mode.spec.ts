@@ -113,6 +113,9 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await builder.getByRole('textbox').press('Escape');
     // Milo has his landscape while the team works, makes room when the user writes, and goes back after Escape.
     await onStage(page, 'work');
+    // Buttons and cards take their light from the moon on the stage.
+    const light = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--light-x'));
+    await expect.poll(light).not.toBe('');
     await shot('auto-stage');
     await page.getByLabel('Message to Milo').pressSequentially('Round');
     await onStage(page, 'talk');
@@ -165,6 +168,9 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await page.getByRole('button', { name: 'Close Tips', exact: true }).click();
     await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getURL().startsWith('http://127.0.0.1')).length)).toBe(0);
     expect([...fakes.codexState().log, ...fakes.claudeState().log].join('\n')).not.toMatch(/auto-(push:accept|Bash:allow)/);
+    // Away from the stage the light has its fixed place again.
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await expect.poll(light).toBe('');
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

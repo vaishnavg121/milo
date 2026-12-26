@@ -27,6 +27,28 @@ const MOST_FLOORS = 8;
 /** The same scattered number for the same `i`, from 0 to `n`. */
 const strewn = (i: number, n: number) => Math.floor((((Math.sin(i * 127.1 + 3.7) * 43758.5453) % 1) + 1) % 1 * n);
 
+/** What stands on the left in each place, for its shadow: middle, width and height. */
+const CAST: Record<World['place'], [number, number, number][]> = {
+  camp: [[4, 9, 5], [32, 9, 5]], board: [[18, 35, 30]], site: [[14, 24, 12], [32, 9, 6]], lab: [[18, 36, 18]], paint: [[17, 34, 26]], ready: [[1, 2, 30], [41, 2, 30]],
+};
+/**
+ * Buttons and cards take their light from where the sun or moon stands (styles/moonlight.css), here as a part of the
+ * window's width. It always counts as coming from above: lit from below, a raised button would look pressed. Every
+ * change restyles the whole window, so it goes in steps.
+ */
+function lean(at: number | null) {
+  const root = document.documentElement.style;
+  if (at === null) {
+    root.removeProperty('--light-x');
+    root.removeProperty('--light-y');
+    return;
+  }
+  const x = Math.round(Math.min(0.6, Math.max(-0.6, (0.5 - at) * 1.6)) * 5) / 5;
+  if (root.getPropertyValue('--light-x') === String(x)) return;
+  root.setProperty('--light-x', String(x));
+  root.setProperty('--light-y', Math.sqrt(1 - x * x).toFixed(2));
+}
+
 /**
  * The pixel world behind Milo: night in dark themes, day in light ones, in the colours of the theme. It tells how the
  * project goes. It fills the whole window behind everything else, with the user's own background as its sky; `stage` is
@@ -50,7 +72,7 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
       const day = document.documentElement.dataset.theme === 'light';
       const mix = (percent: number) => `color-mix(in srgb, ${name('--milo-body')} ${percent}%, ${name('--bg')})`;
       colour = {
-        star: name('--faint'), light: day ? '#f0bd4a' : name('--milo-belly'), flower: name('--milo-spikes'), day: day ? '1' : '', body: name('--milo-body'), shade: name('--milo-shade'),
+        star: name('--faint'), light: day ? '#f0bd4a' : name('--milo-belly'), rim: day ? '#fff6d8' : name('--milo-belly'), flower: name('--milo-spikes'), day: day ? '1' : '', body: name('--milo-body'), shade: name('--milo-shade'),
         far: mix(day ? 11 : 9), mid: mix(day ? 19 : 18), near: mix(day ? 32 : 33), grass: mix(day ? 40 : 46), edge: mix(day ? 50 : 58), cloud: day ? '#ffffff' : mix(15), rain: day ? '#8fb4cf' : '#58758a',
         wall: day ? '#ead9bd' : '#8a7a63', wall2: day ? '#dcc7a5' : '#7a6b56', plan: mix(day ? 24 : 24), window: '#f6cf6a', dim: day ? '#a9b7bd' : '#3b4a4d', roof: name('--milo-shade'), brick: mix(day ? 62 : 72), brick2: mix(day ? 74 : 58), belly: name('--milo-belly'),
       };
@@ -85,22 +107,34 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
         pen.fillStyle = c;
         pen.fillRect(Math.round(x), Math.round(y), bw, bh);
       };
-      // The horizon glows more, the further the project has come.
-      if (it.weather === 'clear')
-        for (let i = 0; i < 6; i++) {
-          pen.globalAlpha = way * (0.05 + i * 0.035);
-          box(colour.day ? '#f2a48f' : '#e98f5a', x0, ground - 72 + i * 9, full, 9);
+      const mx = Math.round(30 + (open - 74) * way);
+      const my = Math.round(44 - Math.sin(Math.PI * (0.2 + way * 0.6)) * 14 + 8);
+      const lit = it.weather !== 'rain';
+      lean(lit ? (on.left + mx * ART) / innerWidth : 0.5);
+      // Rings of light, stronger the further the project has come.
+      if (lit)
+        for (const [r, alpha] of [[46, 0.03], [32, 0.045], [21, 0.07], [14, 0.1]]) {
+          pen.globalAlpha = alpha * (0.6 + way * 0.5) * (colour.day ? 1.5 : 1);
+          for (let y = -r; y < r; y += 2) {
+            const half = Math.floor(Math.sqrt(r * r - y * y) / 2) * 2;
+            box(colour.light, mx - half, my + y, half * 2, 2);
+          }
         }
       pen.globalAlpha = 1;
+      /** How much light reaches this column, and a bright edge there. */
+      const edge = (x: number, y: number, alpha: number, reach: number) => {
+        if (!lit) return;
+        pen.globalAlpha = alpha * Math.max(0, 1 - Math.abs(x - mx) / reach);
+        box(colour.rim, x, y, 1, 1);
+        pen.globalAlpha = 1;
+      };
       const stars = colour.day ? 0 : it.weather === 'rain' ? 6 : it.weather === 'night' ? 48 : Math.round(30 - way * 14);
       for (let i = 0; i < stars; i++) {
         const [x, y] = [x0 + strewn(i, open - x0), 4 + strewn(i + 500, h * 0.5)];
         // None behind the words at the top left.
         if ((beat + i * 7) % 60 > 4 && (x < -2 || x > 84 || y > 26)) box(colour.star, x, y, 1, 1);
       }
-      if (it.weather !== 'rain') {
-        const mx = 30 + (open - 74) * way;
-        const my = 44 - Math.sin(Math.PI * (0.2 + way * 0.6)) * 14 + 8;
+      if (lit) {
         for (let y = -8; y < 9; y++) for (let x = -8; x < 9; x++) if (x * x + y * y < 54 && (colour.day || (x - 5) ** 2 + (y + 4) ** 2 > 58)) box(colour.light, mx + x, my + y, 1, 1);
       }
       for (let i = 0; i < (it.weather === 'rain' ? 6 : 3); i++) {
@@ -110,33 +144,67 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
         box(colour.cloud, x, y, 22, 4);
       }
       for (let x = x0; x < x1; x++) {
-        box(colour.far, x, ground - 37 - Math.sin(x / 29) * 6, 1, 40);
-        box(colour.mid, x, ground - 19 - Math.sin(x / 37 + 2) * 5, 1, 20 + 8);
+        const [far, mid] = [ground - 37 - Math.sin(x / 29) * 6, ground - 19 - Math.sin(x / 37 + 2) * 5];
+        box(colour.far, x, far, 1, 40);
+        edge(x, far, 0.28, 90);
+        box(colour.mid, x, mid, 1, 20 + 8);
+        edge(x, mid, 0.22, 110);
       }
+      box(colour.grass, x0, ground, full, 2);
+      box(colour.edge, x0, ground + 2, full, 1);
+      box(colour.near, x0, ground + 3, full, down);
+      for (let i = 0; i < 70; i++) box(colour.grass, x0 + strewn(i, full), ground + 6 + strewn(i + 300, Math.max(15, down - ground - 8)), 2, 1);
+      const trees: [number, number, number][] = [];
       for (let i = Math.floor(x0 / 26); i < x1 / 26 + 1; i++) {
         const x = i * 26 + 1;
         // Room for what stands left and right.
         if ((x > 6 && x < 52) || (it.floors.total > 0 && x > open - 58 && x < open + 2)) continue;
-        const tall = 12 + (Math.abs(i * 7) % 8);
+        trees.push([x, 12 + (Math.abs(i * 7) % 8), i]);
+      }
+      if (lit) {
+        // A pool of light on the grass, and on it the shadows, which lean away from the sun or moon.
+        pen.globalAlpha = 0.04;
+        for (const [r, deep] of [[96, 20], [70, 14], [44, 8]])
+          for (let y = 0; y < deep; y++) {
+            const half = Math.round((r * Math.sqrt(1 - (y / deep) ** 2)) / 2) * 2;
+            box(colour.rim, mx - half, ground + 3 + y, half * 2, 1);
+          }
+        const shadow = (x: number, wide: number, tall: number, narrow: number) => {
+          const slant = Math.min(2.4, Math.max(-2.4, (x - mx) / 46));
+          const long = Math.min(16, Math.round(tall * 0.55));
+          pen.globalAlpha = colour.day ? 0.13 : 0.26;
+          for (let r = 0; r < long; r++) {
+            const now = Math.max(2, Math.round(wide * (1 - (narrow * r) / long)));
+            box('#000000', x - now / 2 + slant * r, ground + 1 + r, now, 1);
+          }
+        };
+        for (const [x, tall] of trees) shadow(x, 9, tall + 4, 0.8);
+        if (it.floors.total && it.floors.done) shadow(open - 28, 28, 30, 0.1);
+        for (const [x, wide, tall] of it.talking ? CAST.camp : CAST[it.place]) shadow(14 + x, wide, tall, 0);
+        for (const x of standing()) shadow((x - on.left) / ART, 14, 24, 0.25);
+        pen.globalAlpha = 1;
+      }
+      for (const [x, tall, i] of trees) {
         const sway = it.lively && (beat + Math.abs(i) * 5) % 24 < 3 ? 1 : 0;
         for (let r = 0; r < tall; r++) {
           const wide = 1 + 2 * Math.floor(((r % 6) + r / 3) / 1.6);
-          box(colour.near, x - (wide >> 1) + (r < 4 ? sway : 0), ground - 4 - tall + r, wide, 1);
+          const from = x - (wide >> 1) + (r < 4 ? sway : 0);
+          box(colour.near, from, ground - 4 - tall + r, wide, 1);
+          edge(mx < x ? from : from + wide - 1, ground - 4 - tall + r, 0.4, 130);
         }
         box('#8d6244', x - 1, ground - 4, 2, 4);
       }
       if (it.floors.total) house(box, open - 42, ground, it);
       place(box, 14, ground, it);
       for (let i = Math.floor(x0 / 23); i < x1 / 23; i++) box([colour.flower, colour.edge, colour.belly][Math.abs(i) % 3], i * 23 + 6, ground - 2, 2, 2);
-      box(colour.grass, x0, ground, full, 2);
-      box(colour.edge, x0, ground + 2, full, 1);
-      box(colour.near, x0, ground + 3, full, down);
-      for (let i = 0; i < 70; i++) box(colour.grass, x0 + strewn(i, full), ground + 6 + strewn(i + 300, Math.max(15, down - ground - 8)), 2, 1);
       pen.globalAlpha = 0.6;
       if (it.weather === 'rain') for (let i = 0; i < 70; i++) box(colour.rain, x0 + ((i * 37 + beat) % full), -oy + ((i * 23 + beat * 5) % (ground + oy)), 1, 3);
       pen.globalAlpha = 1;
       if (it.place === 'ready' && it.weather === 'clear') for (let k = 0; k < 2; k++) rocket(box, open * (0.36 + k * 0.26), 46 + k * 16, beat + k * 9);
     };
+    /** Where Milo and the agents stand, in screen pixels. Nobody casts a shadow while the user talks: Milo sits on the message box. */
+    const standing = () => (now.current.talking ? [] : [...stage.current!.querySelectorAll('.milo-walker, .stage-agent > .robot')].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => Math.round(r.left + r.width / 2)));
+    let stood = '';
     type Box = (c: string, x: number, y: number, bw: number, bh: number) => void;
     /** One floor for each step: drawn in outline, built, or with a scaffold and a crane while someone builds it. */
     const house = (box: Box, x: number, ground: number, it: World) => {
@@ -270,14 +338,22 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
         const goes = Math.abs(it.way - way) > 0.004;
         if (goes) way += (it.way - way) * 0.09;
         // Half as often as Milo moves; when nothing happens it rests.
-        if (++turn % 2 || !(goes || it.lively || it.talking || it.weather === 'rain' || it.place === 'ready')) return;
+        // Milo's shadow goes with him.
+        const stands = standing().join();
+        const moved = stands !== stood;
+        stood = stands;
+        if (++turn % 2 && !moved) return;
+        if (!(moved || goes || it.lively || it.talking || it.weather === 'rain' || it.place === 'ready')) return;
         beat++;
         paint();
       }),
       () => size.disconnect(),
       () => removeEventListener('resize', paint),
     ];
-    return () => stops.forEach((stop) => stop());
+    return () => {
+      stops.forEach((stop) => stop());
+      lean(null);
+    };
   }, []);
   useEffect(() => redraw.current(), [JSON.stringify(world)]);
   return createPortal(<canvas ref={canvas} className={`landscape${world.talking ? ' is-far' : ''}`} data-place={world.talking ? 'camp' : world.place} data-weather={world.weather} aria-hidden="true" />, document.getElementById('root')!.querySelector('.milo-scene') || document.body);

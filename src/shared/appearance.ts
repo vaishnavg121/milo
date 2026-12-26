@@ -286,6 +286,13 @@ export function resolveTheme(studio: ThemeStudio, systemLight = false) {
       belly: tone(seed.hue, Math.min(0.06, 0.01 + seed.chroma), 92),
       spikes: tone(seeds[2].hue, 0.05, pick(78, 62)),
     },
+    /** One light for everything: the lit edge of a raised part, its shadow, the step below it, and the floor of a hollow. */
+    light: {
+      glint: light ? '#ffffff' : tone(seed.hue, Math.min(0.06, 0.01 + seed.chroma), 92),
+      shadow: light ? neutral(28, 0.03) : '#000000',
+      step: light ? neutral(80, 0.03) : neutral(3),
+      hollow: base === 'black' ? neutral(5) : neutral(pick(8, 86), 0.012),
+    },
     inverse: neutral(pick(90, 20)),
     onInverse: neutral(pick(20, 95)),
   };
