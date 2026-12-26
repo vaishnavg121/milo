@@ -247,8 +247,46 @@
     font-size: 13.5px;
     color: var(--secondary);
   }
+  .sidebar .recent-item {
+    gap: 10px;
+  }
   .sidebar .recent-item > svg {
-    display: none;
+    flex: none;
+    color: var(--muted);
+  }
+  .sidebar .recent-item.selected > svg {
+    color: inherit;
+  }
+  /* Which conversations the list shows: the words stand where the list begins. */
+  .sidebar-filter {
+    padding: 10px 0 0;
+  }
+  .chat-kind-select .choice-select {
+    min-height: 34px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    box-shadow: none;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--secondary);
+  }
+  .chat-kind-select .choice-select:hover {
+    background: var(--raised);
+  }
+  .choice-popover .choice-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: auto;
+  }
+  .choice-popover .choice-label svg {
+    flex: none;
+  }
+  .choice-popover small {
+    color: var(--muted);
+    font-size: 12px;
   }
   .sidebar-bottom {
     padding-top: 8px;

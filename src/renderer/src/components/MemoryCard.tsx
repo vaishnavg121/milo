@@ -25,14 +25,14 @@ export function MemoryCard({ chatId, turn }: { chatId: string; /** Changes when 
       setView(v);
       if (done) notify(done);
     }).catch((e: Error) => notify(e.message));
-  if (!view?.project || (!view.proposals.length && !view.saved)) return null;
+  if (!view || (!view.proposals.length && !view.saved)) return null;
   return (
-    <section className="memory-cards" aria-label="Project memory">
+    <section className="memory-cards" aria-label="Memory">
       {view.proposals.map((p) => (
-        <ChatNotice key={p.id} tone="info" title={`Should every agent in ${view.project} follow this?`}>
+        <ChatNotice key={p.id} tone="info" title={p.about === 'user' ? 'Should Milo remember this about you, in every project?' : `Should every agent in ${view.project} follow this?`}>
           <p>{p.text}</p>
           <div className="memory-actions">
-            <Button type="button" variant="primary" onClick={() => act(request('memory.answer', { chatId, id: p.id, yes: true }), 'Saved to your project notes.')}>Remember it</Button>
+            <Button type="button" variant="primary" onClick={() => act(request('memory.answer', { chatId, id: p.id, yes: true }), p.about === 'user' ? 'Saved. You can change it under Settings, Memory.' : 'Saved as a rule of this project.')}>Remember it</Button>
             <Button type="button" onClick={() => act(request('memory.answer', { chatId, id: p.id, yes: false }))}>No</Button>
             <small className="muted">Suggested by {p.by}</small>
           </div>

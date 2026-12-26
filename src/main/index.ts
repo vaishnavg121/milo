@@ -1198,10 +1198,11 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
-    case 'memory.state': return 'chatId' in input ? memory.viewOf(input.chatId) : memory.view(workspace.root(input.workspaceId));
-    case 'memory.configure': return memory.configure(input.enabled);
-    case 'memory.remove': memory.remove(workspace.root(input.workspaceId), input.id); return memory.view(workspace.root(input.workspaceId));
-    case 'memory.clear': memory.clear(workspace.root(input.workspaceId)); return memory.view(workspace.root(input.workspaceId));
+    case 'memory.state': return memory.viewOf(input.chatId);
+    case 'memory.page': return memory.page();
+    case 'memory.configure': memory.configure(input.enabled); return memory.page();
+    case 'memory.user': memory.user.change(input); return memory.page();
+    case 'memory.project': memory.change(input.project, input.change); return memory.page();
     case 'memory.answer': memory.answer(input.chatId, input.id, input.yes); return memory.viewOf(input.chatId);
     case 'memory.saved': memory.saved(input.chatId, input.action); return memory.viewOf(input.chatId);
     case 'project.remember': {
@@ -1563,12 +1564,19 @@ if (ownInstance)
         root: projectRoot,
         name: (root) => repository.snapshot().projects.find((p) => p.directory && sameDirectory(p.directory, root))?.name || path.basename(root),
         redact: (text) => antigravityCredentials.redact(text),
-        note: (root, text) => projectIntel.noteFor(root, { action: 'add', text }),
-        notes: (root) => projectIntel.userOf(root).notes.map((n) => n.text),
+        note: (root, change) => projectIntel.noteFor(root, change),
+        notes: (root) => projectIntel.userOf(root).notes.map(({ id, text }) => ({ id, text })),
+        folders: () => repository.snapshot().projects.flatMap((p) => p.directory || []),
+        file: async (chatId, text) => {
+          const file = records.file(chatId, 'memory');
+          await records.write(file, text);
+          HandoffService.readable(repository, chatId, [file]);
+          return file;
+        },
       });
       /** Everything an agent has to hear besides the user's message, whichever agent it is. */
-      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null) =>
-        team.remind(chatId, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued)));
+      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string) =>
+        team.remind(chatId, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued), asked));
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
         approvals: approvalServer,
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
@@ -1674,7 +1682,7 @@ if (ownInstance)
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
         dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
       });
-      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued) => remind(chatId, undefined, 'opencode', queued) });
+      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked) => remind(chatId, undefined, 'opencode', queued, asked) });
       team = new TeamService(repository, {
         agents: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
@@ -1715,6 +1723,7 @@ if (ownInstance)
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
         look: lookAtPage,
         learned: (run) => memory.learnAuto(run),
+        aboutUser: (chatId, by, lines) => memory.user.propose(chatId, by, lines),
         tryouts: join(app.getPath('userData'), 'model-tests'),
         places: join(app.getPath('userData'), 'auto-work'),
         // The user's own browser session, which agents never see or control.
@@ -1812,10 +1821,11 @@ if (ownInstance)
         undefined,
         attachments,
         () => plugins ?? null,
-        (chatId, workspaceId, queued) => remind(chatId, workspaceId, 'opencode', queued),
+        (chatId, workspaceId, queued, asked) => remind(chatId, workspaceId, 'opencode', queued, asked),
         undefined,
         (chatId, report, files) => memory.learn(chatId, 'OpenCode', report, files),
       );
+      memory.adopt(repository.snapshot().chats.map((c) => c.id), repository.setting<string[]>('auto.runs', []).flatMap((id) => auto.run(id) || []));
       protocol.handle('milo', async (request) => {
         try {
           // Fonts Milo serves to its own window: bundled, downloaded/imported, and catalog previews.

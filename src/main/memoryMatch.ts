@@ -1,0 +1,38 @@
+/** Which remembered lines fit what the user asks, by the words they share. It runs on this computer and costs no agent turn. */
+
+const COMMON = new Set(
+  'the and for with that this from what when where which who how why you your are was were have has had not but can could will would should does did into out its our their them they then than there here about after before also just more most some any all only new make made use used using want wants need needs please let lets get gets add change changes now still work works working thing things way like very much many one two file files code project app'.split(' '),
+);
+/** A rough stem, so that "exports" finds "export". */
+const stem = (w: string) => (w.length > 4 ? w.replace(/(?:ing|ies|ed|es|s)$/, '') : w);
+export function words(text: string): Set<string> {
+  // "weekGrid.js" is found by "week grid" too.
+  const spaced = text.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase();
+  return new Set((spaced.match(/[\p{L}\p{N}]{2,}/gu) || []).filter((w) => !COMMON.has(w) && !(w.length < 3 && /^[a-z]+$/.test(w))).map(stem));
+}
+
+export type Match = { score: number; shared: number };
+/** Rates each line against what is asked. A word that few lines have says more than one that most have. */
+export function match(lines: string[], asked: string): Match[] {
+  const wanted = words(asked);
+  const sets = lines.map(words);
+  const often = new Map<string, number>();
+  for (const set of sets) for (const w of set) often.set(w, (often.get(w) || 0) + 1);
+  return sets.map((set) => {
+    const hits = [...set].filter((w) => wanted.has(w));
+    return { shared: hits.length, score: hits.reduce((n, w) => n + Math.log(1 + lines.length / often.get(w)!), 0) };
+  });
+}
+
+/** Two lines that say nearly the same. Numbers and names in it must agree: "port 3000" is not "port 4000". */
+export function sameMeaning(a: string, b: string): boolean {
+  const [x, y] = [words(a), words(b)];
+  if (x.size < 3 || y.size < 3) return false;
+  const digits = (s: Set<string>) => [...s].filter((w) => /\d/.test(w)).sort().join(' ');
+  if (digits(x) !== digits(y)) return false;
+  // One of them says no and the other does not.
+  const no = (s: string) => /\b(?:not|never|no|without|cannot|don['’]?t|doesn['’]?t|can['’]?t|isn['’]?t)\b/i.test(s);
+  if (no(a) !== no(b)) return false;
+  const both = [...x].filter((w) => y.has(w)).length;
+  return both / (x.size + y.size - both) >= 0.75;
+}

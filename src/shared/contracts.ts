@@ -44,6 +44,9 @@ export type Chat = {
   messageCount: number;
   agentSessionId?: string | null;
 };
+/** What a conversation is: Chat, Work, or a project in Milo mode. */
+export type ChatKind = 'chat' | 'work' | 'milo';
+export type ListedChat = Chat & { kind: ChatKind };
 export type Message = {
   execution?: RunConfiguration | null;
   id: string;
@@ -64,7 +67,7 @@ export type Preferences = {
   browserZoom?: number;
   sidebarMode?: 'expanded' | 'collapsed' | 'hover';
   layoutResetRevision?: number;
-  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'workspace' | 'privacy' | 'advanced' | 'about';
+  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'memory' | 'workspace' | 'privacy' | 'advanced' | 'about';
   antigravityFavorites?: string[];
   antigravityRecent?: { id: string; at: string }[];
   startup?: 'restore' | 'new-chat';
@@ -109,7 +112,7 @@ export type Snapshot = {
   route?: SavedRoute;
   lastConversationId?: string | null;
   projects: Project[];
-  chats: Chat[];
+  chats: ListedChat[];
   activity: Activity[];
   preferences: Preferences;
 };

@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { Project } from '../../../shared/contracts';
+import { ChatKindIcon, KIND } from '../components/ChatKind';
 import { Button, Empty, IconButton, SectionHeading } from '../components/ui';
 import { date, fullDate, request, useMilo, type Route } from '../state';
 export function ProjectView({
@@ -76,9 +77,10 @@ export function ProjectView({
                 <button
                   className="home-list-row"
                   key={c.id}
+                  title={KIND[c.kind].name}
                   onClick={() => navigate({ page: 'chat', id: c.id })}
                 >
-                  <MessageCircle size={17} />
+                  <ChatKindIcon kind={c.kind} size={17} />
                   <span>
                     <strong>{c.title}</strong>
                     <small>

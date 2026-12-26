@@ -100,6 +100,8 @@ export const autoTalkSchema = z.object({
   findings: z.string().trim().max(60_000).nullish().catch(null),
   /** The user asked for the plan, so there is nothing more to talk about. */
   ready: z.boolean().catch(false).default(false),
+  /** What the user said about themselves or wants in every project. They are asked before Milo keeps it. */
+  aboutUser: z.array(line(240)).max(5).nullish().catch(null),
   /** What to look for among skills on the internet. */
   findSkills: words,
 });
@@ -108,6 +110,8 @@ export const autoAnswerSchema = z.object({
   message: z.string().trim().min(1).max(12_000),
   /** What the user wants changed or kept to, complete in itself. Without it nothing about the work changes. */
   change: z.string().trim().max(8000).nullish().catch(null),
+  /** What the user said about themselves or wants in every project. They are asked before Milo keeps it. */
+  aboutUser: z.array(line(240)).max(5).nullish().catch(null),
 });
 /** `all`: everything in the document belongs in the product. `guide`: it only shows how something should be. */
 const sourceUse = z.enum(['all', 'some', 'guide']);
@@ -136,6 +140,8 @@ export const autoPlanSchema = tidy(z.object({
   findSkills: words,
   /** Why each skill that a step names is worth it. */
   skills: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default('') })).nullish().catch(null),
+  /** What the user said about themselves or wants in every project. They are asked before Milo keeps it. */
+  aboutUser: z.array(line(240)).max(5).nullish().catch(null),
   /** The full prompt for the first step. */
   prompt: z.string().trim().max(40_000).nullish(),
   /** Prompts for the other steps that start at once, by their number. */
@@ -243,6 +249,8 @@ export type AutoAttempt = {
   /** Ended by a limit, a pause or a lost connection: it says nothing about the work and is not counted. */
   interrupted: boolean;
   checks: AutoCheckResult[];
+  /** Why the lead sent it back. */
+  why?: string;
   /** What the turn used, as far as the agent reports it: tokens, and percent of the week's plan. */
   used?: { tokens: number | null; week: number | null };
   /** The user did it, with or without the agent. */

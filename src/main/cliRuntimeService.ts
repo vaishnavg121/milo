@@ -268,7 +268,7 @@ export class CliRuntimeService {
       /** Auto Mode is running this conversation without the user: what may run by itself, and where refusals go. */
       unattended?: (chatId: string) => Unattended | null;
       /** What the agent needs to hear again: instructions after its session was summarised, new project notes. */
-      remind?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, queued: string | null) => ReturnType<HandoffService['remind']>;
+      remind?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, queued: string | null, /** The user's message. */ asked: string) => ReturnType<HandoffService['remind']>;
       /** An answer ended: what it reports for the project's memory, and the files it changed. */
       learn?: (chatId: string, runtime: CliRuntimeId, report: MemoryReport | null, files: string[]) => void;
     },
@@ -1161,7 +1161,7 @@ export class CliRuntimeService {
       attached = await prepareAttachments?.({ reads: runtime !== 'cursor', sees: runtime === 'claude-code' || sees, shows: runtime !== 'claude-code' && sees });
       check();
       // Never a reason to lose the message: without a reminder it goes as it is, and Milo tries again next time.
-      reminder = (await this.deps.remind?.(chatId, workspaceId, runtime, HandoffService.consume(this.repo, chatId, runtime)).catch(() => null)) || null;
+      reminder = (await this.deps.remind?.(chatId, workspaceId, runtime, HandoffService.consume(this.repo, chatId, runtime), text).catch(() => null)) || null;
       check();
     } finally {
       if (this.preparations.get(chatId)?.cancel === cancel) this.preparations.delete(chatId);

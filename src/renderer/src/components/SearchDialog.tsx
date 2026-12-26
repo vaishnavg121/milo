@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, FileText, Folder, LoaderCircle, MessageCircle, Search } from 'lucide-react';
 import type { SearchResult } from '../../../shared/contracts';
-import { request, type Route } from '../state';
+import { request, useMilo, type Route } from '../state';
+import { ChatKindIcon } from './ChatKind';
 import { Dialog } from './ui';
 export function SearchDialog({
   close,
@@ -10,6 +11,7 @@ export function SearchDialog({
   close: () => void;
   navigate: (route: Route) => void;
 }) {
+  const { data } = useMilo();
   const [query, setQuery] = useState(''),
     [results, setResults] = useState<SearchResult[]>([]),
     [selected, setSelected] = useState(0),
@@ -104,6 +106,7 @@ export function SearchDialog({
           aria-label="Search results"
         >
           {results.map((result, index) => {
+            const kind = result.kind === 'chat' ? data.chats.find((c) => c.id === result.chatId)?.kind : undefined;
             const Icon =
               result.kind === 'project'
                 ? Folder
@@ -122,7 +125,7 @@ export function SearchDialog({
                 onMouseMove={() => setSelected(index)}
                 onClick={() => open(result)}
               >
-                <Icon size={18} />
+                {kind ? <ChatKindIcon kind={kind} size={18} /> : <Icon size={18} />}
                 <span>
                   <small>
                     {result.kind === 'message'

@@ -143,7 +143,7 @@ export function talkRequest(run: AutoRun) {
     'Nothing is built in this talk. Write to the user in plain, friendly words and in their language, with Markdown where it helps, without file listings or code. When you know enough, say so and offer to show the plan. Set "ready" to true only when the user asks for the plan or says to go on: Milo then asks you for the plan at once.',
     run.options.findSkills && !run.skillWords?.length ? 'Milo can look on the internet for skills, guides for agents on how to do one kind of work very well. As soon as you know what kind of work this is, add "findSkills": one to three searches of two or three general words for it, such as "dashboard design" or "pdf extraction". They go to a public site, so never put in anything about the user or the project itself. You see what was found when you make the plan.' : '',
     `${ANSWER}
-{"message":"what you say to the user, without the questions",${run.references?.length ? '"findings":"…",' : ''}"questions":[{"question":"…","options":["…","…"]}],${run.options.findSkills && !run.skillWords?.length ? '"findSkills":[],' : ''}"ready":false}`,
+{"message":"what you say to the user, without the questions",${run.references?.length ? '"findings":"…",' : ''}"questions":[{"question":"…","options":["…","…"]}],"aboutUser":["…only something lasting that the user said about themselves or wants in every project; usually left out…"],${run.options.findSkills && !run.skillWords?.length ? '"findSkills":[],' : ''}"ready":false}`,
   );
 }
 
@@ -171,7 +171,7 @@ export function answerRequest(facts: string, said: string[], resting: boolean) {
       ? 'The work rests now. With "change" the team starts to work on it at once, which uses their plan. Without it, nothing starts.'
       : 'With "change" the team hears it with the next turn of the lead, and goes on meanwhile. Say so, without promising when.',
     `${ANSWER}
-{"message":"what you say to the user","change":null}`,
+{"message":"what you say to the user","aboutUser":["…only something lasting that the user said about themselves or wants in every project; usually left out…"],"change":null}`,
   );
 }
 
@@ -205,7 +205,7 @@ export function planRequest(run: AutoRun, offers: SkillOffer[] = [], search = fa
     CHECKS,
     PROMPTS,
     `${ANSWER}
-{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}${run.references?.length ? '"findings":"…",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…",${agents > 1 && !again ? '"contract":"…",' : ''}"acceptance":["…"],${run.references?.some(isDocument) ? '"sources":[{"file":"references/…","use":"all|some|guide"}],' : ''}"assumptions":["…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests",${offers.length || search ? '"skills":[{"name":"…","why":"…"}],' : ''}"steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","matters":false,"files":["…"],"after":[1],"login":null,${offers.length || search ? '"skills":["…"],' : ''}"checks":[…]}],"prompt":"the complete prompt for the first step"${agents > 1 ? ',"prompts":{"2":"the complete prompt for step 2, and so on: one for every other step with \\"after\\": []"}' : ''}}
+{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}${run.references?.length ? '"findings":"…",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…",${agents > 1 && !again ? '"contract":"…",' : ''}"acceptance":["…"],${run.references?.some(isDocument) ? '"sources":[{"file":"references/…","use":"all|some|guide"}],' : ''}"assumptions":["…"],"aboutUser":["…only something lasting that the user said about themselves or wants in every project; usually left out…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests",${offers.length || search ? '"skills":[{"name":"…","why":"…"}],' : ''}"steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","matters":false,"files":["…"],"after":[1],"login":null,${offers.length || search ? '"skills":["…"],' : ''}"checks":[…]}],"prompt":"the complete prompt for the first step"${agents > 1 ? ',"prompts":{"2":"the complete prompt for step 2, and so on: one for every other step with \\"after\\": []"}' : ''}}
 "login" is null, or {"service":"Supabase","url":"https://…","why":"…","values":[{"name":"SUPABASE_URL","about":"Project settings, API"}]}. At most ${AUTO_LIMITS.steps} steps.`,
   );
 }
@@ -262,7 +262,7 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     'If a check itself is wrong (not the work), or one from an earlier step no longer fits on purpose, give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
     next || fixesLeft <= 0 ? CHECKS : '',
     `${ANSWER}
-{"verdict":"accept|fix|replan","reason":"one or two sentences","prompt":"…",${freed.length > 1 ? `"prompts":{${freed.map((s) => `"${plan.indexOf(s) + 1}":"…"`).join(',')}},` : ''}"steps":[…only for replan…],"checks":[…only when the checks were wrong…],"assumptions":["…new ones…"],"learned":["…only what would keep a later agent from repeating a mistake here, one short sentence; usually left out…"],"howToRun":"…only if the way to open the prototype itself changed, never how to run its tests…"}`,
+{"verdict":"accept|fix|replan","reason":"one or two sentences","prompt":"…",${freed.length > 1 ? `"prompts":{${freed.map((s) => `"${plan.indexOf(s) + 1}":"…"`).join(',')}},` : ''}"steps":[…only for replan…],"checks":[…only when the checks were wrong…],"assumptions":["…new ones…"],"learned":["…a trap of this project that would catch an agent weeks from now too: what happens, why, and what to do instead, in one sentence. Never about steps, who does what or what is still to do. Usually left out…"],"howToRun":"…only if the way to open the prototype itself changed, never how to run its tests…"}`,
   );
 }
 

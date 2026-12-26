@@ -5,7 +5,6 @@ import {
   Puzzle,
   ChevronRight,
   Folder,
-  MessageCircle,
   MessageSquarePlus,
   Minus,
   PanelLeftClose,
@@ -19,6 +18,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { Milo } from '../mascot/Milo';
+import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from './ChatKind';
 import { IconButton, Button, Dialog } from './ui';
 import { request, useMilo, type Route } from '../state';
 
@@ -105,8 +105,11 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
       await request('chat.update', { id, ...input });
       await refresh();
     });
-  const pinned = data.chats.filter((c) => c.pinned),
-    recent = data.chats
+  // Every conversation is shown whenever Milo starts; the choice holds until it is closed.
+  const [filter, setFilter] = useState<ChatFilter>('all');
+  const shown = data.chats.filter(ofKind(filter));
+  const pinned = shown.filter((c) => c.pinned),
+    recent = shown
       .filter((c) => !c.pinned)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const group = (value: string) => {
@@ -137,10 +140,10 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
     >
       <button
         className={`recent-item ${route.page === 'chat' && route.id === chat.id ? 'selected' : ''}`}
-        title={chat.title}
+        title={`${chat.title} · ${KIND[chat.kind].name}`}
         onClick={() => navigate({ page: 'chat', id: chat.id })}
       >
-        <MessageCircle size={14} />
+        <ChatKindIcon kind={chat.kind} size={14} />
         <span>{chat.title}</span>
       </button>
       <button
@@ -378,6 +381,11 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
         </button>
       </nav>
       <div className="sidebar-scroll">
+        {!collapsed && data.chats.length > 0 && (
+          <div className="sidebar-filter">
+            <ChatKindSelect chats={data.chats} value={filter} change={setFilter} />
+          </div>
+        )}
         {(pinned.length > 0 || data.projects.some((p) => p.pinned)) && <details className="pinned-section" open>
           <summary className="sidebar-label">Pinned</summary>
           {pinned.map(row)}
@@ -426,7 +434,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
             {row(chat)}
           </div>
         ))}
-        {!recent.length && <p className="sidebar-hint">Your conversations appear here.</p>}
+        {!recent.length && <p className="sidebar-hint">{filter === 'all' || shown.length ? 'Your conversations appear here.' : KIND[filter].none}</p>}
       </div>
       {news}
       <div className="sidebar-bottom">
