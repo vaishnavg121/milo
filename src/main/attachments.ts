@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, lstat, readdir, realpath, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { MAX_ATTACHMENTS, type Attachment } from '../shared/attachments';
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, type Attachment, type DroppedFile } from '../shared/attachments';
 import type { AutoReference } from '../shared/auto';
 import type { Repository } from './database';
 import { inspectZip, unzipSelected } from './files/archive';
@@ -10,7 +10,7 @@ import { pictureType, plainText } from './files/kinds';
 import { directReader, type FileReader } from './files/reader';
 export { inspectZip, unzipSelected, type ZipEntry } from './files/archive';
 const MB = 1024 * 1024;
-const maxFile = 100 * MB,
+const maxFile = MAX_ATTACHMENT_BYTES,
   maxDraft = 400 * MB,
   maxText = 20 * MB;
 const MAX_EXCERPT_PREVIEW = 4000;
@@ -94,26 +94,34 @@ export class AttachmentService {
     return row;
   }
   /** Takes what it can. What it cannot take is named in the error afterwards. */
-  async importPaths(chatId: string, paths: string[]) {
+  importPaths(chatId: string, paths: string[]) {
+    return this.take(chatId, paths.map((path) => ({ path })));
+  }
+  async take(chatId: string, given: DroppedFile[]) {
     this.repo.chat(chatId);
-    if (this.records(chatId).length + paths.length > MAX_ATTACHMENTS)
+    if (this.records(chatId).length + given.length > MAX_ATTACHMENTS)
       throw Error(`Attach at most ${MAX_ATTACHMENTS} files to one message.`);
     const items: Attachment[] = [];
     const refused: string[] = [];
     this.importing++;
     try {
-      for (const selected of paths)
+      for (const one of given)
         try {
-          items.push(await this.importPath(chatId, selected));
+          if ('why' in one) throw Error(one.why);
+          items.push('path' in one ? await this.importPath(chatId, one.path) : await this.importData(chatId, one.name, one.data));
         } catch (e) {
           const why = (e as NodeJS.ErrnoException).code ? 'Milo could not open this file.' : (e as Error).message;
-          refused.push(paths.length > 1 ? `${path.basename(selected)}: ${why}` : why);
+          refused.push(`${'path' in one ? path.basename(one.path) : one.name}: ${why}`);
         }
     } finally {
       this.importing--;
     }
     if (refused.length) throw Error(refused.length > 5 ? `${refused.slice(0, 5).join('\n')}\nand ${refused.length - 5} more` : refused.join('\n'));
     return items;
+  }
+  private async importData(chatId: string, name: string, data: Uint8Array) {
+    if (data.length > maxFile) throw Error('This file is larger than 100 MiB.');
+    return this.prepare(chatId, path.basename(name.replaceAll('\\', '/')).slice(-200) || 'Dropped file', Buffer.from(data));
   }
   private async importPath(chatId: string, selected: string) {
     const stat = await lstat(selected);

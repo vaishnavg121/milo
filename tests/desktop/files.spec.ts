@@ -159,3 +159,46 @@ test('Milo mode, Discuss first: the lead gets what a document says while the pla
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
   }
 });
+
+test('dropping works in Chat, Work and Milo mode: a picture without a file, a refused file that is named, and text', async () => {
+  test.setTimeout(100_000);
+  const { root, project, app, page } = await setup();
+  try {
+    await app.evaluate(({ dialog }, folder) => void (dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })), project);
+    await page.getByRole('button', { name: /^Files/ }).first().click();
+    await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
+    const picture = readFileSync(fixture('scan.png')).toString('base64');
+    const drop = (selector: string, what: 'files' | 'text') => page.locator(selector).first().evaluate((el, [data, kind]) => {
+      const transfer = new DataTransfer();
+      if (kind === 'text') transfer.setData('text/plain', 'dragged words');
+      else {
+        transfer.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], 'from-a-page.png', { type: 'image/png' }));
+        transfer.items.add(new File(['x'], 'setup.exe'));
+      }
+      return el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    }, [picture, what] as const);
+    const chips = page.locator('.attachment-chip');
+    for (const [mode, area] of [['Chat', '.cli-runtime-panel'], ['Work', '.cli-runtime-panel'], ['Milo', '.auto-panel']]) {
+      await page.getByRole('button', { name: mode, exact: true }).click();
+      await expect(page.locator(area).first()).toBeVisible({ timeout: 20_000 });
+      await drop(area, 'files');
+      await expect(chips, mode).toHaveCount(1, { timeout: 20_000 });
+      await expect(chips).toContainText('from-a-page.png');
+      const why = page.locator('.attachment-refused');
+      await expect(why).toContainText('setup.exe:');
+      if (mode === 'Milo') {
+        if (shots) await page.screenshot({ path: path.join(shots, 'drop-refused.png') });
+        await expect(why, 'goes away by itself').toHaveCount(0, { timeout: 16_000 });
+      }
+      // Something without files is no error, and the message box takes text itself.
+      await drop(area, 'text');
+      expect(await drop(`${area} textarea`, 'text')).toBe(true);
+      await page.getByRole('button', { name: 'Remove from-a-page.png' }).click();
+      await expect(chips).toHaveCount(0);
+      await expect(page.getByText(/could not take|Invalid/)).toHaveCount(0);
+    }
+  } finally {
+    await closeMilo(app).catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});

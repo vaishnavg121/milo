@@ -100,14 +100,18 @@ export async function simplifiedJourney(
     });
     await expect(page.locator('.attachment-chip')).toHaveCount(3);
     await page.getByRole('button', { name: 'Remove Pasted image.png', exact: true }).click();
-    const rejected = await page.evaluate(async () => {
+    const synthetic = await page.evaluate(async () => {
       const snapshot = await window.milo.invoke('chat.create', {draft:true});
       if (!snapshot.ok) throw Error(snapshot.error);
-      return window.milo.dropAttachments(snapshot.value.id, [
+      const taken = await window.milo.dropAttachments(snapshot.value.id, [
         new File(['fake'], 'win.ini'),
       ]);
+      // The untouched draft can be this same conversation.
+      if (taken.ok) await window.milo.invoke('attachment.remove', { chatId: snapshot.value.id, id: taken.value[0].id });
+      return taken;
     });
-    expect(rejected.ok).toBe(false);
+    // Its own four bytes, never the file of that name on this computer.
+    expect(synthetic.ok && synthetic.value[0].size).toBe(4);
     await page.getByRole('button', { name: 'Save local note', exact: true }).click();
     await expect(page.locator('.message')).toHaveCount(1);
     await expect(page.locator('.message-attachments')).toContainText('note.md');

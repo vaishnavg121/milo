@@ -32,14 +32,13 @@ import {
   selectedDirectory,
   type WindowState,
 } from './policy';
-import { schemas } from '../shared/validation';
+import { droppedFiles, schemas } from '../shared/validation';
 import type { Operation, Preferences } from '../shared/contracts';
 import { WorkspaceService, fileError } from './workspace';
 import { TerminalService } from './terminal';
 import { loadModelSeed } from './modelCatalogue';
 import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
-import { MAX_ATTACHMENTS } from '../shared/attachments';
 import { SeparateReader } from './files/reader';
 import { ConnectionProfiles } from './connectionProfiles';
 import { LEGACY_CONNECTION } from '../shared/connections';
@@ -1815,7 +1814,7 @@ if (ownInstance)
       );
       session.defaultSession.setPermissionCheckHandler(() => false);
       session.defaultSession.on('will-download', (event) => event.preventDefault());
-      ipcMain.handle('milo:drop', async (event, chatId: unknown, paths: unknown) => {
+      ipcMain.handle('milo:drop', async (event, chatId: unknown, given: unknown) => {
         if (
           !mainWindow ||
           event.sender.id !== mainWindow.webContents.id ||
@@ -1823,17 +1822,15 @@ if (ownInstance)
           !isTrustedFrame(event.senderFrame.url, devURL)
         )
           return { ok: false, error: 'Untrusted attachment sender.' };
+        const files = droppedFiles.safeParse(given);
         if (
           typeof chatId !== 'string' ||
           !schemas['attachment.list'].safeParse({ chatId }).success ||
-          !Array.isArray(paths) ||
-          !paths.length ||
-          paths.length > MAX_ATTACHMENTS ||
-          paths.some((p) => typeof p !== 'string' || !p || p.length > 32768)
+          !files.success
         )
-          return { ok: false, error: 'Invalid dropped files.' };
+          return { ok: false, error: 'Milo could not take these files. Attach them with the + button.' };
         try {
-          return { ok: true, value: await attachments.importPaths(chatId, paths) };
+          return { ok: true, value: await attachments.take(chatId, files.data) };
         } catch (e) {
           return { ok: false, error: e instanceof Error ? e.message : 'Attachment failed.' };
         }

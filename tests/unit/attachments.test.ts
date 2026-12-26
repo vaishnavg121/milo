@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, rm, mkdir, symlink, readdir, copyFile } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, mkdir, symlink, readdir, copyFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
@@ -198,6 +198,26 @@ test('text sent between Main Chat and Side Chat becomes an attachment with its s
     const ready = await f.service.forAgent(f.chat.id, [item.id, main.id]);
     assert.match(ready.block, /### From Side Chat \(Claude Code\)\n\n```\nCap the retries at 3\.\nLog the status code\.\n```/);
     assert.ok(ready.block.includes('x'.repeat(9000)));
+  } finally {
+    await f.close();
+  }
+});
+
+test('what is dropped without a file on the computer comes with its content, and each refusal names its file', async () => {
+  const f = await fixture();
+  try {
+    const picture = await readFile(path.resolve('tests/fixtures/files/scan.png'));
+    await assert.rejects(
+      () => f.service.take(f.chat.id, [
+        { name: 'C:\\Windows\\win.ini', data: new Uint8Array(Buffer.from('mine')) },
+        { name: 'photo.png', data: new Uint8Array(picture) },
+        { name: 'letter.docx', why: 'The app it came from did not hand it over.' },
+        { path: path.join(f.root, 'gone.pdf') },
+      ]),
+      { message: 'letter.docx: The app it came from did not hand it over.\ngone.pdf: Milo could not open this file.' },
+    );
+    const items = f.service.list(f.chat.id);
+    assert.deepEqual(items.map((i) => [i.name, i.kind, i.size]), [['win.ini', 'text', 4], ['photo.png', 'image', picture.length]]);
   } finally {
     await f.close();
   }

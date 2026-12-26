@@ -20,7 +20,7 @@ import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
 import { PROJECT_CHANGED, type ProjectView } from './ProjectPicker';
 import { PluginControl } from './PluginControl';
-import { AttachmentTray, attachmentsChanged, dropped, pasted, pastedFiles } from './AttachmentTray';
+import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
 const draftChoices = new Map<
   string,
@@ -445,33 +445,7 @@ function OpenCodePanel({
     <div
       className={`opencode-panel ${compact ? 'compact-agent' : ''} ${chatId ? 'conversation-agent has-history-frame' : ''}`}
       aria-label="OpenCode coding agent"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const target = chatId || session?.chatId;
-        if (target)
-          void dropped(target, Array.from(e.dataTransfer.files)).catch(
-            (error) =>
-              void run(async () => {
-                throw error;
-              }),
-          );
-      }}
-      onPaste={(e) => {
-        const files = pastedFiles(e.clipboardData);
-        const target = chatId || session?.chatId;
-        if (files.length && target) {
-          e.preventDefault();
-          e.stopPropagation();
-          void pasted(target, files).catch(
-            (error) =>
-              void run(async () => {
-                throw error;
-              }),
-          );
-        }
-      }}
+      {...((chatId || session?.chatId) && takesFiles((chatId || session?.chatId)!))}
     >
       {!workspace && !chatId && (
         <Button onClick={() => void run(() => request('workspace.open', {}))}>

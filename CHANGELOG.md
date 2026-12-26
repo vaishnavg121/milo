@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Drop pictures from a web page and files from a mail or chat app straight into Milo. Before, only files from a folder worked, and the others gave "Invalid dropped files".
+- Say in the message box which file could not be taken and why. The note goes away by itself.
+- Let text that you drag into the message box land there.
+
 ## 0.11.0-stage-a.17
 
 - Send with Enter in every message box, also for Codex, Claude Code, Cursor and in Milo mode, where it did nothing or only made a new line. Shift+Enter makes a new line. You can still switch it off in Settings.

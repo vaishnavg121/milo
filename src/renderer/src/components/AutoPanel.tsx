@@ -4,7 +4,7 @@ import { AUTO_AGENTS, AUTO_BUDGET, autoLabel, type AutoAgent, type AutoPick, typ
 import type { Message } from '../../../shared/contracts';
 import type { CliRoute } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
-import { AttachmentTray, dropped, pasted, pastedFiles } from './AttachmentTray';
+import { AttachmentTray, takesFiles } from './AttachmentTray';
 import { LiveBoard, Logins, Usage } from './AutoLive';
 import { standOf, stepsOf, timeIn, timeOn } from '../../../shared/autoProgress';
 import { ProjectClock } from './ProjectClock';
@@ -173,21 +173,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       setBusy(false);
     }
   }
-  const taking = {
-    onDragOver: (e: React.DragEvent) => e.preventDefault(),
-    onDrop: (e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      void dropped(chatId, Array.from(e.dataTransfer.files)).catch((x: Error) => setError(x.message));
-    },
-    onPaste: (e: React.ClipboardEvent) => {
-      const files = pastedFiles(e.clipboardData);
-      if (!files.length) return;
-      e.preventDefault();
-      e.stopPropagation();
-      void pasted(chatId, files).catch((x: Error) => setError(x.message));
-    },
-  };
+  const taking = takesFiles(chatId);
   const openPage = () => void request('auto.preview', { chatId }).catch((e: Error) => setError(e.message));
   // Offered only where OpenCode is there to use.
   const hasOpenCode = Boolean(view?.agents.some((a) => a.runtime === 'opencode' && a.ready));
