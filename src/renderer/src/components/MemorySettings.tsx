@@ -2,13 +2,14 @@ import { Folder, Pencil, Pin, PinOff, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ABOUT_MOST, MEMORY_LABEL, memoryLine, type MemoryKind, type MemoryPage, type MemoryProposal, type ProjectMemoryChange, type UserMemoryChange } from '../../../shared/projectMemory';
 import { request, useMilo } from '../state';
+import { NotebookSection } from './NotebookSection';
 import { Button } from './ui';
 import { SettingsGroup, SettingsRow } from './SettingsControls';
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** One remembered line: read, change or forget it. */
-function Line({ text, about, edit, remove, value = text, extra }: { text: string; about?: string; value?: string; edit?: (text: string) => void; remove: () => void; extra?: ReactNode }) {
+export function MemoryLine({ text, about, edit, remove, value = text, extra, max = 400, name = text.slice(0, 40) }: { text: string; about?: string; value?: string; edit?: (text: string) => void; remove?: () => void; extra?: ReactNode; max?: number; /** What its buttons are called after. */ name?: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   if (draft !== null && edit)
     return (
@@ -21,13 +22,12 @@ function Line({ text, about, edit, remove, value = text, extra }: { text: string
             setDraft(null);
           }}
         >
-          <input autoFocus aria-label="Change this line" maxLength={400} value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <input autoFocus aria-label="Change this line" maxLength={max} value={draft} onChange={(e) => setDraft(e.target.value)} />
           <Button type="submit" disabled={!draft.trim()}>Save</Button>
           <Button type="button" variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
         </form>
       </li>
     );
-  const short = text.slice(0, 40);
   return (
     <li>
       <span className="memory-text">
@@ -36,8 +36,8 @@ function Line({ text, about, edit, remove, value = text, extra }: { text: string
       </span>
       <span className="memory-tools">
         {extra}
-        {edit && <Button type="button" variant="ghost" aria-label={`Change: ${short}`} title="Change" onClick={() => setDraft(value)}><Pencil size={16} aria-hidden="true" /></Button>}
-        <Button type="button" variant="ghost" aria-label={`Forget: ${short}`} title="Forget" onClick={remove}><Trash2 size={16} aria-hidden="true" /></Button>
+        {edit && <Button type="button" variant="ghost" aria-label={`Change: ${name}`} title="Change" onClick={() => setDraft(value)}><Pencil size={16} aria-hidden="true" /></Button>}
+        {remove && <Button type="button" variant="ghost" aria-label={`Forget: ${name}`} title="Forget" onClick={remove}><Trash2 size={16} aria-hidden="true" /></Button>}
       </span>
     </li>
   );
@@ -136,7 +136,7 @@ export function MemorySettings() {
           <p className="muted">Agents suggest lines here. None is kept without your yes.</p>
           <ul className="memory-lines">
             {me.lines.map((l) => (
-              <Line key={l.id} text={l.text} about={l.by === 'You' ? undefined : `Suggested by ${l.by}`} edit={(text) => void user({ action: 'edit', id: l.id, text })} remove={() => void user({ action: 'remove', id: l.id })} />
+              <MemoryLine key={l.id} text={l.text} about={l.by === 'You' ? undefined : `Suggested by ${l.by}`} edit={(text) => void user({ action: 'edit', id: l.id, text })} remove={() => void user({ action: 'remove', id: l.id })} />
             ))}
           </ul>
           <Add label="New line about you" placeholder="For example: my weeks start on Monday" button="Add" max={400} add={(text) => user({ action: 'add', text })} />
@@ -165,7 +165,7 @@ export function MemorySettings() {
             <section className="memory-part" aria-label="Your rules">
               <h3>Your rules</h3>
               <p className="muted">Every agent in this project has to follow them.</p>
-              <ul className="memory-lines">{p.rules.map((r) => <Line key={r.id} text={r.text} remove={() => void change({ action: 'rule-remove', id: r.id })} />)}</ul>
+              <ul className="memory-lines">{p.rules.map((r) => <MemoryLine key={r.id} text={r.text} remove={() => void change({ action: 'rule-remove', id: r.id })} />)}</ul>
               <Add label="New rule" placeholder="For example: never edit generated/ by hand" button="Add rule" max={500} add={(text) => change({ action: 'rule-add', text })} />
             </section>
             <section className="memory-part" aria-label="What agents remember">
@@ -176,7 +176,7 @@ export function MemorySettings() {
                   <h4>{MEMORY_LABEL[k]}</h4>
                   <ul className="memory-lines">
                     {all.map((e) => (
-                      <Line
+                      <MemoryLine
                         key={e.id}
                         text={memoryLine(e)}
                         value={e.text}
@@ -197,6 +197,7 @@ export function MemorySettings() {
                 <Button type="button" data-tone="destructive" onClick={() => window.confirm(`Forget everything agents remember about ${p.name}? Your rules stay.`) && void change({ action: 'clear' })}>Forget everything</Button>
               ) : <p className="muted">Nothing yet.</p>}
             </section>
+            <NotebookSection project={p.id} />
           </SettingsGroup>
         );
       })}

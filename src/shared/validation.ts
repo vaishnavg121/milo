@@ -253,7 +253,7 @@ export const schemas = {
     runtime: z.enum(['opencode', 'antigravity', 'codex', 'claude-code', 'cursor']),
     options: z
       .strictObject({
-        strategy: z.enum(['maximum', 'smart', 'incremental', 'custom']).optional(),
+        strategy: z.enum(['maximum', 'notebook', 'smart', 'incremental', 'custom']).optional(),
         layers: z.array(z.enum(['objective', 'history', 'checkpoint', 'project', 'evidence', 'attachments', 'sync'])).max(7).optional(),
         budgetTokens: z.number().int().min(2000).max(2_000_000).optional(),
         messageIds: z.array(id).max(5000).optional(),
@@ -709,6 +709,17 @@ export const schemas = {
     ]),
   }),
   'memory.answer': z.strictObject({ chatId: id, id: z.string().min(1).max(40), yes: z.boolean() }),
+  'notebook.page': z.strictObject({ project: memoryId, search: z.string().max(400).optional() }),
+  'notebook.notes': z.strictObject({ chatId: id }),
+  'notebook.change': z.strictObject({
+    chatId: id,
+    change: z.discriminatedUnion('action', [
+      z.strictObject({ action: z.literal('edit'), id, text: z.string().trim().min(1).max(700) }),
+      z.strictObject({ action: z.literal('reset'), id }),
+      z.strictObject({ action: z.literal('pin'), id, pinned: z.boolean() }),
+    ]),
+  }),
+  'notebook.keep': z.strictObject({ chatId: id, out: z.boolean() }),
   'memory.saved': z.strictObject({ chatId: id, action: z.enum(['undo', 'close']) }),
   'team.view': z.strictObject({ chatId: id }),
   'team.agents': z.strictObject({ chatId: id, runtimes: z.array(z.enum(['codex', 'claude-code', 'opencode'])).max(3).optional() }),

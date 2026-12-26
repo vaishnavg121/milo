@@ -17,7 +17,7 @@ test('a conversation far larger than the old limits goes over whole, uncut by th
     const turns = Array.from({ length: 110 }, (_, i) => [['user', `Question ${i}: ${'why '.repeat(250)}`], ['assistant', `Answer ${i} MARK-${i}. ${'because '.repeat(370)}`]] as [string, string][]).flat();
     const id = chat(turns);
     const p = await handoffs.prepare(id, undefined, 'claude-code', { strategy: 'maximum' });
-    assert.equal(p.suggested, 'smart', 'a long conversation is suggested compact, with the record to look things up');
+    assert.equal(p.suggested, 'notebook', 'a long conversation is suggested compact, with the record to look things up');
     assert.ok(p.text.length > 400_000, String(p.text.length));
     assert.equal(p.checkpoint.compression.shortened + p.checkpoint.compression.omitted, 0);
     await handoffs.approve(p.id);

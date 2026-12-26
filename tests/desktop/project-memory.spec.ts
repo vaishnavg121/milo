@@ -116,6 +116,30 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     if (shots) await page.screenshot({ path: path.join(shots, 'memory-project.png') });
     await remembered.getByRole('button', { name: 'Forget: sql.js was too slow' }).click();
     await expect(remembered).not.toContainText('sql.js was too slow');
+
+    // The notebook: every conversation in short notes, to search, correct, pin or keep out.
+    const book = content.getByRole('region', { name: 'Notebook' });
+    await book.locator('summary').filter({ hasText: 'Pick a database' }).click();
+    await expect(book).toContainText('Now: The tables exist');
+    await book.getByRole('button', { name: /^Change: #\d+ Asked: LEARN/ }).click();
+    await book.getByLabel('Change this line').fill('We took SQLite, because it needs no server.');
+    await book.getByRole('button', { name: 'Save' }).click();
+    await book.getByRole('button', { name: /^Pin: #\d+ We took SQLite/ }).click();
+    await book.getByRole('button', { name: /^Unpin: #\d+ We took SQLite/ }).waitFor();
+    if (shots) {
+      await book.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(shots, 'notebook.png') });
+    }
+    await book.getByLabel('Search the notebook').fill('which database');
+    await book.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(book.getByRole('list', { name: 'Found in the notebook' })).toContainText('LEARN: which database?');
+    if (shots) await page.screenshot({ path: path.join(shots, 'notebook-search.png') });
+    // A new conversation in the project gets the pinned note, and what fits its question.
+    const third = (await call('chat.create', { title: 'A third one' })).id;
+    await call('project.setForChat', { chatId: third, target: { kind: 'path', path: project } });
+    await call('cliRuntime.send', { runtime: 'codex', chatId: third, text: 'THIRD: which database did we take?' });
+    await expect.poll(() => received(fakes.codexDir), { timeout: 15_000 }).toContain('THIRD:');
+    for (const s of ['We took SQLite, because it needs no server.', '[Milo notebook:', 'notebook.md']) expect(received(fakes.codexDir)).toContain(s);
   } finally {
     await closeMilo(app);
     await rm(root, { recursive: true, force: true }).catch(() => {});

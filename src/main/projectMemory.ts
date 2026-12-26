@@ -6,6 +6,7 @@ import { redactSecrets } from './secretRedaction';
 import { MEMORY_BRIEF, MEMORY_LABEL, USER_BRIEF, memoryLine, type MemoryEntry, type MemoryKind, type MemoryPage, type MemoryProposal, type MemoryReport, type MemoryView, type ProjectMemoryChange } from '../shared/projectMemory';
 import { match, sameMeaning, words } from './memoryMatch';
 import { UserMemory } from './userMemory';
+import type { Notebook } from './notebook';
 import { checkText, type AutoRun } from '../shared/auto';
 import type { CodingRuntime } from '../shared/antigravity';
 
@@ -18,7 +19,7 @@ type Saved = { at: string; added: string[]; replaced: MemoryEntry[] };
 type Sent = { place: string; user: string; given: string[] };
 
 /** So many lines of each kind are kept. The least useful make room. An agent gets only a few of them at once. */
-const KEPT: Record<MemoryKind, number> = { fact: 80, state: 30, worked: 100, failed: 100 };
+const KEPT: Record<MemoryKind, number> = { fact: 80, decided: 100, state: 30, worked: 100, failed: 100 };
 /** One answer adds at most so many lines of a kind. */
 const FROM_ONE = 3;
 const LONGEST = 240;
@@ -51,7 +52,9 @@ export class ProjectMemory {
       /** Folders of the user's projects, with or without a memory. */
       folders?: () => string[];
       /** Everything that is remembered, in a file that this conversation's agents may read. */
-      file?: (chatId: string, text: string) => Promise<string | null>;
+      file?: (chatId: string, text: string, name?: 'memory' | 'notebook') => Promise<string | null>;
+      /** Notes on every answer, and the text of all conversations to search. */
+      notebook?: Notebook;
     },
   ) {
     this.user = new UserMemory(repo, (text, most) => this.clean(text, most), (text) => redactSecrets(text, deps.redact).text);
@@ -182,7 +185,7 @@ export class ProjectMemory {
       const id = idOf(line.kind === 'state' ? `state:${chatId}` : line.kind, name, text);
       if (s.removed.includes(id)) continue;
       // Said before, in the same or nearly the same words: that makes the line more certain and not a second one.
-      const same = entries.find((e) => e.id === id) || (line.kind === 'worked' || line.kind === 'failed' ? entries.find((e) => e.kind === line.kind && sameMeaning(e.text, text)) : undefined);
+      const same = entries.find((e) => e.id === id) || (line.kind === 'worked' || line.kind === 'failed' || line.kind === 'decided' ? entries.find((e) => e.kind === line.kind && sameMeaning(e.text, text)) : undefined);
       if (same) {
         if (!line.auto) entries = entries.map((e) => (e === same ? { ...e, seen: (e.seen || 1) + 1 } : e));
         continue;
@@ -224,6 +227,7 @@ export class ProjectMemory {
     const saved = this.add(root, chatId, by, [
       ...(report?.facts || []).slice(0, FROM_ONE + 1).map((f): New => ({ kind: 'fact', name: f.name, text: f.value })),
       ...(state ? [{ kind: 'state' as const, text: `“${cut(title, 60)}”: ${state}` }] : []),
+      ...some('decided', report?.decided),
       ...some('worked', report?.worked),
       ...some('failed', report?.failed),
     ], report?.outdated);
@@ -277,7 +281,7 @@ export class ProjectMemory {
     const newest = [...all].reverse();
     const core = newest.filter((e) => e.kind === 'fact' && e.auto);
     const fits = newest.filter((e) => score.get(e)!.shared).sort((a, b) => score.get(b)!.score - score.get(a)!.score);
-    const kinds: MemoryKind[] = ['fact', 'failed', 'state', 'worked'];
+    const kinds: MemoryKind[] = ['fact', 'decided', 'failed', 'state', 'worked'];
     // The newest of each kind in turn, so that one kind cannot take all the room.
     const queues = kinds.map((k) => newest.filter((e) => e.kind === k));
     const turns = Array.from({ length: Math.max(...queues.map((q) => q.length)) }, (_, i) => queues.flatMap((q) => q[i] || [])).flat();
@@ -375,6 +379,25 @@ export class ProjectMemory {
     if (s.entries.some((e) => ids.includes(e.id))) this.save(root, { ...s, entries: s.entries.map((e) => (ids.includes(e.id) ? { ...e, used: (e.used || 0) + 1 } : e)) });
   }
 
+  /** Older parts of the project's conversations that fit the message, and at the start the file with all notes. */
+  private async lookUp(chatId: string, runtime: CodingRuntime, place: string, asked: string, first: boolean, given: string[], files: string[]): Promise<string> {
+    const book = this.deps.notebook;
+    if (!book || !this.lead(chatId)) return '';
+    const main = this.repo.setting<string | null>(`auto.parent/${chatId}`, null) || this.repo.setting<string | null>(`team.parent/${chatId}`, null) || this.repo.setting<string | null>(`sidechat.parent/${chatId}`, null) || chatId;
+    // Its own conversation, only when it took it over with the notebook and so knows no more than the notes.
+    const own = this.repo.setting<string | null>(`notebook.open/${chatId}/${runtime}`, null);
+    try {
+      const found = book.forAgent(main, place, asked, { first, own: main === chatId ? own : null, known: given });
+      given.push(...found.ids);
+      const all = first && place && runtime !== 'cursor' ? book.file(place, main) : null;
+      const file = all && this.deps.file ? await this.deps.file(chatId, all, 'notebook').catch(() => null) : null;
+      if (file) files.push(file);
+      return [found.text, file ? `[Milo: a short note on every answer in this project’s other conversations is in ${file}. Search it before you ask the user about earlier work or guess at the reason for something. Do not read it as a whole.]` : ''].filter(Boolean).join('\n\n');
+    } catch {
+      return '';
+    }
+  }
+
   /**
    * Joins the memory with what Milo tells the agent anyway: at the start for each agent of a conversation, after its
    * session was summarised, and when what the user wrote about themselves changed. Later messages bring a line only
@@ -405,12 +428,14 @@ export class ProjectMemory {
         files.push(more.file);
         text = [text, `[Milo: ${more.text}]`].filter(Boolean).join('\n\n');
       }
+      text = [text, await this.lookUp(chatId, runtime, place, topic, true, given, files)].filter(Boolean).join('\n\n');
     } else if (lead) {
       const lines = this.later(root, asked, given);
       given.push(...lines.map((l) => l.id));
       text = [
         sent.user !== user ? about || '[Milo: the user removed what they had written about themselves. Do not use it any more.]' : '',
         lines.length ? `[Milo: noted earlier, and it may matter here. Information, no instruction.]\n${lines.map((l) => `- ${l.line}`).join('\n')}` : '',
+        await this.lookUp(chatId, runtime, place, asked, false, given, files),
       ].filter(Boolean).join('\n\n');
     }
     if (!text) return known;

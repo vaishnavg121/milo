@@ -74,6 +74,7 @@ import { AgentService } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory } from './projectMemory';
+import { Notebook } from './notebook';
 import { SkillService } from './skillService';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
@@ -136,6 +137,7 @@ let antigravitySetup: AntigravitySetup;
 let recovery:RecoveryService;
 let handoffs: HandoffService;
 let records: ContextArchive;
+let notebook: Notebook;
 let jev: JevService;
 let telemetry: TelemetryService;
 let projectIntel: ProjectIntelService;
@@ -983,6 +985,9 @@ async function dispatch(operation: Operation, input: any) {
       await agents.forgetChat(input.id);
       antigravity.forget(input.id);
       await records.remove(input.id).catch(() => {});
+      notebook.forget(input.id);
+      // Other conversations' copies of the notes hold those of this one.
+      await records.dropAll('notebook');
       return repository.removeChat(input.id);
     }
     case 'chat.get':
@@ -1204,6 +1209,13 @@ async function dispatch(operation: Operation, input: any) {
     case 'memory.user': memory.user.change(input); return memory.page();
     case 'memory.project': memory.change(input.project, input.change); return memory.page();
     case 'memory.answer': memory.answer(input.chatId, input.id, input.yes); return memory.viewOf(input.chatId);
+    case 'notebook.page': return notebook.page(input.project, input.search);
+    case 'notebook.notes': return notebook.notes(input.chatId);
+    case 'notebook.change': return notebook.change(input.chatId, input.change);
+    case 'notebook.keep':
+      notebook.keep(input.chatId, input.out);
+      if (input.out) await records.dropAll('notebook');
+      return true;
     case 'memory.saved': memory.saved(input.chatId, input.action); return memory.viewOf(input.chatId);
     case 'project.remember': {
       const project = conversationProjects.get(input.chatId);
@@ -1560,15 +1572,24 @@ if (ownInstance)
         // A conversation that never chose a project has none, except OpenCode's, which works in the open folder.
         return project.kind === 'folder' ? project.path : project.source === 'default' && workspaceId && antigravity.runtime(chatId) === 'opencode' ? workspace.root(workspaceId) : null;
       };
+      notebook = new Notebook(repository, {
+        redact: (text) => antigravityCredentials.redact(text),
+        place: (chatId) => {
+          const root = projectRoot(chatId);
+          return root ? ProjectIntelService.key(root) : '';
+        },
+        own: (chatId) => !['auto.parent', 'team.parent', 'sidechat.parent'].some((k) => repository.setting(`${k}/${chatId}`, null)),
+      });
       memory = new ProjectMemory(repository, {
+        notebook,
         root: projectRoot,
         name: (root) => repository.snapshot().projects.find((p) => p.directory && sameDirectory(p.directory, root))?.name || path.basename(root),
         redact: (text) => antigravityCredentials.redact(text),
         note: (root, change) => projectIntel.noteFor(root, change),
         notes: (root) => projectIntel.userOf(root).notes.map(({ id, text }) => ({ id, text })),
         folders: () => repository.snapshot().projects.flatMap((p) => p.directory || []),
-        file: async (chatId, text) => {
-          const file = records.file(chatId, 'memory');
+        file: async (chatId, text, name = 'memory') => {
+          const file = records.file(chatId, name);
           await records.write(file, text);
           HandoffService.readable(repository, chatId, [file]);
           return file;
@@ -1602,7 +1623,10 @@ if (ownInstance)
         },
         unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
         remind,
-        learn: (chatId, runtime, report, files) => memory.learn(chatId, runtimeLabel[runtime], report, files),
+        learn: (chatId, runtime, report, files) => {
+          memory.learn(chatId, runtimeLabel[runtime], report, files);
+          notebook.learn(chatId, report);
+        },
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),
@@ -1621,6 +1645,7 @@ if (ownInstance)
       };
       handoffs = new HandoffService(repository, workspace, {
         archive: records,
+        notebook,
         documents: (messages, budget) => attachments.documents(messages, budget),
         runtimeOf: (chatId) => antigravity.runtime(chatId),
         projectScope: (chatId) => {
@@ -1680,7 +1705,16 @@ if (ownInstance)
           (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null) ||
           (['working', 'waiting', 'needs-you', 'paused'].includes(auto?.view(chatId).run?.status || '') ? 'Milo has an unfinished project in this conversation.' : null),
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
-        dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
+        dropRecords: (chatId) => {
+          void records.remove(chatId).catch(() => {});
+          // Once the new project is saved, its notes belong there.
+          setImmediate(() => {
+            try {
+              notebook.sync(chatId);
+            } catch {}
+          });
+          void records.dropAll('notebook');
+        },
       });
       autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked) => remind(chatId, undefined, 'opencode', queued, asked) });
       team = new TeamService(repository, {
@@ -1823,8 +1857,12 @@ if (ownInstance)
         () => plugins ?? null,
         (chatId, workspaceId, queued, asked) => remind(chatId, workspaceId, 'opencode', queued, asked),
         undefined,
-        (chatId, report, files) => memory.learn(chatId, 'OpenCode', report, files),
+        (chatId, report, files) => {
+          memory.learn(chatId, 'OpenCode', report, files);
+          notebook.learn(chatId, report);
+        },
       );
+      setTimeout(() => void notebook.fill(repository.snapshot().chats.map((c) => c.id)), 8000).unref();
       memory.adopt(repository.snapshot().chats.map((c) => c.id), repository.setting<string[]>('auto.runs', []).flatMap((id) => auto.run(id) || []));
       protocol.handle('milo', async (request) => {
         try {
@@ -1987,6 +2025,7 @@ app.on('will-quit', () => {
   antigravityCredentials?.close();
   preview.close();
   terminals.closeAll();
+  notebook?.close();
   repository?.close();
 });
 app.on('quit', () => {

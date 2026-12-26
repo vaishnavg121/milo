@@ -6,7 +6,7 @@ import { MEMORY_BRIEF, USER_BRIEF, splitMemory, withoutMemory, type MemoryReport
 import { autoReviewSchema, type AutoRun } from '../../src/shared/auto';
 
 const block = (o: unknown) => `\`\`\`milo-memory\n${JSON.stringify(o)}\n\`\`\``;
-const report = (o: Partial<MemoryReport>): MemoryReport => ({ facts: [], state: '', worked: [], failed: [], rules: [], user: [], outdated: [], ...o });
+const report = (o: Partial<MemoryReport>): MemoryReport => ({ facts: [], state: '', decided: [], worked: [], failed: [], rules: [], user: [], outdated: [], ...o });
 function make() {
   const repo = new Repository(':memory:');
   const notes: string[] = [];

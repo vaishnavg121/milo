@@ -1,5 +1,12 @@
 # Changelog
 
+## Next version
+
+- Hand a long conversation to another agent in about a page. The new "Notebook" choice sends your rules and decisions, a short note on each answer and the last exchange, instead of up to 16,000 tokens of old chat. When you send your next message, Milo adds the older parts that fit it, and the agent can still open the whole conversation. Milo suggests it for long conversations; short ones go along whole, as before.
+- Start a new conversation in a project and the agent finds what earlier ones said. Milo searches them on your computer, without an agent and without using any of your plan, and adds only what fits your message.
+- Nothing is thrown away: every project has a notebook with a short note on each answer, also for the conversations you already have. Under Settings > Memory you can search it, correct a note, pin one for every agent, or keep a conversation out of it.
+- Agents also note what was decided and why.
+
 ## 0.11.0-stage-a.20
 
 - See at a glance what each conversation is: a speech bubble for Chat, a briefcase for Work, Milo for a project in Milo mode. The signs stand in the list at the side, on the page of all conversations, in projects and in search, and follow when you switch the mode.

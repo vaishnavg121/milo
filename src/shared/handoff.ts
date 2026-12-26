@@ -5,9 +5,10 @@ import type { CodingRuntime } from './antigravity';
  * conversation as the destination's real context window allows, compressing the oldest parts
  * visibly instead of dropping them silently.
  */
-export type HandoffStrategy = 'maximum' | 'smart' | 'incremental' | 'custom';
+export type HandoffStrategy = 'maximum' | 'notebook' | 'smart' | 'incremental' | 'custom';
 export const HANDOFF_STRATEGIES: { id: HandoffStrategy; label: string; description: string }[] = [
   { id: 'maximum', label: 'Maximum context', description: 'Everything that fits the destination’s context window, original wording first; older parts are shortened visibly, never dropped silently.' },
+  { id: 'notebook', label: 'Notebook', description: 'About a page: your rules and decisions, a short note for each answer, and the last exchange. Milo adds the older parts that fit your next message, and the agent can look up the rest.' },
   { id: 'smart', label: 'Smart context', description: 'A compact package: your words verbatim, agent replies shortened to their results, duplicates removed.' },
   { id: 'incremental', label: 'Incremental', description: 'Only what the destination’s own session has not seen yet.' },
   { id: 'custom', label: 'Custom', description: 'Choose the layers and the budget yourself.' },
@@ -86,6 +87,8 @@ export type ContextCheckpoint = {
   recent: { id: string; role: string; runtime: string | null; model: string | null; at: string; text: string; form: 'verbatim' | 'shortened'; n?: number; line?: number }[];
   /** Earlier user requests, first line only, when the full messages did not fit. */
   earlier: string[];
+  /** Notebook: one short note for each turn instead of its messages, and how many older ones are left out. */
+  notes?: { lines: string[]; left: number };
   /** The whole conversation in a file the destination may read (never the parts the user left out). */
   record?: { file: string; messages: number; lines: number } | null;
   /** What the recent commands printed and the recent edits changed, as far as it fits. */

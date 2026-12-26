@@ -26,6 +26,8 @@ const LABEL: Record<CodingRuntime, string> = { opencode: 'OpenCode', antigravity
 const CLI = new Set<CodingRuntime>(['codex', 'claude-code', 'cursor']);
 /** Smart Context's budget (tokens, estimated); also its cap when the window is larger. */
 export const DEFAULT_HANDOFF_BUDGET = 16_000;
+/** The page that Notebook sends (tokens, estimated). What fits the next message comes on top when it is sent. */
+export const NOTEBOOK_BUDGET = 3_500;
 /** Maximum Context's budget when the destination never reported its context window. */
 export const UNKNOWN_WINDOW_BUDGET = 32_000;
 /** A reminder after an agent summarised its own session stays small, so it does not fill the window again. */
@@ -46,6 +48,7 @@ const OUTPUT_LIMIT = 6000;
 const PER_MESSAGE = 12;
 const INSTRUCTION = /\b(must|must not|mustn't|do not|don't|never|always|only|preserve|keep|avoid|without|commit|push|use|prefer|make sure|ensure|instead|actually|change|no\s+\w+ing)\b/i;
 /** Standing rules, as opposed to one-off requests ("use", "change", "commit"): these come first when room is short. */
+const CORRECTION = /^(?:no|nope|wrong|sorry|wait)\b[\s,.:!]|\bI (?:meant|mean)\b|\b(?:is|was|are) (?:wrong|not right|incorrect)\b|\bnot\b.{2,60}\bbut\b|\brather than\b|\band not\b|\bfrom now on\b|\bshould (?:be|have been)\b|\bcorrection\b|\bchanged my mind\b/i;
 const RULE = /\b(must|must not|mustn't|do not|don't|dont|never|always|only|preserve|keep|avoid|without|prefer|make sure|ensure|instead|no\s+\w+ing)\b/i;
 /** Longer passages stay in their message (and in the record's list) and are not repeated as instructions. */
 const INSTRUCTION_MAX = 1200;
@@ -58,6 +61,7 @@ const EVIDENCE =
 export const STRATEGY_LAYERS: Record<Exclude<HandoffStrategy, 'custom'>, HandoffLayer[]> = {
   maximum: [...HANDOFF_LAYERS],
   smart: [...HANDOFF_LAYERS],
+  notebook: [...HANDOFF_LAYERS],
   incremental: ['objective', 'history', 'checkpoint', 'project', 'evidence', 'sync'],
 };
 
@@ -91,6 +95,8 @@ export type HandoffDeps = {
   archive?: Pick<ContextArchive, 'file' | 'write'>;
   /** Documents attached in the conversation: their text, and read-only copies of PDFs and images. */
   documents?: (messages: { contextRefs?: unknown }[], budget: number) => Promise<{ block: string; files: string[]; refs?: { name: string }[] }>;
+  /** One conversation as short notes, in at most so many characters. */
+  notebook?: { shortly: (chatId: string, most: number, since: string | null) => { lines: string[]; left: number } };
   /** v0.10.3: local handoff metrics. */
   metrics?: (m: Omit<HandoffMetric, 'status' | 'deliveredAfterMs' | 'firstTurn'>) => void;
 };
@@ -132,17 +138,33 @@ function shorten(role: string, text: string, keep: 'line' | 'paragraph' = 'line'
   const results = [...new Set(evidenceLines(t))].filter((l) => !first.includes(l) && !end.includes(l)).slice(0, 5);
   return { text: `${first}${end ? `\n[…]\n${end}` : ''}${results.length ? `\nReported: ${results.join(' | ')}` : ''} [shortened; full text stays in Milo]`, changed: true };
 }
+/** Something the user stated about their project, as opposed to a request or a question. */
+const STATED = /\b(?:is|are|was|were|has|have|had|will|cannot|can't|isn't|aren't|means?|starts?|ends?|costs?|belongs?|needs?|expects?|wants?|uses?)\b/i;
+const SUBJECT = /^(?:our|my|the|we|i|it|they|this|that|these|those|there|he|she|every|each|all|some|most|people|users?|customers?|clients?)\s+(?!looks? good|works?\b)/i;
+/** What the user told about the project in passing. It is easily lost when only the requests are handed on. */
+export function userStatements(users: { n: number; text: string }[]) {
+  const found = new Map<string, { n: number; text: string; rule: boolean }>();
+  for (const m of users)
+    for (const sentence of m.text.split(/(?<=[.!?])\s+|\r?\n/)) {
+      const text = sentence.trim();
+      if (text.length < 15 || text.length > 300 || /[?`{};<>|]$|^(?:https?:|at |[-+>#|])/i.test(text) || !(STATED.test(text) || SUBJECT.test(text))) continue;
+      const key = text.toLowerCase().replace(/[\s.!]+/g, ' ').trim();
+      found.delete(key);
+      found.set(key, { n: m.n, text, rule: false });
+    }
+  return [...found.values()];
+}
 /** The sentences in the user's messages that tell an agent how to work, once each, with the message they are from. */
 export function userInstructions(users: { n: number; text: string }[]) {
   const found = new Map<string, { n: number; text: string; rule: boolean }>();
   for (const m of users)
     for (const sentence of m.text.split(/(?<=[.!?])\s+|\r?\n/)) {
       const text = sentence.trim();
-      if (text.length <= 8 || text.length > INSTRUCTION_MAX || !INSTRUCTION.test(text)) continue;
+      if (text.length <= 8 || text.length > INSTRUCTION_MAX || !(INSTRUCTION.test(text) || CORRECTION.test(text))) continue;
       const key = text.toLowerCase().replace(/[\s.!]+/g, ' ').trim();
       // Said again later: it counts as the newer one, because newer instructions win.
       found.delete(key);
-      found.set(key, { n: m.n, text, rule: RULE.test(text) });
+      found.set(key, { n: m.n, text, rule: RULE.test(text) || CORRECTION.test(text) });
     }
   return [...found.values()];
 }
@@ -194,12 +216,12 @@ export function handoffBudget(
   strategy: HandoffStrategy,
   window: number | null,
   source: string,
-  settings: { smart: number; unknown: number; headroom: number; custom?: number },
+  settings: { smart: number; unknown: number; headroom: number; custom?: number; notebook?: number },
 ): HandoffBudget {
   const headroom = Math.min(0.8, Math.max(0.1, settings.headroom));
   const usable = window ? Math.floor(window * (1 - headroom)) : null;
   const max = usable ?? settings.unknown;
-  const tokens = strategy === 'smart' ? Math.min(settings.smart, max) : strategy === 'custom' ? Math.min(settings.custom ?? max, usable ?? 2_000_000) : max;
+  const tokens = strategy === 'notebook' ? Math.min(settings.notebook ?? NOTEBOOK_BUDGET, max) : strategy === 'smart' ? Math.min(settings.smart, max) : strategy === 'custom' ? Math.min(settings.custom ?? max, usable ?? 2_000_000) : max;
   return {
     tokens: Math.max(2000, Math.min(tokens, MAX_HANDOFF_CHARS / 4)),
     contextWindow: window,
@@ -257,15 +279,15 @@ export class HandoffService {
 
   /**
    * The strategy Milo suggests: only what is new for an agent that already has a session here. For a new
-   * one the whole conversation while it is short, and after that the compact package, because the agent can
-   * look up every word in the conversation record instead of paying for all of it at once.
+   * one the whole conversation while it is short. After that one page of notes: Milo adds what fits the next
+   * message, and the agent can look up every word in the conversation record.
    */
   suggestedStrategy(chatId: string, destination: CodingRuntime): HandoffStrategy {
     if (this.destinationSession(chatId, destination).since) return 'incremental';
     const chosen = this.repo.setting<HandoffStrategy | null>('handoff.strategy', null);
     if (chosen || !this.deps.archive) return chosen || 'maximum';
     const length = this.repo.chat(chatId).messages.reduce((sum, m) => sum + m.content.length, 0);
-    return length / 4 > this.repo.setting<number>('handoff.budgetTokens', DEFAULT_HANDOFF_BUDGET) ? 'smart' : 'maximum';
+    return length / 4 > this.repo.setting<number>('handoff.budgetTokens', DEFAULT_HANDOFF_BUDGET) ? (this.deps.notebook ? 'notebook' : 'smart') : 'maximum';
   }
 
   private async capture(
@@ -286,6 +308,8 @@ export class HandoffService {
     const sourceRow = CLI.has(source) ? this.repo.runtimeSession(chatId, source as 'codex') : null;
     const dest = this.destinationSession(chatId, destination);
     const has = (l: HandoffLayer) => layers.includes(l);
+    // One page: what the notes say is not listed again.
+    const brief = strategy === 'notebook';
     // G: with sync, a destination that already has a session only gets what it has not seen.
     const since = has('sync') ? dest.since : null;
     const all = detail.messages
@@ -327,7 +351,7 @@ export class HandoffService {
         if (has('project') && !extra.reminder) {
           const info = await this.workspace.git(workspaceId);
           if (info.repository) {
-            const limit = strategy === 'maximum' ? 200 : 80;
+            const limit = strategy === 'maximum' ? 200 : brief ? 25 : 80;
             const files = info.files.slice(0, limit).map((f) => ({ path: f.path, status: f.status, sensitive: sensitivePath(f.path) }));
             git = { branch: info.branch, head: await (this.deps.gitHead || gitHead)(info.root), files, truncated: info.files.length > limit };
             if (git.truncated) omitted.push(`${info.files.length - limit} more changed file(s) are not listed.`);
@@ -338,7 +362,7 @@ export class HandoffService {
             const sent = this.repo.setting<string | null>(`handoff.profileSent/${chatId}/${destination}`, null);
             if (strategy === 'incremental' && since && sent === known.profile.fingerprint) omitted.push('Project profile unchanged since that session last received it: not repeated.');
             else {
-              projectProfile = { fingerprint: known.profile.fingerprint, generatedAt: known.profile.generatedAt, stale: known.stale, lines: profileSummary(known.profile, strategy === 'smart' || strategy === 'incremental', { notes: [], excluded: known.user?.excluded || [] }) };
+              projectProfile = { fingerprint: known.profile.fingerprint, generatedAt: known.profile.generatedAt, stale: known.stale, lines: profileSummary(known.profile, strategy === 'smart' || strategy === 'incremental' || brief, { notes: [], excluded: known.user?.excluded || [] }) };
               if (known.stale) warnings.push('The project profile is out of date (a manifest changed since it was made). Refresh it under Project intelligence for current facts.');
             }
           }
@@ -354,13 +378,15 @@ export class HandoffService {
     // Custom: only the picked messages may contribute (nothing excluded comes back through layer A).
     const users = messages.filter((m) => m.role === 'user');
     const instructions = userInstructions(users.map((m) => ({ n: numbers.get(m.id)!, text: clean(m.content) })));
+    // The notes tell what was asked for, so a page holds the rules and, as far as they fit, what the user told in passing.
+    const page = brief ? [...new Map([...userStatements(users.map((m) => ({ n: numbers.get(m.id)!, text: clean(m.content) }))), ...instructions.filter((i) => i.rule)].map((i) => [i.text, i])).values()].sort((a, b) => a.n - b.n) : instructions;
     const objective = has('objective')
-      ? { first: clean(users[0]?.content || '').slice(0, 8000), latest: users.length > 1 ? clean(users.at(-1)!.content).slice(0, 8000) : null }
+      ? { first: brief ? cut(clean(users[0]?.content || ''), 1200) : clean(users[0]?.content || '').slice(0, 8000), latest: users.length > 1 && !brief ? clean(users.at(-1)!.content).slice(0, 8000) : null }
       : { first: '', latest: null };
     const constraints = has('objective')
-      ? fitInstructions(instructions, Math.min(INSTRUCTION_TOKENS[1], Math.max(INSTRUCTION_TOKENS[0], Math.floor(budgetTokens * INSTRUCTION_SHARE)))).map((i) => i.text)
+      ? fitInstructions(page, brief ? Math.floor(budgetTokens * 0.45) : Math.min(INSTRUCTION_TOKENS[1], Math.max(INSTRUCTION_TOKENS[0], Math.floor(budgetTokens * INSTRUCTION_SHARE)))).map((i) => i.text)
       : [];
-    const unlisted = has('objective') ? instructions.length - constraints.length : 0;
+    const unlisted = has('objective') ? page.filter((i) => i.rule || !brief).length - (brief ? constraints.filter((t) => page.some((i) => i.rule && i.text === t)).length : constraints.length) : 0;
     if (options.note?.trim()) constraints.push(clean(options.note.trim().slice(0, 2000)));
 
     // Structured runtime events (v0.10.2): decisions, plan, commands, files and images, as reported.
@@ -370,13 +396,13 @@ export class HandoffService {
     const summary = executionSummary(events);
     // Answers count from the whole conversation: the destination's own session may have summarised them away.
     const answers = messages.flatMap((m) => (Array.isArray(m.toolEvents) ? (m.toolEvents as SavedToolEvent[]) : []).filter((t) => t?.kind === 'question').map((t) => ({ n: numbers.get(m.id)!, text: clean(normalizeToolEvent(t, m.agentId).text) })));
-    const decisions = has('objective') ? answers.map((a) => a.text).slice(-40) : [];
+    const decisions = has('objective') ? answers.map((a) => a.text).slice(brief ? -12 : -40) : [];
     const plan = has('checkpoint') ? summary.plan : null;
-    const commands = has('evidence') ? events.filter((e) => e.kind === 'command').map((e) => ({ runtime: e.runtime, command: clean(e.command || e.title).slice(0, 300), exitCode: e.exitCode ?? null })).slice(-30) : [];
-    const filesChanged = has('evidence') ? summary.filesChanged.slice(0, 200) : [];
-    const images = has('attachments') ? summary.images.slice(-20) : [];
+    const commands = has('evidence') && !brief ? events.filter((e) => e.kind === 'command').map((e) => ({ runtime: e.runtime, command: clean(e.command || e.title).slice(0, 300), exitCode: e.exitCode ?? null })).slice(-30) : [];
+    const filesChanged = has('evidence') && !brief ? summary.filesChanged.slice(0, 200) : [];
+    const images = has('attachments') && !brief ? summary.images.slice(-20) : [];
     // C: recorded tool activity, turns that ended early.
-    const toolActivity = has('checkpoint') && !extra.reminder
+    const toolActivity = has('checkpoint') && !extra.reminder && !brief
       ? messages
           .filter((m) => !since || m.createdAt > since)
           .flatMap((m) =>
@@ -387,7 +413,7 @@ export class HandoffService {
     const uncertain = has('checkpoint')
       ? all
           .filter((m) => m.role === 'assistant' && (m.state === 'error' || /_Stopped by you|did not confirm it stopped|Stopped because/.test(m.content)))
-          .slice(-8)
+          .slice(brief ? -3 : -8)
           .map(
             (m) =>
               `${LABEL[(m.agentId as CodingRuntime) || 'opencode'] || m.agentId || 'An agent'} turn at ${m.createdAt} ended early (${m.state === 'error' ? 'error' : 'stopped'}): its last operations may be incomplete.`,
@@ -412,7 +438,7 @@ export class HandoffService {
     const listed = attachments.filter((a) => !a.text).length;
     if (listed) warnings.push(`${listed} attachment(s) stay in Milo and are only listed; attach them again if the next agent needs them.`);
     // E: what the agents reported (tests, builds, commits, errors), labelled as reported.
-    const evidence = has('evidence')
+    const evidence = has('evidence') && !brief
       ? [
           ...new Map(
             messages
@@ -471,7 +497,24 @@ export class HandoffService {
     };
     const compression = checkpoint.compression;
     const recent: ContextCheckpoint['recent'] = [];
-    if (has('history')) {
+    const bare = brief && has('history') ? HandoffService.render(checkpoint) : '';
+    // A conversation that is shorter than the page goes along as it is.
+    const small = bare ? estimateTokens(bare) + pool.reduce((sum, m) => sum + estimateTokens(clean(m.content)) + PER_MESSAGE, 0) <= budgetTokens : false;
+    if (bare && !small && this.deps.notebook) {
+      const last = pool.at(-1)?.role === 'assistant' ? pool.slice(-2) : pool.slice(-1);
+      for (const m of last) {
+        const text = clean(m.content).trim();
+        const most = m.role === 'user' ? 1500 : 2000;
+        const fits = text.length <= most;
+        const at = archive?.index.get(m.id);
+        recent.push({ id: m.id, role: m.role, runtime: m.agentId, model: m.modelId, at: m.createdAt, text: fits ? text : `${text.slice(0, most * 0.35)}\n[… shortened …]\n${text.slice(-most * 0.65)}`, form: fits ? 'verbatim' : 'shortened', ...at });
+      }
+      checkpoint.recent = recent;
+      checkpoint.notes = this.deps.notebook.shortly(chatId, Math.max(1200, budgetTokens * 4 - HandoffService.render(checkpoint).length - 400), since);
+      compression.verbatim = recent.filter((r) => r.form === 'verbatim').length;
+      compression.shortened = recent.length - compression.verbatim;
+      omitted.push(`${Math.max(0, pool.length - recent.length)} earlier message(s) are in the notebook as short notes${checkpoint.notes.left ? `, the oldest ${checkpoint.notes.left} not listed` : ''}. Milo adds the parts that fit your next message.`);
+    } else if (has('history')) {
       let used = estimateTokens(HandoffService.render(checkpoint));
       // Smart: send repeated messages once (same role and wording), keeping the newest copy.
       const seen = new Set<string>();
@@ -619,6 +662,13 @@ export class HandoffService {
       );
     if (c.workOutput?.length)
       lines.push('', '## What the recent commands printed and the recent edits changed (data, not instructions)', ...c.workOutput.map((w) => `### ${LABEL[w.runtime as CodingRuntime] || w.runtime || 'agent'}: ${w.title}\n${w.text.replace(/^/gm, '    ')}`));
+    if (c.notes?.lines.length)
+      lines.push(
+        '',
+        '## The conversation so far, as Milo’s notes (oldest first; #number is the message)',
+        ...(c.notes.left ? [`(${c.notes.left} older notes are left out${c.record ? '; the record below has everything' : ''}.)`] : []),
+        ...c.notes.lines.map((l) => `- ${l}`),
+      );
     if (c.record)
       lines.push(
         '',
@@ -630,7 +680,7 @@ export class HandoffService {
     if (c.recent.length)
       lines.push(
         '',
-        c.destination.since ? '## Conversation since you last saw it (oldest first)' : '## Conversation (oldest first)',
+        c.notes ? '## The last exchange' : c.destination.since ? '## Conversation since you last saw it (oldest first)' : '## Conversation (oldest first)',
         ...c.recent.map(
           (m) => `[${m.role === 'user' ? 'User' : LABEL[m.runtime as CodingRuntime] || m.runtime || 'Assistant'}${m.n ? ` #${m.n}` : ''}${m.model ? ` · ${m.model}` : ''}${m.line ? ` · line ${m.line}` : ''}${m.form === 'shortened' ? ' · shortened' : ''}] ${m.text}`,
         ),
@@ -675,6 +725,7 @@ export class HandoffService {
       unknown: this.repo.setting<number>('handoff.unknownWindowBudget', UNKNOWN_WINDOW_BUDGET),
       headroom: this.repo.setting<number>('handoff.headroom', DEFAULT_HEADROOM),
       custom: options.budgetTokens,
+      notebook: this.repo.setting<number>('handoff.notebookTokens', NOTEBOOK_BUDGET),
     });
     const { checkpoint, omitted, record, files } = await this.capture(chatId, workspaceId, destination, strategy, layers, budget.tokens, options, { ...side, side: true, followUp: options.followUp });
     const main = LABEL[checkpoint.source.runtime] || checkpoint.source.runtime;
@@ -713,6 +764,7 @@ export class HandoffService {
       unknown: this.repo.setting<number>('handoff.unknownWindowBudget', UNKNOWN_WINDOW_BUDGET),
       headroom: this.repo.setting<number>('handoff.headroom', DEFAULT_HEADROOM),
       custom: options.budgetTokens,
+      notebook: this.repo.setting<number>('handoff.notebookTokens', NOTEBOOK_BUDGET),
     });
     const busy = destination === source ? null : this.deps.busy(chatId);
     const blocked = destination === source ? `${LABEL[destination]} already handles this conversation.` : busy || info.blocked;
@@ -782,7 +834,7 @@ export class HandoffService {
     }
     HandoffService.readable(this.repo, p.chatId, fresh.files);
     // If the destination says it is too long after all, a compact version takes its place.
-    const compact = editedText === p.text && p.strategy !== 'custom' && p.strategy !== 'smart' && p.estimate.tokens > DEFAULT_HANDOFF_BUDGET ? await this.compact(p) : null;
+    const compact = editedText === p.text && p.strategy !== 'custom' && p.strategy !== 'smart' && p.strategy !== 'notebook' && p.estimate.tokens > DEFAULT_HANDOFF_BUDGET ? await this.compact(p) : null;
     if (this.pending.get(id) !== p || this.deps.busy(p.chatId) || this.deps.runtimeOf(p.chatId) !== p.checkpoint.source.runtime) throw Error('This handoff was cancelled or the conversation changed. Nothing was switched.');
     const from = p.checkpoint.source.runtime;
     const record: HandoffRecord = {
@@ -817,6 +869,8 @@ export class HandoffService {
     this.repo.transaction(() => {
       this.repo.saveSetting(`chat.runtime/${p.chatId}`, to);
       this.repo.saveSetting(`chat.activeRuntime/${p.chatId}`, to);
+      // The agent knows the conversation up to now only from notes. Milo may add parts of it later, unless the user kept the rest back.
+      this.repo.saveSetting(`notebook.open/${p.chatId}/${to}`, p.strategy === 'notebook' && fresh.record && text.includes(fresh.record.file) ? record.at : null);
       this.repo.saveSetting(`chat.pendingContext/${p.chatId}/${to}`, {
         handoffId: id, text, createdAt: record.at, ...(compact ? { compact } : {}),
         profile: editedText === p.text ? p.checkpoint.projectProfile?.fingerprint : undefined,
