@@ -70,6 +70,7 @@ import { AgentService } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory } from './projectMemory';
+import { SkillService } from './skillService';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
@@ -137,6 +138,7 @@ let memory: ProjectMemory;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
+let skills: SkillService;
 let team: TeamService;
 /** What agents of ordinary conversations finished lately, for the popups. */
 let teamNews: { chatId: string; title: string; team: true; items: AutoNews[] }[] = [];
@@ -1132,11 +1134,24 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.start': return auto.start(input.chatId, input.statement, input.options, await auto.attach(input.chatId, input.attachments || []));
     case 'auto.say': return auto.say(input.chatId, input.text, await auto.attach(input.chatId, input.attachments || []));
     case 'auto.next': return auto.next(input.chatId);
+    case 'auto.skill': return auto.skill(input.chatId, input.id, { on: input.on, scripts: input.scripts });
     case 'auto.preview': return auto.preview(input.chatId);
     case 'auto.looks': return auto.looks(input.chatId);
     case 'auto.pause': return auto.pause(input.chatId);
     case 'auto.resume': return auto.resume(input.chatId);
     case 'auto.news': return [...auto.since(input.after), ...teamNews.filter((n) => n.items[0].at > input.after)];
+    case 'skills.view': return skills.view();
+    case 'skills.addFolder': {
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose a folder with skills', properties: ['openDirectory', 'dontAddToRecent'] });
+      return chosen.canceled || !chosen.filePaths[0] ? null : skills.addFolder(chosen.filePaths[0]);
+    }
+    case 'skills.removeFolder': return skills.removeFolder(input.path);
+    case 'skills.set': return skills.set(input.id, input.on);
+    case 'skills.remove': return skills.remove(input.id);
+    case 'skills.text': {
+      const project = input.chatId ? conversationProjects.get(input.chatId) : null;
+      return skills.text(input.id, project?.kind === 'folder' && project.available ? project.path : null, input.chatId);
+    }
     case 'free.view': return freeView();
     case 'free.plan': {
       if (!ONLINE_SOURCES.some((s) => s.id === input.provider && s.free === 'plan')) throw Error('This service has no such setting.');
@@ -1664,7 +1679,13 @@ if (ownInstance)
           teamNews = [...teamNews.slice(-30), { chatId, title: repository.chat(chatId).chat.title, team: true, items: [{ id: randomUUID(), at: new Date().toISOString(), kind: 'finished', title, text }] }];
         },
       });
+      skills = new SkillService(repository, {
+        root: join(app.getPath('userData'), 'skills'),
+        home: process.env.MILO_TEST_DATA ? null : app.getPath('home'),
+        fetch: (url, init) => net.fetch(url, init),
+      });
       auto = new AutoService(repository, {
+        skills,
         cli: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
         jev: () => (jev.status().keyPresent ? (input) => jev.evaluate(input) : null),

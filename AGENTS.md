@@ -32,6 +32,8 @@ project folder. Every action still passes the same sandbox and `approvalPolicy` 
 user is refused, never approved, except npm packages by name when the user turned that on. Milo runs the
 checks itself, agents' questions are never answered for the user, and a used-up plan never moves work to
 another account of the same service by itself, nor to an API key or paid extra usage.
+Skills from the internet reach an agent only after the user approved them in the plan, without their scripts unless
+the user allows those (`skillService.ts`). Milo never runs anything of a skill itself.
 Keep terminal/agent sessions out of untrusted content and use disposable test repositories.
 Run type checking, repository tests, and Electron
 journey tests before committing functional changes. Keep generated data and release binaries

@@ -35,6 +35,17 @@ The owner's rule (2026-12-25): the best result for the least usage. Costly model
 - **Short contexts.** Workers get a map of the project (`autoMap.ts`) and their own files. A failed check goes back to the same worker without a turn of the lead. After one failed fix another model takes over.
 - The lead does not build, a builder never judges, and a step that changed nothing is not done.
 
+## Skills
+
+The owner's wish (2026-12-26): Milo looks for skills by itself, the user approves them with the plan, and every agent gets them. A skill is a folder with a `SKILL.md`, a guide for one kind of work.
+
+- **Where from** (`skillService.ts`). The project's `.claude/skills` and `.agents/skills`, folders the user adds in Settings > AI & Agents > Skills, the usual skill folders in their home folder, and skills approved in an earlier plan. In Discuss first, with the switch "Look online for skills that fit", Milo also searches skills.sh and reads the files from GitHub. The primary agent gives the search words in the talk, which costs no extra turn, or once instead of a plan. Only those general words leave the computer.
+- **What is offered.** Name, description and headings of at most eight new skills, each with 100 installs or more. The primary agent names at most two for a step.
+- **The yes.** A skill found online is downloaded to a place of its own when the plan names it. The plan shows why, for which steps and from where, and the user reads the exact text and switches it on or off. Approving keeps exactly those files (compared by hash) for later projects; they never change by themselves. After the yes nothing new is searched, and Quick, which has no yes, uses only the user's own and earlier approved skills.
+- **How an agent gets it.** Milo copies the files to `.milo/skills/<name>` where the step is built. A short guide goes into the prompt, a long one is named there to be read once. This is the same for Codex, Claude Code and OpenCode, and works in a copy of the project. A repair in the same conversation does not get it again.
+- **Strangers' text.** Files must match GitHub's own list, and hidden control characters mean no. Phrases such as "ignore previous instructions" are pointed out, and the skill starts switched off; this is a help for the reader, not proof of safety. Scripts are left out unless the user allows them for that skill. Milo runs nothing of a skill itself, and the approval rules are the same with and without skills.
+- `skills.sh/api/search` is what the site's own open command-line tool uses. It has no published promise to stay as it is, so a search that fails only leaves a line in the log.
+
 ## Several agents at once
 
 Each step names its files and the steps it needs (`after`). Up to three steps that share no file run together, each in a Git worktree outside the project (`autoPlaces.ts`). An accepted step is put on top of the others' work, checked again if the project moved, and joined one at a time. Where lines clash, its agent brings both together. Without Git, steps run one after another.
