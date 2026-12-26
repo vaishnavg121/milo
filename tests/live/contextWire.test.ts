@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readsOnly } from '../../src/main/approvalPolicy';
 import { ApprovalMcpServer } from '../../src/main/approvalMcp';
+import { AttachmentService } from '../../src/main/attachments';
 import { ClaudeTurn } from '../../src/main/claudeCodeRunner';
 import { CodexAppServer } from '../../src/main/codexAppServer';
 import { ContextArchive } from '../../src/main/contextArchive';
@@ -134,6 +135,35 @@ for (const mode of ['chat', 'work'] as const)
     }
   });
 
+for (const mode of ['chat', 'work'] as const)
+  test(`Claude Code (${mode}): searches a long PDF and looks at its pages and at a picture, without asking`, { skip: !CLAUDE, timeout: 100_000 }, async () => {
+    const script: Reply[] = [{ text: '' }];
+    const api = await service('anthropic', script);
+    const w = await world(api.url, 200_000);
+    try {
+      const id = w.chat([], 'claude-code');
+      w.f.repo.saveSetting(`chat.mode/${id}`, mode);
+      const attachments = new AttachmentService(w.f.repo, path.join(w.f.root, 'attachments'));
+      const given = await attachments.importPaths(id, ['timetable.pdf', 'scan.png'].map((n) => path.resolve('tests/fixtures/files', n)));
+      const { files } = await attachments.forAgent(id, given.map((g) => g.id));
+      const copy = files.find((x) => x.endsWith('text.md'))!;
+      script.splice(0, 1, mode === 'chat' ? { tool: 'Grep', input: { pattern: 'Course 299', path: copy, output_mode: 'content' } } : { tool: 'Bash', input: { command: `grep -n 'Course 299' "${copy}"`, description: 'Search the text' } }, { tool: 'Read', input: { file_path: path.join(path.dirname(copy), 'page-014.jpg') } }, { tool: 'Read', input: { file_path: files.find((x) => x.endsWith('.png'))! } }, { text: 'Seen.' });
+      await w.f.service.send('claude-code', id, 'ws', 'When is course 299?', async (can) => {
+        const p = await attachments.forAgent(id, given.map((g) => g.id), can);
+        return { ...p, saved: (message) => attachments.sentWith(id, message, p.refs) };
+      });
+      await until(() => w.f.service.busy(id) === null);
+      const last = w.f.repo.chat(id).messages.at(-1)!;
+      assert.equal(last.content, 'Seen.', JSON.stringify(last.toolEvents));
+      const results = (n: number) => JSON.stringify(api.requests[n]?.body.messages.at(-1) ?? 'no request');
+      assert.match(results(1), /CS F270/, results(1).slice(-1500));
+      for (const n of [2, 3]) assert.match(results(n), /"type":"image"/, results(n).slice(0, 1500));
+    } finally {
+      await w.close();
+      api.close();
+    }
+  });
+
 test('Claude Code: 860,000 characters arrive whole, and a session it deleted starts again with the conversation', { skip: !CLAUDE, timeout: 100_000 }, async () => {
   const api = await service('anthropic', [{ text: 'Ready.' }]);
   const w = await world(api.url, 1_000_000);
@@ -207,6 +237,12 @@ test('Codex: a full package is accepted, and the record can be read from its rea
     const ran = items.find((i) => i.type === 'commandExecution');
     assert.equal(asked.length, 0, JSON.stringify(asked));
     assert.match(String(ran?.aggregatedOutput), /MARK-3\./, JSON.stringify(ran));
+    // A picture of the message reaches the model as a picture.
+    const third = await server.startThread(w.project, 'chat', null, events as never);
+    script.push(...Array.from({ length: Math.max(0, api.requests.length + 1 - script.length) }, () => ({ text: 'Seen.' })));
+    await server.startTurn(third, 'What does it say?', 'chat', null, null, [path.resolve('tests/fixtures/files/scan.png')]);
+    await until(() => turns.length === 3);
+    assert.match(api.requests.at(-1)!.raw, /"type":"input_image","image_url":"data:image\/png;base64,/);
   } finally {
     server.close();
     await w.close();

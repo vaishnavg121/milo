@@ -233,13 +233,13 @@ export class CodexAppServer {
     this.threads.delete(threadId);
   }
 
-  async startTurn(threadId: string, text: string, mode: CodexMode, model: string | null, effort: string | null) {
+  async startTurn(threadId: string, text: string, mode: CodexMode, model: string | null, effort: string | null, images: string[] = []) {
     const thread = this.threads.get(threadId);
     if (!thread) throw Error('This Codex conversation is not open.');
     const { turn } = codexPolicies(mode, thread.root);
     const result: any = await this.peer().request(
       'turn/start',
-      { ...turn, threadId, input: [{ type: 'text', text, text_elements: [] }], model, effort },
+      { ...turn, threadId, input: [{ type: 'text', text, text_elements: [] }, ...images.map((path) => ({ type: 'localImage', path }))], model, effort },
       60000,
     );
     return String(result.turn.id);

@@ -1,6 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { CliModel } from '../shared/runtimes';
 import { JsonLineRpc } from './jsonLineRpc';
@@ -230,8 +230,9 @@ export class CursorAcp {
   }
 
   /** Resolves with Cursor's stop reason (end_turn, cancelled, max_tokens, refusal, …). */
-  async prompt(sessionId: string, text: string): Promise<string> {
-    const result = await this.peer().request('session/prompt', { sessionId, prompt: [{ type: 'text', text }] }, 0);
+  async prompt(sessionId: string, text: string, images: string[] = []): Promise<string> {
+    const pictures = this.images ? await Promise.all(images.map(async (file) => ({ type: 'image', mimeType: file.endsWith('.png') ? 'image/png' : file.endsWith('.webp') ? 'image/webp' : file.endsWith('.gif') ? 'image/gif' : 'image/jpeg', data: (await readFile(file)).toString('base64') }))) : [];
+    const result = await this.peer().request('session/prompt', { sessionId, prompt: [{ type: 'text', text }, ...pictures] }, 0);
     return String(result?.stopReason || 'end_turn');
   }
 

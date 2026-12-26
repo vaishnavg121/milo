@@ -16,6 +16,7 @@ import {
   screen,
   session,
   shell,
+  utilityProcess,
 } from 'electron';
 import { join, dirname, isAbsolute, normalize, resolve, relative, extname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -38,6 +39,8 @@ import { TerminalService } from './terminal';
 import { loadModelSeed } from './modelCatalogue';
 import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
+import { MAX_ATTACHMENTS } from '../shared/attachments';
+import { SeparateReader } from './files/reader';
 import { ConnectionProfiles } from './connectionProfiles';
 import { LEGACY_CONNECTION } from '../shared/connections';
 import { AntigravityService } from './antigravityService';
@@ -70,6 +73,7 @@ import { AgentService } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory } from './projectMemory';
+import { SkillService } from './skillService';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
@@ -137,6 +141,7 @@ let memory: ProjectMemory;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
+let skills: SkillService;
 let team: TeamService;
 /** What agents of ordinary conversations finished lately, for the popups. */
 let teamNews: { chatId: string; title: string; team: true; items: AutoNews[] }[] = [];
@@ -473,6 +478,7 @@ function takeDirectory(token?: string): string | undefined {
   return selectedDirectory(grant.path);
 }
 async function dispatch(operation: Operation, input: any) {
+  if (['agent.prompt', 'cliRuntime.send', 'message.save', 'auto.start', 'auto.say', 'team.start'].includes(operation)) attachments.ready();
   if(operation==='recovery.prepare')return recovery.prepare(input.workspaceId,input.chatId);
   if(operation==='recovery.accept')return recovery.accept(input.id,input.runtime,input.profileId,input.approved);
   if(operation==='antigravity.install') {
@@ -563,9 +569,9 @@ async function dispatch(operation: Operation, input: any) {
       case 'cliRuntime.state': return cliRuntimes.state(input.runtime, input.chatId);
       case 'cliRuntime.configure': return cliRuntimes.configure(input.runtime, input.chatId, input);
       case 'cliRuntime.send': {
-        return cliRuntimes.send(input.runtime, input.chatId, input.workspaceId, input.text, input.attachments?.length ? async () => {
-          const prepared = await attachments.forAgent(input.chatId, input.attachments);
-          return { block: prepared.block, files: prepared.files, saved: (messageId) => attachments.sentWith(input.chatId, messageId, prepared.refs) };
+        return cliRuntimes.send(input.runtime, input.chatId, input.workspaceId, input.text, input.attachments?.length ? async (can) => {
+          const prepared = await attachments.forAgent(input.chatId, input.attachments, can);
+          return { block: prepared.block, files: prepared.files, images: prepared.images, saved: (messageId) => attachments.sentWith(input.chatId, messageId, prepared.refs) };
         } : undefined);
       }
       case 'cliRuntime.stop': await cliRuntimes.stop(input.chatId); return cliRuntimes.state(input.runtime, input.chatId);
@@ -982,11 +988,7 @@ async function dispatch(operation: Operation, input: any) {
         if (repository.chat(input.chatId).antigravitySessionId) throw Error('This conversation belongs to its native Antigravity session. Start a new chat for local notes.');
         antigravity.select(input.chatId, 'opencode');
       }
-      const attached = await attachments.promptFiles(input.chatId, input.attachments || [], [
-        'text',
-        'image',
-        'pdf',
-      ]);
+      const attached = { refs: attachments.refs(input.chatId, input.attachments || []) };
       const before = repository.chat(input.chatId).chat.messageCount;
       repository.submitDraft(input.chatId, input.content);
       const message =
@@ -1132,11 +1134,24 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.start': return auto.start(input.chatId, input.statement, input.options, await auto.attach(input.chatId, input.attachments || []));
     case 'auto.say': return auto.say(input.chatId, input.text, await auto.attach(input.chatId, input.attachments || []));
     case 'auto.next': return auto.next(input.chatId);
+    case 'auto.skill': return auto.skill(input.chatId, input.id, { on: input.on, scripts: input.scripts });
     case 'auto.preview': return auto.preview(input.chatId);
     case 'auto.looks': return auto.looks(input.chatId);
     case 'auto.pause': return auto.pause(input.chatId);
     case 'auto.resume': return auto.resume(input.chatId);
     case 'auto.news': return [...auto.since(input.after), ...teamNews.filter((n) => n.items[0].at > input.after)];
+    case 'skills.view': return skills.view();
+    case 'skills.addFolder': {
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose a folder with skills', properties: ['openDirectory', 'dontAddToRecent'] });
+      return chosen.canceled || !chosen.filePaths[0] ? null : skills.addFolder(chosen.filePaths[0]);
+    }
+    case 'skills.removeFolder': return skills.removeFolder(input.path);
+    case 'skills.set': return skills.set(input.id, input.on);
+    case 'skills.remove': return skills.remove(input.id);
+    case 'skills.text': {
+      const project = input.chatId ? conversationProjects.get(input.chatId) : null;
+      return skills.text(input.id, project?.kind === 'folder' && project.available ? project.path : null, input.chatId);
+    }
     case 'free.view': return freeView();
     case 'free.plan': {
       if (!ONLINE_SOURCES.some((s) => s.id === input.provider && s.free === 'plan')) throw Error('This service has no such setting.');
@@ -1152,7 +1167,7 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'team.view': return team.view(input.chatId);
     case 'team.agents': return team.agents(input.chatId, input.runtimes);
-    case 'team.start': return team.start(input.chatId, input.tasks as TeamTask[], input.message);
+    case 'team.start': return team.start(input.chatId, input.tasks as TeamTask[], input.message, input.attachments);
     case 'team.tell': return team.tell(input.chatId, input.helper, input.text);
     case 'team.stop': return team.stop(input.chatId, input.helper);
     case 'team.add': return team.add(input.chatId, input.helper, input.sort);
@@ -1659,12 +1674,19 @@ if (ownInstance)
           }
           return pkg.text;
         },
+        attachments: { forAgent: (...a) => attachments.forAgent(...a), sentWith: (...a) => attachments.sentWith(...a) },
         places: join(app.getPath('userData'), 'team-work'),
         news: (chatId, title, text) => {
           teamNews = [...teamNews.slice(-30), { chatId, title: repository.chat(chatId).chat.title, team: true, items: [{ id: randomUUID(), at: new Date().toISOString(), kind: 'finished', title, text }] }];
         },
       });
+      skills = new SkillService(repository, {
+        root: join(app.getPath('userData'), 'skills'),
+        home: process.env.MILO_TEST_DATA ? null : app.getPath('home'),
+        fetch: (url, init) => net.fetch(url, init),
+      });
       auto = new AutoService(repository, {
+        skills,
         cli: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
         jev: () => (jev.status().keyPresent ? (input) => jev.evaluate(input) : null),
@@ -1754,7 +1776,7 @@ if (ownInstance)
         plugins: () => plugins ?? null,
       });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
-      attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
+      attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'), new SeparateReader(() => utilityProcess.fork(join(here, 'fileReader.js'), [], { serviceName: 'Milo file reader', stdio: 'ignore', env: Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))) })));
       leases.liveness(['opencode'], (chatId) => Boolean(agents?.busyFor(chatId) || autoOpenCode?.busy(chatId)));
       agents = new AgentService(
         repository,
@@ -1806,7 +1828,7 @@ if (ownInstance)
           !schemas['attachment.list'].safeParse({ chatId }).success ||
           !Array.isArray(paths) ||
           !paths.length ||
-          paths.length > 12 ||
+          paths.length > MAX_ATTACHMENTS ||
           paths.some((p) => typeof p !== 'string' || !p || p.length > 32768)
         )
           return { ok: false, error: 'Invalid dropped files.' };

@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Circle, CircleAlert, Gauge, GitCommitHorizontal, Globe, Layers, ListChecks, LoaderCircle, MessagesSquare, Minus, Package, Pause, Play, SlidersHorizontal, Square, Users, X, Zap } from 'lucide-react';
+import { BookOpen, Check, Circle, CircleAlert, Gauge, GitCommitHorizontal, Globe, Layers, ListChecks, LoaderCircle, MessagesSquare, Minus, Package, Pause, Play, SlidersHorizontal, Square, Users, X, Zap } from 'lucide-react';
 import { AUTO_AGENTS, AUTO_BUDGET, autoLabel, type AutoAgent, type AutoPick, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
 import type { Message } from '../../../shared/contracts';
 import type { CliRoute } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
-import { AttachmentTray, dropped, pasted } from './AttachmentTray';
+import { AttachmentTray, dropped, pasted, pastedFiles } from './AttachmentTray';
 import { LiveBoard, Logins, Usage } from './AutoLive';
 import { standOf, stepsOf, timeIn, timeOn } from '../../../shared/autoProgress';
 import { ProjectClock } from './ProjectClock';
@@ -14,6 +14,7 @@ import { AutoTextarea } from './AutoTextarea';
 import { ConversationMessage } from './ConversationMessage';
 import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
 import { Button, Dialog, IconButton } from './ui';
+import { PlanSkills, StepSkills } from './Skills';
 import { Milo } from '../mascot/Milo';
 import { readTyping, useActor, type Short } from '../mascot/reactions';
 import { MiloStage, type Job } from './MiloStage';
@@ -59,8 +60,8 @@ const who = (p: AutoPick) => `${autoLabel[p.runtime]} ${p.modelName}${p.effort ?
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 /** Milo's questions before a start, answered as last time. */
-type Answers = { discuss: boolean; free: boolean; openCode: boolean; git: boolean; installs: boolean; budget: number; together: number };
-const USUAL: Answers = { discuss: true, free: false, openCode: true, git: true, installs: false, budget: AUTO_BUDGET, together: AUTO_AGENTS };
+type Answers = { discuss: boolean; free: boolean; openCode: boolean; git: boolean; installs: boolean; findSkills: boolean; budget: number; together: number };
+const USUAL: Answers = { discuss: true, free: false, openCode: true, git: true, installs: false, findSkills: true, budget: AUTO_BUDGET, together: AUTO_AGENTS };
 const KEPT = 'milo-start-answers';
 function kept(): Answers | null {
   try {
@@ -180,11 +181,11 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       void dropped(chatId, Array.from(e.dataTransfer.files)).catch((x: Error) => setError(x.message));
     },
     onPaste: (e: React.ClipboardEvent) => {
-      const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
-      if (!file) return;
+      const files = pastedFiles(e.clipboardData);
+      if (!files.length) return;
       e.preventDefault();
       e.stopPropagation();
-      void pasted(chatId, file).catch((x: Error) => setError(x.message));
+      void pasted(chatId, files).catch((x: Error) => setError(x.message));
     },
   };
   const openPage = () => void request('auto.preview', { chatId }).catch((e: Error) => setError(e.message));
@@ -212,7 +213,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       await request('chat.mode', { id: chatId, mode: 'work' });
       window.dispatchEvent(new CustomEvent('milo:interface-mode', { detail: { id: chatId, mode: 'work' } }));
       window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId } }));
-      return request('auto.start', { chatId, statement: value, options: { installs: a.installs, openCode: (a.openCode || freeOnly) && hasOpenCode, discuss: a.discuss, free: freeOnly, git: a.git, budget: freeOnly ? 0 : a.budget, agents: a.together }, attachments: files });
+      return request('auto.start', { chatId, statement: value, options: { installs: a.installs, findSkills: a.discuss && a.findSkills, openCode: (a.openCode || freeOnly) && hasOpenCode, discuss: a.discuss, free: freeOnly, git: a.git, budget: freeOnly ? 0 : a.budget, agents: a.together }, attachments: files });
     });
     if (!sent) return;
     setAsking(false);
@@ -341,7 +342,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
                 {run.awaiting === 'reply' && run.status === 'needs-you' && (
                   <Replies key={run.discussion?.length} run={run} busy={busy} plan={() => void act(() => request('auto.next', { chatId }))} add={(answer) => setText((t) => (t.trim() ? `${t.trimEnd()}\n\n${answer}` : answer))} />
                 )}
-                {run.awaiting === 'approval' && run.status === 'needs-you' && <Plan run={run} busy={busy} approve={() => void act(() => request('auto.next', { chatId }))} />}
+                {run.awaiting === 'approval' && run.status === 'needs-you' && <Plan run={run} busy={busy} approve={() => void act(() => request('auto.next', { chatId }))} skills={<PlanSkills run={run} chatId={chatId} busy={busy} act={act} />} />}
               </div>
             </div>
           </MiloStage>
@@ -364,7 +365,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
               <h3>Steps</h3>
               {run.steps.length ? (
                 <ol className="auto-steps">
-                  {run.steps.filter((s) => s.status !== 'replaced' || s.attempts.length).map((s) => <Step key={s.id} step={s} current={s.status === 'working' && run.status === 'working'} openChat={openChat} />)}
+                  {run.steps.filter((s) => s.status !== 'replaced' || s.attempts.length).map((s) => <Step key={s.id} step={s} skills={<StepSkills run={run} ids={s.skills} />} current={s.status === 'working' && run.status === 'working'} openChat={openChat} />)}
                 </ol>
               ) : (
                 <p className="auto-quiet">The plan appears here.</p>
@@ -416,6 +417,7 @@ function StartOptions({ a, set, hasOpenCode }: { a: Answers; set: (next: Partial
   return (
     <div className="start-options" role="group" aria-label="How Milo works on it">
       {option({ icon: a.discuss ? <MessagesSquare size={15} aria-hidden="true" /> : <Zap size={15} aria-hidden="true" />, label: 'How Milo starts', value: a.discuss ? 'discuss' : 'quick', choices: [['discuss', 'Discuss first'], ['quick', 'Quick start']], pick: (v) => set({ discuss: v === 'discuss' }) })}
+      {a.discuss && option({ icon: <BookOpen size={15} aria-hidden="true" />, label: 'Look online for skills that fit', value: a.findSkills ? 'on' : 'off', choices: [['on', 'Finds skills online'], ['off', 'Only your skills']], pick: (v) => set({ findSkills: v === 'on' }) })}
       {hasOpenCode && option({ icon: <Users size={15} aria-hidden="true" />, label: 'Who may help', value: free ? 'free' : a.openCode ? 'all' : 'plans', choices: [['all', 'All agents'], ['plans', 'Without OpenCode'], ['free', 'Free models only']], pick: (v) => set({ free: v === 'free', openCode: v !== 'plans' }) })}
       {!free && option({ icon: <Gauge size={15} aria-hidden="true" />, label: 'Plan this project may use, of each service', value: String(a.budget), choices: [...[5, 10, 15, 25, 40, 60].map((n): [string, string] => [String(n), `${n}% of a week`]), ['0', 'No limit']], pick: (v) => set({ budget: Number(v) }) })}
       {option({ icon: <Layers size={15} aria-hidden="true" />, label: 'Agents at the same time', value: String(a.together), choices: [1, 2, 3, 4].map((n): [string, string] => [String(n), n === 1 ? 'One at a time' : `Up to ${n} at once`]), pick: (v) => set({ together: Number(v) }) })}
@@ -475,6 +477,7 @@ function StartQuestions({ a, set, hasOpenCode, busy, error, chooseFolder, close,
         <div className="start-rows">
           <Switch checked={a.git} set={(on) => set({ git: on })} title="Save each step in Git">On this computer only. Nothing is ever pushed.</Switch>
           <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on this computer.</Switch>
+          {a.discuss && <Switch checked={a.findSkills} set={(on) => set({ findSkills: on })} title="Look online for skills that fit">I search with a few general words and show you what I found in the plan. Agents get it only after your yes.</Switch>}
           <p className="auto-quiet">Agents stay inside the project folder. They never delete files, push to Git or use paid extras.</p>
         </div>
       ),
@@ -554,7 +557,7 @@ function Replies({ run, busy, add, plan }: { run: AutoRun; busy: boolean; add: (
 }
 
 /** The plan the user approves: everything that decides the result, before anything is built. */
-function Plan({ run, busy, approve }: { run: AutoRun; busy: boolean; approve: () => void }) {
+function Plan({ run, busy, approve, skills }: { run: AutoRun; busy: boolean; approve: () => void; skills: React.ReactNode }) {
   const colours = [...new Set((run.design?.match(/#[0-9a-f]{6}\b/gi) || []).map((c) => c.toLowerCase()))].slice(0, 12);
   const steps = run.steps.filter((s) => s.status === 'waiting');
   return (
@@ -597,6 +600,7 @@ function Plan({ run, busy, approve }: { run: AutoRun; busy: boolean; approve: ()
           ))}
         </ol>
       </div>
+      {skills}
       {Boolean(run.acceptance?.length) && (
         <details>
           <summary>What must be true at the end ({run.acceptance!.length})</summary>
@@ -692,13 +696,14 @@ function Looks({ chatId, at, open }: { chatId: string; at: string; open: () => v
 const ICON = { waiting: Circle, working: LoaderCircle, done: Check, failed: CircleAlert, replaced: Minus };
 const WORD = { waiting: 'Not started', working: 'In progress', done: 'Done', failed: 'Not solved', replaced: 'Planned differently' };
 
-function Step({ step, current, openChat }: { step: AutoStep; current: boolean; openChat: (id: string) => void }) {
+function Step({ step, skills, current, openChat }: { step: AutoStep; skills: React.ReactNode; current: boolean; openChat: (id: string) => void }) {
   const Icon = ICON[step.status];
   return (
     <li className={`auto-step is-${step.status}${current ? ' is-current' : ''}`}>
       <Icon size={15} aria-label={WORD[step.status]} />
       <details open={current || step.status === 'failed' || undefined}>
         <summary>{step.title}</summary>
+        {skills}
         {step.commit && <small className="auto-commit"><GitCommitHorizontal size={13} aria-hidden="true" /> Saved in Git as {step.commit}</small>}
         {step.verdict && <p>{step.verdict}</p>}
         {step.attempts.map((a, i) => (

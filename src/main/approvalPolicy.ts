@@ -250,6 +250,12 @@ async function reviewCommand(level: ApprovalLevel, root: string, action: Extract
   return run;
 }
 
+/** Whether this is one of the files Milo made for the conversation. An entry that ends in "*" stands for the files of a folder. */
+export const isOwnCopy = (files: Set<string>, file: string) => {
+  const full = path.resolve(file).toLowerCase();
+  return files.has(full) || files.has(path.join(path.dirname(full), '*'));
+};
+
 /**
  * True for a command that only reads the files Milo itself made for this conversation (its record,
  * copies of attachments). Those run at every level: the user already chose to share them.
@@ -272,7 +278,7 @@ export function readsOnly(files: Set<string>, command: string, shell: Shell): bo
     for (const word of args.filter((a) => !a.startsWith('-'))) {
       // Git Bash writes C:\ as /c/.
       const arg = process.platform === 'win32' ? word.replace(/^\/([a-z])(?=\/)/i, '$1:') : word;
-      if (path.isAbsolute(arg) && files.has(path.resolve(arg).toLowerCase())) own++;
+      if (path.isAbsolute(arg) && !/[*?[\]]/.test(arg) && isOwnCopy(files, arg)) own++;
       else if (/^\d+$/.test(arg) || (tool === 'sed' && /^\d+(,\d+)?p$/.test(arg))) continue;
       // One search text; anything else could be another file.
       else if (search && !other && !own) other++;

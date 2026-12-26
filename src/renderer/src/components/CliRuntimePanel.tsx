@@ -15,7 +15,7 @@ import { ConnectionRecovery } from './ConnectionRecovery';
 import { CliConnect } from './CliConnect';
 import { Check, Puzzle, Star } from 'lucide-react';
 import { PluginControl } from './PluginControl';
-import { AttachmentTray, attachmentsChanged } from './AttachmentTray';
+import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { suggestPlugins } from '../../../shared/pluginCatalog';
 import { modelKeys, type RuntimeControl } from './SessionToolbar';
 import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
@@ -649,7 +649,7 @@ export function CliRuntimePanel({
                 : { text: state?.mode === 'work' ? approvalLevelText[data.preferences.approvalLevel || 'ask'].status : 'Chat mode · reads only', tone: 'muted' };
 
   return (
-    <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${name} coding agent`}>
+    <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${name} coding agent`} {...takesFiles(control.chatId, setError)}>
       <HistoryFrame label={`${name} conversation`} attention={state?.questions.length ? 'Answer needed' : state?.approvals.length ? 'Approval needed' : undefined}>
         {archivedMessages.map((m) => (
           <ConversationMessage key={m.id} message={m} />

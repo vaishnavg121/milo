@@ -6,6 +6,8 @@ import { APPROVAL_LEVELS } from './approvalLevels';
 import { MAX_ATTACHMENTS } from './attachments';
 import { MAX_HANDOFF_CHARS } from './handoff';
 const id = z.uuid();
+/** A skill's name as a folder. */
+const skill = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/);
 // ---------------------------------------------------------------- plugins (v0.10.5)
 const pluginId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
 const pluginRuntime = z.enum(['claude-code', 'codex', 'cursor', 'opencode', 'antigravity']);
@@ -461,7 +463,7 @@ export const schemas = {
     base64: z
       .string()
       .min(1)
-      .max(7 * 1024 * 1024)
+      .max(28 * 1024 * 1024)
       .regex(/^[A-Za-z0-9+/]+={0,2}$/),
   }),
   'attachment.excerpt': z.strictObject({
@@ -650,8 +652,15 @@ export const schemas = {
   'sidechat.promote': z.strictObject({ id }),
   'auto.state': z.strictObject({ chatId: id }),
   'auto.open': z.strictObject({ chatId: id, open: z.boolean() }),
-  'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean(), openCode: z.boolean().optional(), discuss: z.boolean().optional(), free: z.boolean().optional(), git: z.boolean().optional(), budget: z.number().int().min(0).max(100).optional(), agents: z.number().int().min(1).max(4).optional() }), attachments: z.array(id).max(50).optional() }),
+  'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean(), openCode: z.boolean().optional(), discuss: z.boolean().optional(), free: z.boolean().optional(), git: z.boolean().optional(), budget: z.number().int().min(0).max(100).optional(), agents: z.number().int().min(1).max(4).optional(), findSkills: z.boolean().optional() }), attachments: z.array(id).max(50).optional() }),
   'auto.next': z.strictObject({ chatId: id }),
+  'auto.skill': z.strictObject({ chatId: id, id: skill, on: z.boolean().optional(), scripts: z.boolean().optional() }),
+  'skills.view': z.strictObject({}),
+  'skills.addFolder': z.strictObject({}),
+  'skills.removeFolder': z.strictObject({ path: z.string().min(1).max(1000) }),
+  'skills.set': z.strictObject({ id: skill, on: z.boolean() }),
+  'skills.remove': z.strictObject({ id: skill }),
+  'skills.text': z.strictObject({ id: skill, chatId: id.nullable() }),
   'auto.preview': z.strictObject({ chatId: id }),
   'auto.looks': z.strictObject({ chatId: id }),
   'auto.say': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(100_000), attachments: z.array(id).max(50).optional() }),
@@ -672,6 +681,7 @@ export const schemas = {
     chatId: id,
     tasks: z.array(z.strictObject({ runtime: z.enum(['codex', 'claude-code', 'opencode']), text: z.string().trim().min(1).max(100_000), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').optional(), model: z.string().min(1).max(200).optional(), effort: z.string().max(40).nullable().optional() })).min(1).max(4),
     message: z.string().max(100_000).optional(),
+    attachments: z.array(id).max(MAX_ATTACHMENTS).optional(),
   }),
   'team.tell': z.strictObject({ chatId: id, helper: id, text: z.string().trim().min(1).max(20_000) }),
   'team.stop': z.strictObject({ chatId: id, helper: id }),

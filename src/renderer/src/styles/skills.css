@@ -1,0 +1,26 @@
+/* Skills in a plan, in the steps and in Settings. */
+.plan-skills > p { color: var(--secondary); }
+.plan-skills ul, .skill-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.plan-skills > ul { margin-top: var(--space-3); gap: var(--space-2); }
+.plan-skills > ul > li, .skill-list > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-3); }
+.plan-skills > ul > li { padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--surface); }
+.skill-list > li { padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+.plan-skills li > div, .skill-list li > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.plan-skills li > div > span, .skill-list li > div > span { color: var(--secondary); }
+.skill-list li { font-size: 13px; }
+.plan-skills small, .skill-list small { color: var(--muted); }
+.plan-skills li.is-off > div > :is(strong, span, small) { opacity: .6; }
+.skill-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.plan-skills .skill-notes, .skill-reader .skill-notes { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: grid; gap: 2px; font-size: var(--text-sm); color: var(--secondary); }
+.skill-notes svg { flex: none; margin-top: 3px; }
+.skill-notes li { display: flex; gap: var(--space-2); }
+.skill-notes.is-risky { color: var(--danger); }
+.skill-scripts { display: flex; align-items: flex-start; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--text-sm); color: var(--secondary); }
+.skill-reader { display: grid; gap: var(--space-3); min-width: 0; }
+.skill-reader > p { margin: 0; color: var(--secondary); }
+.skill-reader pre { margin: 0; max-height: 52vh; overflow: auto; padding: var(--space-4); border-radius: var(--radius); background: var(--surface); color: var(--text); font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.step-skills { display: flex; align-items: center; gap: var(--space-1); }
+@media (max-width: 560px) {
+  .plan-skills > ul > li, .skill-list > li { grid-template-columns: auto minmax(0, 1fr); }
+  .plan-skills > ul > li > button, .skill-actions { grid-column: 2; justify-self: start; }
+}

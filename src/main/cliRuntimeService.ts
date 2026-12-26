@@ -28,7 +28,8 @@ import type { ApprovalMcpServer, PermissionRequest } from './approvalMcp';
 import { answerSummary, claudeAnswerInput, claudeQuestionItems, codexQuestionItems, validateAnswers, type AgentQuestion, type QuestionAnswers } from '../shared/questions';
 import type { RouteCredential } from './cliRuntimeEnv';
 import { acpResourceAllowed } from './antigravityAdapter';
-import { claudeAction, declinedInAuto, installsPackages, readsOnly, reviewAction, type AgentAction, type Shell } from './approvalPolicy';
+import type { Abilities } from './attachments';
+import { claudeAction, declinedInAuto, installsPackages, isOwnCopy, readsOnly, reviewAction, type AgentAction, type Shell } from './approvalPolicy';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { CursorAcp, cursorEnvironment, cursorModels, type CursorLaunch } from './cursorAcp';
@@ -120,7 +121,7 @@ type ChatRun = {
   awaitingStopConfirmation?: boolean;
   dispatch?: TurnDispatch;
   /** This turn's message as the user sent it (with attachments), without any context in front. */
-  request?: { messageId: string; body: string; workspaceId?: string };
+  request?: { messageId: string; body: string; workspaceId?: string; /** Pictures that go with the message. */ images: string[] };
   /** Steps of a long turn that left the live list; saved with the message. */
   earlierActivity?: CliActivity[];
 };
@@ -1105,7 +1106,7 @@ export class CliRuntimeService {
     chatId: string,
     workspaceId: string | undefined,
     text: string,
-    prepareAttachments?: () => Promise<{ block: string; files: string[]; saved: (messageId: string) => void }>,
+    prepareAttachments?: (can: Abilities) => Promise<{ block: string; files: string[]; images: string[]; saved: (messageId: string) => void }>,
   ) {
     const run = this.run(runtime, chatId);
     const s = run.state;
@@ -1139,13 +1140,16 @@ export class CliRuntimeService {
       if (!account.signedIn) throw Error(runtime === 'codex'
         ? 'Codex is not signed in. Choose Connect to sign in with ChatGPT or add an API key.'
         : `${runtimeLabel[runtime]} is not signed in. Choose Connect to sign in or add an API key.`);
+      let sees = runtime === 'codex';
       if (model && runtime !== 'claude-code') {
         const offered = await this.models(runtime, route).catch(() => [] as CliModel[]);
         check();
+        sees = offered.find((m) => m.id === model)?.images ?? sees;
         if (offered.length && !offered.some((m) => m.id === model))
           throw Error(`${runtimeLabel[runtime]} no longer offers ${model}. Choose another model in the picker. Nothing was sent.`);
       }
-      attached = await prepareAttachments?.();
+      // Cursor cannot open files outside of its folder, so it gets them with the message. Claude Code opens pictures itself.
+      attached = await prepareAttachments?.({ reads: runtime !== 'cursor', sees: runtime === 'claude-code' || sees, shows: runtime !== 'claude-code' && sees });
       check();
       // Never a reason to lose the message: without a reminder it goes as it is, and Milo tries again next time.
       reminder = (await this.deps.remind?.(chatId, workspaceId, runtime, HandoffService.consume(this.repo, chatId, runtime)).catch(() => null)) || null;
@@ -1170,7 +1174,7 @@ export class CliRuntimeService {
     run.lease = lease;
     try {
       const saved = this.repo.addRuntimeMessage(chatId, 'user', text, { runtime });
-      run.request = { messageId: saved.id, body: attached?.block ? `${text}\n\n${attached.block}` : text, workspaceId };
+      run.request = { messageId: saved.id, body: attached?.block ? `${text}\n\n${attached.block}` : text, workspaceId, images: attached?.images || [] };
       if (attached) attached.saved(saved.id);
       // Saved now (a new conversation was only a draft): the lease can be recorded as crash evidence.
       if (lease) this.deps.leases!.persist(lease);
@@ -1328,7 +1332,7 @@ export class CliRuntimeService {
     s.nativeId = threadId;
     this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'codex', route: s.route, nativeId: threadId, workspaceId, directory: root, model: s.model, effort: s.effort });
     dispatch.submitted = true;
-    const turnId = await server.startTurn(threadId, text, s.mode, s.model, s.effort);
+    const turnId = await server.startTurn(threadId, text, s.mode, s.model, s.effort, run.request?.images);
     if (run.dispatch !== dispatch) return;
     run.codexTurn = { threadId, turnId, server };
     if (s.turn === 'stopping' || run.awaitingStopConfirmation)
@@ -1514,7 +1518,7 @@ export class CliRuntimeService {
     const askMode = !(s.mode === 'work' && s.gate.workEnabled);
     let retried = false;
     const attempt = (): Promise<string> =>
-      acp.prompt(sessionId!, text).then(async (reason) => {
+      acp.prompt(sessionId!, text, run.request?.images).then(async (reason) => {
         // Cursor reports a dropped connection to its own service as a "RetriableError" reply. In
         // read-only Ask mode, before any tool ran, one retry cannot repeat any action.
         const retriable = /RetriableError|read ECONNRESET/i.test(s.text) && s.text.trim().length < 400;
@@ -1792,7 +1796,7 @@ export class CliRuntimeService {
       return { behavior: 'deny' as const, message: 'Chat mode is read-only. Switch to Work mode to make changes.' };
     // Reading Milo's own copies (attached PDFs and images, the conversation record) is allowed in either mode.
     const readTarget = ['file_path', 'path'].map((k) => input[k]).find((v): v is string => typeof v === 'string' && v.length > 0);
-    if (/^(Read|Grep)$/.test(toolName) && readTarget && run.attachedFiles.has(path.resolve(root, readTarget).toLowerCase())) return { behavior: 'allow' as const };
+    if (/^(Read|Grep)$/.test(toolName) && readTarget && isOwnCopy(run.attachedFiles, path.resolve(root, readTarget))) return { behavior: 'allow' as const };
     // Reading in Chat mode needs no approval, only the folder check.
     if (run.state.mode === 'chat') {
       if (readTarget && !(await acpResourceAllowed(root, path.resolve(root, readTarget)))) return { behavior: 'deny' as const, message: 'That path is outside this conversation’s folder.' };

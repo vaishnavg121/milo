@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CliRoute } from './runtimes';
+import { SKILL_LIMITS, type PlanSkill } from './skills';
 
 /**
  * Auto Mode: the user gives a project statement, and Milo works until there is a finished prototype.
@@ -57,6 +58,8 @@ export const autoStepSchema = z.object({
   }).nullish().catch(null),
   /** It decides how good the finished product looks or works, so a stronger model is worth its price. */
   matters: z.boolean().nullish().catch(null),
+  /** Names of the skills its agent gets. */
+  skills: z.array(line(100)).max(20).nullish().catch(null),
 });
 const steps = z.array(autoStepSchema).min(1).max(AUTO_LIMITS.steps);
 const VERDICTS: Record<string, string> = { accepted: 'accept', approve: 'accept', approved: 'accept', pass: 'accept', fixes: 'fix', improvements: 'improve' };
@@ -85,18 +88,27 @@ const tidy = <T extends z.ZodType>(schema: T) =>
 export const ASK_REASONS = ['secret', 'payment', 'account', 'publish', 'delete', 'unclear'] as const;
 const ask = z.object({ reason: z.enum(ASK_REASONS), question: line(2000) });
 
+/** Search words for skills. Never a reason to refuse an answer. */
+const words = z.array(line(80)).nullish().catch(null).transform((w) => w?.slice(0, SKILL_LIMITS.words) || []);
+
 /** The lead's turn in the discussion with the user. */
 export const autoTalkSchema = z.object({
   ask: z.null().optional(),
   message: z.string().trim().min(1).max(12_000),
   questions: z.array(z.object({ question: line(500), options: z.array(line(200)).max(6).catch([]).default([]) })).max(6).catch([]).default([]),
+  /** What the lead established from the user's files, for everyone who works later. Milo keeps it in the project. */
+  findings: z.string().trim().max(60_000).nullish().catch(null),
   /** The user asked for the plan, so there is nothing more to talk about. */
   ready: z.boolean().catch(false).default(false),
+  /** What to look for among skills on the internet. */
+  findSkills: words,
 });
 export const autoPlanSchema = tidy(z.object({
   ask: ask.nullish(),
   /** A direct word to the user, when they asked something about the plan. */
   message: z.string().trim().max(6000).nullish(),
+  /** What the lead established from the user's files, for everyone who works later. Milo keeps it in the project. */
+  findings: z.string().trim().max(60_000).nullish().catch(null),
   /** What the user will be able to do with the result. */
   features: z.array(line(300)).max(30).nullish(),
   /** The look and feel in concrete terms; every agent gets it word for word. */
@@ -110,6 +122,10 @@ export const autoPlanSchema = tidy(z.object({
   /** How the user opens or runs the result. */
   howToRun: z.string().trim().max(2000).default(''),
   steps: steps.nullish(),
+  /** Look for these first; the plan comes after that. */
+  findSkills: words,
+  /** Why each skill that a step names is worth it. */
+  skills: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default('') })).nullish().catch(null),
   /** The full prompt for the first step. */
   prompt: z.string().trim().max(40_000).nullish(),
   /** Prompts for the other steps that start at once, by their number. */
@@ -139,6 +155,7 @@ export const autoPolishSchema = tidy(z.object({
   reason: z.string().trim().max(3000).default(''),
   title: z.string().trim().max(200).nullish(),
   goal: z.string().trim().max(4000).nullish(),
+  skills: z.array(line(100)).nullish().catch(null),
   prompt: z.string().trim().max(40_000).nullish(),
 }));
 export const autoTestSchema = z.object({
@@ -226,6 +243,8 @@ export type AutoStep = {
   /** Steps that have to be finished first. Missing in projects of an earlier version: all before it. */
   after?: string[];
   matters?: boolean;
+  /** Skills its agent gets, by their id. */
+  skills?: string[];
   /** Where its work is right now; missing: not started. */
   phase?: 'work' | 'check' | 'review';
   /** What its next agent is told. */
@@ -277,6 +296,8 @@ export type AutoOptions = {
   budget?: number;
   /** How many agents may build at the same time. */
   agents?: number;
+  /** Milo may look for skills on the internet while the plan is made. They are used only after the user's yes. */
+  findSkills?: boolean;
 };
 export const AUTO_AGENTS = 3;
 /** How a plan runs when every step takes equally long: the rounds it needs, and the most agents that work in one. */
@@ -296,7 +317,8 @@ export function planRounds(steps: { after?: number[] | null }[], agents: number)
 /** The usual allowance; the user can change it before the start and while it runs. */
 export const AUTO_BUDGET = 15;
 /** A file the user gave, as a copy in the project folder, where every agent can read it. */
-export type AutoReference = { name: string; path: string; kind: string };
+/** A file from the user in the project folder. `text` is what Milo read in it, `pictures` its pages or the pictures in it. */
+export type AutoReference = { name: string; path: string; kind: string; about?: string; text?: string; pictures?: string[] };
 export type AutoRun = {
   version: 1;
   /** The conversation the run belongs to. */
@@ -314,6 +336,10 @@ export type AutoRun = {
   /** What the project used of each service. */
   spent?: Partial<Record<AutoRuntime, { week: number; turns: number; tokens: number; /** The service reports its weekly limit. */ known: boolean }>>;
   logins?: AutoLogin[];
+  /** Skills of the plan. Agents get those that are on, for the steps that name them. */
+  skills?: PlanSkill[];
+  /** What Milo looked for among skills on the internet. */
+  skillWords?: string[];
   news?: AutoNews[];
   /** The primary agent the user chose. */
   wantedLead?: AutoPick;
@@ -429,6 +455,8 @@ export interface AutoOperations {
   'auto.say': { input: { chatId: string; text: string; attachments?: string[] }; output: AutoView };
   /** Go on from the talk to the plan, or approve the plan. */
   'auto.next': { input: { chatId: string }; output: AutoView };
+  /** Use a skill of the plan or not, and whether agents get its scripts. Only before the plan is approved. */
+  'auto.skill': { input: { chatId: string; id: string; on?: boolean; scripts?: boolean }; output: AutoView };
   /** Show the project's page in Milo's browser. */
   'auto.preview': { input: { chatId: string }; output: boolean };
   /** The last pictures of the page, as data addresses. */
