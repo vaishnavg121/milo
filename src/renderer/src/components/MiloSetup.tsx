@@ -1,0 +1,182 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { MessagesSquare, Zap } from 'lucide-react';
+import { AUTO_AGENTS, AUTO_BUDGET } from '../../../shared/auto';
+import type { ConversationProjectView } from '../../../shared/conversationProject';
+import { request } from '../state';
+import { Milo, useHomeSize } from '../mascot/Milo';
+import { useActor, readTyping, type Short } from '../mascot/reactions';
+import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
+import { Button, Dialog } from './ui';
+
+export type { Short };
+export { readTyping };
+
+/** How a project in Milo mode is set up, filled in as last time. */
+export type Answers = { discuss: boolean; free: boolean; openCode: boolean; git: boolean; installs: boolean; findSkills: boolean; budget: number; together: number };
+export const USUAL: Answers = { discuss: true, free: false, openCode: true, git: true, installs: false, findSkills: true, budget: AUTO_BUDGET, together: AUTO_AGENTS };
+const KEPT = 'milo-start-answers';
+export function keptAnswers(): Answers {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEPT) || 'null');
+    return saved && typeof saved === 'object' ? { ...USUAL, ...Object.fromEntries(Object.entries(saved).filter(([k, v]) => k in USUAL && typeof v === typeof USUAL[k as keyof Answers])) } : USUAL;
+  } catch {
+    return USUAL;
+  }
+}
+export const keepAnswers = (a: Answers) => localStorage.setItem(KEPT, JSON.stringify(a));
+
+/** Conversations that are set up and wait for the project itself, for as long as Milo is open. */
+const ready = new Set<string>();
+export function useSetUp(chatId: string): [boolean, (on: boolean) => void] {
+  const [, again] = useState(0);
+  return [
+    ready.has(chatId),
+    (on) => {
+      if (on) ready.add(chatId);
+      else ready.delete(chatId);
+      again((n) => n + 1);
+    },
+  ];
+}
+
+export const WAY = {
+  discuss: { name: 'Discuss first', icon: MessagesSquare, about: 'We talk about your idea until it is clear. Then I show you the plan. Nothing is built before you say yes.' },
+  quick: { name: 'Quick', icon: Zap, about: 'You tell me the idea, I decide the details and build a first version.' },
+} as const;
+export const wayName = (discuss: boolean | undefined) => WAY[discuss ? 'discuss' : 'quick'];
+
+/** Milo above the box where a project starts. He watches you write. */
+export function SetupMilo({ typing }: { typing: { n: number; what: Short } }) {
+  const [act, react] = useActor('idle');
+  useEffect(() => {
+    const t = setTimeout(() => react('hello'), 500);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (typing.n) react(typing.what);
+  }, [typing.n]);
+  return <Milo size={useHomeSize()} {...act} />;
+}
+
+/** The first choice of a project: talk about it, or go ahead. */
+export function ChooseWay({ choose }: { choose: (discuss: boolean) => void }) {
+  return (
+    <div className="start-ways" role="group" aria-label="How Milo starts">
+      {(['discuss', 'quick'] as const).map((k) => {
+        const Icon = WAY[k].icon;
+        return (
+          <button key={k} type="button" className="start-way" onClick={() => choose(k === 'discuss')}>
+            <Icon size={22} aria-hidden="true" />
+            <strong>{WAY[k].name}</strong>
+            <span>{WAY[k].about}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The folder this project will use, or null while none is chosen. The folder open in the tools counts, as in Work mode. */
+function useFolder(chatId: string) {
+  const [project, setProject] = useState<ConversationProjectView | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => void request('project.forChat', { chatId }).then((p) => live && setProject(p)).catch(() => {});
+    load();
+    const changed = (e: Event) => (e as CustomEvent<{ chatId: string }>).detail?.chatId === chatId && load();
+    window.addEventListener(PROJECT_CHANGED, changed);
+    return () => {
+      live = false;
+      window.removeEventListener(PROJECT_CHANGED, changed);
+    };
+  }, [chatId]);
+  return project && ((project.kind === 'folder' && project.available) || (project.kind === 'none' && project.source === 'default' && Boolean(project.toolsPath)));
+}
+
+/** Everything Milo has to know before a project, in one place and filled in as last time. */
+export function SetupDialog({ chatId, a, set, hasOpenCode, close, done }: { chatId: string; a: Answers; set: (next: Partial<Answers>) => void; hasOpenCode: boolean; close: () => void; done: () => void }) {
+  const free = a.free && hasOpenCode;
+  const folder = useFolder(chatId);
+  const [error, setError] = useState('');
+  async function chooseFolder() {
+    try {
+      if (!(await request('project.chooseFolder', { chatId }))) return;
+      setError('');
+      window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId } }));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  return (
+    <Dialog title="Set up your project" close={close}>
+      <div className="start-questions">
+        <Milo size={3} move="talk" />
+        <div className="start-page">
+          <div className="start-rows">
+            <div className="start-row">
+              <span>Project folder<small>Agents work only inside it.</small></span>
+              {folder === false ? <Button type="button" variant="primary" onClick={() => void chooseFolder()}>Choose a folder</Button> : <ProjectChip chatId={chatId} mode="work" />}
+            </div>
+          </div>
+          {error && <p className="inline-error" role="alert">{error}</p>}
+          {hasOpenCode && (
+            <fieldset className="start-group">
+              <legend>Who should build this?</legend>
+              <div className="start-rows">
+                <Choice name="who" checked={!free && a.openCode} set={() => set({ free: false, openCode: true })} title="Everyone">Codex and Claude do the hard parts, free models do small ones and save your plan. The free models come through OpenCode, so their providers see your prompts and code.</Choice>
+                <Choice name="who" checked={!free && !a.openCode} set={() => set({ free: false, openCode: false })} title="Only Codex and Claude">Your code goes to no other provider. This uses more of your plan.</Choice>
+                <Choice name="who" checked={free} set={() => set({ free: true, openCode: true })} title="Only free models">Uses none of your plans. It is slower, and results vary more. The providers you connected in OpenCode see your prompts and code.</Choice>
+              </div>
+            </fieldset>
+          )}
+          <details className="start-more">
+            <summary>More settings</summary>
+            <div className="start-rows">
+              {!free && (
+                <label className="start-row">
+                  <span>How much of your plan it may use<small>Of each service. I ask before I go over.</small></span>
+                  <select value={a.budget} onChange={(e) => set({ budget: Number(e.target.value) })}>
+                    {[5, 10, 15, 25, 40, 60].map((n) => <option key={n} value={n}>{n}% of a week</option>)}
+                    <option value={0}>No limit</option>
+                  </select>
+                </label>
+              )}
+              <label className="start-row">
+                <span>Agents at the same time<small>{a.together > 1 && !a.git ? 'More than one needs “Save each step in Git”.' : 'Only on parts that do not depend on each other.'}</small></span>
+                <select value={a.together} onChange={(e) => set({ together: Number(e.target.value) })}>
+                  {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? 'One' : `Up to ${n}`}</option>)}
+                </select>
+              </label>
+              <Switch checked={a.git} set={(on) => set({ git: on })} title="Save each step in Git">On this computer only. Nothing is ever pushed.</Switch>
+              <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on this computer.</Switch>
+              {a.discuss && <Switch checked={a.findSkills} set={(on) => set({ findSkills: on })} title="Look online for skills that fit">I search with a few general words and show you what I found in the plan. Agents get it only after your yes.</Switch>}
+            </div>
+            <p className="auto-quiet">Agents never delete files, push to Git or use paid extras.</p>
+          </details>
+        </div>
+        <footer>
+          <small>{folder === false ? 'Choose a folder to go on.' : `${wayName(a.discuss).name}. Next, you tell me about the project.`}</small>
+          <Button type="button" onClick={close}>Back</Button>
+          <Button type="button" variant="primary" disabled={!folder} onClick={done}>Continue</Button>
+        </footer>
+      </div>
+    </Dialog>
+  );
+}
+
+function Choice({ name, checked, set, title, children }: { name: string; checked: boolean; set: () => void; title: string; children: ReactNode }) {
+  return (
+    <label className="check-row auto-installs">
+      <input type="radio" name={name} checked={checked} onChange={set} aria-label={title} />
+      <span>{title} <small>{children}</small></span>
+    </label>
+  );
+}
+function Switch({ checked, set, title, children }: { checked: boolean; set: (on: boolean) => void; title: string; children: ReactNode }) {
+  return (
+    <label className="check-row auto-installs">
+      <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} />
+      <span>{title} <small>{children}</small></span>
+    </label>
+  );
+}

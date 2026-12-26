@@ -23,8 +23,10 @@ import './styles/material.css';
 import './styles/voice.css';
 import './styles/moonlight.css';
 import { App } from './App';
+import { Hints } from './components/Hints';
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />
+    <Hints />
   </React.StrictMode>,
 );

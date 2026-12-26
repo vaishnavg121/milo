@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AlertTriangle, ArrowLeft, Check, ChevronDown, FolderOpen, FolderPlus, FolderX, Search } from 'lucide-react';
 import { projectFolderName, type ConversationProjectView, type ProjectChoice } from '../../../shared/conversationProject';
 import { AnchoredPopover } from './AnchoredPopover';
 import { request, useMilo } from '../state';
 
 export type ProjectView = ConversationProjectView;
+
+/** In Work and Milo mode the project stands in the message box itself. The conversation gives it to whichever box is open. */
+export const ComposerProject = createContext<ReactNode>(null);
+export const ProjectInComposer = () => useContext(ComposerProject);
 
 /** Fires when a conversation's project changes, so the Hub and composer reload their project data. */
 export const PROJECT_CHANGED = 'milo:project-changed';

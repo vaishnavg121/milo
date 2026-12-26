@@ -44,7 +44,14 @@
   .sidebar .new-chat-action,
   .agent-slot .agent-card:not(:hover, :focus, :focus-within, .is-open),
   .side-pill,
-  .theme-studio .palette-option {
+  .theme-studio .palette-option,
+  .start-way,
+  .status-card,
+  .hub-section .hub-row:not(.is-compact),
+  .composer-popover header button,
+  .quick-picker .quick-segments button:not([aria-pressed='true'], :disabled),
+  .quick-picker :is(.quick-picker-footer, .quick-empty) button,
+  .quick-picker .account-choice select {
     box-shadow: var(--raised-part);
   }
 
@@ -60,8 +67,38 @@
   .chat-header-actions .tools-trigger:is([aria-pressed='true'], [aria-expanded='true']),
   .sidebar .new-chat-action:active,
   .side-pill:active,
-  .theme-studio .palette-option:is(:active, .selected) {
+  .theme-studio .palette-option:is(:active, .selected),
+  .start-way:active,
+  .hub-section .hub-row:not(.is-compact):active,
+  .hub-tabs button[aria-selected='true'],
+  .composer-popover header button:active,
+  .quick-picker .quick-segments button:is(:active, [aria-pressed='true']),
+  .quick-picker :is(.quick-picker-footer, .quick-empty) button:active,
+  .quick-picker .quick-model-row > [aria-selected='true'],
+  .quick-picker .quick-efforts > [aria-selected='true'],
+  .sidebar .nav-item:not(.new-chat-action):is(.active, :active),
+  .sidebar .recent-item:is(.selected, :active) {
     box-shadow: var(--hollow-part);
+  }
+
+  /* The sidebar: its pages stand up a little, and a conversation only under the pointer, so that a long list stays calm. */
+  .sidebar .nav-item:not(.new-chat-action, .active, :active) {
+    background: color-mix(in srgb, var(--raised) 60%, var(--sidebar));
+    box-shadow: var(--raised-part);
+  }
+  .sidebar .primary-nav,
+  .sidebar .sidebar-bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+  @media (hover: hover) {
+    .sidebar .nav-item:not(.new-chat-action, .active):hover {
+      background: var(--raised);
+    }
+    .sidebar .recent-item:not(.selected, :active):hover {
+      box-shadow: var(--raised-part);
+    }
   }
 
   /* Room for the shadows, which the page would cut off at its edge. */
@@ -98,6 +135,15 @@
   input:is([type='text'], [type='search'], [type='password'], [type='number'], [type='url'], [type='email'], :not([type])):not(:focus-visible),
   input[role='switch'] {
     box-shadow: var(--hollow-part);
+  }
+  :is(.filter-field, .plugins-search, .shortcut-search, .project-search) {
+    background: var(--hollow);
+    box-shadow: var(--hollow-part);
+  }
+  :is(.filter-field, .plugins-search, .shortcut-search, .project-search) input:is([type='text'], [type='search'], :not([type])):is(*, :focus, :focus-visible, :not(:focus-visible)) {
+    outline: 0;
+    background: none;
+    box-shadow: none;
   }
   .step-blocks > li:not(.is-done, .is-failed) {
     box-shadow: var(--hollow-part);

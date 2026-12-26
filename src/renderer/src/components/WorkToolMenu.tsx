@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FolderOpen, FileCode2, GitBranch, Globe, Plus, SquareTerminal } from 'lucide-react';
+import { FolderOpen, FileCode2, GitBranch, Globe, Plus, Settings2, SquareTerminal } from 'lucide-react';
 import type { ToolKind } from '../../../shared/dock';
 import { request } from '../state';
 import { Button } from './ui';
@@ -129,7 +129,7 @@ export function WorkToolMenu({
               className="work-tool-settings"
               onClick={choose(() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models' } })))}
             >
-              Agent installation settings
+              <Settings2 size={15} aria-hidden="true" /> Set up agents
             </button>
           )}
         </div>

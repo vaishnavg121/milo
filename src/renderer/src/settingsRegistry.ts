@@ -81,6 +81,12 @@ export const settingsRegistry = [
   },
   {
     section: 'appearance',
+    label: 'Milo landscape',
+    keywords: 'milo mode background scenery pixel subtle off full',
+    selector: '[aria-label="Milo landscape"]',
+  },
+  {
+    section: 'appearance',
     label: 'Background and motion',
     keywords: 'background effects glass ambient motion gradient animation speed',
     selector: '#background-motion',

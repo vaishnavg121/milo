@@ -54,7 +54,7 @@ function lean(at: number | null) {
  * project goes. It fills the whole window behind everything else, with the user's own background as its sky; `stage` is
  * the part where Milo walks, and everything in the world stands where that part has it.
  */
-export function Landscape({ world, stage }: { world: World; stage: RefObject<HTMLElement | null> }) {
+export function Landscape({ world, stage, strong = false }: { world: World; stage: RefObject<HTMLElement | null>; /** As clear as Milo himself; otherwise only a hint behind the work. */ strong?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const now = useRef(world);
   now.current = world;
@@ -356,5 +356,5 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
     };
   }, []);
   useEffect(() => redraw.current(), [JSON.stringify(world)]);
-  return createPortal(<canvas ref={canvas} className={`landscape${world.talking ? ' is-far' : ''}`} data-place={world.talking ? 'camp' : world.place} data-weather={world.weather} aria-hidden="true" />, document.getElementById('root')!.querySelector('.milo-scene') || document.body);
+  return createPortal(<canvas ref={canvas} className={`landscape${strong ? ' is-strong' : ''}${world.talking ? ' is-far' : ''}`} data-place={world.talking ? 'camp' : world.place} data-weather={world.weather} aria-hidden="true" />, document.getElementById('root')!.querySelector('.milo-scene') || document.body);
 }

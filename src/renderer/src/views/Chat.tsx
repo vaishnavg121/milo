@@ -21,7 +21,7 @@ import { AskSideSelection } from '../components/AskSideSelection';
 import { ChatScope } from '../chatScope';
 import { WorkspaceHub } from '../components/WorkspaceHub';
 import { AnchoredPopover } from '../components/AnchoredPopover';
-import { PROJECT_CHANGED, ProjectChip } from '../components/ProjectPicker';
+import { ComposerProject, PROJECT_CHANGED, ProjectChip } from '../components/ProjectPicker';
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
@@ -31,7 +31,7 @@ import { VoiceButton } from '../components/VoiceButton';
 import { MemoryCard } from '../components/MemoryCard';
 import { MentionHint, TeamBoard, TeamDialog, useTeam } from '../components/TeamStrip';
 import { readMentions } from '../../../shared/team';
-import { Milo } from '../mascot/Milo';
+import { Milo, useHomeSize } from '../mascot/Milo';
 import { AutoPanel, useAuto } from '../components/AutoPanel';
 import { AgentPanel } from '../components/AgentPanel';
 import type { RuntimeControl } from '../components/SessionToolbar';
@@ -57,6 +57,7 @@ export function ChatView({
   const { data, attempt, refresh, notify } = useMilo();
   const auto = useAuto(id);
   const team = useTeam(id);
+  const homeSize = useHomeSize();
   const [planning, setPlanning] = useState(false);
   const [starting, setStarting] = useState(false);
   const [detail, setDetail] = useState<ChatDetail | null>(null),
@@ -243,6 +244,17 @@ export function ChatView({
   if (!detail) return <div className="view-loading">{error || 'Opening conversation…'}</div>;
   const { chat, messages } = detail;
   const agentChat = messages.some((m) => m.agentId);
+  const projectChip = (
+    <ProjectChip
+      chatId={id}
+      mode={auto.open ? 'work' : mode}
+      notes={!useAI && !chat.agentSessionId}
+      locked={auto.view?.parent ? 'This conversation works in its Milo project’s folder.' : undefined}
+      moved={chat.agentSessionId ? opened : undefined}
+    />
+  );
+  /** Where agents change files, the project stands in the message box, right where one writes. */
+  const inBox = auto.open || (mode === 'work' && (useAI || Boolean(chat.agentSessionId)));
   return (
     <div
       className={`chat-layout clean-conversation${panel.open ? ` has-right-dock${fold.on ? ' is-folded' : ''}` : ''}`}
@@ -270,13 +282,7 @@ export function ChatView({
                 : chat.title}
             </h1>
             <div className="chat-context-line">
-              <ProjectChip
-                chatId={id}
-                mode={auto.open ? 'work' : mode}
-                notes={!useAI && !chat.agentSessionId}
-                locked={auto.view?.parent ? 'This conversation works in its Milo project’s folder.' : undefined}
-                moved={chat.agentSessionId ? opened : undefined}
-              />
+              {!inBox && projectChip}
               {!chat.agentSessionId && !useAI && (
                 <Button
                   aria-label="Use AI"
@@ -457,6 +463,7 @@ export function ChatView({
           </>
         ) : chat.agentSessionId || useAI ? (
           <ChatScope.Provider value={id}>
+            <ComposerProject.Provider value={inBox ? projectChip : null}>
             <TeamBoard chatId={id} team={team} openChat={opened} />
             <MemoryCard chatId={id} turn={messages.at(-1)?.id || ''} />
             <div
@@ -489,6 +496,7 @@ export function ChatView({
             </div>
             {mentioned && <MentionHint tasks={mentioned} mode={mode} busy={starting} start={() => void startTeam()} choose={() => setPlanning(true)} />}
             {planning && <TeamDialog chatId={id} mode={mode} first={text} team={team} close={() => setPlanning(false)} started={() => { setPlanning(false); setText(''); }} />}
+            </ComposerProject.Provider>
           </ChatScope.Provider>
         ) : (
           <>
@@ -497,7 +505,7 @@ export function ChatView({
                 messages.map((m) => <ConversationMessage key={m.id} message={m} />)
               ) : (
                 <div className="conversation-empty">
-                  <Milo size={7} move="plan" />
+                  <Milo size={homeSize} move="plan" />
                   <h2>A place to think.</h2>
                   <p>
                     Local notes stay on this device. Choose OpenCode in a new empty conversation for

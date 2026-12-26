@@ -1406,6 +1406,7 @@ export class AutoService {
    * time, each in its own copy of the project. One that has to wait or needs the user does not hold up the others.
    */
   private async build(run: AutoRun, signal: AbortSignal) {
+    await this.tryModels(run, signal);
     await this.prepareGit(run, signal);
     const active = new Map<AutoStep, Promise<void>>();
     /** Steps that cannot go on for now, and why. */
@@ -2305,7 +2306,9 @@ export class AutoService {
     });
   }
   private async askLead<T extends { ask?: AutoAsk | null }>(run: AutoRun, signal: AbortSignal, request: () => string, schema: z.ZodType<T>, wrong: (answer: T) => string, plain: (text: string) => T | null = () => null, builder = ''): Promise<T> {
-    await this.tryModels(run, signal);
+    // While the user talks the project through, nobody else is at work: the small tests come after the yes to the plan.
+    // Free models are the exception, because many of them give no answer at all.
+    if (!this.talking(run) || run.options.free) await this.tryModels(run, signal);
     if (run.options.free) await this.enough.get(run.chatId);
     for (let tries = 0; tries < 3; tries++) {
       const offered = await this.candidates(run, null);

@@ -567,7 +567,6 @@ export function DockWorkspace({
             key={pane.id || `header-${i}`}
             className="dock-tabs"
             data-pane-id={pane.id}
-            onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}
             role="tablist"
             aria-label={`Tool pane ${i + 1}`}
             style={{
@@ -575,6 +574,8 @@ export function DockWorkspace({
               display: displayedFocus !== null && displayedFocus !== i ? 'none' : undefined,
             }}
           >
+            {/* Only the tabs scroll; "+" keeps its own place beside them. */}
+            <div className="dock-tab-list" role="presentation" onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}>
             {pane.tabs.map((id) => {
               const tab = layout.tabs.find((t) => t.id === id)!;
               if (!tab) return null;
@@ -632,6 +633,7 @@ export function DockWorkspace({
                 </div>
               );
             })}
+            </div>
             <WorkToolMenu
               label={i === activePane || shown.panes.length === 1 ? 'Open a tool' : `Open a tool in pane ${i + 1}`}
               hasWorkspace={Boolean(workspace)}
@@ -785,7 +787,11 @@ export function DockWorkspace({
                     report={work.operation}
                   />
                 ) : (
-                  <p className="panel-help">Open a local folder to browse files.</p>
+                  <div className="dock-empty">
+                    <FolderOpen size={28} aria-hidden="true" />
+                    <p>Open a folder to see its files here.</p>
+                    <Button onClick={chooseFolder}>Open Folder</Button>
+                  </div>
                 ))}
               {tab.kind === 'editor' &&
                 (visitedEditors.current.has(tab.id) || (active && visible)) &&

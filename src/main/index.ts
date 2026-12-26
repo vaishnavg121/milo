@@ -1152,6 +1152,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'voice.remove':
       await voice.remove();
       return voice.model.view();
+    case 'voice.warm': return voice.warm();
     case 'voice.start': return voice.start();
     case 'voice.audio': return voice.audio(input.id, input.pcm, input.cut);
     case 'voice.stop': return voice.stop(input.id);

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { VoiceView } from '../../../shared/voice';
 import { request, useMilo } from '../state';
 import { capture, microphoneProblem, type Capture } from '../voiceCapture';
+import { isStill } from '../mascot/Milo';
 import { ComposerPopover } from './ComposerPopover';
 import { Button } from './ui';
 import { VoiceDownload } from './VoiceDownload';
@@ -10,6 +11,8 @@ import { VoiceDownload } from './VoiceDownload';
 /** Without a new word for this long, the microphone was probably forgotten. */
 const FORGOTTEN_MS = 60_000;
 const SEND_MS = 200;
+/** Bars in the wave that shows the voice. */
+const WAVE = 18;
 const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
 
 /** One recording: the words go into the message box at the cursor, and what the user types stays. */
@@ -23,12 +26,17 @@ class Dictation {
   private before = '';
   private after = '';
   private shown = '';
+  /** Words that were heard and are still being written, one after the other. */
+  private coming: string[] = [];
+  private writer = 0;
+  /** Where the next word goes. */
+  private at = 0;
   private written: string;
   private over = false;
   private lastWord = Date.now();
   private loudest = 0;
   private toldQuiet = false;
-  constructor(private box: HTMLTextAreaElement, private on: { level: (n: number) => void; quiet: () => void; end: (why?: string) => void }) {
+  constructor(private box: HTMLTextAreaElement, private on: { level: (n: number) => void; ready: () => void; quiet: () => void; end: (why?: string) => void }) {
     this.written = box.value;
     this.anchor();
   }
@@ -37,11 +45,22 @@ class Dictation {
     this.after = this.box.value.slice(this.box.selectionEnd);
     this.shown = '';
     this.written = this.box.value;
+    this.at = this.box.selectionStart;
   }
   /** The user typed while speaking: the words so far are theirs now, and new ones go where the cursor is. */
   private typed = (e: Event) => {
     if (!e.isTrusted) return;
     this.cut++;
+    if (this.coming.length) {
+      // What was heard but not yet written goes in first, or it would be lost.
+      const rest = this.hold().join('');
+      const typed = this.box.value.length - this.written.length;
+      const cursor = this.box.selectionStart;
+      const at = Math.min(this.box.value.length, cursor > this.at ? this.at : Math.max(0, this.at + typed));
+      setValue.call(this.box, this.box.value.slice(0, at) + rest + this.box.value.slice(at));
+      this.box.setSelectionRange(cursor >= at ? cursor + rest.length : cursor, cursor >= at ? cursor + rest.length : cursor);
+      queueMicrotask(() => this.box.dispatchEvent(new Event('input', { bubbles: true })));
+    }
     this.anchor();
     this.lastWord = Date.now();
   };
@@ -88,6 +107,7 @@ class Dictation {
     this.sending = true;
     try {
       const heard = await request('voice.audio', { id: this.id, pcm: this.take(), cut: this.cut });
+      if (heard.ready) this.on.ready();
       if (!this.over) this.write(heard);
     } catch (e) {
       if (!this.over) this.on.end((e as Error).message);
@@ -95,11 +115,34 @@ class Dictation {
       this.sending = false;
     }
   }
-  private write({ text, cut }: { text: string; cut: number }) {
-    if (cut !== this.cut || text === this.shown || !this.box.isConnected || this.box.value !== this.written) return;
+  private hold() {
+    clearInterval(this.writer);
+    return this.coming.splice(0);
+  }
+  /** Writes what was heard. While the user speaks, new words come one by one; the last ones come at once. */
+  private write({ text, cut }: { text: string; cut: number }, atOnce = false) {
+    if (cut !== this.cut || (text === this.shown && !(atOnce && this.coming.length)) || !this.box.isConnected || this.box.value !== this.written) return;
+    const was = this.shown.split(/(?=\s)/).slice(0, this.coming.length ? -this.coming.length : undefined);
+    this.hold();
     this.shown = text;
     this.lastWord = Date.now();
+    const words = text.split(/(?=\s)/);
+    let same = 0;
+    while (same < was.length && same < words.length && was[same] === words[same]) same++;
+    if (atOnce || isStill() || words.length - same < 2) return this.put(text);
+    this.put(words.slice(0, same + 1).join(''));
+    this.coming = words.slice(same + 1);
+    let n = same + 1;
+    this.writer = window.setInterval(() => {
+      if (!this.box.isConnected || this.box.value !== this.written) return void this.hold();
+      this.coming.shift();
+      this.put(words.slice(0, ++n).join(''));
+      if (!this.coming.length) clearInterval(this.writer);
+    }, Math.min(70, 420 / this.coming.length));
+  }
+  private put(text: string) {
     const head = this.before + (this.before && text && !/\s$/.test(this.before) ? ' ' : '') + text;
+    this.at = head.length;
     this.written = head + (this.after && text && !/^[\s.,;:!?)]/.test(this.after) ? ' ' : '') + this.after;
     setValue.call(this.box, this.written);
     this.box.setSelectionRange(head.length, head.length);
@@ -116,7 +159,7 @@ class Dictation {
     this.quit();
     try {
       if (this.pieces.length) await request('voice.audio', { id: this.id, pcm: this.take(), cut: this.cut });
-      this.write(await request('voice.stop', { id: this.id }));
+      this.write(await request('voice.stop', { id: this.id }), true);
     } finally {
       this.box.removeEventListener('input', this.typed);
     }
@@ -124,6 +167,7 @@ class Dictation {
   /** Leaves without another word. */
   drop() {
     this.quit();
+    this.hold();
     this.box.removeEventListener('input', this.typed);
     if (this.id) void request('voice.stop', { id: this.id }).catch(() => {});
   }
@@ -150,6 +194,8 @@ export function VoiceButton() {
   const [offer, setOffer] = useState<VoiceView | null>(null);
   const [since, setSince] = useState(0);
   const [, tick] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const heights = useRef<number[]>(Array(WAVE).fill(0));
   const box = () => button.current?.form?.querySelector('textarea') || null;
   const live = useRef(state);
   live.current = state;
@@ -163,6 +209,20 @@ export function VoiceButton() {
     const t = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(t);
   }, [state]);
+
+  // The message box shows that it listens; while no word is there yet, it says what to do.
+  useEffect(() => {
+    const field = box();
+    const form = field?.form;
+    if (!field || !form || (state !== 'on' && state !== 'ending')) return;
+    const said = field.placeholder;
+    form.dataset.voice = state;
+    if (state === 'on') field.placeholder = loaded ? 'Listening. Just speak…' : 'Getting ready. You can speak already…';
+    return () => {
+      delete form.dataset.voice;
+      field.placeholder = said;
+    };
+  }, [state, loaded]);
 
   const finish = async (why?: string) => {
     const mine = talk.current;
@@ -185,6 +245,8 @@ export function VoiceButton() {
     if (!field || field.disabled || live.current !== 'off') return;
     setOffer(null);
     setState((live.current = 'starting'));
+    setLoaded(false);
+    heights.current = Array(WAVE).fill(0);
     try {
       const view = await request('voice.view', undefined);
       if (view.state !== 'ready') {
@@ -194,7 +256,14 @@ export function VoiceButton() {
       current?.stop();
       field.focus();
       const mine = new Dictation(field, {
-        level: (n) => button.current?.style.setProperty('--level', n.toFixed(2)),
+        level: (n) => {
+          // The wave moves on by one bar with each piece of sound; the edge of the message box glows with it.
+          const bars = button.current?.querySelectorAll<HTMLElement>('.voice-wave i');
+          heights.current = [...heights.current.slice(1), n];
+          bars?.forEach((b, i) => b.style.setProperty('--h', heights.current[i].toFixed(2)));
+          field.form?.style.setProperty('--voice', n.toFixed(2));
+        },
+        ready: () => setLoaded(true),
         quiet: () => notify('Milo hears nothing. Check that the right microphone is chosen in Windows and that it is not muted.', true),
         end: (why) => void finish(why),
       });
@@ -253,10 +322,11 @@ export function VoiceButton() {
         aria-pressed={on}
         title={`${label} (Ctrl+Shift+M)`}
         disabled={state === 'starting' || state === 'ending' || (blocked && state === 'off')}
+        onPointerEnter={() => state === 'off' && void request('voice.warm', undefined).catch(() => {})}
         onClick={() => (on ? void finish() : offer ? setOffer(null) : void start())}
       >
-        <span className="voice-mark" aria-hidden="true">{on ? <span className="voice-bars"><i /><i /><i /></span> : <Mic size={18} />}</span>
-        {on && <span className="voice-words">Listening {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>}
+        <span className="voice-mark" aria-hidden="true">{on ? <span className="voice-wave">{heights.current.map((h, i) => <i key={i} style={{ '--h': h } as React.CSSProperties} />)}</span> : <Mic size={18} />}</span>
+        {on && <span className="voice-words">{loaded ? 'Listening' : 'Getting ready'} {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>}
         {state === 'ending' && <span className="voice-words">Writing…</span>}
       </button>
       {offer && button.current && (

@@ -7,6 +7,8 @@ import { useAgent } from '../agentState';
 import { request, useMilo } from '../state';
 import { ComposerPopover } from './ComposerPopover';
 import { AntigravityConnect } from './AntigravityConnect';
+import { ContextMeter, ThinkingLevels } from './ModelFacts';
+import { OtherAgent, applyChoice, type OtherChoice } from './OtherAgent';
 import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
 import { AccountFooter } from './AccountPanel';
 import { HandoffPanel } from './HandoffPanel';
@@ -91,12 +93,15 @@ export function SessionToolbar({
   disabled,
   openSettings,
   runtimeControl,
+  context,
 }: {
   value: SessionChoice;
   change: (choice: SessionChoice) => void;
   disabled?: boolean;
   openSettings?: () => void;
   runtimeControl?: RuntimeControl;
+  /** What the conversation held at the agent's last answer. */
+  context?: { used: number } | null;
 }) {
   const { state, workspace, run, busy, error, refresh: refreshWorkspace } = useAgent();
   const { data, refresh, notify } = useMilo();
@@ -113,6 +118,10 @@ export function SessionToolbar({
   const [pending, setPending] = useState<{ model: AgentModel; agentId: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [handoff, setHandoff] = useState<CodingRuntime | null>(null);
+  /** Another agent whose models are shown; the conversation stays with its own until one is picked. */
+  const [peek, setPeek] = useState<CodingRuntime | null>(null);
+  /** The model picked for the agent that takes over after the handoff is approved. */
+  const picked = useRef<OtherChoice | null>(null);
   const [others, setOthers] = useState<{ runtime: CliRuntimeId; id: string; name: string }[]>([]);
   const [localBusy, setLocalBusy] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -221,6 +230,7 @@ export function SessionToolbar({
     setPending(null);
     setNotice('');
     setHandoff(null);
+    setPeek(null);
     setOpen(true);
     // Search across runtimes: the CLI runtimes' known models (cached lists only; nothing starts).
     void request('cliRuntime.catalog', undefined)
@@ -232,11 +242,13 @@ export function SessionToolbar({
     if (runtimeControl?.setup) runtimeControl.setup(runtime, connect);
     else openSettings?.();
   }
-  async function switchRuntime(runtime: CodingRuntime, then?: () => Promise<void>) {
+  async function switchRuntime(runtime: CodingRuntime, model: OtherChoice | null = null) {
     if (!runtimeControl || runtime === runtimeControl.runtime) return;
+    picked.current = model;
     try {
       await runtimeControl.select(runtime);
-      await then?.();
+      await applyChoice(runtimeControl.chatId, runtime, model);
+      if (model) setOpen(false);
     } catch (error) {
       const message = (error as Error).message;
       // A conversation with history switches through a reviewed handoff instead.
@@ -561,9 +573,10 @@ export function SessionToolbar({
             ) : (
               <>
                 {runtimeControl && (
-                  <RuntimeSwitch current={native ? 'antigravity' : 'opencode'} disabled={using} onSelect={(id) => void switchRuntime(id)} />
+                  <RuntimeSwitch current={peek || runtimeControl.runtime} disabled={using} onSelect={(id) => { setHandoff(null); setNotice(''); setPeek(id === runtimeControl.runtime ? null : id); }} />
                 )}
-                {!ready ? (
+                {peek && !handoff && runtimeControl && <OtherAgent runtime={peek} chatId={runtimeControl.chatId} disabled={using} use={(model) => void switchRuntime(peek, model)} />}
+                {peek || handoff ? null : !ready ? (
                   <div className="quick-empty">
                     <p>
                       {native
@@ -621,7 +634,7 @@ export function SessionToolbar({
                           event.preventDefault();
                           event.currentTarget
                             .closest('.quick-picker')
-                            ?.querySelector<HTMLButtonElement>('[role=option]:not(:disabled)')
+                            ?.querySelector<HTMLButtonElement>('.quick-model-list [role=option]:not(:disabled)')
                             ?.click();
                         }
                       }}
@@ -729,10 +742,7 @@ export function SessionToolbar({
                                   aria-selected={false}
                                   title={m.name}
                                   onClick={() =>
-                                    void switchRuntime(m.runtime, async () => {
-                                      await request('cliRuntime.configure', { runtime: m.runtime, chatId: runtimeControl.chatId, model: m.id });
-                                      setOpen(false);
-                                    })
+                                    void switchRuntime(m.runtime, { id: m.id })
                                   }
                                 >
                                   <span>
@@ -755,14 +765,13 @@ export function SessionToolbar({
                         </button>
                       )}
                     </div>
+                    {(efforts.length > 1 || (!native && current)) && (
+                      <div className="model-facts" aria-label="This model">
+                        <ThinkingLevels levels={efforts} value={native ? nativeEffort?.currentValue || '' : value.variantId || ''} disabled={using} choose={(id) => (native && nativeEffort ? void nativeChoice(nativeEffort, id) : change({ ...value, variantId: id || null }))} />
+                        {!native && current && <ContextMeter used={context?.used ?? null} limit={current.contextLimit || null} />}
+                      </div>
+                    )}
                     <div className="quick-picker-footer">
-                      {(native
-                        ? Boolean(nativeEffort?.values.length)
-                        : Boolean(current?.variants.length)) && (
-                        <button type="button" disabled={using} onClick={() => setStep('thinking')} data-footer="thinking">
-                          Thinking · {thinking}
-                        </button>
-                      )}
                       {!native && (
                         <button type="button" disabled={using} onClick={() => setStep('providers')}>
                           Connect a provider
@@ -797,7 +806,7 @@ export function SessionToolbar({
                 onDone={(runtime, continueTask) => {
                   setHandoff(null);
                   setOpen(false);
-                  runtimeControl.adopt?.(runtime);
+                  void applyChoice(runtimeControl.chatId, runtime, picked.current).catch(() => {}).finally(() => runtimeControl.adopt?.(runtime));
                   if (continueTask) runtimeControl.continueTask?.();
                 }}
               />

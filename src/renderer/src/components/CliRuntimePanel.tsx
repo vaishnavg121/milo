@@ -18,6 +18,8 @@ import { PluginControl } from './PluginControl';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { suggestPlugins } from '../../../shared/pluginCatalog';
 import { modelKeys, type RuntimeControl } from './SessionToolbar';
+import { ContextMeter, PlanLimits, ThinkingLevels, contextOf } from './ModelFacts';
+import { OtherAgent, applyChoice, type OtherChoice } from './OtherAgent';
 import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
 import { AccountFooter, useAccounts } from './AccountPanel';
 import { ReadyDot } from './ReadyDot';
@@ -27,6 +29,7 @@ import { QuestionCard } from './QuestionCard';
 import { AgentEventView } from './AgentEventView';
 import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
+import { ProjectInComposer } from './ProjectPicker';
 import { Sitter } from '../mascot/Sitter';
 import { useReportWork } from '../work';
 import { AgentLogo } from './AgentLogo';
@@ -103,11 +106,14 @@ function CliPicker({
   const runtime = control.runtime as CliRuntimeId;
   const name = runtimeLabel[runtime];
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<'models' | 'effort'>('models');
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<'available' | 'favorites' | 'recent'>('available');
   const [notice, setNotice] = useState('');
   const [handoff, setHandoff] = useState<CodingRuntime | null>(null);
+  /** Another agent whose models are shown; the conversation stays with its own until one is picked. */
+  const [peek, setPeek] = useState<CodingRuntime | null>(null);
+  /** The model picked for the agent that takes over after the handoff is approved. */
+  const picked = useRef<OtherChoice | null>(null);
   const [others, setOthers] = useState<OtherModel[]>([]);
   const [favorites, setFavorites] = useState<string[] | null>(null);
   const [working, setWorking] = useState(false);
@@ -119,7 +125,6 @@ function CliPicker({
   useEffect(() => {
     if (!control.returnFromSettings) return;
     control.returnFromSettings();
-    setStep('models');
     setOpen(true);
   }, [control.returnFromSettings]);
   // This conversation's own account decides whether a model can run; another account's sign-in does not.
@@ -150,10 +155,9 @@ function CliPicker({
   // Keyboard users keep their place: each step focuses its first control (as in the OpenCode picker).
   useEffect(() => {
     if (!open) return;
-    const target = step === 'effort' ? '[role=option][aria-selected=true], [role=option]' : 'input, [role=option], button';
-    const frame = requestAnimationFrame(() => picker.current?.querySelector<HTMLElement>(target)?.focus());
+    const frame = requestAnimationFrame(() => picker.current?.querySelector<HTMLElement>('input, [role=option], button')?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [open, step, Boolean(state?.account.signedIn)]);
+  }, [open, Boolean(state?.account.signedIn)]);
 
   // Search across runtimes: other runtimes' known models (cached lists only; nothing starts).
   useEffect(() => {
@@ -188,11 +192,14 @@ function CliPicker({
       setWorking(false);
     }
   }
-  async function switchTo(target: CodingRuntime, then?: () => Promise<void>) {
+  async function switchTo(target: CodingRuntime, model: OtherChoice | null = null) {
     setNotice('');
+    picked.current = model;
     try {
+      // OpenCode reads its model when its panel opens.
+      if (target === 'opencode') await applyChoice(control.chatId, target, model);
       await control.select(target);
-      await then?.();
+      if (target !== 'opencode') await applyChoice(control.chatId, target, model);
       setOpen(false);
     } catch (e) {
       const message = (e as Error).message;
@@ -224,8 +231,8 @@ function CliPicker({
           onClick={() =>
             void choose({ model: m.id }).then((ok) => {
               if (!ok) return;
-              if (m.efforts.length) setStep('effort');
-              else setOpen(false);
+              // A model that can think harder or less stays in view with its levels.
+              if (!m.efforts.length) setOpen(false);
             })
           }
         >
@@ -267,10 +274,10 @@ function CliPicker({
         disabled={disabled}
         data-unavailable={state?.modelUnavailable || undefined}
         onClick={() => {
-          setStep('models');
           setQuery('');
           setNotice('');
           setHandoff(null);
+          setPeek(null);
           setOpen((v) => !v);
         }}
       >
@@ -281,29 +288,11 @@ function CliPicker({
           anchor={button.current}
           close={() => setOpen(false)}
           title="Choose model"
-          heading={step === 'effort' ? 'Thinking level' : 'Choose model'}
-          back={step === 'effort' ? () => setStep('models') : undefined}
         >
           <div className="quick-picker" ref={picker}>
-            {step === 'effort' && effortModel ? (
-              <div className="quick-efforts" role="listbox" aria-label="Thinking level" onKeyDown={modelKeys}>
-                {[null, ...effortModel.efforts].map((effort) => (
-                  <button
-                    key={effort || 'default'}
-                    type="button"
-                    role="option"
-                    disabled={working}
-                    aria-selected={(state?.effort || null) === effort}
-                    onClick={() => void choose({ effort: effort || undefined }).then((ok) => ok && setOpen(false))}
-                  >
-                    {effort ? cap(effort) : `Default${effortModel.defaultEffort ? ` (${cap(effortModel.defaultEffort)})` : ''}`}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <>
-                <RuntimeSwitch current={runtime} disabled={live} unavailable={control.unavailable} onSelect={(id) => void switchTo(id)} />
-                {!handoff && state?.accountName && isPlanRoute(state.route) && (
+                <RuntimeSwitch current={peek || runtime} disabled={live} unavailable={control.unavailable} onSelect={(id) => { setHandoff(null); setNotice(''); setPeek(id === runtime ? null : id); }} />
+                {peek && !handoff && <OtherAgent runtime={peek} chatId={control.chatId} disabled={live || working} use={(model) => void switchTo(peek, model)} />}
+                {!handoff && !peek && state?.accountName && isPlanRoute(state.route) && (
                   <label className="account-choice">
                     <span>Account</span>
                     <select
@@ -322,7 +311,7 @@ function CliPicker({
                     {state.nativeId && <small>Another account continues with this conversation’s saved history.</small>}
                   </label>
                 )}
-                {handoff ? null : !ready ? (
+                {handoff || peek ? null : !ready ? (
                   <div className="quick-empty">
                     <p role="status">
                       {!state
@@ -349,7 +338,7 @@ function CliPicker({
                       autoFocus
                       className="picker-search-input"
                       aria-label="Search models"
-                      placeholder="Search models in every runtime…"
+                      placeholder="Search all models…"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       onKeyDown={(event) => {
@@ -359,7 +348,7 @@ function CliPicker({
                         } else if (event.key === 'ArrowDown') modelKeys(event);
                         else if (event.key === 'Enter') {
                           event.preventDefault();
-                          event.currentTarget.closest('.quick-picker')?.querySelector<HTMLButtonElement>('[role=option]:not(:disabled)')?.click();
+                          event.currentTarget.closest('.quick-picker')?.querySelector<HTMLButtonElement>('.quick-model-list [role=option]:not(:disabled)')?.click();
                         }
                       }}
                     />
@@ -407,12 +396,7 @@ function CliPicker({
                                 aria-selected={false}
                                 title={`${m.name} · ${m.detail}`}
                                 onClick={() =>
-                                  void switchTo(
-                                    m.runtime,
-                                    m.runtime === 'codex' || m.runtime === 'claude-code' || m.runtime === 'cursor'
-                                      ? async () => void (await request('cliRuntime.configure', { runtime: m.runtime as CliRuntimeId, chatId: control.chatId, model: m.id }))
-                                      : undefined,
-                                  )
+                                  void switchTo(m.runtime, m.runtime === 'opencode' ? { id: m.id.slice(m.id.indexOf('/') + 1), providerId: m.id.split('/')[0] } : { id: m.id })
                                 }
                               >
                                 <span>
@@ -425,18 +409,19 @@ function CliPicker({
                         </div>
                       )}
                     </div>
-                    <div className="quick-picker-footer">
-                      {Boolean(effortModel?.efforts.length) && (
-                        <button type="button" onClick={() => setStep('effort')}>
-                          Thinking · {state?.effort ? cap(state.effort) : 'Default'}
-                        </button>
-                      )}
+                    <div className="model-facts" aria-label="This model">
+                      <ThinkingLevels
+                        levels={effortModel?.efforts.length ? [{ id: '', name: effortModel.defaultEffort ? `Default (${cap(effortModel.defaultEffort)})` : 'Default' }, ...effortModel.efforts.map((e) => ({ id: e, name: cap(e) }))] : []}
+                        value={state?.effort || ''}
+                        disabled={working || live}
+                        choose={(effort) => void choose({ effort: effort || undefined })}
+                      />
+                      <ContextMeter {...contextOf(state?.usage)} />
+                      {state && <PlanLimits runtime={runtime} route={state.route} />}
                     </div>
                   </>
                 )}
-                {!handoff && <AccountFooter runtime={runtime} route={state?.route || 'subscription'} manage={() => { setOpen(false); onConnect(); }} />}
-              </>
-            )}
+                {!handoff && !peek && <AccountFooter runtime={runtime} route={state?.route || 'subscription'} manage={() => { setOpen(false); onConnect(); }} />}
             {notice && <p className="selection-notice" role="status">{notice}</p>}
             {handoff && (
               <HandoffPanel
@@ -446,7 +431,7 @@ function CliPicker({
                 onDone={(next, continueTask) => {
                   setHandoff(null);
                   setOpen(false);
-                  control.adopt?.(next);
+                  void applyChoice(control.chatId, next, picked.current).catch(() => {}).finally(() => control.adopt?.(next));
                   if (continueTask) control.continueTask?.();
                 }}
               />
@@ -665,7 +650,7 @@ export function CliRuntimePanel({
         ))}
         {!archivedMessages.length && !live && (
           <div className="conversation-welcome">
-            <Sitter chatId={control.chatId} size={7} className="milo-host" />
+            <Sitter chatId={control.chatId} home className="milo-host" />
             <h2>Build with Milo</h2>
             <span className="welcome-runtime">
               {name} · {state?.mode === 'work' ? 'Work mode' : 'Chat mode'}
@@ -778,6 +763,7 @@ export function CliRuntimePanel({
           <AutoTextarea aria-label={`${name} draft message`} value={text} onChange={(e) => setText(e.target.value)} placeholder="Draft a message…" />
         </label>
         <div className="composer-bottom">
+          <ProjectInComposer />
           <CliPicker
             state={state}
             control={control}

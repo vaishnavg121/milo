@@ -608,6 +608,7 @@ export const schemas = {
     sendWithEnter: z.boolean().optional(),
     approvalLevel: z.enum(APPROVAL_LEVELS).optional(),
     chatHistoryCollapsed: z.boolean().optional(),
+    miloScene: z.enum(['off', 'subtle', 'full']).optional(),
     themeStudio: themeStudioSchema.optional(),
     workspaceLayout: workspaceLayoutSchema.optional(),
     workspaceTools: z
@@ -667,6 +668,7 @@ export const schemas = {
   'voice.view': empty,
   'voice.download': z.strictObject({ action: z.enum(['start', 'cancel']) }),
   'voice.remove': empty,
+  'voice.warm': empty,
   'voice.start': empty,
   'voice.audio': z.strictObject({ id, pcm: z.instanceof(Uint8Array).refine((d) => d.byteLength <= 2_000_000 && d.byteLength % 2 === 0, 'This is not sound.'), cut: z.number().int().min(0) }),
   'voice.stop': z.strictObject({ id }),

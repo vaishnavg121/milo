@@ -14,14 +14,27 @@ export class VoiceService {
   private child: UtilityProcess | null = null;
   private now: { id: string; heard: VoiceText; stopping: ((r: VoiceText | Error) => void) | null; error: string | null } | null = null;
   private rest: NodeJS.Timeout | null = null;
+  private ready = false;
   constructor(readonly model: VoiceModel, private fork: () => UtilityProcess, private words?: string[], private restMs = REST_MS) {}
 
   /** The microphone is only allowed while the user is speaking to Milo. */
   get listening() {
     return Boolean(this.now);
   }
+  private letGo() {
+    if (this.rest) clearTimeout(this.rest);
+    this.rest = setTimeout(() => this.close(), this.restMs);
+    this.rest.unref?.();
+  }
+  /** Loading takes some seconds, so it begins when the pointer comes to the microphone. */
+  warm() {
+    if (!this.model.ready || this.now) return;
+    this.open();
+    this.letGo();
+  }
   private open() {
     if (this.child) return this.child;
+    this.ready = false;
     const child = (this.child = this.fork());
     child.on('message', (a: VoiceAnswer) => child === this.child && this.heard(a));
     child.on('exit', () => {
@@ -41,6 +54,7 @@ export class VoiceService {
       this.close();
       return this.failed();
     }
+    if (a.kind === 'ready') return void (this.ready = true);
     if (a.id !== this.now?.id) return;
     this.now.heard = { text: a.text, cut: a.cut };
     if (a.last) this.now.stopping?.(this.now.heard);
@@ -64,7 +78,7 @@ export class VoiceService {
     if (this.now?.id !== id) throw Error('This recording has ended.');
     if (this.now.error) throw Error(this.now.error);
     this.tell({ kind: 'audio', id, pcm, cut });
-    return this.now.heard;
+    return { ...this.now.heard, ready: this.ready };
   }
   /** Reads what is left and gives the whole text. */
   async stop(id: string): Promise<VoiceText> {
@@ -87,8 +101,7 @@ export class VoiceService {
       clearTimeout(timer);
       if (this.now === now) {
         this.now = null;
-        this.rest = setTimeout(() => this.close(), this.restMs);
-        this.rest.unref?.();
+        this.letGo();
       }
     }
   }

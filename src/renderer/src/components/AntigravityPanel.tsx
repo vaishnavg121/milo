@@ -10,6 +10,7 @@ import { AutoTextarea } from './AutoTextarea';
 import { SessionToolbar } from './SessionToolbar';
 import { ContextIndicator } from './ContextIndicator';
 import { ConversationMessage } from './ConversationMessage';
+import { ProjectInComposer } from './ProjectPicker';
 import { Sitter } from '../mascot/Sitter';
 import { Button } from './ui';
 export function AntigravityPanel({
@@ -96,7 +97,7 @@ export function AntigravityPanel({
         ))}
       {!archivedMessages.length && !state?.text && (
         <div className="conversation-welcome">
-          <Sitter chatId={control.chatId} size={7} className="milo-host" />
+          <Sitter chatId={control.chatId} home className="milo-host" />
           <h2>Build with Antigravity</h2>
           <p>
             {state?.phase === 'connected'
@@ -168,6 +169,7 @@ export function AntigravityPanel({
           />
         </label>
         <div className="composer-bottom">
+          <ProjectInComposer />
           <SessionToolbar
             value={{ providerId: '', modelId: '', agentId: '', variantId: null }}
             change={() => {}}

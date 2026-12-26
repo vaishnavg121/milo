@@ -364,6 +364,12 @@ export function WorkspaceHub({
   ) : null;
   const counts = git?.repository ? `${git.staged} staged · ${git.unstaged} changed · ${git.untracked} untracked` : '';
 
+  const pluginsReady = hub.plugins.filter((p) => p.state === 'ready').length;
+  const pluginsAsking = hub.plugins.filter((p) => !['ready', 'installed', 'disabled'].includes(p.state)).length;
+  const openProfile = () => {
+    window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'workspace', target: '#project-intelligence', returnToConversation: true } }));
+    if (variant === 'popover') onClose?.();
+  };
   const overview = (
     <>
       {hub.pending.length ? pending : null}
@@ -404,9 +410,9 @@ export function WorkspaceHub({
           <button type="button" className="hub-row" onClick={() => setView('plugins')}>
             <span>
               <span>
-                {hub.plugins.filter((p) => p.state === 'ready').length} ready
-                {hub.plugins.filter((p) => !['ready', 'installed', 'disabled'].includes(p.state)).length ? ` · ${hub.plugins.filter((p) => !['ready', 'installed', 'disabled'].includes(p.state)).length} need attention` : ''}
-                {hub.pluginCalls.some((c) => c.status === 'running') ? ' · a tool is running' : ''}
+                {pluginsReady ? `${pluginsReady} ready to use` : `${hub.plugins.length} installed, not ready yet`}
+                {pluginsAsking ? ` · ${pluginsAsking} need${pluginsAsking === 1 ? 's' : ''} your attention` : ''}
+                {hub.pluginCalls.some((c) => c.status === 'running') ? ' · one is working' : ''}
               </span>
               <small>{hub.plugins.map((p) => p.name).join(', ')}</small>
             </span>
@@ -417,29 +423,34 @@ export function WorkspaceHub({
           </p>
         )}
       </Section>
-      <Section label="Project" title="Project">
-        {hub.project ? (
-          <>
-            {hub.project.facts.length ? (
-              <ul className="hub-facts">
-                {hub.project.facts.slice(0, variant === 'popover' ? 4 : 10).map((f) => (
-                  <li key={f}>{f.replace(/^- /, '')}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">No project profile yet (Settings → Workspace → Project intelligence).</p>
-            )}
-            {hub.project.freshness === 'stale' && <p className="muted">The profile is out of date: a manifest changed since it was made.</p>}
-          </>
-        ) : (
-          <p className="muted">{noProject ? 'No project selected. Select a project to see its facts.' : 'Open a folder to see project facts.'}</p>
-        )}
-        <p className="muted hub-usage">
-          {hub.usage
-            ? `Context: ${hub.usage.inputTokens?.toLocaleString('en-US') ?? '?'} in / ${hub.usage.outputTokens?.toLocaleString('en-US') ?? '?'} out tokens${hub.usage.contextWindow ? ` of a ${hub.usage.contextWindow.toLocaleString('en-US')}-token window` : ''} (${hub.usage.source}).`
-            : 'Token use and quota: not reported for this conversation.'}
-        </p>
-      </Section>
+      {hub.project && (
+        <Section label="Project" title="Project">
+          {hub.project.facts.length ? (
+            <ul className="hub-facts">
+              {hub.project.facts.slice(0, variant === 'popover' ? 4 : 10).map((f) => (
+                <li key={f}>{f.replace(/^- /, '')}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">
+              Milo can look through this project once and tell every agent what it is made of.{' '}
+              <button type="button" className="hub-link" onClick={openProfile}>Describe this project</button>
+            </p>
+          )}
+          {hub.project.facts.length > 0 && hub.project.freshness === 'stale' && (
+            <p className="muted">
+              The project has changed since this was written. <button type="button" className="hub-link" onClick={openProfile}>Update it</button>
+            </p>
+          )}
+        </Section>
+      )}
+      {hub.usage && (
+        <Section label="Usage" title="This conversation">
+          <p className="muted hub-usage">
+            {`${hub.usage.inputTokens?.toLocaleString('en-US') ?? 'An unknown number of'} tokens read, ${hub.usage.outputTokens?.toLocaleString('en-US') ?? 'an unknown number'} written${hub.usage.contextWindow ? `. The model can hold ${hub.usage.contextWindow.toLocaleString('en-US')}` : ''}.`}
+          </p>
+        </Section>
+      )}
     </>
   );
 

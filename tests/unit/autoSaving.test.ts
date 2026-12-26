@@ -196,6 +196,39 @@ test('models are tried once on the tiny task, the costliest never, and the free 
   }
 });
 
+test('in Discuss first nobody but the primary agent works before the yes to the plan', async () => {
+  const tryouts = await mkdtemp(path.join(os.tmpdir(), 'milo-tryouts-'));
+  const roles: string[] = [];
+  const f = await autoFixture((t) => {
+    const tried = /Build a very small web page/.test(t.text);
+    roles.push(tried ? 'tryout' : t.role);
+    if (tried) return 'no';
+    if (/# Now: (start the talk|answer the user)/.test(t.text)) return json({ message: 'I would make it calm.', questions: [{ question: 'Who uses it?', options: ['Friends'] }], ready: false });
+    if (/# Now: (plan|give the plan)/.test(t.text)) return json({ summary: 'S', design: 'Blue #2244aa.', features: ['Shows a page'], acceptance: ['It opens'], steps: [step('one')], prompt: 'PROMPT' });
+    if (/look at the whole product/.test(t.text)) return json({ verdict: 'good', reason: 'Fine.' });
+    return t.role === 'lead' ? lead(t, 'one') : t.role === 'tester' ? works : pass(t);
+  }, null, { tryouts });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false, discuss: true });
+    assert.equal((await f.until('needs-you')).awaiting, 'reply');
+    f.auto.say(f.chatId, 'Friends. And make it blue.');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal((await f.until('needs-you')).awaiting, 'reply', 'an answer goes on with the talk');
+    f.auto.next(f.chatId);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal((await f.until('needs-you')).awaiting, 'approval');
+    assert.deepEqual([...new Set(roles)], ['lead']);
+    f.auto.next(f.chatId);
+    await new Promise((r) => setTimeout(r, 20));
+    const run = await f.until('finished', 'paused', 'needs-you');
+    assert.equal(run.status, 'finished', run.note);
+    assert.ok(roles.includes('tryout') && roles.indexOf('tryout') < roles.indexOf('worker'), 'the small tests come before the first step');
+  } finally {
+    await f.close();
+    await rm(tryouts, { recursive: true, force: true });
+  }
+});
+
 test('work starts when two good free models are known; the others are tested beside it and say why they failed', async () => {
   const tryouts = await mkdtemp(path.join(os.tmpdir(), 'milo-tryouts-'));
   const f = await autoFixture((t) => (t.role === 'lead' ? lead(t, 'one') : t.role === 'tester' ? works : pass(t)), null, { tryouts });

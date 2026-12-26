@@ -87,6 +87,8 @@ export type Preferences = {
   /** v0.11.0: how often every agent stops for approval in Work mode. */
   approvalLevel?: import('./approvalLevels').ApprovalLevel;
   chatHistoryCollapsed?: boolean;
+  /** The pixel landscape behind Milo mode; without a choice it is `subtle`. */
+  miloScene?: 'off' | 'subtle' | 'full';
   themeStudio?: ThemeStudio;
   workspaceLayout?: WorkspaceLayout;
   workspaceTools?: { editorFontSize: number; terminalFontSize: number; wordWrap: boolean };

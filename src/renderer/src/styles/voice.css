@@ -1,6 +1,5 @@
 /* The microphone in every message box, and the download it needs once. */
 .voice-button {
-  --level: 0;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -38,11 +37,6 @@
   background: var(--tertiary-container);
   color: var(--on-tertiary-container);
 }
-.voice-button.is-on {
-  /* The ring grows with the voice, so it is plain that Milo hears it. */
-  box-shadow: 0 0 0 calc(var(--level) * 7px) color-mix(in srgb, var(--tertiary-container) 55%, transparent);
-  transition: box-shadow 0.12s linear;
-}
 .voice-mark {
   display: grid;
   place-items: center;
@@ -50,21 +44,34 @@
 .voice-words {
   font-variant-numeric: tabular-nums;
 }
-.voice-bars {
+.voice-wave {
   display: flex;
   align-items: center;
-  gap: 3px;
-  height: 18px;
+  gap: 2px;
+  height: 22px;
 }
-.voice-bars i {
-  width: 3px;
-  height: calc(5px + var(--level) * 13px);
+.voice-wave i {
+  width: 2.5px;
+  height: 22px;
   border-radius: 2px;
   background: currentColor;
-  transition: height 0.12s linear;
+  transform: scaleY(calc(0.14 + min(var(--h), 1) * 0.86));
+  transition: transform 0.12s linear;
 }
-.voice-bars i:nth-child(odd) {
-  height: calc(4px + var(--level) * 7px);
+/* The message box listens: its edge glows as loud as the voice. */
+form[data-voice='on'] {
+  --voice: 0;
+}
+form[data-voice='on']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 45%, transparent);
+  opacity: calc(0.35 + var(--voice) * 0.65);
+  pointer-events: none;
+  transition: opacity 0.12s linear;
 }
 /* The microphone takes the free space, so Send stands right beside it. */
 #root :is(.composer-bottom, .composer-toolbar) > .voice-button + .button {
@@ -102,13 +109,15 @@
     clip-path: inset(50%);
   }
   .voice-button:is(.is-on, .is-ending) {
-    padding: 0;
+    padding: 0 8px;
+  }
+  .voice-wave i:nth-child(n + 9) {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .voice-button,
-  .voice-button.is-on,
-  .voice-bars i {
+  .voice-wave i {
     transition: none;
   }
 }
