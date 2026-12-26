@@ -6,7 +6,6 @@
 - Give steps that bring parts together to a stronger model.
 - Keep what Milo learned about a project after every step and when he is paused, not only at the end.
 - Count Codex's tokens once. A long conversation with the primary agent showed far too many.
-- Read PDF files on Windows.
 
 ## 0.11.0-stage-a.15
 
