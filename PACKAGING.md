@@ -34,6 +34,12 @@ These artifacts are **unsigned** development builds. No signing certificate was 
 
 To check a package, run `tests/desktop/files.spec.ts` against its executable.
 
+## Voice typing
+
+`src/main/voice` turns speech into text in an Electron utility process of its own (`out/main/voice.js`) with sherpa-onnx-node (Apache-2.0). Its platform package (`sherpa-onnx-win-x64`) holds a native module and the DLLs it needs, so all of it is unpacked outside ASAR. The speech model, NVIDIA Parakeet TDT 0.6B v2 (CC BY 4.0), is not in the installer: Milo downloads it when the user asks for it, from one fixed revision, and compares every file with its checksum (`model.ts`). It lives in `voice` in the user data folder.
+
+`tests/desktop/voice.spec.ts` uses a stand-in for the download and the words. With `MILO_VOICE_MODEL` (the model's folder) and `MILO_VOICE_SOUND` (a 48 kHz WAV file of speech) it runs the real recognizer. Run that against a package too, because a missing DLL shows only there.
+
 ## Native terminal binaries
 
 node-pty 1.1.0 ships Windows x64 Node-API ConPTY binaries. `pnpm native:verify` loads the actual binding under Electron (ABI 150 / Node-API 10 here) and checks its bundled ConPTY DLL. Sessions explicitly use that DLL to handle rapid close/shutdown reliably. `pnpm build` requires this check; initial dependency installation may defer it if Electron's separate runtime download is still missing. node-pty runtime files, binaries, DLLs, and helpers are unpacked outside ASAR. Monaco workers and fonts are compiled as local renderer assets. The packaged journey exercises actual editing, worker startup, PowerShell I/O, resizing, child-process cleanup, and immediate shutdown without a dev server.

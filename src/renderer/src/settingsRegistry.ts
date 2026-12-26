@@ -11,6 +11,7 @@ export const settingsSections = [
 ] as const;
 export type SettingsSection = (typeof settingsSections)[number][0];
 export const settingsRegistry = [
+  {section:'general',label:'Voice typing',keywords:'voice speech microphone dictation transcribe speak talk parakeet',selector:'#voice-typing'},
   {section:'accounts',label:'Connections',keywords:'accounts API key profiles authentication onboarding',selector:'#connection-management'},
   {section:'usage',label:'Provider usage & limits',keywords:'quota context retry billing recovery fallback',selector:'#provider-usage'},
   {section:'about',label:'About & Legal',keywords:'licenses privacy policy terms provider troubleshooting version updates',selector:'#provider-information'},

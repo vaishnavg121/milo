@@ -19,6 +19,8 @@
 - Drop pictures from a web page and files from a mail or chat app straight into Milo. Before, only files from a folder worked, and the others gave "Invalid dropped files".
 - Say in the message box which file could not be taken and why. The note goes away by itself.
 - Let text that you drag into the message box land there.
+- Speak your messages in Chat, Work and Milo mode: click the microphone in the message box or press Ctrl+Shift+M. The words appear while you speak, at the cursor, and you can correct them before you send. Sending while you speak waits for the last words.
+- Voice typing is free and runs on this computer. It needs one download of 661 MB, which can be paused, and understands English. What you say is neither sent anywhere nor saved.
 
 ## 0.11.0-stage-a.17
 
