@@ -1,13 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Check, Circle, CircleAlert, Gauge, GitCommitHorizontal, Globe, Layers, ListChecks, LoaderCircle, MessagesSquare, Minus, Package, Pause, Play, SlidersHorizontal, Square, Users, X, Zap } from 'lucide-react';
-import { AUTO_AGENTS, AUTO_BUDGET, autoLabel, type AutoAgent, type AutoPick, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
+import { AUTO_AGENTS, AUTO_BUDGET, autoLabel, type AutoAgent, type AutoPick, type AutoPart, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
 import type { Message } from '../../../shared/contracts';
 import type { CliRoute } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
 import { AttachmentTray, dropped, pasted, pastedFiles } from './AttachmentTray';
 import { LiveBoard, Logins, Usage } from './AutoLive';
-import { standOf, stepsOf, timeIn, timeOn } from '../../../shared/autoProgress';
+import { partNow, partOfStep, standOf, stepsOf, timeIn, timeOn, wayOf } from '../../../shared/autoProgress';
 import { ProjectClock } from './ProjectClock';
+import { NOW, WaySoFar } from './WaySoFar';
+import { PixelIcon } from '../mascot/PixelIcon';
 import { useOnStage } from './AutoPopups';
 import { AutoControls } from './AutoControls';
 import { AutoTextarea } from './AutoTextarea';
@@ -71,6 +73,8 @@ function kept(): Answers | null {
     return null;
   }
 }
+/** Building, repairing and polishing are kept apart in the list of steps. */
+const GROUP: Record<AutoPart, string> = { discuss: '', plan: '', build: 'Build', repair: 'Repair', polish: 'Polish', test: 'Final test' };
 /** What an agent's work is called on the stage. */
 const TITLE: Record<AutoRun['phase'], string> = { discuss: 'Your project', plan: 'The plan', work: 'The project', check: 'The checks', review: 'The review', polish: 'The whole product', test: 'The final test', finish: 'The result' };
 
@@ -294,14 +298,16 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       id: `${l.chatId}${l.stepId || ''}`, runtime: l.runtime, who: l.who, title: l.role === 'tryout' ? 'A small test' : stepOf(l.stepId)?.title || TITLE[run.phase], doing: l.doing || 'Thinking', role: l.role, chatId: l.chatId,
     }));
   const waits = run.steps.filter((s) => s.kind === 'build' && s.status === 'waiting').length;
-  const phase = run.phase === 'work' && jobs.length ? `${jobs.length === 1 ? 'One agent' : `${jobs.length} agents`} at work${waits ? `, ${waits} piece${waits === 1 ? '' : 's'} waiting` : ''}` : PHASE[run.phase];
+  const part = partNow(run);
+  const reason = part === 'repair' ? wayOf(run).at(-1)?.why : '';
+  const phase = run.phase === 'work' && jobs.length ? `${jobs.length === 1 ? 'One agent' : `${jobs.length} agents`} at work${waits ? `, ${waits} piece${waits === 1 ? '' : 's'} waiting` : ''}` : run.phase === 'plan' && part === 'repair' ? 'The primary agent plans the repair' : PHASE[run.phase];
   const building = stepsOf(run).filter((s) => s.status === 'working');
   const head = (
     <div className={`auto-status is-${run.status}`} role="status">
       <div>
-        <strong>{run.awaiting && run.status === 'needs-you' ? 'Your turn' : STATUS[run.status]}</strong>
+        <strong>{run.status === 'working' ? <><PixelIcon name={part} size={22} />{NOW[part]}</> : run.awaiting && run.status === 'needs-you' ? 'Your turn' : STATUS[run.status]}</strong>
         <span title={run.status === 'working' ? undefined : run.note}>
-          {run.status === 'working' ? phase : run.note}
+          {run.status === 'working' ? [reason, phase].filter(Boolean).join('. ') : run.note}
           {run.status === 'waiting' && run.until && <small>{` Next try ${day(run.until)}. Keep Milo open.`}</small>}
         </span>
         <span className="auto-clock">
@@ -355,12 +361,13 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           <Team view={view} run={run} openChat={openChat} />
           <Usage chatId={chatId} run={run} act={act} />
           {run.looked && <Looks chatId={chatId} at={run.looked} open={openPage} />}
+          <WaySoFar run={run} />
           {run.approved !== undefined || !run.options.discuss || run.steps.length > 0 ? (
             <section className="auto-progress">
               <h3>Steps</h3>
               {run.steps.length ? (
                 <ol className="auto-steps">
-                  {run.steps.filter((s) => s.status !== 'replaced' || s.attempts.length).map((s) => <Step key={s.id} step={s} skills={<StepSkills run={run} ids={s.skills} />} current={s.status === 'working' && run.status === 'working'} openChat={openChat} />)}
+                  {run.steps.filter((s) => s.status !== 'replaced' || s.attempts.length).map((s, i, all) => <Step key={s.id} step={s} group={i && partOfStep(run, all[i - 1]) === partOfStep(run, s) ? '' : GROUP[partOfStep(run, s)]} skills={<StepSkills run={run} ids={s.skills} />} current={s.status === 'working' && run.status === 'working'} openChat={openChat} />)}
                 </ol>
               ) : (
                 <p className="auto-quiet">The plan appears here.</p>
@@ -691,9 +698,11 @@ function Looks({ chatId, at, open }: { chatId: string; at: string; open: () => v
 const ICON = { waiting: Circle, working: LoaderCircle, done: Check, failed: CircleAlert, replaced: Minus };
 const WORD = { waiting: 'Not started', working: 'In progress', done: 'Done', failed: 'Not solved', replaced: 'Planned differently' };
 
-function Step({ step, skills, current, openChat }: { step: AutoStep; skills: React.ReactNode; current: boolean; openChat: (id: string) => void }) {
+function Step({ step, group, skills, current, openChat }: { step: AutoStep; /** The first of its kind names what follows. */ group: string; skills: React.ReactNode; current: boolean; openChat: (id: string) => void }) {
   const Icon = ICON[step.status];
   return (
+    <>
+      {group && <li className="auto-group">{group}</li>}
     <li className={`auto-step is-${step.status}${current ? ' is-current' : ''}`}>
       <Icon size={15} aria-label={WORD[step.status]} />
       <details open={current || step.status === 'failed' || undefined}>
@@ -727,6 +736,7 @@ function Step({ step, skills, current, openChat }: { step: AutoStep; skills: Rea
         {!step.attempts.length && <p>{step.goal}</p>}
       </details>
     </li>
+    </>
   );
 }
 

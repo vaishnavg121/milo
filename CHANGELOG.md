@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0-stage-a.18
+
+- See what Milo does now at the top: Building, Repairing, Polishing or Testing, and why. The row of stages at the bottom is gone.
+- Follow the way so far at the side: what really happened, one line after another, with its time. It never jumps back.
+- Keep building, repairing and polishing apart. Work after a failed test is called repairing and counted on its own, also in the list of steps.
+
 ## 0.11.0-stage-a.17
 
 - Send with Enter in every message box, also for Codex, Claude Code, Cursor and in Milo mode, where it did nothing or only made a new line. Shift+Enter makes a new line. You can still switch it off in Settings.

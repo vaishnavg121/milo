@@ -154,7 +154,9 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await expect(page.getByRole('region', { name: 'How it looks' }).getByRole('img')).toHaveCount(2, { timeout: 40_000 });
     await shot('auto-browser');
     await expect(status).toContainText('Finished', { timeout: 60_000 });
-    await expect(page.getByLabel('Stages').getByText('Ready')).toBeVisible();
+    // Beside the open browser there is no room for it on the stage; Progress always has it.
+    if (!(await team.isVisible())) await page.getByRole('button', { name: 'Progress', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'The way so far' }).first().getByText('Ready to try')).toBeVisible();
     if (await page.getByRole('button', { name: 'Conversation', exact: true }).isVisible()) await page.getByRole('button', { name: 'Conversation', exact: true }).click();
     await expect(page.getByText('The prototype is ready for you to try.')).toBeInViewport();
     await shot('auto-done');
@@ -210,7 +212,7 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     await shot(page, 'auto-start');
     await answer(page, 'Quick');
     const status = page.locator('.auto-status');
-    await expect(status).toContainText('Working');
+    await expect(status).toContainText(/Planning|Building|Repairing|Polishing|Testing/);
     await page.getByRole('button', { name: 'Progress', exact: true }).click();
     const side = page.getByRole('complementary', { name: 'Progress' });
     await expect(side.getByText(/No Jev key is saved/)).toBeVisible();
@@ -248,7 +250,7 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     delay(4000);
     await page.getByLabel('Message to Milo').fill('Please also round to cents.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(status).toContainText('Working');
+    await expect(status).toContainText(/Planning|Building|Repairing|Polishing|Testing/);
     await closeMilo(app);
     delay(100);
     ({ app, page } = await start());

@@ -232,6 +232,10 @@ export type AutoAttempt = {
   /** The user did it, with or without the agent. */
   byUser?: boolean;
 };
+/** What the work on a project is about. Repairing follows a test that found something; it is not building again. */
+export type AutoPart = 'discuss' | 'plan' | 'build' | 'repair' | 'polish' | 'test';
+/** One stretch of the way so far. The last one, without an end, is what happens now. */
+export type AutoStretch = { part: AutoPart; from: string; to?: string; why?: string };
 export type AutoStep = {
   id: string;
   title: string;
@@ -239,6 +243,8 @@ export type AutoStep = {
   difficulty: 'easy' | 'normal' | 'hard';
   checks: AutoCheck[];
   kind: 'build' | 'test';
+  /** Missing in projects of an earlier version. */
+  part?: 'build' | 'repair' | 'polish';
   files?: string[];
   /** Steps that have to be finished first. Missing in projects of an earlier version: all before it. */
   after?: string[];
@@ -364,6 +370,8 @@ export type AutoRun = {
   /** When a waiting run tries again. */
   until: string | null;
   phase: AutoPhase;
+  /** What really happened so far, in order. It only grows. */
+  way?: AutoStretch[];
   startedAt: string;
   updatedAt: string;
   lead: (AutoPick & { chatId: string; contextPercent: number | null; /** This lead already knows the plan. */ briefed: boolean }) | null;
