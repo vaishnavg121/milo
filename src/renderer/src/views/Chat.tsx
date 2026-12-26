@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import {
+import { ArrowLeft,
   MoreHorizontal,
   Pin,
   PinOff,
@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   Users,
 } from 'lucide-react';
+import { useWork } from '../work';
 import { RightDock, type DockTab } from '../components/RightDock';
 import { SideChatPanel, askSideChat } from '../components/SideChatPanel';
 import { AskSideSelection } from '../components/AskSideSelection';
@@ -71,6 +72,11 @@ export function ChatView({
   // The right-hand panel (Side Chat, Workspace Hub): open state and tab are remembered.
   const panelPref = data.preferences.rightPanel;
   const [panel, setPanel] = useState<{ open: boolean; tab: DockTab }>({ open: Boolean(panelPref?.open), tab: panelPref?.tab || 'side' });
+  // Folded, the panel is a pill below the conversation and goes on with its work. `auto`: only until there is room again.
+  const [fold, setFold] = useState<{ on: boolean; auto: boolean }>(() => ({ on: false, auto: false }));
+  const [sideId, setSideId] = useState('');
+  const [sideNews, setSideNews] = useState(false);
+  const sideWork = useWork(sideId);
   const [mainRuntime, setMainRuntime] = useState('opencode');
   const [attention, setAttention] = useState(0);
   // The conversation area, for the "Ask Side Chat" selection action.
@@ -103,7 +109,21 @@ export function ChatView({
     setPanel(next);
     void request('preferences.update', { rightPanel: { open: next.open, tab: next.tab, width: data.preferences.rightPanel?.width || 420 } }).catch(() => {});
   };
-  const togglePanel = (tab: DockTab) => showPanel(panel.open && panel.tab === tab ? { open: false, tab } : { open: true, tab });
+  const unfold = () => {
+    setFold({ on: false, auto: false });
+    setSideNews(false);
+  };
+  const togglePanel = (tab: DockTab) => {
+    if (panel.open && panel.tab === tab && fold.on) return unfold();
+    unfold();
+    showPanel(panel.open && panel.tab === tab ? { open: false, tab } : { open: true, tab });
+  };
+  // An answer that arrives while the panel is folded.
+  const sideWorked = useRef(false);
+  useEffect(() => {
+    if (sideWorked.current && !sideWork && fold.on) setSideNews(true);
+    sideWorked.current = Boolean(sideWork);
+  }, [sideWork, fold.on]);
   useEffect(() => {
     let live = true;
     void request('runtime.get', { chatId: id }).then((r) => live && setMainRuntime(r)).catch(() => {});
@@ -218,7 +238,7 @@ export function ChatView({
   const agentChat = messages.some((m) => m.agentId);
   return (
     <div
-      className={`chat-layout clean-conversation${panel.open ? ' has-right-dock' : ''}`}
+      className={`chat-layout clean-conversation${panel.open ? ` has-right-dock${fold.on ? ' is-folded' : ''}` : ''}`}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         if (useAI || chat.agentSessionId) return;
@@ -238,6 +258,7 @@ export function ChatView({
         <AskSideSelection
           root={viewEl}
           onAsk={(excerpt, source) => {
+            unfold();
             if (!(panel.open && panel.tab === 'side')) showPanel({ open: true, tab: 'side' });
             askSideChat({ parentId: id, excerpt, source });
           }}
@@ -291,7 +312,11 @@ export function ChatView({
             >
               Work
             </Button>
-            {!auto.view?.parent && (
+            {auto.view?.parent ? (
+              <Button aria-pressed={false} title="Back to Milo and the whole project" onClick={() => opened(auto.view!.parent!)}>
+                Milo
+              </Button>
+            ) : (
               <Button
                 disabled={busy}
                 aria-pressed={auto.open}
@@ -306,7 +331,7 @@ export function ChatView({
             <IconButton
               label="Side chat"
               title="Side chat (Ctrl+Shift+J): ask another agent about this conversation"
-              aria-pressed={panel.open && panel.tab === 'side'}
+              aria-pressed={panel.open && !fold.on && panel.tab === 'side'}
               className="toolbar-panel-button"
               onClick={() => togglePanel('side')}
             >
@@ -427,8 +452,8 @@ export function ChatView({
         )}
         {auto.view?.parent && (
           <p className="auto-parent">
-            One agent’s conversation in a Milo project.
-            <Button onClick={() => opened(auto.view!.parent!)}>Back to the project</Button>
+            <Button variant="primary" onClick={() => opened(auto.view!.parent!)}><ArrowLeft size={15} aria-hidden="true" /> Back to Milo</Button>
+            This agent works for Milo. You can read along and write to it here.
           </p>
         )}
         {auto.open ? (
@@ -568,6 +593,7 @@ export function ChatView({
             onClose={() => closeHub()}
             onOpenFull={() => {
               setHubOpen(false);
+              unfold();
               showPanel({ open: true, tab: 'hub' });
             }}
           />
@@ -581,11 +607,21 @@ export function ChatView({
             ['hub', 'Workspace Hub'],
           ]}
           attention={{ hub: attention }}
+          folded={fold.on}
+          work={panel.tab === 'side' ? sideWork : null}
+          news={panel.tab === 'side' && sideNews}
+          onFold={(on, auto = false) => {
+            // Width that comes back opens again only what the missing width had folded.
+            if (auto && !on && !fold.auto) return;
+            if (auto && on && fold.on) return;
+            if (on) setFold({ on, auto });
+            else unfold();
+          }}
           onTab={(tab) => showPanel({ open: true, tab })}
           onClose={() => showPanel({ open: false, tab: panel.tab })}
         >
           {panel.tab === 'side' ? (
-            <SideChatPanel parentId={id} mainLabel={runtimeLabel[mainRuntime as 'codex'] || 'OpenCode'} openSettings={openSettings} openFull={opened} />
+            <SideChatPanel parentId={id} mainLabel={runtimeLabel[mainRuntime as 'codex'] || 'OpenCode'} openSettings={openSettings} openFull={opened} onActive={setSideId} />
           ) : (
             <WorkspaceHub variant="full" chatId={id} openTool={openTool} openChat={opened} onAttention={setAttention} />
           )}

@@ -52,6 +52,7 @@ test('skills: found while talking, read and switched in the plan, given to the r
     await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
     await page.getByRole('button', { name: 'Work', exact: true }).click();
     await page.getByRole('button', { name: 'Milo', exact: true }).click();
+    await expect(page.getByLabel('Look online for skills that fit')).toHaveValue('on');
     await page.getByLabel('Project statement').fill('A tip calculator for a table of friends, with skills.');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     const ask = page.getByRole('dialog');

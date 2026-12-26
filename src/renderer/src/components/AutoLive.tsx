@@ -6,7 +6,7 @@ import { AgentCard } from './AgentCard';
 import { MoreMenu } from './MoreMenu';
 import { Button, Dialog } from './ui';
 
-type Act = (work: () => Promise<AutoView>) => Promise<boolean>;
+export type Act = (work: () => Promise<AutoView>) => Promise<boolean>;
 const ROLE: Record<AutoLive['role'], string> = { lead: 'Primary agent', worker: 'Builder', tester: 'Tester', tryout: 'Small test' };
 const COST = ['Free', 'Low cost', 'Moderate cost', 'High cost', 'Last resort'];
 
@@ -30,7 +30,7 @@ export function LiveBoard({ chatId, view, run, act, openChat }: { chatId: string
           <AgentCard
             key={l.chatId} pill
             runtime={l.runtime} role={ROLE[l.role]} who={l.who} busy startedAt={l.startedAt} doing={l.doing || 'Thinking'} before={l.before} files={l.files} contextPercent={l.contextPercent}
-            task={s ? `${s.kind === 'build' ? `Step ${build.indexOf(s) + 1}: ` : ''}${s.title}` : l.role === 'lead' ? leadTask(run) : 'Milo tests each model once'}
+            task={s ? `${s.kind === 'build' ? `Step ${build.indexOf(s) + 1}: ` : ''}${s.title}` : l.role === 'lead' ? leadTask(run) : l.role === 'tester' ? 'The final test' : 'Milo tests each model once'}
             tags={[pick?.cost !== undefined ? COST[pick.cost] : '', s?.place ? 'Own copy' : ''].filter(Boolean)}
             guide={l.role === 'tryout' ? undefined : (text) => act(() => request('auto.guide', { chatId, agent: l.chatId, text }))}
           >
@@ -74,7 +74,7 @@ const leadTask = (run: AutoRun) => {
 };
 
 /** The user's own choice for one step, or for the primary agent. */
-function ChooseModel({ chatId, step, act, close }: { chatId: string; step: AutoStep | null; act: Act; close: () => void }) {
+export function ChooseModel({ chatId, step, act, close }: { chatId: string; step: AutoStep | null; act: Act; close: () => void }) {
   const [all, setAll] = useState<AutoChoice[] | null>(null);
   const [error, setError] = useState('');
   const [effort, setEffort] = useState<Record<string, string>>({});

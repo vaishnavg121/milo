@@ -302,12 +302,15 @@ function Desktop() {
         <i />
         <i />
       </div>
+      {/* Milo's landscape is drawn here, behind everything. */}
+      <div className="milo-scene" aria-hidden="true" />
       <Shell
         openSidebarSettings={()=>{setPickerSettings(null);setSettingsSection('general');setRoute({page:'settings'});}}
         route={route}
         navigate={(next) => (next.page === 'home' ? openConversation() : setRoute(next))}
         newChat={() => newChat()}
         search={() => setSearch(true)}
+        news={<AutoPopups open={(id, team) => { if (!team) void request('auto.open', { chatId: id, open: true }); setRoute({ page: 'chat', id }); }} />}
       />
       {!data.preferences.sidebarCollapsed && (
         <ResizeHandle
@@ -475,7 +478,6 @@ function Desktop() {
         />
       )}
       {search && <SearchDialog close={() => setSearch(false)} navigate={setRoute} />}
-      <AutoPopups open={(id, team) => { if (!team) void request('auto.open', { chatId: id, open: true }); setRoute({ page: 'chat', id }); }} />
     </div>
   );
 }

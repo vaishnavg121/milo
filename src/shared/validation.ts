@@ -67,7 +67,8 @@ const name = z
   .refine((s) => !/[\x00-\x1f]/.test(s), 'Control characters are not allowed.');
 const description = z.string().trim().max(4000);
 const empty = z.undefined();
-const previewId = z.string().max(60).regex(/^browser(?::[a-f0-9-]{36})?$/);
+/** `project-`: the tab for a page that agents built. */
+const previewId = z.string().max(60).regex(/^browser(?::(?:project-)?[a-f0-9-]{36})?$/);
 const projectId = id.nullable();
 export const themeStudioSchema = z.strictObject({
   version: z.union([z.literal(1), z.literal(2)]),

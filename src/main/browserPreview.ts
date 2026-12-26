@@ -124,6 +124,8 @@ export class BrowserPreview {
     wc.on('page-title-updated',()=>this.remember(id));
     wc.on('page-favicon-updated',(_event,icons)=>void this.favicon(tab,icons));
     view.setVisible(false);
+    // The address of a project's page is only good while Milo serves it, and its tab never shows other sites.
+    if(id.startsWith(PROJECT_TAB)){if(home)tab.error='Milo no longer shows this page. Open it again from your project in Milo mode.';return tab;}
     const saved=this.options.restore?.()!==false ? this.records().find(t=>t.id===id) : undefined;
     const safe=saved ? restorableBrowserURL(saved.url) : null;
     if(safe)wc.setZoomFactor(Math.max(.5,Math.min(2.5,saved!.zoom||1)));
@@ -167,6 +169,8 @@ export class BrowserPreview {
   }
   /** `project`: the tab for a page that agents built, with a session of its own. */
   create(home = true, project = false) { const id=`${project ? PROJECT_TAB : 'browser:'}${randomUUID()}`;this.ensure(id,home);return this.state(id); }
+  /** Whether the person clicked or typed in this page a moment ago: then it is not loaded again under their hands. */
+  inUse(id: string) { return Date.now()-(this.tabs.get(id)?.touched||0)<20_000; }
   list() { return [...this.tabs.keys()].map(id=>this.state(id)); }
   httpApproved(id: string | undefined,url:string) {return !!id&&!!this.tabs.get(id)?.httpOrigins.has(new URL(url).origin);}
   navigate(id:string,url:string) {

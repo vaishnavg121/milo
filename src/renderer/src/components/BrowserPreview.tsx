@@ -59,7 +59,7 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
             update();
           }
         })
-        .catch(() => {});
+        .catch((e) => live && setError((e as Error).message));
     }, 600);
     window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
