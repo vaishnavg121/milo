@@ -485,7 +485,7 @@ export class AgentService {
       ...sessionRules(rules),
       ...(mode === 'chat' ? [{ action: '*', resource: '*', effect: 'deny' as const }] : []),
       ...pluginRules(this.offered.get(sessionId) || [], mode),
-      ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).slice(-20)),
+      ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).slice(-60)),
     ];
   }
   /** The plugin servers each session may use, as prepared for its latest message. */
@@ -777,6 +777,12 @@ export class AgentService {
     this.model(session.providerId, session.modelId, session.agentId, session.variantId);
     const failed = await this.preparePlugins(client, session, preparation.signal);
     preparation.signal.throwIfAborted();
+    if (attachmentIds.length && !this.attachments) throw Error('Attachments are unavailable.');
+    const able = this.modelCatalogue.get(session.providerId, session.modelId)?.capabilities;
+    const attached = (attachmentIds.length && (await this.attachments?.promptFiles(session.chatId, attachmentIds, able?.input || [], able?.tools !== false))) || { files: [], refs: [], allowed: [] };
+    preparation.signal.throwIfAborted();
+    // Before the rules are sent: they let the agent open Milo's copies.
+    HandoffService.readable(this.repo, session.chatId, attached.allowed);
     await client.session.update({
       sessionID: session.remoteId,
       permissions: this.rulesFor(session.id, [
@@ -785,12 +791,6 @@ export class AgentService {
       ]),
     });
     preparation.signal.throwIfAborted();
-    if (attachmentIds.length && !this.attachments) throw Error('Attachments are unavailable.');
-    const attached = (await this.attachments?.promptFiles(
-      session.chatId,
-      attachmentIds,
-      this.modelCatalogue.get(session.providerId, session.modelId)?.capabilities.input || [],
-    )) || { files: [], refs: [] };
     const reminder = (await this.remind?.(session.chatId, session.workspaceId, HandoffService.consume(this.repo, session.chatId, 'opencode')).catch(() => null)) || null;
     preparation.signal.throwIfAborted();
     if (this.selected?.id !== session.id || this.client !== client)

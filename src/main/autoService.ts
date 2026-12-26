@@ -1,4 +1,4 @@
-import { cp, lstat, mkdir, readdir, readFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -128,6 +128,7 @@ class Again extends Error {}
 class Dropped extends Error {}
 
 const key = (p: { runtime: AutoRuntime; model: string }) => `${p.runtime}/${p.model}`;
+const FINDINGS_FILE = 'findings.md';
 /** Whether an attempt touched the product itself. A step about tests or documents may change only those. */
 const didWork = (step: AutoStep, attempt: AutoAttempt) => attempt.files.some((f) => !/^\.milo[\\/]/.test(f) && (!ASIDE.test(f) || /\b(tests?|docs?|documentation|readme)\b/i.test(step.title)));
 const RUN = (chatId: string) => `auto.run/${chatId}`;
@@ -880,11 +881,32 @@ export class AutoService {
     this.set(run, 'needs-you', WAITS[awaiting]);
   }
 
+  /** What the lead found out about the user's files, as a file that every agent of the project can read. */
+  private async keepFindings(run: AutoRun, text: string | null | undefined) {
+    const root = this.folder(run.chatId);
+    if (!text || !root || !run.references?.length) return;
+    const folder = path.join(root, 'references');
+    const file = path.join(folder, FINDINGS_FILE);
+    try {
+      await mkdir(folder, { recursive: true });
+      const known = run.references.some((r) => r.path === `references/${FINDINGS_FILE}`);
+      const there = await lstat(file).catch(() => null);
+      // Only Milo's own file is replaced, and nothing is written through a link.
+      if ((await lstat(folder)).isSymbolicLink() || (there && (!known || !there.isFile()))) return;
+      await writeFile(file, `# What the files of this project say\n\n${text}\n`);
+      if (!known) run.references.push({ name: 'What the lead found in the files', path: `references/${FINDINGS_FILE}`, kind: 'findings', about: 'read this first' });
+      this.log(run, `Saved what the files say in references/${FINDINGS_FILE}.`);
+    } catch {
+      this.log(run, 'Milo could not save what the lead found in the files.');
+    }
+  }
+
   private async discuss(run: AutoRun, signal: AbortSignal) {
     // A free model that forgets the format has still said something.
-    const plain = (text: string) => (text.trim() && !/^\s*[{`]/.test(text) ? { message: text.trim().slice(0, 12_000), questions: [], ready: false } : null);
+    const plain = (text: string) => (text.trim() && !/^\s*[{`]/.test(text) ? { message: text.trim().slice(0, 12_000), questions: [], ready: false, findings: null } : null);
     const talk = await this.lead(run, signal, () => talkRequest(run), autoTalkSchema, () => '', plain);
     if (signal.aborted) throw new Ended();
+    await this.keepFindings(run, talk.findings);
     const text = [talk.message, talk.questions.map((q, i) => `${i + 1}. ${q.question}`).join('\n')].filter(Boolean).join('\n\n');
     (run.discussion ||= []).push({ by: 'lead', text });
     this.tell(run, text);
@@ -905,6 +927,7 @@ export class AutoService {
       asked = true;
       return `the user named ${lost.join(', ')}, and no step mentions ${lost.length === 1 ? 'it' : 'them'}. Use exactly these names where the user asked for such a file. Give the whole plan again.`;
     });
+    await this.keepFindings(run, plan.findings);
     // A plan that only fixes problems describes the fix. The user still gets the description of the whole result.
     const fixes = !first && run.issues.length > 0;
     if (plan.summary && (first || (plan.steps?.length && !fixes) || !run.summary)) run.summary = plan.summary;

@@ -4,7 +4,7 @@ import { AUTO_AGENTS, AUTO_BUDGET, autoLabel, type AutoAgent, type AutoPick, typ
 import type { Message } from '../../../shared/contracts';
 import type { CliRoute } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
-import { AttachmentTray, dropped, pasted } from './AttachmentTray';
+import { AttachmentTray, dropped, pasted, pastedFiles } from './AttachmentTray';
 import { LiveBoard, Logins, Usage } from './AutoLive';
 import { AutoTextarea } from './AutoTextarea';
 import { ConversationMessage } from './ConversationMessage';
@@ -167,11 +167,11 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       void dropped(chatId, Array.from(e.dataTransfer.files)).catch((x: Error) => setError(x.message));
     },
     onPaste: (e: React.ClipboardEvent) => {
-      const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
-      if (!file) return;
+      const files = pastedFiles(e.clipboardData);
+      if (!files.length) return;
       e.preventDefault();
       e.stopPropagation();
-      void pasted(chatId, file).catch((x: Error) => setError(x.message));
+      void pasted(chatId, files).catch((x: Error) => setError(x.message));
     },
   };
   const openPage = () => void request('auto.preview', { chatId }).catch((e: Error) => setError(e.message));

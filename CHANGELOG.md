@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Attach almost any document in Chat, Work and Milo mode: PDF, Word, PowerPoint, Excel, LibreOffice, e-books, notebooks, Markdown, code and text, also in the old .doc, .xls, .ppt and .rtf formats. Milo reads them on this computer, with tables, formulas, speaker notes, comments and pictures, so every agent and model understands them.
+- Read scanned PDFs and photos of text. Models that see get the pictures. The others get the words Milo reads in them (English).
+- Attach HEIC, AVIF, TIFF, BMP, ICO and SVG pictures. Milo turns them into a format that agents open.
+- Use less of your plan with long files: a message carries only the beginning, and the agent searches the rest in Milo's copy.
+- In "Discuss first", let the primary agent open and search your files while you still plan. What it finds is kept in `references/findings.md` for the agents that build.
+- Give attached files to agents called with @ too.
+- Drop files into any message box and paste any file, not only pictures. Files are up to 100 MiB each. One that cannot be read is named, and the others stay.
+
 ## 0.11.0-stage-a.13
 
 - Give the whole app a new look: round shapes, calm surfaces in one colour, clear buttons with a short bounce, and Google Sans as the default font. The moving gradients and waves are gone from the start, and your own palettes, backgrounds and fonts still work.

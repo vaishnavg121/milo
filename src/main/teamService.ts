@@ -3,7 +3,8 @@ import type { Repository } from './database';
 import { PROJECT_HOME, type ConversationProjects } from './conversationProjects';
 import { nowDoing, type AutoAgents } from './autoOpenCode';
 import type { TurnResult, Unattended } from './cliRuntimeService';
-import type { HandoffService } from './handoffService';
+import type { AttachmentService } from './attachments';
+import { HandoffService } from './handoffService';
 import { costOf, newest } from './autoRouter';
 import { addCopy, changesIn, closeCopy, diffOf, openCopy, renewCopy } from './teamCopy';
 import { AUTO_RUNTIMES, autoLabel, type AutoRuntime } from '../shared/auto';
@@ -12,6 +13,7 @@ import { TEAM_MOST, type TeamAgent, type TeamHelper, type TeamTask, type TeamVie
 
 type Stored = TeamHelper & { route: CliRoute; model: string; /** Its copy of the project. */ place: string | null; /** The main agent does not know its latest answer yet. */ untold: boolean };
 type Working = { parent: string; doing: string; before: string[]; guide: string; stopped: boolean };
+type Given = Awaited<ReturnType<AttachmentService['forAgent']>>;
 type Remind = ReturnType<HandoffService['remind']>;
 
 const KEPT = 20;
@@ -37,6 +39,8 @@ export class TeamService {
       context: (chatId: string, helper: string, runtime: AutoRuntime, mode: 'chat' | 'work') => Promise<string | null>;
       /** Where the copies of projects live. */
       places: string;
+      /** Files of the user's message, described for one agent. */
+      attachments?: Pick<AttachmentService, 'forAgent' | 'sentWith'>;
       news?: (chatId: string, title: string, text: string) => void;
     },
   ) {
@@ -118,7 +122,7 @@ export class TeamService {
     }));
   }
 
-  async start(chatId: string, tasks: TeamTask[], message = ''): Promise<TeamView> {
+  async start(chatId: string, tasks: TeamTask[], message = '', attachments: string[] = []): Promise<TeamView> {
     const parent = this.repo.chat(chatId).chat;
     if (this.repo.setting(`sidechat.parent/${chatId}`, null) || this.repo.setting(`auto.parent/${chatId}`, null)) throw Error('Only a main conversation can have several agents.');
     const busy = this.read(chatId).filter((h) => h.status === 'working').length;
@@ -138,8 +142,14 @@ export class TeamService {
       if (!model) throw Error(`${agent.name} does not offer this model right now.`);
       return { ...t, agent, model, effort: t.effort && model.efforts.includes(t.effort) ? t.effort : null };
     });
+    // Before anything is saved: a file that cannot be used stops the message, not half of the agents.
+    const given = new Map<AutoRuntime, Given>();
+    if (attachments.length && this.deps.attachments)
+      for (const runtime of new Set(chosen.map((c) => c.runtime))) given.set(runtime, await this.deps.attachments.forAgent(chatId, attachments, { reads: true, sees: runtime !== 'opencode' }));
     const said = message.trim() || chosen.map((c) => `**${c.agent.name}:** ${c.text}`).join('\n\n');
-    this.repo.addRuntimeMessage(chatId, 'user', said, { runtime: 'milo:team' });
+    const sent = this.repo.addRuntimeMessage(chatId, 'user', said, { runtime: 'milo:team' });
+    const [any] = given.values();
+    if (any) this.deps.attachments!.sentWith(chatId, sent.id, any.refs);
     const before = this.read(chatId);
     // "@Codex now also …": the one that is known here goes on, with everything it knows.
     const again: { h: Stored; text: string }[] = [];
@@ -170,12 +180,18 @@ export class TeamService {
     const spare = before.filter((h) => h.status !== 'working' && (h.addedAt || !h.files.length) && !again.some((a) => a.h.id === h.id)).slice(0, Math.max(0, before.length + added.length - KEPT));
     this.save(chatId, [...before.filter((h) => !spare.includes(h)), ...added]);
     for (const h of spare) void this.clear(h).catch(() => {});
-    for (const h of added) void this.first(chatId, h, added);
-    for (const { h, text } of again) await this.next(chatId, h, text);
+    for (const h of added) void this.first(chatId, h, added, given.get(h.runtime));
+    for (const { h, text } of again) await this.next(chatId, h, text, given.get(h.runtime));
     return this.view(chatId);
   }
 
-  private async first(parent: string, h: Stored, all: Stored[]) {
+  /** The files of the user's message: this agent may open Milo's copies of them. */
+  private hand(id: string, given?: Given) {
+    if (given) HandoffService.readable(this.repo, id, given.files);
+    return given?.block || '';
+  }
+
+  private async first(parent: string, h: Stored, all: Stored[], given?: Given) {
     this.live.set(h.id, { parent, doing: 'Gets ready', before: [], guide: '', stopped: false });
     try {
       const project = this.deps.projects.get(parent);
@@ -196,7 +212,7 @@ export class TeamService {
         '- Nobody can approve anything while you work. When something is refused, find another way or name it at the end.',
         h.mode === 'work' ? '- Check your work with the project’s own tests or by running it. End with a short report: what you changed, how you checked it, and what is left open.' : '- Give the answer itself, short and complete.',
       ];
-      await this.turn(parent, h.id, [context, rules.filter(Boolean).join('\n')].filter(Boolean).join('\n\n'));
+      await this.turn(parent, h.id, [context, this.hand(h.id, given), rules.filter(Boolean).join('\n')].filter(Boolean).join('\n\n'));
     } catch (e) {
       this.live.delete(h.id);
       this.ended(parent, h.id, { status: 'failed', problem: (e as Error).message.split('\n')[0].slice(0, 400) });
@@ -259,13 +275,13 @@ export class TeamService {
     return this.view(parent);
   }
   /** Another task for an agent that has finished one. */
-  private async next(parent: string, h: Stored, text: string) {
+  private async next(parent: string, h: Stored, text: string, given?: Given) {
     // It hears what was said since. What was added is in the project now: it goes on from there.
     const since = this.repo.chat(parent).messages.filter((m) => h.endedAt && m.createdAt > h.endedAt && ['user', 'assistant'].includes(m.role) && m.agentId !== 'milo:team' && m.content !== h.text).slice(-6);
     if (h.place && (h.addedAt || !h.files.length)) await this.renew(parent, h);
     this.change(parent, h.id, { status: 'working', startedAt: new Date().toISOString(), endedAt: null, task: text, text: '', problem: '', refused: [], conflicts: [] });
     const said = since.map((m) => `${m.role === 'user' ? 'The user' : 'An agent'}: ${m.content.slice(0, 2000)}`).join('\n\n');
-    void this.turn(parent, h.id, [said && `# Said in the conversation meanwhile (background)\n${said}`, `# Your next task\n${text}`].filter(Boolean).join('\n\n'));
+    void this.turn(parent, h.id, [said && `# Said in the conversation meanwhile (background)\n${said}`, this.hand(h.id, given), `# Your next task\n${text}`].filter(Boolean).join('\n\n'));
   }
 
   async stop(parent: string, id: string): Promise<TeamView> {

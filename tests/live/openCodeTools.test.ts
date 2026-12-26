@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { AttachmentService } from '../../src/main/attachments';
 import { AgentService } from '../../src/main/agentService';
 import { Repository } from '../../src/main/database';
 import { OpenCodeConnection } from '../../src/main/opencodeConnection';
@@ -64,7 +65,8 @@ test('real OpenCode: plugin tools ask, searches can be approved, only Milo’s r
     timeoutMs: 20_000,
   });
   const connection = new OpenCodeConnection(async () => ({ installed: true, version: '2.0.32', compatible: true, executable: BIN! }));
-  const agent = new AgentService(repo, workspaces, connection, undefined, undefined, undefined, () => plugins);
+  const attachments = new AttachmentService(repo, path.join(root, 'attachments'));
+  const agent = new AgentService(repo, workspaces, connection, undefined, undefined, attachments, () => plugins);
   const calls = () => (existsSync(log) ? readFileSync(log, 'utf8') : '');
   const until = async <T>(what: string, find: () => T | undefined | false | null): Promise<T> => {
     for (const end = Date.now() + 25_000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
@@ -82,10 +84,10 @@ test('real OpenCode: plugin tools ask, searches can be approved, only Milo’s r
     const state = await agent.connect(id, { providerId: 'milo-fixture', modelId: 'm' });
     assert.equal(state.phase, 'ready', state.error);
     const session = await agent.create({ workspaceId: id, projectId: null, providerId: 'milo-fixture', modelId: 'm', agentId: 'build', title: 'Tools' });
-    const send = async (steps: Step[]) => {
+    const send = async (steps: Step[], files: string[] = []) => {
       plan = [...steps];
       const from = bodies.length;
-      assert.equal(await agent.prompt(id, session.id, 'MILO_TURN'), true);
+      assert.equal(await agent.prompt(id, session.id, 'MILO_TURN', undefined, files), true);
       return { offered: () => (bodies[from]?.tools || []).map((t: any) => t.function.name) as string[] };
     };
     const finished = () => until('the end of the turn', () => plan.length === 0 && agent.snapshot(id).selected?.state === 'idle');
@@ -144,6 +146,16 @@ test('real OpenCode: plugin tools ask, searches can be approved, only Milo’s r
     assert.deepEqual(turn.offered().filter((n) => n.startsWith('milo-')), [tool('add')]);
     assert.match(calls(), /add 2 3/);
     assert.doesNotMatch(calls(), /echo chat/);
+
+    // Files in Chat mode, for a model that sees nothing: the words of a picture, and a long PDF that it searches itself.
+    const [pdf, picture] = await attachments.importPaths(session.chatId, ['timetable.pdf', 'scan.png'].map((n) => path.resolve('tests/fixtures/files', n)));
+    const copy = (await attachments.forAgent(session.chatId, [pdf.id])).files.find((x) => x.endsWith('text.md'))!;
+    await send([{ name: 'read', args: { path: copy, filePath: copy, offset: 330 } }], [pdf.id, picture.id]);
+    await finished();
+    const asked = JSON.stringify(bodies.at(-1).messages);
+    assert.match(asked, /14 March 2027/, 'the words in the picture');
+    assert.match(asked, /It is long, so only its beginning stands here/);
+    assert.match(answers(), /Course 299/, answers().slice(-600));
 
     // Off on the Plugins page: gone with the next message.
     await agent.interfaceMode(id, session.id, 'work');

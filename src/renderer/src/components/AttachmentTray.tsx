@@ -1,36 +1,77 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FileArchive, FileImage, FileText, X } from 'lucide-react';
+import { File as FileOther, FileArchive, FileImage, FileText, X } from 'lucide-react';
 import type { Attachment } from '../../../shared/attachments';
 import { request } from '../state';
 import { Button, Dialog } from './ui';
 import { useMenu } from './useMenu';
 /** A file's icon by what it is. */
 export function FileIcon({ kind }: { kind: string }) {
-  const Icon = kind === 'image' ? FileImage : kind === 'archive' ? FileArchive : FileText;
+  const Icon = kind === 'image' ? FileImage : kind === 'archive' ? FileArchive : kind === 'file' ? FileOther : FileText;
   return <Icon size={16} aria-hidden="true" />;
 }
 export const fileSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 export function attachmentsChanged() {
   window.dispatchEvent(new Event('milo:attachments'));
 }
-export async function dropped(chatId: string, files: File[]) {
-  const result = await window.milo.dropAttachments(chatId, files);
-  if (!result.ok) throw Error(result.error);
-  attachmentsChanged();
+/** Files that Milo is taking in and reading right now. */
+let reading = 0;
+async function taking(work: () => Promise<unknown>) {
+  reading++;
+  window.dispatchEvent(new Event('milo:reading'));
+  try {
+    await work();
+  } finally {
+    reading--;
+    window.dispatchEvent(new Event('milo:reading'));
+    // Some of them can be there even when another one was refused.
+    attachmentsChanged();
+  }
 }
-export async function pasted(chatId: string, file: File) {
-  if (file.type !== 'image/png') throw Error('Paste PNG images, or select an image using + Files.');
-  if (file.size > 5 * 1024 * 1024) throw Error('Pasted image exceeds 5 MiB.');
-  const data = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(',')[1]);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
+export const dropped = (chatId: string, files: File[]) =>
+  taking(async () => {
+    if (!files.length) return;
+    const result = await window.milo.dropAttachments(chatId, files);
+    if (!result.ok) throw Error(result.error);
   });
-  await request('attachment.paste', { chatId, mime: 'image/png', base64: data });
-  attachmentsChanged();
+/** Files in the clipboard. Text that was copied together with a picture of itself, as Excel does, is pasted as text. */
+export function pastedFiles(data: DataTransfer): File[] {
+  const files = Array.from(data.files);
+  return files.every((f) => f.name === 'image.png') && data.getData('text/plain').trim() ? [] : files;
 }
+export async function pasted(chatId: string, files: File[]) {
+  // A picture that was only copied, such as a screenshot, has no file on the computer.
+  const copied = files.filter((f) => f.name === 'image.png' && f.type === 'image/png');
+  const others = files.filter((f) => !copied.includes(f));
+  if (others.length) await dropped(chatId, others);
+  for (const file of copied)
+    await taking(async () => {
+      if (file.size > 20 * 1024 * 1024) throw Error('This picture is larger than 20 MiB. Save it as a file and attach that.');
+      const data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      await request('attachment.paste', { chatId, mime: 'image/png', base64: data });
+    });
+}
+/** A place where files can be dropped and pasted. */
+export const takesFiles = (chatId: string, failed: (why: string) => void) => ({
+  onDragOver: (e: React.DragEvent) => e.preventDefault(),
+  onDrop: (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    void dropped(chatId, Array.from(e.dataTransfer.files)).catch((x: Error) => failed(x.message));
+  },
+  onPaste: (e: React.ClipboardEvent) => {
+    const files = pastedFiles(e.clipboardData);
+    if (!files.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void pasted(chatId, files).catch((x: Error) => failed(x.message));
+  },
+});
 export function AttachmentTray({
   chatId,
   onChange,
@@ -46,6 +87,7 @@ export function AttachmentTray({
   const [items, setItems] = useState<Attachment[]>([]),
     [menu, setMenu] = useState(false),
     [error, setError] = useState(''),
+    [busy, setBusy] = useState(reading > 0),
     [preview, setPreview] = useState<{ item: Attachment; text?: string; image?: string } | null>(
       null,
     ),
@@ -61,15 +103,19 @@ export function AttachmentTray({
   useEffect(() => {
     void reload().catch((e) => setError(e.message));
     const changed = () => void reload().catch((e) => setError(e.message));
+    const now = () => setBusy(reading > 0);
     window.addEventListener('milo:attachments', changed);
-    return () => window.removeEventListener('milo:attachments', changed);
+    window.addEventListener('milo:reading', now);
+    return () => {
+      window.removeEventListener('milo:attachments', changed);
+      window.removeEventListener('milo:reading', now);
+    };
   }, [chatId]);
   async function pick(kind: 'files' | 'folder') {
     setMenu(false);
     setError('');
     try {
-      await request('attachment.pick', { chatId, kind });
-      await reload();
+      await taking(() => request('attachment.pick', { chatId, kind }));
     } catch (e) {
       setError((e as Error).message);
     }
@@ -81,7 +127,7 @@ export function AttachmentTray({
           <button
             type="button"
             disabled={disabled}
-            title={item.name}
+            title={[item.name, item.about].filter(Boolean).join(', ')}
             onClick={() => {
               if (item.kind === 'archive') {
                 setArchive(item);
@@ -108,6 +154,11 @@ export function AttachmentTray({
           </button>
         </div>
       ))}
+      {busy && (
+        <p className="attachment-reading" role="status">
+          Reading your files…
+        </p>
+      )}
     </div>
   );
   return (
@@ -144,7 +195,7 @@ export function AttachmentTray({
       )}
       {preview &&
         createPortal(
-          <Dialog title={preview.item.name} close={() => setPreview(null)}>
+          <Dialog title={[preview.item.name, preview.item.about].filter(Boolean).join(' · ')} close={() => setPreview(null)}>
             {preview.image ? (
               <img className="attachment-preview" alt={preview.item.name} src={preview.image} />
             ) : (

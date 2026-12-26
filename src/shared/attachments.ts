@@ -5,7 +5,10 @@ export type Attachment = {
   name: string;
   size: number;
   mime: string;
-  kind: 'text' | 'image' | 'pdf' | 'archive' | 'directory';
+  /** `document`: Word, PowerPoint, Excel and the like, which Milo reads for the agents. `file`: Milo cannot read it. */
+  kind: 'text' | 'image' | 'pdf' | 'document' | 'file' | 'archive' | 'directory';
+  /** One line about it: "12 pages, scanned". */
+  about?: string;
   /** For text quoted from a conversation: its beginning, so it can be shown and handed over without the file. */
   preview?: string;
   entries?: { name: string; size: number; supported: boolean }[];

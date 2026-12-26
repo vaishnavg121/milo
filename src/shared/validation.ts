@@ -460,7 +460,7 @@ export const schemas = {
     base64: z
       .string()
       .min(1)
-      .max(7 * 1024 * 1024)
+      .max(28 * 1024 * 1024)
       .regex(/^[A-Za-z0-9+/]+={0,2}$/),
   }),
   'attachment.excerpt': z.strictObject({
@@ -671,6 +671,7 @@ export const schemas = {
     chatId: id,
     tasks: z.array(z.strictObject({ runtime: z.enum(['codex', 'claude-code', 'opencode']), text: z.string().trim().min(1).max(100_000), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').optional(), model: z.string().min(1).max(200).optional(), effort: z.string().max(40).nullable().optional() })).min(1).max(4),
     message: z.string().max(100_000).optional(),
+    attachments: z.array(id).max(MAX_ATTACHMENTS).optional(),
   }),
   'team.tell': z.strictObject({ chatId: id, helper: id, text: z.string().trim().min(1).max(20_000) }),
   'team.stop': z.strictObject({ chatId: id, helper: id }),
