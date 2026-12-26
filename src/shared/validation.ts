@@ -695,6 +695,14 @@ export const schemas = {
     z.strictObject({ action: z.literal('enable'), enabled: z.boolean() }),
     z.strictObject({ action: z.literal('answer'), id: memoryId, yes: z.boolean() }),
   ]),
+  'memory.main': z.discriminatedUnion('action', [
+    z.strictObject({ action: z.literal('add'), text: z.string().trim().min(1).max(400) }),
+    z.strictObject({ action: z.literal('edit'), id: memoryId, text: z.string().trim().min(1).max(400) }),
+    z.strictObject({ action: z.literal('pin'), id: memoryId, pinned: z.boolean() }),
+    z.strictObject({ action: z.literal('remove'), id: memoryId }),
+    z.strictObject({ action: z.literal('restore'), id: memoryId }),
+    z.strictObject({ action: z.literal('drop'), id: memoryId }),
+  ]),
   'memory.project': z.strictObject({
     project: memoryId,
     change: z.discriminatedUnion('action', [
@@ -702,6 +710,8 @@ export const schemas = {
       z.strictObject({ action: z.literal('pin'), id: memoryId, pinned: z.boolean() }),
       z.strictObject({ action: z.literal('remove'), id: memoryId }),
       z.strictObject({ action: z.literal('clear') }),
+      z.strictObject({ action: z.literal('restore'), id: memoryId }),
+      z.strictObject({ action: z.literal('drop'), id: memoryId }),
       z.strictObject({ action: z.literal('share'), shared: z.boolean() }),
       z.strictObject({ action: z.literal('rule-add'), text: z.string().trim().min(1).max(500) }),
       z.strictObject({ action: z.literal('rule-remove'), id: memoryId }),

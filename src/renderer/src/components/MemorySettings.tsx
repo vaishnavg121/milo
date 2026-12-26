@@ -1,6 +1,6 @@
-import { Folder, Pencil, Pin, PinOff, Trash2, UserRound } from 'lucide-react';
+import { BookOpen, Folder, Pencil, RotateCcw, Pin, PinOff, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ABOUT_MOST, MEMORY_LABEL, memoryLine, type MemoryKind, type MemoryPage, type MemoryProposal, type ProjectMemoryChange, type UserMemoryChange } from '../../../shared/projectMemory';
+import { ABOUT_MOST, MEMORY_LABEL, PAST_LABEL, memoryLine, type MainChange, type MemoryKind, type MemoryPage, type MemoryProposal, type PastLine, type ProjectMemoryChange, type UserMemoryChange } from '../../../shared/projectMemory';
 import { request, useMilo } from '../state';
 import { NotebookSection } from './NotebookSection';
 import { RecipesSection } from './RecipesSection';
@@ -78,6 +78,37 @@ function Suggestions({ all, answer }: { all: MemoryProposal[]; answer: (id: stri
   );
 }
 
+/** Lines that agents no longer get. They stay until the user deletes them. */
+function Past({ all, restore, drop }: { all: PastLine[]; restore: (id: string) => void; drop: (id: string) => void }) {
+  const [search, setSearch] = useState('');
+  if (!all.length) return null;
+  const wanted = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = all.filter((p) => wanted.every((w) => memoryLine(p.line).toLowerCase().includes(w)));
+  return (
+    <details className="notebook-conversation">
+      <summary>Tidied out ({all.length >= 100 ? 'the last 100' : all.length})</summary>
+      <p className="muted">Agents do not get these by themselves any more. Nothing is deleted until you do it.</p>
+      {all.length > 8 && <input className="memory-search" type="search" aria-label="Search what was tidied out" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />}
+      <ul className="memory-lines">
+        {shown.map((p) => (
+          <MemoryLine
+            key={p.id}
+            text={memoryLine(p.line)}
+            about={`${PAST_LABEL[p.why]}, ${new Date(p.gone).toLocaleDateString()}`}
+            remove={() => drop(p.id)}
+            extra={<Button type="button" variant="ghost" aria-label={`Bring back: ${memoryLine(p.line).slice(0, 40)}`} title="Bring back" onClick={() => restore(p.id)}><RotateCcw size={16} aria-hidden="true" /></Button>}
+          />
+        ))}
+      </ul>
+    </details>
+  );
+}
+const pin = (text: string, pinned: boolean | undefined, change: () => void) => (
+  <Button type="button" variant="ghost" aria-pressed={Boolean(pinned)} aria-label={`${pinned ? 'Unpin' : 'Pin'}: ${text.slice(0, 40)}`} title={pinned ? 'Unpin' : 'Pin'} onClick={change}>
+    {pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
+  </Button>
+);
+
 /** Settings → Memory: what the user wrote about themselves, and what Milo keeps for each project. */
 export function MemorySettings() {
   const { notify } = useMilo();
@@ -89,6 +120,7 @@ export function MemorySettings() {
   const act = (work: Promise<MemoryPage>) =>
     work.then((next) => (setPage(next), true)).catch((e: Error) => (notify(e.message), false));
   const user = (change: UserMemoryChange) => act(request('memory.user', change));
+  const main = (change: MainChange) => act(request('memory.main', change));
   if (!page) return null;
   const me = page.user;
   const known = me.lines.length + (me.about ? 1 : 0);
@@ -96,6 +128,7 @@ export function MemorySettings() {
   const projects = [...page.projects].sort((a, b) => Number(Boolean(b.entries.length + b.rules.length)) - Number(Boolean(a.entries.length + a.rules.length)));
   return (
     <div>
+      <h3 className="page-list-title">Main notebook</h3>
       <SettingsGroup
         icon={<UserRound size={20} />}
         title="About you"
@@ -143,9 +176,48 @@ export function MemorySettings() {
           <Add label="New line about you" placeholder="For example: my weeks start on Monday" button="Add" max={400} add={(text) => user({ action: 'add', text })} />
         </div>
       </SettingsGroup>
+      <SettingsGroup
+        icon={<BookOpen size={20} />}
+        title="Useful in every project"
+        id="memory-main"
+        description="Agents add to it after a run when something helps beyond one project. Each agent gets the lines that fit its task."
+        status={page.main.lines.length ? `${count(page.main.lines.length, 'line')} remembered` : 'Fills itself while you work'}
+      >
+        <section className="memory-part" aria-label="Useful in every project">
+          <h3>What helps everywhere</h3>
+          <p className="muted">Pinned lines always go along.</p>
+          <ul className="memory-lines">
+            {[...page.main.lines].reverse().map((l) => (
+              <MemoryLine
+                key={l.id}
+                text={l.text}
+                about={[l.by === 'You' ? 'Added by you' : l.by, l.project && `from ${l.project}`, new Date(l.at).toLocaleDateString()].filter(Boolean).join(', ')}
+                edit={(text) => void main({ action: 'edit', id: l.id, text })}
+                remove={() => void main({ action: 'remove', id: l.id })}
+                extra={pin(l.text, l.pinned, () => void main({ action: 'pin', id: l.id, pinned: !l.pinned }))}
+              />
+            ))}
+          </ul>
+          <Add label="New line for every project" placeholder="For example: this computer has no Docker" button="Add" max={400} add={(text) => main({ action: 'add', text })} />
+        </section>
+        {page.main.projects.length > 0 && (
+          <section className="memory-part" aria-label="Your projects">
+            <h3>Your projects at a glance</h3>
+            <p className="muted">Agents get this in a conversation without a project, or when you ask about your projects.</p>
+            <ul className="memory-lines">
+              {page.main.projects.map((p) => (
+                <li key={p.id}>
+                  <span className="memory-text">{p.name}<small className="muted">{[p.about.replace(/\.$/, ''), p.state].filter(Boolean).join('. Now: ')}</small></span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <Past all={page.main.past} restore={(id) => void main({ action: 'restore', id })} drop={(id) => void main({ action: 'drop', id })} />
+      </SettingsGroup>
       <RecipesSection />
       <h3 className="page-list-title" id="memory-projects" tabIndex={-1}>Projects</h3>
-      <SettingsRow title="Remember what agents learn" description="Key facts, where the work stands, what worked and what failed. Kept on this computer.">
+      <SettingsRow title="Remember what agents learn" description="For each project, and for all of them. Kept on this computer.">
         <input role="switch" type="checkbox" aria-label="Remember what agents learn about projects" checked={page.enabled} onChange={(e) => void act(request('memory.configure', { enabled: e.target.checked }))} />
       </SettingsRow>
       {!projects.length && <p className="muted">Nothing yet. A project appears here once an agent works in it.</p>}
@@ -185,11 +257,7 @@ export function MemorySettings() {
                         about={`${e.by}, ${new Date(e.at).toLocaleDateString()}${e.edited ? ', changed by you' : ''}`}
                         edit={(text) => void change({ action: 'edit', id: e.id, text })}
                         remove={() => void change({ action: 'remove', id: e.id })}
-                        extra={
-                          <Button type="button" variant="ghost" aria-pressed={Boolean(e.pinned)} aria-label={`${e.pinned ? 'Unpin' : 'Pin'}: ${memoryLine(e).slice(0, 40)}`} title={e.pinned ? 'Unpin' : 'Pin'} onClick={() => void change({ action: 'pin', id: e.id, pinned: !e.pinned })}>
-                            {e.pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
-                          </Button>
-                        }
+                        extra={pin(memoryLine(e), e.pinned, () => void change({ action: 'pin', id: e.id, pinned: !e.pinned }))}
                       />
                     ))}
                   </ul>
@@ -198,6 +266,7 @@ export function MemorySettings() {
               {p.entries.length > 0 ? (
                 <Button type="button" data-tone="destructive" onClick={() => window.confirm(`Forget everything agents remember about ${p.name}? Your rules stay.`) && void change({ action: 'clear' })}>Forget everything</Button>
               ) : <p className="muted">Nothing yet.</p>}
+              <Past all={p.past} restore={(id) => void change({ action: 'restore', id })} drop={(id) => void change({ action: 'drop', id })} />
             </section>
             <NotebookSection project={p.id} />
           </SettingsGroup>

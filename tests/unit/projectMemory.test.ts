@@ -6,7 +6,7 @@ import { MEMORY_BRIEF, USER_BRIEF, splitMemory, withoutMemory, type MemoryReport
 import { autoReviewSchema, type AutoRun } from '../../src/shared/auto';
 
 const block = (o: unknown) => `\`\`\`milo-memory\n${JSON.stringify(o)}\n\`\`\``;
-const report = (o: Partial<MemoryReport>): MemoryReport => ({ facts: [], state: '', decided: [], rejected: [], open: [], done: [], worked: [], failed: [], rules: [], user: [], outdated: [], ...o });
+const report = (o: Partial<MemoryReport>): MemoryReport => ({ facts: [], state: '', decided: [], rejected: [], open: [], done: [], worked: [], failed: [], rules: [], user: [], everywhere: [], outdated: [], ...o });
 function make() {
   const repo = new Repository(':memory:');
   const notes: string[] = [];
@@ -116,7 +116,8 @@ test('memory: small tests, side conversations and steps write nothing; a step ge
   const none = chat('No project');
   roots.set(none, null);
   memory.learn(none, 'Codex', report({ worked: ['nowhere'] }));
-  assert.equal(memory.again(none), USER_BRIEF);
+  // The other projects at a glance, and nothing more of them.
+  assert.match(memory.again(none), /^\[Milo: the user’s projects[^\n]+\n- planner: [^\n]+\n\n\[Milo: when something was decided/);
   memory.configure(false);
   assert.equal(memory.again(main), USER_BRIEF);
   memory.user.change({ action: 'enable', enabled: false });

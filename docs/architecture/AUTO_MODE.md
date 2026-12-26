@@ -85,6 +85,10 @@ Milo keeps three things on this computer. The user sees, changes and deletes all
 
 **Other projects.** Up to three lines of another project come along when the user names that project, or when a line shares at least three uncommon words with the message. The user can keep a project apart: then nothing goes out and nothing comes in.
 
+**The main notebook** (`mainMemory.ts`) stands above all projects. A line gets there when an agent reports it under `everywhere`, when two projects noted nearly the same, or when the user writes it. A line that speaks of the user becomes a suggestion about them instead. It keeps 60 lines in use. A new conversation gets pinned and fitting lines, up to 1,400 characters, or 600 when nothing fits. A conversation without a project, or a message about "projects", also brings one line for each project: what it is and where it stands. A project that keeps to itself sends nothing up and hears only what the user wrote. Agents on one step get nothing of it.
+
+**Tidying.** After every answer, lines that an agent called outdated, facts with a new value, and the least useful lines above the limits leave the memory. So do lines about states, successes and failures that nobody needed for 90 days, but never facts, decisions, the newest ten, or what the user pinned or changed. All of them go into the table `memory_past`. The user can search them, bring them back or delete them, and an agent finds the project's in the file with everything. Only what the user forgets is deleted.
+
 ## Notebook
 
 `notebook.ts` keeps one short note for each turn of the user's own conversations, and an index of all their text (SQLite FTS5) in Milo's database. Both come from what Milo recorded, so they cost no agent turn, and conversations from before it are filled in after the start, one at a time. The index can be made again; only the user's own words, pins and "keep out" cannot. The tables are made when missing, so older versions still open the database. Steps of Milo mode, helpers and side conversations have no notes of their own.

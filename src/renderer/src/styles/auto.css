@@ -311,6 +311,7 @@
 .memory-part { padding: var(--space-3) 0; }
 .memory-part h3, .memory-part h4 { margin: 0 0 var(--space-1); }
 .memory-part textarea { width: 100%; min-height: 120px; }
+.memory-search { width: 100%; max-width: none; margin: var(--space-2) 0; }
 .memory-part > input { width: 100%; max-width: none; margin-bottom: var(--space-2); }
 .memory-part > textarea + .memory-actions { margin-top: var(--space-2); }
 .chat-record .memory-form { margin-top: var(--space-3); }

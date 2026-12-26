@@ -139,7 +139,7 @@ test('notes: written from Milo’s records and the agent’s report, kept curren
   ] as never });
   book.sync(id);
   assert.equal(book.notes(id)[0].text, 'Asked: Pick a database. The login is [redacted]. | Answer: SQLite it is. | Changed: db.ts | Failed: npm test (exit 1)');
-  book.learn(id, { facts: [], state: 'The tables exist', decided: ['SQLite, because it needs no server'], rejected: [], open: [], done: [], worked: [], failed: ['sql.js was too slow'], rules: [], user: [], outdated: [] });
+  book.learn(id, { facts: [], state: 'The tables exist', decided: ['SQLite, because it needs no server'], rejected: [], open: [], done: [], worked: [], failed: ['sql.js was too slow'], rules: [], user: [], everywhere: [], outdated: [] });
   assert.match(book.notes(id)[0].text, /Now: The tables exist \| Decided: SQLite, because it needs no server \| Did not work: sql\.js was too slow \| Changed/);
   assert.equal(book.page('p', 'hunter2').hits!.length, 0, 'secrets are not in the search');
   assert.match(book.page('p', 'which database').hits![0].text, /Pick a database/);

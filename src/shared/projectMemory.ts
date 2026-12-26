@@ -25,7 +25,23 @@ export type MemoryEntry = {
   /** How often agents reported it, and how often it fitted what the user asked. Lines that were never of use go first. */
   seen?: number;
   used?: number;
+  /** When it was last told to an agent or reported again. */
+  last?: string;
 };
+/** A line of the main notebook, for every project. `project` and `place` say where it comes from; empty: from the user. */
+export type MainLine = MemoryEntry & { project: string; place: string };
+/** A line that agents no longer get by themselves. It stays here and can be brought back. */
+export type PastLine = { id: string; why: 'outdated' | 'replaced' | 'unused'; gone: string; line: MemoryEntry | MainLine };
+export const PAST_LABEL: Record<PastLine['why'], string> = { outdated: 'No longer true', replaced: 'Replaced by a newer line', unused: 'Not of use for long' };
+/** A project in one line, for the overview. */
+export type ProjectGlance = { id: string; name: string; about: string; state: string; at: string };
+export type MainChange =
+  | { action: 'add'; text: string }
+  | { action: 'edit'; id: string; text: string }
+  | { action: 'pin'; id: string; pinned: boolean }
+  | { action: 'remove'; id: string }
+  | { action: 'restore'; id: string }
+  | { action: 'drop'; id: string };
 /** Something an agent would like to keep: a rule for one project, or something about the user for every project. */
 export type MemoryProposal = { id: string; text: string; at: string; by: string; chatId: string; about?: 'user' };
 /** What an agent reports at the end of an answer. */
@@ -44,6 +60,8 @@ export type MemoryReport = {
   rules: string[];
   /** What the user said about themselves, or wants in every project. */
   user: string[];
+  /** What helps in every project, not only in this one. */
+  everywhere: string[];
   /** How lines begin that are no longer true. */
   outdated: string[];
   /** Only when Milo asked for it. */
@@ -66,6 +84,7 @@ export const ABOUT_MOST = 3000;
 export type MemoryPage = {
   enabled: boolean;
   user: UserMemory;
+  main: { lines: MainLine[]; past: PastLine[]; projects: ProjectGlance[] };
   projects: {
     id: string;
     name: string;
@@ -75,6 +94,7 @@ export type MemoryPage = {
     rules: { id: string; text: string }[];
     entries: MemoryEntry[];
     proposals: MemoryProposal[];
+    past: PastLine[];
   }[];
 };
 export type UserMemoryChange =
@@ -89,6 +109,8 @@ export type ProjectMemoryChange =
   | { action: 'pin'; id: string; pinned: boolean }
   | { action: 'remove'; id: string }
   | { action: 'clear' }
+  | { action: 'restore'; id: string }
+  | { action: 'drop'; id: string }
   | { action: 'share'; shared: boolean }
   | { action: 'rule-add'; text: string }
   | { action: 'rule-remove'; id: string }
@@ -100,13 +122,13 @@ const FENCE = '```milo-memory';
 /** What an agent is told once in a conversation. It costs about 200 tokens. */
 export const MEMORY_BRIEF = `[Milo: this project has a memory that all agents share. Most answers add nothing to it. Only when you changed the project, the user decided something, or you learned something that the next agent must know, end your answer with this block. Fill in only what is new and leave the rest out. One short sentence for each line, no secrets. Milo hides the block from the user.
 ${FENCE}
-{"facts":{"name":"value"},"state":"where the work stands","decided":["what was decided, and why"],"rejected":["what the user turned down, and why"],"open":["work that is left unfinished"],"done":["how an open line begins that is finished now"],"worked":[],"failed":["what went wrong, why, and what to do instead"],"rules":["a lasting wish of the user for this project"],"user":["what the user said about themselves, or wants in every project"],"outdated":["how a line begins that is no longer true"]}
+{"facts":{"name":"value"},"state":"where the work stands","decided":["what was decided, and why"],"rejected":["what the user turned down, and why"],"open":["work that is left unfinished"],"done":["how an open line begins that is finished now"],"worked":[],"failed":["what went wrong, why, and what to do instead"],"rules":["a lasting wish of the user for this project"],"user":["what the user said about themselves, or wants in every project"],"everywhere":["what helps in every project on this computer, such as a tool that needs a trick here"],"outdated":["how a line begins that is no longer true"]}
 \`\`\`]`;
 
 /** The same for a conversation without a project: its own record, and the user themselves. */
 export const USER_BRIEF = `[Milo: when something was decided, turned down or left unfinished here, or the user says something lasting about themselves or about how they always want things done, end your answer with this block. Fill in only what is new, one short sentence for each line, no secrets. Most answers need none. Milo hides it from the user.
 ${FENCE}
-{"decided":[],"rejected":[],"open":[],"done":[],"user":["what the user said about themselves"]}
+{"decided":[],"rejected":[],"open":[],"done":[],"user":["what the user said about themselves"],"everywhere":["what helps in every project"]}
 \`\`\`]`;
 
 const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).replace(/\s+/g, ' ').trim() : '');
@@ -126,9 +148,9 @@ function read(body: string): MemoryReport | null {
   const recipe: RecipeReport | null = r && { goal: text(r.goal).slice(0, 400), ...(Object.fromEntries((['settings', 'steps', 'style', 'rejected'] as const).map((k) => [k, list(r[k]).slice(0, 14).map((l) => l.slice(0, 300))])) as Omit<RecipeReport, 'goal'>) };
   // Small models sometimes send the example back as it is.
   const real = (s: string) => !MEMORY_BRIEF.includes(`"${s}"`) && !USER_BRIEF.includes(`"${s}"`);
-  return trimmed({ facts: facts.filter((f) => f.name && f.value && f.name !== 'name'), state: text(value.state), decided: list(value.decided), rejected: list(value.rejected), open: list(value.open), done: list(value.done), worked: list(value.worked), failed: list(value.failed), rules: list(value.rules), user: list(value.user), outdated: list(value.outdated), ...(recipe ? { recipe } : {}) }, real);
+  return trimmed({ facts: facts.filter((f) => f.name && f.value && f.name !== 'name'), state: text(value.state), decided: list(value.decided), rejected: list(value.rejected), open: list(value.open), done: list(value.done), worked: list(value.worked), failed: list(value.failed), rules: list(value.rules), user: list(value.user), everywhere: list(value.everywhere), outdated: list(value.outdated), ...(recipe ? { recipe } : {}) }, real);
 }
-const trimmed = (r: MemoryReport, real: (s: string) => boolean): MemoryReport => ({ ...r, state: real(r.state) ? r.state : '', decided: r.decided.filter(real), rejected: r.rejected.filter(real), open: r.open.filter(real), done: r.done.filter(real), worked: r.worked.filter(real), failed: r.failed.filter(real), rules: r.rules.filter(real), user: r.user.filter(real), outdated: r.outdated.filter(real) });
+const trimmed = (r: MemoryReport, real: (s: string) => boolean): MemoryReport => ({ ...r, state: real(r.state) ? r.state : '', decided: r.decided.filter(real), rejected: r.rejected.filter(real), open: r.open.filter(real), done: r.done.filter(real), worked: r.worked.filter(real), failed: r.failed.filter(real), rules: r.rules.filter(real), user: r.user.filter(real), everywhere: r.everywhere.filter(real), outdated: r.outdated.filter(real) });
 
 /**
  * The answer without the block, and what the block says. While an answer is still arriving, the unfinished block is
@@ -157,6 +179,7 @@ export type MemoryOperations = {
   /** Keep a memory for each project at all. */
   'memory.configure': { input: { enabled: boolean }; output: MemoryPage };
   'memory.user': { input: UserMemoryChange; output: MemoryPage };
+  'memory.main': { input: MainChange; output: MemoryPage };
   'memory.project': { input: { project: string; change: ProjectMemoryChange }; output: MemoryPage };
   /** The user's word on a proposed line: yes makes it one of their project notes, or a part of their general memory. */
   'memory.answer': { input: { chatId: string; id: string; yes: boolean }; output: MemoryView };

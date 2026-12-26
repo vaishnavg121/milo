@@ -1210,6 +1210,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'memory.page': return memory.page();
     case 'memory.configure': memory.configure(input.enabled); return memory.page();
     case 'memory.user': memory.user.change(input); return memory.page();
+    case 'memory.main': memory.main.change(input); return memory.page();
     case 'memory.project': memory.change(input.project, input.change); return memory.page();
     case 'memory.answer': memory.answer(input.chatId, input.id, input.yes); return memory.viewOf(input.chatId);
     case 'recipe.make': notebook.sync(input.chatId); return recipes.make(input.chatId);

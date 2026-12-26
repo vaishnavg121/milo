@@ -6,7 +6,7 @@ import { Recipes } from '../../src/main/recipes';
 import { splitMemory, type MemoryReport } from '../../src/shared/projectMemory';
 import { handoffFixture } from '../support/handoffFixture';
 
-const report = (o: Partial<MemoryReport>): MemoryReport => ({ facts: [], state: '', decided: [], rejected: [], open: [], done: [], worked: [], failed: [], rules: [], user: [], outdated: [], ...o });
+const report = (o: Partial<MemoryReport>): MemoryReport => ({ facts: [], state: '', decided: [], rejected: [], open: [], done: [], worked: [], failed: [], rules: [], user: [], everywhere: [], outdated: [], ...o });
 const tool = (o: object) => ({ id: Math.random().toString(36), name: 'x', status: 'completed', target: '', detail: '', ...o });
 function make() {
   const repo = new Repository(':memory:');

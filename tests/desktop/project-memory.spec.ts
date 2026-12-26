@@ -59,8 +59,9 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     await call('cliRuntime.send', { runtime: 'codex', chatId: first, text: 'LEARN: which database?' });
     const cards = page.getByRole('region', { name: 'Memory' });
     await expect(cards).toContainText('Saved to this project’s memory', { timeout: 15_000 });
-    await cards.getByText('3 things').click();
+    await cards.getByText('4 things').click();
     await expect(cards).toContainText('Database: SQLite');
+    await expect(cards).toContainText('For every project: Port 3000 is taken on this computer');
     expect(received(fakes.codexDir)).toContain('milo-memory');
     // The report is no part of the answer.
     await expect(page.locator('.message').filter({ hasText: 'Noted.' }).first()).toBeVisible();
@@ -97,8 +98,7 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     if (shots) await page.screenshot({ path: path.join(shots, 'memory-about-you.png') });
     await call('cliRuntime.send', { runtime: 'codex', chatId: plain, text: 'USERLINE: hello' });
     await expect.poll(() => received(fakes.codexDir), { timeout: 15_000 }).toContain('USERLINE');
-    for (const s of ['I study physics.', '- My weeks start on Monday']) expect(received(fakes.codexDir)).toContain(s);
-    expect(received(fakes.codexDir)).not.toContain('Database: SQLite');
+    for (const s of ['I study physics.', '- My weeks start on Monday', '- Port 3000 is taken on this computer', '- term planner: Database: SQLite']) expect(received(fakes.codexDir)).toContain(s);
     // An agent only suggests something about the user.
     await expect.poll(async () => (await call('memory.page', undefined)).user.proposals.length, { timeout: 15_000 }).toBe(1);
     await content.getByRole('button', { name: 'Back to the list' }).click();
@@ -147,6 +147,31 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     await call('cliRuntime.send', { runtime: 'codex', chatId: third, text: 'THIRD: which database did we take?' });
     await expect.poll(() => received(fakes.codexDir), { timeout: 15_000 }).toContain('THIRD:');
     for (const s of ['We took SQLite, because it needs no server.', '[Milo notebook:', 'notebook.md']) expect(received(fakes.codexDir)).toContain(s);
+
+    // The main notebook: change a line, add one, and bring back what was tidied out.
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await nav.getByRole('button', { name: 'Memory', exact: true }).click();
+    await content.locator('#memory-main .page-row').click();
+    const everywhere = content.getByRole('region', { name: 'Useful in every project' });
+    await expect(everywhere).toContainText('Port 3000 is taken on this computer');
+    await expect(content.getByRole('region', { name: 'Your projects' })).toContainText('term planner');
+    await everywhere.getByLabel('New line for every project').fill('This computer has no Docker');
+    await everywhere.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(everywhere).toContainText('Added by you');
+    await everywhere.getByRole('button', { name: 'Pin: This computer has no Docker' }).click();
+    await expect(everywhere.getByRole('button', { name: 'Unpin: This computer has no Docker' })).toBeVisible();
+    await call('cliRuntime.send', { runtime: 'codex', chatId: plain, text: 'OUTDATED: the port is free' });
+    await expect.poll(async () => (await call('memory.page', undefined)).main.past.length, { timeout: 15_000 }).toBe(1);
+    await content.getByRole('button', { name: 'Back to the list' }).click();
+    await nav.getByRole('button', { name: 'General', exact: true }).click();
+    await nav.getByRole('button', { name: 'Memory', exact: true }).click();
+    if (shots) await page.screenshot({ path: path.join(shots, 'memory-three-levels.png') });
+    await content.locator('#memory-main .page-row').click();
+    await expect(everywhere).not.toContainText('Port 3000');
+    await content.getByText('Tidied out (1)').click();
+    if (shots) await page.screenshot({ path: path.join(shots, 'memory-main.png') });
+    await content.getByRole('button', { name: 'Bring back: Port 3000 is taken on this computer' }).click();
+    await expect(everywhere).toContainText('Port 3000');
 
     // The record of a conversation, unfinished work after a while, and a recipe.
     await page.getByRole('button', { name: 'Home', exact: true }).or(page.locator('.sidebar').getByText('No project here')).first().click();

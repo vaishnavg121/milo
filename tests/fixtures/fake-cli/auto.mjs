@@ -25,7 +25,8 @@ function teamAnswer(text, cwd) {
 export function autoAnswer(text, cwd) {
   if (/^USERLINE:/.test(text)) return { files: [], text: `Hello.\n\n\`\`\`milo-memory\n${JSON.stringify({ user: ['Prefers short answers with one example'] })}\n\`\`\`` };
   // An answer with a report for the project's memory.
-  if (/^LEARN:/.test(text)) return { files: [], text: `Noted.\n\n\`\`\`milo-memory\n${JSON.stringify({ facts: { Database: 'SQLite' }, state: 'The tables exist', failed: ['sql.js was too slow'], rules: ['Keep every date as ISO text'] })}\n\`\`\`` };
+  if (/OUTDATED:/.test(text)) return { files: [], text: `Noted.\n\n\`\`\`milo-memory\n${JSON.stringify({ outdated: ['Port 3000 is taken'] })}\n\`\`\`` };
+  if (/^LEARN:/.test(text)) return { files: [], text: `Noted.\n\n\`\`\`milo-memory\n${JSON.stringify({ facts: { Database: 'SQLite' }, state: 'The tables exist', failed: ['sql.js was too slow'], rules: ['Keep every date as ISO text'], everywhere: ['Port 3000 is taken on this computer'] })}\n\`\`\`` };
   if (/TEAMPART|term planner in parts|The \w+ part”/.test(text) && !/You are the tester|# Now: look at the whole product/.test(text)) {
     const answer = teamAnswer(text, cwd);
     if (answer) return answer;
