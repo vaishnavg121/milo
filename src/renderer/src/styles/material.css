@@ -2846,6 +2846,7 @@
   .auto-controls,
   .auto-controls > section {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
   .auto-controls {
@@ -2883,6 +2884,7 @@
   }
   .control-agent {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     padding: 12px 14px;
     border-radius: 18px;
