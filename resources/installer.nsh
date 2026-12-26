@@ -16,6 +16,10 @@
     Pop $0
     ${NSD_CreateCheckbox} 0 42u 100% 14u "Create a desktop shortcut"
     Pop $MiloDesktopCheckbox
+    ; Ticked at first; going back to this page keeps the choice.
+    ${If} $MiloDesktopWanted != ${BST_UNCHECKED}
+      ${NSD_Check} $MiloDesktopCheckbox
+    ${EndIf}
     nsDialogs::Show
   FunctionEnd
   Function MiloShortcutPageLeave

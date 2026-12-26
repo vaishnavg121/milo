@@ -24,7 +24,7 @@ Artifacts:
 
 Do not run the installer smoke procedure below against an existing personal installation.
 
-The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and an opt-in desktop-shortcut page. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
+The installer has Milo identity/icons, a normal uninstall registration, a Start Menu shortcut, and a page with a desktop shortcut that can be unticked, and a last page that offers to open Milo. It does not request administrative elevation. Its custom shortcut cleanup records ownership before removing a shortcut. Installer/uninstaller identity uses the same original seven-resolution ICO. The packaged app loads its bundled `milo://app` resources, never a Vite server.
 
 These artifacts are **unsigned** development builds. No signing certificate was requested or used. Release signing, hardened fuses, signed update provenance, production channels, upgrade/rollback coverage, and distribution belong to M1H. `publish: null` is configured, and no auto-updater is installed or claimed to be active.
 
