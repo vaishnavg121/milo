@@ -38,7 +38,7 @@ const operations: Operation[] = [
   'workspace.gitDiff',
   'preview.action',
   'preview.new', 'preview.close', 'preview.tabs', 'preview.clearData',
-  'preview.bounds',
+  'preview.bounds', 'preview.picture',
   'attachment.paste',
   'attachment.excerpt',
   'attachment.pick',

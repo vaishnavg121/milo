@@ -25,7 +25,7 @@ export function projectFacts(run: AutoRun, live: AutoLive[], name: (pick: AutoPi
   const done = all.filter((s) => s.status === 'done').length;
   const stand = standOf(run) || (all.length ? (done === all.length ? `All ${done} steps done` : `${done} of ${all.length} steps done`) : '');
   return [
-    `Status: ${STATUS[run.status]}${run.status === 'working' ? ` (${PHASE[run.phase]})` : ''}.${run.note ? ` ${cut(run.note, 400)}` : ''}${stand ? ` ${stand}.` : ''} ${spell(timeIn(run, now))} since the start, pauses included.${run.until && run.status === 'waiting' ? ` Next try: ${run.until}.` : ''}`,
+    `Status: ${STATUS[run.status]}${run.status === 'working' ? ` (${PHASE[run.phase]})` : ''}.${run.note ? ` ${cut(run.note, 400)}` : ''}${stand ? ` ${stand}.` : ''} ${spell(timeIn(run, now))} ${run.clock ? 'of work, pauses not counted' : 'since the start, pauses included'}.${run.until && run.status === 'waiting' ? ` Next try: ${run.until}.` : ''}`,
     run.summary ? `The product: ${cut(run.summary, 800)}` : '',
     part('At work right now', works(run, live)),
     part('Steps', all.map((s, i) => {

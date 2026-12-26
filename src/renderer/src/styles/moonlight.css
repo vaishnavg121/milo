@@ -1,0 +1,124 @@
+/*
+ * One light for the whole window. Buttons and cards stand up a little, fields and switches are pressed in, and a button
+ * goes down when it is clicked. In Milo mode the light comes from his sun or moon (mascot/Landscape.tsx), elsewhere from
+ * the upper left. Quiet on purpose: only what can be pressed or written in has depth. Rows, menus and text stay flat,
+ * and every part keeps its own surface colour, so nothing depends on seeing the shadows.
+ */
+:root {
+  /* The way the shadows fall. */
+  --light-x: 0.4;
+  --light-y: 0.92;
+  --lx: calc(var(--light-x) * 1px);
+  --ly: calc(var(--light-y) * 1px);
+  --cast-soft: color-mix(in srgb, var(--cast) 32%, transparent);
+  --lit-edge: color-mix(in srgb, var(--glint) 24%, transparent);
+  --raised-part:
+    inset calc(var(--lx) * 1.3) calc(var(--ly) * 1.3) 0 var(--lit-edge),
+    inset calc(var(--lx) * -2) calc(var(--ly) * -2) 4px color-mix(in srgb, var(--cast) 20%, transparent),
+    calc(var(--lx) * 2) calc(var(--ly) * 2) 0 var(--step),
+    calc(var(--lx) * 6) calc(var(--ly) * 6) 12px var(--cast-soft);
+  /* The message box is the largest raised part: a wider shadow and a clearer lit edge. */
+  --raised-box:
+    inset calc(var(--lx) * 1.6) calc(var(--ly) * 1.6) 0 color-mix(in srgb, var(--glint) 36%, transparent),
+    inset calc(var(--lx) * -3) calc(var(--ly) * -3) 7px color-mix(in srgb, var(--cast) 26%, transparent),
+    calc(var(--lx) * 3) calc(var(--ly) * 3) 0 var(--step),
+    calc(var(--lx) * 10) calc(var(--ly) * 12) 26px color-mix(in srgb, var(--cast) 46%, transparent);
+  --hollow-part:
+    inset calc(var(--lx) * 3) calc(var(--ly) * 3) 6px var(--cast-soft),
+    calc(var(--lx) * 1.2) calc(var(--ly) * 1.2) 0 color-mix(in srgb, var(--glint) 22%, transparent);
+}
+:root[data-theme='light'] {
+  --cast-soft: color-mix(in srgb, var(--cast) 17%, transparent);
+  --lit-edge: color-mix(in srgb, var(--glint) 85%, transparent);
+  --raised-box:
+    inset calc(var(--lx) * 1.6) calc(var(--ly) * 1.6) 0 var(--glint),
+    inset calc(var(--lx) * -3) calc(var(--ly) * -3) 7px color-mix(in srgb, var(--cast) 9%, transparent),
+    calc(var(--lx) * 2) calc(var(--ly) * 2) 0 var(--step),
+    calc(var(--lx) * 10) calc(var(--ly) * 12) 26px color-mix(in srgb, var(--cast) 20%, transparent);
+}
+
+:is(#root, body) {
+  /* ---------- Raised ---------- */
+  .button:is(.button-primary, .button-secondary, .button-danger, [data-tone='destructive'], .composer-action, .tools-trigger, .is-stop):not(:disabled, .model-chip, .context-chip),
+  .auto-actions .button:not(:disabled),
+  .sidebar .new-chat-action,
+  .agent-slot .agent-card:not(:hover, :focus, :focus-within, .is-open),
+  .side-pill,
+  .theme-studio .palette-option {
+    box-shadow: var(--raised-part);
+  }
+
+  .clean-conversation .conversation-agent :is(.agent-configuration, .agent-composer),
+  .clean-conversation .chat-composer,
+  .auto-setup .chat-composer {
+    box-shadow: var(--raised-box);
+  }
+
+  /* ---------- Down: while it is clicked, and for as long as it is on ---------- */
+  .button:is(.button-primary, .button-secondary, .button-danger, [data-tone='destructive'], .composer-action, .tools-trigger, .is-stop):active:not(:disabled, .model-chip, .context-chip),
+  .auto-actions .button:is(:active, [aria-pressed='true']):not(:disabled),
+  .chat-header-actions .tools-trigger:is([aria-pressed='true'], [aria-expanded='true']),
+  .sidebar .new-chat-action:active,
+  .side-pill:active,
+  .theme-studio .palette-option:is(:active, .selected) {
+    box-shadow: var(--hollow-part);
+  }
+
+  /* Room for the shadows, which the page would cut off at its edge. */
+  .theme-studio .palette-options {
+    padding: 0 6px 10px 0;
+  }
+
+  /* ---------- Hollow ---------- */
+  :is(.interface-mode, .theme-studio .base-options) {
+    gap: 0;
+    padding: 4px;
+    border-radius: 25px;
+    background: var(--hollow);
+    box-shadow: var(--hollow-part);
+  }
+  :is(.interface-mode .button, .theme-studio .base-options button):is(*, :first-child, :last-child) {
+    border-radius: 21px;
+    background: none;
+    box-shadow: none;
+  }
+  :is(.interface-mode .button, .theme-studio .base-options button)[aria-pressed='true']:is(*, :first-child, :last-child) {
+    background: var(--accent);
+    box-shadow: var(--raised-part);
+  }
+  :is(.agent-configuration, .agent-composer, .chat-composer) textarea:is(*, :focus, :focus-visible) {
+    padding: 10px 14px;
+    border-radius: 18px;
+    background: var(--hollow);
+    box-shadow: var(--hollow-part);
+  }
+  .composer-bottom {
+    padding-top: 10px;
+  }
+  input:is([type='text'], [type='search'], [type='password'], [type='number'], [type='url'], [type='email'], :not([type])):not(:focus-visible),
+  input[role='switch'] {
+    box-shadow: var(--hollow-part);
+  }
+  .step-blocks > li:not(.is-done, .is-failed) {
+    box-shadow: var(--hollow-part);
+  }
+
+  /* ---------- Flat ---------- */
+  /* Lists, tool bars, and the small controls inside the message box and the cards stay flat. */
+  .settings-categories .button:is(*, :active),
+  .dock-workspace .button:is(*, :active),
+  .dock-workspace input,
+  .agent-card .button:is(*, :active):not(.button-primary),
+  .has-history-frame .composer-bottom .button:not(.composer-action),
+  .composer-toolbar .button:not(.button-primary, .composer-action) {
+    box-shadow: none;
+  }
+}
+/* Windows' high contrast draws its own edges. */
+@media (forced-colors: active) {
+  :root {
+    --raised-part: none;
+    --raised-box: none;
+    --hollow-part: none;
+  }
+}

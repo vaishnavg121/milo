@@ -46,7 +46,7 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: Milo
   deleteAppDataOnUninstall: false
-  runAfterFinish: false
+  runAfterFinish: true
   installerIcon: resources/brand/milo.ico
   uninstallerIcon: resources/brand/milo.ico
   installerHeaderIcon: resources/brand/milo.ico

@@ -1,4 +1,5 @@
 import { wheelZoom } from '../../shared/zoom';
+import { watchComposers } from './composerGlide';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Maximize2, Minimize2, X } from 'lucide-react';
 import { MiloProvider, request, useMilo, type Route } from './state';
@@ -32,6 +33,7 @@ function Desktop() {
     window.addEventListener('milo:open-plugins', open);
     return () => window.removeEventListener('milo:open-plugins', open);
   }, []);
+  useEffect(watchComposers, []);
   const [routeReady, setRouteReady] = useState(false);
   const lastConversation = useRef<string | null>(null);
   if (route.page === 'chat') lastConversation.current = route.id;

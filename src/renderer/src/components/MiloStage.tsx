@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import type { AutoPart, AutoRun, AutoView } from '../../../shared/auto';
 import { isWhole, partNow, partOfStep, standOf, stepsNow, stepsOf, waitFor, wayOf, whyWaits } from '../../../shared/autoProgress';
 import { ART, Landscape, groundAt, type World } from '../mascot/Landscape';
+import { isGliding } from '../composerGlide';
 import { Milo, isStill } from '../mascot/Milo';
 import { useActor, type Lasting, type Short } from '../mascot/reactions';
 import { HEIGHT, WIDTH } from '../mascot/sprite';
@@ -11,7 +12,7 @@ import { WaySoFar } from './WaySoFar';
 
 export type Job = { id: string; runtime: string; who: string; title: string; doing: string; role: RobotRole; chatId: string };
 type Place = { x: number; y: number };
-type Size = { w: number; h: number; seat: Place; wide: boolean };
+type Size = { w: number; h: number; seat: Place; wide: boolean; /** Room for Milo beside the message box while the user talks; without it he sits on the box. */ beside: boolean };
 
 const SCENE_MS = 4200;
 const VISIT_MS = 5200;
@@ -123,8 +124,10 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
   useLayoutEffect(() => {
     const measure = () => {
       const s = stage.current?.getBoundingClientRect();
-      const c = composer.current?.querySelector('form')?.getBoundingClientRect();
-      if (!s?.width || !c) return;
+      const box = composer.current?.querySelector('form');
+      // On its way to a new place: measured when it has arrived.
+      if (!s?.width || !box || isGliding(box)) return;
+      const c = box.getBoundingClientRect();
       // The head takes one line or several; what stands below it, also beside this stage, starts where it ends.
       const head = stage.current!.querySelector('.auto-status')?.getBoundingClientRect();
       if (head) stage.current!.closest<HTMLElement>('.auto-body')?.style.setProperty('--head', `${Math.max(84, Math.round(head.bottom - s.top + 12))}px`);
@@ -132,8 +135,9 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
       const wide = enough && s.width >= WIDE;
       onRoom(enough, wide);
       setSize((now) => {
-        const next = { w: Math.round(s.width), h: Math.round(s.height), wide, seat: wide ? { x: Math.round(s.width - 40), y: Math.round(c.bottom - s.top) } : { x: Math.round(c.right - s.left - 40), y: Math.round(c.top - s.top + 4) } };
-        return now && now.w === next.w && now.h === next.h && now.seat.x === next.seat.x && now.seat.y === next.seat.y && now.wide === wide ? now : next;
+        const beside = wide && s.right - c.right > WIDTH * ART + 56;
+        const next = { w: Math.round(s.width), h: Math.round(s.height), wide, beside, seat: beside ? { x: Math.round(s.width - 28), y: Math.round(c.bottom - s.top) } : { x: Math.round(c.right - s.left - 40), y: Math.round(c.top - s.top + 4) } };
+        return now && now.w === next.w && now.h === next.h && now.seat.x === next.seat.x && now.seat.y === next.seat.y && now.wide === wide && now.beside === beside ? now : next;
       });
     };
     measure();
@@ -144,7 +148,11 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
     const status = stage.current!.querySelector('.auto-status');
     if (status) watch.observe(status);
     again.current = measure;
-    return () => watch.disconnect();
+    window.addEventListener('milo:composer-settled', measure);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener('milo:composer-settled', measure);
+    };
   }, []);
   // The message box moves when the side column comes or goes, without changing its size.
   useLayoutEffect(() => {
@@ -263,7 +271,7 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
   const waiting = run.status === 'finished' ? [] : steps.filter((s) => s.status === 'waiting' || (s.status === 'working' && (s.held || s.mine)));
 
   return (
-    <section ref={stage} className={`milo-stage${talking ? ' is-talking' : ''}${size?.wide ? ' is-wide' : ''}`} style={{ '--side': `${inset}px` } as React.CSSProperties} aria-label="Milo at work">
+    <section ref={stage} className={`milo-stage${talking ? ' is-talking' : ''}${size?.wide ? ' is-wide' : ''}${size?.beside ? ' has-room' : ''}`} style={{ '--side': `${inset}px` } as React.CSSProperties} aria-label="Milo at work">
       <Landscape world={worldOf(run, view, farOf(run), talking, inset)} stage={stage} />
       {head}
       {robots.map((r) => (

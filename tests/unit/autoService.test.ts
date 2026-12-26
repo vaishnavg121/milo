@@ -361,12 +361,19 @@ test('pause ends the turn, continuing repeats the step, and closing Milo pauses'
     assert.equal(f.auto.unattended(worker), null);
     f.auto.say(f.chatId, 'Use tabs');
     assert.equal(f.run().status, 'paused', 'a paused run waits for Continue');
+    // Only work counts: the clocks stand while it is paused.
+    const worked = f.run().clock!.ms;
+    assert.deepEqual([f.run().clock!.since, f.run().way!.at(-1)!.clock!.since, f.run().steps.find((s) => s.clock)!.clock!.since], [null, null, null]);
+    await new Promise((r) => setTimeout(r, 60));
     f.auto.resume(f.chatId);
     await working(2);
+    assert.ok(f.run().clock!.since);
+    assert.ok(Date.parse(f.run().clock!.since!) - Date.parse(f.run().startedAt) >= worked + 55, 'the pause is not counted');
     assert.match(f.turns.at(-1)!.text, /was interrupted/);
     f.reopen();
     assert.equal(f.run().status, 'paused');
     assert.match(f.run().note, /Milo was closed/);
+    assert.equal(f.run().clock!.since, null);
     hold = false;
     f.auto.resume(f.chatId);
     await f.until('finished');

@@ -10,8 +10,8 @@ export type PaletteId =
   | 'obsidian'
   | 'custom';
 export type ThemeStudio = {
-  /** 1: chosen before the redesign, which took the moving backgrounds away (see `studioForLegacy`). */
-  version: 1 | 2;
+  /** Below 3: chosen before Milo's background became one flat colour (see `studioForLegacy`). */
+  version: 1 | 2 | 3;
   base: 'dark' | 'light' | 'black' | 'system';
   palette: PaletteId;
   accentMode: 'single' | 'dual' | 'triple';
@@ -89,7 +89,7 @@ export const palettes: {
   },
 ];
 export const defaultStudio: ThemeStudio = {
-  version: 2,
+  version: 3,
   base: 'dark',
   palette: 'milo',
   accentMode: 'triple',
@@ -129,15 +129,15 @@ export const defaultLayout: WorkspaceLayout = {
 };
 
 export function studioForLegacy(theme: 'obsidian' | 'warm', studio?: ThemeStudio): ThemeStudio {
-  if (studio?.version === 2) return studio;
-  // Saved before the redesign: colours and brightness stay, the moving background becomes calm. Who never
-  // chose colours gets Milo's green.
+  if (studio?.version === 3) return studio;
+  // Colours and brightness stay, the background becomes one flat colour once; a soft one can be chosen again in
+  // Settings. Who never chose colours before the redesign gets Milo's green.
   if (studio)
     return {
       ...studio,
-      version: 2,
+      version: 3,
       background: 'solid',
-      ...(studio.palette === 'aurora' ? { palette: defaultStudio.palette, colors: [...defaultStudio.colors] } : {}),
+      ...(studio.version === 1 && studio.palette === 'aurora' ? { palette: defaultStudio.palette, colors: [...defaultStudio.colors] } : {}),
     };
   return theme === 'warm'
     ? {
@@ -285,6 +285,13 @@ export function resolveTheme(studio: ThemeStudio, systemLight = false) {
       shade: tone(seed.hue, Math.min(0.11, 0.02 + seed.chroma), 56),
       belly: tone(seed.hue, Math.min(0.06, 0.01 + seed.chroma), 92),
       spikes: tone(seeds[2].hue, 0.05, pick(78, 62)),
+    },
+    /** One light for everything: the lit edge of a raised part, its shadow, the step below it, and the floor of a hollow. */
+    light: {
+      glint: light ? '#ffffff' : tone(seed.hue, Math.min(0.06, 0.01 + seed.chroma), 92),
+      shadow: light ? neutral(28, 0.03) : '#000000',
+      step: light ? neutral(80, 0.03) : neutral(3),
+      hollow: base === 'black' ? neutral(5) : neutral(pick(8, 86), 0.012),
     },
     inverse: neutral(pick(90, 20)),
     onInverse: neutral(pick(20, 95)),

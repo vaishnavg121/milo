@@ -1,4 +1,4 @@
-import { AUTO_AGENTS, type AutoPart, type AutoRun, type AutoStep, type AutoStretch } from './auto';
+import { AUTO_AGENTS, type AutoClock, type AutoPart, type AutoRun, type AutoStep, type AutoStretch } from './auto';
 
 /** Where a project really stands: finished steps, times and reasons. Nothing here is estimated. */
 export const stepsOf = (run: AutoRun) => run.steps.filter((s) => s.kind === 'build' && s.status !== 'replaced');
@@ -44,6 +44,17 @@ function derived(run: AutoRun): AutoStretch[] {
   else go(partNow(run), run.updatedAt);
   return way;
 }
+const USUAL: AutoPart[] = ['discuss', 'plan', 'build', 'polish', 'test'];
+/**
+ * The whole project in one line: what was done, what goes on, and what usually comes next. Each part stands there once;
+ * a repair only when there is one, and after it the test comes again.
+ */
+export function trailOf(run: AutoRun): { part: AutoPart; state: 'done' | 'now' | 'next' }[] {
+  const now = run.status === 'finished' ? null : partNow(run);
+  const next = now ? USUAL.slice(now === 'repair' ? USUAL.indexOf('test') : USUAL.indexOf(now) + 1) : [];
+  const done = [...new Set(wayOf(run).map((s) => s.part))].filter((p) => p !== now && !next.includes(p));
+  return [...done.map((part) => ({ part, state: 'done' as const })), ...(now ? [{ part: now, state: 'now' as const }] : []), ...next.map((part) => ({ part, state: 'next' as const }))];
+}
 /** The steps of the work that goes on now: those of a repair are counted apart from those of the building before. */
 export function stepsNow(run: AutoRun): AutoStep[] {
   const part = partNow(run);
@@ -79,16 +90,25 @@ export function standOf(run: AutoRun): string {
   return working.length ? `${One} ${working[0]} of ${all.length}` : `${done} of ${all.length} ${one}s done`;
 }
 
-/** Milliseconds from the first work on a step until it was done, or until now. */
+const counted = (clock: AutoClock, now: number) => clock.ms + (clock.since ? Math.max(0, now - Date.parse(clock.since)) : 0);
+/** Milliseconds of work on a step. In projects of an earlier version: from its first attempt until it was done, or until now. */
 export function timeOn(step: AutoStep, now = Date.now()): number | null {
   const from = step.attempts[0]?.startedAt;
   if (!from) return null;
+  if (step.clock) return counted(step.clock, now);
   const end = step.status === 'done' || step.status === 'failed' ? step.attempts.at(-1)?.endedAt : null;
   return Math.max(0, (end ? Date.parse(end) : now) - Date.parse(from));
 }
-/** Milliseconds from the start of the project until it ended, or until now. Pauses count. */
+/** Milliseconds of work on the project. Without a clock (an earlier version): since its start, pauses included. */
 export function timeIn(run: AutoRun, now = Date.now()) {
+  if (run.clock) return counted(run.clock, now);
   return Math.max(0, (['finished', 'stopped'].includes(run.status) ? Date.parse(run.updatedAt) : now) - Date.parse(run.startedAt));
+}
+/** The same for one stretch of the way. */
+export function timeOf(run: AutoRun, stretch: AutoStretch, now = Date.now()) {
+  if (stretch.clock) return counted(stretch.clock, now);
+  const end = stretch.to || (['finished', 'stopped'].includes(run.status) ? run.updatedAt : null);
+  return Math.max(0, (end ? Date.parse(end) : now) - Date.parse(stretch.from));
 }
 /** 42 s, 3 min 5 s, 1 h 4 min. */
 export function spell(ms: number) {

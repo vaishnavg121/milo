@@ -72,6 +72,11 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
     expect(modes.y >= title.y + title.height || modes.x >= title.x + title.width, 'the mode buttons do not cover the title').toBe(true);
     const box = (await menu.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(await page.evaluate(() => innerHeight));
+    const last = (await page.getByRole('tab').last().boundingBox())!;
+    const add = (await plus().boundingBox())!;
+    expect(add.x - (last.x + last.width), 'the + comes right after the last tab').toBeLessThan(80);
     await page.screenshot({ path: `${out}/menu.png` });
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);

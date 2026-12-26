@@ -901,7 +901,7 @@ export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reope
     returnFromSettings: loaded && props.reopenPicker ? () => props.reopenPicker?.() : undefined,
   } : undefined;
   if ((runtime === 'codex' || runtime === 'claude-code' || runtime === 'cursor') && control)
-    return <>{runtimeError && <p role="alert">{runtimeError}</p>}<CliRuntimePanel continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} /></>;
+    return <>{runtimeError && <p role="alert">{runtimeError}</p>}<CliRuntimePanel interfaceMode={props.interfaceMode} continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} /></>;
   return <>{runtimeError && <p role="alert">{runtimeError}</p>}{runtime === 'antigravity' && control
     ? <AntigravityPanel continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} />
     : <OpenCodePanel {...props} runtimeControl={control} />}</>;

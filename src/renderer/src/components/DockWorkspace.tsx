@@ -147,6 +147,10 @@ export function DockWorkspace({
       .sort()
       .join('|'),
   ]);
+  // A tab that was just opened or chosen is never left outside the row.
+  useEffect(() => {
+    canvas.current?.querySelectorAll('.dock-tab.active').forEach((tab) => tab.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  }, [layout.panes.map((p) => p.active).join('|'), layout.tabs.length]);
   const visitedEditors = useRef(new Set<string>());
   const resetRevision = useRef(data.preferences.layoutResetRevision || 0);
   useEffect(() => {
@@ -241,7 +245,7 @@ export function DockWorkspace({
     observer.observe(canvas.current);
     return () => observer.disconnect();
   }, []);
-  function open(kind: ToolKind) {
+  function open(kind: ToolKind, at = activePane) {
     const next = current.current;
     // Prefer a tab of this kind that is already showing (for example one a launch just focused).
     const showing = next.panes
@@ -252,9 +256,9 @@ export function DockWorkspace({
       next.tabs.find((t) => t.kind === kind && (kind !== 'editor' || t.path === work.active)) ||
       next.tabs.find((t) => t.kind === kind);
     const tab = existing || { id: kind, kind };
-    update(addDockTab(next, tab, activePane));
+    update(addDockTab(next, tab, at));
     const pane = next.panes.findIndex((p) => p.tabs.includes(tab.id));
-    if (pane >= 0) setActivePane(pane);
+    setActivePane(pane >= 0 ? pane : at);
   }
   async function openFile(path: string) {
     await work.openFile(path);
@@ -513,25 +517,6 @@ export function DockWorkspace({
           ))}
         </nav>
         {!workspace && <Button className="strip-open-folder" onClick={chooseFolder}>Open Folder</Button>}
-        <WorkToolMenu
-          hasWorkspace={Boolean(workspace)}
-          full={layout.tabs.length >= 30}
-          open={open}
-          newBrowser={() =>
-            void work.operation(async () => {
-              const tab = await request('preview.new', undefined);
-              update(addDockTab(current.current, { id: tab.id, kind: 'browser', title: 'Browser' }, activePane));
-            })
-          }
-          newTerminal={() => update(addDockTab(current.current, { id: `terminal:${crypto.randomUUID()}`, kind: 'terminal' }, activePane))}
-          agentTerminal={(agent) => {
-            if (!workspace) return;
-            void work.operation(async () => {
-              if (agent === 'antigravity') await request('antigravity.terminal', { kind: 'interactive', workspaceId: workspace.id });
-              else await request('cliRuntime.terminal', { runtime: agent, purpose: 'interactive', workspaceId: workspace.id });
-            });
-          }}
-        />
         <MoreMenu
           label="More tool actions"
           heading={workspace && <span title={workspace.path}>Folder: {workspace.name}</span>}
@@ -582,6 +567,7 @@ export function DockWorkspace({
             key={pane.id || `header-${i}`}
             className="dock-tabs"
             data-pane-id={pane.id}
+            onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}
             role="tablist"
             aria-label={`Tool pane ${i + 1}`}
             style={{
@@ -646,6 +632,28 @@ export function DockWorkspace({
                 </div>
               );
             })}
+            <WorkToolMenu
+              label={i === activePane || shown.panes.length === 1 ? 'Open a tool' : `Open a tool in pane ${i + 1}`}
+              hasWorkspace={Boolean(workspace)}
+              full={layout.tabs.length >= 30}
+              open={(kind) => open(kind, i)}
+              newBrowser={() =>
+                void work.operation(async () => {
+                  const tab = await request('preview.new', undefined);
+                  setActivePane(i);
+                  update(addDockTab(current.current, { id: tab.id, kind: 'browser', title: 'Browser' }, i));
+                })
+              }
+              newTerminal={() => { setActivePane(i); update(addDockTab(current.current, { id: `terminal:${crypto.randomUUID()}`, kind: 'terminal' }, i)); }}
+              agentTerminal={(agent) => {
+                if (!workspace) return;
+                setActivePane(i);
+                void work.operation(async () => {
+                  if (agent === 'antigravity') await request('antigravity.terminal', { kind: 'interactive', workspaceId: workspace.id });
+                  else await request('cliRuntime.terminal', { runtime: agent, purpose: 'interactive', workspaceId: workspace.id });
+                });
+              }}
+            />
             {shown.panes.length > 1 && (
               <button
                 className="maximize-pane"

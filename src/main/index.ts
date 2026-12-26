@@ -101,7 +101,8 @@ import path from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 app.setName('Milo');
-app.setAppUserModelId('dev.milo.desktop');
+// Windows shows one app per id. A copy run from the source folder or by a test must not take the installed Milo's place in search.
+app.setAppUserModelId(app.isPackaged && !process.env.MILO_TEST_DATA ? 'dev.milo.desktop' : 'dev.milo.desktop.test');
 // Test-only process launch configuration: never exposed to renderer/IPC.
 if (process.env.MILO_TEST_DATA) app.setPath('userData', process.env.MILO_TEST_DATA);
 protocol.registerSchemesAsPrivileged([
@@ -878,6 +879,7 @@ async function dispatch(operation: Operation, input: any) {
       await rm(join(app.getPath('userData'), 'chrome-window'), { recursive: true, force: true }).catch(() => {});
       return preview.clearData();
     case 'preview.close': return preview.closeTab(input.id);
+    case 'preview.picture': return preview.picture(input.id);
     case 'preview.bounds':
       return preview.bounds(input);
     case 'attachment.list':

@@ -13,6 +13,18 @@ dinosaur is a character, not a decoration: he only ever shows what is really hap
 - No scroll bar is drawn anywhere. Scrolling by wheel, touch, keyboard and "Jump to latest" stays.
 - Every feature of the old interface stays reachable, by mouse, by keyboard and from Settings search.
 
+## One light
+
+`styles/moonlight.css` gives depth to what can be pressed or written in: buttons and cards are raised, fields,
+switches and the mode switch are hollow, and a button is hollow while it is clicked or on. Rows, menus, tool bars
+and text stay flat; keep it that way, the effect is meant to be quiet. Every part keeps its own surface colour, so
+nothing has to be recognised by its shadow. The shades come from `resolveTheme(...).light`.
+
+`--light-x` and `--light-y` say which way the shadows fall. They are fixed, except in Milo mode, where
+`mascot/Landscape.tsx` sets them from the sun or moon, in steps of 0.2, because each change restyles the window.
+The light always counts as coming from above: lit from below, a raised button would look pressed. In the landscape
+the shadows lean away from the sun or moon, and rain has none.
+
 ## Milo mode: two layouts of one stage
 
 **Milo works** (default): the landscape, every agent at work as a pixel robot with its own logo, Milo

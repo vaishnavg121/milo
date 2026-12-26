@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FolderOpen, FileCode2, GitBranch, Globe, Plus, SquareTerminal } from 'lucide-react';
 import type { ToolKind } from '../../../shared/dock';
 import { request } from '../state';
@@ -14,8 +14,9 @@ const AGENTS: [AgentTerminal, string][] = [
 ];
 const NOT_INSTALLED = 'Not installed';
 
-/** The one + of Work tools: a new browser tab, a terminal, an agent's own terminal, or a panel. */
+/** The + after the last tab: a new browser tab, a terminal, an agent's own terminal, or a panel. */
 export function WorkToolMenu({
+  label = 'Open a tool',
   hasWorkspace,
   full,
   newBrowser,
@@ -23,6 +24,7 @@ export function WorkToolMenu({
   agentTerminal,
   open,
 }: {
+  label?: string;
   hasWorkspace: boolean;
   /** No more tabs fit; panels that are already open can still be shown. */
   full: boolean;
@@ -35,7 +37,34 @@ export function WorkToolMenu({
   // Why an agent's terminal can't be opened; empty when it can, missing while Milo is checking.
   const [blocked, setBlocked] = useState<Partial<Record<AgentTerminal, string>>>({});
   const root = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useMenu(root, shown, () => setShown(false));
+  // In the top layer, below its button and always inside the window: the row of tabs scrolls and would cut it off.
+  useLayoutEffect(() => {
+    const menu = list.current;
+    if (!shown || !menu) return;
+    menu.showPopover();
+    const put = () => {
+      const button = root.current!.getBoundingClientRect();
+      if (!button.width) return setShown(false);
+      menu.style.left = `${Math.max(8, Math.min(button.left, innerWidth - menu.offsetWidth - 8))}px`;
+      const below = innerHeight - button.bottom - 18;
+      const above = button.top - 18;
+      // `scrollHeight` leaves the border out. A menu that doesn't fit below opens where there is more room.
+      const up = menu.scrollHeight + 2 > below && above > below;
+      menu.style.maxHeight = `${Math.max(160, up ? above : below)}px`;
+      menu.style.top = `${up ? Math.max(8, button.top - 6 - menu.offsetHeight) : button.bottom + 6}px`;
+      menu.style.transformOrigin = up ? 'bottom left' : 'top left';
+    };
+    put();
+    const watch = new ResizeObserver(put);
+    watch.observe(root.current!.closest('.dock-canvas') || document.body);
+    addEventListener('resize', put);
+    return () => {
+      watch.disconnect();
+      removeEventListener('resize', put);
+    };
+  }, [shown]);
   useEffect(() => {
     if (!shown) return;
     let live = true;
@@ -58,12 +87,12 @@ export function WorkToolMenu({
   };
   const terminalReason = hasWorkspace ? '' : 'Open a folder first';
   return (
-    <div className="work-tool-menu" ref={root}>
-      <Button aria-label="Open a tool" title="Open a browser, terminal or another tool" aria-haspopup="menu" aria-expanded={shown} onClick={() => setShown(!shown)}>
+    <div className="work-tool-menu dock-add" ref={root}>
+      <Button aria-label={label} title="Open a browser, terminal or another tool" aria-haspopup="menu" aria-expanded={shown} onClick={() => setShown(!shown)}>
         <Plus size={16} aria-hidden="true" />
       </Button>
       {shown && (
-        <div className="work-tool-list" role="menu" aria-label="Open a tool">
+        <div ref={list} popover="manual" className="work-tool-list" role="menu" aria-label={label}>
           <button type="button" role="menuitem" disabled={full} onClick={choose(newBrowser)}>
             <Globe size={15} aria-hidden="true" /> New browser tab
           </button>

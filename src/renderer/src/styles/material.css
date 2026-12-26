@@ -532,6 +532,7 @@
     padding: 6px 14px 0;
     border: 0;
     background: var(--bg);
+    scroll-padding: 0 80px 0 14px;
     user-select: none;
   }
   .dock-tab {
@@ -629,6 +630,45 @@
   }
   .dock-tab:not(.active):not(:hover):not(:focus-within) > button:not([role]) {
     opacity: 0;
+  }
+  /* Right after the last tab; with more tabs than fit it stays at the edge while they scroll below it. */
+  .dock-add {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    flex: none;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    padding: 0 4px;
+    background: var(--bg);
+  }
+  .dock-add > .button[aria-label] {
+    width: 30px;
+    min-width: 0;
+    height: 30px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    box-shadow: none;
+    color: var(--secondary);
+  }
+  .dock-add > .button:is(:hover, [aria-expanded='true']) {
+    background: var(--raised);
+    color: var(--text);
+  }
+  .dock-tabs:has(.maximize-pane) .dock-add {
+    right: 36px;
+  }
+  .dock-add > .work-tool-list {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    width: 260px;
+    color: var(--text);
+    transform-origin: top left;
   }
   .dock-pane-content {
     border: 0;
@@ -2177,10 +2217,24 @@
     flex-direction: column;
     position: relative;
   }
+  /*
+   * An open panel takes room from the right. The message box and the conversation leave as much at the left, so that
+   * both stay in the middle of the window, under Chat, Work and Milo, for as long as they fit.
+   */
+  .auto-body.shows-progress {
+    --panel: 362px;
+  }
   .milo-main > .composer-area {
     position: relative;
     z-index: 3;
-    padding: 12px 0 16px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 12px 0 16px clamp(0px, 100% - 480px, var(--panel, 0px));
+  }
+  .milo-main > .composer-area > * {
+    width: min(820px, 100%);
+    margin-inline: auto;
   }
   .milo-stage {
     position: relative;
@@ -2197,7 +2251,9 @@
     overflow: hidden;
     pointer-events: none;
   }
+  /* Quieter than Milo and the agents in front of it. */
   .landscape {
+    opacity: 0.82;
     position: absolute;
     left: 0;
     top: 0;
@@ -2206,7 +2262,7 @@
     animation: fade-in 420ms var(--out);
   }
   .landscape.is-far {
-    opacity: 0.45;
+    opacity: 0.38;
   }
   .desktop-shell:has(.landscape) .sidebar:not([data-peek='true']) {
     background: color-mix(in srgb, var(--sidebar) 78%, transparent);
@@ -2225,6 +2281,7 @@
     background: none;
   }
   .milo-stage .auto-status > div:first-child {
+    container: head / inline-size;
     flex: 1 0 220px;
     min-width: 0;
   }
@@ -2235,7 +2292,7 @@
     letter-spacing: -0.01em;
     color: var(--text);
   }
-  .milo-stage .auto-status span {
+  .milo-stage .auto-status > div > span:not(.auto-clock) {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -2468,9 +2525,6 @@
     overflow-wrap: anywhere;
     animation: pop 300ms 900ms var(--bounce) backwards;
   }
-  .milo-main.is-wide > .composer-area {
-    padding-right: 292px;
-  }
   .milo-side {
     position: absolute;
     z-index: 4;
@@ -2480,6 +2534,57 @@
     display: grid;
     gap: 10px;
     align-content: start;
+  }
+  .trail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 0;
+    margin: 4px 0 6px;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+    color: var(--secondary);
+  }
+  .trail > li {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .trail > li + li::before {
+    content: '';
+    width: 10px;
+    height: 1px;
+    margin: 0 5px 0 9px;
+    background: var(--border-control);
+  }
+  .trail > .is-done > svg {
+    color: var(--accent);
+  }
+  .trail > .is-now {
+    color: var(--accent);
+    font-weight: 650;
+  }
+  /* With little room, what is done is only a tick, so that the line stays one line. */
+  @container head (max-width: 530px) {
+    .trail > .is-done > .trail-word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .trail:not(:has(.is-now)) {
+      display: none;
+    }
+    .trail > li + li::before {
+      width: 6px;
+      margin: 0 4px 0 6px;
+    }
+  }
+  /* The open Progress panel tells the whole way already. */
+  .auto-body:has(.auto-side .way) .milo-side .way {
+    display: none;
   }
   .milo-side h3 {
     margin: 0;
@@ -2634,7 +2739,7 @@
   /* You talk: everything makes room, and only movement and opacity change. */
   .milo-stage .auto-talk {
     position: absolute;
-    inset: var(--head, 84px) var(--side, 0px) 0 0;
+    inset: var(--head, 84px) var(--side, 0px) 0 clamp(0px, 100% - var(--side, 0px) - 480px, var(--side, 0px) + var(--panel, 0px));
     display: flex;
     flex-direction: column;
     opacity: 0;
@@ -2656,12 +2761,12 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 12px 28px 104px;
-    scroll-padding: 24px 0 104px;
+    padding: 12px 28px 128px;
+    scroll-padding: 24px 0 128px;
     mask: linear-gradient(transparent, #000 20px);
   }
   /* Beside the message box he covers nothing; above it he needs the room. */
-  .milo-stage.is-wide .auto-talk .message-scroll {
+  .milo-stage.has-room .auto-talk .message-scroll {
     padding-bottom: 28px;
     scroll-padding-bottom: 28px;
   }
@@ -3186,6 +3291,10 @@
     background: var(--accent);
   }
   @container (max-width: 860px) {
+    /* Here the panel lies over the conversation. */
+    .auto-body.shows-progress {
+      --panel: 0px;
+    }
     .milo-mode .auto-side {
       position: absolute;
       inset: var(--head, 84px) 24px 16px;

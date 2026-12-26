@@ -9,7 +9,7 @@ import { LiveBoard, Logins, Usage } from './AutoLive';
 import { partNow, partOfStep, standOf, stepsOf, timeIn, timeOn, wayOf } from '../../../shared/autoProgress';
 import { plainly } from '../../../shared/doing';
 import { ProjectClock } from './ProjectClock';
-import { NOW, WaySoFar } from './WaySoFar';
+import { NOW, Trail, WaySoFar } from './WaySoFar';
 import { PixelIcon } from '../mascot/PixelIcon';
 import { useOnStage } from './AutoPopups';
 import { AutoControls } from './AutoControls';
@@ -156,12 +156,32 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     const all = scroll.current?.querySelectorAll('.message');
     // A talk with the primary agent goes on at its end.
     const talked = answering || (messages.at(-1)?.role === 'assistant' && messages.at(-1)?.modelId);
-    const target = run?.awaiting === 'approval' || answering ? scroll.current?.lastElementChild : all?.[all.length - 1];
+    const target = run?.awaiting === 'approval' || talked ? scroll.current?.lastElementChild : all?.[all.length - 1];
     // Messages take their full height a moment after they appear.
     const t = setTimeout(() => target?.scrollIntoView({ block: talked && run?.awaiting !== 'approval' ? 'end' : run?.awaiting || run?.status === 'finished' ? 'start' : 'nearest' }), 120);
     return () => clearTimeout(t);
   }, [messages.length, run?.awaiting, run?.status, talking, Boolean(answering)]);
   // What needs reading is in the conversation.
+  // Whoever stands at the end of the talk stays there when its place changes: a panel opens, the box grows.
+  const started = Boolean(run);
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    let atEnd = true;
+    const note = () => {
+      atEnd = el.scrollHeight - el.clientHeight - el.scrollTop < 60;
+    };
+    const stay = new ResizeObserver(() => {
+      if (atEnd) el.scrollTop = el.scrollHeight;
+    });
+    note();
+    el.addEventListener('scroll', note, { passive: true });
+    stay.observe(el);
+    return () => {
+      el.removeEventListener('scroll', note);
+      stay.disconnect();
+    };
+  }, [started]);
   useEffect(() => {
     if (run?.awaiting || run?.status === 'finished' || run?.status === 'needs-you') setSide((now) => (now === 'progress' ? null : now));
   }, [run?.awaiting, run?.status]);
@@ -311,14 +331,15 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     <div className={`auto-status is-${run.status}`} role="status">
       <div>
         <strong>{run.status === 'working' ? <><PixelIcon name={part} size={22} />{NOW[part]}</> : run.awaiting && run.status === 'needs-you' ? 'Your turn' : (run.status === 'finished' && run.recap?.title) || STATUS[run.status]}</strong>
+        <Trail run={run} />
         <span title={run.status === 'working' ? undefined : run.note}>
           {run.status === 'working' ? [reason, phase].filter(Boolean).join('. ') : run.note}
           {run.status === 'waiting' && run.until && <small>{` Next try ${day(run.until)}. Keep Milo open.`}</small>}
         </span>
         <span className="auto-clock">
           {standOf(run) && <b>{standOf(run)}</b>}
-          <span title="Since the project started, pauses included">Total <ProjectClock time={(now) => timeIn(run, now)} runs={!['finished', 'stopped'].includes(run.status)} /></span>
-          {building.length === 1 && timeOn(building[0]) !== null && <span title={`Since the work on “${building[0].title}” started`}>This step <ProjectClock time={(now) => timeOn(building[0], now)} runs /></span>}
+          <span title={run.clock ? 'Only the time in which the team worked. Pauses and waiting do not count.' : 'Since the project started, pauses included'}>{run.clock ? 'Worked' : 'Started'} <ProjectClock time={(now) => timeIn(run, now)} runs={run.clock ? Boolean(run.clock.since) : !['finished', 'stopped'].includes(run.status)} />{!run.clock && (['finished', 'stopped'].includes(run.status) ? ' before it ended' : ' ago')}</span>
+          {building.length === 1 && timeOn(building[0]) !== null && <span title={`Work on “${building[0].title}”`}>This step <ProjectClock time={(now) => timeOn(building[0], now)} runs={!building[0].clock || Boolean(building[0].clock.since)} /></span>}
         </span>
       </div>
       <div className="auto-actions">

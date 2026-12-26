@@ -113,3 +113,4 @@ A check costs a request, so only the first few models are tried where a free pla
 - API-key routes are never candidates. A Claude Code turn is stopped when it reports a reached limit or paid extra usage.
 - 80 agent turns between two messages of the user, 45 minutes for one turn, 5 minutes for one check.
 - Closing Milo pauses a working run. A waiting run goes on waiting after a restart.
+- `run.clock`, and the clocks of its steps and of each part of the way, count only while the status is `working`. Projects from before a.19 have none and show when they started.

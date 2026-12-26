@@ -113,6 +113,9 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await builder.getByRole('textbox').press('Escape');
     // Milo has his landscape while the team works, makes room when the user writes, and goes back after Escape.
     await onStage(page, 'work');
+    // Buttons and cards take their light from the moon on the stage.
+    const light = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--light-x'));
+    await expect.poll(light).not.toBe('');
     await shot('auto-stage');
     await page.getByLabel('Message to Milo').pressSequentially('Round');
     await onStage(page, 'talk');
@@ -165,6 +168,9 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await page.getByRole('button', { name: 'Close Tips', exact: true }).click();
     await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getURL().startsWith('http://127.0.0.1')).length)).toBe(0);
     expect([...fakes.codexState().log, ...fakes.claudeState().log].join('\n')).not.toMatch(/auto-(push:accept|Bash:allow)/);
+    // Away from the stage the light has its fixed place again.
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await expect.poll(light).toBe('');
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
@@ -214,8 +220,19 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     await answer(page, 'Quick');
     const status = page.locator('.auto-status');
     await expect(status).toContainText(/Planning|Building|Repairing|Polishing|Testing/);
+    for (const part of ['Planning', 'Building', 'Testing']) await expect(status.locator('.trail')).toContainText(part);
+    // The message box stands under Chat, Work and Milo, and an open panel does not push it aside.
+    const offCentre = () => page.evaluate(() => {
+      const middle = (q: string) => ((b) => b.left + b.width / 2)(document.querySelector(q)!.getBoundingClientRect());
+      return Math.abs(middle('.milo-main form') - middle('.interface-mode'));
+    });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1700, height: 950 }));
+    await expect.poll(offCentre).toBeLessThan(3);
     await page.getByRole('button', { name: 'Progress', exact: true }).click();
     const side = page.getByRole('complementary', { name: 'Progress' });
+    await expect(side).toBeVisible();
+    await expect.poll(offCentre).toBeLessThan(3);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
     await expect(side.getByText(/No Jev key is saved/)).toBeVisible();
     await expect(side.locator('.auto-steps').getByText('Tip calculation', { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(side.getByText(/Failed:/).first()).toBeVisible({ timeout: 20_000 });
@@ -264,7 +281,8 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     delay(2500);
     await page.getByLabel('Message to Milo').fill('Please also round to cents.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(status).toContainText(/Planning|Building|Repairing|Polishing|Testing/, { timeout: 15_000 });
+    // The line of steps always names Planning and Testing, so wait for the work itself.
+    await expect(page.locator('.auto-status.is-working')).toBeVisible({ timeout: 15_000 });
     await closeMilo(app);
     delay(100);
     ({ app, page } = await start());
