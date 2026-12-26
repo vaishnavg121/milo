@@ -261,11 +261,6 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
             setWarm(false);
             setHeld(false);
           }
-          // A project statement often has several lines, so Enter alone never starts a project.
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing && (e.ctrlKey || (run && data.preferences.sendWithEnter && !e.shiftKey))) {
-            e.preventDefault();
-            void send();
-          }
         }}
       />
       <div className="composer-toolbar">

@@ -11,7 +11,7 @@ const commands = [
   ['Zoom in', 'Ctrl +'],
   ['Zoom out', 'Ctrl −'],
   ['Reset zoom', 'Ctrl 0'],
-  ['Submit message or note', 'Ctrl Enter'],
+  ['Send message', 'Enter'],
   ['New line', 'Shift Enter'],
   ['Start or stop voice typing', 'Ctrl Shift M'],
   ['Save active editor file', 'Ctrl S'],
