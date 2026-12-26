@@ -79,6 +79,8 @@ async function inside(root: string, base: string, paths: string[]) {
   for (const given of paths) {
     // Git Bash writes C:\ as /c/.
     const item = process.platform === 'win32' ? given.replace(/^\/([a-z])(?=\/|$)/i, '$1:') : given;
+    // `C:notes` is relative to wherever that drive stands in the shell, which nobody can tell from here.
+    if (/^[a-z]:(?![\\/])/i.test(item)) return false;
     const named = path.isAbsolute(item) ? path.relative(root, item) || '.' : item;
     // Windows opens `.env ` and `.env.` as .env, so the check uses the name that it would open.
     const parts = named.split(/([\\/])/).map((s) => (s === '.' || s === '..' ? s : s.replace(/[ .]+$/, '')));

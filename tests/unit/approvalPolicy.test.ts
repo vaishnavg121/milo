@@ -183,7 +183,7 @@ test('looking into a PDF of the project runs, and a colon inside a word is no pl
       assert.equal(await p.runs('serious', c, 'bash'), true, c);
     for (const c of ['pdfinfo ../a.pdf', 'pdfinfo /etc/a.pdf', 'pdftotext src/a.pdf', 'pdftotext src/a.pdf src/a.txt', 'pdftotext -upw x src/a.pdf -', 'pdftotext src/a.pdf - > ../x', 'pdfinfo https://example.com/a.pdf', 'rg x .env:data', 'cat src/a.js:hidden', 'rg x C:secret', 'rg x ab:/etc/passwd', 'node src/a.js C:x'])
       assert.equal(await p.runs('serious', c, 'bash'), false, c);
-    for (const c of ['Get-Content env:PATH', 'Select-String x env:PATH', 'Get-ChildItem hklm:'])
+    for (const c of ['Get-Content env:PATH', 'Get-Content C:notes.txt', 'Select-String x env:PATH', 'Get-ChildItem hklm:'])
       assert.equal(await p.runs('serious', c, 'powershell'), false, c);
   } finally {
     await p.close();
