@@ -157,7 +157,7 @@ test('nobody judges their own work, and before the budget is gone the user is as
   try {
     f.state.signedIn['claude-code'] = false;
     f.state.limits['codex:subscription'] = [{ label: '7-day limit', usedPercent: week, resetsAt: null }];
-    f.auto.start(f.chatId, 'x', { installs: false, budget: 15 });
+    f.auto.start(f.chatId, 'x', { installs: false, budget: 15, agents: 1 });
     const run = await f.until('needs-you', 'finished', 'paused');
     assert.equal(run.awaiting, 'budget', run.note);
     assert.ok(run.spent!.codex!.week <= 15 && run.spent!.codex!.week >= 9, JSON.stringify(run.spent));

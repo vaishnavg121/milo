@@ -80,3 +80,44 @@ test('Milo reacts, the working agent is a pill that opens, settings open as page
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
   }
 });
+
+test('news has its own place in the sidebar and never lies over a button', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-news-'));
+  const fakes = installFakeClis(root);
+  const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1' };
+  const app = await electron.launch({ args: ['.'], env });
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 900 }));
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Milo', exact: true })).toBeVisible();
+    // One piece of news from a project that is not on the screen.
+    await app.evaluate(({ ipcMain }) => {
+      const kept = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers.get('milo:invoke')!;
+      let told = false;
+      ipcMain.removeHandler('milo:invoke');
+      ipcMain.handle('milo:invoke', (e, op, input) => {
+        if (op !== 'auto.news' || told) return kept(e, op, input);
+        told = true;
+        return { ok: true, value: [{ chatId: 'elsewhere', title: 'Term planner', items: [{ id: 'n1', at: new Date().toISOString(), kind: 'needs-you', title: 'Milo needs you for the timetable', text: 'Which week comes first?' }] }] };
+      });
+    });
+    const news = page.locator('.sidebar .auto-popup');
+    await expect(news).toContainText('Milo needs you for the timetable');
+    // It takes room of its own: every button below it stays free, in the wide and in the narrow sidebar.
+    const free = async () => {
+      const [n, a] = [await news.boundingBox(), await page.getByRole('button', { name: 'Agents', exact: true }).boundingBox()];
+      return n!.y + n!.height <= a!.y;
+    };
+    expect(await free()).toBe(true);
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+    await expect.poll(async () => (await news.boundingBox())!.width).toBeLessThan(60);
+    expect(await free()).toBe(true);
+    await page.getByRole('button', { name: 'Expand sidebar' }).click();
+    await news.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(news).toHaveCount(0);
+  } finally {
+    await closeMilo(app).catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});

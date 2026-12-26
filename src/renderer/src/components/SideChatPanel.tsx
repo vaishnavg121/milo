@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MoreHorizontal, Plus, Send } from 'lucide-react';
+import { Eye, MoreHorizontal, Plus, RefreshCw, Send } from 'lucide-react';
 import { ASK_PROMPTS, SIDE_RUNTIME_REASON, appendToDraft, type SideChatSummary, type SideContextMode, type SideContextPreview, type SideRuntime } from '../../../shared/sideChat';
 import { runtimeLabel } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
@@ -52,7 +52,7 @@ function rememberSideRuntime(r: string) {
  * Side Chat: a separate conversation about the main one, with its own agent and model. Advisory:
  * it runs in the runtime's read-only Chat mode (it can read the project, not change it); the main agent keeps working.
  */
-export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: { parentId: string; mainLabel: string; openSettings?: RuntimeControl['setup']; openFull: (id: string) => void }) {
+export function SideChatPanel({ parentId, mainLabel, openSettings, openFull, onActive }: { parentId: string; mainLabel: string; openSettings?: RuntimeControl['setup']; openFull: (id: string) => void; /** The side conversation in view. */ onActive?: (id: string) => void }) {
   const { data, refresh, notify, attempt } = useMilo();
   const { workspace } = useAgent();
   const accounts = useAccounts();
@@ -103,6 +103,7 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
   const activeId = data.preferences.sideChatActive?.[parentId];
   const active = list?.find((s) => s.id === activeId) || list?.[0] || null;
   activeRef.current = active?.id || null;
+  useEffect(() => onActive?.(active?.id || ''), [active?.id]);
   const ws = workspace?.id;
   const fullTitle = (data.chats.find((c) => c.id === parentId)?.title || 'this conversation').replace(/^Untitled chat$/, 'this conversation');
   const mainTitle = fullTitle.length > 56 ? `${fullTitle.slice(0, 56).replace(/\s+\S*$/, '')}…` : fullTitle;
@@ -290,6 +291,7 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
   if (!list) return <div className="side-chat" aria-label="Side Chat"><p className="muted side-chat-empty">Loading…</p></div>;
   return (
     <div className="side-chat" aria-label="Side Chat">
+      <div className="side-top">
       <div className="side-chat-bar">
         {list.length > 0 && active ? (
           <select aria-label="Side conversations" value={active.id} onChange={(e) => select(e.target.value)}>
@@ -335,6 +337,23 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
           </div>
         )}
       </div>
+        {active && (
+          <div className="side-context" role="group" aria-label="Main Chat context">
+            <select aria-label="Context mode" value={active.mode} onChange={(e) => setMode(e.target.value as SideContextMode)} title={MODES.find((m) => m[0] === active.mode)?.[2]}>
+              {MODES.map(([id, label]) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </select>
+            <span className="side-context-state" role="status">
+              {active.mode === 'independent' ? 'Not linked' : active.syncedAt ? `Linked · synced ${new Date(active.syncedAt).toLocaleTimeString()}` : `Linked to ${mainLabel}’s conversation`}
+            </span>
+            {inspecting && <IconButton label="Refresh" title="Read the context again" onClick={() => void inspect()}><RefreshCw size={15} /></IconButton>}
+            <IconButton label={inspecting ? 'Hide context' : 'Inspect context'} title={inspecting ? 'Hide what the side agent gets' : 'See what the side agent gets'} onClick={() => (inspecting ? setInspecting(false) : void inspect())} aria-expanded={inspecting}>
+              <Eye size={16} />
+            </IconButton>
+          </div>
+        )}
+      </div>
       {error && <p role="alert" className="inline-error">{error}</p>}
       {renaming && (
         <Dialog title="Rename side chat" close={() => setRenaming(null)}>
@@ -376,20 +395,6 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull }: {
         </div>
       ) : (
         <>
-          <div className="side-context" role="group" aria-label="Main Chat context">
-            <select aria-label="Context mode" value={active.mode} onChange={(e) => setMode(e.target.value as SideContextMode)} title={MODES.find((m) => m[0] === active.mode)?.[2]}>
-              {MODES.map(([id, label]) => (
-                <option key={id} value={id}>{label}</option>
-              ))}
-            </select>
-            <span className="side-context-state" role="status">
-              {active.mode === 'independent' ? 'Not linked' : active.syncedAt ? `Linked · synced ${new Date(active.syncedAt).toLocaleTimeString()}` : `Linked to ${mainLabel}’s conversation`}
-            </span>
-            <Button variant="ghost" onClick={() => (inspecting ? setInspecting(false) : void inspect())} aria-expanded={inspecting}>
-              {inspecting ? 'Hide context' : 'Inspect context'}
-            </Button>
-            {inspecting && <Button variant="ghost" onClick={() => void inspect()}>Refresh</Button>}
-          </div>
           {picking && (
             <div className="side-pick" role="group" aria-label="Pick main-conversation messages">
               <p className="muted">Pick the messages the side agent gets (sent once with your next question).</p>

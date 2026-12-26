@@ -50,7 +50,7 @@ export function ContextIndicator({
             />
           )}
         </svg>
-        <span>{percent === null ? '—' : percentLabel}</span>
+        {percent !== null && <span>{percentLabel}</span>}
       </button>
       {anchor && (
         <ComposerPopover anchor={anchor} close={() => setAnchor(null)} title="Context usage">

@@ -4,6 +4,11 @@ import { Button } from './ui';
 
 /** Within this many pixels of the end, the history counts as "at the bottom". */
 const PINNED_PX = 32;
+/** The button is of use once something is out of sight: the space under the last message alone is not. */
+const FAR_PX = 140;
+const RIDE_MS = 260;
+/** A flick on a touchpad runs on after the click on the button. For this long it does not take the reader away again. */
+const HOLD_MS = 700;
 
 const reducedMotion = () =>
   document.documentElement.dataset.reducedMotion === 'true' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -15,30 +20,41 @@ const reducedMotion = () =>
 export function useBottomAnchor<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const pinned = useRef(true);
-  /** "Jump to latest" is on its way down: its own scroll events must not count as scrolling up. */
-  const jumping = useRef(false);
+  /** Until when a jump holds the end, whatever still scrolls. */
+  const held = useRef(0);
+  const ride = useRef(0);
   const [below, setBelow] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const distance = () => el.scrollHeight - el.clientHeight - el.scrollTop;
+    /** A welcome is read from its beginning. */
+    const greets = () => Boolean(el.querySelector(':scope > .conversation-welcome'));
+    const toEnd = () => {
+      el.scrollTop = greets() ? 0 : el.scrollHeight;
+    };
     const onScroll = () => {
-      if (jumping.current) {
-        if (distance() >= PINNED_PX) return;
-        jumping.current = false;
+      // Folded away: nothing here was scrolled by anyone.
+      if (!el.clientHeight || ride.current) return;
+      if (performance.now() < held.current) {
+        if (distance() > 1) toEnd();
+        return;
       }
       pinned.current = distance() < PINNED_PX;
-      setBelow(!pinned.current);
+      setBelow(distance() > FAR_PX);
     };
     const follow = () => {
-      if (pinned.current) el.scrollTop = el.scrollHeight;
-      else setBelow(distance() >= PINNED_PX);
+      if (!el.clientHeight || ride.current) return;
+      if (pinned.current) toEnd();
+      setBelow(!greets() && distance() > FAR_PX);
     };
     // The user takes over at any time, also in the middle of a jump.
     const takeOver = () => {
-      jumping.current = false;
+      held.current = 0;
+      cancelAnimationFrame(ride.current);
+      ride.current = 0;
     };
-    const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+    const inputs = ['touchstart', 'pointerdown', 'keydown'] as const;
     for (const type of inputs) el.addEventListener(type, takeOver, { passive: true });
     el.addEventListener('scroll', onScroll, { passive: true });
     // Zoom and window size change the container itself; images, formulas and fonts change a message after it was added.
@@ -53,10 +69,12 @@ export function useBottomAnchor<T extends HTMLElement>() {
     });
     mutations.observe(el, { childList: true, subtree: true, characterData: true });
     watch();
-    el.scrollTop = el.scrollHeight;
+    toEnd();
     return () => {
       for (const type of inputs) el.removeEventListener(type, takeOver);
       el.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(ride.current);
+      ride.current = 0;
       mutations.disconnect();
       sizes.disconnect();
     };
@@ -65,11 +83,21 @@ export function useBottomAnchor<T extends HTMLElement>() {
     const el = ref.current;
     if (!el) return;
     pinned.current = true;
-    jumping.current = true;
+    held.current = performance.now() + HOLD_MS;
     setBelow(false);
-    // A long way down is a jump, not a ride: smooth scrolling is only for about a screen or two.
-    const far = el.scrollHeight - el.clientHeight - el.scrollTop > el.clientHeight * 2;
-    el.scrollTo({ top: el.scrollHeight, behavior: far || reducedMotion() ? 'auto' : 'smooth' });
+    cancelAnimationFrame(ride.current);
+    ride.current = 0;
+    const end = () => el.scrollHeight - el.clientHeight;
+    if (reducedMotion()) return void (el.scrollTop = end());
+    // A long way down starts a screen before the end. The end may still move, so every step looks for it again.
+    const from = Math.max(el.scrollTop, end() - el.clientHeight);
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / RIDE_MS));
+      el.scrollTop = from + (end() - from) * (1 - (1 - t) ** 3);
+      ride.current = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    ride.current = requestAnimationFrame(step);
   }, []);
   return { ref, below, jump };
 }
@@ -88,7 +116,7 @@ export function HistoryFrame({ children, label, attention }: { children: ReactNo
       </div>
       {below && (
         <button type="button" className="jump-latest" onClick={jump}>
-          <ArrowDown size={12} aria-hidden="true" />
+          <ArrowDown size={15} aria-hidden="true" />
           {attention ? `${attention} · Jump to latest` : 'Jump to latest'}
         </button>
       )}

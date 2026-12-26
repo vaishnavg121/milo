@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import type { CodingRuntime } from '../../../shared/antigravity';
+import { plainly } from '../../../shared/doing';
 import { Milo } from '../mascot/Milo';
 import { AgentLogo } from './AgentLogo';
 
@@ -37,6 +38,9 @@ export type AgentCardProps = {
 
 /** One agent at work: what it does right now, what it did before, and what one can do about it. Auto Mode and chats share it. */
 export function AgentCard({ runtime, role, who, task, busy, startedAt, doing, before = [], files = [], contextPercent, tags = [], output, guide, guideLabel = 'Guide', pill = false, children }: AgentCardProps) {
+  const now = busy ? plainly(doing) : { words: doing, exact: undefined };
+  // One after another of the same kind is said once.
+  const earlier = before.map((b) => ({ ...plainly(b), raw: b })).filter((b, i, all) => b.words !== (i ? all[i - 1].words : now.words)).slice(0, 2);
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -65,16 +69,23 @@ export function AgentCard({ runtime, role, who, task, busy, startedAt, doing, be
       <header>
         {runtime === 'milo' ? <span className="agent-logo"><Milo face size={2} /></span> : <AgentLogo runtime={runtime} model={who} size={34} busy={busy} />}
         <div>
-          <strong title={who}>{who}</strong>
-          <small>{pill && <span className="agent-brief">{task || doing}</span>}<span className="agent-role">{role}{busy && startedAt ? ` · ${since(startedAt)}` : ''}</span></small>
+          <strong title={who}>{pill ? who.replace(/ \((?:low|medium|high|x?high|max|minimal)\)$/, '') : who}</strong>
+          <small>{pill && <span className="agent-brief">{task || now.words}</span>}<span className="agent-role">{role}{busy && startedAt ? ` · ${since(startedAt)}` : ''}</span></small>
+          {pill && task && <small className="agent-doing" key={now.words}>{now.words}{busy && startedAt ? ` · ${since(startedAt)}` : ''}</small>}
         </div>
       </header>
       <div className="agent-more">
       {task && <p className="agent-task" title={task}>{task}</p>}
       <div className="agent-now">
         {/* The key makes each new action slide in. */}
-        <p key={doing} title={doing}>{doing}</p>
-        {output ? <pre>{output}</pre> : before.length > 0 && <ol>{before.slice(0, 2).map((b, i) => <li key={`${b}${i}`} title={b}>{b}</li>)}</ol>}
+        <p key={now.words}>{now.words}</p>
+        {now.exact && (
+          <details className="agent-exact">
+            <summary>Exact command</summary>
+            <code>{now.exact}</code>
+          </details>
+        )}
+        {output ? <pre>{output}</pre> : earlier.length > 0 && <ol>{earlier.map((b, i) => <li key={`${b.raw}${i}`} title={b.raw}>{b.words}</li>)}</ol>}
       </div>
       {(files.length > 0 || tags.length > 0 || contextPercent) && (
         <ul className="agent-facts">
