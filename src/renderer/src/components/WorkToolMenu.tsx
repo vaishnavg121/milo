@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FolderOpen, FileCode2, GitBranch, Globe, Plus, SquareTerminal } from 'lucide-react';
+import { FolderOpen, FileCode2, GitBranch, Github, Globe, Plus, SquareTerminal } from 'lucide-react';
 import type { ToolKind } from '../../../shared/dock';
 import { request } from '../state';
 import { Button } from './ui';
@@ -120,6 +120,9 @@ export function WorkToolMenu({
             </button>
             <button type="button" role="menuitem" onClick={choose(() => open('git'))}>
               <GitBranch size={15} aria-hidden="true" /> Git
+            </button>
+            <button type="button" role="menuitem" onClick={choose(() => open('github'))}>
+              <Github size={15} aria-hidden="true" /> GitHub
             </button>
           </div>
           {Object.values(blocked).some(Boolean) && (

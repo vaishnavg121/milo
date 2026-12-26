@@ -10,6 +10,7 @@ import { useAgent } from '../agentState';
 import type { Message } from '../../../shared/contracts';
 import { request, useMilo } from '../state';
 import { Sitter } from '../mascot/Sitter';
+import { HomeWidgets } from './HomeWidgets';
 import { useReportWork } from '../work';
 import { Brand, Button } from './ui';
 import { OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
@@ -553,6 +554,7 @@ function OpenCodePanel({
               <h2>What are we building?</h2>
               <p>Ask a question, shape an idea, or make something work.</p>
               {!ready && <span>Choose a workspace below, or keep a local note.</span>}
+              {!runtimeControl?.welcome && <HomeWidgets />}
             </div>
           )}
           {shownError && !elsewhere && <p className="history-error" role="alert">{shownError}</p>}

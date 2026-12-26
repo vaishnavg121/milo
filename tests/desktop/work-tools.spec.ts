@@ -66,7 +66,7 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
     const menu = page.getByRole('menu', { name: 'Open a tool' });
     await expect(menu.getByRole('menuitem', { name: 'New browser tab' })).toBeFocused();
     for (const name of [/New terminal/, /Codex CLI/, /Claude Code/, /Cursor/, /Antigravity CLI/]) await expect(menu.getByRole('menuitem', { name })).toBeDisabled();
-    for (const name of ['Files', 'Editor', 'Git']) await expect(menu.getByRole('menuitem', { name })).toBeEnabled();
+    for (const name of ['Files', 'Editor', 'Git']) await expect(menu.getByRole('menuitem', { name, exact: true })).toBeEnabled();
     const title = (await page.locator('.chat-header > div:first-child').boundingBox())!;
     const modes = (await page.locator('.chat-header .interface-mode').boundingBox())!;
     expect(modes.y >= title.y + title.height || modes.x >= title.x + title.width, 'the mode buttons do not cover the title').toBe(true);

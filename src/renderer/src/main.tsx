@@ -21,6 +21,8 @@ import './styles/projects.css';
 import './styles/skills.css';
 import './styles/material.css';
 import './styles/voice.css';
+import './styles/github.css';
+import './styles/widgets.css';
 import './styles/moonlight.css';
 import { App } from './App';
 createRoot(document.getElementById('root')!).render(

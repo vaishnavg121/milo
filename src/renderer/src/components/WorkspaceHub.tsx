@@ -1,3 +1,5 @@
+import { GitHubBar } from './GitHubBar';
+import { takeRepo } from '../openRepo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeftRight, ExternalLink, Globe, Maximize2, RefreshCw, X } from 'lucide-react';
 import { mergeHubAnswer, type HubAgentState, type HubOrder, type HubState } from '../../../shared/hub';
@@ -465,6 +467,7 @@ export function WorkspaceHub({
   ) : !git.repository ? (
     <>
       <p className="muted hub-empty">{git.error || 'Not a Git repository.'}</p>
+      {chatId && scope?.kind === 'folder' && scope.available && !git.nested.length ? <GitHubBar target={{ chatId }} changed={() => void load(true)} /> : null}
       {nestedList}
     </>
   ) : (
@@ -488,6 +491,17 @@ export function WorkspaceHub({
             </>
           ) : null}
         </p>
+      ) : null}
+      {chatId && scope?.kind === 'folder' && scope.available ? (
+        <GitHubBar
+          target={{ chatId }}
+          revision={Number(Boolean(git.head)) + git.staged + git.unstaged + git.untracked}
+          changed={() => void load(true)}
+          openRepo={openTool && ((repo) => {
+            takeRepo(repo);
+            tool('github');
+          })}
+        />
       ) : null}
       <Section label="Git status" title="Status">
         <p className="hub-git-head">

@@ -60,6 +60,7 @@ import {
 import { runtimeLabel, type CliRoute } from '../shared/runtimes';
 import { isDocument, judgeSources, measuredText, measureSources, unanswered } from './autoSources';
 import { ORDER, recapOf, recapText } from '../shared/autoRecap';
+import type { GitHubVisibility } from '../shared/github';
 import type { z } from 'zod';
 
 /** Shown among a step's checks when the project has a page. */
@@ -100,6 +101,8 @@ type Deps = {
   learned?: (run: AutoRun) => void;
   /** Something the user said about themselves: Milo asks them before it is kept. */
   aboutUser?: (chatId: string, by: string, lines: string[]) => void;
+  /** Puts the project's saved steps on GitHub, in its own repository or in a new one. */
+  github?: (root: string, visibility: GitHubVisibility) => Promise<{ full: string; url: string; branch: string }>;
   /** Shows the project's page in Milo's browser; without "open" it only reloads a page that is already shown, and with "quiet" not while the user works in it. */
   show?: (chatId: string, page: string, open: boolean, quiet?: boolean) => Promise<boolean>;
   /** For tests: how often it looks whether the shown page has changed. */
@@ -347,6 +350,19 @@ export class AutoService {
       const items = (this.read(chatId)?.news || []).filter((n) => n.at > after);
       return items.length ? [{ chatId, title: this.repo.chat(chatId).chat.title, items }] : [];
     });
+  }
+
+  /** Agents at work in all projects, and projects that wait for the user. Asks nobody for anything. */
+  atWork() {
+    const busy = [...this.live.values()].map((l) => {
+      const { runtime, who, doing } = this.doing(l);
+      return { chatId: l.parent, key: l.chatId, runtime: runtime as AutoRuntime | 'milo', who, doing, asks: false };
+    });
+    const waits = this.repo.setting<string[]>('auto.runs', []).flatMap((chatId) => {
+      const run = this.read(chatId);
+      return run?.status === 'needs-you' ? [{ chatId, key: chatId, runtime: 'milo' as const, who: 'Milo', doing: run.note.split('\n')[0].slice(0, 200), asks: true }] : [];
+    });
+    return [...waits, ...busy];
   }
 
   view(chatId: string): AutoView {
@@ -2052,7 +2068,7 @@ export class AutoService {
       run.issues.length ? `**Known problems**\n${run.issues.map((i) => `- ${i.split('\n')[0]}`).join('\n')}` : '',
       run.untested?.length ? `**Not tested**\n${run.untested.map((u) => `- ${u}`).join('\n')}` : '',
       run.assumptions.length ? `**Assumptions**\n${run.assumptions.map((a) => `- ${a}`).join('\n')}` : '',
-      run.git?.on && run.steps.some((s) => s.commit) ? `**Git:** each step is saved on this computer, on the branch ${run.git.branch}. Nothing was pushed.` : '',
+      run.git?.on && run.steps.some((s) => s.commit) ? `**Git:** each step is saved on this computer, on the branch ${run.git.branch}.${run.options.github ? '' : ' Nothing was pushed.'}` : '',
       `**Agents:** ${used.join(', ')}.`,
     ].filter(Boolean).join('\n\n');
     const recap = recapOf(run, full, !tests || tests.status === 'done');
@@ -2060,6 +2076,27 @@ export class AutoService {
     this.tell(run, recapText(recap, run.howToRun));
     this.news(run, 'finished', recap.title, recap.complete ? run.summary : recap.sources.find((x) => x.state !== 'whole')?.text || recap.open[0]?.text || run.summary);
     this.set(run, 'finished', recap.complete ? 'The prototype is ready to try.' : 'You can try it. What is missing or unchecked is in the summary.');
+    void this.toGitHub(run);
+  }
+  /** What the user chose when they set the project up. It comes after the result, which never waits for the internet. */
+  private async toGitHub(run: AutoRun) {
+    const { github } = run.options;
+    if (!github || !this.deps.github) return;
+    const root = this.folder(run.chatId);
+    let said: string;
+    try {
+      if (!root) throw Error('The project folder is not available any more.');
+      if (!run.git?.on) throw Error(run.git?.note || 'Its steps are not saved in Git.');
+      const { full, url, branch } = await this.deps.github(root, github);
+      run.github = { full, note: '' };
+      said = `Your project is on GitHub: [${full}](${url}), on the branch ${branch}.`;
+    } catch (e) {
+      run.github = { full: null, note: (e as Error).message };
+      said = `The project is not on GitHub yet. ${(e as Error).message}\n\nYou can put it there from the Git tool at any time.`;
+    }
+    if (this.closed) return;
+    this.tell(run, said);
+    this.log(run, said.split('\n')[0].replace(/\[([^\]]+)\]\([^)]*\)/, '$1'));
   }
 
   // ---------- agents ----------

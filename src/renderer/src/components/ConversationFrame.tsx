@@ -42,11 +42,12 @@ export function useBottomAnchor<T extends HTMLElement>() {
         return;
       }
       pinned.current = distance() < PINNED_PX;
-      setBelow(distance() > FAR_PX);
+      setBelow(!greets() && distance() > FAR_PX);
     };
     const follow = () => {
       if (!el.clientHeight || ride.current) return;
-      if (pinned.current) toEnd();
+      // A welcome stays where the user scrolled it.
+      if (pinned.current && !greets()) toEnd();
       setBelow(!greets() && distance() > FAR_PX);
     };
     // The user takes over at any time, also in the middle of a jump.

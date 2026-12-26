@@ -80,6 +80,17 @@ export class TeamService {
     };
   }
 
+  /** Helpers at work in all conversations. */
+  atWork() {
+    return [...new Set([...this.live.values()].map((w) => w.parent))].flatMap((chatId) => {
+      const { helpers, live } = this.view(chatId);
+      return live.flatMap((l) => {
+        const h = helpers.find((x) => x.id === l.id);
+        return h ? [{ chatId, key: h.id, runtime: h.runtime, who: h.who, doing: l.doing, asks: false }] : [];
+      });
+    });
+  }
+
   view(chatId: string): TeamView {
     const helpers = this.read(chatId);
     return {

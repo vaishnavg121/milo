@@ -1,7 +1,16 @@
 # Changelog
 
+## 0.11.0-stage-a.21
+
+- Make Milo's home your own: the first screen of a new conversation takes widgets. Choose from your GitHub contributions, the projects you used last, what is used and left of your Codex and Claude Code plans, and the agents at work, with those that wait for you on top. Drag them into your order, make them wider or smaller, or remove them. Until you add one, the page stays as clean as before.
+- The first screen of a conversation stays where you scrolled it.
+
 ## 0.11.0-stage-a.20
 
+- See your GitHub inside Milo: repositories, commits, branches, pull requests and issues, under Plugins > GitHub or as a tool beside a conversation. Milo changes nothing there.
+- Put a project on GitHub from the Git tool, or choose it when you set up a project in Milo mode, which then pushes once the project is finished. A new repository is private unless you pick public, and nothing is pushed unless you chose it.
+- Save your changes in Git and push them with one button. Milo never overwrites newer work on GitHub, and stops first when files look like keys or passwords.
+- Sign in with what Git on this computer already uses, or with an access token that is kept encrypted. Agents never get this sign-in.
 - See at a glance what each conversation is: a speech bubble for Chat, a briefcase for Work, Milo for a project in Milo mode. The signs stand in the list at the side, on the page of all conversations, in projects and in search, and follow when you switch the mode.
 - Show all conversations, or only Chat, Work or Milo, with the dropdown above the list. Pinned conversations follow it too. Each time Milo starts, it shows all of them again.
 - Tell Milo about yourself once: write it under Settings > Memory > About you, and every agent knows it, in every project and in conversations without one. Agents can suggest a line about you too, and Milo keeps it only when you say yes.
