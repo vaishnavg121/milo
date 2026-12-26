@@ -6,30 +6,45 @@ import { coverage, judgeSources, partsOf, ranges } from '../../src/main/autoSour
 import type { AutoRun } from '../../src/shared/auto';
 import { autoFixture, json, step } from '../support/autoFixture';
 
-/** A catalogue of invented courses, one page after another. */
-const row = (page: number, n: number) => ({ code: `ZZ${page}${n}7`, title: `Subject${page}x${n}`, room: `R${page}${n}5` });
-const pageRows = (page: number) => Array.from({ length: 6 }, (_, n) => row(page, n));
+/** An invented catalogue. As in real ones, names, rooms and hours come back on many pages. */
+const NAMES = ['Mira Holt', 'Jonas Reed', 'Lena Park', 'Omar Quist', 'Tara Voss', 'Ivo Lund', 'Nia Bloom', 'Karl Penn', 'Suri Dale', 'Emil Frost', 'Ada Winter'];
+const DAYS = ['M W F', 'T Th S', 'M F', 'T Th', 'W S'];
+const row = (page: number, n: number) => ({ code: `ZZ F${100 + ((page * 7 + n) % 60)}`, section: `L${(n % 3) + 1}`, teacher: NAMES[(page * 5 + n * 3) % 11], room: `R10${(page * 3 + n) % 9}`, days: DAYS[(page + n * 2) % 5], hour: ((page * 2 + n) % 9) + 1 });
+const pageRows = (page: number) => Array.from({ length: 12 }, (_, n) => row(page, n));
 const PAGES = 12;
-const text = Array.from({ length: PAGES }, (_, i) => `--- Page ${i + 1} of ${PAGES} ---\nCourse Title Room Invented College\n${pageRows(i + 1).map((r) => `${r.code} ${r.title.toUpperCase()} ${r.room}`).join('\n')}`).join('\n\n');
-const data = (pages: number) => `const rows = ${JSON.stringify(Array.from({ length: pages }, (_, i) => pageRows(i + 1)).flat())};\n`;
+const text = Array.from({ length: PAGES }, (_, i) => `--- Page ${i + 1} of ${PAGES} ---\nCourse Section Teacher Room Days Hour, Invented College\n${pageRows(i + 1).map((r) => `| ${r.code} | ${r.section} ${r.teacher.toUpperCase()} | ${r.room} | ${r.days} | ${r.hour} |`).join('\n')}`).join('\n\n');
+const all = Array.from({ length: PAGES }, (_, i) => i + 1);
+const data = (pages: number | number[]) => `const rows = ${JSON.stringify((typeof pages === 'number' ? all.slice(0, pages) : pages).flatMap(pageRows))};\n`;
 
 test('Milo measures which pages of a document are in the product', () => {
   assert.equal(partsOf(text).length, PAGES);
-  assert.deepEqual(coverage(text, data(PAGES)), { parts: PAGES, missing: [] });
+  assert.deepEqual(coverage(text, data(PAGES)), { parts: PAGES, missing: [], unsure: [] });
   const some = coverage(text, data(3))!;
   assert.equal(ranges(some.missing), 'Page 4 to 12');
   assert.equal(ranges(['Page 1', 'Page 2', 'Page 5', 'Sheet: Prices']), 'Page 1 to 2, Page 5, Sheet: Prices');
+  // Every single page is noticed, although its names, rooms and hours are all still there.
+  for (const gone of all) {
+    const c = coverage(text, data(all.filter((p) => p !== gone)))!;
+    assert.deepEqual([...c.missing, ...c.unsure], [`Page ${gone}`]);
+  }
+  // Half of every page, and data in another form: not said to be missing, and never said to be complete.
+  const half = `const rows = ${JSON.stringify(all.flatMap((p) => pageRows(p).slice(0, 6)))};`;
+  assert.ok(coverage(text, half)!.unsure.length + coverage(text, half)!.missing.length >= PAGES - 2);
+  const columns = JSON.stringify({ codes: all.flatMap((p) => pageRows(p).map((r) => r.code)), teachers: all.flatMap((p) => pageRows(p).map((r) => r.teacher)), rooms: all.flatMap((p) => pageRows(p).map((r) => r.room)) });
+  assert.equal(coverage(text, columns)!.unsure.length, PAGES);
+  assert.equal(coverage(text, 'nothing of it')!.missing.length, PAGES);
   assert.equal(coverage('Hello there', 'x'), null);
 });
 
 test('what an agent only believes does not count as checked', () => {
   const run = { references: [{ name: 'list.pdf', path: 'references/list.pdf', kind: 'pdf', text: 'references/list.pdf.md' }], sourceUse: { 'references/list.pdf': 'all' } } as unknown as AutoRun;
-  const good = { 'references/list.pdf': { parts: 12, missing: [] } };
-  const lost = { 'references/list.pdf': { parts: 12, missing: ['Page 4', 'Page 5'] } };
+  const good = { 'references/list.pdf': { parts: 12, missing: [], unsure: [] } };
+  const lost = { 'references/list.pdf': { parts: 12, missing: ['Page 4', 'Page 5'], unsure: [] } };
   const said = (complete: boolean | null, found = '72 of 72 entries', missing: string[] = []) => [{ file: 'references/list.pdf', use: 'all' as const, complete, found, missing }];
   const state = (...a: Parameters<typeof judgeSources>) => judgeSources(...a).sources[0]?.state;
   assert.equal(state(run, good, said(true), false), 'whole');
   assert.equal(state(run, good, [], false), 'whole');
+  assert.equal(state(run, { 'references/list.pdf': { parts: 12, missing: [], unsure: ['Page 3'] } }, [], false), 'unchecked');
   assert.equal(state(run, {}, [], false), 'unchecked');
   assert.equal(state(run, {}, said(true, ''), false), 'unchecked');
   assert.equal(state(run, {}, said(null), false), 'unchecked');
@@ -47,9 +62,9 @@ async function project(pages: number[], tester: (n: number) => object, keepText 
   let tested = 0;
   const f = await autoFixture(async (turn) => {
     if (/# Now: (plan|change)/.test(turn.text))
-      return json({ summary: 'The catalogue as a page.', features: ['Search every course'], acceptance: ['All 72 courses are there'], sources: [{ file: 'references/list.pdf', use: 'all' }], howToRun: 'Open index.html.', steps: [{ ...step('Catalogue'), checks: [{ type: 'file', path: 'data.js' }] }], prompt: 'Take over the catalogue.' });
+      return json({ summary: 'The catalogue as a page.', features: ['Search every course'], acceptance: ['All 144 rows are there'], sources: [{ file: 'references/list.pdf', use: 'all' }], howToRun: 'Open index.html.', steps: [{ ...step('Catalogue'), checks: [{ type: 'file', path: 'data.js' }] }], prompt: 'Take over the catalogue.' });
     if (/# Now: judge/.test(turn.text)) return json({ verdict: 'accept', reason: 'Good.' });
-    if (turn.role === 'tester') return json({ works: true, summary: 'I used it.', checked: ['All 72 courses are there: yes'], ...tester(++tested) });
+    if (turn.role === 'tester') return json({ works: true, summary: 'I used it.', checked: ['All 144 rows are there: yes'], ...tester(++tested) });
     if (turn.role === 'worker') {
       await writeFile(path.join(f.folder, 'data.js'), data(pages[Math.min(built++, pages.length - 1)]));
       return 'Done.';
@@ -69,7 +84,7 @@ async function project(pages: number[], tester: (n: number) => object, keepText 
   f.auto.start(f.chatId, 'Make a page of this catalogue.', { installs: false }, given);
   return f;
 }
-const counted = { sources: [{ file: 'references/list.pdf', use: 'all', complete: true, found: '72 courses in both', missing: [] }] };
+const counted = { sources: [{ file: 'references/list.pdf', use: 'all', complete: true, found: '144 rows in both', missing: [] }] };
 
 test('pages that are missing are repaired before a project is ready, and the summary says what was checked', async () => {
   const f = await project([3, PAGES], () => ({ ...counted, next: ['A list by department'] }));
@@ -78,10 +93,10 @@ test('pages that are missing are repaired before a project is ready, and the sum
     assert.equal(run.status, 'finished');
     assert.equal(run.finalRounds, 2);
     assert.match(f.turns.filter((t) => /# Now: plan what is left/.test(t.text))[0].text, /Missing: Page 4 to 12/);
-    assert.match(f.turns.find((t) => t.role === 'tester')!.text, /hardly any of the words[^\n]*Page 4 to 12/);
+    assert.match(f.turns.find((t) => t.role === 'tester')!.text, /hardly any of the rows[^\n]*Page 4 to 12/);
     assert.match(f.turns.find((t) => t.role === 'worker')!.text, /EVERYTHING in it belongs in the product/);
     assert.deepEqual([run.recap!.title, run.recap!.complete, run.recap!.ideas], ['Ready to try', true, ['A list by department']]);
-    assert.match(f.said().at(-1)!, /^\*\*The prototype is ready[\s\S]*all 12 pages: 72 courses in both[\s\S]*Could come next/);
+    assert.match(f.said().at(-1)!, /^\*\*The prototype is ready[\s\S]*all 12 pages: 144 rows in both[\s\S]*Could come next/);
     assert.match(run.recap!.full, /Checked by Milo/);
     assert.doesNotMatch(f.said().at(-1)!, /Checked by Milo/);
   } finally {

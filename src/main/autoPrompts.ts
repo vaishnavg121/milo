@@ -352,7 +352,7 @@ export function testRequest(run: AutoRun, page: string | null = null, measured: 
     section('What must be true of the finished product: check each one', list(run.acceptance || [])),
     section('The agreed design', run.design || ''),
     section('Files from the user', references(run)),
-    section('How much of the user’s documents is in the product (measured by Milo from their words and numbers)', list(measured)),
+    section('How much of the user’s documents is in the product (measured by Milo, row by row)', list(measured)),
     section('How to run it', run.howToRun),
     section('Assumptions the team made (not problems by themselves)', list(run.assumptions)),
     section('The page in a browser (facts from Milo; you cannot click through it yourself)', page || ''),
