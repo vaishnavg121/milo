@@ -50,7 +50,9 @@ test('independent steps are built at the same time in copies, and joined with al
     if (name !== 'base') assert.equal(t.where === f.folder, name === 'focus', `${name} in ${t.where}`);
     // On a busy computer one starts later: each of the two waits until the other is there.
     if (name === 'week' || name === 'marks') for (let i = 0; i < 200 && most < 2; i++) await wait(50);
-    await wait(name === 'week' ? 400 : 60);
+    // Week goes on until marks is checked and joined, however long that takes here.
+    if (name === 'week') for (let i = 0; i < 400 && !learned.includes(2); i++) await wait(50);
+    await wait(60);
     await build(t.where, name);
     now--;
     return 'Built.';
