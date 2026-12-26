@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import type { AutoPart, AutoRun, AutoView } from '../../../shared/auto';
 import { isWhole, partNow, partOfStep, standOf, stepsNow, stepsOf, waitFor, wayOf, whyWaits } from '../../../shared/autoProgress';
 import { ART, Landscape, groundAt, type World } from '../mascot/Landscape';
+import { isGliding } from '../composerGlide';
 import { Milo, isStill } from '../mascot/Milo';
 import { useActor, type Lasting, type Short } from '../mascot/reactions';
 import { HEIGHT, WIDTH } from '../mascot/sprite';
@@ -123,8 +124,10 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
   useLayoutEffect(() => {
     const measure = () => {
       const s = stage.current?.getBoundingClientRect();
-      const c = composer.current?.querySelector('form')?.getBoundingClientRect();
-      if (!s?.width || !c) return;
+      const box = composer.current?.querySelector('form');
+      // On its way to a new place: measured when it has arrived.
+      if (!s?.width || !box || isGliding(box)) return;
+      const c = box.getBoundingClientRect();
       // The head takes one line or several; what stands below it, also beside this stage, starts where it ends.
       const head = stage.current!.querySelector('.auto-status')?.getBoundingClientRect();
       if (head) stage.current!.closest<HTMLElement>('.auto-body')?.style.setProperty('--head', `${Math.max(84, Math.round(head.bottom - s.top + 12))}px`);
@@ -145,7 +148,11 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
     const status = stage.current!.querySelector('.auto-status');
     if (status) watch.observe(status);
     again.current = measure;
-    return () => watch.disconnect();
+    window.addEventListener('milo:composer-settled', measure);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener('milo:composer-settled', measure);
+    };
   }, []);
   // The message box moves when the side column comes or goes, without changing its size.
   useLayoutEffect(() => {

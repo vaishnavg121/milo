@@ -68,6 +68,33 @@ test('Milo reacts, the working agent is a pill that opens, settings open as page
     await ask.getByRole('button', { name: 'Close dialog', exact: true }).click();
     await expect(page.getByRole('button', { name: /^Project: planner/ }).first()).toBeVisible();
 
+    // The message box glides to its new place when a panel opens beside it, and ends exactly where the layout puts it.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 820 }));
+    const box = () =>
+      page.evaluate(() => {
+        const el = [...document.querySelectorAll<HTMLElement>('.chat-composer, .agent-composer, .agent-configuration')].find((e) => e.offsetWidth)!;
+        const r = el.getBoundingClientRect();
+        const around = el.closest('.milo-main, .auto-setup, .chat-view')?.getBoundingClientRect();
+        return { left: Math.round(r.left), right: Math.round(r.right), room: Math.round(around?.right ?? innerWidth) };
+      });
+    await expect.poll(async () => (await box()).room).toBeGreaterThan(1400);
+    await page.waitForTimeout(400);
+    const before = await box();
+    const way = page.evaluate(async () => {
+      const seen = new Set<number>();
+      for (const end = performance.now() + 1500; performance.now() < end; await new Promise(requestAnimationFrame)) {
+        const el = document.querySelector<HTMLElement>('[data-gliding]');
+        if (el) seen.add(Math.round(el.getBoundingClientRect().left));
+      }
+      return seen.size;
+    });
+    await page.getByRole('button', { name: /^Side chat/i }).first().click();
+    expect(await way, 'places on the way').toBeGreaterThan(3);
+    await expect(page.locator('[data-gliding]')).toHaveCount(0);
+    expect((await box()).left).toBeLessThan(before.left);
+    await page.getByRole('button', { name: /^Side chat/i }).first().click();
+    await expect.poll(box).toEqual(before);
+
     // Milo stands still for people who ask for less motion, and is still there.
     await page.evaluate(() => window.milo.invoke('preferences.update', { motion: 'reduced' }));
     await page.reload();
