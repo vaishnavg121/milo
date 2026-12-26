@@ -46,6 +46,7 @@ import {
   type AutoLogin,
   type AutoNews,
   type AutoOptions,
+  type AutoClock,
   type AutoPart,
   type AutoPick,
   type AutoPlan,
@@ -219,6 +220,8 @@ export class AutoService {
     for (const id of repo.setting<string[]>('auto.runs', [])) {
       const run = this.read(id);
       if (run?.status === 'working') {
+        // While Milo was closed nobody worked: the clocks end with the last thing that was saved.
+        for (const clock of this.clocks(run)) this.count(clock, false, Date.parse(run.updatedAt));
         this.interruptOpen(run);
         this.set(run, 'paused', 'Milo was closed during the work. Continue when you are ready.');
       } else if (run?.status === 'waiting') this.arm(run);
@@ -239,8 +242,28 @@ export class AutoService {
   private save(run: AutoRun) {
     if (this.closed) return;
     this.mark(run);
+    this.tick(run);
     run.updatedAt = new Date().toISOString();
     this.repo.saveSetting(RUN(run.chatId), run);
+  }
+  private clocks = (run: AutoRun) => [run, ...(run.way || []), ...run.steps].flatMap((x) => (x.clock ? [x.clock] : []));
+  private count(clock: AutoClock, on: boolean, now: number) {
+    if (on) return void (clock.since ||= new Date(now).toISOString());
+    if (clock.since) clock.ms += Math.max(0, now - Date.parse(clock.since));
+    clock.since = null;
+  }
+  /** The clocks of the project, of this part of its way and of its steps run only while the team works. */
+  private tick(run: AutoRun) {
+    if (!run.clock) return;
+    const now = Date.now();
+    const works = run.status === 'working';
+    this.count(run.clock, works, now);
+    for (const part of run.way || []) if (part.clock) this.count(part.clock, works && !part.to, now);
+    for (const step of run.steps) {
+      const on = works && step.status === 'working' && !step.held && !step.mine;
+      if (on) step.clock ||= { ms: 0, since: null };
+      if (step.clock) this.count(step.clock, on, now);
+    }
   }
   /** Where the project is on its way. Work after a failed test is a repair, never building again. */
   private part(run: AutoRun): AutoPart {
@@ -264,7 +287,7 @@ export class AutoService {
     const part = run.awaiting === 'approval' && !run.approved ? 'plan' : this.part(run);
     if (last && !last.to && last.part === part) return;
     if (last) last.to ||= now;
-    way.push({ part, from: now, ...(run.because && ['plan', 'build', 'repair'].includes(part) ? { why: run.because } : {}) });
+    way.push({ part, from: now, ...(run.clock ? { clock: { ms: 0, since: null } } : {}), ...(run.because && ['plan', 'build', 'repair'].includes(part) ? { why: run.because } : {}) });
   }
   private log(run: AutoRun, text: string) {
     run.log = [...run.log, { at: new Date().toISOString(), text }].slice(-KEPT_LOG);
@@ -528,7 +551,7 @@ export class AutoService {
     const message = this.repo.addRuntimeMessage(chatId, 'user', statement, { runtime: 'milo:auto' });
     if (given) this.deps.attachments!.sentWith(chatId, message.id, given.refs);
     const run: AutoRun = {
-      version: 1, chatId, statement, options, accounts: {}, excluded: [], status: 'working', note: '', until: null, phase: options.discuss ? 'discuss' : 'plan', startedAt: at, updatedAt: at,
+      version: 1, chatId, statement, options, accounts: {}, excluded: [], status: 'working', note: '', until: null, phase: options.discuss ? 'discuss' : 'plan', startedAt: at, updatedAt: at, clock: { ms: 0, since: null },
       lead: null, summary: '', assumptions: [], howToRun: '', steps: [], current: null, prompt: '', feedback: [], instructions: [], notices: [], finalRounds: 0, turns: 0, issues: [], log: [],
       references: given?.files || [],
     };

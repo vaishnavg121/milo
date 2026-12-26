@@ -317,8 +317,8 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         </span>
         <span className="auto-clock">
           {standOf(run) && <b>{standOf(run)}</b>}
-          <span title="Since the project started, pauses included">Total <ProjectClock time={(now) => timeIn(run, now)} runs={!['finished', 'stopped'].includes(run.status)} /></span>
-          {building.length === 1 && timeOn(building[0]) !== null && <span title={`Since the work on “${building[0].title}” started`}>This step <ProjectClock time={(now) => timeOn(building[0], now)} runs /></span>}
+          <span title={run.clock ? 'Only the time in which the team worked. Pauses and waiting do not count.' : 'Since the project started, pauses included'}>{run.clock ? 'Worked' : 'Started'} <ProjectClock time={(now) => timeIn(run, now)} runs={run.clock ? Boolean(run.clock.since) : !['finished', 'stopped'].includes(run.status)} />{!run.clock && (['finished', 'stopped'].includes(run.status) ? ' before it ended' : ' ago')}</span>
+          {building.length === 1 && timeOn(building[0]) !== null && <span title={`Work on “${building[0].title}”`}>This step <ProjectClock time={(now) => timeOn(building[0], now)} runs={!building[0].clock || Boolean(building[0].clock.since)} /></span>}
         </span>
       </div>
       <div className="auto-actions">

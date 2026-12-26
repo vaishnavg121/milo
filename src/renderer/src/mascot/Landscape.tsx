@@ -128,7 +128,7 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
         box(colour.rim, x, y, 1, 1);
         pen.globalAlpha = 1;
       };
-      const stars = colour.day ? 0 : it.weather === 'rain' ? 6 : it.weather === 'night' ? 48 : Math.round(30 - way * 14);
+      const stars = colour.day ? 0 : it.weather === 'rain' ? 6 : it.weather === 'night' ? 36 : Math.round(22 - way * 10);
       for (let i = 0; i < stars; i++) {
         const [x, y] = [x0 + strewn(i, open - x0), 4 + strewn(i + 500, h * 0.5)];
         // None behind the words at the top left.

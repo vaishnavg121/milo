@@ -11,7 +11,7 @@ import { WaySoFar } from './WaySoFar';
 
 export type Job = { id: string; runtime: string; who: string; title: string; doing: string; role: RobotRole; chatId: string };
 type Place = { x: number; y: number };
-type Size = { w: number; h: number; seat: Place; wide: boolean };
+type Size = { w: number; h: number; seat: Place; wide: boolean; /** Room for Milo beside the message box while the user talks; without it he sits on the box. */ beside: boolean };
 
 const SCENE_MS = 4200;
 const VISIT_MS = 5200;
@@ -132,8 +132,9 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
       const wide = enough && s.width >= WIDE;
       onRoom(enough, wide);
       setSize((now) => {
-        const next = { w: Math.round(s.width), h: Math.round(s.height), wide, seat: wide ? { x: Math.round(s.width - 40), y: Math.round(c.bottom - s.top) } : { x: Math.round(c.right - s.left - 40), y: Math.round(c.top - s.top + 4) } };
-        return now && now.w === next.w && now.h === next.h && now.seat.x === next.seat.x && now.seat.y === next.seat.y && now.wide === wide ? now : next;
+        const beside = wide && s.right - c.right > WIDTH * ART + 56;
+        const next = { w: Math.round(s.width), h: Math.round(s.height), wide, beside, seat: beside ? { x: Math.round(s.width - 28), y: Math.round(c.bottom - s.top) } : { x: Math.round(c.right - s.left - 40), y: Math.round(c.top - s.top + 4) } };
+        return now && now.w === next.w && now.h === next.h && now.seat.x === next.seat.x && now.seat.y === next.seat.y && now.wide === wide && now.beside === beside ? now : next;
       });
     };
     measure();
@@ -263,7 +264,7 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
   const waiting = run.status === 'finished' ? [] : steps.filter((s) => s.status === 'waiting' || (s.status === 'working' && (s.held || s.mine)));
 
   return (
-    <section ref={stage} className={`milo-stage${talking ? ' is-talking' : ''}${size?.wide ? ' is-wide' : ''}`} style={{ '--side': `${inset}px` } as React.CSSProperties} aria-label="Milo at work">
+    <section ref={stage} className={`milo-stage${talking ? ' is-talking' : ''}${size?.wide ? ' is-wide' : ''}${size?.beside ? ' has-room' : ''}`} style={{ '--side': `${inset}px` } as React.CSSProperties} aria-label="Milo at work">
       <Landscape world={worldOf(run, view, farOf(run), talking, inset)} stage={stage} />
       {head}
       {robots.map((r) => (

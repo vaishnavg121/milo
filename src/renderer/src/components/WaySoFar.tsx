@@ -1,5 +1,5 @@
 import type { AutoPart, AutoRun, AutoStretch } from '../../../shared/auto';
-import { doneIn, partNow, spell, wayOf } from '../../../shared/autoProgress';
+import { doneIn, partNow, spell, timeOf, wayOf } from '../../../shared/autoProgress';
 import { PixelIcon } from '../mascot/PixelIcon';
 import { ProjectClock } from './ProjectClock';
 
@@ -22,7 +22,7 @@ export function WaySoFar({ run, most = 99 }: { run: AutoRun; most?: number }) {
   const way = wayOf(run);
   const ended = run.status === 'finished' || run.status === 'stopped';
   const shown = way.slice(-most);
-  const time = (s: AutoStretch) => (now: number) => Math.max(0, (s.to ? Date.parse(s.to) : ended ? Date.parse(run.updatedAt) : now) - Date.parse(s.from));
+  const time = (s: AutoStretch) => (now: number) => timeOf(run, s, now);
   return (
     <section className="way" aria-label="The way so far">
       <h3>The way so far</h3>
@@ -34,7 +34,7 @@ export function WaySoFar({ run, most = 99 }: { run: AutoRun; most?: number }) {
             <li key={`${s.part}${s.from}`} className={now ? 'is-now' : ''} aria-current={now ? 'step' : undefined}>
               <PixelIcon name={s.part} size={16} />
               <span>{now ? NOW[partNow(run)] : told(run, s)}</span>
-              {now ? <ProjectClock time={time(s)} runs /> : <time>{spell(Math.max(60_000, Math.round(time(s)(Date.now()) / 60_000) * 60_000)).replace(' 0 s', '')}</time>}
+              {now ? <ProjectClock time={time(s)} runs={!s.clock || Boolean(s.clock.since)} /> : <time>{spell(Math.max(60_000, Math.round(time(s)(Date.now()) / 60_000) * 60_000)).replace(' 0 s', '')}</time>}
               {s.why && <small>{s.why}</small>}
             </li>
           );

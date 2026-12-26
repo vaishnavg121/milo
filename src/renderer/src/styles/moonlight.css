@@ -10,8 +10,8 @@
   --light-y: 0.92;
   --lx: calc(var(--light-x) * 1px);
   --ly: calc(var(--light-y) * 1px);
-  --cast-soft: color-mix(in srgb, var(--cast) 46%, transparent);
-  --lit-edge: color-mix(in srgb, var(--glint) 38%, transparent);
+  --cast-soft: color-mix(in srgb, var(--cast) 32%, transparent);
+  --lit-edge: color-mix(in srgb, var(--glint) 24%, transparent);
   --raised-part:
     inset calc(var(--lx) * 1.3) calc(var(--ly) * 1.3) 0 var(--lit-edge),
     inset calc(var(--lx) * -2) calc(var(--ly) * -2) 4px color-mix(in srgb, var(--cast) 20%, transparent),
@@ -22,7 +22,7 @@
     calc(var(--lx) * 1.2) calc(var(--ly) * 1.2) 0 color-mix(in srgb, var(--glint) 22%, transparent);
 }
 :root[data-theme='light'] {
-  --cast-soft: color-mix(in srgb, var(--cast) 24%, transparent);
+  --cast-soft: color-mix(in srgb, var(--cast) 17%, transparent);
   --lit-edge: color-mix(in srgb, var(--glint) 85%, transparent);
 }
 

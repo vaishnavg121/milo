@@ -220,8 +220,18 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     await answer(page, 'Quick');
     const status = page.locator('.auto-status');
     await expect(status).toContainText(/Planning|Building|Repairing|Polishing|Testing/);
+    // The message box stands under Chat, Work and Milo, and an open panel does not push it aside.
+    const offCentre = () => page.evaluate(() => {
+      const middle = (q: string) => ((b) => b.left + b.width / 2)(document.querySelector(q)!.getBoundingClientRect());
+      return Math.abs(middle('.milo-main form') - middle('.interface-mode'));
+    });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1700, height: 950 }));
+    await expect.poll(offCentre).toBeLessThan(3);
     await page.getByRole('button', { name: 'Progress', exact: true }).click();
     const side = page.getByRole('complementary', { name: 'Progress' });
+    await expect(side).toBeVisible();
+    await expect.poll(offCentre).toBeLessThan(3);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
     await expect(side.getByText(/No Jev key is saved/)).toBeVisible();
     await expect(side.locator('.auto-steps').getByText('Tip calculation', { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(side.getByText(/Failed:/).first()).toBeVisible({ timeout: 20_000 });

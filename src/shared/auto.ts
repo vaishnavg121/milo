@@ -251,10 +251,13 @@ export type AutoAttempt = {
 /** What the work on a project is about. Repairing follows a test that found something; it is not building again. */
 export type AutoPart = 'discuss' | 'plan' | 'build' | 'repair' | 'polish' | 'test';
 /** One stretch of the way so far. The last one, without an end, is what happens now. */
-export type AutoStretch = { part: AutoPart; from: string; to?: string; why?: string };
+/** Counts only while the team works. `since` is set while it runs. */
+export type AutoClock = { ms: number; since: string | null };
+export type AutoStretch = { part: AutoPart; from: string; to?: string; why?: string; clock?: AutoClock };
 export type AutoStep = {
   /** What it is for: a part of the product, a repair of what a test or Milo's measuring found, or the look of the whole. */
   part?: 'build' | 'repair' | 'polish';
+  clock?: AutoClock;
   id: string;
   title: string;
   goal: string;
@@ -402,6 +405,8 @@ export type AutoRun = {
   phase: AutoPhase;
   startedAt: string;
   updatedAt: string;
+  /** Missing in projects of an earlier version: their pauses cannot be told apart from the work. */
+  clock?: AutoClock;
   lead: (AutoPick & { chatId: string; contextPercent: number | null; /** This lead already knows the plan. */ briefed: boolean }) | null;
   summary: string;
   assumptions: string[];

@@ -22,6 +22,11 @@ test('times run from the first work on a step, and stop when it is done', () => 
   assert.equal(timeOn(step('a', 'working', { attempts }), T + 25 * 60_000), 20 * 60_000);
   assert.equal(timeIn(run([]), T + 30 * 60_000), 30 * 60_000);
   assert.equal(timeIn(run([], { status: 'finished' }), T + 90 * 60_000), 50 * 60_000);
+  // With a clock only the work counts, whatever the hours in between.
+  const clock = { ms: 7 * 60_000, since: at(100) };
+  assert.equal(timeIn(run([], { clock }), T + 105 * 60_000), 12 * 60_000);
+  assert.equal(timeIn(run([], { status: 'paused', clock: { ...clock, since: null } }), T + 900 * 60_000), 7 * 60_000);
+  assert.equal(timeOn(step('a', 'working', { attempts, clock }), T + 101 * 60_000), 8 * 60_000);
   assert.deepEqual([42_000, 185_000, 3_840_000].map(spell), ['42 s', '3 min 5 s', '1 h 4 min']);
 });
 test('every waiting step says what it waits for', () => {
