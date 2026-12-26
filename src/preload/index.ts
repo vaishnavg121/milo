@@ -28,7 +28,7 @@ const operations: Operation[] = [
   'free.view', 'free.plan', 'free.page',
   'voice.view', 'voice.download', 'voice.remove', 'voice.start', 'voice.audio', 'voice.stop',
   'skills.view', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
-  'memory.state', 'memory.configure', 'memory.remove', 'memory.clear', 'memory.answer', 'memory.saved',
+  'memory.state', 'memory.page', 'memory.configure', 'memory.user', 'memory.project', 'memory.answer', 'memory.saved',
   'team.view', 'team.agents', 'team.start', 'team.tell', 'team.stop', 'team.add', 'team.diff', 'team.dismiss',
   'runtime.get', 'runtime.select', 'antigravity.detect', 'antigravity.state',
   'antigravity.executable',

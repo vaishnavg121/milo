@@ -337,6 +337,12 @@ test('Auto Mode: several agents at once, and a sign-in that holds up only its ow
     await expect(builders).toHaveCount(2, { timeout: 40_000 });
     await expect(board).toContainText('The week part');
     await expect(board).toContainText('The marks part');
+    // What the user said about themselves is only suggested, also in the middle of the work.
+    const about = page.getByRole('region', { name: 'Memory' });
+    await expect(about).toContainText('Plans everything by the week');
+    await shot('auto-memory');
+    await about.getByRole('button', { name: 'Remember it' }).click();
+    await expect(about).toHaveCount(0);
     const signIns = page.getByRole('region', { name: 'Sign-ins' });
     await expect(signIns).toContainText('Cloud Notes needs your sign-in');
     await shot('auto-team');
@@ -372,10 +378,7 @@ test('Auto Mode: several agents at once, and a sign-in that holds up only its ow
     const inputs = [fakes.codexDir, fakes.claudeDir].map((d) => path.join(d, 'inputs.txt')).filter(existsSync).flatMap((f) => readFileSync(f, 'utf8').split(/^=== .*$/m));
     for (const part of ['week', 'marks']) expect(inputs.find((x) => x.includes(`TEAMPART ${part}.`) && !x.includes('# Now:'))).toContain('Weeks start on Monday.');
     // The run is in the project's memory, for whoever works here next.
-    const memory = await page.evaluate(async () => {
-      const invoke = (window as any).milo.invoke;
-      return (await invoke('memory.state', { workspaceId: (await invoke('workspace.state')).value.activeId })).value;
-    });
+    const memory = await page.evaluate(async () => (await (window as any).milo.invoke('memory.page')).value.projects.find((p: { entries: unknown[] }) => p.entries.length));
     expect(memory.entries.map((e: { kind: string }) => e.kind)).toEqual(expect.arrayContaining(['state', 'fact']));
     expect(JSON.stringify(memory)).not.toContain('notes.example');
   } finally {

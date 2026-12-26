@@ -189,7 +189,7 @@ export class AgentService {
     /** Plugins (MCP servers) this conversation hands to OpenCode. */
     private plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null,
     /** What OpenCode needs to hear again: instructions after its session was summarised, new project notes. */
-    private remind?: (chatId: string, workspaceId: string | undefined, queued: string | null) => ReturnType<HandoffService['remind']>,
+    private remind?: (chatId: string, workspaceId: string | undefined, queued: string | null, /** The user's message. */ asked: string) => ReturnType<HandoffService['remind']>,
     /** Auto Mode's own OpenCode: nobody is there to approve, and the user's recent models stay as they are. */
     private background?: { unattended: (chatId: string) => Unattended | null },
     /** An answer ended: what it reports for the project's memory, and the files it changed. */
@@ -784,8 +784,10 @@ export class AgentService {
     const able = this.modelCatalogue.get(session.providerId, session.modelId)?.capabilities;
     const attached = (attachmentIds.length && (await this.attachments?.promptFiles(session.chatId, attachmentIds, able?.input || [], able?.tools !== false))) || { files: [], refs: [], allowed: [] };
     preparation.signal.throwIfAborted();
+    const reminder = (await this.remind?.(session.chatId, session.workspaceId, HandoffService.consume(this.repo, session.chatId, 'opencode'), text).catch(() => null)) || null;
+    preparation.signal.throwIfAborted();
     // Before the rules are sent: they let the agent open Milo's copies.
-    HandoffService.readable(this.repo, session.chatId, attached.allowed);
+    HandoffService.readable(this.repo, session.chatId, [...attached.allowed, ...(reminder?.files || [])]);
     await client.session.update({
       sessionID: session.remoteId,
       permissions: this.rulesFor(session.id, [
@@ -793,8 +795,6 @@ export class AgentService {
         ...this.agents.find((a) => a.id === session.agentId)!.permissions,
       ]),
     });
-    preparation.signal.throwIfAborted();
-    const reminder = (await this.remind?.(session.chatId, session.workspaceId, HandoffService.consume(this.repo, session.chatId, 'opencode')).catch(() => null)) || null;
     preparation.signal.throwIfAborted();
     if (this.selected?.id !== session.id || this.client !== client)
       throw Error('The OpenCode session changed during preparation. No prompt was submitted.');

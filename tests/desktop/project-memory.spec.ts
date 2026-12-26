@@ -12,7 +12,7 @@ import { openPage } from '../support/ui';
 const shots = process.env.MILO_SHOTS;
 
 test('what one agent learns reaches the next one, also in a copy of the project, and a rule waits for a yes', async () => {
-  test.setTimeout(110_000);
+  test.setTimeout(120_000);
   const root = await mkdtemp(path.join(tmpdir(), 'milo-memory-'));
   const data = path.join(root, 'data');
   const project = path.join(root, 'term planner');
@@ -20,17 +20,18 @@ test('what one agent learns reaches the next one, also in a copy of the project,
   await mkdir(data, { recursive: true });
   await writeFile(path.join(project, 'README.md'), '# Term\n');
   const repo = new Repository(path.join(data, 'milo.sqlite3'));
-  const chat = (title: string, runtime: string, mode: string) => {
+  const chat = (title: string, runtime: string, mode: string, inProject = true) => {
     const { id } = repo.createChat(title);
     repo.addRuntimeMessage(id, 'user', `About ${title}`, { runtime: runtime as 'codex' });
     repo.saveSetting(`chat.runtime/${id}`, runtime);
     repo.saveSetting(`chat.activeRuntime/${id}`, runtime);
     repo.saveSetting(`chat.mode/${id}`, mode);
-    repo.saveSetting(`chat.project/${id}`, { kind: 'folder', path: project });
+    if (inProject) repo.saveSetting(`chat.project/${id}`, { kind: 'folder', path: project });
     return id;
   };
   const first = chat('Pick a database', 'codex', 'chat');
   const second = chat('Add marks', 'claude-code', 'work');
+  const plain = chat('No project here', 'codex', 'chat', false);
   repo.close();
   const fakes = installFakeClis(root);
   writeFileSync(path.join(fakes.claudeDir, 'claude-state.json'), JSON.stringify({ loggedIn: true, log: [] }));
@@ -49,7 +50,7 @@ test('what one agent learns reaches the next one, also in a copy of the project,
 
     await open('Pick a database');
     await call('cliRuntime.send', { runtime: 'codex', chatId: first, text: 'LEARN: which database?' });
-    const cards = page.getByRole('region', { name: 'Project memory' });
+    const cards = page.getByRole('region', { name: 'Memory' });
     await expect(cards).toContainText('Saved to this project’s memory', { timeout: 15_000 });
     await cards.getByText('3 things').click();
     await expect(cards).toContainText('Database: SQLite');
@@ -74,24 +75,47 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     for (const s of ['- Keep every date as ISO text', '- Database: SQLite']) expect(received(fakes.codexDir)).toContain(s);
     expect(received(fakes.codexDir)).not.toContain('```milo-memory');
 
-    // The settings list it, and can forget it.
-    await app.evaluate(({ dialog }, folder) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-    }, project);
-    await call('workspace.open', {});
-    const workspace = await call('workspace.state', undefined);
-    const all = await call('memory.state', { workspaceId: workspace.activeId });
-    expect(all.entries.map((e: { text: string }) => e.text)).toEqual(expect.arrayContaining(['SQLite', 'sql.js was too slow']));
-    await page.reload();
+    // What the user writes about themselves goes to every agent, also in a conversation without a project.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Workspace', exact: true }).click();
-    await openPage(page, 'Project intelligence');
-    const remembered = page.getByRole('region', { name: 'What agents remember' });
-    await remembered.scrollIntoViewIfNeeded();
-    if (shots) await page.screenshot({ path: path.join(shots, 'memory-settings.png') });
-    await remembered.getByRole('button', { name: 'Forget: Database: SQLite' }).click();
-    await expect(remembered).not.toContainText('Database: SQLite');
-    await expect(remembered).toContainText('sql.js was too slow');
+    const nav = page.getByRole('navigation', { name: 'Settings sections' });
+    await nav.getByRole('button', { name: 'Memory', exact: true }).click();
+    const content = page.locator('.settings-content');
+    if (shots) await page.screenshot({ path: path.join(shots, 'memory-page.png') });
+    await content.locator('#memory-user .page-row').click();
+    await content.getByLabel('About you', { exact: true }).fill('I study physics.\nKeep answers short.');
+    await content.getByRole('button', { name: 'Save', exact: true }).click();
+    await content.getByLabel('New line about you').fill('My weeks start on Monday');
+    await content.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(content.getByText('My weeks start on Monday')).toBeVisible();
+    if (shots) await page.screenshot({ path: path.join(shots, 'memory-about-you.png') });
+    await call('cliRuntime.send', { runtime: 'codex', chatId: plain, text: 'USERLINE: hello' });
+    await expect.poll(() => received(fakes.codexDir), { timeout: 15_000 }).toContain('USERLINE');
+    for (const s of ['I study physics.', '- My weeks start on Monday']) expect(received(fakes.codexDir)).toContain(s);
+    expect(received(fakes.codexDir)).not.toContain('Database: SQLite');
+    // An agent only suggests something about the user.
+    await expect.poll(async () => (await call('memory.page', undefined)).user.proposals.length, { timeout: 15_000 }).toBe(1);
+    await content.getByRole('button', { name: 'Back to the list' }).click();
+    await nav.getByRole('button', { name: 'General', exact: true }).click();
+    await nav.getByRole('button', { name: 'Memory', exact: true }).click();
+    await expect(content.locator('#memory-user')).toContainText('1 suggestion to look at');
+    await content.locator('#memory-user .page-row').click();
+    await content.getByRole('button', { name: 'Remember it' }).click();
+    await expect(content.getByText('Suggested by Codex')).toBeVisible();
+    await content.getByRole('button', { name: 'Back to the list' }).click();
+
+    // Each project has a page: its rules, and every line to change, pin or forget.
+    await content.getByRole('button', { name: /^term planner/ }).click();
+    const remembered = content.getByRole('region', { name: 'What agents remember' });
+    await expect(content.getByRole('region', { name: 'Your rules' })).toContainText('Keep every date as ISO text');
+    await remembered.getByRole('button', { name: 'Change: Database: SQLite' }).click();
+    await remembered.getByLabel('Change this line').fill('SQLite 3');
+    await remembered.getByRole('button', { name: 'Save' }).click();
+    await expect(remembered).toContainText('Database: SQLite 3');
+    await remembered.getByRole('button', { name: 'Pin: Database: SQLite 3' }).click();
+    await remembered.getByRole('button', { name: 'Unpin: Database: SQLite 3' }).waitFor();
+    if (shots) await page.screenshot({ path: path.join(shots, 'memory-project.png') });
+    await remembered.getByRole('button', { name: 'Forget: sql.js was too slow' }).click();
+    await expect(remembered).not.toContainText('sql.js was too slow');
   } finally {
     await closeMilo(app);
     await rm(root, { recursive: true, force: true }).catch(() => {});

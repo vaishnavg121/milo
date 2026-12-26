@@ -64,7 +64,7 @@ export type Preferences = {
   browserZoom?: number;
   sidebarMode?: 'expanded' | 'collapsed' | 'hover';
   layoutResetRevision?: number;
-  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'workspace' | 'privacy' | 'advanced' | 'about';
+  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'memory' | 'workspace' | 'privacy' | 'advanced' | 'about';
   antigravityFavorites?: string[];
   antigravityRecent?: { id: string; at: string }[];
   startup?: 'restore' | 'new-chat';

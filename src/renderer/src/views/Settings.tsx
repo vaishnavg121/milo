@@ -7,6 +7,7 @@ import { CliRuntimeSettings } from '../components/CliRuntimeSettings';
 import { JevSettings } from '../components/JevSettings';
 import { PerformanceSettings } from '../components/PerformanceSettings';
 import { ProjectIntelSettings } from '../components/ProjectIntelSettings';
+import { MemorySettings } from '../components/MemorySettings';
 import { VoiceSettings } from '../components/VoiceSettings';
 import { TypographySettings } from '../components/TypographySettings';
 import { ApprovalSettings } from '../components/ApprovalSettings';
@@ -263,6 +264,7 @@ export function SettingsView({
             {section === 'models' && <JevSettings />}
 
           </div>
+          {section === 'memory' && <MemorySettings />}
           {section === 'accounts' && (
             <div>
               <ConnectionManager

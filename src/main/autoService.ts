@@ -98,6 +98,8 @@ type Deps = {
   skills?: Pick<SkillService, 'list' | 'search' | 'propose' | 'keep' | 'drop' | 'give'>;
   /** The run finished, stopped or needs the user: the project's memory takes down what it learned. */
   learned?: (run: AutoRun) => void;
+  /** Something the user said about themselves: Milo asks them before it is kept. */
+  aboutUser?: (chatId: string, by: string, lines: string[]) => void;
   /** Shows the project's page in Milo's browser; without "open" it only reloads a page that is already shown, and with "quiet" not while the user works in it. */
   show?: (chatId: string, page: string, open: boolean, quiet?: boolean) => Promise<boolean>;
   /** For tests: how often it looks whether the shown page has changed. */
@@ -232,6 +234,8 @@ export class AutoService {
 
   /** One object per run, so the loop and what the user does meanwhile never overwrite each other. */
   private runs = new Map<string, AutoRun>();
+  /** The saved project of a conversation, for the project's memory. */
+  run = (chatId: string) => this.read(chatId);
   private read(chatId: string) {
     const known = this.runs.get(chatId);
     if (known) return known;
@@ -299,6 +303,12 @@ export class AutoService {
     this.deps.active?.(this.anyActive());
     // What it learned helps the next project here, also when this one was given up.
     if (status !== 'working') this.remember(run);
+  }
+  private aboutUser(run: AutoRun, lines: string[] | null | undefined, by = run.lead?.modelName) {
+    if (lines?.length)
+      try {
+        this.deps.aboutUser?.(run.chatId, by || 'Milo mode', lines);
+      } catch {}
   }
   /** Also after every finished step: the app may be closed before the project is. */
   private remember(run: AutoRun) {
@@ -648,6 +658,7 @@ export class AutoService {
         run.asked = run.asked.slice(heard.length);
         if (said) {
           this.tell(run, said.message, run.talk?.modelName);
+          this.aboutUser(run, said.aboutUser, run.talk?.modelName);
           if (said.change) {
             this.hear(run, said.change);
             this.log(run, `You asked for a change: ${said.change.split('\n')[0].slice(0, 200)}`);
@@ -1245,6 +1256,7 @@ export class AutoService {
     // A free model that forgets the format has still said something.
     const plain = (text: string) => (text.trim() && !/^\s*[{`]/.test(text) ? { message: text.trim().slice(0, 12_000), questions: [], ready: false, findSkills: [], findings: null } : null);
     const talk = await this.lead(run, signal, () => talkRequest(run), autoTalkSchema, () => '', plain);
+    this.aboutUser(run, talk.aboutUser);
     if (signal.aborted) throw new Ended();
     await this.keepFindings(run, talk.findings);
     const text = [talk.message, talk.questions.map((q, i) => `${i + 1}. ${q.question}`).join('\n')].filter(Boolean).join('\n\n');
@@ -1314,6 +1326,7 @@ export class AutoService {
       ({ offers, problem } = await this.skillOffers(run, signal));
       plan = await answer();
     }
+    this.aboutUser(run, plan.aboutUser);
     await this.keepFindings(run, plan.findings);
     await this.planSkills(run, signal, plan, offers, first);
     // A plan that only fixes problems describes the fix. The user still gets the description of the whole result.
@@ -1885,6 +1898,7 @@ export class AutoService {
           continue;
         }
         step.verdict = answer.reason;
+        if (answer.reason) attempt.why = answer.reason.slice(0, 400);
         this.score(run, step, attempt, false);
         this.move(run, signal, step, 'work', answer.prompt!);
         this.news(run, 'fix', step.title, `Goes back for a repair. ${answer.reason}`, step.id);
