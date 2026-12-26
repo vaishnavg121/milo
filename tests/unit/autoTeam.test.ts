@@ -7,7 +7,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { addSettings } from '../../src/main/autoSettings';
-import { planRounds } from '../../src/shared/auto';
+import { planRounds, type AutoRun } from '../../src/shared/auto';
 import { autoFixture, json, type Turn } from '../support/autoFixture';
 
 const works = json({ works: true, summary: 'ok', issues: [] });
@@ -43,6 +43,7 @@ test('independent steps are built at the same time in copies, and joined with al
   let now = 0;
   let most = 0;
   const seen: Record<string, boolean> = {};
+  const learned: number[] = [];
   const { f, outer, close, log } = await team([part('base'), part('week'), part('marks'), part('focus', { after: [2, 3] })], async (t, name) => {
     most = Math.max(most, ++now);
     seen[name] = existsSync(path.join(t.where, 'base.js'));
@@ -53,7 +54,7 @@ test('independent steps are built at the same time in copies, and joined with al
     await build(t.where, name);
     now--;
     return 'Built.';
-  });
+  }, { learned: (r: AutoRun) => learned.push(r.steps.filter((s) => s.kind === 'build' && s.status === 'done').length) });
   try {
     f.auto.start(f.chatId, 'x', { installs: false, git: true });
     const run = await f.until('finished', 'needs-you', 'paused');
@@ -67,6 +68,9 @@ test('independent steps are built at the same time in copies, and joined with al
     assert.ok(!run.steps.some((s) => s.place) && !existsSync(path.join(outer, 'places', f.chatId.slice(0, 8), run.steps[1].id.slice(0, 8))), 'the copies are gone');
     const both = f.turns.find((t) => t.role === 'lead' && /These steps can start then/.test(t.text))!;
     assert.match(both.text, /2\. “week”, 3\. “marks”/);
+    // Week took longer: when it is judged, marks is there already, but not in the copy that week was built in.
+    assert.match(f.turns.find((t) => t.role === 'lead' && /judge the step “week”/.test(t.text))!.text, /These were finished after the copy was made[^\n]*“marks”[^\n]*nothing has to be restored/);
+    assert.deepEqual([...new Set(learned)], [1, 2, 3, 4], 'the project’s memory is kept up to date after every step');
     const judged = f.turns.find((t) => t.role === 'lead' && /judge the step “week”/.test(t.text))!;
     assert.match(judged.text, /New file week\.js:\nmodule\.exports = 'week'/, 'the lead reads what changed without opening the copy');
     assert.deepEqual(run.news!.filter((n) => n.kind === 'done').length, 4);

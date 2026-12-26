@@ -17,6 +17,8 @@ The owner's decisions (2026-12-24): there are two ways to start. In **Quick**, t
 
 ## The user's files, Git and the browser
 
+- **Steps that join parts.** `joinsParts` finds a step that needs two others which were built apart. It goes to a plan model where one is allowed, and so does a step that free models began twice without getting through. A step's copy shows only what was finished when it was made (`step.holds`): the lead is told what came later, so that it does not order it again.
+- **Tokens.** Codex reports the sum of a whole conversation, so `turn` counts only the rise since the last turn (`auto.tokens/<chat>`).
 - **Files.** `AttachmentService.copyInto` copies attachments to `references/` in the project and never replaces a file. Every agent reads them there by itself, whichever service it belongs to. Beside a document stands its text (`<file>.md`), and beside it a folder with its pictures. While the user and the primary agent still talk, that agent reads these files and reports what it found under `findings`; `keepFindings` saves it as `references/findings.md` for the builders.
 - **Git** (`autoGit.ts`). Before the first change, Milo starts a history in a folder that has none, or a branch `milo/auto-…` in one that has. It stays out of a folder with uncommitted changes, of a part of a larger repository, and of a computer where Git has no name and email. After each accepted step it commits the files that the agents changed, with hooks off, never `.env` or key files, and never pushes. If someone changes the branch meanwhile, it stops saving.
 - **Browser** (`autoPreview.ts`). Milo's browser opens web addresses only, so a small server on 127.0.0.1 shows the folder of the page: it only reads, checks the host name, and serves nothing hidden or outside. The tab has a session of its own (`persist:milo-project`), apart from the browser's, which can hold the user's sign-ins. The screen opens it the first time a page appears during a run.
@@ -64,7 +66,7 @@ A step may name an account it needs (`login`). Milo opens the page in the user's
 
 ## Project notes and memory
 
-Notes are the user's rules for a project. Memory (`src/main/projectMemory.ts`) is what agents learned there: key facts, where the work stands, what worked, what did not. Both belong to the project folder. An agent in a copy of it gets them through the setting `project.home/<chat>`. The small model tests get neither.
+Notes are the user's rules for a project. Memory (`src/main/projectMemory.ts`) is what agents learned there: key facts, where the work stands, what worked, what did not. Both belong to the project folder. An agent in a copy of it gets them through the setting `project.home/<chat>`. The small model tests get neither. `AgentService.create` accepts a folder other than the project's only for such a conversation. Auto Mode writes its records down after every finished step and whenever a run rests, not only at its end.
 
 - **In conversations**, an agent may end its answer with a `milo-memory` block. Milo takes it out of the answer and keeps a few short lines. A conversation gets the memory once, and again after a switch of agent (at most 4,000 characters).
 - **In Auto Mode**, Milo writes the lines from its own records when a run finishes or stops: the product, how to run it, checks that pass, and steps that needed several tries with the reason. The primary agent may add `learned` lines in its review; a bad one is dropped and never spoils the review. A step gets at most 1,600 characters.

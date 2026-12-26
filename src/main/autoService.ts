@@ -22,6 +22,7 @@ import { SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
 import { allChecks, foundRequest, handoff, goOn, leadBrief, namedFiles, planRequest, polishRequest, reviewRequest, skillsGiven, stepPrompt, talkRequest, testAll, testRequest, unreadable, workerRules } from './autoPrompts';
 import {
   AUTO_AGENTS,
+  joinsParts,
   planRounds,
   AUTO_LIMITS,
   AUTO_RUNTIMES,
@@ -241,10 +242,13 @@ export class AutoService {
     this.log(run, note || (status === 'working' ? 'Working.' : status));
     this.deps.active?.(this.anyActive());
     // What it learned helps the next project here, also when this one was given up.
-    if (['finished', 'stopped', 'needs-you'].includes(status))
-      try {
-        this.deps.learned?.(run);
-      } catch {}
+    if (status !== 'working') this.remember(run);
+  }
+  /** Also after every finished step: the app may be closed before the project is. */
+  private remember(run: AutoRun) {
+    try {
+      this.deps.learned?.(run);
+    } catch {}
   }
   private anyActive() {
     return this.repo.setting<string[]>('auto.runs', []).some((id) => ['working', 'waiting'].includes(this.read(id)?.status || ''));
@@ -1481,6 +1485,8 @@ export class AutoService {
       // A tester is someone else than every builder; a fix that did not help goes to someone else than who tried it.
       builtBy: [...new Set((step.kind === 'test' ? run.steps.filter((s) => s.kind === 'build') : [step]).flatMap((s) => s.attempts.filter((a) => !a.interrupted).map((a) => key(a.pick))))],
       matters: step.matters,
+      joins: joinsParts(run.steps, step),
+      stuck: step.attempts.filter((a) => a.interrupted && a.pick.cost === 0).length > 1,
       costlyLeft: AUTO_LIMITS.costly - (run.costly || 0),
     };
     await this.enough.get(run.chatId);
@@ -1641,6 +1647,7 @@ export class AutoService {
         this.score(step, attempt, true);
         if (!step.commit) await this.checkpoint(run, step);
         this.save(run);
+        this.remember(run);
         const page = this.page(run.chatId);
         if (page) await this.deps.show?.(run.chatId, page, false).catch(() => false);
         this.log(run, `“${step.title}” is done. ${answer.reason}`);
@@ -1881,7 +1888,10 @@ export class AutoService {
   /** A conversation of its own for one agent, kept out of the sidebar and shown from the Auto screen. */
   private child(run: AutoRun, pick: AutoPick, title: string, mode: 'chat' | 'work', folder = this.folder(run.chatId)) {
     if (!folder) throw new Halt('The project folder is not available any more.', 'paused');
-    const { id } = this.repo.createChat(`Auto · ${title}`.slice(0, 120), this.repo.chat(run.chatId).chat.projectId);
+    const home = this.folder(run.chatId);
+    const copy = Boolean(home && home !== folder && this.deps.places && folder.startsWith(this.deps.places));
+    // The small tests are done elsewhere and belong to no project.
+    const { id } = this.repo.createChat(`Auto · ${title}`.slice(0, 120), folder === home || copy ? this.repo.chat(run.chatId).chat.projectId : null);
     // Not something the user did: it stays out of the recent activity.
     this.repo.db.prepare('DELETE FROM activity WHERE itemId=?').run(id);
     this.repo.saveSetting('auto.all', [...this.repo.setting<string[]>('auto.all', []), id]);
@@ -1895,8 +1905,7 @@ export class AutoService {
     this.repo.saveSetting(`cliRuntime.choice/${id}/${pick.runtime}`, { model: pick.model, ...(pick.effort ? { effort: pick.effort } : {}), route: pick.route });
     this.deps.projects.set(id, { kind: 'path', path: folder });
     // A copy of the project: its notes and memory are those of the project itself. The small tests have neither.
-    const home = this.folder(run.chatId);
-    if (home && home !== folder && this.deps.places && folder.startsWith(this.deps.places)) this.repo.saveSetting(PROJECT_HOME(id), home);
+    if (copy) this.repo.saveSetting(PROJECT_HOME(id), home);
     return id;
   }
 
@@ -1950,7 +1959,11 @@ export class AutoService {
     }
     // Counted also when the turn was stopped: it was used all the same.
     const more = pick.runtime === 'opencode' ? { week: null, short: null } : rise(before, await limits());
-    const used = { tokens: result.usage?.totalTokens ?? null, week: more.week };
+    // Codex reports what the whole conversation used so far, so only the rise belongs to this turn.
+    const total = result.usage?.totalTokens ?? null;
+    const counted = this.repo.setting(`auto.tokens/${chatId}`, 0);
+    const used = { tokens: total === null ? null : total >= counted ? total - counted : total, week: more.week };
+    if (total !== null) this.repo.saveSetting(`auto.tokens/${chatId}`, total);
     spend(run, pick.runtime, more.week, used.tokens);
     if (role !== 'lead' && more.short !== null) {
       const cost = `auto.cost/${pick.runtime}/${pick.model}`;

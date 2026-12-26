@@ -268,7 +268,7 @@ export function fromAuto(run: AutoRun): New[] {
     { kind: 'fact', name: 'Product', text: first(run.summary, 300) },
     { kind: 'fact', name: 'How to run it', text: first(run.howToRun, 240) },
     { kind: 'fact', name: 'Checks that pass', text: checks.slice(0, 5).join('; ') },
-    { kind: 'state', text: `Milo mode ${run.status === 'finished' ? 'finished' : 'did not finish'}: ${done.length} of ${build.filter((s) => s.status !== 'replaced').length} steps done.${issues.length ? ` Known problems: ${issues.join('; ')}` : ''}` },
+    { kind: 'state', text: `Milo mode ${run.status === 'finished' ? 'finished' : run.status === 'stopped' ? 'was stopped' : 'is not finished yet'}: ${done.length} of ${build.filter((s) => s.status !== 'replaced').length} steps done.${issues.length ? ` Known problems: ${issues.join('; ')}` : ''}` },
     ...failed.map((f): New => ({ kind: 'failed', text: f.text })),
     ...(run.learned || []).slice(-5).map((text): New => ({ kind: 'worked', text })),
   ];

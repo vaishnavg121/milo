@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0-stage-a.16
+
+- Let free models work in a copy of a project too, so they can build beside the others. Before, they were refused there.
+- Give steps that bring parts together to a stronger model.
+- Keep what Milo learned about a project after every step and when he is paused, not only at the end.
+- Count Codex's tokens once. A long conversation with the primary agent showed far too many.
+- Read PDF files on Windows.
+
 ## 0.11.0-stage-a.15
 
 - Attach almost any document in Chat, Work and Milo mode: PDF, Word, PowerPoint, Excel, LibreOffice, e-books, notebooks, Markdown, code and text, also in the old .doc, .xls, .ppt and .rtf formats. Milo reads them on this computer, with tables, formulas, speaker notes, comments and pictures, so every agent and model understands them.

@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { autoPlanSchema, autoReviewSchema, readAnswer, type AutoCandidate, type AutoRun } from '../../src/shared/auto';
+import { autoPlanSchema, autoReviewSchema, joinsParts, readAnswer, type AutoCandidate, type AutoRun } from '../../src/shared/auto';
 import { costOf, newest, shortlist, type AutoTask } from '../../src/main/autoRouter';
 import { AutoScores, judge, noAnswer } from '../../src/main/autoScores';
 import { overBudget, reading, rise, spend } from '../../src/main/autoBudget';
@@ -274,6 +274,34 @@ test('when every free model failed the small test, the run goes on with one that
     const last = await f.until('finished', 'needs-you', 'paused');
     assert.ok(!/No agent can/.test(last.note), last.note);
     assert.ok(f.turns.slice(before).some((t) => t.model === 'x/weak'));
+  } finally {
+    await f.close();
+  }
+});
+
+test('bringing parts together is for a plan model, and so is a step that free models began twice in vain', () => {
+  const steps = [{ id: 'a', after: [] }, { id: 'b', after: ['a'] }, { id: 'c', after: ['a'] }, { id: 'd', after: ['b', 'c'] }, { id: 'e', after: ['a', 'b'] }];
+  assert.deepEqual(steps.filter((s) => joinsParts(steps, s)).map((s) => s.id), ['d'], 'b needed a, so e joins nothing');
+  const all = [c('small', 0, 90), c('mini', 1), c('sonnet', 2), c('sol', 3)];
+  assert.equal(names(task({ difficulty: 'easy' }), all), 'small');
+  assert.equal(names(task({ difficulty: 'easy', joins: true }), all), 'sonnet');
+  assert.equal(names(task({ difficulty: 'easy', stuck: true }), all), 'mini');
+  assert.equal(names(task({ joins: true, stuck: true }), [c('small', 0, 90)]), 'small', 'free models alone still do it');
+});
+
+test('Codex reports the sum of a whole conversation: each turn counts only what it added', async () => {
+  const sums = new Map<string, number>();
+  const f = await autoFixture((t: Turn) => {
+    if (t.role === 'lead') sums.set(t.chatId, (sums.get(t.chatId) || 0) + 1000);
+    const usage = { inputTokens: null, outputTokens: null, totalTokens: sums.get(t.chatId) ?? null, contextTokens: null, contextWindow: null };
+    const text = /# Now: plan/.test(t.text) ? json({ summary: 'S', steps: [step('A', 'node -e 0')], prompt: 'Go' }) : t.role === 'lead' ? json(/# Now: look at/.test(t.text) ? { verdict: 'good', reason: 'Fine.' } : { verdict: 'accept', reason: 'Fine.' }) : t.role === 'tester' ? json({ works: true, summary: 'Fine.', issues: [] }) : 'Built.';
+    return { text, usage };
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.ok(Math.max(...sums.values()) >= 2000, 'one conversation had several turns');
+    assert.equal(Object.values(run.spent!).reduce((n, s) => n + s!.tokens, 0), [...sums.values()].reduce((n, s) => n + s, 0));
   } finally {
     await f.close();
   }

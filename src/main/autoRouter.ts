@@ -72,6 +72,10 @@ export type AutoTask = {
   builtBy: string[];
   /** The step shapes the finished product, so a stronger model is worth its price. */
   matters?: boolean;
+  /** It brings together what several agents built apart, which small free models rarely manage. */
+  joins?: boolean;
+  /** Free models began it several times and did not get through. */
+  stuck?: boolean;
   /** Whoever tried it is not asked again. */
   other?: boolean;
   /** How often a model of the highest cost may still be used in this project. */
@@ -91,7 +95,8 @@ export const pointsOf = (c: Pick<AutoCandidate, 'points' | 'cost'>) => c.points 
  */
 export function shortlist(task: AutoTask, all: AutoCandidate[]): AutoCandidate[] {
   const costly = (c: AutoCandidate) => c.cost === 4;
-  const plain = all.filter((c) => !costly(c));
+  const paid = task.stuck && all.some((c) => c.cost > 0 && !costly(c));
+  const plain = all.filter((c) => !costly(c) && (!paid || c.cost > 0));
   if (!plain.length) return all;
   const first = (...groups: AutoCandidate[][]) => groups.find((g) => g.length) || plain;
   const cost = (...want: number[]) => plain.filter((c) => want.includes(c.cost));
@@ -104,7 +109,7 @@ export function shortlist(task: AutoTask, all: AutoCandidate[]): AutoCandidate[]
   if (plain.every((c) => c.cost === 0) && !all.some(costly)) {
     const tried = (task.other || task.problems.length > 1) && task.role === 'worker' ? plain.filter((c) => !task.builtBy.includes(`${c.runtime}/${c.model}`)) : plain;
     const from = tried.length ? tried : plain;
-    return task.role === 'worker' && task.difficulty === 'easy' && !task.matters ? first(from.filter((c) => pointsOf(c) >= NEEDS.easy), bestFree(from)) : bestFree(from);
+    return task.role === 'worker' && task.difficulty === 'easy' && !task.matters && !task.joins ? first(from.filter((c) => pointsOf(c) >= NEEDS.easy), bestFree(from)) : bestFree(from);
   }
   if (task.role === 'lead') return first(cost(2, 3), cost(1));
   if (task.role === 'tester') return first([...cost(1, 2), ...free(NEEDS.normal)], cost(3));
@@ -118,6 +123,7 @@ export function shortlist(task: AutoTask, all: AutoCandidate[]): AutoCandidate[]
   }
   if (task.difficulty === 'hard') return first(cost(3), cost(2));
   if (task.matters) return first(cost(2, 3));
+  if (task.joins) return first(cost(2), cost(3), free(NEEDS.normal), cost(1));
   if (task.difficulty === 'easy') return first(free(NEEDS.easy), cost(1), cost(2));
   return first([...cost(2), ...free(NEEDS.normal)], cost(3), cost(1));
 }
@@ -206,6 +212,7 @@ export class AutoRouter {
       `Role. ${ROLE[task.role]}`,
       `Task: ${task.title}`,
       `Difficulty as the lead sees it: ${task.difficulty}`,
+      task.joins ? 'It brings together parts that different agents built apart, so it needs an overview of all of them.' : '',
       task.matters ? 'The lead says that this step decides how good the finished product is.' : '',
       task.detail.slice(0, 6000),
       task.problems.length ? `Problems so far:\n${task.problems.map((p) => `- ${p.slice(0, 800)}`).join('\n')}` : '',

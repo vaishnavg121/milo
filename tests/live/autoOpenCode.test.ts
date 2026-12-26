@@ -128,7 +128,8 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
     },
   });
   try {
-    const id = f.repo.createChat('Auto').id;
+    // As in the app, where every conversation belongs to a project with a folder.
+    const id = f.repo.createChat('Auto', f.repo.createProject('Numbers', '', project).id).id;
     projects.set(id, { kind: 'path', path: project });
     auto.start(id, 'Add two numbers', { installs: false, openCode: true });
     for (const end = Date.now() + 90_000; auto.view(id).run!.status === 'working' && Date.now() < end; ) await new Promise((r) => setTimeout(r, 100));
