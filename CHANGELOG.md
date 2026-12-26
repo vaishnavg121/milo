@@ -6,6 +6,8 @@
 - See the steps of your project at all times, in one small line under the heading: planning, building, polishing, testing. A tick marks what is done, and repairing appears only when something is being repaired.
 - "Worked" shows only the time in which the team worked. Pauses, waiting and the hours in which Milo was closed no longer count. Projects from before this version show when they started instead.
 - The landscape, the shadows and the bright edges are quieter.
+- The message box glides to its new width and place when Tools, Side Chat, the sidebar or a panel in Milo mode opens or closes. It stays in the middle of the space that is free.
+- The message box stands out clearly in the one light of the window, in dark and light themes.
 - One flat, calm colour from your theme lies behind Milo instead of the soft gradient. It is changed once for everyone; who misses the gradient finds it in Settings under Appearance.
 - Open a new tool with the "+" right after the last tab, as in a browser. It stays in reach when there are more tabs than fit, and the row of tabs scrolls with the mouse wheel.
 - The line below the message box names Chat or Work mode at once. After a switch it still showed the old mode for some seconds; messages always used the new one.

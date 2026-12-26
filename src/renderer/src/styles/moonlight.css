@@ -17,6 +17,12 @@
     inset calc(var(--lx) * -2) calc(var(--ly) * -2) 4px color-mix(in srgb, var(--cast) 20%, transparent),
     calc(var(--lx) * 2) calc(var(--ly) * 2) 0 var(--step),
     calc(var(--lx) * 6) calc(var(--ly) * 6) 12px var(--cast-soft);
+  /* The message box is the largest raised part: a wider shadow and a clearer lit edge. */
+  --raised-box:
+    inset calc(var(--lx) * 1.6) calc(var(--ly) * 1.6) 0 color-mix(in srgb, var(--glint) 36%, transparent),
+    inset calc(var(--lx) * -3) calc(var(--ly) * -3) 7px color-mix(in srgb, var(--cast) 26%, transparent),
+    calc(var(--lx) * 3) calc(var(--ly) * 3) 0 var(--step),
+    calc(var(--lx) * 10) calc(var(--ly) * 12) 26px color-mix(in srgb, var(--cast) 46%, transparent);
   --hollow-part:
     inset calc(var(--lx) * 3) calc(var(--ly) * 3) 6px var(--cast-soft),
     calc(var(--lx) * 1.2) calc(var(--ly) * 1.2) 0 color-mix(in srgb, var(--glint) 22%, transparent);
@@ -24,6 +30,11 @@
 :root[data-theme='light'] {
   --cast-soft: color-mix(in srgb, var(--cast) 17%, transparent);
   --lit-edge: color-mix(in srgb, var(--glint) 85%, transparent);
+  --raised-box:
+    inset calc(var(--lx) * 1.6) calc(var(--ly) * 1.6) 0 var(--glint),
+    inset calc(var(--lx) * -3) calc(var(--ly) * -3) 7px color-mix(in srgb, var(--cast) 9%, transparent),
+    calc(var(--lx) * 2) calc(var(--ly) * 2) 0 var(--step),
+    calc(var(--lx) * 10) calc(var(--ly) * 12) 26px color-mix(in srgb, var(--cast) 20%, transparent);
 }
 
 :is(#root, body) {
@@ -31,13 +42,16 @@
   .button:is(.button-primary, .button-secondary, .button-danger, [data-tone='destructive'], .composer-action, .tools-trigger, .is-stop):not(:disabled, .model-chip, .context-chip),
   .auto-actions .button:not(:disabled),
   .sidebar .new-chat-action,
-  .clean-conversation .conversation-agent :is(.agent-configuration, .agent-composer),
-  .clean-conversation .chat-composer,
-  .auto-setup .chat-composer,
   .agent-slot .agent-card:not(:hover, :focus, :focus-within, .is-open),
   .side-pill,
   .theme-studio .palette-option {
     box-shadow: var(--raised-part);
+  }
+
+  .clean-conversation .conversation-agent :is(.agent-configuration, .agent-composer),
+  .clean-conversation .chat-composer,
+  .auto-setup .chat-composer {
+    box-shadow: var(--raised-box);
   }
 
   /* ---------- Down: while it is clicked, and for as long as it is on ---------- */
@@ -104,6 +118,7 @@
 @media (forced-colors: active) {
   :root {
     --raised-part: none;
+    --raised-box: none;
     --hollow-part: none;
   }
 }

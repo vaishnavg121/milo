@@ -156,12 +156,32 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     const all = scroll.current?.querySelectorAll('.message');
     // A talk with the primary agent goes on at its end.
     const talked = answering || (messages.at(-1)?.role === 'assistant' && messages.at(-1)?.modelId);
-    const target = run?.awaiting === 'approval' || answering ? scroll.current?.lastElementChild : all?.[all.length - 1];
+    const target = run?.awaiting === 'approval' || talked ? scroll.current?.lastElementChild : all?.[all.length - 1];
     // Messages take their full height a moment after they appear.
     const t = setTimeout(() => target?.scrollIntoView({ block: talked && run?.awaiting !== 'approval' ? 'end' : run?.awaiting || run?.status === 'finished' ? 'start' : 'nearest' }), 120);
     return () => clearTimeout(t);
   }, [messages.length, run?.awaiting, run?.status, talking, Boolean(answering)]);
   // What needs reading is in the conversation.
+  // Whoever stands at the end of the talk stays there when its place changes: a panel opens, the box grows.
+  const started = Boolean(run);
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    let atEnd = true;
+    const note = () => {
+      atEnd = el.scrollHeight - el.clientHeight - el.scrollTop < 60;
+    };
+    const stay = new ResizeObserver(() => {
+      if (atEnd) el.scrollTop = el.scrollHeight;
+    });
+    note();
+    el.addEventListener('scroll', note, { passive: true });
+    stay.observe(el);
+    return () => {
+      el.removeEventListener('scroll', note);
+      stay.disconnect();
+    };
+  }, [started]);
   useEffect(() => {
     if (run?.awaiting || run?.status === 'finished' || run?.status === 'needs-you') setSide((now) => (now === 'progress' ? null : now));
   }, [run?.awaiting, run?.status]);

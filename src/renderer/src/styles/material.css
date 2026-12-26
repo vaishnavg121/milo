@@ -2230,7 +2230,7 @@
     width: 100%;
     max-width: none;
     margin: 0;
-    padding: 12px 0 16px clamp(0px, 100% - 560px, var(--panel, 0px));
+    padding: 12px 0 16px clamp(0px, 100% - 480px, var(--panel, 0px));
   }
   .milo-main > .composer-area > * {
     width: min(820px, 100%);
@@ -2739,7 +2739,7 @@
   /* You talk: everything makes room, and only movement and opacity change. */
   .milo-stage .auto-talk {
     position: absolute;
-    inset: var(--head, 84px) var(--side, 0px) 0 clamp(0px, 100% - var(--side, 0px) - 560px, var(--side, 0px) + var(--panel, 0px));
+    inset: var(--head, 84px) var(--side, 0px) 0 clamp(0px, 100% - var(--side, 0px) - 480px, var(--side, 0px) + var(--panel, 0px));
     display: flex;
     flex-direction: column;
     opacity: 0;
@@ -2761,8 +2761,8 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 12px 28px 104px;
-    scroll-padding: 24px 0 104px;
+    padding: 12px 28px 128px;
+    scroll-padding: 24px 0 128px;
     mask: linear-gradient(transparent, #000 20px);
   }
   /* Beside the message box he covers nothing; above it he needs the room. */
