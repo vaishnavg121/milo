@@ -79,7 +79,7 @@ test('quick fonts apply in one click and stay, and menus bounce unless motion is
     expect(await menu()).toBeNull();
     group = await typography();
     await group.getByRole('button', { name: 'Use the default font', exact: true }).click();
-    await expect(page.locator('html')).toHaveCSS('font-family', /^"Segoe UI/);
+    await expect(page.locator('html')).toHaveCSS('font-family', /^"Google Sans Flex"/);
   } finally {
     await closeMilo(app);
     await rm(data, { recursive: true, force: true }).catch(() => {});

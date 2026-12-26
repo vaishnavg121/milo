@@ -516,6 +516,6 @@ export async function settingsVisualJourney(
     );
   } finally {
     await app.close();
-    await rm(data, { recursive: true, force: true });
+    await rm(data, { recursive: true, force: true, maxRetries: 5 });
   }
 }
