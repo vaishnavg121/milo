@@ -274,7 +274,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         <AttachmentTray slot={slot} chatId={chatId} onChange={setFiles} disabled={busy} />
         {!run && <ProjectChip chatId={chatId} mode="work" />}
         {run && !run.awaiting && <small className="auto-hint">{active ? 'The primary agent answers. The team keeps working.' : run.status === 'paused' ? 'The primary agent answers. Changes wait until you continue.' : needs ? 'Sending starts the work again.' : 'The primary agent answers. Work starts only when you ask for a change.'}</small>}
-          <VoiceButton />
+        <VoiceButton />
         <Button variant="primary" disabled={busy || !text.trim()}>
           {run ? 'Send' : 'Start'}
         </Button>
