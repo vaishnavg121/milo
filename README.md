@@ -6,11 +6,11 @@
 
 ![Milo's home screen](docs/images/home.png)
 
-> **Early preview.** Milo is under active development. The current version is 0.11.0-stage-a.8, for Windows 11 (64-bit).
+> **Early preview.** Milo is under active development. The current version is 0.11.0-stage-a.19, for Windows 11 (64-bit).
 
 ## Download
 
-**[Download the Milo installer](https://github.com/vaishnavg121/milo/releases/download/v0.11.0-stage-a.8/Milo-Setup-0.11.0-stage-a.8-x64.exe)** (about 180 MB), or see [all releases](https://github.com/vaishnavg121/milo/releases).
+**[Download the Milo installer](https://github.com/vaishnavg121/milo/releases/download/v0.11.0-stage-a.19/Milo-Setup-0.11.0-stage-a.19-x64.exe)** (about 217 MB), or see [all releases](https://github.com/vaishnavg121/milo/releases).
 
 1. Open the file. It is not signed yet, so Windows may say it does not know the publisher. Choose **More info**, then **Run anyway**, only if you downloaded it from this page. Each release lists a SHA-256 checksum you can compare.
 2. Install at least one agent's own command-line tool (see [the table below](#what-works-with-each-agent)).
@@ -19,7 +19,8 @@
 ## What it does
 
 - **One place for several agents.** Talk to OpenCode, Codex, Claude Code or Cursor through their own official command-line tools, with your own accounts.
-- **Several accounts.** Coming in the next preview: add more of your own ChatGPT or Claude accounts and choose one per conversation.
+- **Several accounts.** Add more of your own ChatGPT or Claude accounts and choose one per conversation.
+- **Milo mode.** Describe a project. Milo plans it, gives the steps to your agents, checks what they build and tells you how to try it.
 - **Handoffs you can read.** Switch agents in the middle of a conversation. The next agent gets the whole conversation as far as its window allows. Milo shows it first, and you can edit it before it is sent.
 - **Approvals before changes.** In Work mode, agents ask before they edit files or run commands. In Settings you can let project edits and everyday commands run, and be asked only for serious things. Chat mode is for questions and makes no changes.
 - **A project per conversation.** Each conversation has its own folder, or none at all.
@@ -43,8 +44,8 @@ Install each agent's CLI separately. Milo runs Codex, Claude Code and Cursor onl
 
 ## Known limits
 
-- **Auto Mode is new.** It runs Codex and Claude Code only, one project at a time, and Milo has to stay open. It never deletes files or pushes, so projects that need that stop and ask you.
-- **Jev is optional.** It picks the models in Auto Mode, and it never runs anything. Without a Jev key, Milo picks with fixed rules.
+- **Milo mode is new.** It works with Codex, Claude Code and OpenCode, and Milo has to stay open. Its automated tests use stand-in agents, so expect rough edges with real projects. It never deletes files or pushes, so projects that need that stop and ask you.
+- **Jev is optional.** It picks the models in Milo mode, and it never runs anything. Without a Jev key, Milo picks with fixed rules.
 - Handoffs between real agents have been tested live only between Codex and Cursor. Other pairs are covered by automated tests with stand-in agents.
 - A command that runs, whether you approved it or your approval level allowed it, has your normal Windows permissions. Approvals are not a sandbox.
 - Installers are unsigned, and there is no automatic update. Download the next version here when it is out.
