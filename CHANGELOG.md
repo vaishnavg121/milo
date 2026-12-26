@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0-stage-a.19
+
+- One soft light for the whole of Milo, in every mode. Buttons and cards stand up a little and go down when you click them; message boxes, fields and switches are pressed in. Lists, menus and tool bars stay flat and quiet.
+- In Milo mode the light comes from the moon, or from the sun in a light theme. Trees, the house, the agents and Milo cast pixel shadows on the grass, and the shadows of the buttons follow as the project moves on.
+- All of it takes its shades from your theme's colour. The orange evening sky is gone; the moon's glow grows with the project instead.
+
 ## 0.11.0-stage-a.18
 
 - See what Milo does now at the top: Building, Repairing, Polishing or Testing, and why. The row of stages at the bottom is gone.
