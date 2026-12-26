@@ -299,6 +299,17 @@
 .memory-cards p, .memory-cards ul { margin: 0 0 var(--space-2); }
 .memory-cards ul { padding-left: var(--space-4); }
 .memory-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.memory-switch { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+
 .auto-answering { display: flex; align-items: center; gap: 8px; margin: 12px 0; color: var(--text); overflow-wrap: anywhere; }
 .auto-answering span { color: var(--muted); }
+
+.memory-lines { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.memory-lines > li { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0; overflow-wrap: anywhere; }
+.memory-lines .memory-text { flex: 1; min-width: 0; }
+.memory-lines small { display: block; }
+.memory-tools { display: flex; flex-shrink: 0; gap: var(--space-1); }
+.memory-part { padding: var(--space-3) 0; }
+.memory-part h3, .memory-part h4 { margin: 0 0 var(--space-1); }
+.memory-part textarea { width: 100%; min-height: 120px; }
+.memory-form { display: flex; gap: var(--space-2); flex: 1; min-width: 0; }
+.memory-form input { flex: 1; min-width: 0; }

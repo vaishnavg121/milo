@@ -451,7 +451,10 @@ export function ChatView({
           </p>
         )}
         {auto.open ? (
+          <>
+          <MemoryCard chatId={id} turn={messages.at(-1)?.id || ''} />
           <AutoPanel chatId={id} auto={auto} messages={messages} openChat={opened} reload={async () => { setDetail(await request('chat.get', { id })); await refresh(); }} />
+          </>
         ) : chat.agentSessionId || useAI ? (
           <ChatScope.Provider value={id}>
             <TeamBoard chatId={id} team={team} openChat={opened} />

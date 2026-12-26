@@ -12,7 +12,7 @@ const PARTS = ['base', 'week', 'marks', 'cloud'];
 function teamAnswer(text, cwd) {
   if (/# Now: plan/.test(text)) {
     const steps = PARTS.map((name) => ({ ...step(`The ${name} part`, name), files: [`${name}.js`, `${name}.test.js`], after: name === 'base' ? [] : [1], login: name === 'cloud' ? { service: 'Cloud Notes', url: 'https://cloud-notes.invalid/', why: 'Your notes are kept there.', values: [{ name: 'NOTES_URL', about: 'Settings, Address' }] } : null }));
-    return { files: [], text: json({ summary: 'A term planner in parts.', features: ['See the week'], design: 'Calm.', acceptance: ['All parts work'], assumptions: [], howToRun: 'Run node week.js.', steps, prompt: 'TEAMPART base.' }) };
+    return { files: [], text: json({ summary: 'A term planner in parts.', features: ['See the week'], design: 'Calm.', acceptance: ['All parts work'], assumptions: [], aboutUser: ['Plans everything by the week'], howToRun: 'Run node week.js.', steps, prompt: 'TEAMPART base.' }) };
   }
   if (/# Now: judge/.test(text)) {
     const freed = [...(text.match(/These steps can start then[^\n]*/)?.[0] || '').matchAll(/(\d+)\. “The (\w+) part”/g)];
@@ -23,6 +23,7 @@ function teamAnswer(text, cwd) {
   return part ? { files: files(cwd, part, true), text: `I wrote ${part}.js and its test.` } : null;
 }
 export function autoAnswer(text, cwd) {
+  if (/^USERLINE:/.test(text)) return { files: [], text: `Hello.\n\n\`\`\`milo-memory\n${JSON.stringify({ user: ['Prefers short answers with one example'] })}\n\`\`\`` };
   // An answer with a report for the project's memory.
   if (/^LEARN:/.test(text)) return { files: [], text: `Noted.\n\n\`\`\`milo-memory\n${JSON.stringify({ facts: { Database: 'SQLite' }, state: 'The tables exist', failed: ['sql.js was too slow'], rules: ['Keep every date as ISO text'] })}\n\`\`\`` };
   if (/TEAMPART|term planner in parts|The \w+ part”/.test(text) && !/You are the tester|# Now: look at the whole product/.test(text)) {

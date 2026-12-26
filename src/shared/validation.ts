@@ -5,7 +5,9 @@ import { isAccountRoute } from './runtimes';
 import { APPROVAL_LEVELS } from './approvalLevels';
 import { MAX_ATTACHMENTS, type DroppedFile } from './attachments';
 import { MAX_HANDOFF_CHARS } from './handoff';
+import { ABOUT_MOST } from './projectMemory';
 const id = z.uuid();
+const memoryId = z.string().min(1).max(40);
 /** A skill's name as a folder. */
 const skill = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/);
 // ---------------------------------------------------------------- plugins (v0.10.5)
@@ -517,7 +519,7 @@ export const schemas = {
     browserZoom: z.number().min(.5).max(2.5).optional(),
     layoutResetRevision: z.number().int().min(0).max(2147483647).optional(),
     settingsSection: z
-      .enum(['general', 'appearance', 'models', 'accounts', 'usage', 'workspace', 'privacy', 'advanced', 'about'])
+      .enum(['general', 'appearance', 'models', 'accounts', 'usage', 'memory', 'workspace', 'privacy', 'advanced', 'about'])
       .optional(),
     antigravityFavorites: z.array(acpValue).max(100).optional(),
     startup: z.enum(['restore', 'new-chat']).optional(),
@@ -682,10 +684,30 @@ export const schemas = {
   'free.view': z.strictObject({}),
   'free.plan': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
   'free.page': z.strictObject({ source: z.string().max(100) }),
-  'memory.state': z.union([z.strictObject({ chatId: id }), z.strictObject({ workspaceId: id })]),
+  'memory.state': z.strictObject({ chatId: id }),
+  'memory.page': z.undefined(),
   'memory.configure': z.strictObject({ enabled: z.boolean() }),
-  'memory.remove': z.strictObject({ workspaceId: id, id: z.string().min(1).max(40) }),
-  'memory.clear': z.strictObject({ workspaceId: id }),
+  'memory.user': z.discriminatedUnion('action', [
+    z.strictObject({ action: z.literal('about'), text: z.string().max(ABOUT_MOST) }),
+    z.strictObject({ action: z.literal('add'), text: z.string().trim().min(1).max(400) }),
+    z.strictObject({ action: z.literal('edit'), id: memoryId, text: z.string().trim().min(1).max(400) }),
+    z.strictObject({ action: z.literal('remove'), id: memoryId }),
+    z.strictObject({ action: z.literal('enable'), enabled: z.boolean() }),
+    z.strictObject({ action: z.literal('answer'), id: memoryId, yes: z.boolean() }),
+  ]),
+  'memory.project': z.strictObject({
+    project: memoryId,
+    change: z.discriminatedUnion('action', [
+      z.strictObject({ action: z.literal('edit'), id: memoryId, text: z.string().trim().min(1).max(400) }),
+      z.strictObject({ action: z.literal('pin'), id: memoryId, pinned: z.boolean() }),
+      z.strictObject({ action: z.literal('remove'), id: memoryId }),
+      z.strictObject({ action: z.literal('clear') }),
+      z.strictObject({ action: z.literal('share'), shared: z.boolean() }),
+      z.strictObject({ action: z.literal('rule-add'), text: z.string().trim().min(1).max(500) }),
+      z.strictObject({ action: z.literal('rule-remove'), id: memoryId }),
+      z.strictObject({ action: z.literal('answer'), id: memoryId, yes: z.boolean() }),
+    ]),
+  }),
   'memory.answer': z.strictObject({ chatId: id, id: z.string().min(1).max(40), yes: z.boolean() }),
   'memory.saved': z.strictObject({ chatId: id, action: z.enum(['undo', 'close']) }),
   'team.view': z.strictObject({ chatId: id }),

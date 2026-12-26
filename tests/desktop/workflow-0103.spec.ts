@@ -115,17 +115,13 @@ test('project intelligence: build, provenance, no secrets or instructions copied
     await again.getByRole('button', { name: 'Refresh', exact: true }).click();
     await expect(again.getByRole('status', { name: 'Profile freshness' })).toContainText('Current');
     await expect(again.getByLabel('Project facts')).toContainText('jest');
-    // Your own knowledge: a note, and an excluded fact (kept, struck through, left out of handoffs).
-    await again.getByLabel('New project note').fill('Never edit dist/ by hand.');
-    await again.getByRole('button', { name: 'Add note', exact: true }).click();
-    await expect(again.getByLabel('Your notes')).toContainText('Never edit dist/ by hand.');
+    // Your own knowledge: an excluded fact (kept, struck through, left out of handoffs).
     await again.getByRole('button', { name: 'Exclude Script "test"', exact: true }).click();
     await expect(again.getByRole('button', { name: 'Include Script "test"', exact: true })).toBeVisible();
     await shot(page, 'intel-03-note-and-exclusion');
     await again.getByText('Git worktrees (read-only)').click().catch(() => {});
     await again.getByRole('button', { name: 'Forget', exact: true }).click();
     await expect(again.getByRole('status', { name: 'Profile freshness' })).toContainText('No profile');
-    await expect(again.getByLabel('Your notes')).toContainText('Never edit dist/ by hand.', { timeout: 5000 });
     // Inspect source: a fact's file opens in the editor.
     await again.getByRole('button', { name: 'Build profile', exact: true }).click();
     await again.getByRole('button', { name: 'Open package.json', exact: true }).first().click();

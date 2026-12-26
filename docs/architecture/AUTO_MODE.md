@@ -69,13 +69,21 @@ A step may name an account it needs (`login`). Milo opens the page in the user's
 
 `teamService.ts` runs up to four agents beside the main one, from "@Codex … @Claude …" in the message box or the dialog. Each has its own hidden conversation. In Chat mode they only read. In Work mode each has a full copy of the project as it is, uncommitted work included (`teamCopy.ts`), with a small Git history of its own; the user's history is never touched. **Add to project** merges the changes as uncommitted ones, all or none. Files that an agent removed are only named. The main agent hears the others' answers with its next turn. `AgentCard.tsx` is shared with Auto Mode.
 
-## Project notes and memory
+## Memory
 
-Notes are the user's rules for a project. Memory (`src/main/projectMemory.ts`) is what agents learned there: key facts, where the work stands, what worked, what did not. Both belong to the project folder. An agent in a copy of it gets them through the setting `project.home/<chat>`. The small model tests get neither. `AgentService.create` accepts a folder other than the project's only for such a conversation. Auto Mode writes its records down after every finished step and whenever a run rests, not only at its end.
+Milo keeps three things on this computer. The user sees, changes and deletes all of them under Settings > Memory.
 
-- **In conversations**, an agent may end its answer with a `milo-memory` block. Milo takes it out of the answer and keeps a few short lines. A conversation gets the memory once, and again after a switch of agent (at most 4,000 characters).
-- **In Auto Mode**, Milo writes the lines from its own records when a run finishes or stops: the product, how to run it, checks that pass, and steps that needed several tries with the reason. The primary agent may add `learned` lines in its review; a bad one is dropped and never spoils the review. A step gets at most 1,600 characters.
-- **Memory is information, never permission.** It says so to the agent, secrets are taken out, and lines that pose as Milo are dropped. A lasting rule becomes a project note only after the user's yes. A line the user removed does not come back.
+- **About the user** (`userMemory.ts`): what they wrote about themselves, and single lines. An agent or the primary agent of a project may suggest a line (`user` in the `milo-memory` block, `aboutUser` in the lead's answers). Nothing gets in without the user's yes. It goes to agents in conversations and to the primary agent, in every project and without one. Agents on one step, helpers of the model tests and the tests themselves never get it.
+- **Rules of a project**: the user's notes. Every agent there has to follow them. An agent can only suggest one.
+- **What agents learned in a project** (`projectMemory.ts`): key facts, where the work stands, what worked, what did not and why. It is information, never permission, and says so to the agent.
+
+**What is written.** In conversations an agent may end its answer with a `milo-memory` block, which Milo takes out of the answer. In Milo mode, Milo writes the lines from its own records after every finished step and when a run ends: what the user asked for, what the product does, how to run it, the checks, what is open. A failure is kept only with an error that says something or with the lead's reason. Lines about steps, or about who does what, are dropped: in the first real project (2026-12-26) 6 of 12 saved lines were of that kind or out of date a few hours later. After the update, Milo writes the lines of earlier runs anew.
+
+**How much is kept.** Up to 80 facts, 30 states, 100 successes and 100 failures for each project. Nearly equal lines are joined. When there are too many, the ones that were never of use go first, and never one that the user pinned or changed.
+
+**What an agent gets** (`memoryMatch.ts`, words in common, no agent turn): pinned lines and the facts about the product, then what fits the message, then a few of the newest. At most 4,000 characters, 1,600 for a step, and about 1,600 when nothing fits. A later message brings up to three more lines when they clearly fit. Agents that can open files also get the path of a file with everything, to search it when needed.
+
+**Other projects.** Up to three lines of another project come along when the user names that project, or when a line shares at least three uncommon words with the message. The user can keep a project apart: then nothing goes out and nothing comes in.
 
 ## Who decides what
 
