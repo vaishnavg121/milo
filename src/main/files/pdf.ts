@@ -16,7 +16,8 @@ const FEW = 25;
 let loading: Promise<typeof import('pdfjs-dist')> | null = null;
 const library = () => (loading ||= import('pdfjs-dist/legacy/build/pdf.mjs') as unknown as Promise<typeof import('pdfjs-dist')>);
 const home = path.dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
-const folder = (name: string) => `${path.join(home, name)}${path.sep}`;
+/** The library accepts only a folder that ends with "/", on Windows too. */
+const folder = (name: string) => `${path.join(home, name)}/`;
 
 type Word = { x: number; end: number; y: number; size: number; text: string };
 
