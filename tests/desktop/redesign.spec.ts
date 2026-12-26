@@ -38,7 +38,7 @@ test('Milo reacts, the working agent is a pill that opens, settings open as page
     await page.getByRole('button', { name: 'Agents', exact: true }).click();
     const rows = page.locator('.page-row:visible');
     await expect(rows.first()).toContainText('OpenCode');
-    await expect(rows).toHaveCount(10);
+    await expect(rows).toHaveCount(11);
     expect(await bars()).toEqual([]);
     await openPage(page, 'OpenCode', 'Connection');
     await expect(page.locator('.page-head h2:visible')).toHaveText('Connection');
@@ -46,7 +46,7 @@ test('Milo reacts, the working agent is a pill that opens, settings open as page
     await page.getByRole('button', { name: 'Back to the list' }).click();
     await expect(page.locator('.page-head h2:visible')).toHaveText('OpenCode');
     await page.getByRole('button', { name: 'Back to the list' }).click();
-    await expect(rows).toHaveCount(10);
+    await expect(rows).toHaveCount(11);
     // Searching for a setting opens the page that holds it.
     await page.getByLabel('Find a Setting', { exact: true }).fill('zoom');
     await page.getByLabel('Settings search results').getByRole('button', { name: /Application zoom/ }).click();

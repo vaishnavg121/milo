@@ -111,6 +111,7 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
   const stage = useRef<HTMLElement>(null);
   const milo = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<Size | null>(null);
+  const again = useRef(() => {});
   const reacting = useRef<(what: Short) => void>(() => {});
   const [walking, setWalking] = useState(false);
   const stroll = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -123,6 +124,9 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
       const s = stage.current?.getBoundingClientRect();
       const c = composer.current?.querySelector('form')?.getBoundingClientRect();
       if (!s?.width || !c) return;
+      // The head takes one line or several; what stands below it, also beside this stage, starts where it ends.
+      const head = stage.current!.querySelector('.auto-status')?.getBoundingClientRect();
+      if (head) stage.current!.closest<HTMLElement>('.auto-body')?.style.setProperty('--head', `${Math.max(84, Math.round(head.bottom - s.top + 12))}px`);
       const enough = s.width >= ROOM.w && s.height >= ROOM.h;
       const wide = enough && s.width >= WIDE;
       onRoom(enough, wide);
@@ -136,8 +140,16 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
     watch.observe(stage.current!);
     const form = composer.current?.querySelector('form');
     if (form) watch.observe(form);
+    const status = stage.current!.querySelector('.auto-status');
+    if (status) watch.observe(status);
+    again.current = measure;
     return () => watch.disconnect();
   }, []);
+  // The message box moves when the side column comes or goes, without changing its size.
+  useLayoutEffect(() => {
+    const f = requestAnimationFrame(() => again.current());
+    return () => cancelAnimationFrame(f);
+  }, [size?.wide]);
 
   // What just happened comes first, one scene after another; in between he looks in on everyone at work.
   const seen = useRef(run.log.length);

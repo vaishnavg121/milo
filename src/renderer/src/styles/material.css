@@ -2605,7 +2605,7 @@
   }
   .milo-stage .auto-talk {
     position: absolute;
-    inset: 84px var(--side, 0px) 0 0;
+    inset: var(--head, 84px) var(--side, 0px) 0 0;
     display: flex;
     flex-direction: column;
     opacity: 0;
@@ -3087,7 +3087,7 @@
   @container (max-width: 860px) {
     .milo-mode .auto-side {
       position: absolute;
-      inset: 0 24px 16px;
+      inset: var(--head, 84px) 24px 16px;
       z-index: 8;
     }
     .auto-actions .button svg + * {

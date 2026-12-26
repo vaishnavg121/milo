@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0-stage-a.15
 
 - Attach almost any document in Chat, Work and Milo mode: PDF, Word, PowerPoint, Excel, LibreOffice, e-books, notebooks, Markdown, code and text, also in the old .doc, .xls, .ppt and .rtf formats. Milo reads them on this computer, with tables, formulas, speaker notes, comments and pictures, so every agent and model understands them.
 - Read scanned PDFs and photos of text. Models that see get the pictures. The others get the words Milo reads in them (English).
@@ -12,6 +12,7 @@
 - Let Milo find skills, guides that show agents how to do one kind of work well. In "Discuss first" he looks online and in your own skills, and the plan shows which ones he picked, why, for which steps and from where. Read each one, switch it on or off, and approve them with the plan.
 - Give Codex, Claude Code and OpenCode the same skills, each only for the step that needs them. Scripts of skills from the internet are left out unless you allow them.
 - Add folders with your own skills and look after the approved ones in Settings > AI & Agents > Skills.
+- Keep the head, the plan and the Progress panel apart in a narrow window in Milo mode.
 
 ## 0.11.0-stage-a.14
 
