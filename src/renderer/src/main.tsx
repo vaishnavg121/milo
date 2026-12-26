@@ -20,6 +20,7 @@ import './styles/plugins.css';
 import './styles/projects.css';
 import './styles/skills.css';
 import './styles/material.css';
+import './styles/voice.css';
 import { App } from './App';
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

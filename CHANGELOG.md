@@ -1,5 +1,10 @@
 # Changelog
 
+## Next version
+
+- Speak your messages in Chat, Work and Milo mode: click the microphone in the message box or press Ctrl+Shift+M. The words appear while you speak, at the cursor, and you can correct them before you send. Sending while you speak waits for the last words.
+- Voice typing is free and runs on this computer. It needs one download of 661 MB, which can be paused, and understands English. What you say is neither sent anywhere nor saved.
+
 ## 0.11.0-stage-a.17
 
 - Send with Enter in every message box, also for Codex, Claude Code, Cursor and in Milo mode, where it did nothing or only made a new line. Shift+Enter makes a new line. You can still switch it off in Settings.

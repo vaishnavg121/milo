@@ -7,6 +7,7 @@ import { CliRuntimeSettings } from '../components/CliRuntimeSettings';
 import { JevSettings } from '../components/JevSettings';
 import { PerformanceSettings } from '../components/PerformanceSettings';
 import { ProjectIntelSettings } from '../components/ProjectIntelSettings';
+import { VoiceSettings } from '../components/VoiceSettings';
 import { TypographySettings } from '../components/TypographySettings';
 import { ApprovalSettings } from '../components/ApprovalSettings';
 import { SkillSettings } from '../components/Skills';
@@ -657,6 +658,7 @@ export function SettingsView({
                 <span className="settings-status">Always enabled</span>
               </SettingsRow>
             </SettingsGroup>
+            {section === 'general' && <VoiceSettings />}
             <KeyboardShortcuts />
           </div>
           <div hidden={section !== 'privacy'}>

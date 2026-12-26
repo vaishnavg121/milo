@@ -41,6 +41,8 @@ import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
 import { MAX_ATTACHMENTS } from '../shared/attachments';
 import { SeparateReader } from './files/reader';
+import { VoiceModel } from './voice/model';
+import { VoiceService } from './voice/service';
 import { ConnectionProfiles } from './connectionProfiles';
 import { LEGACY_CONNECTION } from '../shared/connections';
 import { AntigravityService } from './antigravityService';
@@ -142,6 +144,7 @@ let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
 let skills: SkillService;
+let voice: VoiceService;
 let team: TeamService;
 /** What agents of ordinary conversations finished lately, for the popups. */
 let teamNews: { chatId: string; title: string; team: true; items: AutoNews[] }[] = [];
@@ -1140,6 +1143,17 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.pause': return auto.pause(input.chatId);
     case 'auto.resume': return auto.resume(input.chatId);
     case 'auto.news': return [...auto.since(input.after), ...teamNews.filter((n) => n.items[0].at > input.after)];
+    case 'voice.view': return voice.model.view();
+    case 'voice.download':
+      if (input.action === 'start') voice.model.start();
+      else voice.model.cancel();
+      return voice.model.view();
+    case 'voice.remove':
+      await voice.remove();
+      return voice.model.view();
+    case 'voice.start': return voice.start();
+    case 'voice.audio': return voice.audio(input.id, input.pcm, input.cut);
+    case 'voice.stop': return voice.stop(input.id);
     case 'skills.view': return skills.view();
     case 'skills.addFolder': {
       const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose a folder with skills', properties: ['openDirectory', 'dontAddToRecent'] });
@@ -1685,6 +1699,13 @@ if (ownInstance)
         home: process.env.MILO_TEST_DATA ? null : app.getPath('home'),
         fetch: (url, init) => net.fetch(url, init),
       });
+      // Tests bring a small download and the words that are heard.
+      const voiceTest = process.env.MILO_TEST_DATA && process.env.MILO_TEST_VOICE ? JSON.parse(process.env.MILO_TEST_VOICE) : null;
+      voice = new VoiceService(
+        new VoiceModel(process.env.MILO_TEST_DATA && process.env.MILO_TEST_VOICE_MODEL || join(app.getPath('userData'), 'voice', 'parakeet-tdt-0.6b-v2'), (url, init) => net.fetch(url, init), voiceTest?.source),
+        () => utilityProcess.fork(join(here, 'voice.js'), [], { serviceName: 'Milo voice typing', stdio: 'ignore', env: Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))) }),
+        voiceTest?.words,
+      );
       auto = new AutoService(repository, {
         skills,
         cli: autoAgents(cliRuntimes, autoOpenCode),
@@ -1810,10 +1831,14 @@ if (ownInstance)
           return new Response('Not found', { status: 404 });
         }
       });
-      session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
-        callback(false),
+      // Milo's own window may use the microphone, only while the user is speaking a message. Everything else is refused.
+      const mayListen = (contents: Electron.WebContents | null, url: string) => Boolean(voice.listening && mainWindow && contents === mainWindow.webContents && isTrustedFrame(url, devURL));
+      session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) =>
+        callback(permission === 'media' && details.isMainFrame && 'mediaTypes' in details && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio' && mayListen(contents, details.requestingUrl)),
       );
-      session.defaultSession.setPermissionCheckHandler(() => false);
+      session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
+        permission === 'media' && details.mediaType === 'audio' && details.isMainFrame && mayListen(contents, details.requestingUrl || ''),
+      );
       session.defaultSession.on('will-download', (event) => event.preventDefault());
       ipcMain.handle('milo:drop', async (event, chatId: unknown, paths: unknown) => {
         if (
@@ -1941,6 +1966,8 @@ app.on('before-quit', (event) => {
 });
 app.on('will-quit', () => {
   antigravity?.close();
+  voice?.model.cancel();
+  voice?.close();
   auto?.close();
   cliRuntimes?.close();
   // Plugin connections Milo opened itself (tests, direct calls) end with the app.

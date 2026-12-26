@@ -27,6 +27,7 @@ asar: true
 asarUnpack:
   - node_modules/node-pty/**/*
   - node_modules/@napi-rs/**/*
+  - node_modules/sherpa-onnx-*/**/*
 npmRebuild: false
 # Sign-ins in Milo's browser are cookies: keep them encrypted for this Windows account, as Chrome does.
 electronFuses:
