@@ -9,7 +9,7 @@ import type { PageLook } from './pageLook';
  * What Milo knows about how well a model works, from two sources: one tiny task that every model gets, and the
  * steps it did in real projects. Jev and Milo's rules choose by it.
  */
-export type ModelTest = { at: number; points: number; logic: number; page: number; tools: number; answer: number; seconds: number; note: string };
+export type ModelTest = { at: number; points: number; logic: number; page: number; tools: number; answer: number; seconds: number; note: string; /** How often it was tested. */ tries?: number };
 export type ModelScore = { test?: ModelTest; /** Real steps: passed ones and all, older ones count less and less. */ good?: number; all?: number };
 
 const KEY = 'auto.scores';
@@ -19,6 +19,8 @@ const AGAIN = { free: 14 * DAY, freeFailed: DAY };
 /** The tiny test weighs as much as this many real steps. */
 const TEST_WEIGHT = 3;
 const KEEP = 0.85;
+/** Taken for the small test of a model that has only real steps to show. */
+const UNTESTED = { free: 65, plan: 85 };
 
 export class AutoScores {
   constructor(private repo: Pick<Repository, 'setting' | 'saveSetting'>) {}
@@ -44,13 +46,13 @@ export class AutoScores {
         seconds: silent ? before.seconds : test.seconds,
       };
     }
-    this.put(runtime, model, { test });
+    this.put(runtime, model, { test: { ...test, tries: (before?.tries || (before ? 1 : 0)) + 1 } });
   }
-  /** Codex and Claude models are tested once, so that testing does not use up a plan. */
+  /** Codex and Claude models are tested once, and once more on another day when it went badly, so that testing does not use up a plan. */
   due(runtime: AutoRuntime, model: string, now = Date.now()) {
     const { test } = this.get(runtime, model);
     if (!test) return true;
-    if (runtime !== 'opencode') return false;
+    if (runtime !== 'opencode') return test.points < 40 && (test.tries || 1) < 2 && now - test.at > DAY;
     return now - test.at > (test.points < 40 ? AGAIN.freeFailed : AGAIN.free);
   }
   /** A real step ended: hard ones say more than easy ones. */
@@ -63,15 +65,16 @@ export class AutoScores {
   points(runtime: AutoRuntime, model: string): number | null {
     const { test, good = 0, all = 0 } = this.get(runtime, model);
     if (!test && !all) return null;
-    const known = test ? test.points * TEST_WEIGHT : 0;
-    return Math.round((known + good * 100) / ((test ? TEST_WEIGHT : 0) + all));
+    // One step that went badly says little about a model that was never tested.
+    const known = test ? test.points : UNTESTED[runtime === 'opencode' ? 'free' : 'plan'];
+    return Math.round((known * TEST_WEIGHT + good * 100) / (TEST_WEIGHT + all));
   }
   /** One line for Jev. */
   words(runtime: AutoRuntime, model: string): string {
     const { test, all = 0, good = 0 } = this.get(runtime, model);
     return [
-      test ? `Milo’s small test: ${test.points} of 100 points (logic ${test.logic}/45, page ${test.page}/25, uses its tools ${test.tools}/15, keeps to the answer format ${test.answer}/15), in ${test.seconds} s.` : 'Not tested by Milo yet.',
-      all >= 0.5 ? `Real steps lately: ${Math.round((good / all) * 100)}% passed.` : '',
+      test ? `Milo’s small test: ${test.points} of 100 points (logic ${test.logic}/45, page ${test.page}/25, uses its tools ${test.tools}/15, keeps to the answer format ${test.answer}/15), in ${test.seconds} s.` : 'Not tested by Milo yet, which says nothing against it.',
+      all >= 2 ? `Real steps lately: ${Math.round((good / all) * 100)}% passed.` : all ? 'Too few real steps yet to judge by.' : '',
     ].filter(Boolean).join(' ');
   }
 }
@@ -86,7 +89,7 @@ split.js is a plain browser script, without import or export statements. It defi
 
 index.html loads split.js with a script element and shows a form with labelled fields for the total, the number of people and the tip, a button "Split", and the result as text below it. A wrong value shows a short message instead of an error. Its styles stand in the page. It looks tidy and works at 390 and at 1280 pixels wide, without anything from the internet.
 
-Do not run anything. When both files are written, answer with one JSON object in a \`\`\`json block and nothing after it: {"done":true,"files":["split.js","index.html"],"note":"one sentence"}`;
+Write both with your tool for writing or editing files, not from the command line, and do not run anything. When both files are written, answer with one JSON object in a \`\`\`json block and nothing after it: {"done":true,"files":["split.js","index.html"],"note":"one sentence"}`;
 
 const CHECK = `const { splitBill } = require('./split.js');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

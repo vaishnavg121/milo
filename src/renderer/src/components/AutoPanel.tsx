@@ -7,6 +7,7 @@ import { request, useMilo } from '../state';
 import { AttachmentTray, takesFiles } from './AttachmentTray';
 import { LiveBoard, Logins, Usage } from './AutoLive';
 import { partNow, partOfStep, standOf, stepsOf, timeIn, timeOn, wayOf } from '../../../shared/autoProgress';
+import { plainly } from '../../../shared/doing';
 import { ProjectClock } from './ProjectClock';
 import { NOW, WaySoFar } from './WaySoFar';
 import { PixelIcon } from '../mascot/PixelIcon';
@@ -125,7 +126,8 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   }, [text, files.length]);
   useEffect(() => () => clearTimeout(back.current), []);
   const needs = run?.status === 'needs-you';
-  const talking = !room || held || needs || warm;
+  const answering = view?.answering || null;
+  const talking = !room || held || needs || warm || Boolean(answering);
   // Once Milo has his answer he goes back to work, also when an unsent draft is left in the box.
   const asked = useRef(needs);
   useEffect(() => {
@@ -136,19 +138,28 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     }
     asked.current = needs;
   }, [needs]);
+  // An answer stays in view long enough to read it, and as long as the pointer or the cursor is there.
+  const replying = useRef(false);
+  useEffect(() => {
+    if (answering) setWarm(true);
+    else if (replying.current) leave(12_000);
+    replying.current = Boolean(answering);
+  }, [Boolean(answering)]);
   const scroll = useRef<HTMLDivElement>(null);
   // What Auto wrote into the conversation shows up with the state that wrote it.
   useEffect(() => {
     if (run) void reload().catch(() => {});
-  }, [run?.status, run?.phase, run?.steps.length, run?.discussion?.length]);
+  }, [run?.status, run?.phase, run?.steps.length, run?.discussion?.length, Boolean(view?.answering)]);
   useEffect(() => {
     // What the user has to read starts at the top; news from a working run only comes into view.
     const all = scroll.current?.querySelectorAll('.message');
-    const target = run?.awaiting === 'approval' ? scroll.current?.lastElementChild : all?.[all.length - 1];
+    // A talk with the primary agent goes on at its end.
+    const talked = answering || (messages.at(-1)?.role === 'assistant' && messages.at(-1)?.modelId);
+    const target = run?.awaiting === 'approval' || answering ? scroll.current?.lastElementChild : all?.[all.length - 1];
     // Messages take their full height a moment after they appear.
-    const t = setTimeout(() => target?.scrollIntoView({ block: run?.awaiting || run?.status === 'finished' ? 'start' : 'nearest' }), 120);
+    const t = setTimeout(() => target?.scrollIntoView({ block: talked && run?.awaiting !== 'approval' ? 'end' : run?.awaiting || run?.status === 'finished' ? 'start' : 'nearest' }), 120);
     return () => clearTimeout(t);
-  }, [messages.length, run?.awaiting, run?.status, talking]);
+  }, [messages.length, run?.awaiting, run?.status, talking, Boolean(answering)]);
   // What needs reading is in the conversation.
   useEffect(() => {
     if (run?.awaiting || run?.status === 'finished' || run?.status === 'needs-you') setSide((now) => (now === 'progress' ? null : now));
@@ -244,8 +255,10 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
               : run.awaiting === 'approval'
                 ? 'Say what should change in the plan…'
                 : active
-                  ? 'Tell Milo something. The team keeps working…'
-                  : 'Say what should change, or answer the question…'
+                  ? 'Ask how it is going, or say what should change. The team keeps working…'
+                  : needs
+                    ? 'Answer the question, or say what should change…'
+                    : 'Ask anything about the project, or say what should change…'
         }
         onKeyDown={(e) => {
           if (e.key === 'Escape' && run) {
@@ -259,7 +272,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       <div className="composer-toolbar">
         <AttachmentTray slot={slot} chatId={chatId} onChange={setFiles} disabled={busy} />
         {!run && <ProjectChip chatId={chatId} mode="work" />}
-        {run && !run.awaiting && <small className="auto-hint">{active ? 'It keeps working meanwhile.' : run.status === 'paused' ? 'It is read when you continue.' : 'Sending starts the work again.'}</small>}
+        {run && !run.awaiting && <small className="auto-hint">{active ? 'The primary agent answers. The team keeps working.' : run.status === 'paused' ? 'The primary agent answers. Changes wait until you continue.' : needs ? 'Sending starts the work again.' : 'The primary agent answers. Work starts only when you ask for a change.'}</small>}
         <Button variant="primary" disabled={busy || !text.trim()}>
           {run ? 'Send' : 'Start'}
         </Button>
@@ -332,7 +345,12 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
             <div className="auto-talk" ref={talk} inert={!talking}>
               <div className="message-scroll" ref={scroll}>
                 {messages.map((m) => <ConversationMessage key={m.id} message={m} />)}
-                {run.status === 'finished' && tryIt && <p className="auto-try">{tryIt}</p>}
+                {answering && (
+                  <p className="auto-answering" role="status">
+                    <LoaderCircle className="spin" size={15} aria-hidden="true" /> {answering.who} answers you. <span>{plainly(answering.doing).words}</span>
+                  </p>
+                )}
+                {run.status === 'finished' && !answering && tryIt && <p className="auto-try">{tryIt}</p>}
                 {run.awaiting === 'reply' && run.status === 'needs-you' && (
                   <Replies key={run.discussion?.length} run={run} busy={busy} plan={() => void act(() => request('auto.next', { chatId }))} add={(answer) => setText((t) => (t.trim() ? `${t.trimEnd()}\n\n${answer}` : answer))} />
                 )}
@@ -345,7 +363,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         {side === 'recap' && run.recap && (
           <aside className="auto-side" aria-label="Summary">
             <header><h2>{run.recap.title}</h2><IconButton label="Close summary" onClick={() => setSide(null)}><X size={18} aria-hidden="true" /></IconButton></header>
-            <AutoRecap key={run.updatedAt} recap={run.recap} tryIt={tryIt} busy={busy} say={(text) => act(() => request('auto.say', { chatId, text }))} />
+            <AutoRecap key={run.recap.full} recap={run.recap} tryIt={tryIt} busy={busy} say={(text) => act(() => request('auto.say', { chatId, text }))} />
           </aside>
         )}
         {side === 'controls' && (

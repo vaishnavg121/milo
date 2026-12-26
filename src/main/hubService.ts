@@ -11,6 +11,7 @@ import type { ProjectIntelService } from './projectIntelService';
 import type { TelemetryService } from './telemetryService';
 import type { PreviewState } from '../shared/browser';
 import type { AccountSnapshot } from '../shared/accounts';
+import type { AutoRun } from '../shared/auto';
 import { commandKind } from '../shared/telemetry';
 import { profileSummary } from '../shared/projectIntel';
 
@@ -268,11 +269,17 @@ export class HubService {
         approvals: oc.state === 'permission' ? 1 : 0,
         questions: 0,
       });
+    // Milo mode works around a helper that failed, and its project says so itself when it needs the user.
+    const helper = (id: string) => Boolean(this.repo.setting<string | null>(`auto.parent/${id}`, null));
     const pending: HubPending[] = [];
+    for (const id of this.repo.setting<string[]>('auto.runs', [])) {
+      const run = this.repo.setting<AutoRun | null>(`auto.run/${id}`, null);
+      if (run?.status === 'needs-you') pending.push({ kind: 'question', chatId: id, parentId: null, title: 'Milo needs you', detail: `${this.title(id)}: ${run.note.split('\n')[0].slice(0, 200)}`, runtime: 'Milo' });
+    }
     for (const a of agents) {
       if (a.questions) pending.push({ kind: 'question', chatId: a.chatId, parentId: a.parentId, title: `${a.runtime} asked a question`, detail: a.title, runtime: a.runtime });
       if (a.approvals) pending.push({ kind: 'permission', chatId: a.chatId, parentId: a.parentId, title: `${a.runtime} is waiting for your approval`, detail: a.title, runtime: a.runtime });
-      if (a.state === 'failed') pending.push({ kind: 'failed', chatId: a.chatId, parentId: a.parentId, title: `${a.runtime}’s last turn failed`, detail: a.current || a.title, runtime: a.runtime });
+      if (a.state === 'failed' && !helper(a.chatId)) pending.push({ kind: 'failed', chatId: a.chatId, parentId: a.parentId, title: `${a.runtime}’s last turn failed`, detail: `${a.title}: ${a.current || 'It gave no reason.'}`, runtime: a.runtime });
     }
     for (const acc of this.deps.accounts()?.accounts || [])
       if (acc.state === 'expired')
@@ -339,7 +346,8 @@ export class HubService {
       browserTabs: this.deps.browserTabs().map((t) => ({ id: t.id, title: (t.title || safeHost(t.url) || 'New tab').slice(0, 120), host: safeHost(t.url), loading: t.loading, error: t.error, favicon: t.favicon || null })),
       terminals: this.deps.terminals(),
       unsaved: this.deps.unsaved(),
-      agents,
+      // Those that failed are named under what needs the user, once.
+      agents: agents.filter((a) => a.state !== 'failed'),
       pending,
       project,
       usage,

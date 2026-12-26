@@ -11,7 +11,7 @@ import { codexArguments, codexPolicies, CodexAppServer, validCodexLoginUrl } fro
 import { claudeArguments, ClaudeStreamParser, ClaudeTurn, claudeModels, type ClaudeEvent } from '../../src/main/claudeCodeRunner';
 import { JsonLineRpc } from '../../src/main/jsonLineRpc';
 import { ApprovalMcpServer } from '../../src/main/approvalMcp';
-import { classifyClaudeError, classifyCodexError } from '../../src/main/cliRuntimeService';
+import { classifyClaudeError, claudeExit, classifyCodexError } from '../../src/main/cliRuntimeService';
 import { findCli, detectCli } from '../../src/main/cliDiscovery';
 import { Repository, migration1, migration2, migration3 } from '../../src/main/database';
 import { schemas } from '../../src/shared/validation';
@@ -405,6 +405,19 @@ function claudeProcess() {
   return { child, events, exits, turn };
 }
 const claudeResult = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Whole reply.' });
+
+test('Claude Code that ends by itself says why, without colours, stack lines or keys', async () => {
+  assert.equal(claudeExit(1, '\u001b[31mError: EPERM: operation not permitted, open settings\u001b[0m\n    at Object.open (node:fs:1:1)\n\nNode.js v24.1.0\n'), 'Claude Code stopped before it answered: Error: EPERM: operation not permitted, open settings');
+  assert.match(claudeExit(1), /gave no reason \(code 1\)\. Send the message again/);
+  assert.ok(!claudeExit(1, 'Error: bad key sk-abcdefghijklmnop1234').includes('abcdefghijklmnop'));
+  let why = '';
+  const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: () => true });
+  new ClaudeTurn('claude', { route: 'subscription' }, { route: 'subscription', mode: 'chat', model: null, effort: null, sessionId: 's', resume: false, mcpConfig: '{}' }, os.tmpdir(), () => {}, (_code, _got, said) => (why = said || ''), (() => child) as never).start('Hello');
+  child.stderr.write('Error: out of memory\n');
+  await new Promise((r) => setTimeout(r, 20));
+  child.emit('close', 1);
+  assert.equal(why, 'Error: out of memory\n');
+});
 
 test('Claude Code output that arrives after the process exits still completes the turn', async () => {
   const { child, events, exits } = claudeProcess();

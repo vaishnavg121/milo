@@ -1708,7 +1708,7 @@ if (ownInstance)
           note.show();
         },
         // Made later than this service, so it is looked up when it is used.
-        attachments: { copyInto: (...a) => attachments.copyInto(...a), sentWith: (...a) => attachments.sentWith(...a) },
+        attachments: { copyInto: (...a) => attachments.copyInto(...a), read: (...a) => attachments.read(...a), sentWith: (...a) => attachments.sentWith(...a) },
         show: async (chatId, page, open, quiet) => {
           const known = preview.list().find((t) => t.id === autoTab?.id);
           const shown = known && autoTab?.chatId === chatId ? known.id : null;

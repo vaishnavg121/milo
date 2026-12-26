@@ -306,3 +306,39 @@ test('Codex reports the sum of a whole conversation: each turn counts only what 
     await f.close();
   }
 });
+
+test('a small test that ended by itself is done once more, alone; one bad step says little about an untested model', async () => {
+  const tryouts = await mkdtemp(path.join(os.tmpdir(), 'milo-tryouts-'));
+  const asked: string[] = [];
+  const crash = { kind: 'runtime' as const, title: 'Claude Code error', message: 'Claude Code stopped before it answered: out of memory', status: null, retryAfterSeconds: null, resetAt: null };
+  let crashes = 0;
+  const f = await autoFixture((t) => {
+    if (/Build a very small web page/.test(t.text)) return asked.push(t.model) && t.model === 'sonnet' && asked.filter((m) => m === 'sonnet').length === 1 ? { outcome: 'error', issue: crash, files: ['x'] } : 'Nothing.';
+    if (/are not in the folder/.test(t.text)) return 'Still nothing.';
+    // A builder whose program ends before it did anything gets another try that does not count against it.
+    if (t.role === 'worker' && !crashes++) return { outcome: 'error', issue: crash, files: [] };
+    return t.role === 'lead' ? lead(t, 'one') : t.role === 'tester' ? works : pass(t);
+  }, null, { tryouts });
+  try {
+    f.state.models = (r) => (r === 'codex' ? [{ id: 'gpt-6.2-sol', name: 'Sol', efforts: ['low'] }] : [{ id: 'sonnet', name: 'Sonnet', efforts: [] }]);
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.deepEqual(asked.sort(), ['gpt-6.2-sol', 'sonnet', 'sonnet']);
+    const log = run.log.map((l) => l.text).join('\n');
+    assert.match(log, /Sonnet did not finish its small test\. Claude Code stopped before it answered: out of memory Milo tries it once more/);
+    assert.match(log, /Small test: Claude Code Sonnet got 0 of 100/);
+    assert.deepEqual(run.steps[0].attempts.map((a) => a.interrupted), [true, false]);
+    const scores = new AutoScores(f.repo);
+    scores.worked('claude-code', 'opus', false, 'normal');
+    assert.equal(scores.points('claude-code', 'opus'), 64);
+    assert.match(scores.words('claude-code', 'opus'), /Not tested by Milo yet, which says nothing against it\. Too few real steps/);
+    const later = Date.now() + 25 * 60 * 60_000;
+    assert.ok(scores.due('codex', 'gpt-6.2-sol', later) && !scores.due('codex', 'gpt-6.2-sol'), 'a bad result is tested again on another day');
+    scores.tested('codex', 'gpt-6.2-sol', noAnswer('again'));
+    assert.ok(!scores.due('codex', 'gpt-6.2-sol', later), 'but only once');
+  } finally {
+    await f.close();
+    await rm(tryouts, { recursive: true, force: true });
+  }
+});

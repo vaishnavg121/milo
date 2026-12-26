@@ -31,7 +31,8 @@ test('a statement becomes a finished prototype without the user', async () => {
     assert.equal(f.turns[0].chatId, f.turns[4].chatId, 'one lead conversation');
     assert.notEqual(f.turns[1].chatId, f.turns[3].chatId, 'each step has its own');
     assert.notEqual(`${f.turns[5].runtime}/${f.turns[5].model}`, `${f.turns[3].runtime}/${f.turns[3].model}`, 'someone else tests');
-    assert.match(f.said().at(-1)!, /ready for you to try[\s\S]*node index\.js[\s\S]*node --test/);
+    assert.match(f.said().at(-1)!, /ready for you to try[\s\S]*node index\.js/);
+    assert.match(run.recap!.full, /node --test/);
     assert.deepEqual([f.active[0], f.active.at(-1)], [true, false]);
     // The agents' conversations stay out of the sidebar.
     assert.deepEqual(f.repo.snapshot().chats.map((c) => c.id), [f.chatId]);
@@ -183,10 +184,16 @@ test('blockers from the final test are fixed and tested again; feedback starts a
     assert.equal(tests, 2);
     assert.deepEqual([f.run().summary, f.run().howToRun], ['A small tool.', 'node index.js'], 'a repair does not replace what the user reads about the whole result');
     assert.ok(f.turns.some((t) => isPlan(t) && /Button does nothing/.test(t.text)));
+    // Work after a failed test is a repair, from its plan to its last step.
+    const way = () => f.run().way!.map((w) => [w.part, w.why].filter(Boolean).join(': '));
+    assert.deepEqual(way(), ['plan', 'build', 'test', 'repair: The final test found 1 problem', 'test']);
+    assert.deepEqual(f.run().steps.filter((x) => x.kind === 'build').map((x) => x.part), ['build', 'repair']);
+    assert.ok(f.run().way!.every((w) => w.to), 'a finished project is not under way');
     f.auto.say(f.chatId, 'Make it blue');
-    assert.equal(f.run().status, 'working');
+    await f.until('working');
     await f.until('finished');
     assert.equal(tests, 3);
+    assert.deepEqual(way().slice(-3), ['plan: You asked for changes', 'build: You asked for changes', 'test']);
     assert.ok(f.turns.some((t) => t.role === 'worker' && /Make it blue/.test(t.text)), 'workers hear what the user said');
   } finally {
     await f.close();
@@ -487,7 +494,7 @@ test('what a tester could not try is said, but starts no new round', async () =>
     assert.equal(run.status, 'finished', run.note);
     assert.equal(f.turns.filter((t) => t.role === 'tester').length, 1);
     assert.deepEqual(run.issues, []);
-    assert.match(f.said().at(-1)!, /\*\*Not tested\*\*\n- Dragging cards/);
+    assert.match(f.said().at(-1)!, /\*\*Not checked\*\*\n- Dragging cards/);
     assert.doesNotMatch(f.said().at(-1)!, /Known problems/);
   } finally {
     await f.close();
