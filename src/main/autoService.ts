@@ -20,6 +20,7 @@ import { addSettings } from './autoSettings';
 import { allChecks, handoff, goOn, leadBrief, namedFiles, planRequest, polishRequest, reviewRequest, stepPrompt, talkRequest, testAll, testRequest, unreadable, workerRules } from './autoPrompts';
 import {
   AUTO_AGENTS,
+  planRounds,
   AUTO_LIMITS,
   AUTO_RUNTIMES,
   autoLabel,
@@ -85,8 +86,10 @@ type Deps = {
   attachments?: { copyInto: (chatId: string, ids: string[], root: string) => Promise<{ files: AutoReference[]; refs: { id: string }[] }>; sentWith: (chatId: string, messageId: string, refs: any[]) => void };
   /** The run finished, stopped or needs the user: the project's memory takes down what it learned. */
   learned?: (run: AutoRun) => void;
-  /** Shows the project's page in Milo's browser; without "open" it only reloads a page that is already shown. */
-  show?: (chatId: string, page: string, open: boolean) => Promise<boolean>;
+  /** Shows the project's page in Milo's browser; without "open" it only reloads a page that is already shown, and with "quiet" not while the user works in it. */
+  show?: (chatId: string, page: string, open: boolean, quiet?: boolean) => Promise<boolean>;
+  /** For tests: how often it looks whether the shown page has changed. */
+  followMs?: number;
 };
 
 type Working = AutoLive & {
@@ -137,6 +140,15 @@ const LEAD_CONTEXT = 70;
 /** A builder starts afresh sooner: everything it holds is sent again with each of its requests. */
 const WORK_CONTEXT = 35;
 /** Milo's own check: a step that changed nothing in the product is not done. */
+/** Marks a plan in the talk with the user. */
+const PLANNED = '(Plan:';
+/** What to ask about a plan in which most agents would only wait; empty when it is fine. */
+function lonely(steps: { title: string; after?: number[] | null }[], agents: number) {
+  if (agents < 2 || steps.length < 3) return '';
+  const { rounds } = planRounds(steps, agents);
+  if (rounds <= Math.max(2, Math.ceil(steps.length / 2))) return '';
+  return `these ${steps.length} steps take ${rounds} rounds, one waiting for the other, although ${agents} agents could build at the same time. Look at every number in "after" once more. Where a step only needs names or the shape of data, settle them in "contract", let it test with a small sample, and take the number out. Keep a wait only where the step has to read or run the finished files of the other one.`;
+}
 const WORK_CHECK = { type: 'command' as const, command: 'The step changed the project' };
 const TEST_CHECK = { type: 'command' as const, command: 'The tests can fail' };
 /** Notes, tests and Milo's own files are no product. */
@@ -316,12 +328,42 @@ export class AutoService {
     }));
     return found.filter((f) => f !== null);
   }
+  /**
+   * The page the user is looking at follows the files: it loads again once they have been quiet for a moment.
+   * Without it, someone who opens it early sees half a page until the step is checked.
+   */
+  private follow(chatId: string) {
+    let shown = Date.now();
+    let busy = false;
+    const timer = setInterval(async () => {
+      const root = this.folder(chatId);
+      if (busy || !root || !this.page(chatId)) return;
+      busy = true;
+      try {
+        const now = Date.now();
+        if (!(await changedSince(root, shown, 1)).length || (await changedSince(root, now - 2500, 1)).length) return;
+        if (await this.deps.show?.(chatId, this.page(chatId)!, false, true)) shown = now - 2500;
+      } catch {
+      } finally {
+        busy = false;
+      }
+    }, this.deps.followMs ?? 4000);
+    timer.unref();
+    return () => clearInterval(timer);
+  }
   /** Pictures and facts of the page, and the page in Milo's browser brought up to date. */
   private async see(run: AutoRun, signal: AbortSignal, whole = false, step: AutoStep | null = null) {
     const main = this.folder(run.chatId);
     const root = step?.place || main;
     const seen = root && this.deps.look ? await this.deps.look(root).catch(() => null) : null;
     if (signal.aborted) throw new Ended();
+    // The page already names files that other steps are still to write.
+    if (seen && step) {
+      const later = run.steps.filter((s) => s !== step && s.kind === 'build' && !['done', 'replaced'].includes(s.status)).flatMap((s) => s.files || []);
+      const coming = (line: string) => later.some((f) => line.replace(/^- /, '') === `Not loaded: ${f}`);
+      seen.faults = seen.faults.filter((f) => !coming(f));
+      seen.text = seen.text.split('\n').map((l) => (coming(l) ? `${l} (another step writes it, so this is no fault yet)` : l)).join('\n');
+    }
     // A section that is only announced is fine until everything is built.
     if (seen && whole) seen.faults.push(...(seen.unfinished || []));
     if (seen) {
@@ -761,6 +803,7 @@ export class AutoService {
     }
     const control = new AbortController();
     this.driving.set(chatId, control);
+    const unfollow = this.deps.show ? this.follow(chatId) : () => {};
     try {
       while (!control.signal.aborted && this.read(chatId)?.status === 'working') {
         try {
@@ -795,6 +838,7 @@ export class AutoService {
         if (!(halt instanceof Rest)) this.tell(run, halt.status === 'needs-you' ? `**Auto Mode needs you.** ${halt.message}` : `**Auto Mode paused.** ${halt.message}`);
       }
     } finally {
+      unfollow();
       this.driving.delete(chatId);
       if (this.again.delete(chatId) && !this.closed) void this.drive(chatId);
     }
@@ -897,13 +941,16 @@ export class AutoService {
   private async plan(run: AutoRun, signal: AbortSignal) {
     const first = !run.steps.some((s) => s.attempts.length);
     let asked = false;
+    const most = run.options.agents ?? AUTO_AGENTS;
     const plan = await this.lead(run, signal, () => planRequest(run), autoPlanSchema, (p) => {
       if (first && !p.steps?.length && !p.ask) return '"steps" is missing.';
       // Asked about once: the user may have named a file for another reason.
       const lost = first && !asked && p.steps?.length ? namedFiles(run.statement).filter((f) => !JSON.stringify([p.steps, p.prompt]).includes(f)) : [];
-      if (!lost.length) return '';
+      // Free models need many minutes for a plan, more than the waits would cost.
+      const waits = first && !asked && !run.options.free && !run.discussion?.some((t) => t.text.includes(PLANNED)) ? lonely(p.steps || [], most) : '';
+      if (!lost.length && !waits) return '';
       asked = true;
-      return `the user named ${lost.join(', ')}, and no step mentions ${lost.length === 1 ? 'it' : 'them'}. Use exactly these names where the user asked for such a file. Give the whole plan again.`;
+      return [lost.length ? `the user named ${lost.join(', ')}, and no step mentions ${lost.length === 1 ? 'it' : 'them'}. Use exactly these names where the user asked for such a file.` : '', waits, 'Give the whole plan again.'].filter(Boolean).join(' ');
     });
     // A plan that only fixes problems describes the fix. The user still gets the description of the whole result.
     const fixes = !first && run.issues.length > 0;
@@ -911,6 +958,8 @@ export class AutoService {
     // A plan that was never approved is replaced as a whole.
     run.assumptions = first ? plan.assumptions : [...new Set([...run.assumptions, ...plan.assumptions])].slice(-40);
     if (plan.design) run.design = plan.design;
+    if (plan.contract) run.contract = plan.contract;
+    else if (first) delete run.contract;
     if (plan.features?.length && (first || !fixes)) run.features = first ? plan.features : [...new Set([...(run.features || []), ...plan.features])].slice(-40);
     if (plan.acceptance?.length) run.acceptance = first ? plan.acceptance : [...new Set([...(run.acceptance || []), ...plan.acceptance])].slice(-40);
     if (plan.howToRun && !(fixes && run.howToRun)) run.howToRun = plan.howToRun;
@@ -929,13 +978,16 @@ export class AutoService {
       return;
     }
     const added = this.addSteps(run, plan.steps);
+    for (const [n, text] of Object.entries(plan.prompts || {})) if (added[Number(n) - 1]) added[Number(n) - 1].prompt = text;
+    const { rounds, together } = planRounds(added.map((s) => ({ after: (s.after || []).map((id) => added.findIndex((x) => x.id === id) + 1) })), most);
+    const team = together > 1 ? `Up to ${together} agents work at the same time: ${added.length} steps in ${rounds} rounds.` : added.length > 1 && most > 1 ? 'One agent works at a time here, because each step needs the one before.' : '';
     const propose = this.talking(run);
     if (propose) {
       // The plan itself is on the screen, so the conversation only says that it is there.
       const words = plan.message || 'The plan is ready. Read it, then approve it or tell me what to change.';
-      (run.discussion ||= []).push({ by: 'lead', text: `${words}\n(Plan: ${added.map((a) => a.title).join('; ')})` });
-      this.tell(run, words);
-    } else this.tell(run, [first ? '**Plan**' : '**Next steps**', plan.message, plan.summary, added.map((s, i) => `${i + 1}. ${s.title}`).join('\n'), plan.assumptions.length ? `Assumptions:\n${plan.assumptions.map((a) => `- ${a}`).join('\n')}` : ''].filter(Boolean).join('\n\n'));
+      (run.discussion ||= []).push({ by: 'lead', text: `${words}\n${PLANNED} ${added.map((a) => a.title).join('; ')})` });
+      this.tell(run, [words, team].filter(Boolean).join('\n\n'));
+    } else this.tell(run, [first ? '**Plan**' : '**Next steps**', plan.message, plan.summary, added.map((s, i) => `${i + 1}. ${s.title}`).join('\n'), team, plan.assumptions.length ? `Assumptions:\n${plan.assumptions.map((a) => `- ${a}`).join('\n')}` : ''].filter(Boolean).join('\n\n'));
     added[0].prompt = plan.prompt || '';
     this.commit(run, signal, { phase: 'work', current: added[0].id });
     this.log(run, `${agentName(run.lead!)} planned ${added.length} step${added.length === 1 ? '' : 's'}.`);

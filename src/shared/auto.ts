@@ -101,6 +101,8 @@ export const autoPlanSchema = tidy(z.object({
   features: z.array(line(300)).max(30).nullish(),
   /** The look and feel in concrete terms; every agent gets it word for word. */
   design: z.string().trim().max(12_000).nullish(),
+  /** Names, data and functions that parts share. With them agents build parts at the same time that will fit together. */
+  contract: z.string().trim().max(12_000).nullish().catch(null),
   /** What must be true of the finished product, as the user would judge it. */
   acceptance: z.array(line(400)).max(30).nullish(),
   summary: z.string().trim().max(4000).default(''),
@@ -110,6 +112,8 @@ export const autoPlanSchema = tidy(z.object({
   steps: steps.nullish(),
   /** The full prompt for the first step. */
   prompt: z.string().trim().max(40_000).nullish(),
+  /** Prompts for the other steps that start at once, by their number. */
+  prompts: z.record(z.string(), z.string().trim().max(40_000)).nullish().catch(null),
 }));
 export const autoReviewSchema = tidy(z.object({
   ask: ask.nullish(),
@@ -275,6 +279,20 @@ export type AutoOptions = {
   agents?: number;
 };
 export const AUTO_AGENTS = 3;
+/** How a plan runs when every step takes equally long: the rounds it needs, and the most agents that work in one. */
+export function planRounds(steps: { after?: number[] | null }[], agents: number) {
+  const done = new Set<number>();
+  let rounds = 0;
+  let together = 0;
+  while (done.size < steps.length) {
+    const now = steps.map((_s, i) => i + 1).filter((n) => !done.has(n) && (steps[n - 1].after ?? steps.slice(0, n - 1).map((_s, i) => i + 1)).every((a) => done.has(a) || a >= n || a < 1)).slice(0, Math.max(1, agents));
+    if (!now.length) break;
+    for (const n of now) done.add(n);
+    rounds++;
+    together = Math.max(together, now.length);
+  }
+  return { rounds, together };
+}
 /** The usual allowance; the user can change it before the start and while it runs. */
 export const AUTO_BUDGET = 15;
 /** A file the user gave, as a copy in the project folder, where every agent can read it. */
@@ -345,6 +363,8 @@ export type AutoRun = {
   references?: AutoReference[];
   features?: string[];
   design?: string;
+  /** What parts of the product share: names, data and functions. */
+  contract?: string;
   acceptance?: string[];
   polishRounds?: number;
   /** Agents that did not finish the look at the whole product. */
