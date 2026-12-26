@@ -13,6 +13,7 @@ const commands = [
   ['Reset zoom', 'Ctrl 0'],
   ['Submit message or note', 'Ctrl Enter'],
   ['New line', 'Shift Enter'],
+  ['Start or stop voice typing', 'Ctrl Shift M'],
   ['Save active editor file', 'Ctrl S'],
   ['Copy terminal selection', 'Ctrl Shift C'],
   ['Paste into terminal', 'Ctrl V'],

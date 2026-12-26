@@ -27,6 +27,7 @@ import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
 import { AttachmentTray, attachmentsChanged, dropped, pasted, pastedFiles } from '../components/AttachmentTray';
 import { AutoTextarea } from '../components/AutoTextarea';
+import { VoiceButton } from '../components/VoiceButton';
 import { MemoryCard } from '../components/MemoryCard';
 import { MentionHint, TeamBoard, TeamDialog, useTeam } from '../components/TeamStrip';
 import { readMentions } from '../../../shared/team';
@@ -538,6 +539,7 @@ export function ChatView({
                   <AttachmentTray slot={fileSlot} chatId={id} onChange={setAttachmentIds} disabled={busy} />
 
                   <small>Local note · Markdown supported</small>
+                  <VoiceButton />
                   <Button
                     variant="primary"
                     aria-label="Save local note"

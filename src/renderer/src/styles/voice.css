@@ -1,0 +1,116 @@
+/* The microphone in every message box, and the download it needs once. */
+.voice-button {
+  --level: 0;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 40px;
+  height: 40px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+.voice-button:hover:not(:disabled) {
+  background: var(--highest);
+}
+.voice-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.voice-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.voice-button:is(.is-on, .is-ending) {
+  padding: 0 14px;
+  opacity: 1;
+  background: var(--tertiary-container);
+  color: var(--on-tertiary-container);
+}
+.voice-button.is-on {
+  /* The ring grows with the voice, so it is plain that Milo hears it. */
+  box-shadow: 0 0 0 calc(var(--level) * 7px) color-mix(in srgb, var(--tertiary-container) 55%, transparent);
+  transition: box-shadow 0.12s linear;
+}
+.voice-mark {
+  display: grid;
+  place-items: center;
+}
+.voice-words {
+  font-variant-numeric: tabular-nums;
+}
+.voice-bars {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+}
+.voice-bars i {
+  width: 3px;
+  height: calc(5px + var(--level) * 13px);
+  border-radius: 2px;
+  background: currentColor;
+  transition: height 0.12s linear;
+}
+.voice-bars i:nth-child(odd) {
+  height: calc(4px + var(--level) * 7px);
+}
+/* The microphone takes the free space, so Send stands right beside it. */
+.composer-bottom > .voice-button + .button.composer-action,
+.has-history-frame .composer-bottom > .voice-button + .button.composer-action,
+.composer-toolbar > .voice-button + .button-primary {
+  margin-left: 0;
+}
+.voice-offer,
+.voice-download {
+  display: grid;
+  gap: 10px;
+}
+.voice-offer {
+  padding: 4px 8px 8px;
+}
+.voice-offer p,
+.voice-download p {
+  margin: 0;
+}
+.voice-download > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.voice-download progress {
+  width: 100%;
+  min-width: 220px;
+  accent-color: var(--accent);
+}
+@container side-chat (max-width: 559px) {
+  .voice-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .voice-button:is(.is-on, .is-ending) {
+    padding: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-button,
+  .voice-button.is-on,
+  .voice-bars i {
+    transition: none;
+  }
+}

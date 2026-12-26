@@ -11,6 +11,7 @@ import { ProjectClock } from './ProjectClock';
 import { useOnStage } from './AutoPopups';
 import { AutoControls } from './AutoControls';
 import { AutoTextarea } from './AutoTextarea';
+import { VoiceButton } from './VoiceButton';
 import { ConversationMessage } from './ConversationMessage';
 import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
 import { Button, Dialog, IconButton } from './ui';
@@ -271,6 +272,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         <AttachmentTray slot={slot} chatId={chatId} onChange={setFiles} disabled={busy} />
         {!run && <ProjectChip chatId={chatId} mode="work" />}
         {run && !run.awaiting && <small className="auto-hint">{active ? 'It keeps working meanwhile.' : run.status === 'paused' ? 'It is read when you continue.' : 'Sending starts the work again.'}</small>}
+        <VoiceButton />
         <Button variant="primary" disabled={busy || !text.trim()}>
           {run ? 'Send' : 'Start'}
         </Button>

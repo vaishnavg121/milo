@@ -25,6 +25,7 @@ const operations: Operation[] = [
   'cliRuntime.state', 'cliRuntime.configure', 'cliRuntime.send', 'cliRuntime.stop', 'cliRuntime.approve', 'cliRuntime.answer', 'cliRuntime.login', 'cliRuntime.logout', 'cliRuntime.saveKey', 'cliRuntime.removeKey', 'cliRuntime.executable', 'cliRuntime.terminal',
   'antigravity.credentials', 'antigravity.inspect',
   'free.view', 'free.plan', 'free.page',
+  'voice.view', 'voice.download', 'voice.remove', 'voice.start', 'voice.audio', 'voice.stop',
   'skills.view', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
   'memory.state', 'memory.configure', 'memory.remove', 'memory.clear', 'memory.answer', 'memory.saved',
   'team.view', 'team.agents', 'team.start', 'team.tell', 'team.stop', 'team.add', 'team.diff', 'team.dismiss',
