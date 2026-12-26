@@ -64,6 +64,8 @@
 - Plan pages that open by double-clicking without modules, and keep steps that are built at the same time out of each other's files.
 - Give work to a free model that did the small test well, also when it missed Milo's first short question.
 - End the turn of a free model that only repeats the same action, and give the step to another one.
+- Show the project's page in Milo's browser: Milo refused its own tab, so it stayed black and could not be closed. The page also loads again when its files change.
+- Settle shared names and data in the plan, so that parts are built at the same time; question a plan in which most steps only wait; say how many agents can work at once.
 - Go on to the final test when two agents in a row do not finish the last look at the whole product.
 - Count a real step that a free model leaves undone against its score.
 - Send tests back that pass whatever the code does.

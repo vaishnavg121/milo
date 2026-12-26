@@ -1,4 +1,4 @@
-import { AUTO_LIMITS, checkText, type AutoAttempt, type AutoCheckResult, type AutoRun, type AutoStep } from '../shared/auto';
+import { AUTO_AGENTS, AUTO_LIMITS, checkText, type AutoAttempt, type AutoCheckResult, type AutoRun, type AutoStep } from '../shared/auto';
 
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}\n[…]` : text);
 const list = (items: string[]) => items.map((i) => `- ${i}`).join('\n');
@@ -62,6 +62,7 @@ export function leadBrief(run: AutoRun, listing = '') {
     section('What the user added since (newest last; it wins over the statement)', list(run.instructions)),
     section('The project so far', run.summary),
     section('The agreed design', run.design || ''),
+    section('What the parts share (the contract)', run.contract || ''),
     section('What must be true of the finished product', list(run.acceptance || [])),
     section('Assumptions so far', list(run.assumptions)),
     section('Steps so far', stepsText(run)),
@@ -95,6 +96,7 @@ export function talkRequest(run: AutoRun) {
 }
 
 export function planRequest(run: AutoRun) {
+  const agents = run.options.agents ?? AUTO_AGENTS;
   const again = run.steps.some((s) => s.status === 'done');
   const proposal = !again && run.steps.some((s) => s.status === 'waiting');
   return join(
@@ -104,6 +106,9 @@ export function planRequest(run: AutoRun) {
     again
       ? 'Look at the project folder first. Then plan as few steps as the work really needs, each a complete piece that can be checked.'
       : 'Look at the project folder first. Decide what the product is and how it looks before you cut it into steps. Then plan steps that each end in something complete that can be checked. A product whose views share a look and data starts with a base that the others stand on: structure, design variables, common components, data and its functions, and an entry file that loads the parts. Parts that share nothing, such as separate scripts or helpers, need no base: they start at once with "after": [], and only what uses them comes after them. They cannot see each other’s files while they are built, so none of them may need a file that another one writes, such as package.json: tests with "node --test" run without it. Each step owns files of its own and is as independent of the others as it can be, so that steps without a common file can be built at the same time: one file or folder per view or feature, never one large file that every step edits. A small tool is one or two steps; a product with several views is usually four to eight. Do not squeeze a large product into one step.',
+    agents > 1 && !again
+      ? `Up to ${agents} agents build at the same time, and the project takes as long as its longest chain of waits. So "after" names only steps whose finished files this step truly has to read or run. Knowing names and data shapes is no reason to wait: settle those now in "contract", exactly enough that every agent builds its part alone and all parts fit at the first try: the shape of the data with one short real example, the functions each file offers with their arguments and results, the names of shared elements, classes and events, and which file loads which, in what order. A part tests itself with a small sample in the shape of the contract. The entry page already loads the files of all parts by their agreed names and works while one is still missing. Typical: preparing real data, the calculations, and the page's foundation start together with "after": []; the views follow together, after the foundation. A step waits for real data only when it cannot be built or tested with a sample. Leave "contract" out when no two parts share anything.`
+      : '',
     `For each step give "files": every file that it creates or changes, with exact paths; "after": the numbers of the steps that must be finished before it, counted from 1 in this list ([] when it needs nothing, [1] when it needs only the base); "difficulty": "easy" when an exact description leaves no decisions open, "hard" only for real design or engineering difficulty; and "matters": true for the few steps, about one in three at most, that decide how good the finished product looks and feels. Milo gives those to stronger models and the others to cheaper ones, so an honest judgment saves the user a lot.`,
     `When a step truly needs an account of the user’s, such as a Supabase project or a GitHub app, give that step "login": the service, the https address of the page where the user signs in and finds what is needed, why it is needed, and in "values" the names of the settings to copy into the project’s .env file, each with where to find it. Milo asks the user, who does it whenever it suits them; that step waits meanwhile and all others go on. So keep everything that works without the account in steps of its own, with local data, and never ask for an account that the user did not ask for or that the product can do without.`,
     'What the user named exactly stays exactly so: file names, function names, commands and output. A file that "exports name()" exports it by that name, not as its default. Build what they asked for, and nothing large that they did not ask for.',
@@ -115,7 +120,7 @@ export function planRequest(run: AutoRun) {
     CHECKS,
     PROMPTS,
     `${ANSWER}
-{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…","acceptance":["…"],"assumptions":["…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests","steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","matters":false,"files":["…"],"after":[1],"login":null,"checks":[…]}],"prompt":"the complete prompt for the first step"}
+{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…",${agents > 1 && !again ? '"contract":"…",' : ''}"acceptance":["…"],"assumptions":["…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests","steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","matters":false,"files":["…"],"after":[1],"login":null,"checks":[…]}],"prompt":"the complete prompt for the first step"${agents > 1 ? ',"prompts":{"2":"the complete prompt for step 2, and so on: one for every other step with \\"after\\": []"}' : ''}}
 "login" is null, or {"service":"Supabase","url":"https://…","why":"…","values":[{"name":"SUPABASE_URL","about":"Project settings, API"}]}. At most ${AUTO_LIMITS.steps} steps.`,
   );
 }
@@ -230,6 +235,7 @@ export function workerRules(run: AutoRun, step: AutoStep, known = false, map = '
     `You work in the project folder without the user. ${POLICY(run.options.installs)} If something is refused, find another way.`,
     section('Files from the user', references(run)),
     section('The design, agreed for the whole product. Follow its values exactly', run.design || ''),
+    section('The contract between the parts. Other agents build theirs by it, so keep every name and shape exactly', run.contract || ''),
     run.design ? '' : QUALITY,
     `Finish the whole step now. Milo then runs these checks itself:\n${list(allChecks(run, step).map(checkText))}\nRun them yourself first and fix what fails. Never weaken or fake a test to make it pass. Stop every server or other program that you start.`,
     run.instructions.length ? `The user also said:\n${list(run.instructions.slice(-10))}` : '',

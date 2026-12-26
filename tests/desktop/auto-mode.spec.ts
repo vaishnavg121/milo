@@ -143,6 +143,10 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await writeFile(path.join(project, 'index.html'), '<!doctype html><title>Tips</title><body style="background:#fbf6ec;font:20px sans-serif;padding:40px"><h1>Split the bill</h1><p>48.00</p></body>');
     await expect(page.locator('.has-dock')).toBeVisible({ timeout: 20_000 });
     await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL()).filter((u) => u.startsWith('http://127.0.0.1')).length), { timeout: 20_000 }).toBe(1);
+    // The page is really on the screen, with its address, and not only loaded.
+    await expect(page.getByLabel('Browser preview address').filter({ visible: true })).toHaveValue(/^http:\/\/127\.0\.0\.1:\d+\/index\.html$/);
+    await expect(page.locator('.browser-notice')).toHaveCount(0);
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].contentView.children.some((v) => (v as Electron.WebContentsView).webContents?.getURL().startsWith('http://127.0.0.1') && v.getVisible() && v.getBounds().width > 100))).toBe(true);
     // Its page never shares a session with the sites the user is signed in to.
     expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((w) => w.getURL().startsWith('http://127.0.0.1'))!.session.getStoragePath())).toContain('milo-project');
     delay(200);
@@ -154,6 +158,9 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     if (await page.getByRole('button', { name: 'Conversation', exact: true }).isVisible()) await page.getByRole('button', { name: 'Conversation', exact: true }).click();
     await expect(page.getByText('The prototype is ready for you to try.')).toBeInViewport();
     await shot('auto-done');
+    // Its tab closes like any other.
+    await page.getByRole('button', { name: 'Close Tips', exact: true }).click();
+    await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getURL().startsWith('http://127.0.0.1')).length)).toBe(0);
     expect([...fakes.codexState().log, ...fakes.claudeState().log].join('\n')).not.toMatch(/auto-(push:accept|Bash:allow)/);
   } finally {
     await closeMilo(app).catch(() => {});

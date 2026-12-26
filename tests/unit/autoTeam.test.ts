@@ -7,6 +7,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { addSettings } from '../../src/main/autoSettings';
+import { planRounds } from '../../src/shared/auto';
 import { autoFixture, json, type Turn } from '../support/autoFixture';
 
 const works = json({ works: true, summary: 'ok', issues: [] });
@@ -25,6 +26,7 @@ async function team(steps: object[], worker: (t: Turn & { where: string }, name:
   const f = await autoFixture(async (t) => {
     const project = f.projects.get(t.chatId) as { path: string };
     if (t.role === 'tester') return works;
+    if (/# Now: look at/.test(t.text)) return json({ verdict: 'good', reason: 'Fine.' });
     if (t.role === 'lead') return isPlan(t) ? json({ summary: 'S', steps, prompt: 'BUILD base' }) : json({ verdict: 'accept', reason: 'Fine.', prompt: `BUILD ${/next step, “(\w+)”/.exec(t.text)?.[1]}`, prompts: Object.fromEntries([...(/These steps can start then[^\n]*/.exec(t.text)?.[0] || '').matchAll(/(\d+)\. “(\w+)”/g)].map((m) => [m[1], `BUILD ${m[2]}`])) });
     return { text: await worker({ ...t, where: project.path }, titleOf(t)), files: ['x'] };
   }, null, { places: path.join(outer, 'places'), ...extra });
@@ -228,5 +230,85 @@ test('settings: values are replaced, quoted where needed, and kept out of Git fi
     await assert.rejects(addSettings(root, [['A', 'x\nEVIL=1']]));
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a plan in which most agents would only wait is questioned once, and its contract reaches every agent', async () => {
+  const chain = [part('base'), part('week', { after: [1] }), part('marks', { after: [2] }), part('focus', { after: [3] })];
+  const wide = [part('base'), part('week', { after: [] }), part('marks', { after: [] }), part('focus', { after: [1, 2, 3] })];
+  let now = 0;
+  let most = 0;
+  let plans = 0;
+  const outer = await mkdtemp(path.join(os.tmpdir(), 'milo-team-'));
+  const f = await autoFixture(async (t) => {
+    const where = (f.projects.get(t.chatId) as { path: string }).path;
+    if (t.role === 'tester') return works;
+    if (t.role === 'lead' && /take 4 rounds, one waiting for the other/.test(t.text)) return json({ summary: 'S', steps: wide, contract: 'week() gives {"day":"Mon"}', prompt: 'BUILD base', prompts: { 2: 'BUILD week', 3: 'BUILD marks' } });
+    if (isPlan(t)) {
+      plans++;
+      return json({ summary: 'S', steps: chain, prompt: 'BUILD base' });
+    }
+    if (t.role === 'lead') return json({ verdict: 'accept', reason: 'Fine.', prompt: 'BUILD focus' });
+    most = Math.max(most, ++now);
+    for (let i = 0; i < 200 && most < 3; i++) await wait(50);
+    await build(where, titleOf(t));
+    now--;
+    return { text: 'Built.', files: ['x'] };
+  }, null, { places: path.join(outer, 'places') });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false, git: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
+    assert.equal(most, 3);
+    assert.equal(plans, 1);
+    const workers = f.turns.filter((t) => t.role === 'worker');
+    assert.ok(workers.length === 4 && workers.every((t) => t.text.includes('week() gives {"day":"Mon"}')));
+    assert.match(f.repo.chat(f.chatId).messages.map((m) => m.content).join('\n'), /Up to 3 agents work at the same time: 4 steps in 2 rounds/);
+  } finally {
+    await f.close();
+    await rm(outer, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('rounds of a plan, and files that another step is still to write are no fault of the page', async () => {
+  assert.deepEqual(planRounds([{}, {}, {}], 3), { rounds: 3, together: 1 });
+  assert.deepEqual(planRounds([{ after: [] }, { after: [1] }, { after: [1, 2] }, { after: [1, 2, 3] }, { after: [1, 2, 3] }, { after: [2, 3, 5] }], 4), { rounds: 5, together: 2 });
+  assert.deepEqual(planRounds([{ after: [] }, { after: [] }, { after: [] }], 2), { rounds: 2, together: 2 });
+  const { f, close } = await team([part('base', { files: ['base.js', 'base.test.js', 'index.html'] }), part('week')], async (t, name) => {
+    await build(t.where, name);
+    if (name === 'base') await writeFile(path.join(t.where, 'index.html'), '<script src="week.js"></script>');
+    return 'Built.';
+  }, { look: async (root: string) => {
+    const faults = existsSync(path.join(root, 'week.js')) ? [] : ['Not loaded: week.js'];
+    return { text: faults.map((x) => `- ${x}`).join('\n') || 'none', pictures: [], faults };
+  } });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false, git: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.equal(run.steps[0].attempts.length, 1, 'the foundation is not sent back for a file of the next step');
+    assert.match(f.turns.find((t) => t.role === 'lead' && /judge the step “base”/.test(t.text))!.text, /week\.js \(another step writes it, so this is no fault yet\)/);
+  } finally {
+    await close();
+  }
+});
+
+test('the page that the user looks at loads again once its files are quiet, also in the middle of a step', async () => {
+  const quiet: number[] = [];
+  let changed = 0;
+  const { f, close } = await team([part('base', { files: ['base.js', 'base.test.js', 'index.html'] })], async (t, name) => {
+    await writeFile(path.join(t.where, 'index.html'), '<h1>Half</h1>');
+    changed = Date.now();
+    for (let i = 0; i < 200 && !quiet.length; i++) await wait(50);
+    await build(t.where, name);
+    return 'Built.';
+  }, { followMs: 200, look: async () => ({ text: 'x', pictures: [], faults: [] }), show: async (_c: string, _p: string, open: boolean, still?: boolean) => (still && !open && quiet.push(Date.now()), true) });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false, git: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.ok(quiet.length >= 1 && quiet[0] - changed >= 2000, `${quiet[0] - changed}`);
+  } finally {
+    await close();
   }
 });

@@ -1688,10 +1688,11 @@ if (ownInstance)
         },
         // Made later than this service, so it is looked up when it is used.
         attachments: { copyInto: (...a) => attachments.copyInto(...a), sentWith: (...a) => attachments.sentWith(...a) },
-        show: async (chatId, page, open) => {
+        show: async (chatId, page, open, quiet) => {
           const known = preview.list().find((t) => t.id === autoTab?.id);
           const shown = known && autoTab?.chatId === chatId ? known.id : null;
           if (!shown && !open) return false;
+          if (quiet && shown && preview.inUse(shown)) return false;
           const url = await autoPreview.open(page);
           const id = shown || preview.create(false, true).id;
           autoTab = { id, chatId };
