@@ -1,0 +1,311 @@
+import type { AccountStatus } from '../../shared/accounts';
+import type { AgentSnapshot } from '../../shared/agent';
+import { modelHealth } from '../../shared/agent';
+import type { CodingRuntime } from '../../shared/antigravity';
+import { plainly } from '../../shared/doing';
+import type { AutoView } from '../../shared/auto';
+import type { ChatDetail, Message, Operation, Operations, Preferences, Snapshot } from '../../shared/contracts';
+import type { PhoneAgent, PhoneAgentChoice, PhoneChat, PhoneOperations, PhoneWork } from '../../shared/phone';
+import { runtimeLabel, type CliRuntimeId, type CliRuntimeState } from '../../shared/runtimes';
+import { isLive } from '../../shared/turnLifecycle';
+import { schemas } from '../../shared/validation';
+import { z } from 'zod';
+import type { Desk } from './phoneService';
+
+type Desktop = <K extends Operation>(operation: K, input: Operations[K]['input']) => Promise<Operations[K]['output']>;
+type Deps = {
+  /** The desktop's own operations, checked again here before each use. */
+  desktop: Desktop;
+  chat(id: string): ChatDetail;
+  accounts(): AccountStatus[];
+  /** Every agent at work or with a question, and Milo's own projects. */
+  working(): PhoneWork[];
+  openCode(chatId: string): { workspaceId: string; snapshot: AgentSnapshot } | null;
+  setting: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
+  /** The phone changed something the computer's window shows. */
+  changed(): void;
+};
+
+const CLI = ['codex', 'claude-code', 'cursor'] as const;
+const isCli = (r: CodingRuntime): r is CliRuntimeId => (CLI as readonly string[]).includes(r);
+const MOST_MESSAGES = 60;
+const id = z.uuid();
+const chatId = z.strictObject({ chatId: id });
+
+/** Desktop operations a phone may use as they are, and how often a watched one is looked at. */
+const SAME = {
+  'app.info': null, 'chat.create': null, 'chat.update': null, 'chat.mode': null, 'chat.draft': null,
+  'project.choices': null, 'project.setForChat': null, 'project.image': null,
+  'attachment.list': 1500, 'attachment.paste': null, 'attachment.remove': null, 'attachment.preview': null,
+  snapshot: 2000,
+  'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
+  'auto.stop': null, 'auto.budget': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null,
+} as const satisfies Partial<Record<Operation, number | null>>;
+/** These only read, so the computer's window has nothing new to show after them. */
+const READS = new Set<string>(['app.info', 'project.choices', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.agents']);
+/** Settings the phone needs to look and behave like the computer. Everything else stays there. */
+const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
+
+const OWN = {
+  'phone.chat': z.strictObject({ chatId: id, most: z.number().int().min(1).max(1000).optional() }),
+  'phone.working': z.undefined().or(z.null()),
+  'phone.agents': z.undefined().or(z.null()),
+  'phone.send': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(60_000), attachments: z.array(id).max(20).optional() }),
+  'phone.stop': chatId,
+  'phone.approve': z.strictObject({ chatId: id, approvalId: z.string().min(1).max(300), decision: z.enum(['accept', 'acceptForSession', 'decline']) }),
+  'phone.answer': z.strictObject({ chatId: id, questionId: z.string().min(1).max(300), answers: z.record(z.string().max(300), z.array(z.string().max(4000)).max(50)).nullable() }),
+  'phone.choose': z.strictObject({ chatId: id, model: z.string().min(1).max(300).nullable(), effort: z.string().min(1).max(100).nullable() }),
+  'phone.switch': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code', 'cursor', 'opencode']) }),
+} satisfies Record<keyof PhoneOperations, z.ZodType>;
+const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
+
+/** What a phone can see and do. There is no way from here to the terminal, the editor, sign-ins, keys or settings. */
+export class PhoneDesk implements Desk {
+  constructor(private deps: Deps) {}
+
+  every(op: string) {
+    return (Object.hasOwn(SAME, op) ? SAME[op as keyof typeof SAME] : Object.hasOwn(OWN, op) ? EVERY[op as keyof PhoneOperations] : null) ?? null;
+  }
+  async answer(op: string, input: unknown): Promise<unknown> {
+    const own = Object.hasOwn(OWN, op);
+    if (!own && !Object.hasOwn(SAME, op)) throw new Error('This can only be done on your computer.');
+    const checked = (own ? OWN[op as keyof PhoneOperations] : schemas[op as Operation]).safeParse(input ?? undefined);
+    if (!checked.success) throw new Error(`Invalid input: ${checked.error.issues[0]?.message || 'Request rejected.'}`);
+    try {
+      const value = own ? await this.own(op as keyof PhoneOperations, checked.data as never) : await this.same(op as keyof typeof SAME, checked.data as never);
+      if (!READS.has(op)) this.deps.changed();
+      return value;
+    } catch (e) {
+      // The same words the desktop's window gets: nothing of the database or the file system.
+      const message = e instanceof Error ? e.message : '';
+      throw new Error(message && !/SQLITE|ENOENT|EACCES|constraint/i.test(message) ? message : 'Your computer could not do this. Your saved data is preserved.');
+    }
+  }
+
+  private async same(op: keyof typeof SAME, input: any): Promise<unknown> {
+    if (op === 'project.setForChat' && input.target.kind === 'path') {
+      const known = await this.deps.desktop('project.choices', undefined);
+      // A phone picks from the folders Milo already knows. New ones are chosen on the computer.
+      if (![...known.projects, ...known.folders].some((f) => f.path === input.target.path)) throw new Error('Choose this folder on your computer first.');
+    }
+    // Installing packages is allowed on the computer only.
+    if (op === 'auto.start') input = { ...input, options: { ...input.options, installs: false } };
+    const value = await this.deps.desktop(op, input);
+    if (op === 'snapshot') {
+      const { chats, projects, preferences } = value as Snapshot;
+      return { chats, projects: projects.map((p) => ({ ...p, directory: null })), activity: [], preferences: Object.fromEntries(SHOWN.map((k) => [k, preferences[k]])) };
+    }
+    if (op === 'app.info') return { version: (value as Operations['app.info']['output']).version };
+    return value;
+  }
+
+  private async own(op: keyof PhoneOperations, input: any): Promise<unknown> {
+    switch (op) {
+      case 'phone.working': return this.deps.working();
+      case 'phone.agents': return this.agents();
+      case 'phone.chat': return this.chat(input.chatId, input.most);
+      case 'phone.send': return this.send(input.chatId, input.text, input.attachments || []);
+      case 'phone.stop': {
+        const runtime = this.runtime(input.chatId);
+        if (isCli(runtime)) await this.deps.desktop('cliRuntime.stop', { runtime, chatId: input.chatId });
+        else {
+          const { workspaceId, session } = this.session(input.chatId);
+          await this.deps.desktop('agent.stop', { workspaceId, id: session.id });
+        }
+        return true;
+      }
+      case 'phone.approve': {
+        const runtime = this.runtime(input.chatId);
+        if (isCli(runtime)) await this.deps.desktop('cliRuntime.approve', { runtime, chatId: input.chatId, approvalId: input.approvalId, decision: input.decision });
+        else {
+          const { workspaceId, session } = this.session(input.chatId);
+          await this.deps.desktop('agent.permission', { workspaceId, id: session.id, requestId: input.approvalId, decision: ({ accept: 'once', acceptForSession: 'always', decline: 'reject' } as const)[input.decision as 'accept'] });
+        }
+        return true;
+      }
+      case 'phone.answer': {
+        const runtime = this.runtime(input.chatId);
+        if (!isCli(runtime)) throw new Error('Answer this question on your computer.');
+        await this.deps.desktop('cliRuntime.answer', { runtime, chatId: input.chatId, questionId: input.questionId, answers: input.answers });
+        return true;
+      }
+      case 'phone.choose': return this.choose(input.chatId, input.model, input.effort);
+      case 'phone.switch': return this.change(input.chatId, input.runtime);
+    }
+  }
+
+  private runtime(chat: string): CodingRuntime {
+    return this.deps.chat(chat).runtime || 'opencode';
+  }
+  private agents(): PhoneAgentChoice[] {
+    const accounts = this.deps.accounts();
+    return [
+      ...CLI.map((runtime): PhoneAgentChoice => {
+        const own = accounts.filter((a) => a.runtime === runtime);
+        const ready = own.some((a) => a.state === 'signed-in' && !a.runtimeBlocked);
+        const reason = ready ? '' : !own.some((a) => a.installed) ? 'Not installed on your computer' : own.find((a) => a.runtimeBlocked)?.runtimeBlocked || (own.some((a) => a.state === 'checking') ? 'Checking the sign-in' : 'Sign in on your computer');
+        return { runtime, name: runtimeLabel[runtime], ready, reason };
+      }),
+      { runtime: 'opencode', name: 'OpenCode', ready: true, reason: '' },
+    ];
+  }
+
+  private async chat(chat: string, most = MOST_MESSAGES): Promise<PhoneChat> {
+    const detail = this.deps.chat(chat);
+    const runtime = detail.runtime || 'opencode';
+    const project = await this.deps.desktop('project.forChat', { chatId: chat });
+    let messages: Message[] = detail.messages;
+    let agent: PhoneAgent;
+    if (isCli(runtime)) agent = cliAgent(await this.deps.desktop('cliRuntime.state', { runtime, chatId: chat }));
+    else if (runtime === 'opencode') {
+      const open = this.deps.openCode(chat);
+      agent = this.openCodeAgent(chat, open?.snapshot || null, project.kind === 'folder' ? project.name : null, detail.messages.length > 0 && !detail.chat.agentSessionId && !detail.pendingAgent && !detail.messages.some((m) => m.agentId));
+      if (open?.snapshot.selected && open.snapshot.messages.length >= messages.length) messages = open.snapshot.messages;
+    } else agent = { ...nobody('antigravity', 'Antigravity'), reason: 'Antigravity works on your computer only.' };
+    const listed = messages.filter((m) => m.role !== 'tool');
+    return {
+      chat: { id: chat, title: detail.chat.title, pinned: detail.chat.pinned, projectId: detail.chat.projectId },
+      kind: this.deps.setting.get<string[]>('auto.runs', []).includes(chat) || this.deps.setting.get(`auto.open/${chat}`, false) ? 'milo' : detail.interfaceMode || 'chat',
+      mode: detail.interfaceMode || 'chat',
+      messages: listed.slice(-most),
+      earlier: Math.max(0, listed.length - most),
+      project: project.kind === 'folder' ? { name: project.name, available: project.available } : project.linked ? { name: project.linked, available: false } : null,
+      agent,
+      parent: this.deps.setting.get<string | null>(`auto.parent/${chat}`, null),
+    };
+  }
+
+  private async send(chat: string, text: string, attachments: string[]) {
+    const runtime = this.runtime(chat);
+    if (runtime === 'antigravity') throw new Error('Antigravity works on your computer only.');
+    if (isCli(runtime)) {
+      await this.deps.desktop('cliRuntime.send', { runtime, chatId: chat, text, ...(attachments.length ? { attachments } : {}) });
+      return true;
+    }
+    let open = this.deps.openCode(chat);
+    if (!open) throw new Error('OpenCode works in the folder that is open in Milo’s tools. Open this conversation’s project on your computer first.');
+    const { workspaceId } = open;
+    if (open.snapshot.phase !== 'ready') await this.deps.desktop('agent.connect', { workspaceId });
+    open = this.deps.openCode(chat)!;
+    let session = open.snapshot.selected;
+    if (session && !open.snapshot.reconciled) session = (await this.deps.desktop('agent.resume', { workspaceId, id: session.id })).selected;
+    if (!session) {
+      const choice = this.wanted(chat, open.snapshot);
+      if (!choice) throw new Error('Choose a model first.');
+      session = await this.deps.desktop('agent.create', { workspaceId, projectId: null, ...choice, interfaceMode: this.deps.chat(chat).interfaceMode || 'chat', chatId: chat, title: 'OpenCode', firstPrompt: text });
+    }
+    const sent = await this.deps.desktop('agent.prompt', { workspaceId, id: session!.id, text, attachments, configuration: { providerId: session!.providerId, modelId: session!.modelId, agentId: session!.agentId, variantId: session!.variantId || null } });
+    if (!sent) throw new Error(this.deps.openCode(chat)?.snapshot.selected?.error || 'OpenCode did not take the message.');
+    return true;
+  }
+
+  private session(chat: string) {
+    const open = this.deps.openCode(chat);
+    if (!open?.snapshot.selected) throw new Error('This conversation is not open in OpenCode on your computer.');
+    return { workspaceId: open.workspaceId, session: open.snapshot.selected };
+  }
+  /** The model a new OpenCode conversation starts with: chosen on the phone, on the computer, or used last. */
+  private wanted(chat: string, s: AgentSnapshot) {
+    const agentId = s.catalogue.agents.find((a) => a.id === 'build')?.id || s.catalogue.agents.find((a) => a.mode !== 'subagent')?.id;
+    const there = (c: { providerId: string; modelId: string } | null | undefined) => (c && s.catalogue.models.some((m) => m.providerId === c.providerId && m.id === c.modelId && m.enabled && m.inProject) ? c : null);
+    const chosen = there(this.deps.setting.get<{ providerId: string; modelId: string; variantId: string | null } | null>(`phone.model/${chat}`, null)) || there(this.deps.chat(chat).pendingConfiguration) || there(s.sessions[0]);
+    if (!chosen || !agentId) return null;
+    const { providerId, modelId, variantId } = chosen as { providerId: string; modelId: string; variantId?: string | null };
+    return { providerId, modelId, variantId: variantId || null, agentId };
+  }
+  private async choose(chat: string, model: string | null, effort: string | null) {
+    const runtime = this.runtime(chat);
+    if (isCli(runtime)) {
+      await this.deps.desktop('cliRuntime.configure', { runtime, chatId: chat, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+      return true;
+    }
+    const open = this.deps.openCode(chat);
+    const found = open?.snapshot.catalogue.models.find((m) => `${m.providerId}/${m.id}` === model);
+    if (!open || !found) throw new Error('OpenCode does not offer this model right now.');
+    const variantId = effort && found.variants.includes(effort) ? effort : null;
+    const session = open.snapshot.selected;
+    if (session) {
+      if (!open.snapshot.reconciled) await this.deps.desktop('agent.resume', { workspaceId: open.workspaceId, id: session.id });
+      await this.deps.desktop('agent.configure', { workspaceId: open.workspaceId, id: session.id, providerId: found.providerId, modelId: found.id, agentId: session.agentId, variantId });
+    } else this.deps.setting.set(`phone.model/${chat}`, { providerId: found.providerId, modelId: found.id, variantId });
+    return true;
+  }
+  private async change(chat: string, runtime: CodingRuntime) {
+    const detail = this.deps.chat(chat);
+    if (!detail.messages.length && !detail.chat.agentSessionId) {
+      await this.deps.desktop('runtime.select', { chatId: chat, runtime });
+      return { tokens: null };
+    }
+    const preview = await this.deps.desktop('handoff.prepare', { chatId: chat, runtime });
+    if (preview.busy || preview.blocked) {
+      await this.deps.desktop('handoff.cancel', { id: preview.id }).catch(() => {});
+      throw new Error((preview.busy || preview.blocked)!);
+    }
+    await this.deps.desktop('handoff.approve', { id: preview.id });
+    return { tokens: preview.estimate.tokens };
+  }
+
+  private openCodeAgent(chat: string, s: AgentSnapshot | null, project: string | null, notes: boolean): PhoneAgent {
+    const none = nobody('opencode', 'OpenCode');
+    if (notes) return { ...none, reason: 'These are notes on your computer. Start a new conversation to ask an agent.' };
+    if (!s) return { ...none, reason: project ? `OpenCode works in the folder that is open in Milo’s tools. Open ${project} there on your computer.` : 'OpenCode works in a project folder. Open one in Milo’s tools on your computer.' };
+    if (s.installed === false) return { ...none, reason: 'OpenCode is not installed on your computer.' };
+    const session = s.selected;
+    const wanted = session || this.wanted(chat, s);
+    const state = session?.state;
+    const live = state === 'running' || state === 'permission' || state === 'stopping';
+    const models = s.catalogue.models
+      .filter((m) => m.enabled && m.inProject && ['VERIFIED', 'CONFIGURED'].includes(modelHealth(m)))
+      .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (b.recentAt || '').localeCompare(a.recentAt || '') || a.name.localeCompare(b.name))
+      .slice(0, 300);
+    const chosen = wanted && s.catalogue.models.find((m) => m.providerId === wanted.providerId && m.id === wanted.modelId);
+    const used = session?.contextUsage as { percent?: number | null } | null | undefined;
+    return {
+      ...none,
+      ready: s.phase !== 'connecting' && Boolean(wanted || s.phase !== 'ready'),
+      reason: s.phase === 'connecting' ? 'OpenCode is starting.' : s.phase === 'ready' && !wanted ? 'Choose a model first.' : '',
+      live, stopping: state === 'stopping',
+      model: wanted ? `${wanted.providerId}/${wanted.modelId}` : null,
+      modelName: chosen?.name || wanted?.modelId || 'Choose a model',
+      effort: wanted?.variantId || null,
+      models: models.map((m) => ({ id: `${m.providerId}/${m.id}`, name: m.name, efforts: m.variants, group: s.catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId })),
+      approvals: s.permissions.map((p) => ({ id: p.id, kind: 'tool', title: `Allow “${p.action}”?`, detail: p.message, paths: p.resources, choices: p.blocked ? ['decline'] : p.remember ? ['accept', 'acceptForSession', 'decline'] : ['accept', 'decline'] })),
+      contextPercent: used?.percent ?? null,
+      error: session?.error || s.error,
+    };
+  }
+}
+
+const nobody = (runtime: CodingRuntime, name: string): PhoneAgent => ({ runtime, name, ready: false, reason: '', live: false, stopping: false, startedAt: null, model: null, modelName: '', effort: null, models: [], text: '', activity: [], approvals: [], questions: [], contextPercent: null, error: '' });
+
+function cliAgent(s: CliRuntimeState): PhoneAgent {
+  const name = runtimeLabel[s.runtime];
+  const model = s.models.find((m) => m.id === s.model) || null;
+  const usual = s.models.find((m) => m.isDefault);
+  const signedOut = s.account.checked && !s.account.signedIn;
+  const reason = !s.detection.installed ? `${name} is not installed on your computer.` : signedOut ? `${name} is signed out. Sign in on your computer.` : !s.gate.executionEnabled ? s.gate.reason : s.mode === 'work' && !s.gate.workEnabled ? s.gate.workReason : s.modelUnavailable ? 'This model is no longer offered. Choose another one.' : '';
+  const live = isLive(s.turn);
+  const context = s.usage?.contextWindow ? s.usage.contextTokens ?? s.usage.inputTokens : null;
+  return {
+    runtime: s.runtime, name, ready: !reason, reason, live, stopping: s.turn === 'stopping', startedAt: s.clock.startedAt,
+    model: s.model, modelName: model?.name || s.model || (usual ? usual.name : 'Default model'), effort: s.effort,
+    models: s.models.map((m) => ({ id: m.id, name: m.name, efforts: m.efforts, isDefault: m.isDefault })),
+    text: live ? s.text : '',
+    activity: live ? s.activity.map((a) => ({ ...a, text: a.text.slice(-4000), ...(a.diff ? { diff: a.diff.slice(0, 20_000) } : {}) })) : [],
+    approvals: s.approvals, questions: s.questions,
+    contextPercent: context && s.usage?.contextWindow ? Math.round((context / s.usage.contextWindow) * 100) : null,
+    error: live ? '' : s.issue?.message || s.error,
+  };
+}
+
+/** Milo's projects as one line each, for the phone's first screen. */
+export function autoWork(chat: string, title: string, view: Pick<AutoView, 'run' | 'live'>): PhoneWork | null {
+  const { run } = view;
+  if (!run || run.status === 'finished' || run.status === 'stopped') return null;
+  const n = view.live.length;
+  return {
+    chatId: chat, title, kind: 'milo', runtime: 'milo', who: 'Milo', startedAt: null,
+    state: run.status === 'needs-you' ? 'asks' : run.status === 'working' ? 'working' : run.status,
+    doing: run.status !== 'working' ? run.note : n > 1 ? `${n} agents at work` : view.live[0] ? `${view.live[0].who}: ${plainly(view.live[0].doing).words}` : run.note,
+  };
+}

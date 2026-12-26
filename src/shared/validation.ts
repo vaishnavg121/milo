@@ -519,7 +519,7 @@ export const schemas = {
     browserZoom: z.number().min(.5).max(2.5).optional(),
     layoutResetRevision: z.number().int().min(0).max(2147483647).optional(),
     settingsSection: z
-      .enum(['general', 'appearance', 'models', 'accounts', 'usage', 'memory', 'workspace', 'privacy', 'advanced', 'about'])
+      .enum(['general', 'appearance', 'models', 'accounts', 'usage', 'memory', 'workspace', 'privacy', 'advanced', 'phone', 'about'])
       .optional(),
     antigravityFavorites: z.array(acpValue).max(100).optional(),
     startup: z.enum(['restore', 'new-chat']).optional(),
@@ -755,6 +755,11 @@ export const schemas = {
   'plugins.registry': z.strictObject({ query: z.string().max(100), cursor: z.string().max(300).nullable().optional() }),
   'plugins.dependencies': empty,
   'plugins.installDependency': z.strictObject({ id: z.enum(['node', 'uv']) }),
+  'phone.view': empty,
+  'phone.configure': z.strictObject({ on: z.boolean().optional(), relay: z.string().trim().max(200).optional() }),
+  'phone.invite': z.strictObject({ cancel: z.boolean().optional() }).optional(),
+  'phone.confirm': z.strictObject({ id: z.string().regex(/^[0-9a-f]{64}$/), yes: z.boolean() }),
+  'phone.remove': z.strictObject({ id: z.string().regex(/^[0-9a-f]{64}$/) }),
   'app.info': empty,
   'app.openFolder': z.strictObject({ target: z.enum(['data', 'logs']) }),
   'app.diagnostics': empty,

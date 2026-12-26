@@ -102,6 +102,7 @@ const operations: Operation[] = [
   'message.save',
   'search',
   'preferences.update',
+  'phone.view', 'phone.configure', 'phone.invite', 'phone.confirm', 'phone.remove',
   'app.info',
   'app.openFolder',
   'app.diagnostics',
@@ -144,6 +145,11 @@ const bridge: MiloBridge = {
     const handler = (_event: Electron.IpcRendererEvent, snapshot: AccountSnapshot) => listener(snapshot);
     ipcRenderer.on('milo:accounts', handler);
     return () => ipcRenderer.removeListener('milo:accounts', handler);
+  },
+  onChanged(listener) {
+    const handler = () => listener();
+    ipcRenderer.on('milo:changed', handler);
+    return () => ipcRenderer.removeListener('milo:changed', handler);
   },
 };
 contextBridge.exposeInMainWorld('milo', Object.freeze(bridge));

@@ -127,6 +127,8 @@ export function MiloProvider({ children }: { children: ReactNode }) {
     root.dataset.typography = [t.ui, t.chat, t.sideChat, t.code, t.editor, t.terminal].some(Boolean) ? 'custom' : 'default';
     window.dispatchEvent(new CustomEvent('milo:typography'));
   }, [data.preferences.fontFamily, JSON.stringify(data.preferences.typography || null)]);
+  // A phone wrote, started or renamed something.
+  useEffect(() => window.milo?.onChanged?.(() => void refresh().catch(() => {})), []);
   const [toast, setToast] = useState<{ message: string; error: boolean; key: number } | null>(null);
   const notify = useCallback(
     (message: string, error = false) => setToast({ message, error, key: Date.now() }),

@@ -9,6 +9,7 @@ import { PerformanceSettings } from '../components/PerformanceSettings';
 import { ProjectIntelSettings } from '../components/ProjectIntelSettings';
 import { MemorySettings } from '../components/MemorySettings';
 import { VoiceSettings } from '../components/VoiceSettings';
+import { PhoneSettings } from '../components/PhoneSettings';
 import { TypographySettings } from '../components/TypographySettings';
 import { ApprovalSettings } from '../components/ApprovalSettings';
 import { SkillSettings } from '../components/Skills';
@@ -265,6 +266,7 @@ export function SettingsView({
 
           </div>
           {section === 'memory' && <MemorySettings />}
+          {section === 'phone' && <PhoneSettings />}
           {section === 'accounts' && (
             <div>
               <ConnectionManager

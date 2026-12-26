@@ -1,0 +1,155 @@
+import { z } from 'zod';
+import type { CodingRuntime } from './antigravity';
+import type { AutoRun } from './auto';
+import type { ChatDetail, ChatKind, Message } from './contracts';
+import type { Patch } from './phonePatch';
+import type { AgentQuestion, QuestionAnswers } from './questions';
+import type { CliActivity, CliApproval } from './runtimes';
+
+/** Milo on the phone: what the two say to each other inside the encrypted connection (phoneChannel.ts). */
+export const PHONE_VERSION = 1;
+/** A QR code is good for one phone and this long. */
+export const PAIR_MS = 5 * 60_000;
+/** A phone that was not used for this long has to be added again. */
+export const FORGET_MS = 30 * 24 * 60 * 60_000;
+
+/** What the QR code says. The code is the only secret in it. */
+export type PairingInvite = {
+  host: string;
+  /** The computer's public key. */
+  key: string;
+  code: string;
+  room: string;
+  relay: string;
+  /** Where the computer listens on its own network, as `address:port`. */
+  near: string[];
+};
+const invite = z.object({
+  v: z.literal(1),
+  h: z.string().max(80),
+  k: z.string().regex(/^[\w-]{43}$/),
+  c: z.string().regex(/^[\w-]{22}$/),
+  o: z.string().regex(/^[0-9a-f]{40}$/),
+  r: z.string().max(200),
+  a: z.array(z.string().max(60)).max(8),
+});
+const LINK = 'milo://pair#';
+export const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+export const fromBase64url = (text: string) => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+export function inviteLink(i: PairingInvite) {
+  return LINK + base64url(new TextEncoder().encode(JSON.stringify({ v: 1, h: i.host, k: i.key, c: i.code, o: i.room, r: i.relay, a: i.near })));
+}
+/** null for anything that is not Milo's own code. */
+export function readInvite(text: string): PairingInvite | null {
+  try {
+    const at = text.trim().indexOf('#');
+    const parsed = invite.parse(JSON.parse(new TextDecoder().decode(fromBase64url(text.trim().slice(at + 1)))));
+    if (parsed.r && !relayAddress(parsed.r)) return null;
+    return { host: parsed.h, key: parsed.k, code: parsed.c, room: parsed.o, relay: parsed.r, near: parsed.a };
+  } catch {
+    return null;
+  }
+}
+/** A relay is reached over TLS; only a relay on this same computer (for tests) is not. Returns the address without a path. */
+export function relayAddress(text: string): string | null {
+  try {
+    const url = new URL(text.trim().replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:'));
+    const own = ['localhost', '127.0.0.1'].includes(url.hostname);
+    if (url.username || url.password || (url.protocol !== 'wss:' && !(url.protocol === 'ws:' && own))) return null;
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return null;
+  }
+}
+
+export type FromPhone =
+  | { t: 'hello'; v: number; name: string; code?: string }
+  | { t: 'ask'; id: number; op: string; input?: unknown }
+  /** Like `ask`, and every later change follows until `drop`. */
+  | { t: 'watch'; id: number; op: string; input?: unknown }
+  | { t: 'drop'; id: number };
+export type FromHost =
+  /** The computer asks its user first; both show the same number. */
+  | { t: 'wait' }
+  | { t: 'welcome'; host: string; version: string; relay: string; near: string[] }
+  | { t: 'refused'; why: 'code' | 'unknown' | 'declined' | 'version' | 'off' }
+  | { t: 'answer'; id: number; ok: true; value: unknown }
+  | { t: 'answer'; id: number; ok: false; error: string }
+  | { t: 'change'; id: number; patch: Patch };
+export const fromPhone = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('hello'), v: z.number().int(), name: z.string().max(200), code: z.string().max(64).optional() }),
+  z.object({ t: z.literal('ask'), id: z.number().int().nonnegative(), op: z.string().max(60), input: z.unknown().optional() }),
+  z.object({ t: z.literal('watch'), id: z.number().int().nonnegative(), op: z.string().max(60), input: z.unknown().optional() }),
+  z.object({ t: z.literal('drop'), id: z.number().int().nonnegative() }),
+]);
+
+/** An agent in one conversation, the same for every kind of agent. */
+export type PhoneAgent = {
+  runtime: CodingRuntime;
+  name: string;
+  /** A message can be sent now, or `reason` says why not. */
+  ready: boolean;
+  reason: string;
+  live: boolean;
+  stopping: boolean;
+  startedAt: number | null;
+  model: string | null;
+  modelName: string;
+  effort: string | null;
+  models: { id: string; name: string; efforts: string[]; group?: string; isDefault?: boolean }[];
+  /** The answer while it is being written. Empty where it already stands in the messages. */
+  text: string;
+  activity: CliActivity[];
+  approvals: CliApproval[];
+  questions: AgentQuestion[];
+  contextPercent: number | null;
+  error: string;
+};
+export type PhoneChat = {
+  chat: Pick<ChatDetail['chat'], 'id' | 'title' | 'pinned' | 'projectId'>;
+  kind: ChatKind;
+  mode: 'chat' | 'work';
+  /** The newest ones; `earlier` more are only on the computer. */
+  messages: Message[];
+  earlier: number;
+  project: { name: string; available: boolean } | null;
+  agent: PhoneAgent;
+  /** The Milo project this agent works for. */
+  parent: string | null;
+};
+export type PhoneWork = { chatId: string; title: string; kind: ChatKind; runtime: CodingRuntime | 'milo'; who: string; doing: string; state: 'working' | 'asks' | 'waiting' | 'paused'; startedAt: number | null };
+export type PhoneAgentChoice = { runtime: CodingRuntime; name: string; ready: boolean; reason: string };
+
+/** Only for phones, beside the few desktop operations they may use (src/main/phone/desk.ts). */
+export interface PhoneOperations {
+  'phone.chat': { input: { chatId: string; most?: number }; output: PhoneChat };
+  'phone.working': { input: undefined; output: PhoneWork[] };
+  'phone.agents': { input: undefined; output: PhoneAgentChoice[] };
+  'phone.send': { input: { chatId: string; text: string; attachments?: string[] }; output: boolean };
+  'phone.stop': { input: { chatId: string }; output: boolean };
+  'phone.approve': { input: { chatId: string; approvalId: string; decision: 'accept' | 'acceptForSession' | 'decline' }; output: boolean };
+  'phone.answer': { input: { chatId: string; questionId: string; answers: QuestionAnswers | null }; output: boolean };
+  'phone.choose': { input: { chatId: string; model: string | null; effort: string | null }; output: boolean };
+  /** Another agent goes on with this conversation. With history, `sent` says how much of it goes along. */
+  'phone.switch': { input: { chatId: string; runtime: CodingRuntime }; output: { tokens: number | null } };
+}
+
+/** Settings > Phone. */
+export type PhoneView = {
+  on: boolean;
+  /** Set while phone access is being prepared or could not start. */
+  error: string;
+  relay: { url: string; state: 'none' | 'connecting' | 'ready' | 'away'; error: string };
+  near: { addresses: string[]; error: string };
+  invite: { link: string; until: number } | null;
+  asking: { id: string; name: string; check: string }[];
+  phones: { id: string; name: string; addedAt: string; seenAt: string; connected: 'near' | 'relay' | null }[];
+};
+export interface PhoneSettingsOperations {
+  'phone.view': { input: undefined; output: PhoneView };
+  'phone.configure': { input: { on?: boolean; relay?: string }; output: PhoneView };
+  'phone.invite': { input: { cancel?: boolean } | undefined; output: PhoneView };
+  'phone.confirm': { input: { id: string; yes: boolean }; output: PhoneView };
+  'phone.remove': { input: { id: string }; output: PhoneView };
+}
+export type PhoneRun = AutoRun;
