@@ -189,6 +189,12 @@ export function ChatView({
     window.addEventListener('milo:interface-mode', changed);
     return () => window.removeEventListener('milo:interface-mode', changed);
   }, [id]);
+  // The list shows what kind of conversation this is; it follows a switch at once.
+  const kind = auto.view && detail ? (auto.view.run || auto.open ? 'milo' : mode) : null;
+  useEffect(() => {
+    const listed = data.chats.find((c) => c.id === id);
+    if (kind && listed && listed.kind !== kind) void refresh().catch(() => {});
+  }, [id, kind]);
   async function switchMode(next: 'chat' | 'work') {
     setBusy(true);
     try {

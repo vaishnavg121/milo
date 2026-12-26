@@ -44,6 +44,9 @@ export type Chat = {
   messageCount: number;
   agentSessionId?: string | null;
 };
+/** What a conversation is: Chat, Work, or a project in Milo mode. */
+export type ChatKind = 'chat' | 'work' | 'milo';
+export type ListedChat = Chat & { kind: ChatKind };
 export type Message = {
   execution?: RunConfiguration | null;
   id: string;
@@ -109,7 +112,7 @@ export type Snapshot = {
   route?: SavedRoute;
   lastConversationId?: string | null;
   projects: Project[];
-  chats: Chat[];
+  chats: ListedChat[];
   activity: Activity[];
   preferences: Preferences;
 };

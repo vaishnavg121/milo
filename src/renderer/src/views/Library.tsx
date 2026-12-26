@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
 } from 'lucide-react';
+import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from '../components/ChatKind';
 import { Button, Empty, PageHeader } from '../components/ui';
 import { date, fullDate, useMilo, type Route } from '../state';
 export function Library({
@@ -24,9 +25,10 @@ export function Library({
 }) {
   const { data } = useMilo();
   const [filter, setFilter] = useState(''),
-    [pinned, setPinned] = useState(false);
+    [pinned, setPinned] = useState(false),
+    [only, setOnly] = useState<ChatFilter>('all');
   const chats = data.chats.filter(
-    (c) => c.title.toLowerCase().includes(filter.toLowerCase()) && (!pinned || c.pinned),
+    (c) => c.title.toLowerCase().includes(filter.toLowerCase()) && (!pinned || c.pinned) && ofKind(only)(c),
   );
   const projects = data.projects.filter((p) =>
     `${p.name} ${p.description}`.toLowerCase().includes(filter.toLowerCase()),
@@ -66,10 +68,11 @@ export function Library({
             onChange={(e) => setFilter(e.target.value)}
           />
         </label>
+        {isChat && <ChatKindSelect chats={data.chats} value={only} change={setOnly} />}
         {isChat && (
           <div className="segmented">
             <button className={!pinned ? 'selected' : ''} onClick={() => setPinned(false)}>
-              All chats
+              All
             </button>
             <button className={pinned ? 'selected' : ''} onClick={() => setPinned(true)}>
               <Pin size={12} />
@@ -90,8 +93,8 @@ export function Library({
                 key={c.id}
                 onClick={() => navigate({ page: 'chat', id: c.id })}
               >
-                <span className="list-symbol">
-                  <MessageCircle size={19} />
+                <span className="list-symbol" title={KIND[c.kind].name}>
+                  <ChatKindIcon kind={c.kind} size={19} />
                 </span>
                 <span>
                   <strong>
@@ -114,6 +117,8 @@ export function Library({
             title={
               filter
                 ? 'No conversations match'
+                : only !== 'all'
+                  ? 'None of this kind here'
                 : pinned
                   ? 'A place for your go-to thoughts'
                   : 'Your first conversation awaits'
@@ -122,6 +127,8 @@ export function Library({
           >
             {filter
               ? 'Try a different filter, or use global search to find saved message content.'
+              : only !== 'all'
+                ? KIND[only].none
               : 'Create a local conversation and keep your ideas close.'}
           </Empty>
         )

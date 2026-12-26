@@ -1,17 +1,20 @@
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 export function ChoiceSelect({
   label,
   value,
   options,
   disabled,
+  below,
   change,
 }: {
   label: string;
   value: string;
-  options: { id: string; label: string }[];
+  options: { id: string; label: string; icon?: ReactNode; /** A short addition at the end of the row, such as a number. */ note?: string }[];
   disabled?: boolean;
+  /** Opens downwards when there is room, instead of upwards. */
+  below?: boolean;
   change: (id: string) => void;
 }) {
   const button = useRef<HTMLButtonElement>(null),
@@ -26,7 +29,7 @@ export function ChoiceSelect({
   function show() {
     const b = button.current!.getBoundingClientRect();
     const height = Math.min(260, options.length * 39 + 12);
-    const above = b.top > height + 12;
+    const above = b.top > height + 12 && !(below && innerHeight - b.bottom > height + 16);
     setPosition({
       left: Math.max(8, Math.min(b.left, innerWidth - 220)),
       top: above ? Math.max(8, b.top - height - 5) : b.bottom + 5,
@@ -124,7 +127,8 @@ export function ChoiceSelect({
                   close();
                 }}
               >
-                {o.label}
+                {o.icon || o.note !== undefined ? <span className="choice-label">{o.icon}{o.label}</span> : o.label}
+                {o.note !== undefined && <small aria-hidden="true">{o.note}</small>}
                 {value === o.id && <span>✓</span>}
               </button>
             ))}
