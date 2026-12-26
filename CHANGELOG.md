@@ -12,6 +12,8 @@
 - Fold Side Chat to a pill and open it again. It makes room by itself when you open Tools, and the main chat adjusts.
 - News of other projects now has its own place in the sidebar, so it no longer covers a button.
 - Fix "Jump to latest", which could stop halfway or do nothing. Tidy the tabs in Tools and remove empty space in the message box and between messages.
+- Show the project's page in Milo's browser: Milo refused its own tab, so it stayed black and could not be closed. The page also loads again when its files change.
+- Settle shared names and data in the plan, so that parts are built at the same time; question a plan in which most steps only wait; say how many agents can work at once.
 
 ## 0.11.0-stage-a.13
 
@@ -64,8 +66,6 @@
 - Plan pages that open by double-clicking without modules, and keep steps that are built at the same time out of each other's files.
 - Give work to a free model that did the small test well, also when it missed Milo's first short question.
 - End the turn of a free model that only repeats the same action, and give the step to another one.
-- Show the project's page in Milo's browser: Milo refused its own tab, so it stayed black and could not be closed. The page also loads again when its files change.
-- Settle shared names and data in the plan, so that parts are built at the same time; question a plan in which most steps only wait; say how many agents can work at once.
 - Go on to the final test when two agents in a row do not finish the last look at the whole product.
 - Count a real step that a free model leaves undone against its score.
 - Send tests back that pass whatever the code does.
