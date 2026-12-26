@@ -2225,7 +2225,7 @@
     background: none;
   }
   .milo-stage .auto-status > div:first-child {
-    flex: 1;
+    flex: 1 0 220px;
     min-width: 0;
   }
   .milo-stage .auto-status strong {
@@ -2251,11 +2251,14 @@
     display: inline;
     white-space: normal;
   }
+  /* The title keeps its room; with little space the buttons take a second line. */
   .auto-actions {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
     gap: 8px;
-    flex: none;
+    flex: 0 1 auto;
   }
   .auto-actions .button,
   .auto-actions .icon-button {
@@ -2526,10 +2529,6 @@
     margin: 0;
     font-size: 13.5px;
     color: var(--text);
-  }
-  .milo-stage .auto-status > div:first-child {
-    flex: 1;
-    min-width: 0;
   }
   .auto-clock {
     display: flex;
