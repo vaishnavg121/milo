@@ -21,7 +21,7 @@
   cursor: pointer;
   transition: background-color 0.2s, color 0.2s;
 }
-.voice-button:hover:not(:disabled) {
+.voice-button:hover:not(:disabled, .is-on) {
   background: var(--highest);
 }
 .voice-button:focus-visible {
@@ -67,9 +67,7 @@
   height: calc(4px + var(--level) * 7px);
 }
 /* The microphone takes the free space, so Send stands right beside it. */
-.composer-bottom > .voice-button + .button.composer-action,
-.has-history-frame .composer-bottom > .voice-button + .button.composer-action,
-.composer-toolbar > .voice-button + .button-primary {
+#root :is(.composer-bottom, .composer-toolbar) > .voice-button + .button {
   margin-left: 0;
 }
 .voice-offer,
