@@ -8,6 +8,9 @@
 - Get a summary when a project ends: what it does, whether your files are in it as a whole, what is still open and what could come next. Tick what you want, or write something else, and Milo goes on. It says "ready" only when nothing is known to be missing.
 - Try a finished project right where Milo says that it is ready, and under his last message.
 - Keep to one calm palette. Milo's world, the robots and the small signs take their shades from your theme's colour. Only the agents' logos keep their own colours.
+- Drop pictures from a web page and files from a mail or chat app straight into Milo. Before, only files from a folder worked, and the others gave "Invalid dropped files".
+- Say in the message box which file could not be taken and why. The note goes away by itself.
+- Let text that you drag into the message box land there.
 
 ## 0.11.0-stage-a.17
 

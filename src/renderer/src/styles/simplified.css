@@ -438,6 +438,11 @@
   padding: 8px;
   color: var(--muted);
 }
+.attachment-refused {
+  margin: 0 6px 8px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .attachment-reading {
   flex-basis: 100%;
   margin: 2px 6px;

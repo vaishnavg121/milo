@@ -3,7 +3,7 @@ import type { DockNode } from './dock';
 import { z } from 'zod';
 import { isAccountRoute } from './runtimes';
 import { APPROVAL_LEVELS } from './approvalLevels';
-import { MAX_ATTACHMENTS } from './attachments';
+import { MAX_ATTACHMENTS, type DroppedFile } from './attachments';
 import { MAX_HANDOFF_CHARS } from './handoff';
 const id = z.uuid();
 /** A skill's name as a folder. */
@@ -201,6 +201,12 @@ const planRoute = z.union([z.literal('subscription'), z.string().regex(/^account
 const accountsRuntime = z.enum(['codex', 'claude-code']);
 const accountName = z.string().trim().min(1).max(40);
 const cliChat = { runtime: cliRuntime, chatId: id, workspaceId: id.optional() };
+const droppedName = z.string().min(1).max(1000);
+export const droppedFiles: z.ZodType<DroppedFile[]> = z.array(z.union([
+  z.strictObject({ path: z.string().min(1).max(32768) }),
+  z.strictObject({ name: droppedName, data: z.instanceof(Uint8Array) }),
+  z.strictObject({ name: droppedName, why: z.string().max(300) }),
+])).min(1).max(5000);
 export const schemas = {
   'recovery.prepare':z.strictObject({workspaceId:id,chatId:id}),
   'recovery.accept':z.strictObject({id,runtime:z.enum(['opencode','antigravity','codex','claude-code','cursor']),profileId:id.optional(),approved:z.boolean()}),

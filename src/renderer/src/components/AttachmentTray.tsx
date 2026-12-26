@@ -56,20 +56,27 @@ export async function pasted(chatId: string, files: File[]) {
       await request('attachment.paste', { chatId, mime: 'image/png', base64: data });
     });
 }
+/** The message box of that conversation says why a file was not taken. */
+const refused = (chatId: string) => (x: Error) => void window.dispatchEvent(new CustomEvent('milo:refused', { detail: { chatId, why: x.message } }));
+/** Text dragged into the message box is for the box itself. */
+const isTextDrop = (e: React.DragEvent) => !e.dataTransfer.types.includes('Files') && (e.target as Element).matches('textarea, input');
 /** A place where files can be dropped and pasted. */
-export const takesFiles = (chatId: string, failed: (why: string) => void) => ({
-  onDragOver: (e: React.DragEvent) => e.preventDefault(),
+export const takesFiles = (chatId: string) => ({
+  onDragOver: (e: React.DragEvent) => {
+    if (!isTextDrop(e)) e.preventDefault();
+  },
   onDrop: (e: React.DragEvent) => {
+    if (isTextDrop(e)) return;
     e.preventDefault();
     e.stopPropagation();
-    void dropped(chatId, Array.from(e.dataTransfer.files)).catch((x: Error) => failed(x.message));
+    void dropped(chatId, Array.from(e.dataTransfer.files)).catch(refused(chatId));
   },
   onPaste: (e: React.ClipboardEvent) => {
     const files = pastedFiles(e.clipboardData);
     if (!files.length) return;
     e.preventDefault();
     e.stopPropagation();
-    void pasted(chatId, files).catch((x: Error) => failed(x.message));
+    void pasted(chatId, files).catch(refused(chatId));
   },
 });
 export function AttachmentTray({
@@ -93,20 +100,38 @@ export function AttachmentTray({
     ),
     [archive, setArchive] = useState<Attachment | null>(null),
     [selected, setSelected] = useState<string[]>([]);
+  const clearing = useRef(0);
   const menuRoot = useRef<HTMLDivElement>(null);
   useMenu(menuRoot, menu, () => setMenu(false));
+  /** Says why, long enough to read it. */
+  const failed = (why: string) => {
+    clearTimeout(clearing.current);
+    setError(why);
+    clearing.current = window.setTimeout(() => setError(''), Math.max(12_000, why.length * 80));
+  };
   async function reload() {
     const items = await request('attachment.list', { chatId });
     setItems(items);
     onChange(items.map((a) => a.id));
   }
   useEffect(() => {
-    void reload().catch((e) => setError(e.message));
-    const changed = () => void reload().catch((e) => setError(e.message));
-    const now = () => setBusy(reading > 0);
+    setError('');
+    void reload().catch((e) => failed(e.message));
+    const changed = () => void reload().catch((e) => failed(e.message));
+    const now = () => {
+      setBusy(reading > 0);
+      if (reading > 0) setError('');
+    };
+    const no = (e: Event) => {
+      const { detail } = e as CustomEvent<{ chatId: string; why: string }>;
+      if (detail.chatId === chatId) failed(detail.why);
+    };
+    window.addEventListener('milo:refused', no);
     window.addEventListener('milo:attachments', changed);
     window.addEventListener('milo:reading', now);
     return () => {
+      clearTimeout(clearing.current);
+      window.removeEventListener('milo:refused', no);
       window.removeEventListener('milo:attachments', changed);
       window.removeEventListener('milo:reading', now);
     };
@@ -117,7 +142,7 @@ export function AttachmentTray({
     try {
       await taking(() => request('attachment.pick', { chatId, kind }));
     } catch (e) {
-      setError((e as Error).message);
+      failed((e as Error).message);
     }
   }
   const chips = (
@@ -135,7 +160,7 @@ export function AttachmentTray({
               } else
                 void request('attachment.preview', { chatId, id: item.id })
                   .then((p) => setPreview({ item, ...p }))
-                  .catch((e) => setError(e.message));
+                  .catch((e) => failed(e.message));
             }}
           >
             <FileIcon kind={item.kind} />
@@ -163,7 +188,18 @@ export function AttachmentTray({
   );
   return (
     <div className="attachment-tray">
-      {slot && createPortal(chips, slot)}
+      {slot &&
+        createPortal(
+          <>
+            {error && (
+              <p className="inline-error attachment-refused" role="alert">
+                {error}
+              </p>
+            )}
+            {chips}
+          </>,
+          slot,
+        )}
       <div className="attachment-menu-container" ref={menuRoot}>
         <Button
           type="button"
@@ -188,11 +224,6 @@ export function AttachmentTray({
         )}
         <small>Attachments stay local until you send.</small>
       </div>
-      {error && (
-        <p className="inline-error" role="alert">
-          {error}
-        </p>
-      )}
       {preview &&
         createPortal(
           <Dialog title={[preview.item.name, preview.item.about].filter(Boolean).join(' · ')} close={() => setPreview(null)}>
@@ -239,7 +270,7 @@ export function AttachmentTray({
                     setArchive(null);
                     void reload();
                   })
-                  .catch((e) => setError(e.message))
+                  .catch((e) => failed(e.message))
               }
             >
               Attach selected contents
