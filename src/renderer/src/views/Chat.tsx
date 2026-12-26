@@ -24,7 +24,7 @@ import { PROJECT_CHANGED, ProjectChip } from '../components/ProjectPicker';
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
-import { AttachmentTray, attachmentsChanged, dropped, pasted } from '../components/AttachmentTray';
+import { AttachmentTray, attachmentsChanged, dropped, pasted, pastedFiles } from '../components/AttachmentTray';
 import { AutoTextarea } from '../components/AutoTextarea';
 import { MemoryCard } from '../components/MemoryCard';
 import { MentionHint, TeamBoard, TeamDialog, useTeam } from '../components/TeamStrip';
@@ -206,7 +206,11 @@ export function ChatView({
     if (!mentioned || starting) return;
     setStarting(true);
     const message = text;
-    if (await team.act(() => request('team.start', { chatId: id, tasks: mentioned, message }))) setText((now) => (now === message ? '' : now));
+    const files = async () => (await request('attachment.list', { chatId: id })).map((a) => a.id);
+    if (await team.act(async () => request('team.start', { chatId: id, tasks: mentioned, message, attachments: await files() }))) {
+      setText((now) => (now === message ? '' : now));
+      attachmentsChanged();
+    }
     setStarting(false);
   }
   if (!detail) return <div className="view-loading">{error || 'Opening conversation…'}</div>;
@@ -223,10 +227,10 @@ export function ChatView({
       }}
       onPaste={(e) => {
         if (useAI || chat.agentSessionId) return;
-        const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
-        if (file) {
+        const files = pastedFiles(e.clipboardData);
+        if (files.length) {
           e.preventDefault();
-          void pasted(id, file).catch((e) => setError(e.message));
+          void pasted(id, files).catch((e) => setError(e.message));
         }
       }}
     >

@@ -20,7 +20,7 @@ import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
 import { PROJECT_CHANGED, type ProjectView } from './ProjectPicker';
 import { PluginControl } from './PluginControl';
-import { AttachmentTray, attachmentsChanged, dropped, pasted } from './AttachmentTray';
+import { AttachmentTray, attachmentsChanged, dropped, pasted, pastedFiles } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
 const draftChoices = new Map<
   string,
@@ -469,12 +469,12 @@ function OpenCodePanel({
           );
       }}
       onPaste={(e) => {
-        const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
+        const files = pastedFiles(e.clipboardData);
         const target = chatId || session?.chatId;
-        if (file && target) {
+        if (files.length && target) {
           e.preventDefault();
           e.stopPropagation();
-          void pasted(target, file).catch(
+          void pasted(target, files).catch(
             (error) =>
               void run(async () => {
                 throw error;

@@ -96,6 +96,8 @@ export const autoTalkSchema = z.object({
   ask: z.null().optional(),
   message: z.string().trim().min(1).max(12_000),
   questions: z.array(z.object({ question: line(500), options: z.array(line(200)).max(6).catch([]).default([]) })).max(6).catch([]).default([]),
+  /** What the lead established from the user's files, for everyone who works later. Milo keeps it in the project. */
+  findings: z.string().trim().max(60_000).nullish().catch(null),
   /** The user asked for the plan, so there is nothing more to talk about. */
   ready: z.boolean().catch(false).default(false),
   /** What to look for among skills on the internet. */
@@ -105,6 +107,8 @@ export const autoPlanSchema = tidy(z.object({
   ask: ask.nullish(),
   /** A direct word to the user, when they asked something about the plan. */
   message: z.string().trim().max(6000).nullish(),
+  /** What the lead established from the user's files, for everyone who works later. Milo keeps it in the project. */
+  findings: z.string().trim().max(60_000).nullish().catch(null),
   /** What the user will be able to do with the result. */
   features: z.array(line(300)).max(30).nullish(),
   /** The look and feel in concrete terms; every agent gets it word for word. */
@@ -295,7 +299,8 @@ export const AUTO_AGENTS = 3;
 /** The usual allowance; the user can change it before the start and while it runs. */
 export const AUTO_BUDGET = 15;
 /** A file the user gave, as a copy in the project folder, where every agent can read it. */
-export type AutoReference = { name: string; path: string; kind: string };
+/** A file from the user in the project folder. `text` is what Milo read in it, `pictures` its pages or the pictures in it. */
+export type AutoReference = { name: string; path: string; kind: string; about?: string; text?: string; pictures?: string[] };
 export type AutoRun = {
   version: 1;
   /** The conversation the run belongs to. */

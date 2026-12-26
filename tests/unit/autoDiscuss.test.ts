@@ -241,3 +241,39 @@ test('a finished product is not held up when nobody finishes the look at the who
     await f.close();
   }
 });
+
+test('the lead works through the user’s files while planning, and the builders get what it found', async () => {
+  const f = await autoFixture(async (t: Turn) => {
+    if (t.role === 'tester') return tested;
+    if (t.role === 'worker') {
+      await writeFile(path.join(t.folder, 'a.test.js'), passing);
+      return 'Built.';
+    }
+    if (/# Now: start the talk/.test(t.text)) return talk('Your timetable has 300 courses.', { findings: '300 courses; midsem on 14/03.' });
+    if (/# Now: (plan|change)/.test(t.text)) return plan('the page', { findings: '300 courses; midsem on 14/03; compre on 05/05.' });
+    if (/# Now: look at/.test(t.text)) return json({ verdict: 'good', reason: 'Good.' });
+    return json({ verdict: 'accept', reason: 'Good.' });
+  }, null, {});
+  try {
+    const files = new AttachmentService(f.repo, path.join(f.root, 'blobs'));
+    (f.auto as any).deps.attachments = files;
+    const given = await files.importPaths(f.chatId, [path.resolve('tests/fixtures/files/timetable.pdf')]);
+    f.auto.start(f.chatId, 'A timetable app', { installs: false, discuss: true }, await f.auto.attach(f.chatId, given.map((g) => g.id)));
+    await f.until('needs-you');
+    // It is told where the text is, and to work with it before the plan.
+    assert.match(f.turns[0].text, /references\/timetable\.pdf \(pdf, 14 pages\); its text, read by Milo: references\/timetable\.pdf\.md; pictures of its pages: /);
+    assert.match(f.turns[0].text, /The work on the user’s files starts now/);
+    const findings = path.join(f.folder, 'references', 'findings.md');
+    assert.match(await readFile(findings, 'utf8'), /300 courses; midsem on 14\/03\.\n$/);
+    f.auto.next(f.chatId);
+    await f.until('needs-you');
+    assert.match(await readFile(findings, 'utf8'), /compre on 05\/05/, 'kept up to date with the plan');
+    assert.equal(f.run().awaiting, 'approval');
+    assert.ok(f.turns.every((t) => t.role === 'lead'), 'nothing is built before the yes');
+    f.auto.next(f.chatId);
+    await f.until('finished');
+    assert.match(f.turns.find((t) => t.role === 'worker')!.text, /references\/findings\.md \(findings, read this first\)/);
+  } finally {
+    await f.close();
+  }
+});

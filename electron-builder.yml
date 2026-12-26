@@ -7,6 +7,15 @@ directories:
 files:
   - out/**/*
   - package.json
+  # Only the parts of the file readers that Milo runs.
+  - '!node_modules/pdfjs-dist/{build,web,types,image_decoders}/**'
+  - '!node_modules/{pdfjs-dist,tesseract.js,tesseract.js-core,utif2,@e965/xlsx}/**/*.map'
+  - '!node_modules/pdfjs-dist/legacy/{web,image_decoders}/**'
+  - '!node_modules/tesseract.js/dist/**'
+  - '!node_modules/tesseract.js-core/*-lstm.*'
+  - '!node_modules/tesseract.js-core/*.wasm.js'
+  - '!node_modules/@tesseract.js-data/eng/4.0.0_best_int/**'
+  - '!node_modules/libheif-js/libheif/**'
 extraResources:
   - from: build/fonts
     to: fonts
@@ -17,6 +26,7 @@ extraResources:
 asar: true
 asarUnpack:
   - node_modules/node-pty/**/*
+  - node_modules/@napi-rs/**/*
 npmRebuild: false
 # Sign-ins in Milo's browser are cookies: keep them encrypted for this Windows account, as Chrome does.
 electronFuses:

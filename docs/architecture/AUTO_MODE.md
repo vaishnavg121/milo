@@ -17,7 +17,7 @@ The owner's decisions (2026-12-24): there are two ways to start. In **Quick**, t
 
 ## The user's files, Git and the browser
 
-- **Files.** `AttachmentService.copyInto` copies attachments to `references/` in the project and never replaces a file. Every agent reads them there by itself, whichever service it belongs to.
+- **Files.** `AttachmentService.copyInto` copies attachments to `references/` in the project and never replaces a file. Every agent reads them there by itself, whichever service it belongs to. Beside a document stands its text (`<file>.md`), and beside it a folder with its pictures. While the user and the primary agent still talk, that agent reads these files and reports what it found under `findings`; `keepFindings` saves it as `references/findings.md` for the builders.
 - **Git** (`autoGit.ts`). Before the first change, Milo starts a history in a folder that has none, or a branch `milo/auto-…` in one that has. It stays out of a folder with uncommitted changes, of a part of a larger repository, and of a computer where Git has no name and email. After each accepted step it commits the files that the agents changed, with hooks off, never `.env` or key files, and never pushes. If someone changes the branch meanwhile, it stops saving.
 - **Browser** (`autoPreview.ts`). Milo's browser opens web addresses only, so a small server on 127.0.0.1 shows the folder of the page: it only reads, checks the host name, and serves nothing hidden or outside. The tab has a session of its own (`persist:milo-project`), apart from the browser's, which can hold the user's sign-ins. The screen opens it the first time a page appears during a run.
 
