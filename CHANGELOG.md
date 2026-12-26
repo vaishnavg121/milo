@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0-stage-a.17
+
+- Send with Enter in every message box, also for Codex, Claude Code, Cursor and in Milo mode, where it did nothing or only made a new line. Shift+Enter makes a new line. You can still switch it off in Settings.
+- Give each agent a calm shape behind its logo, such as a soft pentagon for Claude and a rounded square for Codex, instead of the spiky one.
+
 ## 0.11.0-stage-a.16
 
 - Let free models work in a copy of a project too, so they can build beside the others. Before, they were refused there.

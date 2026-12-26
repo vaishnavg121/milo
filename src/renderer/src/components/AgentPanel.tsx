@@ -355,16 +355,6 @@ function OpenCodePanel({
               : state?.phase === 'error'
                 ? 'Connection error'
                 : 'OpenCode disconnected';
-  function promptKey(e: import('react').KeyboardEvent<HTMLTextAreaElement>) {
-    if (
-      e.key === 'Enter' &&
-      !e.nativeEvent.isComposing &&
-      (e.ctrlKey || (data.preferences.sendWithEnter && !e.shiftKey))
-    ) {
-      e.preventDefault();
-      e.currentTarget.form?.requestSubmit();
-    }
-  }
   const connection = (
     <div className="agent-connection">
       <div>
@@ -659,7 +649,6 @@ function OpenCodePanel({
                 aria-label="Draft message"
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                onKeyDown={promptKey}
                 placeholder={ready ? 'Message Milo…' : 'Write a message…'}
               />
             </label>
@@ -798,7 +787,6 @@ function OpenCodePanel({
                   value={prompt}
                   disabled={!state?.reconciled || busy || Boolean(running)}
                   onChange={(e) => setPrompt(e.target.value)}
-                  onKeyDown={promptKey}
                 />
               </label>
               <div className="composer-bottom">
@@ -832,7 +820,6 @@ function OpenCodePanel({
               value={prompt}
               disabled={!state?.reconciled || busy || Boolean(running)}
               onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={promptKey}
             />
             <div className="composer-bottom">
               <AttachmentTray
@@ -850,7 +837,7 @@ function OpenCodePanel({
                   draft={Boolean(prompt.trim())}
                 />
               )}
-              {!chatId && <small>Ctrl+Enter · agent request, not a local note</small>}
+              {!chatId && <small>Agent request, not a local note</small>}
               <ComposerAction
                 live={Boolean(running)}
                 stopping={session.state === 'stopping'}

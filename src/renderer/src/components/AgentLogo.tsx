@@ -32,18 +32,25 @@ export function logoOf(runtime: string, model = '') {
   return url(maker ? maker[1] : RUNTIME[runtime] || 'opencode');
 }
 
-/** Nine soft lobes, as in Material's shapes. */
-const LOBES = `M${Array.from({ length: 144 }, (_, i) => {
-  const a = (i / 144) * 2 * Math.PI;
-  const r = 14.4 + 1.5 * Math.cos(9 * a);
-  return `${(16 + r * Math.cos(a)).toFixed(2)} ${(16 + r * Math.sin(a)).toFixed(2)}`;
-}).join('L')}Z`;
+/** A shape with `sides` soft corners, standing on a flat side. A higher `edge` makes the sides straighter. */
+function soft(sides: number, reach: number, edge: number) {
+  const points = Array.from({ length: 144 }, (_, i) => {
+    const a = (i / 144) * 2 * Math.PI;
+    const sum = Array.from({ length: sides }, (_, k) => Math.max(0, Math.cos(a - Math.PI / 2 - (k / sides) * 2 * Math.PI)) ** edge).reduce((x, y) => x + y);
+    const r = reach / sum ** (1 / edge);
+    return `${(16 + r * Math.cos(a)).toFixed(2)} ${(16 + r * Math.sin(a)).toFixed(2)}`;
+  });
+  return `M${points.join('L')}Z`;
+}
+const SQUIRCLE = soft(4, 14, 5);
+/** Each service has a calm shape of its own. */
+const SHAPES: Record<string, string> = { codex: SQUIRCLE, 'claude-code': soft(5, 13.8, 10), opencode: soft(6, 14.4, 13), antigravity: soft(8, 15, 18) };
 
 /** An agent's own logo on a light shape that turns slowly while the agent works. */
 export function AgentLogo({ runtime, model, size = 32, busy = false }: { runtime: string; model?: string; size?: number; busy?: boolean }) {
   return (
     <span className={`agent-logo${busy ? ' is-busy' : ''}`} style={{ width: size, height: size }} aria-hidden="true">
-      <svg viewBox="0 0 32 32"><path d={LOBES} /></svg>
+      <svg viewBox="0 0 32 32"><path d={SHAPES[runtime] || SQUIRCLE} /></svg>
       <img src={logoOf(runtime, model)} alt="" draggable={false} />
     </span>
   );

@@ -523,16 +523,6 @@ export function ChatView({
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="Write a local note…"
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === 'Enter' &&
-                      !e.nativeEvent.isComposing &&
-                      (e.ctrlKey || (data.preferences.sendWithEnter && !e.shiftKey))
-                    ) {
-                      e.preventDefault();
-                      void save();
-                    }
-                  }}
                 />
                 <div className="composer-toolbar">
                   <AttachmentTray slot={fileSlot} chatId={id} onChange={setAttachmentIds} disabled={busy} />
