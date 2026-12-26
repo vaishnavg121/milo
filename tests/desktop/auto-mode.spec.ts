@@ -109,7 +109,7 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await expect(page.locator('.has-dock')).toBeVisible({ timeout: 20_000 });
     await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL()).filter((u) => u.startsWith('http://127.0.0.1')).length), { timeout: 20_000 }).toBe(1);
     // The page is really on the screen, with its address, and not only loaded.
-    await expect(page.getByLabel('Browser preview address')).toHaveValue(/^http:\/\/127\.0\.0\.1:\d+\/index\.html$/);
+    await expect(page.getByLabel('Browser preview address').filter({ visible: true })).toHaveValue(/^http:\/\/127\.0\.0\.1:\d+\/index\.html$/);
     await expect(page.locator('.browser-notice')).toHaveCount(0);
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].contentView.children.some((v) => (v as Electron.WebContentsView).webContents?.getURL().startsWith('http://127.0.0.1') && v.getVisible() && v.getBounds().width > 100))).toBe(true);
     // Its page never shares a session with the sites the user is signed in to.
@@ -120,6 +120,9 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await expect(status).toContainText('Finished', { timeout: 60_000 });
     await expect(page.getByText('The prototype is ready for you to try.')).toBeInViewport();
     await shot('auto-done');
+    // Its tab closes like any other.
+    await page.getByRole('button', { name: 'Close Tips', exact: true }).click();
+    await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getURL().startsWith('http://127.0.0.1')).length)).toBe(0);
     expect([...fakes.codexState().log, ...fakes.claudeState().log].join('\n')).not.toMatch(/auto-(push:accept|Bash:allow)/);
   } finally {
     await closeMilo(app).catch(() => {});
