@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { z } from 'zod';
 import { REPO, repoName, type GitHubAccount, type GitHubItem, type GitHubList, type GitHubPart, type GitHubProject, type GitHubPush, type GitHubRepo, type GitHubRow, type GitHubVisibility } from '../shared/github';
+import type { GitHubGraph } from '../shared/home';
 import type { Repository } from './database';
 import { ProjectGit } from './githubGit';
 
@@ -54,6 +55,16 @@ const threadShape = z.object({
 });
 const fileShape = z.array(z.object({ filename: z.string(), additions: count, deletions: count, patch: text })).catch([]);
 
+const LEVELS = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
+const GRAPH = 'query{viewer{login contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount contributionLevel}}}}}}';
+const graphShape = z.object({
+  data: z.object({ viewer: z.object({ login: z.string(), contributionsCollection: z.object({ contributionCalendar: z.object({
+    totalContributions: count,
+    weeks: z.array(z.object({ contributionDays: z.array(z.object({ date: z.string().regex(/^\d{4}-\d\d-\d\d$/), contributionCount: count, contributionLevel: text })) })),
+  }) }) }) }),
+});
+const GRAPH_FRESH = 5 * 60_000;
+
 const threadState = (t: z.infer<typeof threadShape>): GitHubRow['state'] => (t.merged_at || t.pull_request?.merged_at ? 'merged' : t.state === 'closed' ? 'closed' : t.draft ? 'draft' : 'open');
 
 /** What GitHub answers besides data, in plain words. */
@@ -71,6 +82,7 @@ export class GitHubService {
   private token: string | null = null;
   private known: (GitHubAccount & { id: number }) | null = null;
   private opening: Promise<GitHubAccount> | null = null;
+  private graphRead: { token: string; at: number; value: GitHubGraph } | null = null;
   private busy = new Set<string>();
   private readonly api: string;
   private readonly web: string;
@@ -143,7 +155,7 @@ export class GitHubService {
   }
   /** Milo forgets the sign-in. That of Git itself stays, since other programs use it. */
   async signOut(): Promise<GitHubAccount> {
-    this.token = this.known = null;
+    this.token = this.known = this.graphRead = null;
     this.repo.saveSetting(HOW, null);
     await this.deps.secrets.remove(...KEEP);
     return EMPTY;
@@ -198,6 +210,18 @@ export class GitHubService {
   async repos(page: number) {
     const { rows, more } = await this.page('/user/repos?sort=pushed&affiliation=owner,collaborator,organization_member', repoShape, page, 100);
     return { repos: rows, more };
+  }
+  /** The contributions of the last year, which GitHub gives only through its GraphQL interface. */
+  async graph(): Promise<GitHubGraph> {
+    const token = await this.signedIn();
+    if (this.graphRead?.token === token && Date.now() - this.graphRead.at < GRAPH_FRESH) return this.graphRead.value;
+    // GitHub answers a refused question with 200 and no data.
+    const answer = graphShape.safeParse(await (await this.call(token, '/graphql', { method: 'POST', body: { query: GRAPH } })).json());
+    if (!answer.success) throw Error('GitHub gave no contributions for this sign-in.');
+    const { login, contributionsCollection: { contributionCalendar: calendar } } = answer.data.data.viewer;
+    const value = { login, total: calendar.totalContributions, weeks: calendar.weeks.map((w) => w.contributionDays.map((d) => ({ date: d.date, count: d.contributionCount, level: Math.max(0, LEVELS.indexOf(d.contributionLevel)) }))) };
+    this.graphRead = { token, at: Date.now(), value };
+    return value;
   }
   async repository(full: string) {
     const repo = repoShape.parse(await (await this.get(`/repos/${full}`)).json());

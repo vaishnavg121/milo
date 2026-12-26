@@ -95,6 +95,7 @@ import { AutoPreview } from './autoPreview';
 import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
 import { HubService } from './hubService';
+import { HomeService } from './homeService';
 import { GitHubService } from './githubService';
 import type { GitHubTarget } from '../shared/github';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
@@ -157,6 +158,7 @@ let autoOpenCode: AutoOpenCode;
 const freeView = async () => ({ local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []) });
 let awake: number | null = null;
 let hub: HubService;
+let home: HomeService;
 let github: GitHubService;
 let fontLibrary: FontLibrary;
 let plugins: PluginService;
@@ -1294,6 +1296,9 @@ async function dispatch(operation: Operation, input: any) {
       terminals.closeAll();
       return true;
     }
+    case 'home.agents': return home.agents();
+    case 'home.usage': return home.usage();
+    case 'github.graph': return github.graph();
     case 'github.account': return github.account();
     case 'github.signIn': return github.signIn(input.token);
     case 'github.signOut': return github.signOut();
@@ -1823,6 +1828,16 @@ if (ownInstance)
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'github')),
         // Tests bring a stand-in for GitHub and never reach the real one.
         ...(process.env.MILO_TEST_DATA ? { api: process.env.MILO_TEST_GITHUB || 'http://127.0.0.1:9', web: process.env.MILO_TEST_GITHUB_FILES || 'file:///nowhere' } : {}),
+      });
+      home = new HomeService(repository, {
+        cli: cliRuntimes,
+        auto: () => auto,
+        team: () => team,
+        openCode: () => agents?.activeTurn() || null,
+        root: (chatId) => {
+          const project = conversationProjects.get(chatId);
+          return project.kind === 'folder' ? project.path : null;
+        },
       });
       hub = new HubService(repository, {
         workspace: () => {

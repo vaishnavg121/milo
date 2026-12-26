@@ -11,6 +11,7 @@ import { SessionToolbar } from './SessionToolbar';
 import { ContextIndicator } from './ContextIndicator';
 import { ConversationMessage } from './ConversationMessage';
 import { Sitter } from '../mascot/Sitter';
+import { HomeWidgets } from './HomeWidgets';
 import { Button } from './ui';
 export function AntigravityPanel({
   control,
@@ -108,6 +109,7 @@ export function AntigravityPanel({
               ? 'Coding with Antigravity unlocks once its tool restrictions are verified; use OpenCode for coding meanwhile.'
               : 'OpenCode remains available from the model picker.'}
           </span>
+          <HomeWidgets />
         </div>
       )}
       {error && (

@@ -1,4 +1,5 @@
 import { REPO } from './github';
+import { WIDGETS } from './home';
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
 import { z } from 'zod';
@@ -538,6 +539,7 @@ export const schemas = {
       .optional(),
     fontFamily: z.enum(['system', 'segoe', 'arial']).optional(),
     sidebarWidth: z.number().int().min(170).max(320).optional(),
+    homeWidgets: z.array(z.strictObject({ kind: z.enum(WIDGETS), wide: z.boolean() })).max(WIDGETS.length).refine((all) => new Set(all.map((w) => w.kind)).size === all.length, 'Each widget is there once.').optional(),
     rightPanel: z.strictObject({ open: z.boolean(), tab: z.enum(['side', 'hub']), width: z.number().int().min(300).max(900) }).optional(),
     sideChatActive: z.record(id, id).optional(),
     dockSize: z.number().min(30).max(70).optional(),
@@ -736,6 +738,9 @@ export const schemas = {
   'auto.budget': z.strictObject({ chatId: id, budget: z.union([z.number().int().min(0).max(100), z.literal('free')]) }),
   'auto.stop': z.strictObject({ chatId: id }),
   'auto.account': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code']), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').nullable() }),
+  'home.agents': empty,
+  'home.usage': empty,
+  'github.graph': z.strictObject({}),
   'github.account': z.strictObject({}),
   'github.signIn': z.strictObject({ token: z.string().max(400).optional() }),
   'github.signOut': z.strictObject({}),
