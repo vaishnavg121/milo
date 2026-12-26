@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Ellipsis, FileCode2, FolderOpen, GitBranch, Globe, RotateCcw, SquareTerminal, Undo2, X } from 'lucide-react';
+import { Ellipsis, FileCode2, FolderOpen, GitBranch, Github, Globe, RotateCcw, SquareTerminal, Undo2, X } from 'lucide-react';
 import { takePendingFile } from '../openFile';
 import {
   initialDock,
@@ -24,6 +24,9 @@ import { FileExplorer } from './FileExplorer';
 import { AntigravityTerminal, WorkspaceTerminal } from './WorkspaceTerminal';
 import { BrowserPreview } from './BrowserPreview';
 import { WorkToolMenu } from './WorkToolMenu';
+import { GitHubBar } from './GitHubBar';
+import { GitHubView } from './GitHubView';
+import { takeRepo, useWantedRepo } from '../openRepo';
 import { MoreMenu } from './MoreMenu';
 import { Button, Dialog } from './ui';
 import type { ToolLaunch } from '../../../shared/tools';
@@ -35,6 +38,7 @@ const names: Record<ToolKind, string> = {
   terminal: 'Terminal',
   browser: 'Browser',
   git: 'Git',
+  github: 'GitHub',
 };
 const toolIcons: Record<ToolKind, ReactNode> = {
   files: <FolderOpen size={15} aria-hidden="true" />,
@@ -42,6 +46,7 @@ const toolIcons: Record<ToolKind, ReactNode> = {
   terminal: <SquareTerminal size={15} aria-hidden="true" />,
   browser: <Globe size={15} aria-hidden="true" />,
   git: <GitBranch size={15} aria-hidden="true" />,
+  github: <Github size={15} aria-hidden="true" />,
 };
 export function DockWorkspace({
   work,
@@ -492,6 +497,7 @@ export function DockWorkspace({
       ? `Terminal ${layout.tabs.filter((x) => x.kind === 'terminal').findIndex((x) => x.id === t.id) + 1}`
       : names[t.kind]);
   const chooseFolder = () => void work.operation(() => work.openWorkspace());
+  const wantedRepo = useWantedRepo();
   const selectedAction = layout.tabs.find((t) => t.id === actions);
   return (
     <section
@@ -868,8 +874,16 @@ export function DockWorkspace({
               )}
               {tab.kind === 'browser' && <BrowserPreview id={tab.id} visible={visible && active} onTitle={tab.id==='browser'?undefined:(title)=>{const label=title.slice(0,100);if(current.current.tabs.find(t=>t.id===tab.id)?.title!==label)update({...current.current,tabs:current.current.tabs.map(t=>t.id===tab.id?{...t,title:label}:t)});}} />}
               {tab.kind === 'git' && (
-                <DockGit workspace={workspace} revision={agent.state?.filesRevision || 0} />
+                <DockGit
+                  workspace={workspace}
+                  revision={agent.state?.filesRevision || 0}
+                  openRepo={(repo) => {
+                    takeRepo(repo);
+                    open('github');
+                  }}
+                />
               )}
+              {tab.kind === 'github' && <GitHubView repo={wantedRepo} />}
             </div>
           );
         })}
@@ -973,10 +987,11 @@ export function DockWorkspace({
     </section>
   );
 }
-function DockGit({ workspace, revision }: { workspace?: Workspace; revision: number }) {
+function DockGit({ workspace, revision, openRepo }: { workspace?: Workspace; revision: number; openRepo: (repo: string) => void }) {
   const [git, setGit] = useState<GitInfo | null>(null),
     [diff, setDiff] = useState<{ path: string; text: string } | null>(null),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [asked, setAsked] = useState(0);
   async function refresh() {
     if (!workspace) return;
     try {
@@ -994,11 +1009,12 @@ function DockGit({ workspace, revision }: { workspace?: Workspace; revision: num
     <div className="dock-git">
       <header>
         <strong>{git?.branch || 'Git'}</strong>
-        <Button onClick={() => void refresh()} disabled={!workspace}>
+        <Button onClick={() => (void refresh(), setAsked((n) => n + 1))} disabled={!workspace}>
           Refresh Git status
         </Button>
       </header>
       {error && <p role="alert">{error}</p>}
+      {workspace && git?.available && <GitHubBar target={{ workspaceId: workspace.id }} revision={revision + asked} changed={() => void refresh()} openRepo={openRepo} />}
       {git?.repository ? (
         <>
           <p>
@@ -1019,7 +1035,7 @@ function DockGit({ workspace, revision }: { workspace?: Workspace; revision: num
           ))}
         </>
       ) : (
-        <p>{git?.error || 'Read-only repository awareness'}</p>
+        <p>{!workspace ? 'Open a folder to see its Git state.' : git?.error || ''}</p>
       )}
       {diff && (
         <Dialog title={`Git diff: ${diff.path}`} wide close={() => setDiff(null)}>

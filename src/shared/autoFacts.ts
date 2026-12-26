@@ -49,6 +49,7 @@ export function projectFacts(run: AutoRun, live: AutoLive[], name: (pick: AutoPi
     run.howToRun ? `How to run it: ${cut(run.howToRun, 500)}` : '',
     part('Used so far', [...used(run), ...(run.options.budget ? [`The user allows ${run.options.budget}% of a week’s plan per service`] : [])]),
     run.git?.on ? `Every finished step is saved in Git on this computer, on the branch ${run.git.branch}.` : '',
+    run.github ? (run.github.full ? `When it was last finished, Milo pushed it to GitHub: ${run.github.full}.` : `It is not on GitHub: ${cut(run.github.note, 300)}`) : '',
     part('What happened last, newest last', run.log.slice(-20).map((l) => cut(l.text, 240))),
   ].filter(Boolean).join('\n');
 }

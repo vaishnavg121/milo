@@ -1,3 +1,4 @@
+import { REPO } from './github';
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
 import { z } from 'zod';
@@ -7,6 +8,9 @@ import { MAX_ATTACHMENTS, type DroppedFile } from './attachments';
 import { MAX_HANDOFF_CHARS } from './handoff';
 import { ABOUT_MOST } from './projectMemory';
 const id = z.uuid();
+const githubRepo = z.string().regex(REPO);
+const githubPage = z.number().int().min(1).max(1000);
+const githubTarget = { chatId: id.optional(), workspaceId: id.optional() };
 const memoryId = z.string().min(1).max(40);
 /** A skill's name as a folder. */
 const skill = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/);
@@ -550,7 +554,7 @@ export const schemas = {
               .array(
                 z.strictObject({
                   id: z.string().min(1).max(1100),
-                  kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
+                  kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git', 'github']),
                   title: z.string().max(100).optional(),
                   path: relativePath.optional(),
                   profile: z.enum(['antigravity-cli', 'antigravity-signin', 'codex-cli', 'claude-code-cli', 'claude-code-login', 'cursor-cli', 'cursor-login', 'cli-install']).optional(),
@@ -570,7 +574,7 @@ export const schemas = {
               .array(
                 z.strictObject({
                   id: z.string().min(1).max(1100),
-                  kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git']),
+                  kind: z.enum(['files', 'editor', 'terminal', 'browser', 'git', 'github']),
                   title: z.string().max(100).optional(),
                   path: relativePath.optional(),
                   profile: z.enum(['antigravity-cli', 'antigravity-signin', 'codex-cli', 'claude-code-cli', 'claude-code-login', 'cursor-cli', 'cursor-login', 'cli-install']).optional(),
@@ -661,7 +665,7 @@ export const schemas = {
   'sidechat.promote': z.strictObject({ id }),
   'auto.state': z.strictObject({ chatId: id }),
   'auto.open': z.strictObject({ chatId: id, open: z.boolean() }),
-  'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean(), openCode: z.boolean().optional(), discuss: z.boolean().optional(), free: z.boolean().optional(), git: z.boolean().optional(), budget: z.number().int().min(0).max(100).optional(), agents: z.number().int().min(1).max(4).optional(), findSkills: z.boolean().optional() }), attachments: z.array(id).max(50).optional() }),
+  'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean(), openCode: z.boolean().optional(), discuss: z.boolean().optional(), free: z.boolean().optional(), git: z.boolean().optional(), github: z.enum(['private', 'public']).optional(), budget: z.number().int().min(0).max(100).optional(), agents: z.number().int().min(1).max(4).optional(), findSkills: z.boolean().optional() }), attachments: z.array(id).max(50).optional() }),
   'auto.next': z.strictObject({ chatId: id }),
   'auto.skill': z.strictObject({ chatId: id, id: skill, on: z.boolean().optional(), scripts: z.boolean().optional() }),
   'voice.view': empty,
@@ -732,6 +736,20 @@ export const schemas = {
   'auto.budget': z.strictObject({ chatId: id, budget: z.union([z.number().int().min(0).max(100), z.literal('free')]) }),
   'auto.stop': z.strictObject({ chatId: id }),
   'auto.account': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code']), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').nullable() }),
+  'github.account': z.strictObject({}),
+  'github.signIn': z.strictObject({ token: z.string().max(400).optional() }),
+  'github.signOut': z.strictObject({}),
+  'github.repos': z.strictObject({ page: githubPage }),
+  'github.repo': z.strictObject({ repo: githubRepo }),
+  'github.list': z.strictObject({ repo: githubRepo, part: z.enum(['commits', 'branches', 'pulls', 'issues']), page: githubPage, branch: z.string().min(1).max(250).optional(), closed: z.boolean().optional() }),
+  'github.item': z.discriminatedUnion('part', [
+    z.strictObject({ repo: githubRepo, part: z.literal('commits'), id: z.string().regex(/^[0-9a-f]{7,64}$/) }),
+    z.strictObject({ repo: githubRepo, part: z.enum(['pulls', 'issues']), id: z.string().regex(/^[1-9]\d{0,9}$/) }),
+  ]),
+  'github.project': z.strictObject(githubTarget),
+  'github.save': z.strictObject({ ...githubTarget, message: z.string().trim().min(1).max(2000) }),
+  'github.publish': z.strictObject({ ...githubTarget, name: z.string().trim().min(1).max(100), about: z.string().trim().max(350), visibility: z.enum(['private', 'public']), include: z.boolean(), anyway: z.boolean().optional() }),
+  'github.push': z.strictObject({ ...githubTarget, anyway: z.boolean().optional() }),
   'hub.state': z.strictObject({ chatId: id.optional(), git: z.boolean().optional() }),
   'project.forChat': z.strictObject({ chatId: id }),
   'project.remember': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(500) }),

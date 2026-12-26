@@ -1,3 +1,4 @@
+import { GitHubStart, type GitHubChoice } from './GitHubStart';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Check, Circle, CircleAlert, ClipboardCheck, Gauge, GitCommitHorizontal, Globe, Layers, ListChecks, LoaderCircle, MessagesSquare, Minus, Package, Pause, Play, SlidersHorizontal, Square, Users, X, Zap } from 'lucide-react';
 import { AUTO_AGENTS, AUTO_BUDGET, autoLabel, type AutoAgent, type AutoPick, type AutoPart, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
@@ -65,12 +66,14 @@ const who = (p: AutoPick) => `${autoLabel[p.runtime]} ${p.modelName}${p.effort ?
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 /** Milo's questions before a start, answered as last time. */
-type Answers = { discuss: boolean; free: boolean; openCode: boolean; git: boolean; installs: boolean; findSkills: boolean; budget: number; together: number };
-const USUAL: Answers = { discuss: true, free: false, openCode: true, git: true, installs: false, findSkills: true, budget: AUTO_BUDGET, together: AUTO_AGENTS };
+type Answers = { discuss: boolean; free: boolean; openCode: boolean; git: boolean; installs: boolean; findSkills: boolean; budget: number; together: number; github: GitHubChoice };
+const USUAL: Answers = { discuss: true, free: false, openCode: true, git: true, installs: false, findSkills: true, budget: AUTO_BUDGET, together: AUTO_AGENTS, github: 'off' };
 const KEPT = 'milo-start-answers';
 function kept(): Answers | null {
   try {
     const saved = JSON.parse(localStorage.getItem(KEPT) || 'null');
+    // Public is never the usual answer: it is chosen each time.
+    if (saved?.github === 'public') saved.github = 'off';
     return saved && typeof saved === 'object' ? { ...USUAL, ...Object.fromEntries(Object.entries(saved).filter(([k, v]) => k in USUAL && typeof v === typeof USUAL[k as keyof Answers])) } : null;
   } catch {
     return null;
@@ -239,7 +242,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       await request('chat.mode', { id: chatId, mode: 'work' });
       window.dispatchEvent(new CustomEvent('milo:interface-mode', { detail: { id: chatId, mode: 'work' } }));
       window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId } }));
-      return request('auto.start', { chatId, statement: value, options: { installs: a.installs, findSkills: a.discuss && a.findSkills, openCode: (a.openCode || freeOnly) && hasOpenCode, discuss: a.discuss, free: freeOnly, git: a.git, budget: freeOnly ? 0 : a.budget, agents: a.together }, attachments: files });
+      return request('auto.start', { chatId, statement: value, options: { installs: a.installs, findSkills: a.discuss && a.findSkills, openCode: (a.openCode || freeOnly) && hasOpenCode, discuss: a.discuss, free: freeOnly, git: a.git, ...(a.git && a.github !== 'off' ? { github: a.github } : {}), budget: freeOnly ? 0 : a.budget, agents: a.together }, attachments: files });
     });
     if (!sent) return;
     setAsking(false);
@@ -517,7 +520,8 @@ function StartQuestions({ a, set, hasOpenCode, busy, error, chooseFolder, close,
       title: 'What may they do?',
       body: (
         <div className="start-rows">
-          <Switch checked={a.git} set={(on) => set({ git: on })} title="Save each step in Git">On this computer only. Nothing is ever pushed.</Switch>
+          <Switch checked={a.git} set={(on) => set({ git: on })} title="Save each step in Git">On this computer.</Switch>
+          <GitHubStart value={a.github} git={a.git} set={(github) => set({ github })} />
           <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on this computer.</Switch>
           {a.discuss && <Switch checked={a.findSkills} set={(on) => set({ findSkills: on })} title="Look online for skills that fit">I search with a few general words and show you what I found in the plan. Agents get it only after your yes.</Switch>}
           <p className="auto-quiet">Agents stay inside the project folder. They never delete files, push to Git or use paid extras.</p>
