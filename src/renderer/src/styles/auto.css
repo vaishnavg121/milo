@@ -121,10 +121,6 @@
 
 /* Status: stages first, then what happens now. */
 .auto-status { flex-wrap: wrap; }
-.auto-stages { list-style: none; margin: 0; padding: 0; display: flex; flex: 1 0 100%; gap: var(--space-2); }
-.auto-stages li { flex: 1; padding-top: var(--space-2); border-top: 3px solid var(--border); color: var(--muted); font-size: var(--text-sm); }
-.auto-stages .is-done { border-color: color-mix(in srgb, var(--success) 65%, transparent); color: var(--secondary); }
-.auto-stages .is-now { border-color: var(--accent-text); color: var(--text); font-weight: 600; }
 
 /* The talk: ready answers above the message box. */
 .auto-replies { display: grid; gap: var(--space-3); width: min(760px, 100% - 32px); margin: 0 auto var(--space-4); }

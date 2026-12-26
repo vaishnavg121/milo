@@ -1,16 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { logoOf } from '../components/AgentLogo';
-import { INK, isStill, onBeat } from './Milo';
+import { INK, isStill, onBeat, onTheme } from './Milo';
 import { PARTS } from './sprite';
 
 export const ROBOT = { width: 24, height: 25 };
-const TINT: Record<string, [string, string]> = {
-  codex: ['#7c8cf2', '#5564c7'], 'claude-code': ['#dc8464', '#b0593c'], cursor: ['#a7afb8', '#757e88'], antigravity: ['#6aa7ee', '#417cc2'], opencode: ['#93a78f', '#66795f'],
-};
 const TOOL = { lead: 'clip', worker: 'wrench', tester: 'glass', tryout: 'pad' } as const;
 export type RobotRole = keyof typeof TOOL;
 
-/** An agent on Milo's stage: a small robot in its maker's colour, with the agent's own logo on its screen. */
+/** An agent on Milo's stage: a small robot in a quiet shade of the theme. The logo on its screen says who it is. */
 export function Robot({ runtime, model, role, busy, size, greeted }: { runtime: string; model: string; role: RobotRole; busy: boolean; /** Screen pixels for one art pixel. */ size: number; /** Milo stands beside it: it turns to him. */ greeted: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const face = useRef<HTMLImageElement>(null);
@@ -18,7 +15,8 @@ export function Robot({ runtime, model, role, busy, size, greeted }: { runtime: 
   now.current = { busy, greeted };
   useEffect(() => {
     const pen = canvas.current!.getContext('2d')!;
-    const [body, shade] = TINT[runtime] || TINT.opencode;
+    let body = '';
+    let shade = '';
     let frame = Math.floor(Math.random() * 8);
     let shown = '';
     const paint = () => {
@@ -53,7 +51,7 @@ export function Robot({ runtime, model, role, busy, size, greeted }: { runtime: 
       box(body, 4, 16 + bob, 11, 7 - bob);
       box(shade, 4, 21, 11, 2);
       box('#f0bd4a', 6, 18 + bob, 2, 1);
-      box('#e0635c', 9, 18 + bob, 2, 1);
+      box(shade, 9, 18 + bob, 2, 1);
       const up = busy && early ? 2 : 0;
       box(shade, 2, (greeted && early ? 14 : 17) + bob, 2, 4);
       box(shade, 15, 17 + bob - up, 3, 2);
@@ -62,13 +60,21 @@ export function Robot({ runtime, model, role, busy, size, greeted }: { runtime: 
       part(TOOL[role], 18, 13 + bob - up);
       face.current!.style.transform = `translate(${lean * size}px, ${bob * size}px)`;
     };
-    paint();
-    return onBeat(() => {
+    const recolour = () => {
+      const milo = getComputedStyle(document.documentElement).getPropertyValue('--milo-body').trim();
+      body = `color-mix(in srgb, ${milo} 26%, #b3b9bb)`;
+      shade = `color-mix(in srgb, ${milo} 26%, #7d8588)`;
+      shown = '';
+      paint();
+    };
+    recolour();
+    const stops = [onTheme(recolour), onBeat(() => {
       if (isStill()) return paint();
       frame++;
       // One that waits only blinks slowly.
       if (now.current.busy || now.current.greeted || frame % 4 === 0) paint();
-    });
+    })];
+    return () => stops.forEach((stop) => stop());
   }, [runtime, role, size]);
   const logo = size * 7;
   return (

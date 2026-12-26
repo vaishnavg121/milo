@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Copy, Hand, MessageSquare, Pause, Play, Repeat, ShieldCheck } from 'lucide-react';
 import { autoLabel, type AutoChoice, type AutoLive, type AutoLogin, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
+import { numberOf } from '../../../shared/autoProgress';
 import { request } from '../state';
 import { AgentCard } from './AgentCard';
 import { MoreMenu } from './MoreMenu';
@@ -30,7 +31,7 @@ export function LiveBoard({ chatId, view, run, act, openChat }: { chatId: string
           <AgentCard
             key={l.chatId} pill
             runtime={l.runtime} role={ROLE[l.role]} who={l.who} busy startedAt={l.startedAt} doing={l.doing || 'Thinking'} before={l.before} files={l.files} contextPercent={l.contextPercent}
-            task={s ? `${s.kind === 'build' ? `Step ${build.indexOf(s) + 1}: ` : ''}${s.title}` : l.role === 'lead' ? leadTask(run) : l.role === 'tester' ? 'The final test' : 'Milo tests each model once'}
+            task={s ? `${numberOf(run, s) && `${numberOf(run, s)}: `}${s.title}` : l.role === 'lead' ? leadTask(run) : l.role === 'tester' ? 'The final test' : 'Milo tests each model once'}
             tags={[pick?.cost !== undefined ? COST[pick.cost] : '', s?.place ? 'Own copy' : ''].filter(Boolean)}
             guide={l.role === 'tryout' ? undefined : (text) => act(() => request('auto.guide', { chatId, agent: l.chatId, text }))}
           >

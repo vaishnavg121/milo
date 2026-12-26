@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.11.0-stage-a.18
 
+- See what Milo does now at the top: Building, Repairing, Polishing or Testing, and why. The row of stages at the bottom is gone.
+- Follow the way so far at the side: what really happened, one line after another, with its time. It never jumps back.
+- Keep building, repairing and polishing apart. Work after a failed test is called repairing and counted on its own, also in the list of steps.
+- Try a finished project right where Milo says that it is ready, and under his last message.
+- Keep to one calm palette. Milo's world, the robots and the small signs take their shades from your theme's colour. Only the agents' logos keep their own colours.
 - Drop pictures from a web page and files from a mail or chat app straight into Milo. Before, only files from a folder worked, and the others gave "Invalid dropped files".
 - Say in the message box which file could not be taken and why. The note goes away by itself.
 - Let text that you drag into the message box land there.
