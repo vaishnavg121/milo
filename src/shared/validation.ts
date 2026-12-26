@@ -370,7 +370,7 @@ export const schemas = {
     workspaceId: id,
     query: z.string().max(200),
     providerId: z.string().max(200),
-    filter: z.enum(['all', 'ready', 'setup', 'favorites', 'recent', 'project', 'connected']),
+    filter: z.enum(['all', 'ready', 'setup', 'favorites', 'recent', 'project', 'connected', 'free']),
     offset: z.number().int().min(0).max(20000),
   }),
   'agent.favorite': z.strictObject({
@@ -696,6 +696,9 @@ export const schemas = {
   'auto.resume': z.strictObject({ chatId: id }),
   'free.view': z.strictObject({}),
   'free.plan': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
+  'free.download': z.strictObject({ model: z.string().min(1).max(200) }),
+  'free.cancel': z.strictObject({}),
+  'free.room': z.strictObject({ model: z.string().min(1).max(200) }),
   'free.page': z.strictObject({ source: z.string().max(100) }),
   'memory.state': z.strictObject({ chatId: id }),
   'memory.page': z.undefined(),

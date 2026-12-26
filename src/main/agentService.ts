@@ -25,6 +25,8 @@ import { AgentRepository, agentMessageId } from './agentRepository';
 import { pluginRules, providerError, readableRules, safeDetail, sessionRules } from './agentPolicy';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
+import { localModels } from './localModels';
+import { LEAST_CONTEXT, type LocalState } from '../shared/freeSources';
 import { launchNativeAuth } from './nativeAuth';
 import { relativePath } from '../shared/validation';
 import { PROJECT_HOME } from './conversationProjects';
@@ -179,6 +181,7 @@ export class AgentService {
   private reconnectAttempts = 0;
   private wanted = false;
   private providerNotice = '';
+  private roomNotice = '';
   constructor(
     private repo: Repository,
     private workspaces: WorkspaceService,
@@ -331,7 +334,7 @@ export class AgentService {
       this.permissions = [];
       this.activity = [];
       this.changes = [];
-      this.providerNotice = '';
+      this.providerNotice = this.roomNotice = '';
       this.seen.clear();
     }
     this.phase = 'connecting';
@@ -673,7 +676,7 @@ export class AgentService {
       if (!this.background) this.modelCatalogue.used(input.providerId, input.modelId);
       this.repo.saveSetting(`agent.active/${input.workspaceId}`, this.selected.id);
       this.repo.saveSetting(`chat.mode/${this.selected.chatId}`, input.interfaceMode || 'work');
-      this.providerNotice = '';
+      this.providerNotice = this.roomNotice = '';
       this.messages = [];
       this.activity = [];
       this.permissions = [];
@@ -806,6 +809,8 @@ export class AgentService {
     this.selected!.error = this.providerNotice;
     this.error = '';
     this.bump();
+    this.roomNotice = '';
+    if (this.modelCatalogue.get(session.providerId, session.modelId)?.local) void this.checkRoom(this.selected!);
     // An approved handoff rides along with this message.
     const handoff = HandoffService.consume(this.repo, session.chatId, 'opencode');
     const context = [handoff, reminder?.text].filter(Boolean).join('\n\n');
@@ -834,6 +839,32 @@ export class AgentService {
       this.store.save(this.selected!, this.messages);
       this.bump();
       return false;
+    }
+  }
+  /** Asked for what local models really read at once. */
+  localModels: () => Promise<LocalState[]> = localModels;
+  /** A local model often reads too little to use files and commands, and only shows it by poor answers. It has to be loaded to tell. */
+  private async checkRoom(session: AgentSession) {
+    for (let tries = 0; tries < 40; tries++) {
+      const model = (await this.localModels().catch(() => [])).find((s) => s.id === session.providerId)?.models.find((m) => m.id === session.modelId);
+      if (this.selected !== session || !model) return;
+      if (model.context !== null) {
+        if (model.context >= LEAST_CONTEXT) return;
+        this.roomNotice = `${model.name} reads only ${model.context.toLocaleString('en-US')} tokens at once here, which is too little for files and commands. Settings > AI & Agents > Free models can set it up to read more.`;
+        this.providerNotice = [this.providerNotice, this.roomNotice].filter(Boolean).join(' ');
+        if (!session.error) session.error = this.providerNotice;
+        this.bump();
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 3000).unref());
+    }
+  }
+  /** Waits until OpenCode lists a new local model: it looks for them by itself, about every 30 seconds. A session at work is left alone. */
+  async expectModel(providerId: string, modelId: string) {
+    for (const end = Date.now() + 70_000; Date.now() < end; await new Promise((r) => setTimeout(r, 5000).unref())) {
+      if (!this.workspaceId || !this.connection.connected) return;
+      if (!this.running && !this.busy) await this.connect(this.workspaceId, this.selected || undefined).catch(() => {});
+      if (this.modelCatalogue.get(providerId, modelId)?.inProject) return;
     }
   }
   async stop(workspaceId: string, id: string) {
@@ -1269,7 +1300,8 @@ export class AgentService {
         if (!active[selected.remoteId])
           for (const m of this.messages)
             if (m.state === 'streaming') m.state = info.outcome === 'failed' ? 'error' : 'complete';
-        if (info.outcome === 'succeeded' && !active[selected.remoteId]) this.providerNotice = '';
+        // How little a local model reads stays true after its answer.
+        if (info.outcome === 'succeeded' && !active[selected.remoteId]) this.providerNotice = this.roomNotice;
         if (wasWorking && selected.state === 'idle' && this.learn) this.learned(selected, messages.data);
         const failure = [...messages.data].find((m) => m.type === 'assistant');
         selected.error =

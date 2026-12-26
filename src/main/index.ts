@@ -85,9 +85,10 @@ import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './con
 import type { CodingRuntime } from '../shared/antigravity';
 import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
-import { autoAgents, AutoOpenCode, FREE_PLANS } from './autoOpenCode';
+import { autoAgents, AutoOpenCode } from './autoOpenCode';
 import { localModels } from './localModels';
-import { LOCAL_SOURCES, ONLINE_SOURCES, type LocalSource } from '../shared/freeSources';
+import { LocalSetup } from './localSetup';
+import { FREE_PLANS, LOCAL_SOURCES, ONLINE_SOURCES, type LocalSource } from '../shared/freeSources';
 import { AutoService } from './autoService';
 import { TeamService } from './teamService';
 import type { TeamTask } from '../shared/team';
@@ -157,7 +158,14 @@ const autoPreview = new AutoPreview();
 /** The browser tab that shows the project of an Auto run. */
 let autoTab: { id: string; chatId: string } | null = null;
 let autoOpenCode: AutoOpenCode;
-const freeView = async () => ({ local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []) });
+const localSetup = new LocalSetup({
+  changed: (model) => {
+    autoOpenCode.forget();
+    void agents.expectModel('ollama', model);
+  },
+});
+// The download is read first: once it is done, the list that comes after it has the model.
+const freeView = async () => ({ download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory() });
 let awake: number | null = null;
 let hub: HubService;
 let home: HomeService;
@@ -1203,6 +1211,15 @@ async function dispatch(operation: Operation, input: any) {
       autoOpenCode.forget();
       return freeView();
     }
+    case 'free.download':
+      await localSetup.start(input.model);
+      return freeView();
+    case 'free.cancel':
+      localSetup.cancel();
+      return freeView();
+    case 'free.room':
+      await localSetup.room(input.model);
+      return freeView();
     case 'free.page': {
       const url = ONLINE_SOURCES.find((s) => s.id === input.source)?.url || (Object.hasOwn(LOCAL_SOURCES, input.source) ? LOCAL_SOURCES[input.source as LocalSource].url : '');
       if (!url) throw Error('This source has no page.');

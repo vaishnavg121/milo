@@ -1,8 +1,21 @@
-import { LOCAL_SOURCES, runsInCloud, type LocalModel, type LocalSource, type LocalState } from '../shared/freeSources';
+import { GOOD_CONTEXT, LEAST_CONTEXT, LOCAL_SOURCES, roomOf, runsInCloud, type LocalModel, type LocalSource, type LocalState } from '../shared/freeSources';
 
 type Json = Record<string, any>;
 const list = (value: unknown): Json[] => (Array.isArray(value) ? value.filter((x) => x && typeof x === 'object') : []);
 const size = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
+
+/** The most a model was made for, from Ollama's description of it. */
+export function mostContext(about: Json | null) {
+  const key = Object.keys(about?.model_info || {}).find((k) => k.endsWith('.context_length'));
+  return key ? size(about!.model_info[key]) : null;
+}
+/** Enough for an agent without filling a usual graphics card. Null when the model was not made for that much. */
+export function sensibleRoom(most: number | null, wish = GOOD_CONTEXT / 2) {
+  const room = Math.min(wish, most ?? wish);
+  return room >= LEAST_CONTEXT ? room : null;
+}
+/** What the model was set up with, whatever Ollama's own setting is. */
+const setUp = (about: Json | null) => size(Number(/^num_ctx\s+(\d+)/m.exec(String(about?.parameters || ''))?.[1]));
 
 async function ask(url: string, body?: unknown): Promise<Json> {
   const response = await fetch(url, {
@@ -23,9 +36,13 @@ const read: Record<LocalSource, (origin: string) => Promise<LocalModel[]>> = {
       const can = Array.isArray(about?.capabilities) ? (about.capabilities as unknown[]) : null;
       if (can && !can.includes('completion')) return null;
       const now = loaded.find((m) => (m.model || m.name) === id);
-      return { id, name: id, tools: can ? can.includes('tools') : null, context: size(now?.context_length) };
+      const context = size(now?.context_length) ?? setUp(about);
+      const room = can?.includes('tools') && (context ?? 0) < LEAST_CONTEXT ? sensibleRoom(mostContext(about)) : null;
+      return { id, name: id, tools: can ? can.includes('tools') : null, context, ...(room ? { room } : {}) };
     }));
-    return all.filter((m) => m !== null);
+    // A model that already has such a copy needs no second one.
+    const copied = new Set(names.map(roomOf));
+    return all.filter((m) => m !== null).map(({ room, ...m }) => (room && !copied.has(m.id) ? { ...m, room } : m));
   },
   async lmstudio(origin) {
     return list((await ask(`${origin}/api/v1/models`)).models).filter((m) => m.type === 'llm' && m.key).slice(0, 50).map((m) => {

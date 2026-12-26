@@ -368,6 +368,12 @@
 .free-models { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .free-models li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 13px; }
 .free-models span { overflow-wrap: anywhere; }
+.free-models li:has(button) { align-items: center; }
+.free-models li > small { margin-left: auto; }
+.free-download { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; }
+.free-download progress { flex: 1; min-width: 140px; height: 8px; appearance: none; border: 0; border-radius: 999px; overflow: hidden; }
+.free-download progress::-webkit-progress-bar { background: var(--border-strong); }
+.free-download progress::-webkit-progress-value { background: var(--accent); }
 .free-models small, .free-plan small { color: var(--muted); font-size: 12.5px; }
 .free-plan { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .free-plan small { display: block; margin-top: 2px; }

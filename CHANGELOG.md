@@ -7,6 +7,11 @@
 - Find skills in Skills Directory too. Milo shows the security grade that each skill got there and leaves out the ones graded below B.
 - Use skills in Work mode. A button in the message box shows the skills of the conversation. When one of yours clearly fits what you write, Milo names it there. It also looks online with general words such as "react dashboard", and you read a skill before you use it.
 - Each agent gets the skills of a conversation once, also after you switch to another agent, so they cost little of your plan.
+- Get a model that runs on your own computer in one click. Under Settings > AI & Agents > Free models, Milo looks at your graphics card and offers Ollama models that fit it. The button says how big the download is, and nothing is downloaded before you click. You can stop it and go on later.
+- Set up the Ollama models you already have for agents. Ollama often lets them read too little at once for files and commands; one click makes a copy that reads enough and takes no extra space.
+- Learn in Chat and Work when a local model reads too little for files and commands, instead of only getting poor answers.
+- Two more online services with free models: Z.ai and Kilo Gateway. The limits of all services were checked again; Groq's free plan has become much smaller.
+- Milo mode no longer takes models for free that only belong to a subscription, or that pass your request on to a paid model.
 
 ## 0.11.0-stage-a.20
 

@@ -107,11 +107,15 @@ A smaller package was compared on the same made-up conversations with 12 planted
 
 `src/shared/freeSources.ts` lists the sources with their limits; Settings > AI & Agents > Free models shows them.
 
-- **By price:** both prices are 0 in OpenCode's list (NVIDIA, OpenRouter's `:free` models, OpenCode's own service once connected).
+- **By price:** both prices are 0 in OpenCode's list. That is trusted only for services where it means free (NVIDIA, Z.ai, OpenCode's own service once connected), or when the model's own name ends in "free" (OpenRouter, Kilo). Elsewhere 0 can also mean that a subscription includes the model, or that a router passes on to paid ones.
 - **By plan:** Google AI Studio, Groq and Cloudflare have list prices, and the same key costs money on a paid account. They count only after the user switched on that their key is on the free plan (`free.plans`).
 - **On this computer:** Ollama and LM Studio at a loopback address, which OpenCode finds by itself. Ollama's `-cloud` models and other local servers do not count, because they may pass requests on to a paid service.
 
-A check costs a request, so only the first few models are tried where a free plan counts them (`most`). Local models are tried and used one at a time, two at most, and get two minutes for their first answer because they have to be loaded. OpenCode reports a local model's maximum context, not the one it was loaded with (4,096 tokens in Ollama on most cards). `localModels.ts` asks the program itself; under 16,000 tokens the model is left out, and the settings screen says what to change.
+A check costs a request, so only the first few models are tried where a free plan counts them (`most`). Local models are tried and used one at a time, two at most, and get two minutes for their first answer because they have to be loaded. OpenCode reports a local model's maximum context, not the one it was loaded with (4,096 tokens in Ollama on most cards). `localModels.ts` asks the program itself; under 16,000 tokens the model is left out, and the settings screen offers to set it up.
+
+`localSetup.ts` does that: it makes a copy of the model in Ollama with a larger `num_ctx`, named after it (`qwen3.5:9b-32k`). The copy shares the files, so it takes no extra space, and it stands for its original in Milo mode. The same file downloads the models in `LOCAL_PICKS` through Ollama, only after a click on a button that names the size, and only when 10 GB stay free. Which ones are offered depends on the graphics card's memory (from `nvidia-smi`, or else the Windows registry). OpenCode finds a new local model by itself after about 30 seconds.
+
+In Chat and Work mode, `agent.models` marks each model with `free` (`here`, `free` or `plan`) and has a filter for them. When a local model turns out to read under 16,000 tokens, the session says so (`checkRoom`).
 
 ## Permissions without the user
 
