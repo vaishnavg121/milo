@@ -1,9 +1,9 @@
 import { defineConfig } from '@playwright/test';
-// These journeys start the packaged app too: reading files and pictures depends on what is in the package.
+// These journeys start the packaged app too: reading files and pictures, and turning speech into words, depend on what is in the package.
 process.env.MILO_JOURNEYS_PACKAGED = '1';
 export default defineConfig({
   testDir: 'tests',
-  testMatch: ['packaged/**/*.spec.ts', 'desktop/files.spec.ts', 'desktop/skills.spec.ts'],
+  testMatch: ['packaged/**/*.spec.ts', 'desktop/files.spec.ts', 'desktop/skills.spec.ts', 'desktop/voice.spec.ts'],
   workers: 1,
   timeout: 60000,
   expect: { timeout: 10000 },

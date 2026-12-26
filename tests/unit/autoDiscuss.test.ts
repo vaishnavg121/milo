@@ -70,7 +70,8 @@ test('discuss first: talk, files, plan, changes, and nothing is built before the
     assert.throws(() => f.auto.next(f.chatId), /nothing to approve/);
     // Feedback on the finished product starts the next round at once.
     f.auto.say(f.chatId, 'Bigger title');
-    assert.equal(f.run().phase, 'plan');
+    await f.until('working');
+    assert.notEqual(f.run().phase, 'finish');
     await f.auto.stop(f.chatId);
   } finally {
     await f.close();
@@ -112,6 +113,9 @@ test('a page gets a polish round from the lead, with pictures, and each step is 
     f.auto.start(f.chatId, 'x', { installs: false, git: true });
     await f.until('finished');
     assert.deepEqual(f.run().steps.map((s) => s.title), ['the page', 'More depth', 'Test the finished prototype']);
+    // The look at the whole and the step it adds are one stretch, after the building.
+    assert.deepEqual(f.run().way!.map((w) => w.part), ['plan', 'build', 'polish', 'test']);
+    assert.deepEqual(f.run().steps.slice(0, 2).map((s) => s.part), ['build', 'polish']);
     assert.match(f.turns.find((t) => /# Now: look at/.test(t.text))!.text, /desktop\.png/);
     assert.ok(shown.length && !shown.includes(true), 'the browser is only refreshed, never opened by the run');
     const log = execFileSync('git', ['log', '--format=%an|%s|%b'], { cwd: f.folder, encoding: 'utf8' }).trim().split('\n').filter(Boolean);

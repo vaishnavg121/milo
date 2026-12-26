@@ -175,3 +175,17 @@ test('the last exit code may be printed; every other variable still asks', async
     await p.close();
   }
 });
+
+test('looking into a PDF of the project runs, and a colon inside a word is no place', async () => {
+  const p = await project();
+  try {
+    for (const c of ['pdfinfo src/a.pdf', 'pdftotext -layout -f 1 -l 3 src/a.pdf -', 'pdftotext.exe -v', "rg -n 'slots:' src/a.js", 'node src/a.js range:71-75', 'pdftotext src/a.pdf - | head -20'])
+      assert.equal(await p.runs('serious', c, 'bash'), true, c);
+    for (const c of ['pdfinfo ../a.pdf', 'pdfinfo /etc/a.pdf', 'pdftotext src/a.pdf', 'pdftotext src/a.pdf src/a.txt', 'pdftotext -upw x src/a.pdf -', 'pdftotext src/a.pdf - > ../x', 'pdfinfo https://example.com/a.pdf', 'rg x .env:data', 'cat src/a.js:hidden', 'rg x C:secret', 'rg x ab:/etc/passwd', 'node src/a.js C:x'])
+      assert.equal(await p.runs('serious', c, 'bash'), false, c);
+    for (const c of ['Get-Content env:PATH', 'Get-Content C:notes.txt', 'Select-String x env:PATH', 'Get-ChildItem hklm:'])
+      assert.equal(await p.runs('serious', c, 'powershell'), false, c);
+  } finally {
+    await p.close();
+  }
+});

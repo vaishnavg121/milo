@@ -39,6 +39,7 @@ import { ProjectIntelService } from './projectIntelService';
 import type { TelemetryService } from './telemetryService';
 import type { ExecutionLeases } from './executionLeases';
 import type { ExecutionOutcome } from '../shared/telemetry';
+import { safeDetail } from './agentPolicy';
 import { withContext } from '../shared/handoff';
 import { splitMemory, withoutMemory, type MemoryReport } from '../shared/projectMemory';
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
@@ -205,6 +206,14 @@ export function classifyClaudeError(text: string): ConnectionIssue {
   if (/credit balance|billing/i.test(text)) return issue('billing', 'Billing', text);
   if (/ENOTFOUND|ECONNRESET|network|timed out/i.test(text)) return issue('network', 'Connection problem', text);
   return issue('runtime', 'Claude Code error', text);
+}
+
+/** Why Claude Code ended without an answer, in its own words where it gave any. */
+export function claudeExit(code: number | null, why = '') {
+  // Colours and the lines of a program's stack say nothing to a reader.
+  const lines = safeDetail(why.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '')).split('\n').map((l) => l.trim()).filter((l) => l && !/^(at\s|node:|\^+$|Node\.js v)/.test(l));
+  const said = (lines.find((l) => /error|invalid|not |cannot|could not|failed|denied|limit/i.test(l)) || lines.at(-1) || '').slice(0, 400);
+  return said ? `Claude Code stopped before it answered: ${said}` : `Claude Code stopped before it answered and gave no reason${code === null ? '' : ` (code ${code})`}. Send the message again. If it stops again, open Settings > AI & Agents and check Claude Code.`;
 }
 
 type ClaudeLogout = (exe: string, credential: RouteCredential) => Promise<void>;
@@ -1735,7 +1744,7 @@ export class CliRuntimeService {
             break;
         }
       },
-      (code, gotResult) => {
+      (code, gotResult, why) => {
         release();
         if (run.claudeTurn !== turn) return;
         run.claudeTurn = null;
@@ -1751,7 +1760,7 @@ export class CliRuntimeService {
         this.denyAll(run);
         // After Stop, the exit is the confirmation. Otherwise a missing result or a failure exit is an error.
         if (s.turn === 'stopping' || turn.stopped) this.finish(run, { type: 'exit' });
-        else if (s.issue || !gotResult || code) this.finish(run, { type: 'failed' }, s.issue || classifyClaudeError(`Claude Code exited with code ${code}.`));
+        else if (s.issue || !gotResult || code) this.finish(run, { type: 'failed' }, s.issue || classifyClaudeError(claudeExit(code, why)));
         else this.finish(run, { type: 'completed' });
       },
     );

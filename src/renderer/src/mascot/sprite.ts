@@ -268,7 +268,7 @@ export function pose(move: Move, frame: number, look?: Look): Grid {
   }
   if (move === 'juggle') {
     const arc = [[0, 6], [1, 3], [2, 1], [4, 0], [6, 1], [7, 3], [8, 6], [4, 8]];
-    ['r', 'y', 'q'].forEach((c, i) => {
+    ['l', 'y', 's'].forEach((c, i) => {
       const [dx, dy] = arc[(f + i * 3) % 8];
       put([c + c, c + c], 21 + dx, 2 + dy);
     });

@@ -15,7 +15,9 @@ export const json = (value: unknown) => `Here it is.\n\`\`\`json\n${JSON.stringi
 export const step = (title: string, command = 'node --test', difficulty = 'normal') => ({ title, goal: `Build ${title}.`, difficulty, checks: [{ type: 'command', command }] });
 
 /** The real AutoService, database and checks; the agents answer as the test's script says. */
-export async function autoFixture(script: (turn: Turn, n: number) => Answer | Promise<Answer>, jev: Evaluate | null = null, extra: object = {}) {
+/** The primary agent answers beside the work; a test that says nothing about it wants everything it writes done. */
+export const answered = (turn: Turn) => /# Now: answer the user\n/.test(turn.text) && /Where the project stands/.test(turn.text);
+export async function autoFixture(script: (turn: Turn, n: number) => Answer | Promise<Answer>, jev: Evaluate | null = null, extra: object = {}, extraTalk = false) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'milo-auto-'));
   const folder = path.join(root, 'project');
   await mkdir(folder);
@@ -47,7 +49,8 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
       const turn: Turn = { runtime, route: choice.route, model: choice.model, effort: choice.effort ?? null, mode, chatId, text, folder, role: mode === 'chat' ? 'lead' : /You are the tester/.test(text) ? 'tester' : 'worker' };
       turns.push(turn);
       const stopped = new Promise<Answer>((resolve) => pending.set(chatId, () => resolve({ outcome: 'stopped' })));
-      const answer = await Promise.race([Promise.resolve(script(turn, turns.length)), stopped]);
+      const wants = answered(turn) && !extraTalk ? json({ message: 'I pass it on.', change: /# The user just wrote\n([\s\S]*?)\n\n/.exec(text)?.[1] || text.slice(0, 200) }) : null;
+      const answer = await Promise.race([Promise.resolve(wants ?? script(turn, turns.length)), stopped]);
       pending.delete(chatId);
       if (answer instanceof Error) throw answer;
       // A builder changes the project, unless the test says what it changed.
@@ -72,8 +75,9 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
   const run = () => auto.view(chatId).run as AutoRun;
   /** Wait until the run is in one of these states. */
   const until = async (...status: string[]) => {
-    for (let i = 0; i < 1500; i++) {
-      if (status.includes(run()?.status)) return run();
+    // A busy Windows computer needs its time for the real checks.
+    for (const end = Date.now() + 90_000; Date.now() < end; ) {
+      if (status.includes(run()?.status) && !auto.view(chatId).answering) return run();
       await new Promise((r) => setTimeout(r, 10));
     }
     throw Error(`still ${run()?.status} (${run()?.phase}): ${run()?.log.map((l) => l.text).join(' | ')}`);

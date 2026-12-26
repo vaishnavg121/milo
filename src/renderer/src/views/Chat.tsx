@@ -25,8 +25,9 @@ import { PROJECT_CHANGED, ProjectChip } from '../components/ProjectPicker';
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
-import { AttachmentTray, attachmentsChanged, dropped, pasted, pastedFiles } from '../components/AttachmentTray';
+import { AttachmentTray, attachmentsChanged, takesFiles } from '../components/AttachmentTray';
 import { AutoTextarea } from '../components/AutoTextarea';
+import { VoiceButton } from '../components/VoiceButton';
 import { MemoryCard } from '../components/MemoryCard';
 import { MentionHint, TeamBoard, TeamDialog, useTeam } from '../components/TeamStrip';
 import { readMentions } from '../../../shared/team';
@@ -239,20 +240,7 @@ export function ChatView({
   return (
     <div
       className={`chat-layout clean-conversation${panel.open ? ` has-right-dock${fold.on ? ' is-folded' : ''}` : ''}`}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        if (useAI || chat.agentSessionId) return;
-        e.preventDefault();
-        void dropped(id, Array.from(e.dataTransfer.files)).catch((e) => setError(e.message));
-      }}
-      onPaste={(e) => {
-        if (useAI || chat.agentSessionId) return;
-        const files = pastedFiles(e.clipboardData);
-        if (files.length) {
-          e.preventDefault();
-          void pasted(id, files).catch((e) => setError(e.message));
-        }
-      }}
+      {...(useAI || chat.agentSessionId ? { onDragOver: (e: React.DragEvent) => e.preventDefault() } : takesFiles(id))}
     >
       <div className="chat-view" ref={setViewEl}>
         <AskSideSelection
@@ -528,6 +516,7 @@ export function ChatView({
                   <AttachmentTray slot={fileSlot} chatId={id} onChange={setAttachmentIds} disabled={busy} />
 
                   <small>Local note · Markdown supported</small>
+                  <VoiceButton />
                   <Button
                     variant="primary"
                     aria-label="Save local note"

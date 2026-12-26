@@ -88,7 +88,7 @@ test('skills: found while talking, read and switched in the plan, given to the r
     await page.getByRole('button', { name: 'Approve and build' }).click();
     await page.getByRole('button', { name: 'Progress', exact: true }).click();
     const steps = page.locator('.auto-steps');
-    await expect(page.locator('.auto-status')).toContainText('Finished', { timeout: 60_000 });
+    await expect(page.locator('.auto-status')).toContainText('Ready to try', { timeout: 60_000 });
     if (!(await steps.isVisible())) await page.getByRole('button', { name: 'Progress', exact: true }).click();
     await steps.getByText('Split the bill', { exact: true }).click();
     await expect(steps.getByText('Skill: receipt-look')).toBeVisible();

@@ -1,5 +1,8 @@
 /** Files and folders one message can carry. */
 export const MAX_ATTACHMENTS = 50;
+export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
+/** Something dropped or pasted: a file on this computer, the content of one that is not, or why there is neither. */
+export type DroppedFile = { path: string } | { name: string; data: Uint8Array } | { name: string; why: string };
 export type Attachment = {
   id: string;
   name: string;

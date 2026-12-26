@@ -1,6 +1,6 @@
 {
   "name": "milo-desktop",
-  "version": "0.11.0-stage-a.17",
+  "version": "0.11.0-stage-a.18",
   "private": true,
   "description": "Milo — a local home for your development ideas",
   "author": "Venkatanaga Vaishnav Gadamsetty",
@@ -51,6 +51,7 @@
     "rehype-katex": "7.0.1",
     "remark-gfm": "4.0.1",
     "remark-math": "6.0.0",
+    "sherpa-onnx-node": "2.0.4",
     "tesseract.js": "7.0.0",
     "utif2": "4.1.0",
     "word-extractor": "1.0.4",

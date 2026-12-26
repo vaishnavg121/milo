@@ -284,7 +284,7 @@ test('service: a crash or exit without a result always ends the turn with a clas
     const s = await f.service.state('claude-code', id);
     assert.equal(s.turn, 'error');
     assert.equal(s.issue?.kind, 'runtime');
-    assert.match(s.issue!.message, /exited with code 3/);
+    assert.match(s.issue!.message, /stopped before it answered.*\(code 3\)/);
     assert.equal(f.assistant(id)[0].state, 'error');
 
     // Codex: the app-server process ending mid-turn.

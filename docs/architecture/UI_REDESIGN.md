@@ -28,11 +28,17 @@ the small tests, or the steps: one block for each, and what every waiting step w
 (`src/shared/autoProgress.ts`; counted steps and measured times, nothing estimated), then what happened
 just before. Narrower, the agents are a row above the stage.
 
+**Where the project is.** There is no row of stages: work goes back and forth, and a marker that jumps
+back from Test to Build looks wrong. The head says what goes on now (Building, Repairing, Polishing,
+Testing) and why. "The way so far" (`WaySoFar.tsx`, `run.way`) lists what really happened, with the time
+of each stretch. It only grows and never shows what is still to come. Work after a failed final test is
+repairing, the look at the whole and what it changes is polishing; both have steps counted on their own.
+
 What Milo says and does on the stage comes from the project's log and its live agents
 (`src/renderer/src/mascot/story.ts`): a score, the choice of the primary agent, a step handed over, a
-step judged. Without news he looks in on each agent in turn. The place changes with the stage (camp,
+step judged. Without news he looks in on each agent in turn. The place changes with the work (camp,
 drawing board, building site, paint, lab, finished house); the house has one floor for each step, and
-the sun or moon moves on with the stages. Rain means waiting for a limit, night means paused.
+the sun or moon moves on as the project gets further, never back. Rain means waiting for a limit, night means paused.
 The landscape is drawn behind the whole window, with the user's own background as its sky.
 
 | What happens | What the stage does |

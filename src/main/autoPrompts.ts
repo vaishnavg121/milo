@@ -1,4 +1,5 @@
 import { AUTO_AGENTS, AUTO_LIMITS, checkText, type AutoAttempt, type AutoCheckResult, type AutoRun, type AutoStep } from '../shared/auto';
+import { isDocument } from './autoSources';
 import { SKILL_LIMITS } from '../shared/skills';
 import type { GivenSkill, SkillOffer } from './skillService';
 
@@ -15,7 +16,7 @@ const CHECKS = `Checks prove that a step works. Milo runs them itself in the pro
 - {"type":"file","path":"index.html"}: the file exists and is not empty.
 For a web page Milo adds a check of its own to every step: it opens the page, reads its styles and errors, clicks the buttons, saves the forms with sample values and opens it again, on a desktop and on a phone. Prefer checks that run the real behaviour. A file check alone is right only when nothing can be run. For a web page, plan its logic in a script file of its own that a Node test can load, and check that test too. ${SCRIPTS}`;
 
-const POLICY = (installs: boolean) => `Nobody is there to approve anything. Milo refuses these, whoever asks: deleting files, pushing or publishing, anything outside the project folder, secrets and paid services${installs ? '. Installing packages by name from the npm registry is allowed' : ', and installing packages: use only what is already installed or built into the platform'}. When a command is rejected, that is one of these rules or a command Milo cannot read safely: do not repeat it, use a simpler command. Run one plain command at a time: its output and exit code come back by themselves. To rewrite a file, edit it in place with your edit tool: never delete it to add it again, and do not write files from the command line. Leave no trial files: one that you made and do not need cannot be deleted, so empty it. No inline code (node -e, python -c) and no loops: put the code in a file and run that.${process.platform === 'win32' ? ' If npm does not start in PowerShell, call npm.cmd. Tests make no temporary folders inside the project (tempfile, mkdtemp): made in the sandbox, they stay locked for the user. Use memory, or a file with a fixed name in the test folder.' : ''}`;
+const POLICY = (installs: boolean) => `Nobody is there to approve anything. Milo refuses these, whoever asks: deleting files, pushing or publishing, anything outside the project folder, secrets and paid services${installs ? '. Installing packages by name from the npm registry is allowed' : ', and installing packages: use only what is already installed or built into the platform'}. When a command is rejected, that is one of these rules or a command Milo cannot read safely: do not repeat it, use a simpler command. Skills and tools of your own that lie outside the project folder cannot be opened either, and you need none for a web page: Milo opens it in a browser itself and gives you the facts and pictures. Run one plain command at a time: its output and exit code come back by themselves. To rewrite a file, edit it in place with your edit tool: never delete it to add it again, and do not write files from the command line. Leave no trial files: one that you made and do not need cannot be deleted, so empty it. No inline code (node -e, python -c) and no loops: put the code in a file and run that.${process.platform === 'win32' ? ' If npm does not start in PowerShell, call npm.cmd. Tests make no temporary folders inside the project (tempfile, mkdtemp): made in the sandbox, they stay locked for the user. Use memory, or a file with a fixed name in the test folder.' : ''}`;
 
 const ASK = `Work without the user. When something is unclear, take the most sensible reading, note it in "assumptions" and go on; use a mock or a placeholder where a key or an account is missing. Only when nothing useful can be done without the user, answer with "ask": {"reason":"secret|payment|account|publish|delete|unclear","question":"…"} and leave the rest out or empty.`;
 
@@ -39,6 +40,7 @@ const ANSWER = 'Answer with one JSON object in a ```json block and nothing after
 const pictures = (all: string[]) => (all.length > 1 ? `${all[0]} … ${all.at(-1)!.split('/').at(-1)}` : all[0]);
 const files = (run: AutoRun) => (run.references || []).map((f) => [
   `${f.path} (${[f.kind, f.about].filter(Boolean).join(', ')})`,
+  run.sourceUse?.[f.path] === 'all' ? 'EVERYTHING in it belongs in the product, from the first page to the last. Whoever takes it over counts its entries, adds a test in the project that compares the counts with the source, and says in the report which pages were read' : '',
   f.text ? `its text, read by Milo: ${f.text}` : '',
   f.pictures?.length ? `${f.kind === 'pdf' ? 'pictures of its pages' : f.kind === 'image' ? 'the same picture in a form you can open' : 'pictures in it'}: ${pictures(f.pictures)}` : '',
 ].filter(Boolean).join('; '));
@@ -145,6 +147,34 @@ export function talkRequest(run: AutoRun) {
   );
 }
 
+/** For the agent that answers the user beside the work: who it is, and what stays the same. */
+export function answerBrief(run: AutoRun, talked: string) {
+  return join(
+    'You are the primary agent of this project in Milo, and you talk with the user about it. Other agents plan, build and test it at the same time or have done so; Milo keeps the record of that work and gives you its newest state with every message. You can read the project folder. You change nothing in it and run nothing: what should change goes through "change".',
+    section('What the user wanted at the start', run.statement),
+    section('Files from the user', references(run)),
+    section('What was agreed before the work began', talk(run)),
+    section('The agreed design', cut(run.design || '', 6000)),
+    section('What the parts share (the contract)', cut(run.contract || '', 6000)),
+    section('What must be true of the finished product', list(run.acceptance || [])),
+    section('The conversation so far, newest last', talked),
+  );
+}
+export function answerRequest(facts: string, said: string[], resting: boolean) {
+  return join(
+    '# Now: answer the user',
+    section('Where the project stands (from Milo, just now)', facts),
+    section('The user just wrote', said.join('\n\n')),
+    'Answer exactly what they ask, first thing, in plain friendly words and in their language, usually in two to six sentences, with Markdown where it helps. Go by the facts above and by what the files really say: open the files when the question is about them. Say so when you do not know, and never guess percentages or how long something will take. Name steps by their titles, not by ids.',
+    'Leave "change" null for a question, a thought or thanks, and when they only ask whether something would be good: then give your view and offer to do it. When they do want something changed, added or fixed, or give a rule for the work, write it in "change": complete and exact, so that someone who has not seen this conversation understands it, with nothing added that they did not ask for. When what they want is not clear enough to build, ask in "message" and leave "change" null.',
+    resting
+      ? 'The work rests now. With "change" the team starts to work on it at once, which uses their plan. Without it, nothing starts.'
+      : 'With "change" the team hears it with the next turn of the lead, and goes on meanwhile. Say so, without promising when.',
+    `${ANSWER}
+{"message":"what you say to the user","change":null}`,
+  );
+}
+
 export function planRequest(run: AutoRun, offers: SkillOffer[] = [], search = false) {
   const agents = run.options.agents ?? AUTO_AGENTS;
   const again = run.steps.some((s) => s.status === 'done');
@@ -155,7 +185,7 @@ export function planRequest(run: AutoRun, offers: SkillOffer[] = [], search = fa
     proposal ? `The user has not approved this plan yet. Give the whole plan again with what they want changed. If they asked something, answer it in "message".\n${stepsText(run)}` : '',
     again
       ? 'Look at the project folder first. Then plan as few steps as the work really needs, each a complete piece that can be checked.'
-      : 'Look at the project folder first. Decide what the product is and how it looks before you cut it into steps. Then plan steps that each end in something complete that can be checked. A product whose views share a look and data starts with a base that the others stand on: structure, design variables, common components, data and its functions, and an entry file that loads the parts. Parts that share nothing, such as separate scripts or helpers, need no base: they start at once with "after": [], and only what uses them comes after them. They cannot see each other’s files while they are built, so none of them may need a file that another one writes, such as package.json: tests with "node --test" run without it. Each step owns files of its own and is as independent of the others as it can be, so that steps without a common file can be built at the same time: one file or folder per view or feature, never one large file that every step edits. A small tool is one or two steps; a product with several views is usually four to eight. Do not squeeze a large product into one step.',
+      : 'Look at the project folder first. Decide what the product is and how it looks before you cut it into steps. Then plan steps that each end in something complete that can be checked. A product whose views share a look and data starts with a base that the others stand on: structure, design variables, common components, data and its functions, and an entry file that loads the parts. Parts that share nothing, such as separate scripts or helpers, need no base: they start at once with "after": [], and only what uses them comes after them. They cannot see each other’s files while they are built, so none of them may need a file that another one writes, such as package.json: tests with "node --test" run without it. Each step owns files of its own and is as independent of the others as it can be, so that steps without a common file can be built at the same time: one file or folder per view or feature, never one large file that every step edits. A small tool is one or two steps; a product with several views is usually four to eight. Do not squeeze a large product into one step. Plan no step that only polishes, tests or repairs the whole: once everything is built, Milo has a look at the whole product and a final test, each on its own.',
     agents > 1 && !again
       ? `Up to ${agents} agents build at the same time, and the project takes as long as its longest chain of waits. So "after" names only steps whose finished files this step truly has to read or run. Knowing names and data shapes is no reason to wait: settle those now in "contract", exactly enough that every agent builds its part alone and all parts fit at the first try: the shape of the data with one short real example, the functions each file offers with their arguments and results, the names of shared elements, classes and events, and which file loads which, in what order. A part tests itself with a small sample in the shape of the contract. The entry page already loads the files of all parts by their agreed names and works while one is still missing. Typical: preparing real data, the calculations, and the page's foundation start together with "after": []; the views follow together, after the foundation. A step waits for real data only when it cannot be built or tested with a sample. The other way round, a step that connects, prints, exports or tests what other steps build, or that edits a file of theirs, names every one of those steps in "after": it works in a copy made when it starts and sees nothing that is finished later. Let the views connect themselves through the contract, so that no large step is left at the end that only joins them. Leave "contract" out when no two parts share anything.`
       : '',
@@ -168,11 +198,14 @@ export function planRequest(run: AutoRun, offers: SkillOffer[] = [], search = fa
     run.options.free ? FREE : '',
     `"design" is the direction for every agent, in Markdown: the idea in one sentence; colours as hex values with their variable names, for dark and light if both are wanted; font stack, sizes and weights; spacing, radii and shadows; the layout of each view on a wide and on a narrow screen; the main components with their states; motion with durations; the tone of the texts. Exact values, about 300 to 800 words. For a tool without a screen: its commands, output format, colours and messages. ${again ? 'Leave it out unless it changes.' : ''}`,
     '"acceptance" lists what the user would check to call it excellent: behaviour, look and feel, each a sentence that is clearly true or false.',
+    run.references?.some(isDocument)
+      ? '"sources" says for each document of the user’s how much of it belongs in the product: "all" when the product is to hold everything in it, such as a timetable, a price list or a question bank, "some" when it is to hold part of it, "guide" when it only shows how something should be. For "all", "acceptance" names the counts that must be right (pages, entries, kinds of entries), and the step that takes the document over checks them with a test. Milo compares every page itself at the end, and a product with missing pages is not finished.'
+      : '',
     skillsPart(run, offers, search),
     CHECKS,
     PROMPTS,
     `${ANSWER}
-{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}${run.references?.length ? '"findings":"…",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…",${agents > 1 && !again ? '"contract":"…",' : ''}"acceptance":["…"],"assumptions":["…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests",${offers.length || search ? '"skills":[{"name":"…","why":"…"}],' : ''}"steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","matters":false,"files":["…"],"after":[1],"login":null,${offers.length || search ? '"skills":["…"],' : ''}"checks":[…]}],"prompt":"the complete prompt for the first step"${agents > 1 ? ',"prompts":{"2":"the complete prompt for step 2, and so on: one for every other step with \\"after\\": []"}' : ''}}
+{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}${run.references?.length ? '"findings":"…",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…",${agents > 1 && !again ? '"contract":"…",' : ''}"acceptance":["…"],${run.references?.some(isDocument) ? '"sources":[{"file":"references/…","use":"all|some|guide"}],' : ''}"assumptions":["…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests",${offers.length || search ? '"skills":[{"name":"…","why":"…"}],' : ''}"steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","matters":false,"files":["…"],"after":[1],"login":null,${offers.length || search ? '"skills":["…"],' : ''}"checks":[…]}],"prompt":"the complete prompt for the first step"${agents > 1 ? ',"prompts":{"2":"the complete prompt for step 2, and so on: one for every other step with \\"after\\": []"}' : ''}}
 "login" is null, or {"service":"Supabase","url":"https://…","why":"…","values":[{"name":"SUPABASE_URL","about":"Project settings, API"}]}. At most ${AUTO_LIMITS.steps} steps.`,
   );
 }
@@ -305,11 +338,12 @@ export const stepPrompt = (run: AutoRun, step: AutoStep) =>
   join(section('Project', run.summary || run.statement), section(`This step: ${step.title}`, step.goal));
 
 const TEST_ANSWER = `${ANSWER}
-{"works":true,"summary":"what you tried and what happened","checked":["one line for each thing that must be true: what, how you tried it, and the result"],"issues":[{"title":"…","detail":"how to see it, and what should happen instead","severity":"blocker|minor"}],"untested":["what you could not try, and why"]}
-"works" is false only if you found that something a user would do does not work. A blocker is something the user asked for that is missing, or that is broken or misleading in ordinary use; everything else is minor. Something that you could not try is neither an issue nor a reason for "works": false: judge it from the code and its tests, and list it in "untested".`;
-export const testAll = (run: AutoRun) =>
-  join('You are the tester, and that was not a full test yet. Go through this list one by one, really try each one (the page’s facts and pictures, its code, a test that uses it as a user would), and look at every section on a phone width as well:', list(run.acceptance || []), `Then give the whole answer again, with one line in "checked" for each, or a line in "untested" with the reason. ${TEST_ANSWER}`);
-export function testRequest(run: AutoRun, page: string | null = null) {
+{"works":true,"summary":"what you tried and what happened","checked":["one line for each thing that must be true: what, how you tried it, and the result"],"issues":[{"title":"…","detail":"how to see it, and what should happen instead","severity":"blocker|minor"}],"untested":["what you could not try, and why"],"sources":[{"file":"references/…","use":"all|some|guide","complete":true,"found":"what you counted in the document and in the product","missing":["…"]}],"next":["up to four changes that would help the user most, one short line each"]}
+"works" is false only if you found that something a user would do does not work. A blocker is something the user asked for that is missing, or that is broken or misleading in ordinary use; everything else is minor. Something that you could not try is neither an issue nor a reason for "works": false: judge it from the code and its tests, and list it in "untested". The user reads the titles of "issues", "untested" and "next": write them in plain words about the product, without commands, file names or technical terms.
+"sources" has one entry for each PDF, Office or table file from the user ([] when there is none): "all" when the product is to hold everything in it, "some" for part of it, "guide" when it only shows how something should be. Compare it with the product yourself, page by page or by counts, with the text that Milo put beside it; a test file in the project may do the counting. "complete" is true only after you did that, with the counts of both sides in "found"; false with what is lost in "missing"; null when you could not find out. Never go by what the notes of other agents say.`;
+export const testAll = (run: AutoRun, files: string[] = []) =>
+  join('You are the tester, and that was not a full test yet. Go through this list one by one, really try each one (the page’s facts and pictures, its code, a test that uses it as a user would), and look at every section on a phone width as well:', list(run.acceptance || []), files.length ? `Also compare each of these documents with the product, from the first page to the last, and give its entry in "sources":\n${list(files)}` : '', `Then give the whole answer again, with one line in "checked" for each, or a line in "untested" with the reason. ${TEST_ANSWER}`);
+export function testRequest(run: AutoRun, page: string | null = null, measured: string[] = []) {
   return join(
     'You are the tester in Milo Auto Mode. Other agents say that this prototype is finished. Find out whether that is true, as a critical user would.',
     section('Project statement', run.statement),
@@ -318,6 +352,7 @@ export function testRequest(run: AutoRun, page: string | null = null) {
     section('What must be true of the finished product: check each one', list(run.acceptance || [])),
     section('The agreed design', run.design || ''),
     section('Files from the user', references(run)),
+    section('How much of the user’s documents is in the product (measured by Milo, row by row)', list(measured)),
     section('How to run it', run.howToRun),
     section('Assumptions the team made (not problems by themselves)', list(run.assumptions)),
     section('The page in a browser (facts from Milo; you cannot click through it yourself)', page || ''),

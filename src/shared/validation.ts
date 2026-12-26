@@ -3,7 +3,7 @@ import type { DockNode } from './dock';
 import { z } from 'zod';
 import { isAccountRoute } from './runtimes';
 import { APPROVAL_LEVELS } from './approvalLevels';
-import { MAX_ATTACHMENTS } from './attachments';
+import { MAX_ATTACHMENTS, type DroppedFile } from './attachments';
 import { MAX_HANDOFF_CHARS } from './handoff';
 const id = z.uuid();
 /** A skill's name as a folder. */
@@ -201,6 +201,12 @@ const planRoute = z.union([z.literal('subscription'), z.string().regex(/^account
 const accountsRuntime = z.enum(['codex', 'claude-code']);
 const accountName = z.string().trim().min(1).max(40);
 const cliChat = { runtime: cliRuntime, chatId: id, workspaceId: id.optional() };
+const droppedName = z.string().min(1).max(1000);
+export const droppedFiles: z.ZodType<DroppedFile[]> = z.array(z.union([
+  z.strictObject({ path: z.string().min(1).max(32768) }),
+  z.strictObject({ name: droppedName, data: z.instanceof(Uint8Array) }),
+  z.strictObject({ name: droppedName, why: z.string().max(300) }),
+])).min(1).max(5000);
 export const schemas = {
   'recovery.prepare':z.strictObject({workspaceId:id,chatId:id}),
   'recovery.accept':z.strictObject({id,runtime:z.enum(['opencode','antigravity','codex','claude-code','cursor']),profileId:id.optional(),approved:z.boolean()}),
@@ -655,6 +661,12 @@ export const schemas = {
   'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean(), openCode: z.boolean().optional(), discuss: z.boolean().optional(), free: z.boolean().optional(), git: z.boolean().optional(), budget: z.number().int().min(0).max(100).optional(), agents: z.number().int().min(1).max(4).optional(), findSkills: z.boolean().optional() }), attachments: z.array(id).max(50).optional() }),
   'auto.next': z.strictObject({ chatId: id }),
   'auto.skill': z.strictObject({ chatId: id, id: skill, on: z.boolean().optional(), scripts: z.boolean().optional() }),
+  'voice.view': empty,
+  'voice.download': z.strictObject({ action: z.enum(['start', 'cancel']) }),
+  'voice.remove': empty,
+  'voice.start': empty,
+  'voice.audio': z.strictObject({ id, pcm: z.instanceof(Uint8Array).refine((d) => d.byteLength <= 2_000_000 && d.byteLength % 2 === 0, 'This is not sound.'), cut: z.number().int().min(0) }),
+  'voice.stop': z.strictObject({ id }),
   'skills.view': z.strictObject({}),
   'skills.addFolder': z.strictObject({}),
   'skills.removeFolder': z.strictObject({ path: z.string().min(1).max(1000) }),

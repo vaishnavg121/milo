@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Square } from 'lucide-react';
 import { Button } from './ui';
+import { VoiceButton } from './VoiceButton';
 
 /** Within this many pixels of the end, the history counts as "at the bottom". */
 const PINNED_PX = 32;
@@ -152,7 +153,7 @@ export function ComposerAction({
   onStop: () => void;
   label?: string;
 }) {
-  return live ? (
+  return <><VoiceButton />{live ? (
     <Button type="button" className="composer-action" disabled={stopDisabled || stopping} aria-busy={stopping || undefined} onClick={onStop}>
       <Square size={12} aria-hidden="true" />
       <span>{stopping ? 'Stopping…' : 'Stop'}</span>
@@ -162,7 +163,7 @@ export function ComposerAction({
       <ArrowUp size={12} aria-hidden="true" />
       <span>{label}</span>
     </Button>
-  );
+  )}</>;
 }
 
 /**

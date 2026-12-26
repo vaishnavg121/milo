@@ -103,6 +103,14 @@ export const autoTalkSchema = z.object({
   /** What to look for among skills on the internet. */
   findSkills: words,
 });
+/** The primary agent's answer to the user while or after the team works. */
+export const autoAnswerSchema = z.object({
+  message: z.string().trim().min(1).max(12_000),
+  /** What the user wants changed or kept to, complete in itself. Without it nothing about the work changes. */
+  change: z.string().trim().max(8000).nullish().catch(null),
+});
+/** `all`: everything in the document belongs in the product. `guide`: it only shows how something should be. */
+const sourceUse = z.enum(['all', 'some', 'guide']);
 export const autoPlanSchema = tidy(z.object({
   ask: ask.nullish(),
   /** A direct word to the user, when they asked something about the plan. */
@@ -117,6 +125,8 @@ export const autoPlanSchema = tidy(z.object({
   contract: z.string().trim().max(12_000).nullish().catch(null),
   /** What must be true of the finished product, as the user would judge it. */
   acceptance: z.array(line(400)).max(30).nullish(),
+  /** How much of each document of the user's belongs in the product. */
+  sources: z.array(z.object({ file: line(300), use: sourceUse })).max(40).nullish().catch(null),
   summary: z.string().trim().max(4000).default(''),
   assumptions: z.array(line(600)).max(20).default([]),
   /** How the user opens or runs the result. */
@@ -165,6 +175,10 @@ export const autoTestSchema = z.object({
   /** Each thing that must be true, and how the tester found out. */
   checked: z.array(line(500)).max(30).catch([]).default([]),
   untested: z.array(line(500)).max(20).default([]),
+  /** Each document of the user's, compared with the product. `complete` is null when that could not be found out. */
+  sources: z.array(z.object({ file: line(300), use: sourceUse.optional().catch(undefined), complete: z.boolean().nullable().catch(null), found: z.string().trim().max(600).catch('').default(''), missing: z.array(line(300)).max(30).catch([]).default([]) })).max(40).catch([]).default([]),
+  /** What would make the product better next, for the user to pick from. */
+  next: z.array(line(200)).max(6).catch([]).default([]),
 });
 export type AutoCheck = z.infer<typeof autoCheckSchema>;
 export type AutoPlan = z.infer<typeof autoPlanSchema>;
@@ -177,6 +191,8 @@ export type AutoCheckResult = { check: AutoCheck; status: 'passed' | 'failed' | 
 
 /** One model Milo may use right now, with the facts Jev is shown. */
 export type AutoCandidate = {
+  /** Turns this project has used of the same service so far. */
+  turnsHere?: number;
   runtime: AutoRuntime;
   route: CliRoute;
   model: string;
@@ -232,7 +248,13 @@ export type AutoAttempt = {
   /** The user did it, with or without the agent. */
   byUser?: boolean;
 };
+/** What the work on a project is about. Repairing follows a test that found something; it is not building again. */
+export type AutoPart = 'discuss' | 'plan' | 'build' | 'repair' | 'polish' | 'test';
+/** One stretch of the way so far. The last one, without an end, is what happens now. */
+export type AutoStretch = { part: AutoPart; from: string; to?: string; why?: string };
 export type AutoStep = {
+  /** What it is for: a part of the product, a repair of what a test or Milo's measuring found, or the look of the whole. */
+  part?: 'build' | 'repair' | 'polish';
   id: string;
   title: string;
   goal: string;
@@ -325,7 +347,21 @@ export function joinsParts(steps: Pick<AutoStep, 'id' | 'after'>[], step: Pick<A
 }
 /** The usual allowance; the user can change it before the start and while it runs. */
 export const AUTO_BUDGET = 15;
-/** A file the user gave, as a copy in the project folder, where every agent can read it. */
+/** How much of a document of the user's is in the product. */
+export type AutoSource = { file: string; text: string; state: 'whole' | 'missing' | 'unchecked' };
+/** What the user reads when the work ends: short, with everything else in `full`. */
+export type AutoRecap = {
+  title: string;
+  /** False when something the user asked for is missing or broken, or a document could not be checked in full. */
+  complete: boolean;
+  done: string[];
+  sources: AutoSource[];
+  open: { text: string; kind: 'problem' | 'unchecked' }[];
+  /** What could come next. */
+  ideas: string[];
+  /** The long report, in Markdown. */
+  full: string;
+};
 /** A file from the user in the project folder. `text` is what Milo read in it, `pictures` its pages or the pictures in it. */
 export type AutoReference = { name: string; path: string; kind: string; about?: string; text?: string; pictures?: string[] };
 export type AutoRun = {
@@ -377,6 +413,10 @@ export type AutoRun = {
   prompt: string;
   /** What the user said since the lead last heard from them. */
   feedback: string[];
+  /** Written by the user and not answered yet. */
+  asked?: string[];
+  /** The conversation in which the primary agent answers the user, beside the work. */
+  talk?: (AutoPick & { chatId: string; briefed: boolean }) | null;
   /** Everything the user asked for, for a new lead. */
   instructions: string[];
   /** Notes from Milo for the lead's next turn. */
@@ -389,6 +429,13 @@ export type AutoRun = {
   learned?: string[];
   /** What the last final test could not try. */
   untested?: string[];
+  /** How many of `issues` are more than small ones. */
+  serious?: number;
+  sourceUse?: Record<string, 'all' | 'some' | 'guide'>;
+  sources?: AutoSource[];
+  ideas?: string[];
+  /** Set when the work ends, and gone when there is something new to build. */
+  recap?: AutoRecap;
   /** What the lead waits for from the user: an answer, or a yes to the plan. */
   awaiting?: 'reply' | 'approval' | 'budget' | 'login' | 'held' | null;
   approved?: boolean;
@@ -408,6 +455,12 @@ export type AutoRun = {
   git?: { on: boolean; note: string; branch: string };
   /** When Milo last took pictures of the page. */
   looked?: string;
+  /** What really happened so far, in order: it only grows. Missing in projects of an earlier version. */
+  way?: AutoStretch[];
+  /** The final test found problems: what is planned and done now repairs them. */
+  repairing?: boolean;
+  /** Why it plans, builds or repairs again. */
+  because?: string;
   /** Newest last, in plain words. */
   log: { at: string; text: string }[];
 };
@@ -444,6 +497,8 @@ export type AutoView = {
   run: AutoRun | null;
   /** Every agent at work right now. */
   live: AutoLive[];
+  /** The primary agent answers the user right now, or is about to. */
+  answering: { who: string; doing: string; startedAt: string } | null;
   /** The checks Milo is running itself. */
   checking: { stepId: string | null; command: string; output: string; startedAt: string }[];
   /** The project has a page that Milo's browser can show. */

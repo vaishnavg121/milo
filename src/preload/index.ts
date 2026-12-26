@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { MiloBridge, Operation } from '../shared/contracts';
+import { MAX_ATTACHMENT_BYTES, type DroppedFile } from '../shared/attachments';
 import type { AccountSnapshot } from '../shared/accounts';
 const operations: Operation[] = [
   'recovery.prepare', 'recovery.accept', 'antigravity.install', 'antigravity.cliAccount',
@@ -25,6 +26,7 @@ const operations: Operation[] = [
   'cliRuntime.state', 'cliRuntime.configure', 'cliRuntime.send', 'cliRuntime.stop', 'cliRuntime.approve', 'cliRuntime.answer', 'cliRuntime.login', 'cliRuntime.logout', 'cliRuntime.saveKey', 'cliRuntime.removeKey', 'cliRuntime.executable', 'cliRuntime.terminal',
   'antigravity.credentials', 'antigravity.inspect',
   'free.view', 'free.plan', 'free.page',
+  'voice.view', 'voice.download', 'voice.remove', 'voice.start', 'voice.audio', 'voice.stop',
   'skills.view', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
   'memory.state', 'memory.configure', 'memory.remove', 'memory.clear', 'memory.answer', 'memory.saved',
   'team.view', 'team.agents', 'team.start', 'team.tell', 'team.stop', 'team.add', 'team.diff', 'team.dismiss',
@@ -110,17 +112,20 @@ const operations: Operation[] = [
   'clipboard.write',
 ];
 const bridge: MiloBridge = {
-  dropAttachments(chatId, files) {
-    try {
-      const paths = files.map((file) => webUtils.getPathForFile(file));
-      return ipcRenderer.invoke('milo:drop', chatId, paths);
-    } catch {
-      return Promise.resolve({
-        ok: false,
-        error:
-          'Drop original files from Windows Explorer; synthetic files cannot grant filesystem access.',
-      });
+  async dropAttachments(chatId, files) {
+    const given: DroppedFile[] = [];
+    let read = 0;
+    for (const file of files) {
+      const name = file.name || 'Dropped file';
+      try {
+        const path = webUtils.getPathForFile(file);
+        // Pictures from a web page and files from a mail or chat app are not on the disk: they come with their content.
+        given.push(path ? { path } : file.size > MAX_ATTACHMENT_BYTES ? { name, why: 'This file is larger than 100 MiB.' } : (read += file.size) > 4 * MAX_ATTACHMENT_BYTES ? { name, why: 'Together these files are larger than 400 MiB.' } : { name, data: new Uint8Array(await file.arrayBuffer()) });
+      } catch {
+        given.push({ name, why: 'The app it came from did not hand it over. Save it to a folder first, then attach it from there.' });
+      }
     }
+    return ipcRenderer.invoke('milo:drop', chatId, given);
   },
   invoke(operation, input) {
     if (!operations.includes(operation))
