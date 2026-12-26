@@ -3,6 +3,9 @@ import { AUTO_AGENTS, type AutoPart, type AutoRun, type AutoStep, type AutoStret
 /** Where a project really stands: finished steps, times and reasons. Nothing here is estimated. */
 export const stepsOf = (run: AutoRun) => run.steps.filter((s) => s.kind === 'build' && s.status !== 'replaced');
 
+/** Finished, and nothing is known to be missing or unchecked. */
+export const isWhole = (run: AutoRun) => run.status === 'finished' && run.recap?.complete !== false;
+
 /** What a step is for. In projects of an earlier version, what came after a final test was a repair. */
 export function partOfStep(run: AutoRun, step: AutoStep): AutoPart {
   if (step.kind === 'test') return 'test';

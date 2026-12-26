@@ -2749,6 +2749,81 @@
     background: var(--raised);
     padding: 12px 14px;
   }
+  .auto-recap,
+  .auto-recap > section {
+    display: grid;
+    gap: 10px;
+  }
+  .auto-recap {
+    gap: 20px;
+  }
+  .auto-recap ul {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .auto-recap :is(.recap-sources, .recap-done) > li {
+    display: grid;
+    grid-template-columns: 15px minmax(0, 1fr);
+    gap: 10px;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .auto-recap li > svg {
+    margin-top: 2px;
+    color: var(--accent-text);
+  }
+  .recap-sources {
+    padding: 12px 14px !important;
+    border-radius: 16px;
+    background: var(--raised);
+  }
+  .recap-sources .is-missing > svg {
+    color: var(--danger);
+  }
+  .recap-sources .is-unchecked > svg {
+    color: var(--secondary);
+  }
+  .recap-choices label {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+    padding: 10px 14px;
+    border-radius: 16px;
+    background: var(--raised);
+    font-size: 13.5px;
+    line-height: 1.45;
+    cursor: pointer;
+  }
+  .recap-choices label:has(:checked) {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+  }
+  .recap-choices input {
+    width: 18px;
+    height: 18px;
+    margin: 1px 0 0;
+    accent-color: var(--accent);
+  }
+  .recap-choices small {
+    display: block;
+    font-size: 12px;
+    color: var(--secondary);
+  }
+  .auto-recap textarea {
+    width: 100%;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--raised);
+    color: var(--text);
+    font: inherit;
+    font-size: 13.5px;
+    resize: none;
+  }
   .auto-agent {
     display: grid;
     grid-template-columns: 30px minmax(0, 1fr);

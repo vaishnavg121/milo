@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { AutoPart, AutoRun, AutoView } from '../../../shared/auto';
-import { partNow, partOfStep, standOf, stepsNow, stepsOf, waitFor, wayOf, whyWaits } from '../../../shared/autoProgress';
+import { isWhole, partNow, partOfStep, standOf, stepsNow, stepsOf, waitFor, wayOf, whyWaits } from '../../../shared/autoProgress';
 import { ART, Landscape, groundAt, type World } from '../mascot/Landscape';
 import { Milo, isStill } from '../mascot/Milo';
 import { useActor, type Lasting, type Short } from '../mascot/reactions';
@@ -33,7 +33,7 @@ function worldOf(run: AutoRun, view: AutoView, way: number, talking: boolean, in
   const part = partNow(run);
   const done = built.filter((s) => s.status === 'done').length;
   return {
-    place: run.status === 'finished' ? 'ready' : part === 'polish' ? 'paint' : ({ discuss: 'camp', plan: 'board', work: 'site', check: 'lab', review: 'lab', polish: 'paint', test: 'lab', finish: 'ready' } as const)[run.phase],
+    place: isWhole(run) ? 'ready' : run.status === 'finished' ? 'lab' : part === 'polish' ? 'paint' : ({ discuss: 'camp', plan: 'board', work: 'site', check: 'lab', review: 'lab', polish: 'paint', test: 'lab', finish: 'ready' } as const)[run.phase],
     way,
     floors: { done: run.status === 'finished' ? built.length : done, working: run.status === 'working' ? built.filter((s) => s.status === 'working').length : 0, total: built.length },
     weather: run.status === 'waiting' ? 'rain' : ['paused', 'stopped'].includes(run.status) ? 'night' : 'clear',
@@ -45,7 +45,7 @@ function worldOf(run: AutoRun, view: AutoView, way: number, talking: boolean, in
 
 /** What Milo does, from what the project really does. */
 function partOf(run: AutoRun, view: AutoView): Lasting {
-  if (run.status === 'finished') return 'ready';
+  if (run.status === 'finished') return isWhole(run) ? 'ready' : 'asking';
   if (run.status === 'needs-you') return 'asking';
   if (run.status !== 'working') return 'sleeping';
   if (view.checking.length) return 'testing';
@@ -53,7 +53,7 @@ function partOf(run: AutoRun, view: AutoView): Lasting {
 }
 /** The same in his own words. */
 function lineOf(run: AutoRun, view: AutoView) {
-  if (run.status === 'finished') return 'It is ready! Try it, and tell me what should change.';
+  if (run.status === 'finished') return isWhole(run) ? 'It is ready! Try it, and tell me what should change.' : `${run.recap!.title}. You can try it, and I wrote down what is still open.`;
   if (run.status === 'needs-you') return 'I need you for this one.';
   if (run.status === 'waiting') return run.until ? `We go on at ${new Date(run.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. I will wait here.` : 'I am waiting. We go on as soon as we can.';
   if (run.status === 'paused') return 'Taking a nap. Press Continue when you are ready.';
@@ -191,7 +191,7 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
   const was = useRef(run.status);
   useEffect(() => {
     if (was.current !== run.status) {
-      if (run.status === 'finished') react('done');
+      if (run.status === 'finished') react(isWhole(run) ? 'done' : 'awake');
       else if (run.status === 'stopped' || run.status === 'paused') react('stopped');
       else if (run.status === 'needs-you' && !run.awaiting) react('failed');
       else if (run.status === 'working') react('awake');
@@ -275,9 +275,9 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
       ))}
       {size?.wide && (
         <aside className="milo-side" aria-label="What is happening">
-          <h3>Happening now</h3>
+          {run.status !== 'finished' && <h3>Happening now</h3>}
           {team}
-          {!jobs.length && !view.checking.length && <p className="side-quiet">{lineOf(run, view)}</p>}
+          {run.status !== 'finished' && !jobs.length && !view.checking.length && <p className="side-quiet">{lineOf(run, view)}</p>}
           {scoring && (
             <section className="score-board" aria-label="Scores of the small tests">
               <h3>Who is good at what?</h3>

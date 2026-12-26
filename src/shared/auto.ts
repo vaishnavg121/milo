@@ -283,6 +283,16 @@ export type AutoStep = {
 export type AutoLogin = { id: string; service: string; url: string; why: string; values: { name: string; about: string }[]; state: 'open' | 'done' | 'skipped' };
 /** Something the user may want to know at once: shown as a popup, and kept for the list. */
 export type AutoNews = { id: string; at: string; kind: 'start' | 'done' | 'fix' | 'login' | 'needs-you' | 'finished'; title: string; text: string; stepId?: string };
+/** How a project ended, for the user: what is there, whether their files are in it as a whole, and what is still open. */
+export type AutoRecap = {
+  title: string;
+  complete: boolean;
+  done: string[];
+  sources: { file: string; text: string; state: 'whole' | 'missing' | 'unchecked' }[];
+  open: { text: string; kind: 'problem' | 'unchecked' }[];
+  ideas: string[];
+  full: string;
+};
 export type AutoStatus = 'working' | 'waiting' | 'needs-you' | 'paused' | 'finished' | 'stopped';
 export type AutoPhase = 'discuss' | 'plan' | 'work' | 'check' | 'review' | 'polish' | 'test' | 'finish';
 /** Accounts the user chose for this run. Without a choice, Jev picks among all signed-in ones. */
@@ -372,6 +382,8 @@ export type AutoRun = {
   phase: AutoPhase;
   /** What really happened so far, in order. It only grows. */
   way?: AutoStretch[];
+  /** Set when the run ends, and removed when work starts again. */
+  recap?: AutoRecap;
   startedAt: string;
   updatedAt: string;
   lead: (AutoPick & { chatId: string; contextPercent: number | null; /** This lead already knows the plan. */ briefed: boolean }) | null;

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Check, Circle, CircleAlert, Gauge, GitCommitHorizontal, Globe, Layers, ListChecks, LoaderCircle, MessagesSquare, Minus, Package, Pause, Play, SlidersHorizontal, Square, Users, X, Zap } from 'lucide-react';
+import { BookOpen, Check, Circle, CircleAlert, ClipboardCheck, Gauge, GitCommitHorizontal, Globe, Layers, ListChecks, LoaderCircle, MessagesSquare, Minus, Package, Pause, Play, SlidersHorizontal, Square, Users, X, Zap } from 'lucide-react';
 import { AUTO_AGENTS, AUTO_BUDGET, autoLabel, type AutoAgent, type AutoPick, type AutoPart, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
 import type { Message } from '../../../shared/contracts';
 import type { CliRoute } from '../../../shared/runtimes';
@@ -12,6 +12,7 @@ import { NOW, WaySoFar } from './WaySoFar';
 import { PixelIcon } from '../mascot/PixelIcon';
 import { useOnStage } from './AutoPopups';
 import { AutoControls } from './AutoControls';
+import { AutoRecap } from './AutoRecap';
 import { AutoTextarea } from './AutoTextarea';
 import { ConversationMessage } from './ConversationMessage';
 import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
@@ -89,7 +90,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [side, setSide] = useState<'progress' | 'controls' | null>(null);
+  const [side, setSide] = useState<'progress' | 'controls' | 'recap' | null>(null);
   const [answers, setAnswers] = useState<Answers>(() => kept() || USUAL);
   const choose = (next: Partial<Answers>) => {
     const all = { ...answers, ...next };
@@ -152,6 +153,9 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   useEffect(() => {
     if (run?.awaiting || run?.status === 'finished' || run?.status === 'needs-you') setSide((now) => (now === 'progress' ? null : now));
   }, [run?.awaiting, run?.status]);
+  // A project that ended shows how it ended, until the user closes it or work starts again.
+  const ended = Boolean(run?.recap && run.status === 'finished');
+  useEffect(() => setSide((now) => (ended ? 'recap' : now === 'recap' ? null : now)), [ended]);
   // The first time the project has a page, Milo's browser shows it next to the conversation.
   const hadPage = useRef<boolean | null>(null);
   useEffect(() => {
@@ -305,7 +309,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const head = (
     <div className={`auto-status is-${run.status}`} role="status">
       <div>
-        <strong>{run.status === 'working' ? <><PixelIcon name={part} size={22} />{NOW[part]}</> : run.awaiting && run.status === 'needs-you' ? 'Your turn' : STATUS[run.status]}</strong>
+        <strong>{run.status === 'working' ? <><PixelIcon name={part} size={22} />{NOW[part]}</> : run.awaiting && run.status === 'needs-you' ? 'Your turn' : (run.status === 'finished' && run.recap?.title) || STATUS[run.status]}</strong>
         <span title={run.status === 'working' ? undefined : run.note}>
           {run.status === 'working' ? [reason, phase].filter(Boolean).join('. ') : run.note}
           {run.status === 'waiting' && run.until && <small>{` Next try ${day(run.until)}. Keep Milo open.`}</small>}
@@ -323,6 +327,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         {view.page && <Button aria-label="Open in browser" title="Open the page in Milo’s browser" variant={run.status === 'finished' ? 'primary' : 'secondary'} onClick={openPage}><Globe size={15} aria-hidden="true" /> {run.status === 'finished' ? 'Try it' : 'Look'}</Button>}
         <Button aria-pressed={side === 'controls'} title="Models, limits, and a word to each agent" onClick={() => setSide(side === 'controls' ? null : 'controls')}><SlidersHorizontal size={15} aria-hidden="true" /> Controls</Button>
         <Button aria-pressed={side === 'progress'} onClick={() => setSide(side === 'progress' ? null : 'progress')}><ListChecks size={15} aria-hidden="true" /> Progress</Button>
+        {ended && <Button aria-pressed={side === 'recap'} onClick={() => setSide(side === 'recap' ? null : 'recap')}><ClipboardCheck size={15} aria-hidden="true" /> Summary</Button>}
         {room && !needs && <Button aria-pressed={held} onClick={() => { setHeld(!held); if (held) setWarm(false); }}><MessagesSquare size={15} aria-hidden="true" /> Conversation</Button>}
         {run.status === 'working' && <Button disabled={busy} onClick={() => void act(() => request('auto.pause', { chatId }))}><Pause size={15} aria-hidden="true" /> Pause</Button>}
         {['working', 'waiting', 'paused', 'needs-you'].includes(run.status) && <Button className="is-stop" disabled={busy} onClick={() => void act(() => request('auto.stop', { chatId }))}><Square size={13} aria-hidden="true" /> Stop</Button>}
@@ -351,6 +356,12 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           </MiloStage>
           <div className="composer-area" ref={box}>{composer}</div>
         </div>
+        {side === 'recap' && run.recap && (
+          <aside className="auto-side" aria-label="Summary">
+            <header><h2>{run.recap.title}</h2><IconButton label="Close summary" onClick={() => setSide(null)}><X size={18} aria-hidden="true" /></IconButton></header>
+            <AutoRecap key={run.updatedAt} recap={run.recap} tryIt={tryIt} busy={busy} say={(text) => act(() => request('auto.say', { chatId, text }))} />
+          </aside>
+        )}
         {side === 'controls' && (
           <aside className="auto-side" aria-label="Controls">
             <header><h2>Controls</h2><IconButton label="Close controls" onClick={() => setSide(null)}><X size={18} aria-hidden="true" /></IconButton></header>

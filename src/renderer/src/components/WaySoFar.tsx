@@ -39,7 +39,7 @@ export function WaySoFar({ run, most = 99 }: { run: AutoRun; most?: number }) {
             </li>
           );
         })}
-        {run.status === 'finished' && <li className="is-now"><PixelIcon name="ready" size={16} /><span>Ready to try</span></li>}
+        {run.status === 'finished' && <li className="is-now"><PixelIcon name="ready" size={16} /><span>{run.recap?.title || 'Ready to try'}</span></li>}
       </ol>
     </section>
   );
