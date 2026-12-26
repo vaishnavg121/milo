@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AutoRun, AutoStep } from '../../src/shared/auto';
-import { spell, standOf, timeIn, timeOn, waitFor, whyWaits } from '../../src/shared/autoProgress';
+import { doneIn, partNow, spell, standOf, timeIn, timeOn, waitFor, wayOf, whyWaits } from '../../src/shared/autoProgress';
 
 const T = Date.parse('2026-12-26T08:00:00Z');
 const at = (min: number) => new Date(T + min * 60_000).toISOString();
@@ -37,4 +37,21 @@ test('every waiting step says what it waits for', () => {
   assert.equal(whyWaits(run([a, login], { logins: [{ id: 'l', service: 'Supabase', url: '', why: '', values: [], state: 'open' }] }), login), 'needs your sign-in to Supabase');
   assert.equal(waitFor(run([a, old]), a), '“C” needs it first.');
   assert.equal(waitFor(run([a, free]), a), '');
+});
+test('the way so far only grows, and a repair is no building', () => {
+  const did = (from: number, to: number | null) => [{ startedAt: at(from), endedAt: to === null ? null : at(to) }] as AutoStep['attempts'];
+  const steps = [step('a', 'done', { attempts: did(5, 10) }), step('b', 'done', { attempts: did(10, 20) }), step('t', 'done', { kind: 'test', attempts: did(20, 25) }), step('r', 'working', { attempts: did(30, null) }), step('q', 'waiting')];
+  // A project of an earlier version: Milo works it out from the steps.
+  const old = run(steps, { phase: 'work', finalRounds: 1 } as Partial<AutoRun>);
+  assert.deepEqual(wayOf(old).map((s) => s.part), ['plan', 'build', 'test', 'repair']);
+  assert.equal(partNow(old), 'repair');
+  assert.equal(standOf(old), 'Repair 1 of 2');
+  assert.equal(doneIn(old, wayOf(old)[1]), 2);
+  // What the run itself recorded comes first.
+  const way = [{ part: 'build', from: at(5), to: at(20) }, { part: 'polish', from: at(20) }] as AutoRun['way'];
+  const now = run([steps[0], step('p', 'working', { part: 'polish', attempts: did(21, null) })], { phase: 'work', way } as Partial<AutoRun>);
+  assert.deepEqual(wayOf(now).slice(-2), way);
+  assert.equal(wayOf({ ...now, startedAt: at(5) }), way);
+  assert.deepEqual(wayOf(now)[0], { part: 'plan', from: at(0), to: at(5) }, 'the time before is kept for a project of an earlier version');
+  assert.equal(standOf(now), 'Improvement 1 of 1');
 });

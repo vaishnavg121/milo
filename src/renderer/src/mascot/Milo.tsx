@@ -3,8 +3,8 @@ import { FRAMES, HEIGHT, STILL, WIDTH, pose, type Look, type Move } from './spri
 
 export type { Look, Move } from './sprite';
 
-export const INK: Record<string, string> = { e: '#14231b', w: '#ffffff', c: '#f2a48f', m: '#b4524d', y: '#f0bd4a', b: '#cfe9f5', B: '#79b7df', p: '#f6f3e8', k: '#8d8f86', t: '#98a4ad', T: '#6f7b84', r: '#e0635c', R: '#b8453f', n: '#a5764c', q: '#9a7be0' };
-const TINTED = { g: '--milo-body', d: '--milo-shade', l: '--milo-belly', s: '--milo-spikes' };
+export const INK: Record<string, string> = { e: '#14231b', w: '#ffffff', c: '#f2a48f', m: '#b4524d', y: '#f0bd4a', b: '#cfe9f5', B: '#79b7df', p: '#f6f3e8', k: '#8d8f86', t: '#98a4ad', T: '#6f7b84', r: '#e0635c', R: '#b8453f', n: '#a5764c' };
+const TINTED = { g: '--milo-body', d: '--milo-shade', l: '--milo-belly', s: '--milo-spikes', q: '--milo-shade' };
 /** His face alone, for small places: where it lies in a drawing. */
 const FACE = { x: 8, y: 9, width: 16, height: 11 };
 

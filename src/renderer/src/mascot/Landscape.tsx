@@ -9,7 +9,7 @@ const GROUND = 22;
 export const groundAt = (height: number) => (Math.floor(height / ART) - GROUND) * ART;
 
 export type World = {
-  /** What stands on the left: a camp fire for the talk, a drawing board for the plan, a crane, a lab, paint pots, or bunting when it is ready. */
+  /** What stands on the left: a camp fire for the talk, a drawing board for the plan, a crane, a lab, a wall being painted, or bunting when it is ready. */
   place: 'camp' | 'board' | 'site' | 'lab' | 'paint' | 'ready';
   /** How far along its stages the project is, from 0 to 1: the sun or the moon stands there, and the sky warms up. */
   way: number;
@@ -52,7 +52,7 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
       colour = {
         star: name('--faint'), light: day ? '#f0bd4a' : name('--milo-belly'), flower: name('--milo-spikes'), day: day ? '1' : '', body: name('--milo-body'), shade: name('--milo-shade'),
         far: mix(day ? 11 : 9), mid: mix(day ? 19 : 18), near: mix(day ? 32 : 33), grass: mix(day ? 40 : 46), edge: mix(day ? 50 : 58), cloud: day ? '#ffffff' : mix(15), rain: day ? '#8fb4cf' : '#58758a',
-        wall: day ? '#ead9bd' : '#8a7a63', wall2: day ? '#dcc7a5' : '#7a6b56', plan: mix(day ? 24 : 24), window: '#f6cf6a', dim: day ? '#a9b7bd' : '#3b4a4d', roof: '#c9605a',
+        wall: day ? '#ead9bd' : '#8a7a63', wall2: day ? '#dcc7a5' : '#7a6b56', plan: mix(day ? 24 : 24), window: '#f6cf6a', dim: day ? '#a9b7bd' : '#3b4a4d', roof: name('--milo-shade'), brick: mix(day ? 62 : 72), brick2: mix(day ? 74 : 58), belly: name('--milo-belly'),
       };
       paint();
     };
@@ -127,7 +127,7 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
       }
       if (it.floors.total) house(box, open - 42, ground, it);
       place(box, 14, ground, it);
-      for (let i = Math.floor(x0 / 23); i < x1 / 23; i++) box([colour.flower, '#f0bd4a', '#f2a48f'][Math.abs(i) % 3], i * 23 + 6, ground - 2, 2, 2);
+      for (let i = Math.floor(x0 / 23); i < x1 / 23; i++) box([colour.flower, colour.edge, colour.belly][Math.abs(i) % 3], i * 23 + 6, ground - 2, 2, 2);
       box(colour.grass, x0, ground, full, 2);
       box(colour.edge, x0, ground + 2, full, 1);
       box(colour.near, x0, ground + 3, full, down);
@@ -175,7 +175,7 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
         const drop = 6 + ((beat >> 1) % 10);
         const trolley = x + 9 + (((beat >> 3) % 8) > 3 ? 8 : 0);
         box(colour.star, trolley, top + 2, 1, drop);
-        box('#c9605a', trolley - 2, top + 2 + drop, 5, 3);
+        box(colour.brick, trolley - 2, top + 2 + drop, 5, 3);
       }
     };
     const place = (box: Box, x: number, ground: number, it: World) => {
@@ -200,14 +200,14 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
         box('#a5764c', x + 4, ground - 30, 1, 30);
         box('#a5764c', x + 32, ground - 30, 1, 30);
         box('#a5764c', x + 1, ground - 31, 35, 23);
-        box('#3f6f94', x + 2, ground - 30, 33, 21);
+        box(colour.plan, x + 2, ground - 30, 33, 21);
         // The drawing grows line by line.
         const lines: [number, number, number, number][] = [[6, 16, 25, 1], [8, 8, 1, 8], [22, 8, 1, 8], [8, 8, 15, 1], [11, 11, 3, 5], [26, 5, 1, 11], [17, 11, 3, 2], [6, 3, 12, 1]];
         const drawn = it.lively ? 1 + ((beat >> 3) % lines.length) : lines.length;
-        for (const [a, b, c, d] of lines.slice(0, drawn)) box('#cfe9f5', x + 2 + a, ground - 30 + b, c, d);
+        for (const [a, b, c, d] of lines.slice(0, drawn)) box(colour.belly, x + 2 + a, ground - 30 + b, c, d);
       }
       if (it.place === 'site') {
-        for (let r = 0; r < 4; r++) for (let k = 0; k < 4 - r; k++) box(r % 2 ? '#b8453f' : '#c9605a', x + 2 + k * 6 + r * 3, ground - 3 - r * 3, 5, 2);
+        for (let r = 0; r < 4; r++) for (let k = 0; k < 4 - r; k++) box(r % 2 ? colour.brick2 : colour.brick, x + 2 + k * 6 + r * 3, ground - 3 - r * 3, 5, 2);
         box('#f0bd4a', x + 28, ground - 5, 9, 5);
         box('#8d8f86', x + 30, ground - 3, 2, 3);
         box('#98a4ad', x + 34, ground - 12, 1, 7);
@@ -216,7 +216,7 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
         box('#a5764c', x, ground - 10, 36, 2);
         box('#a5764c', x + 2, ground - 8, 2, 8);
         box('#a5764c', x + 32, ground - 8, 2, 8);
-        ['#e0635c', '#79b7df', '#9a7be0'].forEach((c, i) => {
+        [colour.body, colour.shade, colour.body].forEach((c, i) => {
           const fx = x + 3 + i * 11;
           box('#cfe9f5', fx + 3, ground - 19, 3, 4);
           box('#cfe9f5', fx, ground - 15, 9, 5);
@@ -225,26 +225,24 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
         });
       }
       if (it.place === 'paint') {
-        const hues = ['#e0635c', '#f0bd4a', '#6fbf8b', '#79b7df', '#9a7be0'];
-        // The rainbow behind the hills, and three pots with a brush.
-        hues.forEach((c, i) => {
-          pen.globalAlpha = 0.5;
-          const r = 46 - i * 2;
-          for (let a = 0; a <= 90; a++) box(c, x + 40 + Math.cos((a / 90) * Math.PI) * r, ground - 18 - Math.sin((a / 90) * Math.PI) * r * 0.7, 2, 2);
-          pen.globalAlpha = 1;
-        });
-        for (let i = 0; i < 3; i++) {
-          box('#98a4ad', x + i * 12, ground - 8, 9, 8);
-          box(hues[(i + (beat >> 4)) % 5], x + i * 12, ground - 9, 9, 3);
-        }
-        box('#a5764c', x + 16, ground - 18, 2, 9);
+        // A wall that gets its coat of paint, in the theme's own colour, and the pot below it.
+        const wide = 34;
+        const painted = it.lively ? (beat >> 1) % (wide + 10) : wide;
+        box(colour.wall2, x, ground - 26, wide, 22);
+        box(colour.body, x, ground - 26, Math.min(wide, painted), 22);
+        box('#a5764c', x + 2, ground - 4, 2, 4);
+        box('#a5764c', x + wide - 4, ground - 4, 2, 4);
+        const roll = x + Math.min(wide - 3, painted);
+        box(colour.belly, roll, ground - 27 + ((beat >> 1) % 6), 3, 8);
+        box('#98a4ad', x + wide + 4, ground - 8, 9, 8);
+        box(colour.body, x + wide + 4, ground - 9, 9, 3);
       }
       if (it.place === 'ready') {
         box('#a5764c', x, ground - 34, 2, 34);
         box('#a5764c', x + 40, ground - 34, 2, 34);
         for (let i = 0; i < 9; i++) {
           const sag = Math.round(Math.sin((i / 8) * Math.PI) * 5);
-          box(['#e0635c', '#f0bd4a', '#79b7df'][i % 3], x + 2 + i * 4.2, ground - 33 + sag, 3, 3 + ((beat + i) % 6 < 3 ? 1 : 0));
+          box([colour.body, colour.belly, colour.shade][i % 3], x + 2 + i * 4.2, ground - 33 + sag, 3, 3 + ((beat + i) % 6 < 3 ? 1 : 0));
         }
       }
     };
@@ -252,7 +250,7 @@ export function Landscape({ world, stage }: { world: World; stage: RefObject<HTM
       const f = t % 26;
       if (f < 8) return box('#f0bd4a', x, y + (8 - f) * 6, 1, 3);
       if (f > 20) return;
-      const c = ['#f0bd4a', '#e0635c', '#79b7df', '#9a7be0'][Math.floor(t / 26) % 4];
+      const c = Math.floor(t / 26) % 2 ? colour.belly : '#f0bd4a';
       for (let i = 0; i < 12; i++) box(c, x + Math.cos((i / 12) * Math.PI * 2) * (f - 7) * 1.4, y + Math.sin((i / 12) * Math.PI * 2) * (f - 7) * 1.2, f < 16 ? 2 : 1, f < 16 ? 2 : 1);
     };
     redraw.current = () => {

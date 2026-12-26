@@ -2271,39 +2271,63 @@
     background: var(--danger-container);
     color: var(--on-danger-container);
   }
-  .milo-stage .auto-stages {
-    position: absolute;
-    left: 0;
-    right: 0;
-    display: flex;
-    gap: 0;
-    margin: 0;
-    padding: 0;
-  }
-  .milo-stage .auto-stages li {
-    flex: 1;
-    border: 0;
-    padding: 0;
-    text-align: center;
-  }
-  .auto-stages li > span {
+  .auto-status strong:has(.pixel-icon) {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
-    border-radius: 12px;
-    background: var(--highest);
+    gap: 10px;
+  }
+  /* What really happened, one line after another; the last one goes on. */
+  .way {
+    display: grid;
+    gap: 8px;
+  }
+  .way > ol {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .way > ol > li:not(.way-more) {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 10px;
+    font-size: 13px;
     color: var(--secondary);
+    animation: rise 260ms var(--out);
+  }
+  .way > ol > li.is-now {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .way time {
+    font-size: 12px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--secondary);
+  }
+  .way li > small {
+    grid-column: 2 / -1;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--secondary);
+  }
+  .way > ol > .way-more {
+    padding-left: 26px;
+    font-size: 12px;
+    color: var(--secondary);
+  }
+  .auto-steps > .auto-group {
+    display: block;
+    margin-top: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
     font-size: 13px;
     font-weight: 600;
-  }
-  .auto-stages .is-done > span {
-    background: var(--secondary-container);
-    color: var(--on-secondary-container);
-  }
-  .auto-stages .is-now > span {
-    background: var(--accent);
-    color: var(--on-accent);
+    color: var(--secondary);
   }
   .milo-line {
     position: absolute;
@@ -2318,6 +2342,16 @@
     font-weight: 500;
     line-height: 1.4;
     animation: pop 320ms 420ms var(--bounce) backwards;
+  }
+  .milo-line > .button {
+    display: flex;
+    margin-top: 10px;
+  }
+  .auto-talk .auto-try {
+    position: sticky;
+    bottom: 12px;
+    z-index: 2;
+    margin: 0 0 18px 50px;
   }
   .milo-line > small {
     color: inherit;
@@ -2374,7 +2408,7 @@
     white-space: nowrap;
   }
   /* Corners made of pixels, for everything that belongs to Milo's world. */
-  :is(.milo-line, .agent-says, .agent-name, .milo-stage .auto-stages li > span, .score-board li, .auto-reply) {
+  :is(.milo-line, .agent-says, .agent-name, .score-board li, .auto-reply) {
     --px: 4px;
     border-radius: 0;
     clip-path: polygon(0 calc(var(--px) * 2), var(--px) calc(var(--px) * 2), var(--px) var(--px), calc(var(--px) * 2) var(--px), calc(var(--px) * 2) 0, calc(100% - var(--px) * 2) 0, calc(100% - var(--px) * 2) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(var(--px) * 2), 100% calc(var(--px) * 2), 100% calc(100% - var(--px) * 2), calc(100% - var(--px)) calc(100% - var(--px) * 2), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - var(--px) * 2) calc(100% - var(--px)), calc(100% - var(--px) * 2) 100%, calc(var(--px) * 2) 100%, calc(var(--px) * 2) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - var(--px) * 2), 0 calc(100% - var(--px) * 2));
@@ -2596,13 +2630,6 @@
     pointer-events: none;
   }
   /* You talk: everything makes room, and only movement and opacity change. */
-  .auto-stages {
-    transition: opacity 200ms var(--out), translate 420ms var(--out);
-  }
-  .is-talking .auto-stages {
-    opacity: 0;
-    translate: 0 40px;
-  }
   .milo-stage .auto-talk {
     position: absolute;
     inset: var(--head, 84px) var(--side, 0px) 0 0;
@@ -2721,9 +2748,6 @@
     border-radius: 16px;
     background: var(--raised);
     padding: 12px 14px;
-  }
-  .auto-side .auto-stages {
-    display: none;
   }
   .auto-agent {
     display: grid;

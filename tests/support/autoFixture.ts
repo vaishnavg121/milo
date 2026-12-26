@@ -72,7 +72,8 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
   const run = () => auto.view(chatId).run as AutoRun;
   /** Wait until the run is in one of these states. */
   const until = async (...status: string[]) => {
-    for (let i = 0; i < 1500; i++) {
+    // A busy Windows computer needs its time for the real checks.
+    for (const end = Date.now() + 90_000; Date.now() < end; ) {
       if (status.includes(run()?.status)) return run();
       await new Promise((r) => setTimeout(r, 10));
     }
