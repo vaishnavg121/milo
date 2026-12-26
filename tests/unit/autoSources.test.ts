@@ -45,7 +45,8 @@ test('rows printed twice, names with a stored line break and empty sheets are me
   const kept = (list: typeof pages) => `const rows = ${JSON.stringify(list.flat().map((r) => ({ ...r, teacher: r.teacher.replace(' ', '\n') })))};`;
   assert.deepEqual(coverage(source, kept(pages)), { parts: 4, missing: [], unsure: [] });
   const lost = coverage(source, kept(pages.slice(0, 3)))!;
-  assert.ok(lost.unsure.length > 0 && [...lost.missing, ...lost.unsure].every((p) => /Page [24]/.test(p)), JSON.stringify(lost));
+  // Which of the two is gone cannot be told, so both are named.
+  assert.deepEqual(lost, { parts: 4, missing: [], unsure: ['Page 2', 'Page 4'] });
   const sheet = `## Sheet: Marks\n\n${pageRows(2).map(line).join('\n')}\n\n## Sheet: Notes\n\n(empty)`;
   assert.deepEqual(coverage(sheet, JSON.stringify(pageRows(2))), { parts: 2, missing: [], unsure: [] });
 });

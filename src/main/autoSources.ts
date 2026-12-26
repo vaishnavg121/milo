@@ -91,17 +91,23 @@ export function coverage(source: string, product: string): Coverage | null {
   if (every.length > MOST_ROWS) return { parts: rows.length, missing: [], unsure: rows.map((p) => p.name) };
   // A row that is printed on four pages has to be there four times: each entry counts for one row, and those with the fewest places choose first.
   const taken = new Set<number>();
+  // Which copy of a row is gone cannot be told, so then none of its pages is sure of it.
+  const short = new Set<string>();
+  const claimed: { page: string; key: string }[] = [];
   const there = new Map<string, number>();
   const own = new Map<string, number>();
   const add = (to: Map<string, number>, name: string) => to.set(name, (to.get(name) || 0) + 1);
-  for (const { page, at } of every.map((e) => ({ page: e.page, at: entries(e.row) })).sort((a, b) => a.at.length - b.at.length)) {
+  for (const { page, key, at } of every.map((e) => ({ page: e.page, key: e.row.join(' '), at: entries(e.row) })).sort((a, b) => a.at.length - b.at.length)) {
     if (!at.length) continue;
     add(there, page);
     const free = at.find((i) => !taken.has(i));
-    if (free === undefined) continue;
-    taken.add(free);
-    add(own, page);
+    if (free === undefined) short.add(key);
+    else {
+      taken.add(free);
+      claimed.push({ page, key });
+    }
   }
+  for (const c of claimed) if (!short.has(c.key)) add(own, c.page);
   // `share` also counts entries that belong to another page: only what is lost even then is called missing.
   const measured = told.filter((p) => p.rows.length).map((p) => ({ name: p.name, share: (there.get(p.name) || 0) / p.rows.length, sure: (own.get(p.name) || 0) / p.rows.length }));
   if (!measured.length) return null;
