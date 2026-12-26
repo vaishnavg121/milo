@@ -62,9 +62,10 @@ export async function readabilityJourney(
             .querySelector('.conversation-agent .agent-configuration')
             ?.getBoundingClientRect()
             .toJSON(),
+          // In a very low window the welcome scrolls; what counts is that its area ends above the message box.
           welcome: document
             .querySelector('.conversation-welcome')
-            ?.getBoundingClientRect()
+            ?.parentElement?.getBoundingClientRect()
             .toJSON(),
         }));
         expect(metrics.dpr).toBeCloseTo(scale * zoom, 1);

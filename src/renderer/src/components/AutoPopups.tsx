@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Check, CircleAlert, KeyRound, PartyPopper, Play, Wrench, X } from 'lucide-react';
 import type { AutoNews } from '../../../shared/auto';
 import { request } from '../state';
@@ -10,9 +10,30 @@ const STAYS = ['login', 'needs-you', 'finished'];
 const stays = (i: Item) => STAYS.includes(i.kind) && !i.team;
 type Item = AutoNews & { chatId: string; project: string; team?: boolean };
 
-/** News of Auto projects, wherever the user is in Milo. At most three at a time, newest at the bottom. */
+/** The project whose stage is on the screen: Milo himself tells its news there, so it needs no popup. */
+let watched = '';
+const watchers = new Set<() => void>();
+const watch = (id: string) => {
+  watched = id;
+  watchers.forEach((f) => f());
+};
+export function useOnStage(chatId: string) {
+  useEffect(() => {
+    watch(chatId);
+    return () => watch('');
+  }, [chatId]);
+}
+
+/**
+ * News of Milo's projects while the user is somewhere else in Milo. It has its own place in the sidebar and takes room
+ * there, so it never lies over a button. At most three at a time, newest at the bottom.
+ */
 export function AutoPopups({ open }: { open: (chatId: string, team?: boolean) => void }) {
   const [items, setItems] = useState<Item[]>([]);
+  const here = useSyncExternalStore((f) => (watchers.add(f), () => void watchers.delete(f)), () => watched);
+  useEffect(() => {
+    if (here) setItems((all) => all.filter((i) => i.team || i.chatId !== here));
+  }, [here]);
   const after = useRef(new Date().toISOString());
   useEffect(() => {
     let live = true;
@@ -22,8 +43,10 @@ export function AutoPopups({ open }: { open: (chatId: string, team?: boolean) =>
       const fresh = found.flatMap((f) => f.items.map((n) => ({ ...n, chatId: f.chatId, project: f.title, team: f.team }))).sort((a, b) => a.at.localeCompare(b.at));
       if (!live || !fresh.length) return;
       after.current = fresh.at(-1)!.at;
+      const unseen = fresh.filter((f) => f.team || f.chatId !== watched);
+      if (!unseen.length) return;
       setItems((all) => {
-        const next = [...all.filter((i) => !fresh.some((f) => f.chatId === i.chatId && !f.team && STAYS.includes(f.kind) && f.kind === i.kind)), ...fresh];
+        const next = [...all.filter((i) => !unseen.some((f) => f.chatId === i.chatId && !f.team && STAYS.includes(f.kind) && f.kind === i.kind)), ...unseen];
         return [...next.filter(stays).slice(-2), ...next.filter((i) => !stays(i)).slice(-2)].sort((a, b) => a.at.localeCompare(b.at)).slice(-3);
       });
     };
@@ -51,7 +74,7 @@ function Popup({ item, close, open }: { item: Item; close: () => void; open: () 
   return (
     <article className={`auto-popup is-${item.kind}`} onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)}>
       <Icon size={16} aria-hidden="true" />
-      <button type="button" className="auto-popup-body" onClick={open} title={`Open ${item.project}`}>
+      <button type="button" className="auto-popup-body" onClick={open} title={`${WORD[item.kind] ? `${WORD[item.kind]}: ` : ''}${item.title}. Open ${item.project}`}>
         <strong>{WORD[item.kind] ? `${WORD[item.kind]}: ` : ''}{item.title}</strong>
         {item.text && item.kind !== 'start' && <span>{item.text}</span>}
       </button>

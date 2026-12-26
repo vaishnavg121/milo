@@ -23,13 +23,15 @@ import { IconButton, Button, Dialog } from './ui';
 import { request, useMilo, type Route } from '../state';
 
 type Props = {
+  /** What happened in projects that are not on the screen. */
+  news?: React.ReactNode;
   route: Route;
   navigate: (route: Route) => void;
   newChat: () => void;
   search: () => void;
   openSidebarSettings?:()=>void;
 };
-export function Shell({ route, navigate, newChat, search, openSidebarSettings }: Props) {
+export function Shell({ route, navigate, newChat, search, openSidebarSettings, news }: Props) {
   const { data, info, refresh, attempt } = useMilo(),
     mode =
       data.preferences.sidebarMode ||
@@ -426,6 +428,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings }:
         ))}
         {!recent.length && <p className="sidebar-hint">Your conversations appear here.</p>}
       </div>
+      {news}
       <div className="sidebar-bottom">
         <button
           className="nav-item"

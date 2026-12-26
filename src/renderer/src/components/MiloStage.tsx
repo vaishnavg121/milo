@@ -1,16 +1,24 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Check } from 'lucide-react';
 import type { AutoRun, AutoView } from '../../../shared/auto';
-import { ART, Landscape, groundAt } from '../mascot/Landscape';
-import { Milo, isStill, useMoment, type Move } from '../mascot/Milo';
+import { standOf, stepsOf, waitFor, whyWaits } from '../../../shared/autoProgress';
+import { ART, Landscape, groundAt, type World } from '../mascot/Landscape';
+import { Milo, isStill } from '../mascot/Milo';
+import { useActor, type Lasting, type Short } from '../mascot/reactions';
 import { HEIGHT, WIDTH } from '../mascot/sprite';
-import { AgentLogo } from './AgentLogo';
+import { newsOf, sceneOf, scoresOf, visit, type Scene } from '../mascot/story';
+import { ROBOT, Robot, type RobotRole } from '../mascot/Robot';
+import { PixelIcon } from '../mascot/PixelIcon';
 
-export type Job = { id: string; runtime: string; who: string; title: string; doing: string; back: boolean; chatId: string };
+export type Job = { id: string; runtime: string; who: string; title: string; doing: string; role: RobotRole; chatId: string };
 type Place = { x: number; y: number };
-type Size = { w: number; h: number; seat: Place };
+type Size = { w: number; h: number; seat: Place; wide: boolean };
 
-const CARD = { w: 262, h: 122, small: 0.8, top: 92 };
+const SCENE_MS = 4200;
+const VISIT_MS = 5200;
+/** The column at the side that says what is happening. Narrower stages have the row of pills above them instead. */
+const SIDE = 292;
+const WIDE = 940;
 /** Below this the landscape would only be in the way, so the conversation has the room to itself. */
 const ROOM = { w: 620, h: 400 };
 
@@ -21,56 +29,92 @@ function stagesOf(run: AutoRun) {
   return { names, at: Math.max(0, names.indexOf(now)) };
 }
 
+/** The place where this part of the work happens. */
+function worldOf(run: AutoRun, view: AutoView, way: number, talking: boolean, inset: number): World {
+  const built = run.steps.filter((s) => s.kind === 'build' && s.status !== 'replaced');
+  const done = built.filter((s) => s.status === 'done').length;
+  return {
+    place: run.status === 'finished' ? 'ready' : ({ discuss: 'camp', plan: 'board', work: 'site', check: 'lab', review: 'lab', polish: 'paint', test: 'lab', finish: 'ready' } as const)[run.phase],
+    way,
+    floors: { done: run.status === 'finished' ? built.length : done, working: run.status === 'working' ? built.filter((s) => s.status === 'working').length : 0, total: built.length },
+    weather: run.status === 'waiting' ? 'rain' : ['paused', 'stopped'].includes(run.status) ? 'night' : 'clear',
+    talking,
+    inset,
+    lively: run.status === 'working' && (view.live.length > 0 || view.checking.length > 0),
+  };
+}
+
 /** What Milo does, from what the project really does. */
-function moveOf(run: AutoRun, view: AutoView): Move {
-  if (run.status === 'finished') return 'idle';
-  if (run.status === 'needs-you') return 'ask';
-  if (run.status !== 'working') return 'sleep';
-  if (view.checking.length) return 'test';
-  return ({ discuss: 'think', plan: 'plan', work: view.live.length ? 'deliver' : 'build', check: 'test', review: 'think', polish: 'plan', test: 'test', finish: 'run' } as const)[run.phase];
+function partOf(run: AutoRun, view: AutoView): Lasting {
+  if (run.status === 'finished') return 'ready';
+  if (run.status === 'needs-you') return 'asking';
+  if (run.status !== 'working') return 'sleeping';
+  if (view.checking.length) return 'testing';
+  return ({ discuss: 'thinking', plan: 'planning', work: view.live.length ? 'handing' : 'judging', check: 'testing', review: 'thinking', polish: 'planning', test: 'testing', finish: 'answering' } as const)[run.phase];
 }
 /** The same in his own words. */
-function lineOf(run: AutoRun, view: AutoView, fresh: Job | null) {
+function lineOf(run: AutoRun, view: AutoView) {
   if (run.status === 'finished') return 'It is ready! Try it, and tell me what should change.';
   if (run.status === 'needs-you') return 'I need you for this one.';
   if (run.status === 'waiting') return run.until ? `We go on at ${new Date(run.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. I will wait here.` : 'I am waiting. We go on as soon as we can.';
   if (run.status === 'paused') return 'Taking a nap. Press Continue when you are ready.';
   if (run.status === 'stopped') return 'We stopped here. Write to me to go on.';
-  if (fresh) return `${fresh.who}, “${fresh.title}” is yours.`;
   if (view.checking.length) return 'I am running the checks myself.';
   const n = view.live.length;
+  if (n === 1 && run.phase === 'work') {
+    const [l] = view.live;
+    const name = l.who.replace(/ \([a-z]+\)$/, '');
+    const step = run.steps.find((s) => s.id === l.stepId) || run.steps.find((s) => s.phase === 'review' && s.status === 'working');
+    if (step) return l.role === 'lead' ? `${name} looks at what came back for “${step.title}”.` : `${name} is ${l.role === 'tester' ? 'testing' : 'building'} “${step.title}”.`;
+  }
+  // Between two turns the step is still named: what came back, or who gets it.
+  const next = n ? undefined : run.steps.find((s) => s.status === 'working' && !s.held && !s.mine);
+  if (next && run.phase === 'work') {
+    if (next.phase === 'review') return `Let me see what came back for “${next.title}”.`;
+    const last = next.attempts.at(-1);
+    return last && !last.endedAt && last.pick ? `${last.pick.modelName || last.pick.model} gets “${next.title}”.` : `Who does “${next.title}” best? Let me choose.`;
+  }
   return {
-    discuss: 'Let me think about your project.', plan: 'The plan is being written.', work: n > 1 ? `${n} agents are building at the same time.` : n ? 'One agent is building.' : 'I am getting the next piece ready.',
+    discuss: 'Let me think about your project.', plan: 'The plan is being written.', work: n > 1 ? `${n} agents work at the same time.` : n ? 'One agent is at work.' : 'I am getting the next piece ready.',
     check: 'I am running the checks myself.', review: 'We are looking at what came back.', polish: 'Now a look at the whole thing.', test: 'Now everything gets tried out.', finish: 'Almost there.',
   }[run.phase];
 }
 
-/** Points along a curve from Milo to a card, for a parcel to travel. */
-const curve = (from: Place, to: Place) => {
-  const bend = { x: (from.x + to.x) / 2, y: to.y + 60 };
-  const at = (t: number) => ({ x: (1 - t) ** 2 * from.x + 2 * t * (1 - t) * bend.x + t ** 2 * to.x, y: (1 - t) ** 2 * from.y + 2 * t * (1 - t) * bend.y + t ** 2 * to.y });
-  return { path: `M${from.x} ${from.y}Q${bend.x} ${bend.y} ${to.x} ${to.y}`, points: Array.from({ length: 11 }, (_, i) => at(i / 10)) };
-};
-function Parcel({ points, back, delay, tint }: { points: Place[]; back: boolean; delay: number; tint: boolean }) {
-  const el = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (isStill()) return;
-    const way = (back ? [...points].reverse() : points).map((p, i) => ({ transform: `translate(${p.x - 13}px, ${p.y - 9}px)`, opacity: i === 0 || i === points.length - 1 ? 0 : 1 }));
-    const trip = el.current!.animate(way, { duration: 3200, delay, iterations: Infinity });
-    return () => trip.cancel();
-  }, [points[0].x, points[0].y, points[10].x, points[10].y, back]);
-  return <span ref={el} className={`parcel${tint ? ' is-second' : ''}`} />;
+/** Why it happens, and what depends on it. */
+function whyOf(run: AutoRun, view: AutoView) {
+  if (run.status !== 'working' || run.phase !== 'work') return '';
+  const [now, ...others] = stepsOf(run).filter((s) => s.status === 'working' && !s.held && !s.mine);
+  if (!now) return '';
+  if (others.length) return 'They need nothing of each other, so they are built side by side.';
+  if (view.live.some((l) => l.role === 'lead') || now.phase === 'review') return ['A step only counts when the primary agent agrees.', waitFor(run, now)].filter(Boolean).join(' ');
+  const tries = now.attempts.filter((a) => !a.interrupted).length;
+  return [tries > 1 ? `This is attempt ${tries}: the last one was not good enough yet.` : '', waitFor(run, now)].filter(Boolean).join(' ');
+}
+
+const HOP_PX = 110;
+/** From place to place in hops, as a small dinosaur goes. */
+function hops(from: number, to: number, y: number): Keyframe[] {
+  const n = Math.max(1, Math.min(6, Math.round(Math.abs(to - from) / HOP_PX)));
+  const frames: Keyframe[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = (part: number) => from + ((to - from) * (i + part)) / n;
+    frames.push({ transform: `translate(${x(0)}px, ${y}px)`, offset: i / n, easing: 'ease-out' }, { transform: `translate(${x(0.5)}px, ${y - 38}px)`, offset: (i + 0.5) / n, easing: 'ease-in' });
+  }
+  return [...frames, { transform: `translate(${to}px, ${y}px)`, offset: 1 }];
 }
 
 /**
  * Milo at work. He walks along the stages and hands the agents their work; `talking` makes room for the conversation,
  * and he sits on the message box meanwhile. docs/architecture/UI_REDESIGN.md has the rules and the edge cases.
  */
-export function MiloStage({ run, view, jobs, talking, typing, busy, composer, onRoom, open, head, children }: { run: AutoRun; view: AutoView; jobs: Job[]; talking: boolean; typing: number; busy: boolean; composer: RefObject<HTMLElement | null>; onRoom: (enough: boolean) => void; open: (chatId: string) => void; head: ReactNode; children: ReactNode }) {
+export function MiloStage({ run, view, jobs, talking, typing, busy, composer, onRoom, open, team, head, children }: { run: AutoRun; view: AutoView; jobs: Job[]; talking: boolean; typing: { n: number; what: Short }; busy: boolean; composer: RefObject<HTMLElement | null>; onRoom: (enough: boolean, wide: boolean) => void; /** Everyone at work, for the column at the side. */ team: ReactNode; open: (chatId: string) => void; head: ReactNode; children: ReactNode }) {
   const stage = useRef<HTMLElement>(null);
   const milo = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<Size | null>(null);
-  const [moment, play] = useMoment();
+  const reacting = useRef<(what: Short) => void>(() => {});
+  const [walking, setWalking] = useState(false);
+  const stroll = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(stroll.current), []);
   const art = size && size.h < 520 ? 4 : ART;
   const [bodyW, bodyH] = [WIDTH * art, HEIGHT * art];
 
@@ -79,10 +123,12 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
       const s = stage.current?.getBoundingClientRect();
       const c = composer.current?.querySelector('form')?.getBoundingClientRect();
       if (!s?.width || !c) return;
-      onRoom(s.width >= ROOM.w && s.height >= ROOM.h);
+      const enough = s.width >= ROOM.w && s.height >= ROOM.h;
+      const wide = enough && s.width >= WIDE;
+      onRoom(enough, wide);
       setSize((now) => {
-        const next = { w: Math.round(s.width), h: Math.round(s.height), seat: { x: Math.round(c.right - s.left - 40), y: Math.round(c.top - s.top + 4) } };
-        return now && now.w === next.w && now.h === next.h && now.seat.x === next.seat.x && now.seat.y === next.seat.y ? now : next;
+        const next = { w: Math.round(s.width), h: Math.round(s.height), wide, seat: wide ? { x: Math.round(s.width - 40), y: Math.round(c.bottom - s.top) } : { x: Math.round(c.right - s.left - 40), y: Math.round(c.top - s.top + 4) } };
+        return now && now.w === next.w && now.h === next.h && now.seat.x === next.seat.x && now.seat.y === next.seat.y && now.wide === wide ? now : next;
       });
     };
     measure();
@@ -93,43 +139,82 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
     return () => watch.disconnect();
   }, []);
 
-  // Someone new at work: Milo names them for a moment, and brings the card over.
-  const known = useRef(new Set(jobs.map((j) => j.id)));
-  const [fresh, setFresh] = useState<Job | null>(null);
+  // What just happened comes first, one scene after another; in between he looks in on everyone at work.
+  const seen = useRef(run.log.length);
+  const queue = useRef<Scene[]>([]);
+  const [scene, setScene] = useState<Scene | null>(null);
+  const round = useRef(0);
+  const latest = useRef({ run, view });
+  latest.current = { run, view };
+  const acting = run.status === 'working' && !talking;
   useEffect(() => {
-    const arrived = jobs.find((j) => !known.current.has(j.id));
-    known.current = new Set(jobs.map((j) => j.id));
-    if (arrived) setFresh(arrived);
-  }, [jobs.map((j) => j.id).join()]);
+    // The log is cut at its old end now and then.
+    const news = run.log.slice(Math.min(seen.current, run.log.length)).map((l) => sceneOf(l, run)).filter((x): x is Scene => Boolean(x));
+    seen.current = run.log.length;
+    // A long line of news would be old by the time it is told.
+    queue.current = [...queue.current, ...news].slice(-4);
+  }, [run.log.length, run.log.at(-1)?.text]);
   useEffect(() => {
-    if (!fresh) return;
-    const t = setTimeout(() => setFresh(null), 7000);
+    if (!acting) return setScene(null);
+    let t: ReturnType<typeof setTimeout>;
+    let quiet = 0;
+    const next = () => {
+      const news = queue.current.shift();
+      const { run, view } = latest.current;
+      // He stays with the project for a moment before he goes round again.
+      const now = news || (++quiet % 2 ? null : visit(run, view, round.current++));
+      setScene(now);
+      if (now?.react) reacting.current(now.react);
+      t = setTimeout(next, news ? SCENE_MS : now ? VISIT_MS : queue.current.length ? 200 : 2600);
+    };
+    t = setTimeout(next, 400);
     return () => clearTimeout(t);
-  }, [fresh?.id]);
+  }, [acting]);
+  const scores = scoresOf(run.log);
+  const scoring = run.status === 'working' && scores.length > 0 && (!run.lead || view.live.some((l) => l.role === 'tryout'));
+  const { names, at } = stagesOf(run);
+  const [act, react] = useActor(talking && run.status === 'working' ? (busy ? 'thinking' : 'talking') : talking && busy ? 'thinking' : scene?.part || partOf(run, view));
+  reacting.current = react;
   const was = useRef(run.status);
   useEffect(() => {
-    if (run.status === 'finished' && was.current !== 'finished') play('yay', 4000);
+    if (was.current !== run.status) {
+      if (run.status === 'finished') react('done');
+      else if (run.status === 'stopped' || run.status === 'paused') react('stopped');
+      else if (run.status === 'needs-you' && !run.awaiting) react('failed');
+      else if (run.status === 'working') react('awake');
+    }
     was.current = run.status;
   }, [run.status]);
   useEffect(() => {
-    if (typing) play('typing', 900);
-  }, [typing]);
-
-  const { names, at } = stagesOf(run);
+    if (typing.n) react(typing.what);
+  }, [typing.n]);
   const ground = size ? groundAt(size.h) : 0;
-  const spot = size ? (size.w / names.length) * (at + 0.5) : 0;
-  const home = { x: Math.min(Math.max(spot - bodyW / 2, 12), Math.max(12, (size?.w || 0) - bodyW - 12)), y: ground - bodyH + art * 2 };
+  const inset = size?.wide ? SIDE : 0;
+  const free = (size?.w || 0) - inset;
+  const spot = (free / names.length) * (at + 0.5);
+  const clampX = (x: number) => Math.min(Math.max(x, 12), Math.max(12, free - bodyW - 12));
+  const home = { x: clampX(spot - bodyW / 2), y: ground - bodyH + art * 2 };
+  // The agents stand between the place of work and the house. Who finds no room there is still named at the side.
+  const robotW = ROBOT.width * art;
+  const right = free - (run.steps.some((s) => s.kind === 'build') ? 250 : 40);
+  const left = Math.max(30, Math.min(free < 860 ? 30 : 300, right - jobs.length * (robotW + 44)));
+  const shown = jobs.slice(0, Math.max(0, Math.floor((right - left) / (robotW + 14))));
+  const robots = shown.map((job, i) => ({ job, x: left + ((right - left) / shown.length) * (i + 0.5) - robotW / 2 + bodyW * 0.3, y: ground - ROBOT.height * art + art * 2 }));
+  // He stands at the left of the one he talks to.
+  const visited = scene?.at ? robots.find((r) => r.job.chatId === scene.at) : undefined;
+  const post = visited ? { x: clampX(visited.x - bodyW * 0.9), y: home.y } : robots.length ? { x: clampX(robots[0].x - bodyW * 1.15), y: home.y } : home;
   const seat = size ? { x: size.seat.x - bodyW, y: size.seat.y - bodyH } : home;
-  const to = talking ? seat : home;
+  const to = talking ? seat : post;
 
   // Every way he goes starts from where he is, so typing again on the way back simply turns him round.
-  const settled = useRef<{ talking: boolean; at: number } | null>(null);
+  const settled = useRef<{ talking: boolean; post: string } | null>(null);
+  const spotName = `${at}/${visited?.job.id || ''}`;
   useLayoutEffect(() => {
     const el = milo.current;
     if (!el || !size) return;
     const from = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-    const moved = settled.current && (settled.current.talking !== talking || settled.current.at !== at);
-    settled.current = { talking, at };
+    const moved = settled.current && (settled.current.talking !== talking || settled.current.post !== spotName);
+    settled.current = { talking, post: spotName };
     el.getAnimations().forEach((a) => a.cancel());
     el.style.transform = `translate(${to.x}px, ${to.y}px)`;
     if (!moved || isStill()) return;
@@ -137,7 +222,7 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
     const jump = Math.min(from.f, to.y) - (Math.abs(to.y - from.f) > 20 ? 34 : 0);
     const flat = Math.abs(to.y - from.f) < 20;
     const steps = flat
-      ? [{ transform: `translate(${from.e}px, ${from.f}px)` }, { transform: `translate(${to.x}px, ${to.y}px)` }]
+      ? hops(from.e, to.x, to.y)
       : [
           { transform: `translate(${from.e}px, ${from.f}px)`, easing: 'ease-in' },
           { transform: `translate(${from.e + dx * (talking ? 0.55 : 0.2)}px, ${from.f}px)`, offset: talking ? 0.45 : 0.12, easing: 'ease-out' },
@@ -145,73 +230,73 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
           { transform: `translate(${from.e + dx * (talking ? 1 : 0.6)}px, ${to.y}px)`, offset: talking ? 0.98 : 0.68, easing: 'ease-out' },
           { transform: `translate(${to.x}px, ${to.y}px)` },
         ];
-    const ms = flat ? 900 : talking ? 560 : 680;
-    play('run', ms);
-    el.animate(steps, { duration: ms, easing: flat ? 'ease-in-out' : 'linear' });
-  }, [talking, at, to.x, to.y]);
-  // A jump for every new card.
-  useEffect(() => {
-    const el = milo.current;
-    if (!fresh || talking || !el || isStill() || el.getAnimations().length) return;
-    const p = (y: number) => ({ transform: `translate(${home.x}px, ${home.y - y}px)` });
-    el.animate([{ ...p(0), easing: 'ease-out' }, { ...p(44), easing: 'ease-in' }, { ...p(0), easing: 'ease-out' }, { ...p(16), easing: 'ease-in' }, p(0)], { duration: 760 });
-  }, [fresh?.id]);
+    const ms = flat ? Math.min(1500, 260 * Math.max(1, Math.round(Math.abs(dx) / HOP_PX))) : talking ? 560 : 680;
+    setWalking(true);
+    clearTimeout(stroll.current);
+    stroll.current = setTimeout(() => setWalking(false), ms);
+    el.animate(steps, { duration: ms, easing: 'linear' });
+  }, [talking, spotName, to.x, to.y]);
+  const { move, look } = walking ? { move: 'run' as const, look: act.look } : act;
+  const line = scene?.line || lineOf(run, view);
+  const why = scene ? scene.why : whyOf(run, view);
 
-  const base = moveOf(run, view);
-  const move: Move = talking ? (moment || (busy ? 'think' : run.status === 'needs-you' ? 'ask' : run.status === 'working' ? 'talk' : 'idle')) : moment || base;
-  const line = lineOf(run, view, fresh);
-
-  // Cards only where they have room; every agent has its pill above in any case.
-  const shown = size && jobs.length <= 4 ? jobs : [];
-  const space = size ? size.w - 56 : 0;
-  const width = Math.min(CARD.w, (space - (shown.length - 1) * 18) / Math.max(1, shown.length));
-  const fits = size && width >= 186 && ground > 330 ? shown : [];
-  const cards = fits.map((job, i) => {
-    const x = 28 + (fits.length === 1 ? (space - width) * (spot > (size!.w / 2) ? 0.2 : 0.75) : (i * (space - width)) / (fits.length - 1));
-    const low = fits.length > 1 && i % 2 ? 0 : 1;
-    const y = CARD.top + 8 + Math.min(74, Math.max(0, ground - bodyH - 330)) * (fits.length > 1 ? (i === fits.length - 1 ? 1 : low * 0.25) : 0.5);
-    const row = fits.length * width * CARD.small + (fits.length - 1) * 12;
-    const small = { x: (size!.w - row) / 2 + i * (width * CARD.small + 12), y: 82 };
-    return { job, x, y, small, ...curve({ x: spot + 20, y: home.y - 6 }, { x: x + width / 2, y: y + CARD.h + 4 }) };
-  });
-  const travels = run.status === 'working' && !talking;
-  const bubble = size && { left: Math.min(Math.max(spot + bodyW / 2 + 6, 16), size.w - 296), top: Math.max(home.y - 4, 90) };
-  const flip = size && spot + bodyW / 2 + 6 > size.w - 296;
+  const mouth = post.x + bodyW * 0.72;
+  // Above his head, and to the left of an agent, so that both can speak.
+  const flip = visited ? post.x > 120 : mouth > free - 300;
+  // His bubble clears the names over their heads.
+  const above = { bottom: (size?.h || 0) - post.y + (robots.length ? 34 : -2 * art) };
+  const news = newsOf(run.log);
+  const steps = stepsOf(run);
+  const waiting = run.status === 'finished' ? [] : steps.filter((s) => s.status === 'waiting' || (s.status === 'working' && (s.held || s.mine)));
 
   return (
-    <section ref={stage} className={`milo-stage${talking ? ' is-talking' : ''}${cards.length ? ' has-cards' : ''}`} aria-label="Milo at work">
-      <Landscape moving={travels && ['run', 'deliver'].includes(move)} />
-      {travels && cards.length > 0 && (
-        <svg className="paths" aria-hidden="true">
-          {cards.map((c) => <path key={c.job.id} d={c.path} />)}
-        </svg>
-      )}
-      {travels && cards.map((c, i) => [0, 1].map((n) => <Parcel key={`${c.job.id}${n}`} points={c.points} back={c.job.back} delay={-n * 1600 - i * 900} tint={i % 2 === 1} />))}
+    <section ref={stage} className={`milo-stage${talking ? ' is-talking' : ''}${size?.wide ? ' is-wide' : ''}`} style={{ '--side': `${inset}px` } as React.CSSProperties} aria-label="Milo at work">
+      <Landscape world={worldOf(run, view, run.status === 'finished' ? 1 : at / Math.max(1, names.length - 1), talking, inset)} stage={stage} />
       {head}
-      {cards.map((c, i) => (
-        // The same agents stand in the row of pills, with everything one can do; this is their picture.
-        <div
-          key={c.job.id} className="job" aria-hidden="true" title="Open its conversation" onClick={() => open(c.job.chatId)}
-          style={{ left: c.x, top: c.y, width, '--tx': `${c.small.x - c.x}px`, '--ty': `${c.small.y - c.y}px`, '--i': i } as React.CSSProperties}
-        >
-          <div>
-            <AgentLogo runtime={c.job.runtime} model={c.job.who} size={34} busy />
-            <span><b>{c.job.title}</b><small>{c.job.who}</small></span>
-          </div>
-          <p>{c.job.doing}</p>
-          <i className="wave" />
+      {robots.map((r) => (
+        // The same agents stand at the side with everything one can do; these are their pictures.
+        <div key={r.job.id} className={`stage-agent${visited?.job.id === r.job.id ? ' is-visited' : ''}`} aria-hidden="true" title={`${r.job.who}: open its conversation`} onClick={() => open(r.job.chatId)} style={{ left: r.x, top: r.y }}>
+          {visited?.job.id === r.job.id && scene?.reply ? <p key={scene.id} className="agent-says">{scene.reply}</p> : <span className="agent-name">{r.job.who.split(' ')[0]}</span>}
+          <Robot runtime={r.job.runtime} model={r.job.who} role={r.job.role} busy size={art} greeted={visited?.job.id === r.job.id} />
         </div>
       ))}
-      <ol className="auto-stages" aria-label="Stages" style={{ top: ground + 34 }}>
+      {size?.wide && (
+        <aside className="milo-side" aria-label="What is happening">
+          <h3>Happening now</h3>
+          {team}
+          {!jobs.length && !view.checking.length && <p className="side-quiet">{lineOf(run, view)}</p>}
+          {scoring && (
+            <section className="score-board" aria-label="Scores of the small tests">
+              <h3>Who is good at what?</h3>
+              <ol>{scores.slice(0, 5).map((s) => <li key={s.name} title={s.name}><span>{s.name}</span><i style={{ width: `${s.points}%` }} /><b>{s.points}</b></li>)}</ol>
+            </section>
+          )}
+          {!scoring && steps.length > 0 && run.status !== 'finished' && (
+            <section className="side-steps" aria-label="Progress of the steps">
+              <h3>{standOf(run)}</h3>
+              <ol className="step-blocks" aria-hidden="true">{steps.map((s) => <li key={s.id} className={`is-${s.status}`} title={s.title} />)}</ol>
+              {waiting.length > 0 && <ul>{waiting.slice(0, 3).map((s) => <li key={s.id}><b>{s.title}</b> {whyWaits(run, s)}</li>)}</ul>}
+              {waiting.length > 3 && <small>and {waiting.length - 3} more</small>}
+            </section>
+          )}
+          {news.length > 0 && !scoring && size.h > 560 && (
+            <>
+              <h3>Just before</h3>
+              <ol className="side-news">{news.slice(0, waiting.length ? 2 : 4).map((n) => <li key={`${n.at}${n.text}`}>{n.text}</li>)}</ol>
+            </>
+          )}
+        </aside>
+      )}
+      <ol className="auto-stages" aria-label="Stages" style={{ top: ground + 34, right: inset }}>
         {names.map((n, i) => (
           <li key={n} className={i < at || run.status === 'finished' ? 'is-done' : i === at ? 'is-now' : ''} aria-current={i === at ? 'step' : undefined}>
-            <span>{(i < at || run.status === 'finished') && <Check size={14} aria-hidden="true" />}{n}</span>
+            <span>{i < at || run.status === 'finished' ? <Check size={14} aria-hidden="true" /> : <PixelIcon name={n} size={16} />}{n}</span>
           </li>
         ))}
       </ol>
-      {bubble && !talking && <p key={line} className={`milo-line${flip ? ' is-left' : ''}`} style={flip ? { right: size.w - spot + bodyW / 2 + 6, top: bubble.top } : bubble}>{line}</p>}
+      {size && !talking && <p key={line} className={`milo-line${flip ? ' is-left' : ''}`} style={flip ? { right: Math.min(size.w - mouth, size.w - 296), ...above } : { left: mouth - 24, ...above }}>{line}{why && <small>{why}</small>}</p>}
       {children}
-      <div ref={milo} className="milo-walker"><Milo size={art} move={move} /></div>
+      <div ref={milo} className="milo-walker"><Milo size={art} move={move} look={look} /></div>
     </section>
   );
 }

@@ -106,7 +106,8 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await expect(builder.getByRole('button', { name: 'Pause step' })).toBeHidden();
     await builder.hover();
     await expect(builder.getByRole('button', { name: 'Pause step' })).toBeVisible();
-    await expect(page.locator('.auto-popup').first()).toBeVisible();
+    // Milo tells this project's news on his stage, so no popup says it again.
+    await expect(page.locator('.auto-popup')).toHaveCount(0);
     await builder.getByRole('button', { name: 'Guide' }).click();
     await expect(builder.getByRole('textbox')).toBeFocused();
     await builder.getByRole('textbox').press('Escape');
@@ -231,8 +232,8 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     // One agent's own conversation, and back.
     await page.getByRole('button', { name: 'Progress', exact: true }).click();
     await side.getByRole('button', { name: 'Open', exact: true }).last().click();
-    await expect(page.getByText('One agent’s conversation in a Milo project.')).toBeVisible();
-    await page.getByRole('button', { name: 'Back to the project' }).click();
+    await expect(page.getByText('This agent works for Milo.', { exact: false })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to Milo' }).click();
     await expect(status).toContainText('Finished');
     await expect(page.getByText(/^Auto · /)).toHaveCount(0);
 

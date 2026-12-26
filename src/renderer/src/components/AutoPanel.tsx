@@ -1,16 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Circle, CircleAlert, GitCommitHorizontal, Globe, ListChecks, LoaderCircle, MessagesSquare, Minus, Pause, Play, Square, X, Zap } from 'lucide-react';
+import { Check, Circle, CircleAlert, Gauge, GitCommitHorizontal, Globe, Layers, ListChecks, LoaderCircle, MessagesSquare, Minus, Package, Pause, Play, SlidersHorizontal, Square, Users, X, Zap } from 'lucide-react';
 import { AUTO_AGENTS, AUTO_BUDGET, autoLabel, type AutoAgent, type AutoPick, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
 import type { Message } from '../../../shared/contracts';
 import type { CliRoute } from '../../../shared/runtimes';
 import { request, useMilo } from '../state';
 import { AttachmentTray, dropped, pasted } from './AttachmentTray';
 import { LiveBoard, Logins, Usage } from './AutoLive';
+import { standOf, stepsOf, timeIn, timeOn } from '../../../shared/autoProgress';
+import { ProjectClock } from './ProjectClock';
+import { useOnStage } from './AutoPopups';
+import { AutoControls } from './AutoControls';
 import { AutoTextarea } from './AutoTextarea';
 import { ConversationMessage } from './ConversationMessage';
 import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
 import { Button, Dialog, IconButton } from './ui';
-import { Milo, useMoment } from '../mascot/Milo';
+import { Milo } from '../mascot/Milo';
+import { readTyping, useActor, type Short } from '../mascot/reactions';
 import { MiloStage, type Job } from './MiloStage';
 import { AgentLogo } from './AgentLogo';
 
@@ -71,6 +76,7 @@ const TITLE: Record<AutoRun['phase'], string> = { discuss: 'Your project', plan:
 export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId: string; auto: AutoControl; messages: Message[]; openChat: (id: string) => void; reload: () => Promise<void> }) {
   const { data } = useMilo();
   const { view } = auto;
+  useOnStage(chatId);
   const run = view?.run || null;
   const [text, setText] = useState('');
   const [asking, setAsking] = useState(false);
@@ -78,12 +84,19 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState(false);
+  const [side, setSide] = useState<'progress' | 'controls' | null>(null);
+  const [answers, setAnswers] = useState<Answers>(() => kept() || USUAL);
+  const choose = (next: Partial<Answers>) => {
+    const all = { ...answers, ...next };
+    setAnswers(all);
+    localStorage.setItem(KEPT, JSON.stringify(all));
+  };
   /** The conversation has the stage: because the user writes (`warm`), asked for it (`held`), or Milo needs an answer. */
   const [warm, setWarm] = useState(false);
   const [held, setHeld] = useState(false);
   const [room, setRoom] = useState(true);
-  const [typing, setTyping] = useState(0);
+  const [wide, setWide] = useState(true);
+  const [typing, setTyping] = useState<{ n: number; what: Short }>({ n: 0, what: 'typing' });
   const back = useRef<ReturnType<typeof setTimeout>>(undefined);
   const linger = useRef(900);
   const talk = useRef<HTMLDivElement>(null);
@@ -132,7 +145,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   }, [messages.length, run?.awaiting, run?.status, talking]);
   // What needs reading is in the conversation.
   useEffect(() => {
-    if (run?.awaiting || run?.status === 'finished' || run?.status === 'needs-you') setProgress(false);
+    if (run?.awaiting || run?.status === 'finished' || run?.status === 'needs-you') setSide((now) => (now === 'progress' ? null : now));
   }, [run?.awaiting, run?.status]);
   // The first time the project has a page, Milo's browser shows it next to the conversation.
   const hadPage = useRef<boolean | null>(null);
@@ -203,6 +216,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     });
     if (!sent) return;
     setAsking(false);
+    setTyping((t) => ({ n: t.n + 1, what: 'send' }));
     // The message stays in view for a moment before the work comes back.
     linger.current = 3500;
     window.dispatchEvent(new Event('milo:attachments'));
@@ -223,8 +237,9 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         aria-label={run ? 'Message to Milo' : 'Project statement'}
         value={text}
         onChange={(e) => {
-          setText(e.target.value);
-          setTyping((n) => n + 1);
+          const now = e.target.value;
+          setText(now);
+          setTyping((t) => ({ n: t.n + 1, what: readTyping(text, now) }));
         }}
         placeholder={
           !run
@@ -270,19 +285,21 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           <h2>What are we building?</h2>
           <p>Tell me the idea. I plan it, hand the work to your agents, check it and show you the result.</p>
           {composer}
+          <StartOptions a={answers} set={choose} hasOpenCode={hasOpenCode} />
           {error && !asking && <p className="inline-error" role="alert">{error}</p>}
           {agents}
         </div>
-        {asking && <StartQuestions hasOpenCode={hasOpenCode} busy={busy} error={error} chooseFolder={() => void chooseFolder()} close={() => setAsking(false)} start={(a) => void send(a)} />}
+        {asking && <StartQuestions a={answers} set={choose} hasOpenCode={hasOpenCode} busy={busy} error={error} chooseFolder={() => void chooseFolder()} close={() => setAsking(false)} start={(a) => void send(a)} />}
       </div>
     );
   const stepOf = (id: string | null) => run.steps.find((s) => s.id === id);
   const jobs: Job[] =
     run.status !== 'working' ? [] : view.live.filter((l) => l.role !== 'worker' || !(stepOf(l.stepId)?.held || stepOf(l.stepId)?.mine)).map((l) => ({
-      id: `${l.chatId}${l.stepId || ''}`, runtime: l.runtime, who: l.who, title: l.role === 'tryout' ? 'A small test' : stepOf(l.stepId)?.title || TITLE[run.phase], doing: l.doing || 'Thinking', back: l.role !== 'worker', chatId: l.chatId,
+      id: `${l.chatId}${l.stepId || ''}`, runtime: l.runtime, who: l.who, title: l.role === 'tryout' ? 'A small test' : stepOf(l.stepId)?.title || TITLE[run.phase], doing: l.doing || 'Thinking', role: l.role, chatId: l.chatId,
     }));
   const waits = run.steps.filter((s) => s.kind === 'build' && s.status === 'waiting').length;
   const phase = run.phase === 'work' && jobs.length ? `${jobs.length === 1 ? 'One agent' : `${jobs.length} agents`} at work${waits ? `, ${waits} piece${waits === 1 ? '' : 's'} waiting` : ''}` : PHASE[run.phase];
+  const building = stepsOf(run).filter((s) => s.status === 'working');
   const head = (
     <div className={`auto-status is-${run.status}`} role="status">
       <div>
@@ -291,16 +308,22 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           {run.status === 'working' ? phase : run.note}
           {run.status === 'waiting' && run.until && <small>{` Next try ${day(run.until)}. Keep Milo open.`}</small>}
         </span>
+        <span className="auto-clock">
+          {standOf(run) && <b>{standOf(run)}</b>}
+          <span title="Since the project started, pauses included">Total <ProjectClock time={(now) => timeIn(run, now)} runs={!['finished', 'stopped'].includes(run.status)} /></span>
+          {building.length === 1 && timeOn(building[0]) !== null && <span title={`Since the work on “${building[0].title}” started`}>This step <ProjectClock time={(now) => timeOn(building[0], now)} runs /></span>}
+        </span>
       </div>
       <div className="auto-actions">
         {run.awaiting === 'budget' && run.status === 'needs-you' && <><Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: (run.options.budget || 0) + 10 }))}>Allow 10% more</Button>{hasOpenCode && <Button disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: 'free' }))}>Go on with free models</Button>}</>}
         {(['paused', 'stopped'].includes(run.status) || (run.status === 'needs-you' && !run.awaiting)) && <Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}><Play size={15} aria-hidden="true" /> Continue</Button>}
         {run.status === 'waiting' && <Button disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}>Try now</Button>}
         {view.page && <Button aria-label="Open in browser" title="Open the page in Milo’s browser" variant={run.status === 'finished' ? 'primary' : 'secondary'} onClick={openPage}><Globe size={15} aria-hidden="true" /> {run.status === 'finished' ? 'Try it' : 'Look'}</Button>}
-        <Button aria-pressed={progress} onClick={() => setProgress(!progress)}><ListChecks size={15} aria-hidden="true" /> Progress</Button>
+        <Button aria-pressed={side === 'controls'} title="Models, limits, and a word to each agent" onClick={() => setSide(side === 'controls' ? null : 'controls')}><SlidersHorizontal size={15} aria-hidden="true" /> Controls</Button>
+        <Button aria-pressed={side === 'progress'} onClick={() => setSide(side === 'progress' ? null : 'progress')}><ListChecks size={15} aria-hidden="true" /> Progress</Button>
         {room && !needs && <Button aria-pressed={held} onClick={() => { setHeld(!held); if (held) setWarm(false); }}><MessagesSquare size={15} aria-hidden="true" /> Conversation</Button>}
-        {run.status === 'working' && <IconButton label="Pause" disabled={busy} onClick={() => void act(() => request('auto.pause', { chatId }))}><Pause size={16} aria-hidden="true" /></IconButton>}
-        {['working', 'waiting', 'paused', 'needs-you'].includes(run.status) && <IconButton label="Stop" className="is-stop" disabled={busy} onClick={() => void act(() => request('auto.stop', { chatId }))}><Square size={14} aria-hidden="true" /></IconButton>}
+        {run.status === 'working' && <Button disabled={busy} onClick={() => void act(() => request('auto.pause', { chatId }))}><Pause size={15} aria-hidden="true" /> Pause</Button>}
+        {['working', 'waiting', 'paused', 'needs-you'].includes(run.status) && <Button className="is-stop" disabled={busy} onClick={() => void act(() => request('auto.stop', { chatId }))}><Square size={13} aria-hidden="true" /> Stop</Button>}
       </div>
     </div>
   );
@@ -308,10 +331,10 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     <div className="auto-panel milo-mode" {...taking}>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <Logins chatId={chatId} run={run} act={act} />
-      <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />
-      <div className={`auto-body${progress ? ' shows-progress' : ''}`}>
-        <div className="milo-main">
-          <MiloStage run={run} view={view} jobs={jobs} talking={talking} typing={typing} busy={busy} composer={box} onRoom={setRoom} open={openChat} head={head}>
+      {!(wide && room) && <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />}
+      <div className={`auto-body${side ? ' shows-progress' : ''}`}>
+        <div className={`milo-main${wide && room ? ' is-wide' : ''}`}>
+          <MiloStage run={run} view={view} jobs={jobs} talking={talking} typing={typing} busy={busy} composer={box} onRoom={(enough, wide) => { setRoom(enough); setWide(wide); }} team={<LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />} open={openChat} head={head}>
             <div className="auto-talk" ref={talk} inert={!talking}>
               <div className="message-scroll" ref={scroll}>
                 {messages.map((m) => <ConversationMessage key={m.id} message={m} />)}
@@ -324,8 +347,15 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           </MiloStage>
           <div className="composer-area" ref={box}>{composer}</div>
         </div>
-        {progress && <aside className="auto-side" aria-label="Progress">
-          <header><h2>Progress</h2><IconButton label="Close progress" onClick={() => setProgress(false)}><X size={18} aria-hidden="true" /></IconButton></header>
+        {side === 'controls' && (
+          <aside className="auto-side" aria-label="Controls">
+            <header><h2>Controls</h2><IconButton label="Close controls" onClick={() => setSide(null)}><X size={18} aria-hidden="true" /></IconButton></header>
+            <AutoControls chatId={chatId} view={view} run={run} busy={busy} act={act} openChat={openChat} hasOpenCode={hasOpenCode} />
+            {agents}
+          </aside>
+        )}
+        {side === 'progress' && <aside className="auto-side" aria-label="Progress">
+          <header><h2>Progress</h2><IconButton label="Close progress" onClick={() => setSide(null)}><X size={18} aria-hidden="true" /></IconButton></header>
           <Team view={view} run={run} openChat={openChat} />
           <Usage chatId={chatId} run={run} act={act} />
           {run.looked && <Looks chatId={chatId} at={run.looked} open={openPage} />}
@@ -360,23 +390,48 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
 }
 
 /** Milo above the box where a project starts. He watches you write. */
-function SetupMilo({ typing }: { typing: number }) {
-  const [moment, play] = useMoment();
+function SetupMilo({ typing }: { typing: { n: number; what: Short } }) {
+  const [act, react] = useActor('idle');
   useEffect(() => {
-    if (typing) play('typing', 900);
-  }, [typing]);
-  return <Milo size={7} move={moment || 'idle'} />;
+    const t = setTimeout(() => react('hello'), 500);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (typing.n) react(typing.what);
+  }, [typing.n]);
+  return <Milo size={7} {...act} />;
+}
+
+/** The same choices as in Milo's questions, always in sight: each says what it is set to, and opens to change it. */
+function StartOptions({ a, set, hasOpenCode }: { a: Answers; set: (next: Partial<Answers>) => void; hasOpenCode: boolean }) {
+  const free = a.free && hasOpenCode;
+  const option = ({ icon, label, value, choices, pick }: { icon: React.ReactNode; label: string; value: string; choices: [string, string][]; pick: (v: string) => void }) => (
+    <label className="start-option" title={label}>
+      {icon}
+      <select aria-label={label} value={value} onChange={(e) => pick(e.target.value)}>
+        {choices.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <div className="start-options" role="group" aria-label="How Milo works on it">
+      {option({ icon: a.discuss ? <MessagesSquare size={15} aria-hidden="true" /> : <Zap size={15} aria-hidden="true" />, label: 'How Milo starts', value: a.discuss ? 'discuss' : 'quick', choices: [['discuss', 'Discuss first'], ['quick', 'Quick start']], pick: (v) => set({ discuss: v === 'discuss' }) })}
+      {hasOpenCode && option({ icon: <Users size={15} aria-hidden="true" />, label: 'Who may help', value: free ? 'free' : a.openCode ? 'all' : 'plans', choices: [['all', 'All agents'], ['plans', 'Without OpenCode'], ['free', 'Free models only']], pick: (v) => set({ free: v === 'free', openCode: v !== 'plans' }) })}
+      {!free && option({ icon: <Gauge size={15} aria-hidden="true" />, label: 'Plan this project may use, of each service', value: String(a.budget), choices: [...[5, 10, 15, 25, 40, 60].map((n): [string, string] => [String(n), `${n}% of a week`]), ['0', 'No limit']], pick: (v) => set({ budget: Number(v) }) })}
+      {option({ icon: <Layers size={15} aria-hidden="true" />, label: 'Agents at the same time', value: String(a.together), choices: [1, 2, 3, 4].map((n): [string, string] => [String(n), n === 1 ? 'One at a time' : `Up to ${n} at once`]), pick: (v) => set({ together: Number(v) }) })}
+      {option({ icon: <GitCommitHorizontal size={15} aria-hidden="true" />, label: 'Save each step in Git', value: a.git ? 'on' : 'off', choices: [['on', 'Saves steps in Git'], ['off', 'No Git steps']], pick: (v) => set({ git: v === 'on' }) })}
+      {option({ icon: <Package size={15} aria-hidden="true" />, label: 'Agents may install npm packages', value: a.installs ? 'on' : 'off', choices: [['off', 'No installs'], ['on', 'May install packages']], pick: (v) => set({ installs: v === 'on' }) })}
+    </div>
+  );
 }
 
 /** What Milo asks before he starts: one thing at a time, answered as last time. */
-function StartQuestions({ hasOpenCode, busy, error, chooseFolder, close, start }: { hasOpenCode: boolean; busy: boolean; error: string; chooseFolder: () => void; close: () => void; start: (answers: Answers) => void }) {
+function StartQuestions({ a, set, hasOpenCode, busy, error, chooseFolder, close, start }: { a: Answers; set: (next: Partial<Answers>) => void; hasOpenCode: boolean; busy: boolean; error: string; chooseFolder: () => void; close: () => void; start: (answers: Answers) => void }) {
   const [usual] = useState(kept);
-  const [a, setA] = useState<Answers>(usual || USUAL);
   const [page, setPage] = useState(0);
-  const set = (next: Partial<Answers>) => setA((now) => ({ ...now, ...next }));
   const free = a.free && hasOpenCode;
   const go = (answers: Answers) => {
-    localStorage.setItem(KEPT, JSON.stringify(answers));
+    set(answers);
     start(answers);
   };
   const pages = [
@@ -435,7 +490,7 @@ function StartQuestions({ hasOpenCode, busy, error, chooseFolder, close, start }
         {error.startsWith('Choose a project folder') && <Button type="button" onClick={chooseFolder}>Choose a folder</Button>}
         <footer>
           <span className="pips" role="img" aria-label={`Question ${page + 1} of ${pages.length}`}>{pages.map((p, i) => <i key={p.title} className={i === page ? 'is-on' : ''} />)}</span>
-          {page > 0 ? <Button type="button" onClick={() => setPage(page - 1)}>Back</Button> : <Button type="button" disabled={busy} onClick={() => go(usual || USUAL)}>{usual ? 'Use my usual answers' : 'Decide for me'}</Button>}
+          {page > 0 ? <Button type="button" onClick={() => setPage(page - 1)}>Back</Button> : <Button type="button" disabled={busy} onClick={() => go(a)}>{usual ? 'Use my usual answers' : 'Decide for me'}</Button>}
           <Button type="button" variant="primary" disabled={busy} onClick={() => (last ? go(a) : setPage(page + 1))}>{last ? (a.discuss ? 'Start the talk' : 'Build it') : 'Next'}</Button>
         </footer>
       </div>

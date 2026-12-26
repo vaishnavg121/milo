@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0-stage-a.14
+
+- See at the side of Milo's stage who is working, on which step, and what each agent does right now in plain words. The exact command is one click away. The cards at the top are gone.
+- Know how far it is: finished steps, the time of the whole project and of each step, what every waiting step waits for, and why. Only real numbers, no guesses.
+- Go back to Milo with one click from any agent's conversation.
+- Watch the project take shape. The landscape now fills the whole window. It changes with each stage, the house grows a floor with every step, and rain or night shows that Milo waits or is paused.
+- Meet the agents as small pixel robots with their own logos. Milo hops to them, asks what they do, keeps the scores of the small tests, names the primary agent, hands out steps and says why.
+- Get a different Milo each time: he has 29 moves and 16 outfits, and reacts to typing, deleting, questions, files, sending, answers and failures without repeating himself.
+- Find every control again. The options of a new project are buttons under the start box, and a Controls panel holds pause, guide, change model, take over and the budget of a running one.
+- Fold Side Chat to a pill and open it again. It makes room by itself when you open Tools, and the main chat adjusts.
+- News of other projects now has its own place in the sidebar, so it no longer covers a button.
+- Fix "Jump to latest", which could stop halfway or do nothing. Tidy the tabs in Tools and remove empty space in the message box and between messages.
+
 ## 0.11.0-stage-a.13
 
 - Give the whole app a new look: round shapes, calm surfaces in one colour, clear buttons with a short bounce, and Google Sans as the default font. The moving gradients and waves are gone from the start, and your own palettes, backgrounds and fonts still work.
