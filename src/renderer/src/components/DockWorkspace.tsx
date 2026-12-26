@@ -1035,7 +1035,7 @@ function DockGit({ workspace, revision, openRepo }: { workspace?: Workspace; rev
           ))}
         </>
       ) : (
-        <p>{!workspace ? 'Open a folder to see its Git state.' : git?.error || ''}</p>
+        <p>{!workspace ? 'Open a folder to see its Git state.' : git?.available ? 'This folder has no Git history of its own yet. Putting it on GitHub starts one.' : git?.error || ''}</p>
       )}
       {diff && (
         <Dialog title={`Git diff: ${diff.path}`} wide close={() => setDiff(null)}>

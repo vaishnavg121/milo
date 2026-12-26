@@ -91,7 +91,7 @@ test('sign in, see repositories, put a project on GitHub, and push only on reque
     await page.getByRole('tab', { name: 'Pull requests' }).click();
     await expect(page.getByText('No pull requests here.')).toBeVisible();
     await page.getByRole('tab', { name: 'Branches' }).click();
-    await page.getByRole('button', { name: /wind/ }).click();
+    await page.getByRole('list', { name: 'Branches' }).getByRole('button', { name: /wind/ }).click();
     await expect(page.getByRole('tab', { name: 'Commits' })).toHaveAttribute('aria-selected', 'true');
 
     // The Git tool: private unless the user picks public, and secrets stay here.

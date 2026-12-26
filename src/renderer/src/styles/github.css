@@ -154,7 +154,9 @@ p.github-bar {
   max-width: 1080px;
   padding: 4px;
 }
+/* As the Git tool beside it. */
 .dock-workspace .github-view {
+  background: var(--surface);
   padding: 14px;
   overflow: auto;
 }
@@ -169,7 +171,21 @@ p.github-bar {
   overflow-wrap: anywhere;
 }
 .github-view h2 {
-  font-size: 18px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.github-title h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.github-title h2 > svg {
+  flex: none;
+  color: var(--muted);
+}
+.github-item > h3 {
+  font-size: 17px;
+  font-weight: 600;
 }
 .github-view .button {
   gap: 6px;
@@ -212,6 +228,12 @@ p.github-bar {
   gap: 14px;
   max-width: 460px;
   margin: 6vh auto;
+}
+.dock-workspace :is(.github-row, .github-text, .github-comment, .github-file) {
+  background: var(--raised);
+}
+.dock-workspace .github-row:hover {
+  background: color-mix(in srgb, var(--text) 7%, var(--raised));
 }
 .github-empty {
   padding: 28px 0;
