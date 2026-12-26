@@ -1679,8 +1679,8 @@
     color: var(--on-secondary-container);
     font-weight: 600;
   }
-  /* Little room, or a large zoom: the sections are one list to choose from. */
-  @media (max-width: 780px) {
+  /* Little room, or a large zoom: the sections are one list to choose from. The page knows its own width. */
+  @container settings-page (max-width: 740px) {
     .settings-control-center {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
@@ -1697,6 +1697,9 @@
       flex: 1 1 0;
       min-width: 0;
       margin: 0;
+    }
+    .settings-mobile-navigation {
+      display: block;
     }
     .settings-find input,
     .settings-mobile-navigation {
