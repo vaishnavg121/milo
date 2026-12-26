@@ -10,8 +10,8 @@ export type PaletteId =
   | 'obsidian'
   | 'custom';
 export type ThemeStudio = {
-  /** 1: chosen before the redesign, which took the moving backgrounds away (see `studioForLegacy`). */
-  version: 1 | 2;
+  /** Below 3: chosen before Milo's background became one flat colour (see `studioForLegacy`). */
+  version: 1 | 2 | 3;
   base: 'dark' | 'light' | 'black' | 'system';
   palette: PaletteId;
   accentMode: 'single' | 'dual' | 'triple';
@@ -89,7 +89,7 @@ export const palettes: {
   },
 ];
 export const defaultStudio: ThemeStudio = {
-  version: 2,
+  version: 3,
   base: 'dark',
   palette: 'milo',
   accentMode: 'triple',
@@ -129,15 +129,15 @@ export const defaultLayout: WorkspaceLayout = {
 };
 
 export function studioForLegacy(theme: 'obsidian' | 'warm', studio?: ThemeStudio): ThemeStudio {
-  if (studio?.version === 2) return studio;
-  // Saved before the redesign: colours and brightness stay, the moving background becomes calm. Who never
-  // chose colours gets Milo's green.
+  if (studio?.version === 3) return studio;
+  // Colours and brightness stay, the background becomes one flat colour once; a soft one can be chosen again in
+  // Settings. Who never chose colours before the redesign gets Milo's green.
   if (studio)
     return {
       ...studio,
-      version: 2,
+      version: 3,
       background: 'solid',
-      ...(studio.palette === 'aurora' ? { palette: defaultStudio.palette, colors: [...defaultStudio.colors] } : {}),
+      ...(studio.version === 1 && studio.palette === 'aurora' ? { palette: defaultStudio.palette, colors: [...defaultStudio.colors] } : {}),
     };
   return theme === 'warm'
     ? {

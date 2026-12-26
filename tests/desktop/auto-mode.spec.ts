@@ -220,6 +220,7 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     await answer(page, 'Quick');
     const status = page.locator('.auto-status');
     await expect(status).toContainText(/Planning|Building|Repairing|Polishing|Testing/);
+    for (const part of ['Planning', 'Building', 'Testing']) await expect(status.locator('.trail')).toContainText(part);
     // The message box stands under Chat, Work and Milo, and an open panel does not push it aside.
     const offCentre = () => page.evaluate(() => {
       const middle = (q: string) => ((b) => b.left + b.width / 2)(document.querySelector(q)!.getBoundingClientRect());
@@ -280,7 +281,8 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     delay(2500);
     await page.getByLabel('Message to Milo').fill('Please also round to cents.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(status).toContainText(/Planning|Building|Repairing|Polishing|Testing/, { timeout: 15_000 });
+    // The line of steps always names Planning and Testing, so wait for the work itself.
+    await expect(page.locator('.auto-status.is-working')).toBeVisible({ timeout: 15_000 });
     await closeMilo(app);
     delay(100);
     ({ app, page } = await start());

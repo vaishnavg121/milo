@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AutoRun, AutoStep } from '../../src/shared/auto';
-import { doneIn, partNow, spell, standOf, timeIn, timeOn, waitFor, wayOf, whyWaits } from '../../src/shared/autoProgress';
+import { doneIn, partNow, spell, standOf, timeIn, timeOn, trailOf, waitFor, wayOf, whyWaits } from '../../src/shared/autoProgress';
 
 const T = Date.parse('2026-12-26T08:00:00Z');
 const at = (min: number) => new Date(T + min * 60_000).toISOString();
@@ -52,6 +52,10 @@ test('the way so far only grows, and a repair is no building', () => {
   assert.equal(partNow(old), 'repair');
   assert.equal(standOf(old), 'Repair 1 of 2');
   assert.equal(doneIn(old, wayOf(old)[1]), 2);
+  const trail = (r: AutoRun) => trailOf(r).map((t) => `${t.part} ${t.state}`).join(', ');
+  assert.equal(trail(old), 'plan done, build done, repair now, test next', 'a repair stands there only when there is one');
+  assert.equal(trail(run([], { phase: 'plan' } as Partial<AutoRun>)), 'plan now, build next, polish next, test next');
+  assert.equal(trail(run(steps.slice(0, 3), { status: 'finished', phase: 'finish' } as Partial<AutoRun>)), 'plan done, build done, test done');
   // What the run itself recorded comes first.
   const way = [{ part: 'build', from: at(5), to: at(20) }, { part: 'polish', from: at(20) }] as AutoRun['way'];
   const now = run([steps[0], step('p', 'working', { part: 'polish', attempts: did(21, null) })], { phase: 'work', way } as Partial<AutoRun>);

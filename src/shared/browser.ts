@@ -21,6 +21,8 @@ export interface PreviewOperations {
     input: { action: 'open' | 'back' | 'forward' | 'reload' | 'stop' | 'hide' | 'state' | 'popup' | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'dismiss'; url?: string; id?: string };
     output: PreviewState;
   };
+  /** What the page shows now, as an image. It stands in for the page while a menu lies over it, because Windows draws the real one above everything. */
+  'preview.picture': { input: { id: string }; output: string | null };
   'preview.bounds': {
     input: { x: number; y: number; width: number; height: number; visible: boolean; id?: string };
     output: boolean;

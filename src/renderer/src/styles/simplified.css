@@ -476,6 +476,7 @@
   z-index: 20;
   display: grid;
   min-width: 220px;
+  white-space: nowrap;
 }
 .attachment-menu button {
   padding: 10px;
@@ -597,7 +598,7 @@
 .browser-surface {
   flex: 1;
   min-height: 150px;
-  background: var(--code-bg);
+  background: var(--code-bg) 0 0 / 100% 100% no-repeat;
 }
 
 [hidden] {

@@ -52,6 +52,10 @@ test('unset studio preferences are Milo green on a still background, and saved t
   assert.equal(studioForLegacy('warm').motion, 'off');
   const custom = { ...defaultStudio, base: 'light' as const };
   assert.equal(studioForLegacy('warm', custom), custom);
+  // The soft backgrounds end once, the colours stay; whoever chooses one again afterwards keeps it.
+  const soft = { ...custom, version: 2 as const, palette: 'sunset' as const, background: 'radial' as const };
+  assert.deepEqual(studioForLegacy('obsidian', soft), { ...soft, version: 3, background: 'solid' });
+  assert.equal(studioForLegacy('obsidian', { ...soft, version: 3 }).background, 'radial');
 });
 test('theme and panel IPC extensions reject CSS injection and unsafe values', () => {
   const valid = schemas['preferences.update'].safeParse({

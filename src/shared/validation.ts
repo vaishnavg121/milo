@@ -71,7 +71,7 @@ const empty = z.undefined();
 const previewId = z.string().max(60).regex(/^browser(?::(?:project-)?[a-f0-9-]{36})?$/);
 const projectId = id.nullable();
 export const themeStudioSchema = z.strictObject({
-  version: z.union([z.literal(1), z.literal(2)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   base: z.enum(['dark', 'light', 'black', 'system']),
   palette: z.enum([
     'milo',
@@ -455,6 +455,7 @@ export const schemas = {
     id: previewId.optional(),
     url: z.string().max(2048).optional(),
   }),
+  'preview.picture': z.strictObject({ id: previewId }),
   'preview.bounds': z.strictObject({
     id: previewId.optional(),
     x: z.number().finite().min(-10000).max(10000),

@@ -1,5 +1,6 @@
+import { Check } from 'lucide-react';
 import type { AutoPart, AutoRun, AutoStretch } from '../../../shared/auto';
-import { doneIn, partNow, spell, timeOf, wayOf } from '../../../shared/autoProgress';
+import { doneIn, partNow, spell, timeOf, trailOf, wayOf } from '../../../shared/autoProgress';
 import { PixelIcon } from '../mascot/PixelIcon';
 import { ProjectClock } from './ProjectClock';
 
@@ -12,6 +13,20 @@ function told(run: AutoRun, s: AutoStretch) {
   const n = doneIn(run, s);
   const thing = THINGS[s.part];
   return thing && n ? `${DONE[s.part]} ${n} ${thing}${n === 1 ? '' : 's'}` : DONE[s.part];
+}
+
+/** Always in view under the heading, small and calm. */
+export function Trail({ run }: { run: AutoRun }) {
+  return (
+    <ol className="trail" aria-label="Steps of the project">
+      {trailOf(run).map(({ part, state }) => (
+        <li key={part} title={NOW[part]} className={`is-${state}`} aria-current={state === 'now' ? 'step' : undefined}>
+          {state === 'done' && <Check size={13} aria-hidden="true" />}
+          <span className="trail-word">{NOW[part]}{state === 'done' && <span className="sr-only">, done</span>}</span>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 /**

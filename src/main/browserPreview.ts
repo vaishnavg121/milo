@@ -228,6 +228,13 @@ export class BrowserPreview {
     top.setVisible(rect.visible&&width>=50&&height>=40&&host.isVisible()&&!host.isMinimized());
     return true;
   }
+  async picture(id: string): Promise<string | null> {
+    const tab = this.tabs.get(id);
+    const view = tab?.popup || tab?.view;
+    if (!view?.getVisible() || view.webContents.isDestroyed()) return null;
+    const image = await view.webContents.capturePage().catch(() => null);
+    return image && !image.isEmpty() ? `data:image/jpeg;base64,${image.toJPEG(88).toString('base64')}` : null;
+  }
   closeTab(id:string,closed=true) {
     const tab=this.tabs.get(id);if(!tab)return true;
     this.remember(id,closed);this.closePopup(tab);

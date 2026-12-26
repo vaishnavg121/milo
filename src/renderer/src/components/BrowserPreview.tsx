@@ -26,8 +26,28 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
       return;
     }
     let live = true;
+    let covered = false;
+    let picturing = false;
+    const picture = (image: string | null) => {
+      if (surface.current) surface.current.style.backgroundImage = image ? `url("${image}")` : '';
+    };
     const update = () => {
       if (!surface.current) return;
+      const over = Boolean(document.querySelector('dialog[open],.choice-popover,.composer-popover,[role="menu"],[data-docking]'));
+      if (over !== covered) {
+        covered = over;
+        if (over) {
+          // The page only goes away once its picture is there, so nothing flashes.
+          picturing = true;
+          const late = new Promise<null>((done) => setTimeout(done, 250, null));
+          void Promise.race([request('preview.picture', { id }).catch(() => null), late]).then((image) => {
+            picturing = false;
+            if (!live) return;
+            if (covered) picture(image);
+            update();
+          });
+        } else setTimeout(() => live && !covered && picture(null), 200);
+      }
       const b = surface.current.getBoundingClientRect();
       void request('preview.bounds', {
         id,
@@ -35,9 +55,7 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
         y: b.y,
         width: b.width,
         height: b.height,
-        visible:
-          visible &&
-          !document.querySelector('dialog[open],.choice-popover,.composer-popover,[role="menu"],[data-docking]'),
+        visible: visible && (!covered || picturing),
       }).catch(() => {});
     };
     const resize = new ResizeObserver(update),
@@ -66,6 +84,7 @@ export function BrowserPreview({ visible, id = 'browser', onTitle }: { visible: 
     update();
     return () => {
       live = false;
+      picture(null);
       clearInterval(timer);
       resize.disconnect();
       modal.disconnect();

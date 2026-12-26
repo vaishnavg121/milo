@@ -44,6 +44,17 @@ function derived(run: AutoRun): AutoStretch[] {
   else go(partNow(run), run.updatedAt);
   return way;
 }
+const USUAL: AutoPart[] = ['discuss', 'plan', 'build', 'polish', 'test'];
+/**
+ * The whole project in one line: what was done, what goes on, and what usually comes next. Each part stands there once;
+ * a repair only when there is one, and after it the test comes again.
+ */
+export function trailOf(run: AutoRun): { part: AutoPart; state: 'done' | 'now' | 'next' }[] {
+  const now = run.status === 'finished' ? null : partNow(run);
+  const next = now ? USUAL.slice(now === 'repair' ? USUAL.indexOf('test') : USUAL.indexOf(now) + 1) : [];
+  const done = [...new Set(wayOf(run).map((s) => s.part))].filter((p) => p !== now && !next.includes(p));
+  return [...done.map((part) => ({ part, state: 'done' as const })), ...(now ? [{ part: now, state: 'now' as const }] : []), ...next.map((part) => ({ part, state: 'next' as const }))];
+}
 /** The steps of the work that goes on now: those of a repair are counted apart from those of the building before. */
 export function stepsNow(run: AutoRun): AutoStep[] {
   const part = partNow(run);

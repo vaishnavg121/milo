@@ -465,8 +465,11 @@ export function CliRuntimePanel({
   onDraft,
   archivedMessages = [],
   continued,
+  interfaceMode,
 }: {
   control: RuntimeControl;
+  /** Chat or Work as chosen above: a change asks for the state at once, so the line below the box is never late. */
+  interfaceMode?: 'chat' | 'work';
   draft?: string;
   onDraft?: Dispatch<SetStateAction<string>>;
   archivedMessages?: Message[];
@@ -529,6 +532,12 @@ export function CliRuntimePanel({
       pollNow.current = () => {};
     };
   }, [runtime, control.chatId]);
+  const shownMode = useRef(interfaceMode);
+  useEffect(() => {
+    if (shownMode.current === interfaceMode) return;
+    shownMode.current = interfaceMode;
+    pollNow.current();
+  }, [interfaceMode]);
 
   async function act(work: () => Promise<CliRuntimeState | void>) {
     setBusy(true);

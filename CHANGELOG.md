@@ -3,8 +3,13 @@
 ## 0.11.0-stage-a.19
 
 - The message box in Milo mode stands in the middle, under Chat, Work and Milo, and stays there when Progress, Controls or Summary opens.
+- See the steps of your project at all times, in one small line under the heading: planning, building, polishing, testing. A tick marks what is done, and repairing appears only when something is being repaired.
 - "Worked" shows only the time in which the team worked. Pauses, waiting and the hours in which Milo was closed no longer count. Projects from before this version show when they started instead.
 - The landscape, the shadows and the bright edges are quieter.
+- One flat, calm colour from your theme lies behind Milo instead of the soft gradient. It is changed once for everyone; who misses the gradient finds it in Settings under Appearance.
+- Open a new tool with the "+" right after the last tab, as in a browser. It stays in reach when there are more tabs than fit, and the row of tabs scrolls with the mouse wheel.
+- The line below the message box names Chat or Work mode at once. After a switch it still showed the old mode for some seconds; messages always used the new one.
+- See the whole menu of the "+", and the web page behind it. The page went blank while a menu was open.
 - Open Milo right from the last page of the installer, and get a desktop icon unless you untick it. Before, the installer closed and nothing seemed to happen.
 - Find Milo by its name in Windows search. A copy run from the source folder could take its place there under the name "Electron".
 - One soft light for the whole of Milo, in every mode. Buttons and cards stand up a little and go down when you click them; message boxes, fields and switches are pressed in. Lists, menus and tool bars stay flat and quiet.

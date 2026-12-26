@@ -879,6 +879,7 @@ async function dispatch(operation: Operation, input: any) {
       await rm(join(app.getPath('userData'), 'chrome-window'), { recursive: true, force: true }).catch(() => {});
       return preview.clearData();
     case 'preview.close': return preview.closeTab(input.id);
+    case 'preview.picture': return preview.picture(input.id);
     case 'preview.bounds':
       return preview.bounds(input);
     case 'attachment.list':

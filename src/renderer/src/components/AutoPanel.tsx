@@ -9,7 +9,7 @@ import { LiveBoard, Logins, Usage } from './AutoLive';
 import { partNow, partOfStep, standOf, stepsOf, timeIn, timeOn, wayOf } from '../../../shared/autoProgress';
 import { plainly } from '../../../shared/doing';
 import { ProjectClock } from './ProjectClock';
-import { NOW, WaySoFar } from './WaySoFar';
+import { NOW, Trail, WaySoFar } from './WaySoFar';
 import { PixelIcon } from '../mascot/PixelIcon';
 import { useOnStage } from './AutoPopups';
 import { AutoControls } from './AutoControls';
@@ -311,6 +311,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     <div className={`auto-status is-${run.status}`} role="status">
       <div>
         <strong>{run.status === 'working' ? <><PixelIcon name={part} size={22} />{NOW[part]}</> : run.awaiting && run.status === 'needs-you' ? 'Your turn' : (run.status === 'finished' && run.recap?.title) || STATUS[run.status]}</strong>
+        <Trail run={run} />
         <span title={run.status === 'working' ? undefined : run.note}>
           {run.status === 'working' ? [reason, phase].filter(Boolean).join('. ') : run.note}
           {run.status === 'waiting' && run.until && <small>{` Next try ${day(run.until)}. Keep Milo open.`}</small>}
