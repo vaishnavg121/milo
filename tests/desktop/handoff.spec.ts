@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { pickAgent } from '../support/choices';
 
 const packaged = process.env.MILO_PACKAGED_EXE;
 const out = process.env.MILO_RELIABILITY_ARTIFACTS === '1'
@@ -35,7 +36,7 @@ test('one conversation: Codex → Claude Code (reviewed handoff) → back to Cod
     await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(picker, 'Codex');
     const codexChip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
     await codexChip.click();
     await picker.getByRole('option', { name: /Stub Model/ }).click();
@@ -52,7 +53,7 @@ test('one conversation: Codex → Claude Code (reviewed handoff) → back to Cod
 
     // 2. Switch to Claude Code in the same conversation: a reviewed handoff.
     await codexChip.click();
-    await picker.getByRole('button', { name: 'Claude Code', exact: true }).click();
+    await pickAgent(picker, 'Claude Code', true);
     const handoff = picker.getByRole('region', { name: 'Continue with Claude Code' });
     await expect(handoff).toContainText('Claude Code starts a new session with context from Codex', { timeout: 20000 });
     await expect(handoff.getByRole('radio', { name: /Maximum context \(suggested\)/ })).toBeChecked();
@@ -78,7 +79,7 @@ test('one conversation: Codex → Claude Code (reviewed handoff) → back to Cod
 
     // 3. Back to Codex: its own thread resumes, with only what happened since.
     await claudeChip.click();
-    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(picker, 'Codex', true);
     const back = picker.getByRole('region', { name: 'Continue with Codex' });
     await expect(back).toContainText('Codex resumes its earlier session in this conversation and gets only what changed since', { timeout: 20000 });
     await expect(back.getByRole('radio', { name: /Incremental \(suggested\)/ })).toBeChecked();

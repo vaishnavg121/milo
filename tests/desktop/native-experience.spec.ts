@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { pickAgent } from '../support/choices';
 
 const out = 'artifacts/native-agent-experience/desktop';
 
@@ -26,7 +27,7 @@ test('Codex asks a structured question (requestUserInput); the card answers it w
     }, project);
     await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
     await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
-    await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(page.getByRole('dialog', { name: 'Choose model' }), 'Codex');
     await page.keyboard.press('Escape');
     await page.getByLabel('Codex draft message').fill('Please ask me which database to use.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -72,7 +73,7 @@ test('rich reply (FIXTURE events): Markdown, code, table, math, diagrams, image,
     }, project);
     await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
     await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
-    await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(page.getByRole('dialog', { name: 'Choose model' }), 'Codex');
     await page.keyboard.press('Escape');
     await page.getByLabel('Codex draft message').fill('Give me a rich reply please.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();

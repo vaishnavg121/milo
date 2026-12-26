@@ -9,6 +9,7 @@ import { closeMilo, environment, miloUnderTest } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { fakeSkills, skillFile } from '../support/fakeSkills';
 import { openPage } from '../support/ui';
+import { setUpMilo } from '../support/choices';
 
 const shots = process.env.MILO_SHOTS;
 
@@ -52,18 +53,13 @@ test('skills: found while talking, read and switched in the plan, given to the r
     await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
     await page.getByRole('button', { name: 'Work', exact: true }).click();
     await page.getByRole('button', { name: 'Milo', exact: true }).click();
-    await expect(page.getByLabel('Look online for skills that fit')).toHaveValue('on');
+    await setUpMilo(page, 'Discuss first', async (dialog) => {
+      await dialog.getByText('More settings', { exact: true }).click();
+      await expect(dialog.getByRole('checkbox', { name: /Look online for skills/ })).toBeChecked();
+      if (shots) await page.screenshot({ path: path.join(shots, 'skills-start.png') });
+    });
     await page.getByLabel('Project statement').fill('A tip calculator for a table of friends, with skills.');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
-    const ask = page.getByRole('dialog');
-    await ask.getByRole('button', { name: 'Next' }).click();
-    const openCode = ask.getByRole('checkbox', { name: /OpenCode’s free models may help/ });
-    if (await openCode.isVisible()) await openCode.uncheck();
-    await ask.getByRole('button', { name: 'Next' }).click();
-    await expect(ask.getByRole('checkbox', { name: /Look online for skills/ })).toBeChecked();
-    if (shots) await page.waitForTimeout(600);
-    if (shots) await page.screenshot({ path: path.join(shots, 'skills-start.png') });
-    await ask.getByRole('button', { name: 'Start the talk' }).click();
     await page.getByRole('button', { name: 'Show me the plan' }).click({ timeout: 30_000 });
     const skills = page.getByRole('region', { name: 'The plan' }).getByRole('group', { name: 'Skills' });
     await skills.getByRole('button', { name: 'Read receipt-look' }).scrollIntoViewIfNeeded({ timeout: 30_000 });

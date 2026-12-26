@@ -7,6 +7,7 @@ import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { closeMilo, environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { setUpMilo } from '../support/choices';
 
 test('Enter sends, Shift+Enter makes a new line, and the setting is respected', async () => {
   test.setTimeout(100_000);
@@ -56,17 +57,18 @@ test('Enter sends, Shift+Enter makes a new line, and the setting is respected', 
     await expect(box).toHaveValue('', { timeout: 20_000 });
     await expect(send).toBeVisible({ timeout: 20_000 });
 
-    // Milo: Enter opens the questions before a project starts.
+    // Milo: Enter starts the project.
     await page.evaluate(async () => void (await (window as any).milo.invoke('preferences.update', { sendWithEnter: true })));
     await app.evaluate(({ dialog }, folder) => void (dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })), project);
     await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
     await page.reload();
     await page.getByRole('button', { name: /^New chat/ }).first().click();
     await page.getByRole('button', { name: 'Milo', exact: true }).click();
+    await setUpMilo(page);
     const statement = page.getByLabel('Project statement');
     await statement.fill('A term planner');
     await statement.press('Enter');
-    await expect(page.getByRole('dialog').getByRole('radio', { name: 'Discuss first' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.auto-status')).toBeVisible({ timeout: 20_000 });
   } finally {
     await closeMilo(app);
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

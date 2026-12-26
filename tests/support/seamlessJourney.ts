@@ -2,6 +2,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { openCliModelPicker } from './choices';
 export async function seamlessJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   evidence: string,
@@ -243,7 +244,7 @@ export async function seamlessJourney(
     await expect(option('m119')).toBeVisible();
     await pop.getByRole('button',{name:'Favorites',exact:true}).click();
     await expect(option('m000')).toBeVisible();
-    await expect(pop.getByRole('option')).toHaveCount(1);
+    await expect(pop.locator('.quick-model-list').getByRole('option')).toHaveCount(1);
     await pop.getByRole('button',{name:'Recent',exact:true}).click();
     await expect(option('m001')).toBeVisible();
     await pop.getByRole('button',{name:'Available',exact:true}).click();
@@ -252,19 +253,19 @@ export async function seamlessJourney(
     await page.screenshot({ path: `${evidence}/models.png` });
     await option('m000').click();
     await expect(chip).toHaveAttribute('data-model','m000');
-    await chip.click();
-    await pop.getByRole('button',{name:'Thinking · Default',exact:true}).click();
-    await expect(pop.getByRole('button',{name:'Back',exact:true})).toBeVisible();
+    // The window stays open for the thinking level of the model.
+    await expect(pop.getByRole('listbox',{name:'Thinking level'})).toBeVisible();
     await page.screenshot({path:`${evidence}/effort.png`});
     await pop.locator('[role=option][data-value="custom-deep"]').click();
     await expect(chip).toContainText('Nemotron 3.5 Lightning · custom-deep');
-    await chip.click();
+    await openCliModelPicker(chip);
     await option('m001').click();
     await expect(chip).toHaveAttribute('data-variant','custom-deep');
     await expect(chip).toHaveAttribute('data-model','m001');
-    await chip.click();
+    await openCliModelPicker(chip);
     await option('m000').click();
     await expect(chip).toHaveAttribute('data-model','m000');
+    if (await pop.isVisible()) await page.keyboard.press('Escape');
     await expect(page.getByLabel('Draft message')).toHaveValue('Draft remains untouched');
     await app.evaluate(() => (globalThis as any).seamless.bind());
     await conversation.getByLabel('OpenCode prompt', { exact: true }).fill('');

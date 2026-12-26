@@ -2,6 +2,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { openCliModelPicker, pickAgent } from './choices';
 export async function antigravityJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   out: string,
@@ -45,9 +46,10 @@ export async function antigravityJourney(
     const chatId = await getChatId();
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const pop = page.getByRole('dialog', {name:'Choose model',exact:true});
-    await pop.getByRole('button', {name:'Antigravity',exact:true}).click();
+    await pickAgent(pop, 'Antigravity');
     await expect(page.getByLabel('Antigravity draft message')).toHaveValue('Preserve this draft while switching runtimes.');
     await expect(page.getByRole('button', {name:'Send',exact:true})).toBeDisabled();
+    await openCliModelPicker(page.getByRole('button', { name: 'Choose Antigravity model', exact: true }));
     await pop.getByRole('button', {name:'Connect Antigravity',exact:true}).click();
     // Connect opens in place; a missing CLI is explained and installed only after a route is chosen.
     const setup = page.getByRole('dialog',{name:'Connect Antigravity'});
@@ -71,7 +73,7 @@ export async function antigravityJourney(
       'Preserve this draft while switching runtimes.',
     );
     await page.getByRole('button', { name: 'Choose Antigravity model', exact: true }).click();
-    await page.getByRole('dialog',{name:'Choose model'}).getByRole('button', { name: 'OpenCode', exact: true }).click();
+    await pickAgent(page.getByRole('dialog',{name:'Choose model'}), 'OpenCode');
     await expect(page.getByLabel('Draft message')).toHaveValue(
       'Preserve this draft while switching runtimes.',
     );

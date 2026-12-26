@@ -34,8 +34,8 @@
 .voice-button:is(.is-on, .is-ending) {
   padding: 0 14px;
   opacity: 1;
-  background: var(--tertiary-container);
-  color: var(--on-tertiary-container);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
 }
 .voice-mark {
   display: grid;
@@ -83,7 +83,7 @@ form[data-voice='on']::after {
   gap: 10px;
 }
 .voice-offer {
-  padding: 4px 8px 8px;
+  padding: 4px 0 8px;
 }
 .voice-offer p,
 .voice-download p {

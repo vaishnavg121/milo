@@ -6,23 +6,12 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { closeMilo, environment } from './helpers';
+import { setUpMilo } from '../support/choices';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 
 const shots = process.env.MILO_SHOTS;
 
-/** Start asks a few things first. An OpenCode installed on this computer would use a real provider, so it stays out. */
-async function answer(page: Page, how: 'Discuss first' | 'Quick') {
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const ask = page.getByRole('dialog');
-  await expect(ask.getByRole('radio', { name: 'Discuss first' })).toBeChecked();
-  await ask.getByRole('radio', { name: how }).check();
-  await ask.getByRole('button', { name: 'Next' }).click();
-  const openCode = ask.getByRole('checkbox', { name: /OpenCode’s free models may help/ });
-  if (await openCode.isVisible()) await openCode.uncheck();
-  await ask.getByRole('button', { name: 'Next' }).click();
-  await expect(ask.getByRole('checkbox', { name: /may install npm packages/ })).not.toBeChecked();
-  await ask.getByRole('button', { name: how === 'Quick' ? 'Build it' : 'Start the talk' }).click();
-}
+const begin = (page: Page) => page.getByRole('button', { name: 'Start', exact: true }).click();
 /** Where the conversation and the work take turns: 'talk' has the stage, or the landscape has. */
 const onStage = (page: Page, what: 'talk' | 'work') => expect(page.locator('.milo-stage')).toHaveClass(what === 'talk' ? /is-talking/ : /^(?!.*is-talking)/, { timeout: 10_000 });
 
@@ -56,24 +45,29 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
     await page.getByRole('button', { name: 'Work', exact: true }).click();
     await page.getByRole('button', { name: 'Milo', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Agents' })).toContainText('12% used', { timeout: 20_000 });
     await writeFile(path.join(root, 'idea.md'), 'A paper receipt.');
     await app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
     }, path.join(root, 'idea.md'));
+    await shot('auto-way');
+    await setUpMilo(page, 'Discuss first', async (dialog) => {
+      await dialog.getByText('More settings', { exact: true }).click();
+      await expect(dialog.getByRole('checkbox', { name: /may install npm packages/ })).not.toBeChecked();
+      await shot('auto-setup');
+    });
     await page.getByRole('button', { name: 'Add attachment' }).click();
     await page.getByRole('menuitem', { name: /Files, images/ }).click();
     await expect(page.locator('.attachment-chip')).toContainText('idea.md');
     await page.getByLabel('Project statement').fill('A tip calculator for a table of friends.');
     await shot('auto-start');
-    await answer(page, 'Discuss first');
+    await begin(page);
     const status = page.locator('.auto-status');
     await expect(status).toContainText('Your turn', { timeout: 20_000 });
     // The project's folder cannot be changed under an unfinished project.
-    await page.locator('.chat-header').getByRole('button', { name: /^Project: / }).click();
+    await page.locator('.milo-mode').getByRole('button', { name: /^Project: / }).first().click();
     const picker = page.getByRole('dialog', { name: 'Choose project' });
-    await picker.getByRole('option', { name: /No project/ }).click();
-    await expect(picker.getByRole('alert')).toContainText('Milo has an unfinished project');
+    await expect(picker.getByRole('option', { name: /No project/ })).toBeDisabled();
+    await expect(picker).toContainText('This project stays in its folder');
     await page.keyboard.press('Escape');
     expect(readFileSync(path.join(project, 'references', 'idea.md'), 'utf8')).toBe('A paper receipt.');
     await expect(page.locator('.attachment-chip')).toHaveCount(0);
@@ -212,12 +206,11 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     // The project folder comes from Work mode's own choice; then Auto.
     await page.getByRole('button', { name: 'Work', exact: true }).click();
     await page.getByRole('button', { name: 'Milo', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'What are we building?' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Agents' })).toContainText('Codex');
-    await expect(page.getByRole('region', { name: 'Agents' })).toContainText('12% used', { timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'How shall we start?' })).toBeVisible();
+    await setUpMilo(page, 'Quick');
     await page.getByLabel('Project statement').fill('Build a small tip calculator that splits a bill between friends.');
     await shot(page, 'auto-start');
-    await answer(page, 'Quick');
+    await begin(page);
     const status = page.locator('.auto-status');
     await expect(status).toContainText(/Planning|Building|Repairing|Polishing|Testing/);
     for (const part of ['Planning', 'Building', 'Testing']) await expect(status.locator('.trail')).toContainText(part);
@@ -328,8 +321,9 @@ test('Auto Mode: several agents at once, and a sign-in that holds up only its ow
     });
     await page.getByRole('button', { name: 'Work', exact: true }).click();
     await page.getByRole('button', { name: 'Milo', exact: true }).click();
+    await setUpMilo(page, 'Quick');
     await page.getByLabel('Project statement').fill('A term planner in parts.');
-    await answer(page, 'Quick');
+    await begin(page);
     const board = page.getByRole('region', { name: 'Working now' });
     const builders = board.getByRole('article', { name: /^Builder/ });
     await expect(builders).toHaveCount(1, { timeout: 30_000 });

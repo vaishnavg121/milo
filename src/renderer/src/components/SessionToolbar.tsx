@@ -315,7 +315,8 @@ export function SessionToolbar({
       variantId:
         value.variantId && model.variants.includes(value.variantId) ? value.variantId : null,
     });
-    setOpen(false);
+    // A model that can think harder or less stays in view with its levels.
+    if (!model.variants.length) setOpen(false);
   }
   async function nativeChoice(option: AcpOption, id: string) {
     if (!runtimeControl || !workspace || localBusy) return;
@@ -360,8 +361,9 @@ export function SessionToolbar({
           setNotice('Your previous thinking level is unavailable for this model.');
           return;
         }
+        if (effort && effort.values.length > 1) return;
+        setOpen(false);
       }
-      setOpen(false);
     } catch (error) {
       setNotice((error as Error).message);
     } finally {

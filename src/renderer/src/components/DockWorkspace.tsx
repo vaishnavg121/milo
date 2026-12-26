@@ -796,7 +796,7 @@ export function DockWorkspace({
                   <div className="dock-empty">
                     <FolderOpen size={28} aria-hidden="true" />
                     <p>Open a folder to see its files here.</p>
-                    <Button onClick={chooseFolder}>Open Folder</Button>
+                    <Button onClick={chooseFolder}>Choose a folder</Button>
                   </div>
                 ))}
               {tab.kind === 'editor' &&
@@ -881,6 +881,7 @@ export function DockWorkspace({
               {tab.kind === 'browser' && <BrowserPreview id={tab.id} visible={visible && active} onTitle={tab.id==='browser'?undefined:(title)=>{const label=title.slice(0,100);if(current.current.tabs.find(t=>t.id===tab.id)?.title!==label)update({...current.current,tabs:current.current.tabs.map(t=>t.id===tab.id?{...t,title:label}:t)});}} />}
               {tab.kind === 'git' && (
                 <DockGit
+                  openFolder={chooseFolder}
                   workspace={workspace}
                   revision={agent.state?.filesRevision || 0}
                   openRepo={(repo) => {
@@ -993,7 +994,7 @@ export function DockWorkspace({
     </section>
   );
 }
-function DockGit({ workspace, revision, openRepo }: { workspace?: Workspace; revision: number; openRepo: (repo: string) => void }) {
+function DockGit({ workspace, revision, openRepo, openFolder }: { openFolder: () => void; workspace?: Workspace; revision: number; openRepo: (repo: string) => void }) {
   const [git, setGit] = useState<GitInfo | null>(null),
     [diff, setDiff] = useState<{ path: string; text: string } | null>(null),
     [error, setError] = useState(''),
@@ -1013,12 +1014,18 @@ function DockGit({ workspace, revision, openRepo }: { workspace?: Workspace; rev
   }, [workspace?.id, revision]);
   return (
     <div className="dock-git">
-      <header>
+      {!workspace ? (
+        <div className="dock-empty">
+          <GitBranch size={28} aria-hidden="true" />
+          <p>Open a folder to see its changes here.</p>
+          <Button onClick={openFolder}>Choose a folder</Button>
+        </div>
+      ) : <header>
         <strong>{git?.branch || 'Git'}</strong>
         <Button onClick={() => (void refresh(), setAsked((n) => n + 1))} disabled={!workspace}>
           Refresh Git status
         </Button>
-      </header>
+      </header>}
       {error && <p role="alert">{error}</p>}
       {workspace && git?.available && <GitHubBar target={{ workspaceId: workspace.id }} revision={revision + asked} changed={() => void refresh()} openRepo={openRepo} />}
       {git?.repository ? (
@@ -1041,7 +1048,7 @@ function DockGit({ workspace, revision, openRepo }: { workspace?: Workspace; rev
           ))}
         </>
       ) : (
-        <p>{!workspace ? 'Open a folder to see its Git state.' : git?.available ? 'This folder has no Git history of its own yet. Putting it on GitHub starts one.' : git?.error || ''}</p>
+        workspace && <p>{git?.available ? 'This folder has no Git history of its own yet. Putting it on GitHub starts one.' : git?.error || ''}</p>
       )}
       {diff && (
         <Dialog title={`Git diff: ${diff.path}`} wide close={() => setDiff(null)}>

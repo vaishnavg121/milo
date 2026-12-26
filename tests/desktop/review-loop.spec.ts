@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { closePicker, pickAgent } from '../support/choices';
 
 const out = 'evidence/local/0110/review-loop';
 
@@ -34,7 +35,7 @@ async function setup() {
 async function codexWork(page: Page) {
   await page.getByRole('button', { name: /^Choose (OpenCode|Codex|Claude Code) model$/ }).first().click();
   const picker = page.getByRole('dialog', { name: 'Choose model' });
-  await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+  await pickAgent(picker, 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true }).first();
   const option = picker.getByRole('option', { name: /Stub Model/ }).first();
   for (let i = 0; i < 60 && !(await option.isVisible().catch(() => false)); i++) {
@@ -42,8 +43,7 @@ async function codexWork(page: Page) {
     await page.waitForTimeout(500);
   }
   await option.click();
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await closePicker(picker);
   await page.locator('.chat-view').getByRole('button', { name: 'Work', exact: true }).click();
 }
 
@@ -71,7 +71,7 @@ test('one agent writes, another reviews in Side Chat, the review goes to Main Ch
     if ((await chip.getAttribute('aria-label')) !== 'Choose Claude Code model') {
       await chip.click();
       const p = page.getByRole('dialog', { name: 'Choose model' });
-      await p.getByRole('button', { name: 'Claude Code', exact: true }).click();
+      await pickAgent(p, 'Claude Code');
       await expect(side.getByRole('button', { name: 'Choose Claude Code model', exact: true })).toBeVisible({ timeout: 20000 });
       for (let i = 0; i < 3 && (await p.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
     }
@@ -86,7 +86,7 @@ test('one agent writes, another reviews in Side Chat, the review goes to Main Ch
     await side.getByRole('button', { name: 'Send to Main Chat', exact: true }).click();
     await main.getByRole('button', { name: 'Choose Codex model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Claude Code', exact: true }).click();
+    await pickAgent(picker, 'Claude Code', true);
     const handoff = picker.getByRole('region', { name: 'Continue with Claude Code' });
     await expect(handoff.getByRole('radio', { name: /Maximum context \(suggested\)/ })).toBeChecked({ timeout: 20000 });
     await expect(handoff.getByRole('checkbox', { name: /look up the whole conversation/ })).toBeChecked();

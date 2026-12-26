@@ -2,6 +2,15 @@
 
 ## 0.11.0-stage-a.20
 
+- Milo mode talks before anyone builds. You choose Discuss first or Quick, set the project up in one popup that is filled in as last time, and then tell Milo about it. In Discuss first he asks right away and goes on until the idea is clear; agents start only after you say yes to the plan.
+- One plain question, "Who should build this?", replaces the switches for free models: everyone, only Codex and Claude, or only free models.
+- The message box names the project, and in Milo mode the way you chose. A small card at the top says what is happening, with the steps as dots and a Continue button when the work stands still.
+- Look at another agent's models without leaving yours. The conversation moves there only when you pick a model.
+- See and change the thinking level right below the chosen model, with how full the conversation is and how much of your plan is used and left. Free models show no plan, and what a service does not report is said so.
+- Watch your words appear while you speak: the message box glows with your voice, the bars move, and each word is written as it is understood. The speech model is loaded when the pointer reaches the microphone, so the first words come sooner.
+- Every page has the same margins, titles, cards, fields and buttons, also in small windows. The "+" of the tools has its own place beside the tabs, and search fields are one clean field.
+- Choose the landscape behind Milo in Settings > Appearance > Milo mode: off, subtle or full. Subtle is the new usual one. Milo is smaller on the home page and makes room in low windows.
+- Labels under the pointer look like the rest of Milo. Pages, menus and the model window open with short, soft movements, and none at all when Windows asks for less motion.
 - See your GitHub inside Milo: repositories, commits, branches, pull requests and issues, under Plugins > GitHub or as a tool beside a conversation. Milo changes nothing there.
 - Put a project on GitHub from the Git tool, or choose it when you set up a project in Milo mode, which then pushes once the project is finished. A new repository is private unless you pick public, and nothing is pushed unless you chose it.
 - Save your changes in Git and push them with one button. Milo never overwrites newer work on GitHub, and stops first when files look like keys or passwords.

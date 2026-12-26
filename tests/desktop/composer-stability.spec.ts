@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
-import { openCliModelPicker } from '../support/choices';
+import { openCliModelPicker, pickAgent } from '../support/choices';
 
 const out = 'evidence/local/082/composer';
 
@@ -40,7 +40,7 @@ async function launch(root: string) {
   }, project);
   await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
   await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Choose model', exact: true }).getByRole('button', { name: 'Codex', exact: true }).click();
+  await pickAgent(page.getByRole('dialog', { name: 'Choose model', exact: true }), 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
   const picker = await openCliModelPicker(chip);
   await picker.getByLabel('Codex account').getByRole('button', { name: 'Manage', exact: true }).click();

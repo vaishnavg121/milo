@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from '../desktop/helpers';
 import { fakeAgyEnvironment, installFakeAgy } from './fakeAgy';
+import { openCliModelPicker, pickAgent } from './choices';
 
 /**
  * End-to-end Antigravity journey through Milo's real main process, IPC, ConPTY terminals and
@@ -52,7 +53,8 @@ export async function antigravityAccountJourney(
     // Picker → Antigravity → Connect opens one dialog in place; the CLI is found at its default path.
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
-    await picker.getByRole('button', { name: 'Antigravity', exact: true }).click();
+    await pickAgent(picker, 'Antigravity');
+    await openCliModelPicker(page.getByRole('button', { name: 'Choose Antigravity model', exact: true }));
     await picker.getByRole('button', { name: 'Connect Antigravity', exact: true }).click();
     const connect = page.getByRole('dialog', { name: 'Connect Antigravity' });
     await expect(connect.getByText('Antigravity CLI 1.5.16 found')).toBeVisible();

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { closeMilo, environment, miloUnderTest } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { setUpMilo } from '../support/choices';
 
 const shots = process.env.MILO_SHOTS;
 const fixture = (name: string) => path.resolve('tests/fixtures/files', name);
@@ -132,20 +133,13 @@ test('Milo mode, Discuss first: the lead gets what a document says while the pla
     await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
     await page.getByRole('button', { name: 'Work', exact: true }).click();
     await page.getByRole('button', { name: 'Milo', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Agents' })).toContainText('12% used', { timeout: 20_000 });
+    await setUpMilo(page);
     await app.evaluate(({ dialog }, filePaths) => void (dialog.showOpenDialog = async () => ({ canceled: false, filePaths })), ['timetable.pdf', 'scan.pdf', 'marks.xlsx'].map(fixture));
     await page.getByRole('button', { name: 'Add attachment' }).click();
     await page.getByRole('menuitem', { name: /Files, images/ }).click();
     await expect(page.locator('.attachment-chip')).toHaveCount(3, { timeout: 30_000 });
     await page.getByLabel('Project statement').fill('A timetable planner for my campus.');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
-    const ask = page.getByRole('dialog');
-    await expect(ask.getByRole('radio', { name: 'Discuss first' })).toBeChecked();
-    await ask.getByRole('button', { name: 'Next' }).click();
-    const openCode = ask.getByRole('checkbox', { name: /OpenCode’s free models may help/ });
-    if (await openCode.isVisible()) await openCode.uncheck();
-    await ask.getByRole('button', { name: 'Next' }).click();
-    await ask.getByRole('button', { name: 'Start the talk' }).click();
     await expect(page.locator('.auto-status')).toContainText('Your turn', { timeout: 30_000 });
     const read = (name: string) => readFileSync(path.join(project, 'references', name), 'utf8');
     expect(read('timetable.pdf.md')).toContain('Course 299');
@@ -181,6 +175,7 @@ test('dropping works in Chat, Work and Milo mode: a picture without a file, a re
     for (const [mode, area] of [['Chat', '.cli-runtime-panel'], ['Work', '.cli-runtime-panel'], ['Milo', '.auto-panel']]) {
       await page.getByRole('button', { name: mode, exact: true }).click();
       await expect(page.locator(area).first()).toBeVisible({ timeout: 20_000 });
+      if (mode === 'Milo') await setUpMilo(page);
       await drop(area, 'files');
       await expect(chips, mode).toHaveCount(1, { timeout: 20_000 });
       await expect(chips).toContainText('from-a-page.png');

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from '../desktop/helpers';
 import { fakeCliEnvironment, installFakeClis } from './fakeCli';
+import { pickAgent } from './choices';
 
 /**
  * Codex and Claude Code through Milo's real main process, IPC, approval server, PTY terminals
@@ -45,7 +46,7 @@ export async function cliRuntimeJourney(
   for (const name of ['OpenCode', 'Antigravity', 'Codex', 'Claude Code'])
     await expect(picker.getByRole('button', { name, exact: true })).toBeVisible();
   await shot(page, 'picker-four-runtimes.png');
-  await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+  await pickAgent(picker, 'Codex');
   await expect(page.getByLabel('Codex draft message')).toHaveValue('Draft survives runtime changes.');
   await expect(page.locator('.composer-status').getByText(/Running Codex from Milo is blocked until/)).toBeVisible({ timeout: 20000 });
   await shot(page, 'codex-gated.png');
@@ -126,7 +127,7 @@ export async function cliRuntimeJourney(
   // 4. Claude Code: its own sign-in in a terminal tab, then a denied write.
   await page.getByRole('button', { name: 'New chat', exact: false }).first().click();
   await page.getByRole('button', { name: /Choose OpenCode model|Choose Codex model/ }).click();
-  await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: 'Claude Code', exact: true }).click();
+  await pickAgent(page.getByRole('dialog', { name: 'Choose model' }), 'Claude Code');
   const claudeChip = page.getByRole('button', { name: 'Choose Claude Code model', exact: true });
   await claudeChip.click();
   await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: 'Connect Claude Code', exact: true }).click();

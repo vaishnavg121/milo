@@ -2,6 +2,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { openCliModelPicker, pickAgent } from './choices';
 export async function antigravitySelectionJourney(launch: (data: string) => Promise<ElectronApplication>, out: string) {
   const root = await mkdtemp(path.join(tmpdir(), 'milo070-acp-picker-'));
   await mkdir(out, { recursive: true });
@@ -40,16 +41,15 @@ export async function antigravitySelectionJourney(launch: (data: string) => Prom
     await page.evaluate(async () => { const r = await window.milo.invoke('workspace.open', {}); if(!r.ok) throw Error(r.error); });
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const pop = page.getByRole('dialog', { name: 'Choose model', exact: true });
-    await pop.getByRole('button', { name: 'Antigravity', exact: true }).click();
+    await pickAgent(pop, 'Antigravity');
     const chip = page.getByRole('button', {name:'Choose Antigravity model',exact:true});
+    await openCliModelPicker(chip);
     await pop.getByRole('button', { name: 'Connect Antigravity', exact: true }).click();
     await pop.getByLabel('Search models').fill('Model B');
     await page.screenshot({ path: `${out}/synthetic-models.png`, caret: 'hide' });
     await pop.getByRole('option', { name: 'Synthetic Model B', exact: true }).click();
     await expect(chip).toContainText('Synthetic Model B · Extra native');
-    await chip.click();
-    await pop.getByRole('button', { name: 'Thinking · Extra native', exact: true }).click();
-    await expect(pop.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+    await openCliModelPicker(chip);
     await pop.getByRole('option', { name: 'Lower native', exact: true }).click();
     await expect(chip).toContainText('Synthetic Model B · Lower native');
     expect(await app.evaluate(() => (globalThis as any).acpPickerFixture.calls)).toEqual([

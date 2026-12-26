@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { pickAgent } from '../support/choices';
 
 const out = 'artifacts/v0.10.5-verification/side-chat';
 
@@ -42,7 +43,7 @@ async function setup() {
 async function mainCodexWork(page: Page) {
   await page.getByRole('button', { name: /^Choose (OpenCode|Codex|Claude Code) model$/ }).first().click();
   const picker = page.getByRole('dialog', { name: 'Choose model' });
-  await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+  await pickAgent(picker, 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true }).first();
   const option = picker.getByRole('option', { name: /Stub Model/ }).first();
   for (let i = 0; i < 60 && !(await option.isVisible().catch(() => false)); i++) {
@@ -83,7 +84,7 @@ test('Side Chat: Build with Milo welcome, shared composer, own runtime, linked c
     for (const scope of [main, side]) {
       const composer = scope.locator('form.agent-configuration');
       await expect(composer.locator('.composer-bottom')).toBeVisible();
-      await expect(composer.locator('.cli-usage')).toBeVisible();
+      await expect(composer.locator('.cli-usage')).toBeAttached();
       await expect(composer.getByRole('button', { name: /^Choose (Codex|Claude Code|Cursor) model$/ })).toBeVisible();
     }
     await capture(app, '01-side-build-with-milo');
@@ -94,7 +95,7 @@ test('Side Chat: Build with Milo welcome, shared composer, own runtime, linked c
       await chip.click();
       const p = page.getByRole('dialog', { name: 'Choose model' });
       await expect(p.getByRole('button', { name: 'OpenCode', exact: true })).toBeDisabled();
-      await p.getByRole('button', { name: 'Claude Code', exact: true }).click();
+      await pickAgent(p, 'Claude Code');
       await expect(side.getByRole('button', { name: 'Choose Claude Code model', exact: true })).toBeVisible({ timeout: 20000 });
       for (let i = 0; i < 3 && (await p.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
     }

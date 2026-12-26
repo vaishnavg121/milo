@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { pickAgent } from '../support/choices';
 
 const out = 'evidence/local/0110a9/runtime-accounts';
 
@@ -30,7 +31,7 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
     if (!(await chip.isVisible().catch(() => false))) {
       await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-      await page.getByRole('dialog', { name: 'Choose model', exact: true }).getByRole('button', { name: 'Codex', exact: true }).click();
+      await pickAgent(page.getByRole('dialog', { name: 'Choose model', exact: true }), 'Codex');
       await page.keyboard.press('Escape');
     }
     await expect(chip).toHaveText(/^Codex · /, { timeout: 20000 });
@@ -105,7 +106,7 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     const input = files.find((f) => /codex-accounts[\\/]account-[0-9a-f]{8}[\\/]last-input\.txt$/.test(f))!;
     const folder = path.dirname(path.join(base, input));
     expect(readFileSync(path.join(base, input), 'utf8')).toContain('heron');
-    expect(readFileSync(path.join(fakes.codexDir, 'last-input.txt'), 'utf8')).toBe('remember the code word heron');
+    expect(readFileSync(path.join(fakes.codexDir, 'last-input.txt'), 'utf8')).toMatch(/remember the code word heron$/);
 
     // Remove it: its folder goes, the conversation stays and asks for a choice.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#codex-management', returnToConversation: true, runtime: 'codex' } })));

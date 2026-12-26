@@ -8,6 +8,7 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { openPage } from '../support/ui';
+import { pickAgent } from '../support/choices';
 
 const out = process.env.MILO_UI_AUDIT_OUT || 'artifacts/ui-polish/audit';
 test.skip(process.env.MILO_UI_AUDIT !== '1', 'Audit run only');
@@ -98,7 +99,7 @@ test('UI audit: screenshots and measured layout defects', async () => {
     // Conversation with a Codex turn, picker, handoff.
     await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(picker, 'Codex');
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
     if (!(await picker.isVisible().catch(() => false))) await chip.click();
     await picker.getByRole('option', { name: /Stub Model/ }).first().click().catch(() => {});
@@ -111,7 +112,7 @@ test('UI audit: screenshots and measured layout defects', async () => {
     await shot('02-chat-1440', '.chat-page, main');
     await chip.click();
     await shot('03-picker-codex-1440', '.quick-picker');
-    await picker.getByRole('button', { name: 'OpenCode', exact: true }).click();
+    await pickAgent(picker, 'OpenCode');
     await shot('04-picker-opencode-1440', '.quick-picker');
     await page.keyboard.press('Escape');
     // Handoff to Claude Code.

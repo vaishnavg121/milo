@@ -12,6 +12,7 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { openPage } from '../support/ui';
+import { pickAgent } from '../support/choices';
 
 const out = 'artifacts/v0.10.5-verification/plugins';
 const fixture = path.resolve('tests/fixtures/mcp/fixture-server.mjs');
@@ -53,7 +54,7 @@ const capture = async (app: ElectronApplication, name: string) => {
 async function chooseRuntime(page: Page, scope: ReturnType<Page['locator']>, runtime: 'Codex' | 'Claude Code', option = /Stub Model|Default model/) {
   await scope.getByRole('button', { name: /^Choose (OpenCode|Codex|Claude Code|Cursor) model$/ }).first().click();
   const picker = page.getByRole('dialog', { name: 'Choose model' });
-  await picker.getByRole('button', { name: runtime, exact: true }).click();
+  await pickAgent(picker, runtime);
   const chip = scope.getByRole('button', { name: `Choose ${runtime} model`, exact: true }).first();
   const opt = picker.getByRole('option', { name: option }).first();
   for (let i = 0; i < 60 && !(await opt.isVisible().catch(() => false)); i++) {
