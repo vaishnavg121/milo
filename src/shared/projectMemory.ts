@@ -82,7 +82,7 @@ export type ProjectMemoryChange =
   | { action: 'rule-add'; text: string }
   | { action: 'rule-remove'; id: string }
   | { action: 'answer'; id: string; yes: boolean };
-export const MEMORY_LABEL: Record<MemoryKind, string> = { fact: 'Key facts', state: 'Where the work stands', worked: 'What worked', failed: 'Tried, and did not work' };
+export const MEMORY_LABEL: Record<MemoryKind, string> = { fact: 'Key facts', state: 'Where the work stands', worked: 'Worth knowing', failed: 'Tried, and did not work' };
 export const memoryLine = (e: Pick<MemoryEntry, 'kind' | 'name' | 'text'>) => (e.name ? `${e.name}: ${e.text}` : e.text);
 
 const FENCE = '```milo-memory';

@@ -460,16 +460,27 @@ export function fromAuto(run: AutoRun): New[] {
   const features = (run.recap?.done?.length ? run.recap.done : run.features || []).map((f) => first(f, 90)).filter(Boolean);
   const open = (run.recap ? run.recap.open.map((o) => o.text) : run.issues).map((i) => first(i, 100)).filter(Boolean).slice(0, 2);
   const ended = run.status === 'finished' ? 'finished' : run.status === 'stopped' ? 'was stopped' : 'is not finished yet';
+  const now = build.filter((s) => s.status !== 'done' && s.status !== 'replaced').map((s) => `“${cut(s.title, 60)}”`);
   const lines: New[] = [
     { kind: 'fact', name: 'What the user asked for', text: first(run.statement || run.summary, 240) },
-    { kind: 'fact', name: 'What it does', text: cut(features.join('; ') || first(run.summary, 300), 320) },
+    { kind: 'fact', name: 'What it does', text: items(features, 320) || first(run.summary, 300) },
     { kind: 'fact', name: 'How to run it', text: first(run.howToRun, 240) },
     { kind: 'fact', name: 'Checks that pass', text: together(checks) },
-    { kind: 'state', text: `Milo mode ${ended}: ${done.length} of ${build.filter((s) => s.status !== 'replaced').length} steps done.${open.length ? ` Still open: ${open.join('; ')}.` : ''}${run.recap?.ideas.length ? ` Could come next: ${run.recap.ideas.slice(0, 2).join('; ')}.` : ''}` },
+    { kind: 'state', text: `Milo mode ${ended}: ${done.length} of ${build.filter((s) => s.status !== 'replaced').length} steps done.${now.length ? ` Not done: ${now.slice(0, 3).join(', ')}${now.length > 3 ? ` and ${now.length - 3} more` : ''}.` : ''}${open.length ? ` Still open: ${open.join('; ')}.` : ''}${run.recap?.ideas.length ? ` Could come next: ${run.recap.ideas.slice(0, 2).join('; ')}.` : ''}` },
     ...failed.map((f): New => ({ kind: 'failed', text: f.text })),
     ...learned.slice(-5).map((text): New => ({ kind: 'worked', text })),
   ];
   return lines.filter((l) => l.text).map((l) => ({ ...l, auto: true }));
+}
+/** As many whole items as fit. */
+function items(all: string[], most: number) {
+  let text = '';
+  for (const one of all.map((s) => s.replace(/[.;\s]+$/, ''))) {
+    const next = text ? `${text}; ${one}` : one;
+    if (next.length > most) break;
+    text = next;
+  }
+  return text;
 }
 /** All checks in little room: commands that differ only in a file name share their beginning. */
 function together(checks: string[]) {

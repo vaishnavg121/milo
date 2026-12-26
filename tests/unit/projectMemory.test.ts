@@ -130,7 +130,7 @@ test('memory: an Auto project writes down how it runs and what went wrong, and r
   const good = { interrupted: false, checks: [{ check: { type: 'command', command: 'node --test tests/a.test.js' }, status: 'passed', detail: '' }] };
   const step = (title: string, attempts: unknown[], status = 'done', file = 'a') => ({ id: title, kind: 'build', title, status, checks: [{ type: 'command', command: `node --test tests/${file}.test.js` }], attempts });
   const run = {
-    chatId: id, status: 'finished', statement: 'Build a term planner for me.\nMore.', summary: 'It will have a black theme.', howToRun: 'Open index.html', issues: ['The legend overlaps'], features: ['See the week', 'Print it'],
+    chatId: id, status: 'finished', statement: 'Build a term planner for me.\nMore.', summary: 'It will have a black theme.', howToRun: 'Open index.html', issues: ['The legend overlaps'], features: ['See the week.', 'Print it.', ...Array.from({ length: 9 }, (_, i) => `Feature ${i} ${'x'.repeat(50)}`)],
     learned: [
       'Dates are kept as ISO text, because the week view sorts them as words.',
       // What a real run wrote down, all of it useless a day later.
@@ -150,11 +150,12 @@ test('memory: an Auto project writes down how it runs and what went wrong, and r
   memory.learnAuto(run);
   const text = memory.opening('/work/planner', chat('Next'));
   for (const s of [
-    'What the user asked for: Build a term planner for me.', 'What it does: See the week; Print it', 'How to run it: Open index.html',
-    'Checks that pass: node --test tests/a.test.js tests/b.test.js tests/c.test.js', '3 of 5 steps done. Still open: The legend overlaps.',
+    'What the user asked for: Build a term planner for me.', 'What it does: See the week; Print it; Feature 0 ', 'How to run it: Open index.html',
+    'Checks that pass: node --test tests/a.test.js tests/b.test.js tests/c.test.js', '3 of 5 steps done. Not done: “Export”, “Later”. Still open: The legend overlaps.',
     '“Print view” went wrong at first and is solved now. node --test tests/a.test.js: TypeError: button.addEventListener is not a function Cause: The buttons are replaced',
     '“Export” is not finished after 1 try. node --test tests/a.test.js: Error: Cannot find module ./csv', 'Dates are kept as ISO text',
   ]) assert.ok(text.includes(s), `${s}\n${text}`);
+  assert.ok(!/What it does:.*…/.test(text), 'the list ends with a whole item');
   for (const s of ['Step 4', 'not yet loaded', 'screenshots', 'integration tree', 'expected: true', '“Theme”', '“Once”', 'will have']) assert.ok(!text.includes(s), `${s}\n${text}`);
   // A later round replaces the lines, except one that the user changed.
   const line = project(memory).entries.find((e) => e.name === 'How to run it')!;
