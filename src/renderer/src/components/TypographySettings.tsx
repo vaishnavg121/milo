@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FolderInput, RefreshCw, Star, Trash2 } from 'lucide-react';
+import { Download, FolderInput, RefreshCw, Star, Trash2, Type } from 'lucide-react';
 import {
   DEFAULT_TYPOGRAPHY,
   COMIC_SANS,
@@ -121,7 +121,7 @@ function FontPicker({ category, value, fonts, recent, favorites, loading, onChan
     <div className="font-picker">
       <input type="search" aria-label={`Search ${meta.title.toLowerCase()}s`} placeholder="Search fonts…" value={query} onChange={(e) => setQuery(e.target.value)} />
       <select aria-label={meta.label} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
-        <option value="">{meta.inherit || `Default (${meta.mono ? 'Cascadia / Consolas' : 'Segoe UI'})`}</option>
+        <option value="">{meta.inherit || `Default (${meta.mono ? 'Google Sans Code' : 'Google Sans'})`}</option>
         {value && !groups.some(([, l]) => l.some((f) => f.family === value)) && (
           <option value={value}>
             {value}
@@ -204,6 +204,7 @@ export function TypographySettings() {
   const comic = system?.some((f) => f.family === COMIC_SANS);
   return (
     <SettingsGroup
+      icon={<Type size={20} />}
       title="Typography"
       id="typography"
       description="A font for each part of Milo: fonts installed on this computer, fonts bundled with Milo, open-license fonts you download and font files you import. Changes apply immediately and are kept after a restart."

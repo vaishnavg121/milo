@@ -1,3 +1,4 @@
+import { openPage } from '../support/ui';
 import { _electron as electron, expect, test } from '@playwright/test';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,6 +16,7 @@ test('packaged 0.10.1: press feedback, spaced action rows, Settings collapses by
   try {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Jev');
     const jev = page.locator('#jev-management');
     await jev.scrollIntoViewIfNeeded();
     // Action rows are spaced; content is padded inside the card.

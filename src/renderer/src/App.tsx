@@ -5,6 +5,7 @@ import { MiloProvider, request, useMilo, type Route } from './state';
 import { ErrorBoundary, Brand, Button } from './components/ui';
 import { Shell, TitleBar } from './components/Shell';
 import { ProjectDialog, type ProjectDraft } from './components/ProjectDialog';
+import { AutoPopups } from './components/AutoPopups';
 import { SearchDialog } from './components/SearchDialog';
 import { ChatView } from './views/Chat';
 import { Library } from './views/Library';
@@ -301,12 +302,15 @@ function Desktop() {
         <i />
         <i />
       </div>
+      {/* Milo's landscape is drawn here, behind everything. */}
+      <div className="milo-scene" aria-hidden="true" />
       <Shell
         openSidebarSettings={()=>{setPickerSettings(null);setSettingsSection('general');setRoute({page:'settings'});}}
         route={route}
         navigate={(next) => (next.page === 'home' ? openConversation() : setRoute(next))}
         newChat={() => newChat()}
         search={() => setSearch(true)}
+        news={<AutoPopups open={(id, team) => { if (!team) void request('auto.open', { chatId: id, open: true }); setRoute({ page: 'chat', id }); }} />}
       />
       {!data.preferences.sidebarCollapsed && (
         <ResizeHandle
@@ -367,7 +371,7 @@ function Desktop() {
                 setPickerSettings({ id: route.id, runtime, connect });
                 setSettingsSection(runtime === 'antigravity' ? 'accounts' : 'models');
                 // Land on that runtime's own section, not the top of the page.
-                setSettingsTarget(runtime === 'antigravity' ? undefined : runtime === 'opencode' ? '#provider-management' : `#${runtime}-management`);
+                setSettingsTarget(runtime === 'antigravity' ? undefined : runtime === 'opencode' ? '#runtime-management' : `#${runtime}-management`);
                 setRoute({ page: 'settings' });
               }}
               reopenPicker={reopenPicker === route.id ? () => setReopenPicker(null) : undefined}

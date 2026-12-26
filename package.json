@@ -1,6 +1,6 @@
 {
   "name": "milo-desktop",
-  "version": "0.11.0-stage-a.10",
+  "version": "0.11.0-stage-a.17",
   "private": true,
   "description": "Milo — a local home for your development ideas",
   "author": "Venkatanaga Vaishnav Gadamsetty",
@@ -30,15 +30,20 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.6.0",
+    "@e965/xlsx": "0.20.3",
     "@modelcontextprotocol/client": "2.4.0",
+    "@napi-rs/canvas": "1.2.1",
     "@opencode/client": "2.0.32",
+    "@tesseract.js-data/eng": "1.0.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
+    "heic-decode": "2.1.0",
     "katex": "0.16.25",
     "lucide-react": "0.577.0",
     "mermaid": "11.12.1",
     "monaco-editor": "0.57.0",
     "node-pty": "1.1.0",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
@@ -46,6 +51,9 @@
     "rehype-katex": "7.0.1",
     "remark-gfm": "4.0.1",
     "remark-math": "6.0.0",
+    "tesseract.js": "7.0.0",
+    "utif2": "4.1.0",
+    "word-extractor": "1.0.4",
     "zod": "^4.3.6"
   },
   "devDependencies": {

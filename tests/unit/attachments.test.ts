@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, rm, mkdir, symlink, readdir } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, mkdir, symlink, readdir, copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { Repository } from '../../src/main/database';
 import { AttachmentService, inspectZip } from '../../src/main/attachments';
 import { zipFixture } from '../support/zipFixture';
+const files = path.resolve('tests/fixtures/files');
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'milo-attach-')),
     repo = new Repository(path.join(root, 'db.sqlite3')),
@@ -35,7 +36,7 @@ test('attachments snapshot explicit files, reject unsupported inputs, validate m
     const ready = await f.service.promptFiles(f.chat.id, [a.id], ['text']);
     assert.match(ready.files[0].uri, /file:/);
     assert.equal(ready.refs[0].name, 'code.ts');
-    await assert.rejects(() => f.service.promptFiles(f.chat.id, [a.id], []), /input support/);
+    assert.equal((await f.service.promptFiles(f.chat.id, [a.id], [])).files.length, 1, 'every model reads text');
     f.service.submitted(f.chat.id, 'remote-message', ready.refs);
     assert.equal(f.service.list(f.chat.id).length, 0);
     assert.equal(f.repo.setting<any[]>('attachments.message/remote-message', [])[0].id, a.id);
@@ -46,8 +47,8 @@ test('attachments snapshot explicit files, reject unsupported inputs, validate m
     await writeFile(exe, 'not an executable');
     await assert.rejects(() => f.service.importPaths(f.chat.id, [exe]), /Unsupported/);
     const huge = path.join(f.root, 'large.txt');
-    await writeFile(huge, Buffer.alloc(30 * 1024 * 1024 + 1));
-    await assert.rejects(() => f.service.importPaths(f.chat.id, [huge]), /30 MiB/);
+    await writeFile(huge, Buffer.alloc(100 * 1024 * 1024 + 1));
+    await assert.rejects(() => f.service.importPaths(f.chat.id, [huge]), /100 MiB/);
   } finally {
     await f.close();
   }
@@ -61,7 +62,7 @@ test('DOCX text and selected ZIP contents use bounded preprocessing without extr
       zipFixture([
         {
           name: 'word/document.xml',
-          data: Buffer.from('<w:document><w:p>Hello &amp; safe</w:p></w:document>'),
+          data: Buffer.from('<w:document><w:body><w:p><w:r><w:t>Hello &amp; safe</w:t></w:r></w:p></w:body></w:document>'),
         },
       ]),
     );
@@ -128,12 +129,15 @@ test('images and PDFs validate signatures, folder references disclose names only
     );
     const [a] = await f.service.importPaths(f.chat.id, [image]);
     assert.match((await f.service.preview(f.chat.id, a.id)).image!, /^data:image\/png/);
-    await assert.rejects(() => f.service.promptFiles(f.chat.id, [a.id], ['text']), /image input/);
+    await assert.rejects(() => f.service.promptFiles(f.chat.id, [a.id], ['text']), /cannot see pictures/);
     const pdf = path.join(f.root, 'document.pdf');
-    await writeFile(pdf, '%PDF-1.7\n%%EOF');
+    await copyFile(path.join(files, 'timetable.pdf'), pdf);
     const [p] = await f.service.importPaths(f.chat.id, [pdf]);
     assert.equal(p.kind, 'pdf');
-    await assert.rejects(() => f.service.promptFiles(f.chat.id, [p.id], ['text']), /pdf input/);
+    assert.equal((await f.service.promptFiles(f.chat.id, [p.id], ['text'])).files.length, 1, 'its text goes to a model that cannot open PDF');
+    const broken = path.join(f.root, 'broken.pdf');
+    await writeFile(broken, '%PDF-1.7\n%%EOF');
+    await assert.rejects(() => f.service.importPaths(f.chat.id, [broken]), /could not read this PDF/);
     const folder = path.join(f.root, 'folder');
     await mkdir(folder);
     await writeFile(path.join(folder, 'safe.txt'), 'not disclosed until chosen');
@@ -154,12 +158,12 @@ test('PowerPoint slides are read in order with their notes, whatever else the fi
   const f = await fixture();
   try {
     const rel = (id: string, type: string, target: string) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;
-    const shape = (text: string, ph = '') => `<p:sp><p:nvPr>${ph}</p:nvPr><p:txBody><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
+    const shape = (text: string, ph = '') => `<p:sp><p:nvSpPr><p:nvPr>${ph}</p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
     const file = path.join(f.root, 'slides.pptx');
     await writeFile(file, zipFixture([
       { name: 'ppt/presentation.xml', data: Buffer.from('<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId3"/><p:sldId id="257" r:id="rId2"/></p:sldIdLst></p:presentation>') },
       { name: 'ppt/_rels/presentation.xml.rels', data: Buffer.from(`<Relationships>${rel('rId2', 'slide', 'slides/slide1.xml')}${rel('rId3', 'slide', '/ppt/slides/slide2.xml')}</Relationships>`) },
-      { name: 'ppt/slides/slide1.xml', data: Buffer.from(`<p:sld>${shape('Second &amp; last &#8364;5')}<a:tbl><a:tr><a:tc><a:txBody><a:p><a:t>a</a:t></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:t>b</a:t></a:p></a:txBody></a:tc></a:tr></a:tbl></p:sld>`) },
+      { name: 'ppt/slides/slide1.xml', data: Buffer.from(`<p:sld>${shape('Second &amp; last &#8364;5')}<p:graphicFrame><a:tbl><a:tr><a:tc><a:txBody><a:p><a:t>a</a:t></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:t>b</a:t></a:p></a:txBody></a:tc></a:tr></a:tbl></p:graphicFrame></p:sld>`) },
       { name: 'ppt/slides/slide2.xml', data: Buffer.from(`<p:sld>${shape('First')}</p:sld>`) },
       { name: 'ppt/slides/_rels/slide2.xml.rels', data: Buffer.from(`<Relationships>${rel('rId1', 'notesSlide', '../notesSlides/notesSlide1.xml')}</Relationships>`) },
       { name: 'ppt/notesSlides/notesSlide1.xml', data: Buffer.from(`<p:notes>${shape('Say hello')}${shape('7', '<p:ph type="sldNum"/>')}</p:notes>`) },
@@ -168,10 +172,11 @@ test('PowerPoint slides are read in order with their notes, whatever else the fi
     ]));
     const [deck] = await f.service.importPaths(f.chat.id, [file]);
     const { text } = await f.service.preview(f.chat.id, deck.id);
-    assert.match(text!, /^Text of 2 slides\. Pictures and charts are not included\.\n\n## Slide 1\nFirst\n\nSpeaker notes:\nSay hello\n\n## Slide 2\nSecond & last €5\na\tb\n$/);
+    assert.equal(text, '## Slide 1\n\nFirst\n\nSpeaker notes:\nSay hello\n\n## Slide 2\n\nSecond & last €5\n\n| a | b |\n| --- | --- |');
+    assert.equal(deck.about, '2 slides');
     const old = path.join(f.root, 'old.ppt');
     await writeFile(old, 'x');
-    await assert.rejects(() => f.service.importPaths(f.chat.id, [old]), /save it as \.pptx/);
+    await assert.rejects(() => f.service.importPaths(f.chat.id, [old]), /not a valid PPT/);
     const many: string[] = [];
     for (let i = 0; i < 49; i++) await writeFile((many[i] = path.join(f.root, `note-${i}.txt`)), `note ${i}`);
     await f.service.importPaths(f.chat.id, many);

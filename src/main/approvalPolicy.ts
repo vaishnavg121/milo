@@ -63,6 +63,11 @@ export function openCodeActions(request: { action: string; resources: string[]; 
   if (!resources.length) return [{ kind: 'other' }];
   if (action === 'read') return [{ kind: 'read', paths: resources }];
   if (action === 'edit') return [{ kind: 'edit', paths: resources, deletes: /\/dev\/null|"delete|"move|"remove/i.test(JSON.stringify(metadata || {})) }];
+  if (action === 'glob' || action === 'grep') {
+    // Milo's rules deny OpenCode every folder outside the project. For grep, the resource is the words it looks for.
+    const filters = [...(action === 'glob' ? resources : []), ...[metadata?.path, metadata?.include].filter((v): v is string => typeof v === 'string')];
+    return [filters.some(climbs) ? { kind: 'other' } : { kind: 'read', paths: filters }];
+  }
   if (action !== 'shell') return [{ kind: 'other' }];
   const full = typeof metadata?.command === 'string' ? metadata.command : null;
   if (!full && resources.some((r) => r.includes('*'))) return [{ kind: 'other' }];
@@ -200,7 +205,7 @@ function unwrap(command: string, shell: Shell): { command: string; shell: Shell 
 }
 
 const READ_ONLY = new Set(
-  ('ls dir cat type head tail wc pwd echo grep egrep fgrep rg findstr find stat du diff basename dirname cut tr nl which true ' +
+  ('ls dir cat type head tail wc pwd echo grep egrep fgrep rg findstr find stat du diff basename dirname cut tr nl which true test strings hexdump od ' +
     'get-childitem gci get-content gc select-string sls get-location gl test-path measure-object measure select-object select ' +
     'sort-object format-table ft format-list fl out-string get-item gi resolve-path get-filehash get-command gcm where write-output write-host').split(' '),
 );
@@ -245,6 +250,12 @@ async function reviewCommand(level: ApprovalLevel, root: string, action: Extract
   return run;
 }
 
+/** Whether this is one of the files Milo made for the conversation. An entry that ends in "*" stands for the files of a folder. */
+export const isOwnCopy = (files: Set<string>, file: string) => {
+  const full = path.resolve(file).toLowerCase();
+  return files.has(full) || files.has(path.join(path.dirname(full), '*'));
+};
+
 /**
  * True for a command that only reads the files Milo itself made for this conversation (its record,
  * copies of attachments). Those run at every level: the user already chose to share them.
@@ -267,7 +278,7 @@ export function readsOnly(files: Set<string>, command: string, shell: Shell): bo
     for (const word of args.filter((a) => !a.startsWith('-'))) {
       // Git Bash writes C:\ as /c/.
       const arg = process.platform === 'win32' ? word.replace(/^\/([a-z])(?=\/)/i, '$1:') : word;
-      if (path.isAbsolute(arg) && files.has(path.resolve(arg).toLowerCase())) own++;
+      if (path.isAbsolute(arg) && !/[*?[\]]/.test(arg) && isOwnCopy(files, arg)) own++;
       else if (/^\d+$/.test(arg) || (tool === 'sed' && /^\d+(,\d+)?p$/.test(arg))) continue;
       // One search text; anything else could be another file.
       else if (search && !other && !own) other++;
@@ -335,7 +346,10 @@ async function reviewStep(level: ApprovalLevel, base: string, name: string, args
     return ok();
   }
   if (name === 'node') {
-    const rest = args.filter((a) => !/^(--test|--check|-c)$/.test(a));
+    // Only the reporters that are part of Node: another name would load code.
+    const rest = args.filter((a) => !/^(--test|--check|-c|--test-reporter=(spec|tap|dot)|--test-only|--trace-warnings|--experimental-test-coverage|--test-concurrency=\d+|--test-name-pattern=.+)$/.test(a));
+    // The files, folders or patterns to test; each has to stay in the project like any other path.
+    if (args.includes('--test') && rest.every((a) => !a.startsWith('-'))) return ok();
     return rest.length ? (/^[^-].*\.[cm]?[jt]s$/i.test(rest[0]) ? ok() : stop(UNKNOWN)) : args.includes('--test') ? ok([]) : stop(UNKNOWN);
   }
   if (/^(python|python3|py)$/.test(name)) {

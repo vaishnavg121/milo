@@ -10,7 +10,7 @@ import {
 import type { AppInfo, Operation, Operations, Snapshot } from '../../shared/contracts';
 import { studioForLegacy, type ThemeStudio } from '../../shared/appearance';
 import { useAppearance } from './theme';
-import { cssFamily, normalizeTypography } from '../../shared/typography';
+import { cssFamily, DEFAULT_STACK, normalizeTypography } from '../../shared/typography';
 import { loadFontFaces } from './fontFaces';
 
 export async function request<K extends Operation>(
@@ -103,7 +103,7 @@ export function MiloProvider({ children }: { children: ReactNode }) {
         ? 'Arial, sans-serif'
         : data.preferences.fontFamily === 'segoe'
           ? "'Segoe UI', sans-serif"
-          : "'Segoe UI Variable', 'Segoe UI', sans-serif";
+          : DEFAULT_STACK.ui;
     const ui = t.ui ? cssFamily('ui', t.ui) : preset;
     root.style.fontFamily = ui;
     root.style.setProperty('--font-ui', ui);
@@ -191,6 +191,7 @@ export function MiloProvider({ children }: { children: ReactNode }) {
           role={toast.error ? 'alert' : 'status'}
           className={`toast ${toast.error ? 'toast-error' : ''}`}
           key={toast.key}
+          ref={aboveMessageBox}
         >
           <span className="toast-dot" />
           {toast.message}
@@ -201,6 +202,12 @@ export function MiloProvider({ children }: { children: ReactNode }) {
       )}
     </Context.Provider>
   );
+}
+/** A short note stands above the message box and "Jump to latest", never over them. */
+function aboveMessageBox(note: HTMLElement | null) {
+  if (!note) return;
+  const tops = [...document.querySelectorAll('.composer-area, .jump-latest')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.bottom > innerHeight * 0.6).map((r) => r.top);
+  if (tops.length) note.style.bottom = `${Math.round(innerHeight - Math.min(...tops) + 12)}px`;
 }
 export function useMilo() {
   const value = useContext(Context);

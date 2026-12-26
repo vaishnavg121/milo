@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Repository } from '../../src/main/database';
@@ -15,7 +15,7 @@ export const json = (value: unknown) => `Here it is.\n\`\`\`json\n${JSON.stringi
 export const step = (title: string, command = 'node --test', difficulty = 'normal') => ({ title, goal: `Build ${title}.`, difficulty, checks: [{ type: 'command', command }] });
 
 /** The real AutoService, database and checks; the agents answer as the test's script says. */
-export async function autoFixture(script: (turn: Turn, n: number) => Answer | Promise<Answer>, jev: Evaluate | null = null) {
+export async function autoFixture(script: (turn: Turn, n: number) => Answer | Promise<Answer>, jev: Evaluate | null = null, extra: object = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'milo-auto-'));
   const folder = path.join(root, 'project');
   await mkdir(folder);
@@ -26,6 +26,8 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
     accounts: { codex: ['subscription'], 'claude-code': ['subscription'], opencode: [] } as Record<string, string[]>,
     /** Other models than the usual ones; null keeps those. */
     models: (_runtime: AutoRuntime): object[] | null => null,
+    /** The small test of free models. */
+    tryout: undefined as undefined | ((base: string, text: string, due: (m: string) => boolean, stop: AbortSignal, each: (d: { model: string; name: string; folder: string; text: string; seconds: number; error: string }) => void) => Promise<unknown>),
   };
   const turns: Turn[] = [];
   const stops: string[] = [];
@@ -48,6 +50,8 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
       const answer = await Promise.race([Promise.resolve(script(turn, turns.length)), stopped]);
       pending.delete(chatId);
       if (answer instanceof Error) throw answer;
+      // A builder changes the project, unless the test says what it changed.
+      if (turn.role === 'worker' && (typeof answer === 'string' || (answer.outcome ?? 'complete') === 'complete') && !(typeof answer === 'object' && answer.files)) await writeFile(path.join((projects.get(chatId) as { path: string }).path, "work.js"), `// ${turns.length}\n`);
       return { outcome: 'complete', text: '', issue: null, usage: null, files: [], ...(typeof answer === 'string' ? { text: answer } : answer) };
     },
     stop: async (chatId: string) => {
@@ -55,10 +59,13 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
       pending.get(chatId)?.();
     },
     live: () => null,
+    get tryout() {
+      return state.tryout;
+    },
   };
   const projects = new ConversationProjects(repo, { dataRoot: root, recent: () => [], toolsPath: () => null, busy: () => null, detach: () => {} });
   const active: boolean[] = [];
-  const make = () => new AutoService(repo, { cli: cli as never, projects, jev: () => jev, active: (on) => active.push(on) });
+  const make = () => new AutoService(repo, { cli: cli as never, projects, jev: () => jev, active: (on) => active.push(on), ...extra });
   const chatId = repo.createChat('Auto').id;
   projects.set(chatId, { kind: 'path', path: folder });
   let auto = make();

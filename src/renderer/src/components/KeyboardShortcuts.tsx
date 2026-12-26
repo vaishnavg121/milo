@@ -1,3 +1,4 @@
+import { Keyboard } from 'lucide-react';
 import { useState } from 'react';
 import { SettingsGroup } from './SettingsControls';
 const commands = [
@@ -10,7 +11,7 @@ const commands = [
   ['Zoom in', 'Ctrl +'],
   ['Zoom out', 'Ctrl −'],
   ['Reset zoom', 'Ctrl 0'],
-  ['Submit message or note', 'Ctrl Enter'],
+  ['Send message', 'Enter'],
   ['New line', 'Shift Enter'],
   ['Save active editor file', 'Ctrl S'],
   ['Copy terminal selection', 'Ctrl Shift C'],
@@ -21,6 +22,7 @@ export function KeyboardShortcuts() {
   const items = commands.filter((c) => c.join(' ').toLowerCase().includes(query.toLowerCase()));
   return (
     <SettingsGroup
+      icon={<Keyboard size={20} />}
       title="Keyboard Shortcuts"
       description="Reference for supported commands. Key bindings are fixed."
       id="keyboard-shortcuts"

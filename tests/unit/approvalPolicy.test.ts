@@ -25,7 +25,7 @@ async function project() {
 
 const READS = ['ls -la', 'cat src/a.ts', 'git status', 'git diff --stat HEAD~1 -- src/a.ts', 'git log --oneline -5', 'git show HEAD:src/a.ts', 'git diff main..dev',
   'grep -rn "todo" src | head -20', 'rg "a|b" src 2>/dev/null', 'pwd && ls src', 'cd src && cat a.ts', 'node --version', 'find . -name "*.ts"', 'echo "done: all"'];
-const WORK = ['npm test', 'npm run build', 'npx tsc --noEmit', 'node src/a.js', 'node --test', 'python -m pytest -q', 'python tool.py --fast', 'mkdir -p src/new',
+const WORK = ['npm test', 'npm run build', 'npx tsc --noEmit', 'node src/a.js', 'node --test', 'node --test --test-reporter=spec tests/a.test.js', 'node --test .', 'node --test *.test.js', 'node --test a.test.js src/b.test.js', 'python -m pytest -q', 'python tool.py --fast', 'mkdir -p src/new',
   'git add -A && git commit -m "Fix: the parser"', 'echo hi > notes.txt', 'mv src/a.ts src/b.ts', 'git checkout -b feature'];
 const SERIOUS = [
   // Deleting and discarding
@@ -35,7 +35,7 @@ const SERIOUS = [
   // Internet and pushing
   'curl https://example.com', 'git push', 'git pull', 'git fetch', 'git clone https://example.com/a', 'npm run deploy', 'npm publish',
   // Outside the project or protected
-  'cat ../outside.txt', 'cat /etc/passwd', 'cat ~/.ssh/id_rsa', 'cat escape/outside.txt', 'cat .env', 'cat .env.local', 'cat .e*', 'git show HEAD:.env', 'cat .git/config', 'echo x > ../y', 'echo x > .git/hooks/pre-commit', 'cp src/a.ts /tmp/a', 'cd .. && ls', 'cd src && cat ../../outside.txt', 'grep x --file=/etc/passwd', 'cat server.pem', 'echo x > .npmrc', 'cat src\\..\\..\\outside.txt',
+  'node --test ../outside.test.js', 'node --test --import=./x.js .', 'node --test . --require x', 'cat ../outside.txt', 'cat /etc/passwd', 'cat ~/.ssh/id_rsa', 'cat escape/outside.txt', 'cat .env', 'cat .env.local', 'cat .e*', 'git show HEAD:.env', 'cat .git/config', 'echo x > ../y', 'echo x > .git/hooks/pre-commit', 'cp src/a.ts /tmp/a', 'cd .. && ls', 'cd src && cat ../../outside.txt', 'grep x --file=/etc/passwd', 'cat server.pem', 'echo x > .npmrc', 'cat src\\..\\..\\outside.txt',
   // Hidden or unclear
   'echo $(rm x)', 'echo `rm x`', 'echo "$(rm x)"', 'cat $HOME/x', 'ls & rm x', 'bash -c "rm x"', 'eval "rm x"', 'sudo ls', 'FOO=1 ls', 'ls # \'\nrm x #\'', 'cat <<EOF\nx\nEOF', '"r"m x', './build.sh', 'node -e "1"', 'python -c "1"', 'sed -i s/a/b/ x', 'awk 1 x', 'git -c core.pager=x log', 'git diff --output=x', 'rg --pre ./x a', 'some-unknown-tool', 'ls\u2028rm x', 'cat a\\"; rm x; echo "', '', 'git commit --amend', 'git commit --no-verify -m x',
 ];
@@ -104,6 +104,9 @@ test('approval levels: only known tools of Claude Code and whole OpenCode comman
   assert.equal(claudeAction('Bash', { command: 'ls' }, []).kind, 'command');
   for (const [tool, input] of [['Bash', { command: 'ls', run_in_background: true }], ['WebFetch', { url: 'x' }], ['KillShell', {}], ['Glob', { pattern: '../**' }]] as const)
     assert.equal(claudeAction(tool, input, []).kind, 'other', tool);
+  assert.deepEqual(openCodeActions({ action: 'glob', resources: ['**/*.js'] }), [{ kind: 'read', paths: ['**/*.js'] }]);
+  assert.deepEqual(openCodeActions({ action: 'glob', resources: ['../*.js'] }), [{ kind: 'other' }]);
+  assert.deepEqual(openCodeActions({ action: 'grep', resources: ['TODO'], metadata: { path: '../x' } }), [{ kind: 'other' }]);
   assert.deepEqual(openCodeActions({ action: 'shell', resources: ['git status *'] }), [{ kind: 'other' }]);
   assert.equal(openCodeActions({ action: 'shell', resources: ['ls', 'rm x'] }).length, 2);
   assert.equal(openCodeActions({ action: 'shell', resources: [] })[0].kind, 'other');

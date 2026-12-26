@@ -178,13 +178,10 @@ function Discover({ installed, add }: { installed: Set<string | null>; add: (e: 
           <Search size={14} aria-hidden="true" />
           <input type="search" aria-label="Search plugins" placeholder={source === 'registry' ? 'Search the MCP Registry…' : 'Search plugins…'} value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <div className="font-filters" role="group" aria-label="Plugin categories">
-          {(['all', ...categories] as (CatalogCategory | 'all')[]).map((c) => (
-            <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}>
-              {c === 'all' ? 'All' : catalogCategoryLabel[c]}
-            </button>
-          ))}
-        </div>
+        <select aria-label="Plugin category" value={category} onChange={(e) => setCategory(e.target.value as CatalogCategory | 'all')}>
+          <option value="all">All categories</option>
+          {categories.map((c) => <option key={c} value={c}>{catalogCategoryLabel[c]}</option>)}
+        </select>
         <div className="font-filters" role="group" aria-label="Plugin filters">
           <button type="button" aria-pressed={noAccount} onClick={() => setNoAccount(!noAccount)}>
             No account needed
@@ -195,9 +192,10 @@ function Discover({ installed, add }: { installed: Set<string | null>; add: (e: 
         </div>
       </div>
       {source === 'reviewed' ? (
-        <p className="muted plugins-note">
+        <details className="muted plugins-note">
+          <summary>How Milo chose these</summary>
           Milo checked each entry before listing it (a live connection, its sign-in challenge, or its npm or PyPI package; the date is on each). “Official” means published by the service itself; “MCP reference” are the protocol project’s own servers; “Third party” are community projects Milo checked. Listing is not installing: nothing runs until you add it.
-        </p>
+        </details>
       ) : (
         <p className="muted plugins-note" role="status" aria-label="Registry status">
           {registry?.stale
@@ -217,16 +215,19 @@ function Discover({ installed, add }: { installed: Set<string | null>; add: (e: 
                 <span className="muted">{e.publisher}</span>
               </div>
               <p>{e.description}</p>
-              <small className="muted">
-                {catalogCategoryLabel[e.category]} · {e.install.transport === 'http' ? 'Remote' : 'Local'} · {authLabel[e.auth]}
-                {e.requires ? ` · Needs ${e.requires}` : ''}
-                {e.license ? ` · ${e.license}` : ''}
-              </small>
               {e.note && <small className="plugin-warn">{e.note}</small>}
-              <small className="muted plugin-verified" title={e.verified.how}>
-                <ShieldCheck size={12} /> {e.verified.how}
-                {e.trust !== 'community' && e.verified.at ? ` (${e.verified.at})` : ''}
-              </small>
+              <details className="plugin-more">
+                <summary>Details</summary>
+                <small className="muted">
+                  {catalogCategoryLabel[e.category]} · {e.install.transport === 'http' ? 'Remote' : 'Local'} · {authLabel[e.auth]}
+                  {e.requires ? ` · Needs ${e.requires}` : ''}
+                  {e.license ? ` · ${e.license}` : ''}
+                </small>
+                <small className="muted plugin-verified" title={e.verified.how}>
+                  <ShieldCheck size={12} /> {e.verified.how}
+                  {e.trust !== 'community' && e.verified.at ? ` (${e.verified.at})` : ''}
+                </small>
+              </details>
             </div>
             <div className="plugin-row-actions">
               {e.availability === 'unavailable' ? (

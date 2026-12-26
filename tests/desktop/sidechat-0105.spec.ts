@@ -125,6 +125,16 @@ test('Side Chat: Build with Milo welcome, shared composer, own runtime, linked c
     // v0.10.6: Side Chat is not Plan mode. It asks first (manual) and has only read-only and web tools.
     expect(s.fakes.claudeState().log.filter((l) => l.startsWith('turn:')).every((l) => /--tools/.test(l) && /mode=manual/.test(l))).toBe(true);
 
+    // Folded, it is a pill and the main chat has the room; opened again, everything is still there.
+    const room = async () => (await main.boundingBox())!.width;
+    const beside = await room();
+    await page.getByRole('button', { name: 'Collapse panel' }).click();
+    await expect(side).toBeHidden();
+    await expect.poll(room).toBeGreaterThanOrEqual(beside);
+    await page.getByRole('button', { name: 'Expand Side Chat' }).click();
+    await expect(side).toContainText('Claude stub reply.');
+    await expect.poll(room).toBe(beside);
+
     // Separate drafts: one in each composer, both kept across a restart.
     await expect(side).toContainText('Claude stub reply.', { timeout: 30000 });
     await main.getByLabel('Codex draft message').fill('Main draft stays here.');

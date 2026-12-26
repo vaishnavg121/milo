@@ -113,7 +113,7 @@ test('packaged 0.10.6: Chat without a project, per-conversation project picker, 
     // Plugins: reviewed catalog with new categories; the MCP Registry source answers or says why not.
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Plugins', exact: true }).click();
     const view = page.locator('.plugins-view');
-    await view.getByRole('group', { name: 'Plugin categories' }).getByRole('button', { name: 'Academic', exact: true }).click();
+    await view.getByLabel('Plugin category').selectOption({ label: 'Academic' });
     await expect(view.getByRole('list', { name: 'Catalog' }).getByRole('listitem', { name: 'arXiv' })).toBeVisible();
     await capture('P-04-plugins-academic');
     await view.getByRole('group', { name: 'Plugin source' }).getByRole('button', { name: 'MCP Registry', exact: true }).click();

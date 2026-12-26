@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { openPage } from '../support/ui';
 
 const out = process.env.MILO_UI_AUDIT_OUT || 'artifacts/ui-polish/audit';
 test.skip(process.env.MILO_UI_AUDIT !== '1', 'Audit run only');
@@ -144,7 +145,9 @@ test('UI audit: screenshots and measured layout defects', async () => {
     for (const id of ['runtime-management', 'provider-management', 'antigravity-management', 'codex-management', 'claude-code-management', 'cursor-management', 'jev-management']) {
       const section = page.locator(`#${id}`);
       if (!(await section.count())) continue;
-      await section.scrollIntoViewIfNeeded();
+      while (await page.getByRole('button', { name: 'Back to the list' }).isVisible()) await page.getByRole('button', { name: 'Back to the list' }).click();
+      if (/^(runtime|provider)/.test(id)) await openPage(page, 'OpenCode');
+      await section.locator('> .page-row').click();
       await shot(`13-ai-${id}-1440`, '.settings-content');
     }
     const jev = page.locator('#jev-management');

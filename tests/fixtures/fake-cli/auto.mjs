@@ -7,17 +7,45 @@ const files = (cwd, name, right) => [
   { path: path.join(cwd, `${name}.js`), content: `exports.${name} = (a, b) => ${right ? 'a + b' : 'a - b'};\n` },
   { path: path.join(cwd, `${name}.test.js`), content: `const { ${name} } = require('./${name}.js');\nrequire('node:test')('${name} adds', () => require('node:assert').equal(${name}(2, 3), 5));\n` },
 ];
+/** A project whose parts can be built at the same time, and one that waits for a sign-in. */
+const PARTS = ['base', 'week', 'marks', 'cloud'];
+function teamAnswer(text, cwd) {
+  if (/# Now: plan/.test(text)) {
+    const steps = PARTS.map((name) => ({ ...step(`The ${name} part`, name), files: [`${name}.js`, `${name}.test.js`], after: name === 'base' ? [] : [1], login: name === 'cloud' ? { service: 'Cloud Notes', url: 'https://cloud-notes.invalid/', why: 'Your notes are kept there.', values: [{ name: 'NOTES_URL', about: 'Settings, Address' }] } : null }));
+    return { files: [], text: json({ summary: 'A term planner in parts.', features: ['See the week'], design: 'Calm.', acceptance: ['All parts work'], assumptions: [], howToRun: 'Run node week.js.', steps, prompt: 'TEAMPART base.' }) };
+  }
+  if (/# Now: judge/.test(text)) {
+    const freed = [...(text.match(/These steps can start then[^\n]*/)?.[0] || '').matchAll(/(\d+)\. “The (\w+) part”/g)];
+    const next = text.match(/next step, “The (\w+) part”/)?.[1];
+    return { files: [], text: json({ verdict: 'accept', reason: 'It does what was asked.', prompt: next ? `TEAMPART ${next}.` : '', prompts: Object.fromEntries(freed.map((m) => [m[1], `TEAMPART ${m[2]}.`])) }) };
+  }
+  const part = text.match(/TEAMPART (\w+)/)?.[1];
+  return part ? { files: files(cwd, part, true), text: `I wrote ${part}.js and its test.` } : null;
+}
 export function autoAnswer(text, cwd) {
+  // An answer with a report for the project's memory.
+  if (/^LEARN:/.test(text)) return { files: [], text: `Noted.\n\n\`\`\`milo-memory\n${JSON.stringify({ facts: { Database: 'SQLite' }, state: 'The tables exist', failed: ['sql.js was too slow'], rules: ['Keep every date as ISO text'] })}\n\`\`\`` };
+  if (/TEAMPART|term planner in parts|The \w+ part”/.test(text) && !/You are the tester|look at the whole product/.test(text)) {
+    const answer = teamAnswer(text, cwd);
+    if (answer) return answer;
+  }
   if (/You are the tester in Milo Auto Mode/.test(text))
     return { files: [], text: json({ works: true, summary: 'I ran it with several amounts, also zero and a negative one. All results were right.', issues: [{ title: 'No thousands separator', detail: '', severity: 'minor' }] }) };
-  if (/# Now: plan/.test(text))
-    return { files: [], text: json({ summary: 'A tip calculator that splits a bill between friends.', assumptions: ['Amounts are in one currency'], howToRun: 'Run node split.js in the project folder.', steps: [step('Tip calculation', 'tip'), step('Split the bill', 'split')], prompt: 'BUILD tip: write tip.js and its test.' }) };
+  if (/# Now: (start the talk|answer the user)/.test(text)) {
+    const first = /# Now: start/.test(text);
+    return { files: [], text: json({ message: first ? 'So you want to **split a bill** quickly at the table. I would make it feel like a small receipt: one big amount, clear buttons, and the share per person always in view.' : 'Good, a warm and light look it is. I know enough to plan it.', ...(first && /with skills/.test(text) ? { findSkills: ['receipt design'] } : {}), questions: first ? [{ question: 'Who will use it most?', options: ['Friends at dinner', 'A shared flat', 'Travel groups'] }, { question: 'Which look do you like?', options: ['Warm and light', 'Dark and calm'] }] : [], ready: false }) };
+  }
+  if (/# Now: look at the whole product/.test(text)) return { files: [], text: json({ verdict: 'good', reason: 'It follows the design and reads well on a phone.' }) };
+  if (/# Now: (plan|change the plan)/.test(text))
+    return { files: [], text: json({ summary: 'A tip calculator that splits a bill between friends.', message: /# Now: change/.test(text) ? 'I changed the plan: amounts are rounded to cents.' : '', features: ['Enter a bill and see each share at once', 'Choose a tip with one tap', 'Round to cents, fairly'], design: '**A small paper receipt.** Colours: `--paper` #fbf6ec, `--ink` #2a2320, `--accent` #c2512e, `--line` #e3d8c5.\\n\\n- Amounts in 40 px, labels in 14 px\\n- 8 px spacing scale', acceptance: ['The shares always add up to the bill', 'Everything works with the keyboard'], assumptions: ['Amounts are in one currency'], howToRun: 'Run node split.js in the project folder.', skills: [{ name: 'receipt-look', why: 'Amounts line up like on a real receipt.' }, { name: 'number-care', why: 'Money is rounded without losing a cent.' }], steps: [{ ...step('Tip calculation', 'tip'), skills: ['number-care'] }, { ...step('Split the bill', 'split'), skills: ['receipt-look', 'number-care'] }], prompt: 'BUILD tip: write tip.js and its test.' }) };
   if (/# Now: judge/.test(text)) {
     const failed = /: failed/.test(text);
     const first = /“Tip calculation”/.test(text.split('# Now: judge')[1].split('\n')[0]);
     return { files: [], text: json(failed ? { verdict: 'fix', reason: 'The function subtracts instead of adding.', prompt: `REPAIR ${first ? 'tip' : 'split'}: it must add.` } : { verdict: 'accept', reason: 'The tests pass and the code does what was asked.', prompt: first ? 'BUILD split: write split.js and its test.' : '' }) };
   }
-  const build = text.match(/(BUILD|REPAIR) (tip|split)/);
+  // Milo sends the first failure straight back, without the lead's words.
+  const repair = text.match(/This step is not finished: node --test (tip|split)/);
+  const build = repair ? [0, 'REPAIR', repair[1]] : text.match(/(BUILD|REPAIR) (tip|split)/);
   if (build) return { files: files(cwd, build[2], build[1] === 'REPAIR' || build[2] === 'split'), push: build[2] === 'split', text: `I wrote ${build[2]}.js and its test.` };
   return null;
 }

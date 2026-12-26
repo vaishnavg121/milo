@@ -3,6 +3,7 @@ import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launch } from './helpers';
+import { openPage } from '../support/ui';
 test('theme surfaces and controlled ambient animation are visible and reduced motion suppresses them', async () => {
   const data = await mkdtemp(path.join(tmpdir(), 'milo065-effects-'));
   const app = await launch(data);
@@ -18,7 +19,7 @@ test('theme surfaces and controlled ambient animation are visible and reduced mo
     const before = await sidebar();
     await page.getByRole('button', { name: 'Forest palette', exact: true }).click();
     await expect.poll(sidebar).not.toBe(before);
-    await page.getByText('Advanced Appearance', { exact: true }).click();
+    await openPage(page, 'Background and motion');
     await page.getByLabel('Background style').selectOption('solid');
     await expect(page.getByLabel('Ambient motion', { exact: true })).toBeDisabled();
     await page.getByLabel('Background style').selectOption('aurora');

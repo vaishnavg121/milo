@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { closeMilo, launch } from './helpers';
+import { openPage } from '../support/ui';
 
 const out = 'evidence/local/0110/look';
 
@@ -15,6 +16,7 @@ test('quick fonts apply in one click and stay, and menus bounce unless motion is
     const typography = async () => {
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+      await openPage(page, 'Typography');
       const group = page.getByRole('group', { name: 'Quick fonts' });
       await group.scrollIntoViewIfNeeded();
       return group;
@@ -34,6 +36,9 @@ test('quick fonts apply in one click and stay, and menus bounce unless motion is
     expect(animated).toEqual(['scale', 'transform', 'translate']);
 
     // The moving background holds still while something springs, then goes on.
+    await openPage(page, 'Background and motion');
+    await page.getByLabel('Background style').selectOption('mesh');
+    group = await typography();
     const background = () => page.locator('.ambient-background i').first().evaluate((el) => el.getAnimations()[0]?.playState);
     await page.mouse.move(0, 0);
     await expect.poll(background).toBe('running');
@@ -74,7 +79,7 @@ test('quick fonts apply in one click and stay, and menus bounce unless motion is
     expect(await menu()).toBeNull();
     group = await typography();
     await group.getByRole('button', { name: 'Use the default font', exact: true }).click();
-    await expect(page.locator('html')).toHaveCSS('font-family', /^"Segoe UI/);
+    await expect(page.locator('html')).toHaveCSS('font-family', /^"Google Sans Flex"/);
   } finally {
     await closeMilo(app);
     await rm(data, { recursive: true, force: true }).catch(() => {});

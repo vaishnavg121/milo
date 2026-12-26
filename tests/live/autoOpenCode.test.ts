@@ -23,9 +23,14 @@ const shell = 'shell';
 
 test('Auto Mode gives steps to the real OpenCode program, free models only, and refuses what needs the user', { skip: BIN ? false : 'set MILO_OPENCODE_BIN', timeout: 110_000 }, async () => {
   const results: string[] = [];
+  let noted = false;
   const used = new Set<string>();
+  const broken = new Set<unknown>();
+  let lostUntil = 0;
   let project = '';
   let silent = 0;
+  let cut = 0;
+  let shorter = 0;
   const answer = (prompt: string, done: number): { name: string; args: object } | string => {
     const run = (command: string) => ({ name: shell, args: { command, description: 'Run it' } });
     if (/You are the tester/.test(prompt)) return [run('node --test'), json({ works: true, summary: 'It adds.', issues: [] })][done];
@@ -43,6 +48,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
   const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
+    if (/BUILDADD/.test(raw) && /NOTE: weeks start on Monday/.test(raw)) noted = true;
     const body = JSON.parse(raw || '{}');
     const chunk = (delta: object, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
     let reply: ReturnType<typeof answer> = 'A title';
@@ -51,13 +57,19 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
       used.add(body.model);
       const text = (m: any) => (typeof m.content === 'string' ? m.content : (m.content || []).map((c: any) => c.text || '').join('\n'));
       const last = body.messages.map((m: any) => m.role === 'user' && /You are the tester|BUILDADD/.test(text(m))).lastIndexOf(true);
-      const back = body.messages.slice(last + 1).filter((m: any) => m.role === 'tool');
+      const back = body.messages.slice(last + 1).filter((m: any) => m.role === 'tool' && !/without finish_reason/.test(text(m)));
       const prompt = last < 0 ? '' : text(body.messages[last]);
       if (back.length) results.push(`${/You are the tester/.test(prompt) ? 'tester' : 'worker'} ${back.length}: ${text(back.at(-1)).slice(0, 400)}`);
       if (!back.length && process.env.MILO_SHOW) console.log(body.tools.map((t: any) => `${t.function.name}(${Object.keys(t.function.parameters?.properties || {})})`).join(' '));
       reply = last < 0 ? (body.messages.some((m: any) => m.role === 'tool') ? 'OK' : { name: 'glob', args: { pattern: '*' } }) : answer(prompt, back.length) || 'Done.';
     }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (/cut off 2 times/.test(raw) && !shorter) shorter = cut;
+    // The service ends the first long answer half way until the model is told to give shorter ones.
+    if (typeof reply !== 'string' && reply.name === 'write' && !shorter) {
+      cut++;
+      return void res.end(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call-cut', type: 'function', function: { name: 'write', arguments: '{"path":"' } }] }, null));
+    }
     if (typeof reply === 'string') res.write(chunk({ role: 'assistant', content: String(reply) }, null) + chunk({}, 'stop'));
     else res.write(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: `call-${Math.random().toString(36).slice(2)}`, type: 'function', function: { name: reply.name, arguments: JSON.stringify(reply.args) } }] }, null) + chunk({}, 'tool_calls'));
     res.end('data: [DONE]\n\n');
@@ -81,7 +93,23 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
   const leases = new ExecutionLeases(f.repo);
   const openCode = new AutoOpenCode(f.repo, {
     projects, leases, unattended: (id) => auto.unattended(id),
-    connection: () => new OpenCodeConnection(async () => ({ installed: true, version: '2.0.32', compatible: true, executable: BIN! })),
+    remind: async (_chat, _workspace, queued) => ({ text: `NOTE: weeks start on Monday\n${queued || ''}`, files: [], delivered: () => {} }),
+    connection: () => new (class extends OpenCodeConnection {
+      // For a moment, in the middle of the first step, requests to OpenCode fail.
+      override async connect(directory: string) {
+        const client: any = await super.connect(directory);
+        const list = client.session.active;
+        if (!broken.has(client))
+          client.session.active = async (...args: unknown[]) => {
+            if (results.length === 2 && !broken.size) (broken.add(client), (lostUntil = Date.now() + 1500));
+            if (Date.now() < lostUntil) {
+              throw Error('A request was lost.');
+            }
+            return list.apply(client.session, args);
+          };
+        return client;
+      }
+    })(async () => ({ installed: true, version: '2.0.32', compatible: true, executable: BIN! })),
   });
   const real = autoAgents({ namedAccounts: () => [{ route: 'subscription', name: 'Main' }], stop: async () => {}, live: () => null } as never, openCode);
   const lead = { id: 'lead', name: 'Lead', efforts: [], defaultEffort: null, verified: true, images: false };
@@ -92,7 +120,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
       ...real,
       status: async (runtime, refresh, route) => (runtime === 'opencode' ? real.status(runtime, refresh, route) : { rateLimits: [], account: { signedIn: runtime === 'codex' }, gate: { executionEnabled: true, reason: '', workEnabled: true, workReason: '' } }),
       // Codex can only lead here: steps and tests have to go to OpenCode.
-      models: async (runtime, route, chatId) => (runtime === 'opencode' ? real.models(runtime, route, chatId) : ['plan', 'review'].includes(auto.view(chatId).run!.phase) ? [lead] : []),
+      models: async (runtime, route, chatId) => (runtime === 'opencode' ? real.models(runtime, route, chatId) : (auto.view(chatId).run!.phase !== 'test' && auto.view(chatId).run!.steps[0]?.phase !== 'work') ? [lead] : []),
       sendAndWait: async (runtime, chatId, text) =>
         runtime === 'opencode'
           ? real.sendAndWait(runtime, chatId, text)
@@ -100,7 +128,8 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
     },
   });
   try {
-    const id = f.repo.createChat('Auto').id;
+    // As in the app, where every conversation belongs to a project with a folder.
+    const id = f.repo.createChat('Auto', f.repo.createProject('Numbers', '', project).id).id;
     projects.set(id, { kind: 'path', path: project });
     auto.start(id, 'Add two numbers', { installs: false, openCode: true });
     for (const end = Date.now() + 90_000; auto.view(id).run!.status === 'working' && Date.now() < end; ) await new Promise((r) => setTimeout(r, 100));
@@ -111,6 +140,10 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
     assert.deepEqual([...used], ['free-one'], 'a model with a price is never used');
     assert.ok(silent > 0, 'a listed model that never answers was asked, and not offered');
     assert.equal(run.lead!.runtime, 'codex');
+    assert.equal(broken.size, 1);
+    // A third try may already be on its way when Milo stops the second.
+    assert.ok(shorter === 2 || shorter === 3, `cut off ${cut} times`);
+    assert.equal(run.steps[0].attempts.length, 1, 'a lost request does not end the turn');
     const step = run.steps[0].attempts[0];
     assert.equal(step.pick.runtime, 'opencode');
     assert.equal(step.refused.length, 3, step.refused.join('\n'));
@@ -118,6 +151,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
     assert.ok(step.files.includes('add.js'), JSON.stringify(step.files));
     assert.equal(existsSync(path.join(project, 'add.js')), true);
     assert.equal(existsSync(path.join(f.root, 'outside.txt')), false);
+    assert.ok(noted, 'the project’s notes reach the program');
     assert.deepEqual(f.repo.setting('agent.recentModels', []), [], 'the user’s recent models stay');
   } finally {
     auto.close();

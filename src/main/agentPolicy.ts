@@ -62,6 +62,8 @@ export function safeDetail(value: unknown, limit = 3000): string {
   return text
     .replace(/\b(sk-[\w-]{12,}|ghp_[\w]{20,})\b/g, '[redacted]')
     .replace(/(bearer\s+)\S+/gi, '$1[redacted]')
+    // Services name the account in some errors, and those end up in logs and screenshots.
+    .replace(/\b(account|organi[sz]ation|org|user|project)((?:\s+id)?\s*[:=]?\s*)["'“]?(?=[\w-]*\d)[\w-]{12,}["'”]?/gi, '$1$2[hidden]')
     .replace(
       /((?:api[_-]?key|access[_-]?token|password|secret)\s*[=:]\s*["']?)[^\s"',;]+/gi,
       '$1[redacted]',

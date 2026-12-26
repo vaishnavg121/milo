@@ -28,7 +28,8 @@ import type { ApprovalMcpServer, PermissionRequest } from './approvalMcp';
 import { answerSummary, claudeAnswerInput, claudeQuestionItems, codexQuestionItems, validateAnswers, type AgentQuestion, type QuestionAnswers } from '../shared/questions';
 import type { RouteCredential } from './cliRuntimeEnv';
 import { acpResourceAllowed } from './antigravityAdapter';
-import { claudeAction, declinedInAuto, installsPackages, readsOnly, reviewAction, type AgentAction, type Shell } from './approvalPolicy';
+import type { Abilities } from './attachments';
+import { claudeAction, declinedInAuto, installsPackages, isOwnCopy, readsOnly, reviewAction, type AgentAction, type Shell } from './approvalPolicy';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { CursorAcp, cursorEnvironment, cursorModels, type CursorLaunch } from './cursorAcp';
@@ -39,6 +40,7 @@ import type { TelemetryService } from './telemetryService';
 import type { ExecutionLeases } from './executionLeases';
 import type { ExecutionOutcome } from '../shared/telemetry';
 import { withContext } from '../shared/handoff';
+import { splitMemory, withoutMemory, type MemoryReport } from '../shared/projectMemory';
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 import { same, type ConversationProjects } from './conversationProjects';
@@ -83,7 +85,7 @@ type PendingApproval = CliApproval & { resolve: (decision: 'accept' | 'acceptFor
 /** A finished turn, for a caller that waits for it (Auto Mode). */
 export type TurnResult = { outcome: 'complete' | 'error' | 'stopped'; text: string; issue: ConnectionIssue | null; usage: CliUsage | null; files: string[] };
 /** Nobody is there to approve: refused actions are reported, never approved. */
-export type Unattended = { installs: boolean; refused: (action: string, why: string) => void };
+export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; refused: (action: string, why: string) => void };
 type TurnDispatch = { submitted: boolean };
 type ChatRun = {
   state: CliRuntimeState;
@@ -119,7 +121,7 @@ type ChatRun = {
   awaitingStopConfirmation?: boolean;
   dispatch?: TurnDispatch;
   /** This turn's message as the user sent it (with attachments), without any context in front. */
-  request?: { messageId: string; body: string; workspaceId?: string };
+  request?: { messageId: string; body: string; workspaceId?: string; /** Pictures that go with the message. */ images: string[] };
   /** Steps of a long turn that left the live list; saved with the message. */
   earlierActivity?: CliActivity[];
 };
@@ -258,6 +260,8 @@ export class CliRuntimeService {
       unattended?: (chatId: string) => Unattended | null;
       /** What the agent needs to hear again: instructions after its session was summarised, new project notes. */
       remind?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, queued: string | null) => ReturnType<HandoffService['remind']>;
+      /** An answer ended: what it reports for the project's memory, and the files it changed. */
+      learn?: (chatId: string, runtime: CliRuntimeId, report: MemoryReport | null, files: string[]) => void;
     },
   ) {}
 
@@ -1010,7 +1014,7 @@ export class CliRuntimeService {
     s.approvals = [...run.pending.values()].map(({ resolve: _r, ...a }) => a);
     s.questions = [...run.questions.values()].map(({ resolve: _r, ...q }) => q);
     s.notice = turnNotice(runtime, s.clock, Date.now(), run.pending.size > 0, this.deps.timing?.quietAfterMs);
-    return structuredClone(s);
+    return { ...structuredClone(s), text: withoutMemory(s.text) };
   }
 
   async configure(runtime: CliRuntimeId, chatId: string, input: { model?: string; effort?: string; route?: CliRoute }) {
@@ -1102,7 +1106,7 @@ export class CliRuntimeService {
     chatId: string,
     workspaceId: string | undefined,
     text: string,
-    prepareAttachments?: () => Promise<{ block: string; files: string[]; saved: (messageId: string) => void }>,
+    prepareAttachments?: (can: Abilities) => Promise<{ block: string; files: string[]; images: string[]; saved: (messageId: string) => void }>,
   ) {
     const run = this.run(runtime, chatId);
     const s = run.state;
@@ -1136,13 +1140,16 @@ export class CliRuntimeService {
       if (!account.signedIn) throw Error(runtime === 'codex'
         ? 'Codex is not signed in. Choose Connect to sign in with ChatGPT or add an API key.'
         : `${runtimeLabel[runtime]} is not signed in. Choose Connect to sign in or add an API key.`);
+      let sees = runtime === 'codex';
       if (model && runtime !== 'claude-code') {
         const offered = await this.models(runtime, route).catch(() => [] as CliModel[]);
         check();
+        sees = offered.find((m) => m.id === model)?.images ?? sees;
         if (offered.length && !offered.some((m) => m.id === model))
           throw Error(`${runtimeLabel[runtime]} no longer offers ${model}. Choose another model in the picker. Nothing was sent.`);
       }
-      attached = await prepareAttachments?.();
+      // Cursor cannot open files outside of its folder, so it gets them with the message. Claude Code opens pictures itself.
+      attached = await prepareAttachments?.({ reads: runtime !== 'cursor', sees: runtime === 'claude-code' || sees, shows: runtime !== 'claude-code' && sees });
       check();
       // Never a reason to lose the message: without a reminder it goes as it is, and Milo tries again next time.
       reminder = (await this.deps.remind?.(chatId, workspaceId, runtime, HandoffService.consume(this.repo, chatId, runtime)).catch(() => null)) || null;
@@ -1167,7 +1174,7 @@ export class CliRuntimeService {
     run.lease = lease;
     try {
       const saved = this.repo.addRuntimeMessage(chatId, 'user', text, { runtime });
-      run.request = { messageId: saved.id, body: attached?.block ? `${text}\n\n${attached.block}` : text, workspaceId };
+      run.request = { messageId: saved.id, body: attached?.block ? `${text}\n\n${attached.block}` : text, workspaceId, images: attached?.images || [] };
       if (attached) attached.saved(saved.id);
       // Saved now (a new conversation was only a draft): the lease can be recorded as crash evidence.
       if (lease) this.deps.leases!.persist(lease);
@@ -1325,7 +1332,7 @@ export class CliRuntimeService {
     s.nativeId = threadId;
     this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'codex', route: s.route, nativeId: threadId, workspaceId, directory: root, model: s.model, effort: s.effort });
     dispatch.submitted = true;
-    const turnId = await server.startTurn(threadId, text, s.mode, s.model, s.effort);
+    const turnId = await server.startTurn(threadId, text, s.mode, s.model, s.effort, run.request?.images);
     if (run.dispatch !== dispatch) return;
     run.codexTurn = { threadId, turnId, server };
     if (s.turn === 'stopping' || run.awaitingStopConfirmation)
@@ -1511,7 +1518,7 @@ export class CliRuntimeService {
     const askMode = !(s.mode === 'work' && s.gate.workEnabled);
     let retried = false;
     const attempt = (): Promise<string> =>
-      acp.prompt(sessionId!, text).then(async (reason) => {
+      acp.prompt(sessionId!, text, run.request?.images).then(async (reason) => {
         // Cursor reports a dropped connection to its own service as a "RetriableError" reply. In
         // read-only Ask mode, before any tool ran, one retry cannot repeat any action.
         const retriable = /RetriableError|read ECONNRESET/i.test(s.text) && s.text.trim().length < 400;
@@ -1789,7 +1796,7 @@ export class CliRuntimeService {
       return { behavior: 'deny' as const, message: 'Chat mode is read-only. Switch to Work mode to make changes.' };
     // Reading Milo's own copies (attached PDFs and images, the conversation record) is allowed in either mode.
     const readTarget = ['file_path', 'path'].map((k) => input[k]).find((v): v is string => typeof v === 'string' && v.length > 0);
-    if (/^(Read|Grep)$/.test(toolName) && readTarget && run.attachedFiles.has(path.resolve(root, readTarget).toLowerCase())) return { behavior: 'allow' as const };
+    if (/^(Read|Grep)$/.test(toolName) && readTarget && isOwnCopy(run.attachedFiles, path.resolve(root, readTarget))) return { behavior: 'allow' as const };
     // Reading in Chat mode needs no approval, only the folder check.
     if (run.state.mode === 'chat') {
       if (readTarget && !(await acpResourceAllowed(root, path.resolve(root, readTarget)))) return { behavior: 'deny' as const, message: 'That path is outside this conversation’s folder.' };
@@ -1858,7 +1865,7 @@ export class CliRuntimeService {
       const why = approval.why || 'This tool always asks.';
       const files = approval.kind === 'file' ? approval.paths.map((p) => path.basename(p)).join(', ') : '';
       auto.refused(files ? `${approval.title}: ${files}` : approval.title, why);
-      this.activity(run, { id: randomUUID(), kind: 'notice', title: `Refused in Auto Mode: ${approval.title}`.slice(0, 300), text: why });
+      this.activity(run, { id: randomUUID(), kind: 'notice', title: `Refused in Milo mode: ${approval.title}`.slice(0, 300), text: why });
       return 'decline';
     }
     // Stopped while the request was being checked: nobody is left to answer it.
@@ -1888,7 +1895,7 @@ export class CliRuntimeService {
     // Milo never answers for the user: the agent hears that nobody is there, and goes on with an assumption.
     if (this.unattended(run)) {
       this.signal(run, { type: 'event', at: Date.now() });
-      this.activity(run, { id: `question-${question.id}`, kind: 'question', title: 'Question not answered (Auto Mode)', text: question.items.map((i) => i.question).join('\n'), status: 'dismissed' });
+      this.activity(run, { id: `question-${question.id}`, kind: 'question', title: 'Question not answered (Milo mode)', text: question.items.map((i) => i.question).join('\n'), status: 'dismissed' });
       return Promise.resolve(null);
     }
     this.signal(run, { type: 'event', at: Date.now() });
@@ -2022,6 +2029,9 @@ export class CliRuntimeService {
     run.stopTimer = null;
     this.denyAll(run);
     if (problem?.kind === 'authentication') this.markExpired(s.runtime, s.route);
+    // The report for the project's memory is not part of the answer.
+    const { text: answer, report } = splitMemory(s.text);
+    s.text = answer;
     if (after.phase === 'error') {
       let shown = problem || issue('runtime', `${runtimeLabel[s.runtime]} error`, `${runtimeLabel[s.runtime]} ended the turn without a result.`);
       if (tooLong(shown.message)) {
@@ -2064,6 +2074,10 @@ export class CliRuntimeService {
       if (!answered.includes(model)) this.repo.saveSetting(key, [...answered, model].slice(-200));
     }
     if (after.phase === 'complete') this.accepted(run);
+    if (after.phase === 'complete')
+      try {
+        this.deps.learn?.(s.chatId, s.runtime, report, s.mode === 'work' ? this.changedFiles(run) : []);
+      } catch {}
     const interrupted = after.phase === 'stopped' && Boolean(run.stopReason?.startsWith('Interrupted:'));
     this.endTurn(run, interrupted ? 'interrupted' : after.phase === 'stopped' ? (after.unconfirmedStop ? 'stop-unconfirmed' : 'stopped') : 'complete', null);
   }
@@ -2090,12 +2104,15 @@ export class CliRuntimeService {
     run.lease = null;
   }
 
+  private changedFiles(run: ChatRun) {
+    return [...new Set([...(run.earlierActivity || []), ...run.state.activity].filter((a) => a.kind === 'file' && !/fail|declin/i.test(a.status || '')).flatMap((a) => a.paths || []))];
+  }
+
   /** Telemetry and the workspace lease at the single end of a turn. Telemetry never breaks a turn. */
   private endTurn(run: ChatRun, outcome: ExecutionOutcome, errorKind: string | null) {
     const s = run.state;
     const m = run.metrics;
     run.metrics = undefined;
-    const activity = [...(run.earlierActivity || []), ...s.activity];
     const waiting = this.waiting.get(`${s.chatId}:${s.runtime}`);
     // After the lease below is free again, so the next turn can start at once.
     if (waiting)
@@ -2105,7 +2122,7 @@ export class CliRuntimeService {
           text: s.text,
           issue: s.issue,
           usage: s.usage,
-          files: [...new Set(activity.filter((a) => a.kind === 'file' && !/fail|declin/i.test(a.status || '')).flatMap((a) => a.paths || []))],
+          files: this.changedFiles(run),
         }),
       );
     if (!run.awaitingStopConfirmation) {
@@ -2206,7 +2223,7 @@ export class CliRuntimeService {
     const s = run.state;
     const step = [...s.activity].reverse().find((a) => a.kind === 'command' || a.kind === 'file' || a.kind === 'tool');
     const waiting = run.pending.size ? 'It is waiting for the user to approve a step.' : run.questions.size ? 'It is waiting for the user to answer a question.' : null;
-    return { runtime: s.runtime as string, text: s.text, doing: waiting || (step ? `Its latest step: ${(step.command || step.title).slice(0, 300)}${step.status ? ` [${step.status}]` : ''}` : null) };
+    return { runtime: s.runtime as string, text: withoutMemory(s.text), doing: waiting || (step ? `Its latest step: ${(step.command || step.title).slice(0, 300)}${step.status ? ` [${step.status}]` : ''}` : null) };
   }
 
   /** Why this conversation cannot switch runtime right now, or null. */

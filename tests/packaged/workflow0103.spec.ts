@@ -1,3 +1,4 @@
+import { openPage } from '../support/ui';
 import { expect, test, _electron as electron } from '@playwright/test';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
@@ -61,6 +62,7 @@ test('packaged 0.10.3: telemetry records a verified Codex turn, project intellig
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const nav = page.getByRole('navigation', { name: 'Settings sections' });
     await nav.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Performance');
     const perf = page.locator('#performance-management');
     await perf.scrollIntoViewIfNeeded();
     await expect(perf.getByRole('table', { name: 'Performance by runtime and model' })).toContainText('Codex · stub-model');
@@ -68,6 +70,7 @@ test('packaged 0.10.3: telemetry records a verified Codex turn, project intellig
     await expect(perf.getByRole('list', { name: 'Recent turns' })).toContainText('Verified by a reported check');
 
     await nav.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await openPage(page, 'Project intelligence');
     const intel = page.locator('#project-intelligence');
     await intel.getByRole('button', { name: 'Build profile', exact: true }).click();
     await expect(intel.getByLabel('Project facts')).toContainText('vitest run');

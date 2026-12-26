@@ -3,6 +3,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { chatAction } from './ui';
 export async function uxJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   evidence: string,
@@ -138,7 +139,7 @@ export async function uxJourney(
     await chip.click();
     await expect(picker.getByRole('button', {name:/^Thinking ·/})).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await page.getByLabel('Write a local note').fill('UX context note');
     await page.getByRole('button', { name: 'Save local note', exact: true }).click();
     await page.getByRole('button', { name: 'Work', exact: true }).click();
@@ -176,14 +177,14 @@ export async function uxJourney(
       return r.ok ? r.value.chats.length : 0;
     });
     expect(count).toBe(1);
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await page.getByLabel('Write a local note').fill('A newer conversation');
     await page.getByRole('button', { name: 'Save local note', exact: true }).click();
     await page.locator('.recent-item').filter({ hasText: 'UX context note' }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await expect(
-      page.getByRole('heading', { name: 'Milo Theme Studio', exact: true }),
+      page.getByRole('region', { name: 'Milo Theme Studio', exact: true }),
     ).toBeVisible();
     expect(await app.evaluate(() => (globalThis as any).uxPromptCount)).toBe(0);
     await app.close();

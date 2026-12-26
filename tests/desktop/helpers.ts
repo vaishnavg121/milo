@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { expect, _electron as electron } from '@playwright/test';
 export function environment(data: string): Record<string, string> {
   const env: Record<string, string> = Object.fromEntries(
@@ -26,3 +27,7 @@ export async function closeMilo(app: Awaited<ReturnType<typeof launch>>) {
     .catch(() => {});
   await app.close().catch(() => {});
 }
+
+/** The built app, or the packaged one when the packaged tests run the same journey (playwright.packaged.config.ts). */
+export const miloUnderTest = (...args: string[]) =>
+  process.env.MILO_JOURNEYS_PACKAGED ? { executablePath: process.env.MILO_PACKAGED_EXE || path.resolve('release/win-unpacked/Milo.exe'), args } : { args: ['.', ...args] };

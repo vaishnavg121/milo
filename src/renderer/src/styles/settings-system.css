@@ -21,8 +21,8 @@
   --set-max: 920px;
   --set-control-h: 32px;
   --set-input-h: 34px;
-  padding: var(--set-4) var(--set-6) 0 !important;
-  gap: var(--set-3) !important;
+  padding: var(--set-4) var(--set-6) 0;
+  gap: var(--set-3);
 }
 
 /* ---------------------------------------------------------------- page header: one compact line */
@@ -31,8 +31,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--set-3);
-  padding: 0 !important;
-  margin: 0 !important;
+  padding: 0;
+  margin: 0;
 }
 .settings-page > .page-heading > div {
   display: flex;
@@ -46,14 +46,14 @@
   display: none;
 }
 .settings-page > .page-heading h1 {
-  font-size: 22px !important;
+  font-size: 22px;
   line-height: 1.25;
-  margin: 0 !important;
+  margin: 0;
 }
 .settings-page > .page-heading p {
-  font-size: 13px !important;
+  font-size: 13px;
   color: var(--muted);
-  margin: 0 !important;
+  margin: 0;
 }
 
 /* ---------------------------------------------------------------- navigation and the one scroller */
@@ -69,19 +69,19 @@
   height: var(--set-input-h);
 }
 .settings-page .settings-categories {
-  gap: 2px !important;
+  gap: 2px;
 }
 .settings-page .settings-categories button {
-  min-height: 34px !important;
-  padding: 6px 10px !important;
-  font-size: 13.5px !important;
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 13.5px;
 }
 /* The content column is the only vertical scroller; its children never scroll on their own. */
 .settings-page .settings-content {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 2px var(--set-4) 64px 2px !important;
+  padding: 2px var(--set-4) 64px 2px;
   scroll-padding-top: var(--set-3);
   scrollbar-gutter: stable;
 }
@@ -95,92 +95,92 @@
   gap: var(--set-6);
 }
 .settings-page .settings-content > div > * {
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
+  margin-top: 0;
+  margin-bottom: 0;
   width: 100%;
 }
 
 /* ---------------------------------------------------------------- groups */
 .settings-page .control-group {
-  margin: 0 !important;
+  margin: 0;
   scroll-margin-top: var(--set-3);
 }
 .settings-page .settings-content h2 {
-  font-size: 17px !important;
-  font-weight: 600 !important;
+  font-size: 17px;
+  font-weight: 600;
   letter-spacing: -0.005em;
   line-height: 1.3;
-  margin: 0 0 var(--set-1) !important;
+  margin: 0 0 var(--set-1);
 }
 .settings-page .settings-content .group-description {
-  font-size: 13px !important;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--muted);
-  margin: 0 0 var(--set-3) !important;
+  margin: 0 0 var(--set-3);
   max-width: 72ch;
 }
 .settings-page .control-group > h2:last-child,
 .settings-page .control-group > .group-description:last-child {
-  margin-bottom: 0 !important;
+  margin-bottom: 0;
 }
 
 /* ---------------------------------------------------------------- cards */
 .settings-page :is(.control-card, .connection-card, .studio-group) {
   border: 1px solid var(--border);
-  border-radius: var(--set-radius) !important;
+  border-radius: var(--set-radius);
   background: var(--surface);
 }
 .settings-page .control-card {
-  padding: 0 !important;
-  overflow: visible !important;
+  padding: 0;
+  overflow: visible;
   display: flex;
   flex-direction: column;
 }
 /* Anything in a card that is not a settings row gets the card's padding, so no control ever
    touches the card edge, whichever component put it there. */
 .settings-page .control-card > :not(.control-row) {
-  padding: var(--set-card-y) var(--set-card-x) !important;
-  margin: 0 !important;
+  padding: var(--set-card-y) var(--set-card-x);
+  margin: 0;
   min-width: 0;
 }
 .settings-page .control-card > :not(.control-row) + :not(.control-row) {
-  padding-top: 0 !important;
+  padding-top: 0;
 }
 .settings-page .control-card > .control-row {
-  padding: 14px var(--set-card-x) !important;
-  gap: var(--set-4) !important;
+  padding: 14px var(--set-card-x);
+  gap: var(--set-4);
   margin: 0;
 }
 .settings-page .control-card > .control-row + :not(.control-row) {
   border-top: 1px solid var(--border);
-  padding-top: var(--set-card-y) !important;
+  padding-top: var(--set-card-y);
 }
 .settings-page .control-card > :not(.control-row) + .control-row {
   border-top: 1px solid var(--border);
 }
 .settings-page .control-card > details:not(:first-child) {
   border-top: 1px solid var(--border);
-  padding-top: var(--set-3) !important;
+  padding-top: var(--set-3);
 }
 /* Nested cards (connection profiles, onboarding): same look, compact padding, equal heights. */
 .settings-page .connection-card {
-  padding: var(--set-4) !important;
-  gap: var(--set-2) !important;
+  padding: var(--set-4);
+  gap: var(--set-2);
   min-width: 0;
 }
 .settings-page .studio-group {
-  padding: var(--set-4) !important;
+  padding: var(--set-4);
 }
 
 /* ---------------------------------------------------------------- text inside cards */
 .settings-page .settings-content :is(.control-card, .connection-card) h3 {
-  font-size: 13.5px !important;
-  font-weight: 600 !important;
-  margin: 20px 0 var(--set-1) !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  margin: 20px 0 var(--set-1);
   line-height: 1.35;
 }
 .settings-page .settings-content :is(.control-card, .connection-card) :is(h3:first-child, .control-label h3) {
-  margin-top: 0 !important;
+  margin-top: 0;
 }
 .settings-page .settings-content .control-card :is(p, li, dd, dt, small, label, summary) {
   font-size: 13.5px;
@@ -194,7 +194,7 @@
   color: var(--muted);
 }
 .settings-page .settings-content :is(code, kbd) {
-  font-size: 12px !important;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 .settings-page .settings-content pre {
@@ -221,20 +221,20 @@
   justify-content: space-between;
 }
 .settings-page .control-label p {
-  font-size: 13px !important;
-  margin: 2px 0 0 !important;
-  max-width: 60ch !important;
+  font-size: 13px;
+  margin: 2px 0 0;
+  max-width: 60ch;
 }
 .settings-page .control-value {
-  gap: var(--set-2) !important;
+  gap: var(--set-2);
   max-width: 55%;
 }
 
 /* ---------------------------------------------------------------- controls */
 .settings-page .settings-content :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select) {
-  min-height: var(--set-input-h) !important;
+  min-height: var(--set-input-h);
   height: auto;
-  font-size: 13.5px !important;
+  font-size: 13.5px;
   padding-block: 5px;
 }
 .settings-page .settings-content textarea {
@@ -242,10 +242,10 @@
 }
 /* Buttons: content-sized, one height, never stretched by a flex or grid parent. */
 .settings-page .settings-content .button {
-  min-height: var(--set-control-h) !important;
-  height: auto !important;
-  padding: 5px 12px !important;
-  font-size: 13px !important;
+  min-height: var(--set-control-h);
+  height: auto;
+  padding: 5px 12px;
+  font-size: 13px;
   line-height: 1.3;
   width: auto;
   max-width: 100%;
@@ -259,21 +259,21 @@
   align-self: center;
 }
 .settings-page .settings-content .button-ghost {
-  padding-inline: 8px !important;
+  padding-inline: 8px;
 }
 
 /* ---------------------------------------------------------------- action rows */
 .settings-page .settings-content :is(.settings-actions, .settings-section-actions) {
-  display: flex !important;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--set-2) !important;
-  margin: var(--set-3) 0 0 !important;
-  padding: 0 !important;
+  gap: var(--set-2);
+  margin: var(--set-3) 0 0;
+  padding: 0;
   border: 0;
 }
 .settings-page .settings-content :is(.settings-actions, .settings-section-actions):first-child {
-  margin-top: 0 !important;
+  margin-top: 0;
 }
 /* Destructive actions sit apart, at the end of their row. */
 .settings-page .settings-content .settings-actions > :is([data-tone='destructive'], .button-danger, .push-end) {
@@ -337,7 +337,7 @@
 /* ---------------------------------------------------------------- narrow and zoomed */
 @container settings-page (max-width: 760px) {
   .settings-page {
-    padding: var(--set-3) var(--set-4) 0 !important;
+    padding: var(--set-3) var(--set-4) 0;
   }
   .settings-page .control-value {
     max-width: 100%;
@@ -348,23 +348,23 @@
 }
 @container settings-page (max-width: 660px) {
   .settings-page .settings-content {
-    padding-right: var(--set-2) !important;
+    padding-right: var(--set-2);
   }
 }
 
 /* Action rows that sit directly in a card take the card padding like any other card content. */
 .settings-page .settings-content .control-card > :is(.settings-actions, .settings-section-actions) {
-  padding: var(--set-card-y) var(--set-card-x) !important;
-  margin: 0 !important;
+  padding: var(--set-card-y) var(--set-card-x);
+  margin: 0;
 }
 .settings-page .settings-content .control-card > :not(.control-row) + :is(.settings-actions, .settings-section-actions) {
-  padding-top: 0 !important;
+  padding-top: 0;
 }
 /* Sub-panels inside a card (Jev Playground, Auto Mode preview): a separated region, not flush. */
 .settings-page .settings-content :is(.jev-playground, .auto-mode-preview) {
-  padding: var(--set-4) 0 0 !important;
+  padding: var(--set-4) 0 0;
   border-top: 1px solid var(--border);
-  gap: var(--set-3) !important;
+  gap: var(--set-3);
 }
 .settings-page .settings-content .zoom-controls {
   display: inline-flex;
@@ -373,11 +373,11 @@
 }
 /* An account panel inside a runtime card is part of the card, not a card of its own. */
 .settings-page .settings-content .control-card .account-panel {
-  padding: 0 !important;
-  margin: 0 0 var(--set-3) !important;
-  border: 0 !important;
-  background: none !important;
-  box-shadow: none !important;
+  padding: 0;
+  margin: 0 0 var(--set-3);
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 .settings-page .settings-content .account-status-line {
   display: flex;
@@ -391,27 +391,27 @@
 }
 /* Key fields and action rows wrap instead of spilling out of the card at small widths and zoom. */
 .settings-page .settings-content :is(.settings-actions, .settings-section-actions) {
-  flex-wrap: wrap !important;
+  flex-wrap: wrap;
   min-width: 0;
 }
 .settings-page .settings-content .connect-key {
-  display: flex !important;
-  flex-wrap: wrap !important;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--set-2) !important;
+  gap: var(--set-2);
   min-width: 0;
 }
 .settings-page .settings-content .connect-key > input {
-  flex: 1 1 180px !important;
-  min-width: 0 !important;
-  width: auto !important;
+  flex: 1 1 180px;
+  min-width: 0;
+  width: auto;
 }
 .settings-page .settings-content :is(.jev-settings, .jev-playground, .auto-mode-preview) :is(.settings-actions, .connect-key, .jev-row, form) {
   max-width: 100%;
 }
 /* Grid containers inside cards size their column to the card, never to their widest content. */
 .settings-page .settings-content :is(.antigravity-settings, .jev-settings, .jev-playground, .auto-mode-preview, .model-diagnostics) {
-  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 .settings-page .settings-content :is(.antigravity-settings, .jev-settings, .jev-playground, .auto-mode-preview) > * {

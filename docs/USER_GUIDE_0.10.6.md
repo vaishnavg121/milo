@@ -45,8 +45,11 @@ Select text in a reply (prose, code, a table or a formula) and choose **Ask Side
 
 Use **+** in the composer to attach files:
 
-- Text files (including Word and PowerPoint documents, converted to text) are included in your message as content.
-- PDFs and images are passed as Milo's read-only copies, which Claude Code can open.
+- Documents (PDF, Word, PowerPoint, Excel, LibreOffice, e-books, notebooks and text) are read by Milo on this computer. Short ones go into your message. Of a long one the message carries the beginning, and the agent searches the rest in Milo's read-only copy.
+- Pictures go to models that can see them. Other models get the words that Milo reads in them (English only).
+- Click an attached file to see what the agents get to read.
+
+Audio, video, programs, key files, and RAR, 7z and TAR archives are not understood or are refused. Password-protected files have to be unlocked first.
 
 ## Plugins
 

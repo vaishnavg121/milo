@@ -484,6 +484,26 @@ test('discovery retries transient empty projections before exposing setup-requir
   }
 });
 
+test('a task that starts while the models are read again waits for it instead of failing (mock)', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.workspaceId);
+    const normal = f.api.model.list;
+    f.api.model.list = async () => (await new Promise((r) => setTimeout(r, 60)), normal());
+    const again = () => void f.service.connect(f.workspaceId);
+    again();
+    await f.create();
+    again();
+    const id = f.service.snapshot(f.workspaceId).selected!.id;
+    await f.service.resume(f.workspaceId, id);
+    again();
+    assert.equal(await f.service.prompt(f.workspaceId, id, 'Go'), true);
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, 1);
+  } finally {
+    await f.close();
+  }
+});
+
 test('a conversation switched to OpenCode keeps its history and sends the reviewed context once (mock)', async () => {
   const f = fixture();
   try {
@@ -551,6 +571,24 @@ test('the approval level answers safe OpenCode requests, and only those (mock)',
     // Chat mode never lets a tool through, whatever the level.
     f.repo.saveSetting(`agent.uiMode/${session.id}`, 'chat');
     assert.deepEqual((await settle('serious')).answered, []);
+  } finally {
+    await f.close();
+  }
+});
+
+test('an agent beside others may work in a copy of its project, and nowhere else (mock)', async () => {
+  const f = fixture();
+  try {
+    await f.service.connect(f.workspaceId);
+    const elsewhere = path.join(f.root, 'the-project');
+    const project = f.repo.createProject('Planner', '', elsewhere);
+    const chat = f.repo.createChat('Step', project.id);
+    const create = () => f.service.create({ workspaceId: f.workspaceId, projectId: project.id, providerId: 'free', modelId: 'test', agentId: 'build', title: 'Step', chatId: chat.id });
+    await assert.rejects(create(), /points to another directory/);
+    f.repo.saveSetting(`project.home/${chat.id}`, path.join(f.root, 'another-project'));
+    await assert.rejects(create(), /points to another directory/);
+    f.repo.saveSetting(`project.home/${chat.id}`, elsewhere);
+    assert.equal((await create()).chatId, chat.id);
   } finally {
     await f.close();
   }

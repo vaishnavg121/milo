@@ -1,5 +1,6 @@
 // v0.10.4 Checkpoint H: every new entry point is reachable in the packaged Milo.exe (not a mock-up,
 // not the development build). STUB CLIs, disposable Git project. Screenshots: artifacts/v0.10.4-verification/packaged/.
+import { openPage } from '../support/ui';
 import { expect, test, _electron as electron } from '@playwright/test';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -44,6 +45,7 @@ test('packaged 0.10.4: fonts (Comic Sans MS), Side Chat with its own picker and 
     // 1–3, 15: Settings with the refined layout and Appearance → Typography (Comic Sans MS).
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Appearance', exact: true }).click();
+    await openPage(page, 'Typography');
     const typography = page.locator('#typography');
     await typography.scrollIntoViewIfNeeded();
     await expect(typography.getByLabel('Interface font family')).toBeVisible();

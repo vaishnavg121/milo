@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import type { CliRoute } from './runtimes';
+import { SKILL_LIMITS, type PlanSkill } from './skills';
 
 /**
  * Auto Mode: the user gives a project statement, and Milo works until there is a finished prototype.
+ * Quick starts at once. Discuss first has the lead talk the project through with the user, and nothing is
+ * built until the user approved the plan.
  * A lead agent writes the plan and every prompt, Jev picks which model does each part (Milo's own rules
  * when Jev cannot), and Milo runs the checks itself. Milo owns permissions, limits and stopping.
  */
@@ -20,8 +23,14 @@ export const AUTO_LIMITS = {
   /** Agent turns in one go (a new instruction from the user starts a new count). */
   turns: 80,
   steps: 16,
+  /** Design rounds over the built prototype, before the final test. */
+  polishRounds: 1,
+  /** Turns of the costliest models in one project. */
+  costly: 2,
   /** One agent turn, however busy it looks. */
   turnMs: 45 * 60_000,
+  /** When a step's own files are all written after this many minutes, Milo ends the polishing and runs the checks. */
+  enoughMin: { free: { easy: 10, normal: 15, hard: 20 }, plan: { easy: 20, normal: 30, hard: 40 } },
   checkMs: 5 * 60_000,
 } as const;
 
@@ -35,44 +44,132 @@ export const autoStepSchema = z.object({
   goal: line(4000),
   difficulty: z.enum(['easy', 'normal', 'hard']).catch('normal'),
   checks: z.array(autoCheckSchema).min(1).max(8),
+  /** The files only this step writes. Steps with separate files can run at the same time. */
+  files: z.array(line(300)).max(40).nullish().catch(null),
+  /** Numbers of the steps, from 1, that have to be finished first. Left out: all earlier ones. */
+  after: z.array(z.number().int().min(1).max(40)).max(20).nullish().catch(null),
+  /** An account of the user's that this step cannot do without. It waits for the sign-in while the others go on. */
+  login: z.object({
+    service: line(60),
+    url: z.string().url().startsWith('https://').max(500),
+    why: line(400),
+    /** What the user copies from there into the project's own settings file, such as SUPABASE_URL. */
+    values: z.array(z.object({ name: z.string().regex(/^[A-Z][A-Z0-9_]{1,60}$/), about: z.string().trim().max(300).catch('').default('') })).max(8).catch([]).default([]),
+  }).nullish().catch(null),
+  /** It decides how good the finished product looks or works, so a stronger model is worth its price. */
+  matters: z.boolean().nullish().catch(null),
+  /** Names of the skills its agent gets. */
+  skills: z.array(line(100)).max(20).nullish().catch(null),
 });
 const steps = z.array(autoStepSchema).min(1).max(AUTO_LIMITS.steps);
+const VERDICTS: Record<string, string> = { accepted: 'accept', approve: 'accept', approved: 'accept', pass: 'accept', fixes: 'fix', improvements: 'improve' };
+/**
+ * A clear decision is not refused over parts it does not need: empty lists and nulls count as left out, and an
+ * "accept" or a "fix" needs no steps, whatever stands there.
+ */
+const tidy = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    const v = Object.fromEntries(Object.entries(value).filter(([, x]) => x !== null && !(Array.isArray(x) && !x.length) && !(typeof x === 'string' && !x.trim())));
+    if (typeof v.verdict === 'string') {
+      const word = v.verdict.trim().toLowerCase();
+      v.verdict = VERDICTS[word] || word;
+    }
+    // {"reason": "", "question": ""} asks nothing.
+    if (v.ask && !(typeof v.ask === 'object' && String((v.ask as { question?: unknown }).question || '').trim())) delete v.ask;
+    if (v.verdict === 'accept' || v.verdict === 'fix') delete v.steps;
+    if (v.checks && !z.array(autoCheckSchema).min(1).max(8).safeParse(v.checks).success) delete v.checks;
+    if (v.verdict === 'fix') delete v.checks;
+    if (Array.isArray(v.prompts)) v.prompts = Object.fromEntries(v.prompts.filter((p) => p && typeof p === 'object' && 'step' in p).map((p) => [String(p.step), p.prompt]));
+    for (const key of ['assumptions', 'features', 'acceptance', 'learned']) if (typeof v[key] === 'string') v[key] = [v[key]];
+    return v;
+  }, schema);
 /** Why the lead cannot go on alone. Only `unclear` can be answered with an assumption. */
 export const ASK_REASONS = ['secret', 'payment', 'account', 'publish', 'delete', 'unclear'] as const;
 const ask = z.object({ reason: z.enum(ASK_REASONS), question: line(2000) });
 
-export const autoPlanSchema = z.object({
+/** Search words for skills. Never a reason to refuse an answer. */
+const words = z.array(line(80)).nullish().catch(null).transform((w) => w?.slice(0, SKILL_LIMITS.words) || []);
+
+/** The lead's turn in the discussion with the user. */
+export const autoTalkSchema = z.object({
+  ask: z.null().optional(),
+  message: z.string().trim().min(1).max(12_000),
+  questions: z.array(z.object({ question: line(500), options: z.array(line(200)).max(6).catch([]).default([]) })).max(6).catch([]).default([]),
+  /** What the lead established from the user's files, for everyone who works later. Milo keeps it in the project. */
+  findings: z.string().trim().max(60_000).nullish().catch(null),
+  /** The user asked for the plan, so there is nothing more to talk about. */
+  ready: z.boolean().catch(false).default(false),
+  /** What to look for among skills on the internet. */
+  findSkills: words,
+});
+export const autoPlanSchema = tidy(z.object({
   ask: ask.nullish(),
+  /** A direct word to the user, when they asked something about the plan. */
+  message: z.string().trim().max(6000).nullish(),
+  /** What the lead established from the user's files, for everyone who works later. Milo keeps it in the project. */
+  findings: z.string().trim().max(60_000).nullish().catch(null),
+  /** What the user will be able to do with the result. */
+  features: z.array(line(300)).max(30).nullish(),
+  /** The look and feel in concrete terms; every agent gets it word for word. */
+  design: z.string().trim().max(12_000).nullish(),
+  /** Names, data and functions that parts share. With them agents build parts at the same time that will fit together. */
+  contract: z.string().trim().max(12_000).nullish().catch(null),
+  /** What must be true of the finished product, as the user would judge it. */
+  acceptance: z.array(line(400)).max(30).nullish(),
   summary: z.string().trim().max(4000).default(''),
   assumptions: z.array(line(600)).max(20).default([]),
   /** How the user opens or runs the result. */
   howToRun: z.string().trim().max(2000).default(''),
   steps: steps.nullish(),
+  /** Look for these first; the plan comes after that. */
+  findSkills: words,
+  /** Why each skill that a step names is worth it. */
+  skills: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default('') })).nullish().catch(null),
   /** The full prompt for the first step. */
   prompt: z.string().trim().max(40_000).nullish(),
-});
-export const autoReviewSchema = z.object({
+  /** Prompts for the other steps that start at once, by their number. */
+  prompts: z.record(z.string(), z.string().trim().max(40_000)).nullish().catch(null),
+}));
+export const autoReviewSchema = tidy(z.object({
   ask: ask.nullish(),
   verdict: z.enum(['accept', 'fix', 'replan']).nullish(),
   reason: z.string().trim().max(2000).default(''),
   /** The next step's prompt (accept), the fix prompt (fix) or the first new step's prompt (replan). */
   prompt: z.string().trim().max(40_000).nullish(),
+  /** Several steps can start after this one: a prompt for each, by its number. */
+  prompts: z.record(z.string(), z.string().trim().max(40_000)).nullish().catch(null),
   /** Replaces this step and everything after it (replan). */
   steps: steps.nullish(),
   /** A check that was itself wrong. */
   checks: z.array(autoCheckSchema).min(1).max(8).nullish(),
   assumptions: z.array(line(600)).max(20).nullish(),
+  /** For the project's memory. Never a reason to refuse an answer. */
+  learned: z.array(line(400)).max(20).nullish().catch(null),
   howToRun: z.string().trim().max(2000).nullish(),
-});
+}));
+/** The lead's look at the whole prototype before the final test. */
+export const autoPolishSchema = tidy(z.object({
+  ask: ask.nullish(),
+  verdict: z.enum(['good', 'improve']).nullish(),
+  reason: z.string().trim().max(3000).default(''),
+  title: z.string().trim().max(200).nullish(),
+  goal: z.string().trim().max(4000).nullish(),
+  skills: z.array(line(100)).nullish().catch(null),
+  prompt: z.string().trim().max(40_000).nullish(),
+}));
 export const autoTestSchema = z.object({
   works: z.boolean(),
   summary: z.string().trim().max(4000).default(''),
   issues: z.array(z.object({ title: line(300), detail: z.string().trim().max(3000).default(''), severity: z.enum(['blocker', 'minor']).catch('minor') })).max(20).default([]),
+  /** Each thing that must be true, and how the tester found out. */
+  checked: z.array(line(500)).max(30).catch([]).default([]),
   untested: z.array(line(500)).max(20).default([]),
 });
 export type AutoCheck = z.infer<typeof autoCheckSchema>;
 export type AutoPlan = z.infer<typeof autoPlanSchema>;
 export type AutoReview = z.infer<typeof autoReviewSchema>;
+export type AutoTalk = z.infer<typeof autoTalkSchema>;
 export type AutoTest = z.infer<typeof autoTestSchema>;
 export type AutoAsk = z.infer<typeof ask>;
 
@@ -97,6 +194,12 @@ export type AutoCandidate = {
   session: { chatId: string; contextPercent: number | null } | null;
   passed: number;
   failed: number;
+  /** 0 (free) to 4 (a last resort): what a turn takes of a plan. */
+  cost: 0 | 1 | 2 | 3 | 4;
+  /** 0 to 100 from Milo's small test and real steps; null when nothing is known. */
+  points: number | null;
+  /** The same in words. */
+  known: string;
 };
 export type AutoPick = {
   runtime: AutoRuntime;
@@ -104,6 +207,7 @@ export type AutoPick = {
   model: string;
   modelName: string;
   effort: string | null;
+  cost?: 0 | 1 | 2 | 3 | 4;
   by: 'jev' | 'rules';
   /** Plain words for the user. */
   why: string;
@@ -123,6 +227,10 @@ export type AutoAttempt = {
   /** Ended by a limit, a pause or a lost connection: it says nothing about the work and is not counted. */
   interrupted: boolean;
   checks: AutoCheckResult[];
+  /** What the turn used, as far as the agent reports it: tokens, and percent of the week's plan. */
+  used?: { tokens: number | null; week: number | null };
+  /** The user did it, with or without the agent. */
+  byUser?: boolean;
 };
 export type AutoStep = {
   id: string;
@@ -131,6 +239,29 @@ export type AutoStep = {
   difficulty: 'easy' | 'normal' | 'hard';
   checks: AutoCheck[];
   kind: 'build' | 'test';
+  files?: string[];
+  /** Steps that have to be finished first. Missing in projects of an earlier version: all before it. */
+  after?: string[];
+  matters?: boolean;
+  /** Skills its agent gets, by their id. */
+  skills?: string[];
+  /** Where its work is right now; missing: not started. */
+  phase?: 'work' | 'check' | 'review';
+  /** What its next agent is told. */
+  prompt?: string;
+  /** Its own copy of the project, while others work beside it. */
+  place?: string;
+  /** Finished steps that its copy holds. */
+  holds?: string[];
+  /** Repairs that only fitted it to what others had changed meanwhile: they are not its own faults. */
+  joins?: number;
+  /** The user paused this step alone, or works on it with the agent themselves. */
+  held?: boolean;
+  mine?: string;
+  /** The model the user chose for it. */
+  wanted?: AutoPick;
+  /** The sign-in it needs. */
+  login?: string;
   /** How often this part of the work was planned again. */
   replanned: number;
   status: 'waiting' | 'working' | 'done' | 'failed' | 'replaced';
@@ -139,9 +270,15 @@ export type AutoStep = {
   escalated?: boolean;
   /** The lead's last word on this step. */
   verdict: string;
+  /** Where Milo saved this step in the project's own Git history. */
+  commit?: string;
 };
+/** A sign-in that only the user can do. They do it in Milo's browser whenever it suits them. */
+export type AutoLogin = { id: string; service: string; url: string; why: string; values: { name: string; about: string }[]; state: 'open' | 'done' | 'skipped' };
+/** Something the user may want to know at once: shown as a popup, and kept for the list. */
+export type AutoNews = { id: string; at: string; kind: 'start' | 'done' | 'fix' | 'login' | 'needs-you' | 'finished'; title: string; text: string; stepId?: string };
 export type AutoStatus = 'working' | 'waiting' | 'needs-you' | 'paused' | 'finished' | 'stopped';
-export type AutoPhase = 'plan' | 'work' | 'check' | 'review' | 'test' | 'finish';
+export type AutoPhase = 'discuss' | 'plan' | 'work' | 'check' | 'review' | 'polish' | 'test' | 'finish';
 /** Accounts the user chose for this run. Without a choice, Jev picks among all signed-in ones. */
 export type AutoAccounts = Partial<Record<AutoRuntime, CliRoute>>;
 export type AutoOptions = {
@@ -149,7 +286,48 @@ export type AutoOptions = {
   installs: boolean;
   /** OpenCode's free models may do steps and tests. */
   openCode?: boolean;
+  /** Talk the project through and approve the plan before anything is built. */
+  discuss?: boolean;
+  /** Only OpenCode's free models, also as lead: no Codex or Claude plan is used. */
+  free?: boolean;
+  /** Save each finished step in the project's Git history, on this computer only. */
+  git?: boolean;
+  /** Percent of a week's plan this project may use, of each service. Milo asks before it goes over. Missing or 0: no limit. */
+  budget?: number;
+  /** How many agents may build at the same time. */
+  agents?: number;
+  /** Milo may look for skills on the internet while the plan is made. They are used only after the user's yes. */
+  findSkills?: boolean;
 };
+export const AUTO_AGENTS = 3;
+/** How a plan runs when every step takes equally long: the rounds it needs, and the most agents that work in one. */
+export function planRounds(steps: { after?: number[] | null }[], agents: number) {
+  const done = new Set<number>();
+  let rounds = 0;
+  let together = 0;
+  while (done.size < steps.length) {
+    const now = steps.map((_s, i) => i + 1).filter((n) => !done.has(n) && (steps[n - 1].after ?? steps.slice(0, n - 1).map((_s, i) => i + 1)).every((a) => done.has(a) || a >= n || a < 1)).slice(0, Math.max(1, agents));
+    if (!now.length) break;
+    for (const n of now) done.add(n);
+    rounds++;
+    together = Math.max(together, now.length);
+  }
+  return { rounds, together };
+}
+/** Whether a step brings together parts that were built apart: two it needs, neither of which needed the other. */
+export function joinsParts(steps: Pick<AutoStep, 'id' | 'after'>[], step: Pick<AutoStep, 'after'>) {
+  const before = (id: string, seen = new Set<string>()): Set<string> => {
+    for (const a of steps.find((s) => s.id === id)?.after || []) if (!seen.has(a)) before(a, seen.add(a));
+    return seen;
+  };
+  const needs = (step.after || []).map((id) => ({ id, all: before(id) }));
+  return needs.some((a, i) => needs.slice(i + 1).some((b) => !a.all.has(b.id) && !b.all.has(a.id)));
+}
+/** The usual allowance; the user can change it before the start and while it runs. */
+export const AUTO_BUDGET = 15;
+/** A file the user gave, as a copy in the project folder, where every agent can read it. */
+/** A file from the user in the project folder. `text` is what Milo read in it, `pictures` its pages or the pictures in it. */
+export type AutoReference = { name: string; path: string; kind: string; about?: string; text?: string; pictures?: string[] };
 export type AutoRun = {
   version: 1;
   /** The conversation the run belongs to. */
@@ -159,6 +337,27 @@ export type AutoRun = {
   accounts: AutoAccounts;
   /** Models that an account turned out not to offer, as runtime/route/model. */
   excluded: string[];
+  /** How often each fault of the page came back after work on it. One that stays is reported, and holds up nothing. */
+  faultSeen?: Record<string, number>;
+  /** How many attempts there were when Milo last counted the faults. */
+  faultsAt?: number;
+  stuck?: string[];
+  /** What the project used of each service. */
+  spent?: Partial<Record<AutoRuntime, { week: number; turns: number; tokens: number; /** The service reports its weekly limit. */ known: boolean }>>;
+  logins?: AutoLogin[];
+  /** Skills of the plan. Agents get those that are on, for the steps that name them. */
+  skills?: PlanSkill[];
+  /** What Milo looked for among skills on the internet. */
+  skillWords?: string[];
+  news?: AutoNews[];
+  /** The primary agent the user chose. */
+  wantedLead?: AutoPick;
+  /** The models were given their tiny task. */
+  tried?: boolean;
+  /** Turns of the costliest models so far. */
+  costly?: number;
+  /** When and how often a model gave no answer: it comes back after a while. */
+  failures?: Record<string, { at: number; times: number }>;
   status: AutoStatus;
   /** Why it waits, paused or stopped, or what it asks. */
   note: string;
@@ -186,8 +385,29 @@ export type AutoRun = {
   /** Agent turns since the user last said something. */
   turns: number;
   issues: string[];
+  /** What the lead found worth knowing for later work on this project. */
+  learned?: string[];
   /** What the last final test could not try. */
   untested?: string[];
+  /** What the lead waits for from the user: an answer, or a yes to the plan. */
+  awaiting?: 'reply' | 'approval' | 'budget' | 'login' | 'held' | null;
+  approved?: boolean;
+  /** The talk with the user before the plan, for a new lead. */
+  discussion?: { by: 'user' | 'lead'; text: string }[];
+  questions?: { question: string; options: string[] }[];
+  references?: AutoReference[];
+  features?: string[];
+  design?: string;
+  /** What parts of the product share: names, data and functions. */
+  contract?: string;
+  acceptance?: string[];
+  polishRounds?: number;
+  /** Agents that did not finish the look at the whole product. */
+  polishFailed?: number;
+  /** Milo saves steps in Git here; or why it does not. */
+  git?: { on: boolean; note: string; branch: string };
+  /** When Milo last took pictures of the page. */
+  looked?: string;
   /** Newest last, in plain words. */
   log: { at: string; text: string }[];
 };
@@ -201,28 +421,101 @@ export type AutoAgent = {
   until: string | null;
   accounts: { route: CliRoute; name: string; signedIn: boolean; usedPercent: number | null; until: string | null }[];
 };
-/** What the Auto screen shows: the run, and what its agent is doing now. */
+export type AutoLive = {
+  runtime: AutoRuntime;
+  chatId: string;
+  role: 'lead' | 'worker' | 'tester' | 'tryout';
+  model: string;
+  /** The step it works on. */
+  stepId: string | null;
+  who: string;
+  startedAt: string;
+  doing: string;
+  /** What it did before that, newest first. */
+  before: string[];
+  /** Files it changed so far in this turn. */
+  files: string[];
+  /** How full its context is. */
+  contextPercent: number | null;
+};
+/** What the Auto screen shows: the run, and what its agents are doing now. */
 export type AutoView = {
   open: boolean;
   run: AutoRun | null;
-  live: { runtime: AutoRuntime; chatId: string; doing: string } | null;
+  /** Every agent at work right now. */
+  live: AutoLive[];
+  /** The checks Milo is running itself. */
+  checking: { stepId: string | null; command: string; output: string; startedAt: string }[];
+  /** The project has a page that Milo's browser can show. */
+  page: boolean;
   agents: AutoAgent[];
   jevKey: boolean;
   /** This is one agent's own conversation in that Auto project. */
   parent: string | null;
 };
+/** One model on offer, for the user's own choice. */
+export type AutoChoice = Pick<AutoCandidate, 'runtime' | 'route' | 'model' | 'modelName' | 'efforts' | 'cost' | 'points' | 'usedPercent'>;
 export interface AutoOperations {
   'auto.state': { input: { chatId: string }; output: AutoView };
   /** Show Auto (or the ordinary conversation) for this chat. */
   'auto.open': { input: { chatId: string; open: boolean }; output: boolean };
-  'auto.start': { input: { chatId: string; statement: string; options: AutoOptions }; output: AutoView };
+  'auto.start': { input: { chatId: string; statement: string; options: AutoOptions; attachments?: string[] }; output: AutoView };
   /** An instruction, feedback or an answer. A finished or stopped run continues with it. */
-  'auto.say': { input: { chatId: string; text: string }; output: AutoView };
+  'auto.say': { input: { chatId: string; text: string; attachments?: string[] }; output: AutoView };
+  /** Go on from the talk to the plan, or approve the plan. */
+  'auto.next': { input: { chatId: string }; output: AutoView };
+  /** Use a skill of the plan or not, and whether agents get its scripts. Only before the plan is approved. */
+  'auto.skill': { input: { chatId: string; id: string; on?: boolean; scripts?: boolean }; output: AutoView };
+  /** Show the project's page in Milo's browser. */
+  'auto.preview': { input: { chatId: string }; output: boolean };
+  /** The last pictures of the page, as data addresses. */
+  'auto.looks': { input: { chatId: string }; output: { name: string; image: string }[] };
   'auto.pause': { input: { chatId: string }; output: AutoView };
   'auto.resume': { input: { chatId: string }; output: AutoView };
   /** Use only this account of an agent (null: Jev picks). Only the user changes this, never a limit. */
   'auto.account': { input: { chatId: string; runtime: AutoRuntime; route: CliRoute | null }; output: AutoView };
+  /** What happened in any project since then, for popups wherever the user is in Milo. */
+  'auto.news': { input: { after: string }; output: { chatId: string; title: string; /** From several agents in an ordinary conversation, not from an Auto project. */ team?: boolean; items: AutoNews[] }[] };
+  /** A word to one agent at work: it stops, reads it and goes on in the same conversation. */
+  'auto.guide': { input: { chatId: string; agent: string; text: string }; output: AutoView };
+  /** One step: rest, go on, work on it yourself, or hand it back. */
+  'auto.step': { input: { chatId: string; stepId: string; action: 'hold' | 'go' | 'take' | 'back' }; output: AutoView };
+  /** The models that could do this step, or lead (null). */
+  'auto.models': { input: { chatId: string; stepId: string | null }; output: AutoChoice[] };
+  'auto.model': { input: { chatId: string; stepId: string | null; runtime: AutoRuntime; route: CliRoute; model: string; effort: string | null }; output: AutoView };
+  /** A sign-in: show its page in Milo's browser, say that it is done, or go on without it. */
+  'auto.login': { input: { chatId: string; loginId: string; action: 'open' | 'done' | 'skip'; values?: Record<string, string> }; output: AutoView };
+  /** More of the plan for this project, or on with free models only. */
+  'auto.budget': { input: { chatId: string; budget: number | 'free' }; output: AutoView };
   'auto.stop': { input: { chatId: string }; output: AutoView };
+}
+
+/**
+ * Small slips of a model in otherwise good JSON: line breaks and quotes inside a text that are not escaped, and a
+ * comma too many. Nothing is guessed about the content, and the result is checked like any other answer.
+ */
+export function mendJson(text: string) {
+  let out = '';
+  let inside = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (!inside) {
+      if (c === ',' && /^\s*[}\]]/.test(text.slice(i + 1, i + 200))) continue;
+      if (c === '"') inside = true;
+      out += c;
+    } else if (c === '\\') {
+      const next = text[++i] ?? '';
+      out += /["\\/bfnrtu]/.test(next) ? c + next : `\\\\${next}`;
+    } else if (c === '"') {
+      // A quote ends the text only where JSON goes on after it.
+      const rest = text.slice(i + 1, i + 200);
+      if (/^\s*(?:[}\]]|:|$|,\s*(?:["{[\]}\d-]|true|false|null))/.test(rest)) {
+        inside = false;
+        out += c;
+      } else out += '\\"';
+    } else out += c === '\n' ? '\\n' : c === '\r' ? '' : c === '\t' ? '\\t' : c;
+  }
+  return out;
 }
 
 /** The last JSON object in an agent's answer, checked against what was asked for. */
@@ -237,8 +530,12 @@ export function readAnswer<T>(text: string, schema: z.ZodType<T>): { ok: true; v
     try {
       value = JSON.parse(block);
     } catch (e) {
-      error = `The JSON could not be read: ${(e as Error).message}`;
-      continue;
+      try {
+        value = JSON.parse(mendJson(block));
+      } catch {
+        error = `The JSON could not be read: ${(e as Error).message}`;
+        continue;
+      }
     }
     const parsed = schema.safeParse(value);
     if (parsed.success) return { ok: true, value: parsed.data };

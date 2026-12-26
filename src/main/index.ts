@@ -10,16 +10,18 @@ import {
   ipcMain,
   Menu,
   net,
+  Notification,
   powerSaveBlocker,
   protocol,
   screen,
   session,
   shell,
+  utilityProcess,
 } from 'electron';
 import { join, dirname, isAbsolute, normalize, resolve, relative, extname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { Repository } from './database';
 import {
@@ -37,6 +39,8 @@ import { TerminalService } from './terminal';
 import { loadModelSeed } from './modelCatalogue';
 import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
+import { MAX_ATTACHMENTS } from '../shared/attachments';
+import { SeparateReader } from './files/reader';
 import { ConnectionProfiles } from './connectionProfiles';
 import { LEGACY_CONNECTION } from '../shared/connections';
 import { AntigravityService } from './antigravityService';
@@ -68,16 +72,25 @@ import { applicationURL, BROWSER_HOME } from './urlRouting';
 import { AgentService } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
+import { ProjectMemory } from './projectMemory';
+import { SkillService } from './skillService';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
 import { PluginService, dependencyInstall } from './pluginService';
 import { PluginRegistry } from './pluginRegistry';
-import { ConversationProjects, same as sameDirectory } from './conversationProjects';
+import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
+import type { CodingRuntime } from '../shared/antigravity';
 import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
-import { autoAgents, AutoOpenCode } from './autoOpenCode';
+import { autoAgents, AutoOpenCode, FREE_PLANS } from './autoOpenCode';
+import { localModels } from './localModels';
+import { LOCAL_SOURCES, ONLINE_SOURCES, type LocalSource } from '../shared/freeSources';
 import { AutoService } from './autoService';
+import { TeamService } from './teamService';
+import type { TeamTask } from '../shared/team';
+import type { AutoNews } from '../shared/auto';
+import { AutoPreview } from './autoPreview';
 import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
 import { HubService } from './hubService';
@@ -124,10 +137,19 @@ let records: ContextArchive;
 let jev: JevService;
 let telemetry: TelemetryService;
 let projectIntel: ProjectIntelService;
+let memory: ProjectMemory;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
+let skills: SkillService;
+let team: TeamService;
+/** What agents of ordinary conversations finished lately, for the popups. */
+let teamNews: { chatId: string; title: string; team: true; items: AutoNews[] }[] = [];
+const autoPreview = new AutoPreview();
+/** The browser tab that shows the project of an Auto run. */
+let autoTab: { id: string; chatId: string } | null = null;
 let autoOpenCode: AutoOpenCode;
+const freeView = async () => ({ local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []) });
 let awake: number | null = null;
 let hub: HubService;
 let fontLibrary: FontLibrary;
@@ -194,7 +216,7 @@ async function agentDispatch(operation: Operation, input: any) {
     case 'agent.configure':
       return agents.configure(input);
     case 'agent.connectKey':
-      return agents.connectKey(input.workspaceId, input.providerId, input.key);
+      return agents.connectKey(input.workspaceId, input.providerId, input.key, input.fields);
     case 'agent.oauth':
       return agents.oauth(input, async (url) => void (await shell.openExternal(url)));
     case 'agent.auth':
@@ -412,7 +434,9 @@ function saveWindow() {
 /** A conversation's project as the renderer shows it: plus the folder open in the tools and a scope key. */
 function projectView(chatId: string) {
   const p = conversationProjects.get(chatId);
-  return { ...p, toolsPath: conversationProjects.toolsPath(), key: projectKey(p) };
+  const own = p.kind === 'none' ? repository.chat(chatId).chat.projectId : null;
+  const linked = own ? repository.snapshot().projects.find((x) => x.id === own)?.name || null : null;
+  return { ...p, toolsPath: conversationProjects.toolsPath(), key: projectKey(p), linked };
 }
 /** An image inside `root` (after resolving links), for display only. */
 async function readImageIn(root: string, requested: string) {
@@ -440,6 +464,11 @@ function sideWorkspace(chatId: string) {
   const open = s.recent.find((w) => w.id === s.activeId);
   return open && open.path.toLowerCase() === p.path.toLowerCase() ? open.id : undefined;
 }
+/** Where a new project's folder goes unless the user picks another place. */
+function newProjectLocation() {
+  const last = repository.setting<string>('projects.location', '');
+  return last && existsSync(last) ? last : join(app.getPath('documents'), 'Milo Projects');
+}
 function takeDirectory(token?: string): string | undefined {
   if (!token) return undefined;
   const grant = directoryGrants.get(token);
@@ -449,6 +478,7 @@ function takeDirectory(token?: string): string | undefined {
   return selectedDirectory(grant.path);
 }
 async function dispatch(operation: Operation, input: any) {
+  if (['agent.prompt', 'cliRuntime.send', 'message.save', 'auto.start', 'auto.say', 'team.start'].includes(operation)) attachments.ready();
   if(operation==='recovery.prepare')return recovery.prepare(input.workspaceId,input.chatId);
   if(operation==='recovery.accept')return recovery.accept(input.id,input.runtime,input.profileId,input.approved);
   if(operation==='antigravity.install') {
@@ -539,9 +569,9 @@ async function dispatch(operation: Operation, input: any) {
       case 'cliRuntime.state': return cliRuntimes.state(input.runtime, input.chatId);
       case 'cliRuntime.configure': return cliRuntimes.configure(input.runtime, input.chatId, input);
       case 'cliRuntime.send': {
-        return cliRuntimes.send(input.runtime, input.chatId, input.workspaceId, input.text, input.attachments?.length ? async () => {
-          const prepared = await attachments.forAgent(input.chatId, input.attachments);
-          return { block: prepared.block, files: prepared.files, saved: (messageId) => attachments.sentWith(input.chatId, messageId, prepared.refs) };
+        return cliRuntimes.send(input.runtime, input.chatId, input.workspaceId, input.text, input.attachments?.length ? async (can) => {
+          const prepared = await attachments.forAgent(input.chatId, input.attachments, can);
+          return { block: prepared.block, files: prepared.files, images: prepared.images, saved: (messageId) => attachments.sentWith(input.chatId, messageId, prepared.refs) };
         } : undefined);
       }
       case 'cliRuntime.stop': await cliRuntimes.stop(input.chatId); return cliRuntimes.state(input.runtime, input.chatId);
@@ -841,7 +871,10 @@ async function dispatch(operation: Operation, input: any) {
       return preview.action(input.action, input.url, input.id);
     case 'preview.new': return preview.create();
     case 'preview.tabs': return preview.list();
-    case 'preview.clearData': return preview.clearData();
+    case 'preview.clearData':
+      // A preview build (a.11) kept Google sign-ins in a Chrome profile of its own.
+      await rm(join(app.getPath('userData'), 'chrome-window'), { recursive: true, force: true }).catch(() => {});
+      return preview.clearData();
     case 'preview.close': return preview.closeTab(input.id);
     case 'preview.bounds':
       return preview.bounds(input);
@@ -911,10 +944,13 @@ async function dispatch(operation: Operation, input: any) {
       writeFileSync(target.filePath, content, 'utf8');
       return true;
     }
-    case 'chat.create':
-      return input.draft
+    case 'chat.create': {
+      const chat = input.draft
         ? repository.beginChat(input.projectId, input.fresh)
         : repository.createChat(input.title, input.projectId);
+      conversationProjects.adopt(chat.id, chat.projectId);
+      return chat;
+    }
     case 'chat.update':
       return repository.updateChat(input);
     case 'chat.remove': {
@@ -931,7 +967,7 @@ async function dispatch(operation: Operation, input: any) {
       });
       if (result.response !== 1) return false;
       // Its side conversations go with it; a side conversation is unlinked from its parent.
-      for (const child of [...sideChats.childrenOf(input.id), ...(await auto.forget(input.id))]) {
+      for (const child of [...sideChats.childrenOf(input.id), ...(await auto.forget(input.id)), ...(await team.forget(input.id))]) {
         await cliRuntimes.stop(child).catch(() => {});
         sideChats.forget(child);
         try {
@@ -952,11 +988,7 @@ async function dispatch(operation: Operation, input: any) {
         if (repository.chat(input.chatId).antigravitySessionId) throw Error('This conversation belongs to its native Antigravity session. Start a new chat for local notes.');
         antigravity.select(input.chatId, 'opencode');
       }
-      const attached = await attachments.promptFiles(input.chatId, input.attachments || [], [
-        'text',
-        'image',
-        'pdf',
-      ]);
+      const attached = { refs: attachments.refs(input.chatId, input.attachments || []) };
       const before = repository.chat(input.chatId).chat.messageCount;
       repository.submitDraft(input.chatId, input.content);
       const message =
@@ -1099,14 +1131,64 @@ async function dispatch(operation: Operation, input: any) {
     case 'sidechat.promote': return sideChats.promote(input.id);
     case 'auto.state': return auto.view(input.chatId);
     case 'auto.open': return auto.open(input.chatId, input.open);
-    case 'auto.start': return auto.start(input.chatId, input.statement, input.options);
-    case 'auto.say': return auto.say(input.chatId, input.text);
+    case 'auto.start': return auto.start(input.chatId, input.statement, input.options, await auto.attach(input.chatId, input.attachments || []));
+    case 'auto.say': return auto.say(input.chatId, input.text, await auto.attach(input.chatId, input.attachments || []));
+    case 'auto.next': return auto.next(input.chatId);
+    case 'auto.skill': return auto.skill(input.chatId, input.id, { on: input.on, scripts: input.scripts });
+    case 'auto.preview': return auto.preview(input.chatId);
+    case 'auto.looks': return auto.looks(input.chatId);
     case 'auto.pause': return auto.pause(input.chatId);
     case 'auto.resume': return auto.resume(input.chatId);
+    case 'auto.news': return [...auto.since(input.after), ...teamNews.filter((n) => n.items[0].at > input.after)];
+    case 'skills.view': return skills.view();
+    case 'skills.addFolder': {
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose a folder with skills', properties: ['openDirectory', 'dontAddToRecent'] });
+      return chosen.canceled || !chosen.filePaths[0] ? null : skills.addFolder(chosen.filePaths[0]);
+    }
+    case 'skills.removeFolder': return skills.removeFolder(input.path);
+    case 'skills.set': return skills.set(input.id, input.on);
+    case 'skills.remove': return skills.remove(input.id);
+    case 'skills.text': {
+      const project = input.chatId ? conversationProjects.get(input.chatId) : null;
+      return skills.text(input.id, project?.kind === 'folder' && project.available ? project.path : null, input.chatId);
+    }
+    case 'free.view': return freeView();
+    case 'free.plan': {
+      if (!ONLINE_SOURCES.some((s) => s.id === input.provider && s.free === 'plan')) throw Error('This service has no such setting.');
+      const plans = repository.setting<string[]>(FREE_PLANS, []).filter((p) => p !== input.provider);
+      repository.saveSetting(FREE_PLANS, input.on ? [...plans, input.provider] : plans);
+      autoOpenCode.forget();
+      return freeView();
+    }
+    case 'free.page': {
+      const url = ONLINE_SOURCES.find((s) => s.id === input.source)?.url || (Object.hasOwn(LOCAL_SOURCES, input.source) ? LOCAL_SOURCES[input.source as LocalSource].url : '');
+      if (!url) throw Error('This source has no page.');
+      return shell.openExternal(url);
+    }
+    case 'team.view': return team.view(input.chatId);
+    case 'team.agents': return team.agents(input.chatId, input.runtimes);
+    case 'team.start': return team.start(input.chatId, input.tasks as TeamTask[], input.message, input.attachments);
+    case 'team.tell': return team.tell(input.chatId, input.helper, input.text);
+    case 'team.stop': return team.stop(input.chatId, input.helper);
+    case 'team.add': return team.add(input.chatId, input.helper, input.sort);
+    case 'team.diff': return team.diff(input.chatId, input.helper);
+    case 'team.dismiss': return team.dismiss(input.chatId, input.helper);
+    case 'auto.guide': return auto.guide(input.chatId, input.agent, input.text);
+    case 'auto.step': return auto.step(input.chatId, input.stepId, input.action);
+    case 'auto.models': return auto.models(input.chatId, input.stepId);
+    case 'auto.model': return auto.model(input.chatId, input.stepId, { ...input, route: input.route as CliRoute });
+    case 'auto.login': return auto.login(input.chatId, input.loginId, input.action, input.values);
+    case 'auto.budget': return auto.budget(input.chatId, input.budget);
     case 'auto.stop': return auto.stop(input.chatId);
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
+    case 'memory.state': return 'chatId' in input ? memory.viewOf(input.chatId) : memory.view(workspace.root(input.workspaceId));
+    case 'memory.configure': return memory.configure(input.enabled);
+    case 'memory.remove': memory.remove(workspace.root(input.workspaceId), input.id); return memory.view(workspace.root(input.workspaceId));
+    case 'memory.clear': memory.clear(workspace.root(input.workspaceId)); return memory.view(workspace.root(input.workspaceId));
+    case 'memory.answer': memory.answer(input.chatId, input.id, input.yes); return memory.viewOf(input.chatId);
+    case 'memory.saved': memory.saved(input.chatId, input.action); return memory.viewOf(input.chatId);
     case 'project.remember': {
       const project = conversationProjects.get(input.chatId);
       if (project.kind !== 'folder') throw Error('This conversation has no project. Choose one at the top of the conversation first.');
@@ -1119,11 +1201,24 @@ async function dispatch(operation: Operation, input: any) {
       conversationProjects.set(input.chatId, input.target);
       return projectView(input.chatId);
     }
+    case 'project.newLocation': return newProjectLocation();
+    case 'project.createForChat': {
+      const location = takeDirectory(input.locationToken) ?? newProjectLocation();
+      const project = conversationProjects.create(input.chatId, input.name, location);
+      if (project.kind === 'folder') workspace.remember(project.path);
+      repository.saveSetting('projects.location', location);
+      return projectView(input.chatId);
+    }
     case 'project.chooseFolder': {
       const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose this conversation’s project folder', properties: ['openDirectory', 'dontAddToRecent'] });
       if (chosen.canceled || !chosen.filePaths[0]) return null;
       workspace.remember(chosen.filePaths[0]);
       conversationProjects.set(input.chatId, { kind: 'path', path: chosen.filePaths[0] });
+      if (input.projectId) {
+        const project = repository.project(input.projectId);
+        repository.updateProject(project.id, project.name, project.description, selectedDirectory(chosen.filePaths[0]));
+        repository.updateChat({ id: input.chatId, projectId: project.id });
+      }
       return projectView(input.chatId);
     }
     case 'project.image': {
@@ -1441,6 +1536,24 @@ if (ownInstance)
         outcomes: (workspaceId) =>
           telemetry.summary({ workspaceId }).recent.map((r) => ({ at: r.endedAt, runtime: r.runtime, model: r.model, outcome: r.outcome, evidence: r.evidence.status, reason: r.evidence.reason })),
       });
+      // The project a conversation belongs to, also while its agent works in a copy of it.
+      const projectRoot = (chatId: string, workspaceId?: string) => {
+        const home = repository.setting<string | null>(PROJECT_HOME(chatId), null);
+        if (home) return home;
+        const project = conversationProjects.get(chatId);
+        // A conversation that never chose a project has none, except OpenCode's, which works in the open folder.
+        return project.kind === 'folder' ? project.path : project.source === 'default' && workspaceId && antigravity.runtime(chatId) === 'opencode' ? workspace.root(workspaceId) : null;
+      };
+      memory = new ProjectMemory(repository, {
+        root: projectRoot,
+        name: (root) => repository.snapshot().projects.find((p) => p.directory && sameDirectory(p.directory, root))?.name || path.basename(root),
+        redact: (text) => antigravityCredentials.redact(text),
+        note: (root, text) => projectIntel.noteFor(root, { action: 'add', text }),
+        notes: (root) => projectIntel.userOf(root).notes.map((n) => n.text),
+      });
+      /** Everything an agent has to hear besides the user's message, whichever agent it is. */
+      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null) =>
+        team.remind(chatId, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued)));
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
         approvals: approvalServer,
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
@@ -1462,10 +1575,11 @@ if (ownInstance)
           const own = await handoffs.recover(chatId, workspaceId, runtime, exclude);
           const main = SideChatService.isSide(repository, chatId) ? await sideChats.again(chatId, workspaceId) : null;
           if (!own && !main) return null;
-          return { text: [own?.text || '[Milo context recovery: this is a new session.]', main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
+          return { text: [own?.text || '[Milo context recovery: this is a new session.]', memory.again(chatId, workspaceId), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
-        unattended: (chatId) => auto?.unattended(chatId) ?? null,
-        remind: (chatId, workspaceId, runtime, queued) => handoffs.remind(chatId, workspaceId, runtime, queued),
+        unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
+        remind,
+        learn: (chatId, runtime, report, files) => memory.learn(chatId, runtimeLabel[runtime], report, files),
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),
@@ -1502,9 +1616,7 @@ if (ownInstance)
           return profile ? { profile, stale: (await projectIntel.freshness(workspaceId, profile)).status !== 'fresh', user: projectIntel.user(workspaceId) } : null;
         },
         projectNotes: (chatId, workspaceId) => {
-          const project = conversationProjects.get(chatId);
-          // A conversation that never chose a project has none, except OpenCode's, which works in the open folder.
-          const root = project.kind === 'folder' ? project.path : project.source === 'default' && workspaceId && antigravity.runtime(chatId) === 'opencode' ? workspace.root(workspaceId) : null;
+          const root = projectRoot(chatId, workspaceId);
           return root ? projectIntel.userOf(root).notes.map((n) => n.text) : null;
         },
         metrics: (m) => telemetry.handoffApproved(m),
@@ -1540,17 +1652,76 @@ if (ownInstance)
           const s = workspace.snapshot();
           return s.recent.find((x) => x.id === s.activeId)?.path || null;
         },
-        busy: (chatId) => cliRuntimes.busy(chatId) || (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null),
+        busy: (chatId) =>
+          cliRuntimes.busy(chatId) ||
+          (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null) ||
+          (['working', 'waiting', 'needs-you', 'paused'].includes(auto?.view(chatId).run?.status || '') ? 'Milo has an unfinished project in this conversation.' : null),
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
         dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
       });
-      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId), leases });
+      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued) => remind(chatId, undefined, 'opencode', queued) });
+      team = new TeamService(repository, {
+        agents: autoAgents(cliRuntimes, autoOpenCode),
+        projects: conversationProjects,
+        modeOf: (chatId) => repository.chat(chatId).interfaceMode || 'chat',
+        context: async (chatId, helper, runtime) => {
+          // The task itself is the last message by now.
+          if (repository.chat(chatId).messages.filter((m) => m.role !== 'system').length < 2) return null;
+          const pkg = await handoffs.sideContext(chatId, undefined, runtime, null, { strategy: 'smart' }, { record: { chatId: helper, name: 'main-conversation' }, team: true });
+          if (pkg.record) {
+            await records.write(pkg.record.file, pkg.record.text);
+            HandoffService.readable(repository, helper, [pkg.record.file]);
+          }
+          return pkg.text;
+        },
+        attachments: { forAgent: (...a) => attachments.forAgent(...a), sentWith: (...a) => attachments.sentWith(...a) },
+        places: join(app.getPath('userData'), 'team-work'),
+        news: (chatId, title, text) => {
+          teamNews = [...teamNews.slice(-30), { chatId, title: repository.chat(chatId).chat.title, team: true, items: [{ id: randomUUID(), at: new Date().toISOString(), kind: 'finished', title, text }] }];
+        },
+      });
+      skills = new SkillService(repository, {
+        root: join(app.getPath('userData'), 'skills'),
+        home: process.env.MILO_TEST_DATA ? null : app.getPath('home'),
+        fetch: (url, init) => net.fetch(url, init),
+      });
       auto = new AutoService(repository, {
+        skills,
         cli: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
         jev: () => (jev.status().keyPresent ? (input) => jev.evaluate(input) : null),
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
         look: lookAtPage,
+        learned: (run) => memory.learnAuto(run),
+        tryouts: join(app.getPath('userData'), 'model-tests'),
+        places: join(app.getPath('userData'), 'auto-work'),
+        // The user's own browser session, which agents never see or control.
+        signIn: (url) => {
+          const tab = preview.create(false);
+          preview.navigate(tab.id, url);
+          toolLaunches.add({ id: tab.id, request: randomUUID(), kind: 'browser', title: 'Sign in' });
+        },
+        news: (_chatId, n) => {
+          const window = BrowserWindow.getAllWindows()[0];
+          if (!['login', 'needs-you', 'finished'].includes(n.kind) || !window || window.isFocused() || !Notification.isSupported()) return;
+          const note = new Notification({ title: n.title, body: n.text });
+          note.on('click', () => { window.show(); window.focus(); });
+          note.show();
+        },
+        // Made later than this service, so it is looked up when it is used.
+        attachments: { copyInto: (...a) => attachments.copyInto(...a), sentWith: (...a) => attachments.sentWith(...a) },
+        show: async (chatId, page, open, quiet) => {
+          const known = preview.list().find((t) => t.id === autoTab?.id);
+          const shown = known && autoTab?.chatId === chatId ? known.id : null;
+          if (!shown && !open) return false;
+          if (quiet && shown && preview.inUse(shown)) return false;
+          const url = await autoPreview.open(page);
+          const id = shown || preview.create(false, true).id;
+          autoTab = { id, chatId };
+          preview.navigate(id, url);
+          if (open) toolLaunches.add({ id, request: randomUUID(), kind: 'browser', title: 'Your project' });
+          return true;
+        },
         active: (running) => {
           if (!running) void autoOpenCode.close();
           if (running && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');
@@ -1605,7 +1776,7 @@ if (ownInstance)
         plugins: () => plugins ?? null,
       });
       recovery=new RecoveryService(repository,workspace,antigravity,connectionProfiles,text=>antigravityCredentials.redact(text),()=>dirtyFiles);
-      attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'));
+      attachments = new AttachmentService(repository, join(app.getPath('userData'), 'attachments'), new SeparateReader(() => utilityProcess.fork(join(here, 'fileReader.js'), [], { serviceName: 'Milo file reader', stdio: 'ignore', env: Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))) })));
       leases.liveness(['opencode'], (chatId) => Boolean(agents?.busyFor(chatId) || autoOpenCode?.busy(chatId)));
       agents = new AgentService(
         repository,
@@ -1619,7 +1790,9 @@ if (ownInstance)
         undefined,
         attachments,
         () => plugins ?? null,
-        (chatId, workspaceId, queued) => handoffs.remind(chatId, workspaceId, 'opencode', queued),
+        (chatId, workspaceId, queued) => remind(chatId, workspaceId, 'opencode', queued),
+        undefined,
+        (chatId, report, files) => memory.learn(chatId, 'OpenCode', report, files),
       );
       protocol.handle('milo', async (request) => {
         try {
@@ -1655,7 +1828,7 @@ if (ownInstance)
           !schemas['attachment.list'].safeParse({ chatId }).success ||
           !Array.isArray(paths) ||
           !paths.length ||
-          paths.length > 12 ||
+          paths.length > MAX_ATTACHMENTS ||
           paths.some((p) => typeof p !== 'string' || !p || p.length > 32768)
         )
           return { ok: false, error: 'Invalid dropped files.' };

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { openPage } from '../support/ui';
 
 const out = 'artifacts/v0.10.3-verification';
 
@@ -74,6 +75,7 @@ const settings = async (page: Page, section: string, id: string) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: section, exact: true }).click();
   const group = page.locator(`#${id}`);
+  await group.locator('> .page-row').click();
   await group.scrollIntoViewIfNeeded();
   return group;
 };
@@ -106,6 +108,7 @@ test('project intelligence: build, provenance, no secrets or instructions copied
     const nav = page.getByRole('navigation', { name: 'Settings sections' });
     await nav.getByRole('button', { name: 'General', exact: true }).click();
     await nav.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await openPage(page, 'Project intelligence');
     const again = page.locator('#project-intelligence');
     await expect(again.getByRole('status', { name: 'Profile freshness' })).toContainText('Out of date: package.json changed');
     await shot(page, 'intel-02-stale');

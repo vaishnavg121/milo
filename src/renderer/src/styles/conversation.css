@@ -6,15 +6,6 @@
   flex-wrap: wrap;
   margin-top: 2px;
 }
-.chat-context-line > select {
-  font-size: 11px;
-  background: transparent;
-  border: 0;
-  color: var(--muted);
-  padding: 3px 16px 3px 0;
-  min-width: 0;
-  max-width: 160px;
-}
 .chat-context-line > .button {
   font-size: 11px;
   background: transparent;
@@ -209,15 +200,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.project-context {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-top: 1px;
 }
 .interface-mode {
   padding: 2px;
@@ -1007,9 +989,6 @@
   .has-dock .conversation-agent .agent-composer textarea {
     min-height: 40px;
     max-height: 80px;
-  }
-  .has-dock .chat-header .project-context {
-    display: none;
   }
 }
 @media (max-width: 950px) {

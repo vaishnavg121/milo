@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {applicationURL,restorableBrowserURL,browserAddress} from '../../src/main/urlRouting';
+import {applicationURL,restorableBrowserURL,browserAddress,signInWindow} from '../../src/main/urlRouting';
 import {schemas} from '../../src/shared/validation';
 test('application links route ordinary pages internally and OAuth to a system user agent',()=>{
   assert.equal(applicationURL('https://antigravity.google/docs/cli/acp').kind,'ordinary');
@@ -28,13 +28,16 @@ test('the address bar opens addresses and searches for anything else',()=>{
   ])assert.equal(browserAddress(typed),opened);
   for(const unsafe of ['javascript:alert(1)','data:text/html,hello','file:///C:/Windows/win.ini',''])assert.throws(()=>applicationURL(browserAddress(unsafe),true));
 });
-test('in the browser, sites can sign in; Google sign-in still leaves for the system browser',()=>{
-  assert.equal(applicationURL('https://accounts.google.com/v3/signin/identifier',true).kind,'authentication');
-  for(const url of ['https://github.com/login','https://login.microsoftonline.com/common/oauth2/v2.0/authorize','https://tenant.example.com/oauth/authorize?client_id=x'])assert.equal(applicationURL(url,true).kind,'ordinary');
+test('in the browser, sites can sign in, Google included',()=>{
+  for(const url of ['https://accounts.google.com/v3/signin/identifier','https://github.com/login','https://login.microsoftonline.com/common/oauth2/v2.0/authorize','https://tenant.example.com/oauth/authorize?client_id=x'])assert.equal(applicationURL(url,true).kind,'ordinary');
   assert.equal(applicationURL('http://example.com/login',true).kind,'insecure');
   const long=`https://example.com/sso?state=${'x'.repeat(5000)}`;
   assert.throws(()=>applicationURL(long));assert.equal(applicationURL(long,true).kind,'ordinary');
   assert.throws(()=>applicationURL('https://user:password@example.com/',true));
+});
+test('a window for a sign-in is told apart from an ordinary new tab',()=>{
+  for(const url of ['https://accounts.google.com/gsi/select?client_id=x','https://www.figma.com/start_google_sso','https://example.com/users/auth/google_oauth2','https://example.com/sso','https://github.com/login/oauth/authorize?client_id=x'])assert.equal(signInWindow(url),true,url);
+  for(const url of ['https://example.com/authors','https://example.com/docs/blog-in-depth','https://example.com/'])assert.equal(signInWindow(url),false,url);
 });
 test('browser IPC accepts bounded tab operations without exposing native browser internals',()=>{
   assert.equal(schemas['preview.action'].safeParse({action:'state',id:'browser:00000000-0000-4000-a000-000000000001'}).success,true);

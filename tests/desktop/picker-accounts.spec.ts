@@ -6,6 +6,7 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { openCliModelPicker } from '../support/choices';
+import { openPage } from '../support/ui';
 
 const out = 'evidence/local/082/picker-accounts';
 
@@ -134,6 +135,7 @@ test('accounts: one status everywhere, sign-out confirmed and verified, change a
     // Settings shows the same evidence the picker footer shows.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Codex');
     const account = page.getByRole('region', { name: 'Codex account' });
     await expect(account.getByRole('status').first()).toContainText('Signed in · ChatGPT Plus · stub@example.invalid', { timeout: 20000 });
     await account.scrollIntoViewIfNeeded();
@@ -160,6 +162,7 @@ test('accounts: one status everywhere, sign-out confirmed and verified, change a
     // Change account: guided, then the CLI's own sign-in (browser), then verified.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Codex');
     await account.getByRole('button', { name: 'Sign in with ChatGPT', exact: true }).click();
     await expect(account.getByRole('status').first()).toContainText('Signed in · ChatGPT Plus', { timeout: 20000 });
     expect((await app.evaluate(() => (globalThis as any).opened)).at(-1)).toMatch(/^https:\/\/auth\.openai\.com\//);

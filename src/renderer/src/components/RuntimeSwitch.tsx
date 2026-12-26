@@ -2,6 +2,7 @@ import type { CodingRuntime } from '../../../shared/antigravity';
 import { accountSummary } from '../../../shared/accounts';
 import { useAgent } from '../agentState';
 import { useAccounts } from './AccountPanel';
+import { AgentLogo } from './AgentLogo';
 import { ReadyDot } from './ReadyDot';
 import { runtimeReadiness, type Readiness } from '../../../shared/readiness';
 
@@ -104,8 +105,9 @@ export function RuntimeSwitch({
             title={unavailable[id] ? `${title}: ${unavailable[id]}` : availability[id].problem ? `${title}: ${availability[id].problem}` : title}
             onClick={() => id !== current && onSelect(id)}
           >
-            <ReadyDot readiness={readiness(id)} />
+            <AgentLogo runtime={id} size={28} />
             {title}
+            <ReadyDot readiness={readiness(id)} />
           </button>
         ))}
       </div>

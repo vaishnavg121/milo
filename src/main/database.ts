@@ -630,7 +630,7 @@ export class Repository {
     chatId: string,
     role: 'user' | 'assistant',
     content: string,
-    extra: { runtime?: 'codex' | 'claude-code' | 'cursor' | 'milo:auto'; modelId?: string | null; toolEvents?: unknown[]; state?: 'complete' | 'error' } = {},
+    extra: { runtime?: 'codex' | 'claude-code' | 'cursor' | 'opencode' | 'milo:auto' | 'milo:team'; modelId?: string | null; toolEvents?: unknown[]; state?: 'complete' | 'error' } = {},
   ): Message {
     if (role === 'user' && this.drafts.has(chatId)) {
       this.submitDraft(chatId, content);

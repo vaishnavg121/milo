@@ -3,6 +3,7 @@ import { mkdtemp, writeFile, readFile, rm, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { zipFixture } from './zipFixture';
+import { chatAction } from './ui';
 export async function simplifiedJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   evidence = 'evidence/local/072/ux',
@@ -30,7 +31,7 @@ export async function simplifiedJourney(
     await page.screenshot({ path: `${evidence}/home.png` });
     await expect(page.locator('.primary-nav button')).toHaveCount(4); // New chat, Projects, Plugins (v0.10.5), Search
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     const draft = page.getByLabel('Write a local note');
     await draft.fill('A persistent draft');
     await page.getByRole('button', { name: 'Work', exact: true }).click();
@@ -118,7 +119,7 @@ export async function simplifiedJourney(
       },
       path.join(root, 'export.md'),
     );
-    await page.getByRole('button', { name: 'Export conversation', exact: true }).click();
+    await chatAction(page, 'Export conversation');
     await expect
       .poll(() => readFile(path.join(root, 'export.md'), 'utf8'))
       .toContain('A persistent draft');

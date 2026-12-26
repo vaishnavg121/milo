@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment, launch } from './helpers';
+import { openPage } from '../support/ui';
 
 test('Auto Mode Lab replays a scenario without creating executions or changing permissions', async () => {
   const data = await mkdtemp(path.join(tmpdir(), 'milo-auto-lab-'));
@@ -14,6 +15,7 @@ test('Auto Mode Lab replays a scenario without creating executions or changing p
     const beforePlugins = await page.evaluate(() => window.milo.invoke('plugins.list', undefined));
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Jev');
     const lab = page.getByRole('region', { name: 'Auto Mode Lab', exact: true });
     await expect(lab).toBeVisible();
     await lab.getByLabel('Scenario', { exact: true }).selectOption('unauthorized-plugin');

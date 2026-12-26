@@ -4,6 +4,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
+import { openPage } from '../support/ui';
 
 const out = 'artifacts/v0.10.4-verification/typography';
 
@@ -24,6 +25,7 @@ test('typography: Comic Sans MS for interface and conversation, Consolas for cod
     test.skip(!comic, 'Comic Sans MS is not installed on this computer');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Appearance', exact: true }).click();
+    await openPage(page, 'Typography');
     const group = page.locator('#typography');
     await group.scrollIntoViewIfNeeded();
     await expect(group.getByLabel('Interface font family')).toBeVisible();
@@ -69,6 +71,7 @@ test('typography: Comic Sans MS for interface and conversation, Consolas for cod
     // Reset returns to the defaults.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Appearance', exact: true }).click();
+    await openPage(page, 'Typography');
     await page.locator('#typography').getByRole('button', { name: 'Reset fonts', exact: true }).click();
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontFamily)).not.toContain('Comic Sans MS');
   } finally {

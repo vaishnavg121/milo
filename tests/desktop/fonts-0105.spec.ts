@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
+import { openPage } from '../support/ui';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 
 const out = 'artifacts/v0.10.5-verification/fonts';
@@ -69,6 +70,7 @@ test('fonts render for real: Comic Sans MS, bundled and downloaded fonts, six in
   const openTypography = async () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Appearance', exact: true }).click();
+    await openPage(page, 'Typography');
     const group = page.locator('#typography');
     await group.scrollIntoViewIfNeeded();
     return group;
@@ -117,8 +119,8 @@ test('fonts render for real: Comic Sans MS, bundled and downloaded fonts, six in
     await page.reload();
     await openTypography();
     await expect(group.locator('.font-status.is-missing').first()).toContainText('Not A Real Font Family is unavailable', { timeout: 15000 });
-    // The stack's next family (Segoe UI Variable, reported by Windows as Segoe UI) draws it.
-    await expect.poll(async () => main(await rendered(page, '.typography-preview .preview-chat'))?.familyName, { timeout: 15000 }).toMatch(/^Segoe UI/);
+    // The stack's next family, Milo's own font, draws it.
+    await expect.poll(async () => main(await rendered(page, '.typography-preview .preview-chat'))?.familyName, { timeout: 15000 }).toBe('Google Sans Flex');
     await page.evaluate(async (t) => (window as any).milo.invoke('preferences.update', { typography: t }), prefs);
     await page.reload();
     await openTypography();

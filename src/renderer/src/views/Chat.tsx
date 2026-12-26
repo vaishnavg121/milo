@@ -1,17 +1,20 @@
 import { useEffect, useState, useRef } from 'react';
-import {
+import { ArrowLeft,
   MoreHorizontal,
   Pin,
   PinOff,
   Copy,
   Download,
-  TerminalSquare,
+  NotebookPen,
+  PenLine,
+  Trash2,
   Folder,
   Globe,
-  GitBranch,
   MessagesSquare,
   LayoutDashboard,
+  Users,
 } from 'lucide-react';
+import { useWork } from '../work';
 import { RightDock, type DockTab } from '../components/RightDock';
 import { SideChatPanel, askSideChat } from '../components/SideChatPanel';
 import { AskSideSelection } from '../components/AskSideSelection';
@@ -22,14 +25,17 @@ import { PROJECT_CHANGED, ProjectChip } from '../components/ProjectPicker';
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { ChatDetail } from '../../../shared/contracts';
 import { Button, Dialog, IconButton } from '../components/ui';
-import { AttachmentTray, attachmentsChanged, dropped, pasted } from '../components/AttachmentTray';
+import { AttachmentTray, attachmentsChanged, dropped, pasted, pastedFiles } from '../components/AttachmentTray';
 import { AutoTextarea } from '../components/AutoTextarea';
+import { MemoryCard } from '../components/MemoryCard';
+import { MentionHint, TeamBoard, TeamDialog, useTeam } from '../components/TeamStrip';
+import { readMentions } from '../../../shared/team';
+import { Milo } from '../mascot/Milo';
 import { AutoPanel, useAuto } from '../components/AutoPanel';
 import { AgentPanel } from '../components/AgentPanel';
 import type { RuntimeControl } from '../components/SessionToolbar';
 import { ConversationMessage } from '../components/ConversationMessage';
 import { request, useMilo } from '../state';
-import { useAgent } from '../agentState';
 export function ChatView({
   id,
   removed,
@@ -48,8 +54,10 @@ export function ChatView({
   activeTool?: string | null;
 }) {
   const { data, attempt, refresh, notify } = useMilo();
-  const { workspace } = useAgent();
   const auto = useAuto(id);
+  const team = useTeam(id);
+  const [planning, setPlanning] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [detail, setDetail] = useState<ChatDetail | null>(null),
     [text, setText] = useState(''),
     [error, setError] = useState(''),
@@ -64,6 +72,11 @@ export function ChatView({
   // The right-hand panel (Side Chat, Workspace Hub): open state and tab are remembered.
   const panelPref = data.preferences.rightPanel;
   const [panel, setPanel] = useState<{ open: boolean; tab: DockTab }>({ open: Boolean(panelPref?.open), tab: panelPref?.tab || 'side' });
+  // Folded, the panel is a pill below the conversation and goes on with its work. `auto`: only until there is room again.
+  const [fold, setFold] = useState<{ on: boolean; auto: boolean }>(() => ({ on: false, auto: false }));
+  const [sideId, setSideId] = useState('');
+  const [sideNews, setSideNews] = useState(false);
+  const sideWork = useWork(sideId);
   const [mainRuntime, setMainRuntime] = useState('opencode');
   const [attention, setAttention] = useState(0);
   // The conversation area, for the "Ask Side Chat" selection action.
@@ -96,7 +109,21 @@ export function ChatView({
     setPanel(next);
     void request('preferences.update', { rightPanel: { open: next.open, tab: next.tab, width: data.preferences.rightPanel?.width || 420 } }).catch(() => {});
   };
-  const togglePanel = (tab: DockTab) => showPanel(panel.open && panel.tab === tab ? { open: false, tab } : { open: true, tab });
+  const unfold = () => {
+    setFold({ on: false, auto: false });
+    setSideNews(false);
+  };
+  const togglePanel = (tab: DockTab) => {
+    if (panel.open && panel.tab === tab && fold.on) return unfold();
+    unfold();
+    showPanel(panel.open && panel.tab === tab ? { open: false, tab } : { open: true, tab });
+  };
+  // An answer that arrives while the panel is folded.
+  const sideWorked = useRef(false);
+  useEffect(() => {
+    if (sideWorked.current && !sideWork && fold.on) setSideNews(true);
+    sideWorked.current = Boolean(sideWork);
+  }, [sideWork, fold.on]);
   useEffect(() => {
     let live = true;
     void request('runtime.get', { chatId: id }).then((r) => live && setMainRuntime(r)).catch(() => {});
@@ -125,7 +152,8 @@ export function ChatView({
           setDetail(d);
           if (!draftInitialized.current) {
             draftInitialized.current = true;
-            setText(d.draft || '');
+            // Words typed before the saved draft arrived stay.
+            setText((typed) => typed || d.draft || '');
             setAI(
               Boolean(d.chat.agentSessionId) || (Boolean(d.runtime) && d.runtime !== 'opencode') || Boolean(d.pendingAgent) || d.messages.length === 0
                 // Worked on by an agent before (for example, just switched to OpenCode): never plain notes.
@@ -146,7 +174,7 @@ export function ChatView({
     // the final keystrokes when navigating away from a conversation.
     void request('chat.draft', { id, text }).catch((e) => setError(e.message));
   }, [id, text, Boolean(detail)]);
-  async function update(input: { title?: string; pinned?: boolean; projectId?: string | null }) {
+  async function update(input: { title?: string; pinned?: boolean }) {
     await request('chat.update', { id, ...input });
     setDetail(await request('chat.get', { id }));
     await refresh();
@@ -192,12 +220,25 @@ export function ChatView({
       setBusy(false);
     }
   }
+  /** "@Codex …" and "@Claude …" in the message box: each agent gets its part, and the main agent is not asked. */
+  const mentioned = auto.view?.parent ? null : readMentions(text);
+  async function startTeam() {
+    if (!mentioned || starting) return;
+    setStarting(true);
+    const message = text;
+    const files = async () => (await request('attachment.list', { chatId: id })).map((a) => a.id);
+    if (await team.act(async () => request('team.start', { chatId: id, tasks: mentioned, message, attachments: await files() }))) {
+      setText((now) => (now === message ? '' : now));
+      attachmentsChanged();
+    }
+    setStarting(false);
+  }
   if (!detail) return <div className="view-loading">{error || 'Opening conversation…'}</div>;
   const { chat, messages } = detail;
   const agentChat = messages.some((m) => m.agentId);
   return (
     <div
-      className={`chat-layout clean-conversation${panel.open ? ' has-right-dock' : ''}`}
+      className={`chat-layout clean-conversation${panel.open ? ` has-right-dock${fold.on ? ' is-folded' : ''}` : ''}`}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         if (useAI || chat.agentSessionId) return;
@@ -206,10 +247,10 @@ export function ChatView({
       }}
       onPaste={(e) => {
         if (useAI || chat.agentSessionId) return;
-        const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
-        if (file) {
+        const files = pastedFiles(e.clipboardData);
+        if (files.length) {
           e.preventDefault();
-          void pasted(id, file).catch((e) => setError(e.message));
+          void pasted(id, files).catch((e) => setError(e.message));
         }
       }}
     >
@@ -217,6 +258,7 @@ export function ChatView({
         <AskSideSelection
           root={viewEl}
           onAsk={(excerpt, source) => {
+            unfold();
             if (!(panel.open && panel.tab === 'side')) showPanel({ open: true, tab: 'side' });
             askSideChat({ parentId: id, excerpt, source });
           }}
@@ -233,53 +275,25 @@ export function ChatView({
                   : 'New chat'
                 : chat.title}
             </h1>
-            {chat.agentSessionId ? (
-              <small className="project-context" title={useAI ? workspace?.path : undefined}>
-                {data.projects.find((p) => p.id === chat.projectId)?.name ||
-                  (useAI && workspace ? workspace.name : 'Personal space')}
-              </small>
-            ) : (
-              <div className="chat-context-line">
-                {useAI ? (
-                  <ProjectChip chatId={id} mode={mode} />
-                ) : (
-                  <select
-                    aria-label="Project"
-                    value={chat.projectId || ''}
-                    title="Conversation project"
-                    onChange={(e) =>
-                      void attempt(() => update({ projectId: e.target.value || null }))
-                    }
-                  >
-                    <option value="">Personal space</option>
-                    {data.projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {!useAI && (
-                  <Button
-                    aria-label="Use AI"
-                    title={agentChat || !messages.length ? undefined : 'This conversation holds local notes. Start a new chat to use an agent.'}
-                    disabled={messages.length > 0 && !agentChat}
-                    onClick={() => setAI(true)}
-                  >
-                    Use AI
-                  </Button>
-                )}
-                {/* In an agent's conversation "Local notes" read like its status, so there it names the action. */}
+            <div className="chat-context-line">
+              <ProjectChip
+                chatId={id}
+                mode={auto.open ? 'work' : mode}
+                notes={!useAI && !chat.agentSessionId}
+                locked={auto.view?.parent ? 'This conversation works in its Milo project’s folder.' : undefined}
+                moved={chat.agentSessionId ? opened : undefined}
+              />
+              {!chat.agentSessionId && !useAI && (
                 <Button
-                  aria-label={useAI && agentChat ? 'Write a note' : 'Local notes'}
-                  aria-pressed={!useAI}
-                  title={useAI && agentChat ? 'Add a note of your own here without sending it to the agent' : undefined}
-                  onClick={() => setAI(false)}
+                  aria-label="Use AI"
+                  title={agentChat || !messages.length ? undefined : 'This conversation holds local notes. Start a new chat to use an agent.'}
+                  disabled={messages.length > 0 && !agentChat}
+                  onClick={() => setAI(true)}
                 >
-                  {useAI ? (agentChat ? 'Write a note' : 'Local notes') : 'Notes'}
+                  Use AI
                 </Button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
           <div className="interface-mode" role="group" aria-label="Milo interface mode">
             <Button
@@ -298,14 +312,18 @@ export function ChatView({
             >
               Work
             </Button>
-            {!auto.view?.parent && (
+            {auto.view?.parent ? (
+              <Button aria-pressed={false} title="Back to Milo and the whole project" onClick={() => opened(auto.view!.parent!)}>
+                Milo
+              </Button>
+            ) : (
               <Button
                 disabled={busy}
                 aria-pressed={auto.open}
-                title="Auto: describe a project, and agents plan, build, check and test it until there is a finished prototype."
+                title="Milo: describe a project, and Milo has agents plan, build, check and test it until there is a finished prototype."
                 onClick={() => void auto.show(true).catch((e: Error) => setError(e.message))}
               >
-                Auto
+                Milo
               </Button>
             )}
           </div>
@@ -313,12 +331,17 @@ export function ChatView({
             <IconButton
               label="Side chat"
               title="Side chat (Ctrl+Shift+J): ask another agent about this conversation"
-              aria-pressed={panel.open && panel.tab === 'side'}
+              aria-pressed={panel.open && !fold.on && panel.tab === 'side'}
               className="toolbar-panel-button"
               onClick={() => togglePanel('side')}
             >
               <MessagesSquare size={16} />
             </IconButton>
+            {!auto.open && !auto.view?.parent && (chat.agentSessionId || useAI) && (
+              <IconButton label="Several agents at once" title="Several agents at once: give each its own task. You can also write @Codex … @Claude … in the message box." className="toolbar-panel-button" onClick={() => setPlanning(true)}>
+                <Users size={16} />
+              </IconButton>
+            )}
             <IconButton
               ref={hubButton}
               label="Workspace hub"
@@ -332,7 +355,6 @@ export function ChatView({
               <LayoutDashboard size={16} />
               {attention > 0 && <span className="toolbar-attention" aria-label={`${attention} waiting for you`} />}
             </IconButton>
-            {mode === 'chat' && <IconButton label="Open browser" onClick={()=>openTool?.('browser')}><Globe size={16}/></IconButton>}
             {mode === 'work' && (
               <Button
                 className="tools-trigger"
@@ -343,32 +365,6 @@ export function ChatView({
                 Tools
               </Button>
             )}
-            <IconButton
-              label="Copy conversation"
-              onClick={() =>
-                void request('clipboard.write', {
-                  text: messages.map((m) => `${m.role}: ${m.content}`).join('\n\n'),
-                }).then(() => notify('Conversation copied.'))
-              }
-            >
-              <Copy size={16} />
-            </IconButton>
-            <IconButton
-              label="Export conversation"
-              onClick={() =>
-                void attempt(async () => {
-                  await request('chat.export', { id, format: 'markdown' });
-                })
-              }
-            >
-              <Download size={16} />
-            </IconButton>
-            <IconButton
-              label={chat.pinned ? 'Unpin chat' : 'Pin chat'}
-              onClick={() => void attempt(() => update({ pinned: !chat.pinned }))}
-            >
-              {chat.pinned ? <PinOff size={16} /> : <Pin size={16} />}
-            </IconButton>
             <div className="menu-container">
               <IconButton label="Chat actions" aria-expanded={menu} onClick={() => setMenu(!menu)}>
                 <MoreHorizontal size={18} />
@@ -377,6 +373,17 @@ export function ChatView({
                 <>
                   <div className="menu-dismiss" onClick={() => setMenu(false)} />
                   <div className="dropdown-menu" role="menu">
+                    {mode === 'chat' && (
+                      <button role="menuitem" onClick={() => { setMenu(false); openTool?.('browser'); }}>
+                        <Globe size={16} aria-hidden="true" /> Open browser
+                      </button>
+                    )}
+                    {/* In an agent's conversation "Local notes" reads like its status, so there it names the action. */}
+                    {!chat.agentSessionId && useAI && !auto.open && (
+                      <button role="menuitem" title={agentChat ? 'Add a note of your own here without sending it to the agent' : undefined} onClick={() => { setMenu(false); setAI(false); }}>
+                        <NotebookPen size={16} aria-hidden="true" /> {agentChat ? 'Write a note' : 'Local notes'}
+                      </button>
+                    )}
                     <button
                       role="menuitem"
                       onClick={() => {
@@ -386,7 +393,7 @@ export function ChatView({
                         }).then(() => notify('Conversation copied.'));
                       }}
                     >
-                      Copy conversation
+                      <Copy size={16} aria-hidden="true" /> Copy conversation
                     </button>
                     <button
                       role="menuitem"
@@ -397,7 +404,7 @@ export function ChatView({
                         });
                       }}
                     >
-                      Export conversation
+                      <Download size={16} aria-hidden="true" /> Export conversation
                     </button>
                     <button
                       role="menuitem"
@@ -406,7 +413,7 @@ export function ChatView({
                         void attempt(() => update({ pinned: !chat.pinned }));
                       }}
                     >
-                      {chat.pinned ? 'Unpin chat' : 'Pin chat'}
+                      {chat.pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />} {chat.pinned ? 'Unpin chat' : 'Pin chat'}
                     </button>
                     <button
                       role="menuitem"
@@ -416,7 +423,7 @@ export function ChatView({
                         setMenu(false);
                       }}
                     >
-                      Rename chat
+                      <PenLine size={16} aria-hidden="true" /> Rename chat
                     </button>
                     <button
                       role="menuitem"
@@ -430,7 +437,7 @@ export function ChatView({
                         });
                       }}
                     >
-                      Delete chat
+                      <Trash2 size={16} aria-hidden="true" /> Delete chat
                     </button>
                   </div>
                 </>
@@ -445,14 +452,32 @@ export function ChatView({
         )}
         {auto.view?.parent && (
           <p className="auto-parent">
-            One agent’s conversation in an Auto Mode project.
-            <Button onClick={() => opened(auto.view!.parent!)}>Back to the project</Button>
+            <Button variant="primary" onClick={() => opened(auto.view!.parent!)}><ArrowLeft size={15} aria-hidden="true" /> Back to Milo</Button>
+            This agent works for Milo. You can read along and write to it here.
           </p>
         )}
         {auto.open ? (
           <AutoPanel chatId={id} auto={auto} messages={messages} openChat={opened} reload={async () => { setDetail(await request('chat.get', { id })); await refresh(); }} />
         ) : chat.agentSessionId || useAI ? (
           <ChatScope.Provider value={id}>
+            <TeamBoard chatId={id} team={team} openChat={opened} />
+            <MemoryCard chatId={id} turn={messages.at(-1)?.id || ''} />
+            <div
+              className="team-scope"
+              onSubmitCapture={(e) => {
+                if (!mentioned || !(e.target as HTMLElement).matches('.agent-configuration, .agent-composer')) return;
+                e.preventDefault();
+                e.stopPropagation();
+                void startTeam();
+              }}
+              onKeyDownCapture={(e) => {
+                // The main agent may be at work, when its own box does not send.
+                if (!mentioned || e.key !== 'Enter' || e.nativeEvent.isComposing || !(e.target as HTMLElement).matches('textarea') || !(e.ctrlKey || (data.preferences.sendWithEnter && !e.shiftKey))) return;
+                e.preventDefault();
+                e.stopPropagation();
+                void startTeam();
+              }}
+            >
             <AgentPanel
               initialChoice={detail.pendingConfiguration || undefined}
               chatId={id}
@@ -464,6 +489,9 @@ export function ChatView({
               openChat={opened}
               archivedMessages={messages}
             />
+            </div>
+            {mentioned && <MentionHint tasks={mentioned} mode={mode} busy={starting} start={() => void startTeam()} choose={() => setPlanning(true)} />}
+            {planning && <TeamDialog chatId={id} mode={mode} first={text} team={team} close={() => setPlanning(false)} started={() => { setPlanning(false); setText(''); }} />}
           </ChatScope.Provider>
         ) : (
           <>
@@ -472,6 +500,7 @@ export function ChatView({
                 messages.map((m) => <ConversationMessage key={m.id} message={m} />)
               ) : (
                 <div className="conversation-empty">
+                  <Milo size={7} move="plan" />
                   <h2>A place to think.</h2>
                   <p>
                     Local notes stay on this device. Choose OpenCode in a new empty conversation for
@@ -494,16 +523,6 @@ export function ChatView({
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="Write a local note…"
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === 'Enter' &&
-                      !e.nativeEvent.isComposing &&
-                      (e.ctrlKey || (data.preferences.sendWithEnter && !e.shiftKey))
-                    ) {
-                      e.preventDefault();
-                      void save();
-                    }
-                  }}
                 />
                 <div className="composer-toolbar">
                   <AttachmentTray slot={fileSlot} chatId={id} onChange={setAttachmentIds} disabled={busy} />
@@ -564,6 +583,7 @@ export function ChatView({
             onClose={() => closeHub()}
             onOpenFull={() => {
               setHubOpen(false);
+              unfold();
               showPanel({ open: true, tab: 'hub' });
             }}
           />
@@ -577,11 +597,21 @@ export function ChatView({
             ['hub', 'Workspace Hub'],
           ]}
           attention={{ hub: attention }}
+          folded={fold.on}
+          work={panel.tab === 'side' ? sideWork : null}
+          news={panel.tab === 'side' && sideNews}
+          onFold={(on, auto = false) => {
+            // Width that comes back opens again only what the missing width had folded.
+            if (auto && !on && !fold.auto) return;
+            if (auto && on && fold.on) return;
+            if (on) setFold({ on, auto });
+            else unfold();
+          }}
           onTab={(tab) => showPanel({ open: true, tab })}
           onClose={() => showPanel({ open: false, tab: panel.tab })}
         >
           {panel.tab === 'side' ? (
-            <SideChatPanel parentId={id} mainLabel={runtimeLabel[mainRuntime as 'codex'] || 'OpenCode'} openSettings={openSettings} openFull={opened} />
+            <SideChatPanel parentId={id} mainLabel={runtimeLabel[mainRuntime as 'codex'] || 'OpenCode'} openSettings={openSettings} openFull={opened} onActive={setSideId} />
           ) : (
             <WorkspaceHub variant="full" chatId={id} openTool={openTool} openChat={opened} onAttention={setAttention} />
           )}

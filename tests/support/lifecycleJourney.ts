@@ -2,6 +2,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { chatAction } from './ui';
 export async function lifecycleJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   evidence: string,
@@ -26,7 +27,7 @@ export async function lifecycleJourney(
     expect((await snapshot()).chats).toHaveLength(0);
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
     await expect(page.getByLabel('Draft message')).toHaveValue('');
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await page.getByLabel('Write a local note').fill('hello');
     await page.getByRole('button', { name: 'Save local note', exact: true }).dblclick();
     await expect(page.locator('.chat-header h1')).toHaveText('Hello');

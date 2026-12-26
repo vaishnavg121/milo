@@ -18,8 +18,11 @@ export const settingsRegistry = [
   {section:'models',label:'Plugins',keywords:'plugins mcp servers tools extensions github context7 playwright figma notion linear connectors',selector:'#plugin-management'},
   {section:'appearance',label:'Font library',keywords:'font library download fonts google fonts fontsource inter roboto jetbrains mono fira code comic neue import ttf otf woff curated pack license',selector:'#font-library'},
   {section:'models',label:'Approvals in Work mode',keywords:'approve approval permission level ask every time commands serious automatic safety',selector:'#approval-level'},
+  {section:'models',label:'Free models',keywords:'free models ollama lm studio local computer groq google gemini openrouter nvidia cloudflare api key plan limits',selector:'#free-models'},
+  {section:'models',label:'Skills',keywords:'skills skill.md guides agents folder claude codex opencode approved online search',selector:'#skills'},
   {section:'models',label:'Performance',keywords:'telemetry metrics statistics outcomes verified tests duration tokens handoff retention export delete privacy',selector:'#performance-management'},
   {section:'workspace',label:'Project intelligence',keywords:'project memory profile languages scripts commands manifest refresh freshness worktree git',selector:'#project-intelligence'},
+  {section:'workspace',label:'Project memory',keywords:'remember agents learned facts failed worked forget auto mode',selector:'#project-intelligence'},
   {section:'models',label:'Jev decisions',keywords:'jev typesafe vercel gateway api key playground auto mode evaluation decision journal',selector:'#jev-management'},
   {section:'models',label:'Antigravity setup',keywords:'agy executable API key authentication terminal models Google account sign out change login logout',selector:'#antigravity-management'},
   {section:'workspace',label:'Open ordinary links',keywords:'browser default internal external oauth',selector:'[aria-label="Open ordinary links"]'},
@@ -75,9 +78,9 @@ export const settingsRegistry = [
   },
   {
     section: 'appearance',
-    label: 'Advanced Appearance',
+    label: 'Background and motion',
     keywords: 'background effects glass ambient motion gradient animation speed',
-    selector: '.advanced-appearance summary',
+    selector: '#background-motion',
   },
   {
     section: 'models',

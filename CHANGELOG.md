@@ -1,5 +1,117 @@
 # Changelog
 
+## 0.11.0-stage-a.17
+
+- Send with Enter in every message box, also for Codex, Claude Code, Cursor and in Milo mode, where it did nothing or only made a new line. Shift+Enter makes a new line. You can still switch it off in Settings.
+- Give each agent a calm shape behind its logo, such as a soft pentagon for Claude and a rounded square for Codex, instead of the spiky one.
+
+## 0.11.0-stage-a.16
+
+- Let free models work in a copy of a project too, so they can build beside the others. Before, they were refused there.
+- Give steps that bring parts together to a stronger model.
+- Keep what Milo learned about a project after every step and when he is paused, not only at the end.
+- Count Codex's tokens once. A long conversation with the primary agent showed far too many.
+
+## 0.11.0-stage-a.15
+
+- Attach almost any document in Chat, Work and Milo mode: PDF, Word, PowerPoint, Excel, LibreOffice, e-books, notebooks, Markdown, code and text, also in the old .doc, .xls, .ppt and .rtf formats. Milo reads them on this computer, with tables, formulas, speaker notes, comments and pictures, so every agent and model understands them.
+- Read scanned PDFs and photos of text. Models that see get the pictures. The others get the words Milo reads in them (English).
+- Attach HEIC, AVIF, TIFF, BMP, ICO and SVG pictures. Milo turns them into a format that agents open.
+- Use less of your plan with long files: a message carries only the beginning, and the agent searches the rest in Milo's copy.
+- In "Discuss first", let the primary agent open and search your files while you still plan. What it finds is kept in `references/findings.md` for the agents that build.
+- Give attached files to agents called with @ too.
+- Drop files into any message box and paste any file, not only pictures. Files are up to 100 MiB each. One that cannot be read is named, and the others stay.
+- Let Milo find skills, guides that show agents how to do one kind of work well. In "Discuss first" he looks online and in your own skills, and the plan shows which ones he picked, why, for which steps and from where. Read each one, switch it on or off, and approve them with the plan.
+- Give Codex, Claude Code and OpenCode the same skills, each only for the step that needs them. Scripts of skills from the internet are left out unless you allow them.
+- Add folders with your own skills and look after the approved ones in Settings > AI & Agents > Skills.
+- Keep the head, the plan and the Progress panel apart in a narrow window in Milo mode.
+
+## 0.11.0-stage-a.14
+
+- See at the side of Milo's stage who is working, on which step, and what each agent does right now in plain words. The exact command is one click away. The cards at the top are gone.
+- Know how far it is: finished steps, the time of the whole project and of each step, what every waiting step waits for, and why. Only real numbers, no guesses.
+- Go back to Milo with one click from any agent's conversation.
+- Watch the project take shape. The landscape now fills the whole window. It changes with each stage, the house grows a floor with every step, and rain or night shows that Milo waits or is paused.
+- Meet the agents as small pixel robots with their own logos. Milo hops to them, asks what they do, keeps the scores of the small tests, names the primary agent, hands out steps and says why.
+- Get a different Milo each time: he has 29 moves and 16 outfits, and reacts to typing, deleting, questions, files, sending, answers and failures without repeating himself.
+- Find every control again. The options of a new project are buttons under the start box, and a Controls panel holds pause, guide, change model, take over and the budget of a running one.
+- Fold Side Chat to a pill and open it again. It makes room by itself when you open Tools, and the main chat adjusts.
+- News of other projects now has its own place in the sidebar, so it no longer covers a button.
+- Fix "Jump to latest", which could stop halfway or do nothing. Tidy the tabs in Tools and remove empty space in the message box and between messages.
+- Show the project's page in Milo's browser: Milo refused its own tab, so it stayed black and could not be closed. The page also loads again when its files change.
+- Settle shared names and data in the plan, so that parts are built at the same time; question a plan in which most steps only wait; say how many agents can work at once.
+
+## 0.11.0-stage-a.13
+
+- Give the whole app a new look: round shapes, calm surfaces in one colour, clear buttons with a short bounce, and Google Sans as the default font. The moving gradients and waves are gone from the start, and your own palettes, backgrounds and fonts still work.
+- Meet Milo the dinosaur. He sits on your message box, watches you type, thinks, celebrates and naps, and only ever shows what is really happening. With reduced motion he stands still.
+- Auto Mode is now called Milo. He walks through a small landscape from stage to stage and hands each job to an agent, and he says what he is doing.
+- Type to Milo while he works: the agents move together at the top, the conversation opens, and everything goes back to its place when he continues. Escape brings the stage back at once and keeps your draft.
+- Answer Milo's questions about a new project in a pop-up, one at a time, instead of reading a long form first.
+- See who is working in one place in every mode: a pill for each agent with its own logo. Point at it to see what it does, its files and its time, and to stop it.
+- Find your way in Settings and Agents: short lists, where each row opens a page of its own and Back returns.
+- Hide every scroll bar. Scrolling works as before.
+- Move Copy, Export, Pin, Local notes and Open browser into the "Chat actions" menu at the top of a conversation.
+- Keep what you type in the first moment after a conversation opens. It could be replaced by the saved draft.
+
+## 0.11.0-stage-a.12
+
+- Start an Auto Mode project in one of two ways. **Discuss first** is new: Jev picks a primary agent for your project, you talk it through with that agent, and nothing is built until you approve its plan. **Quick** works as before: your statement is enough.
+- Give Auto Mode pictures, documents and folders with +, by dropping or by pasting. Milo copies them into a `references` folder in the project, where every agent can use them.
+- Read the whole plan before you say yes: what it does, the design with its colours, every step with its check, what must be true at the end, and the assumptions. Say what should change, and the plan changes.
+- Ask much more of the agents. The primary agent now decides on a concrete design and on what "finished" means before it plans the steps, writes far more detailed prompts, and every agent gets that design word for word.
+- Look at the page after every step, and behind its own tabs and menu entries, on a desktop and on a phone. The primary agent judges the pictures together with the checks, so a broken layout goes back at once.
+- Run the test commands of all finished steps again after every new step, so later work cannot quietly break earlier work.
+- Let Milo itself find what is wrong with a page, whatever the agents say: styles that a browser ignores, script errors, text and controls on top of each other, and sideways scrolling on a phone. A step with such a fault is not done.
+- Let Milo use the page like a person: it clicks the buttons in every section, fills in and saves the forms, and opens the page again. Things that vanish, show too late or do nothing go back to an agent. It does this in a copy of the page's data that is thrown away.
+- Make the final tester go through every point of the agreed list.
+- Read an agent's answer despite small slips in its format, instead of asking for the whole plan again. Problems that the final test finds always get a step.
+- Let free models search the project's files, and try one again later that gave no answer.
+- Look at the whole product before the final test. For a web page, Milo takes pictures at desktop and phone width, and the primary agent can ask for one round of polish.
+- Use far less of your plans in Auto Mode. Milo tests every model on something tiny, keeps the scores, and gives each step to the cheapest model that can do it. Stronger ones build where it clearly shows in the result, and the most costly ones are a last resort.
+- Set how much of your weekly plan a project may use (15% per service at first). Milo asks before it goes over, and can go on with free models instead.
+- Build several steps at the same time: up to three agents work on separate files, each in a copy of the project, and Milo joins and tests their work.
+- Watch every agent live on its own card: what it does this moment, its files, model, cost and time. Tell one something, pause its step, change its model or take it over, while the others go on.
+- See a popup when a step starts, finishes or needs you, wherever you are in Milo.
+- Sign in to services that a project needs, such as Supabase, in Milo's browser whenever it suits you. Only the step that needs it waits.
+- Ask several agents at once in any conversation: "@Codex fix the header. @Claude write its tests." In Chat they read and answer. In Work each one changes its own copy of the project, and you look at the changes and add them with one click.
+- See who is on the project: the primary agent and why it was chosen, who works now, on what and for how long, the check that Milo is running with its output, the page as it looks right now, and everyone who has helped.
+- Show the project's page in Milo's own browser as soon as there is one, and bring it up to date after each step.
+- Keep the page that agents build in a browser session of its own: it never sees the sites you are signed in to.
+- Save each finished step in the project's Git history, on this computer only and under your name. In a project that already has a history, Milo works on a branch of its own, and it leaves Git alone while you have changes of your own there.
+- Let each project remember what agents learned: key facts, where the work stands, what worked and what did not. Agents add short lines when they learn something, Auto Mode adds the result of each run, and the next conversation starts with them, whichever agent it uses. An agent that wants a lasting rule asks you first. See, forget or switch it off under Settings > Workspace.
+- Give your project notes to every agent of Auto Mode, also to those that work in a copy of the project and to OpenCode. They did not get them before.
+- Use free models only, if you like: OpenCode's free models can then lead a project too. No Codex or Claude plan is used.
+- See every source of free models in one place, under Settings > AI & Agents > Free models: what each one allows, what it does with your text, and how to connect it.
+- Use models on your own computer through Ollama and LM Studio, in Auto Mode and for OpenCode agents in Chat and Work. Milo tests them first and tells you when one reads too little at once.
+- Use the free plans of Google AI Studio, Groq and Cloudflare. Auto Mode uses such a key only after you say that it is on the free plan.
+- Connect providers that need more than a key, such as Cloudflare with its account ID.
+- Start building as soon as two good free models are known, end a step whose agent only keeps polishing, and keep to the file names you ask for.
+- Build independent parts of a new project at the same time from the very first step.
+- Tell a free model to answer in shorter parts when its service cuts long answers off, and change the model if that does not help.
+- Plan pages that open by double-clicking without modules, and keep steps that are built at the same time out of each other's files.
+- Give work to a free model that did the small test well, also when it missed Milo's first short question.
+- End the turn of a free model that only repeats the same action, and give the step to another one.
+- Go on to the final test when two agents in a row do not finish the last look at the whole product.
+- Count a real step that a free model leaves undone against its score.
+- Send tests back that pass whatever the code does.
+- Score a free model over several days instead of by its last test alone.
+- Say which option came second when Jev chooses a model.
+- Fix Milo restarting OpenCode's folders every few seconds after a model list was refreshed or a provider connected. It cancelled what free models were writing in their small test, and used computing power for nothing.
+- Fix free models that could not start for two minutes, with “Reconnect OpenCode”, while Milo read OpenCode's model list again in the background.
+- Go on with a free model after a lost request to OpenCode, instead of leaving it out, and never let its unfinished work keep the next agent from starting.
+- Create a project from any conversation: **New project…** in the project picker, in Chat, Work, Auto and notes. Give it a name; Milo shows where its folder goes, makes it, and the conversation works there.
+- Choose a project in OpenCode conversations too. The conversation itself stays in its folder, and a new one opens in the project you pick.
+- Work in a project's folder right away in a chat started from that project. Such a chat used to say "No project".
+- Keep the project of an unfinished Auto Mode project from being changed under it.
+- Name the agent that wrote a reply when you send it from Side Chat to Main Chat, also when another agent is chosen by now.
+
+## 0.11.0-stage-a.11.1
+
+- Sign in to Google in Milo's own browser, on Google's pages and with "Continue with Google" on other sites. Milo used to block this. You stay signed in after a restart.
+- Open a site's sign-in window inside the same browser tab. When it closes, the page is back and signed in. Back closes it too.
+- Fix sites whose sign-in addresses are longer than 2,048 characters: Milo's browser blocked them.
+
 ## 0.11.0-stage-a.10
 
 - Add Auto Mode, next to Chat and Work. Describe a project, choose its folder and press Start: a lead agent plans it and writes the prompts, Codex and Claude Code do the steps, Milo runs the checks itself, and another agent tests the finished prototype. You see it when it is ready, and your feedback starts the next round.

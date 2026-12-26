@@ -1,6 +1,6 @@
 // STUB Codex CLI for journeys: speaks the app-server JSON-lines protocol recorded from codex-cli
 // 0.172.0 (tests/fixtures/codex/recorded-turn-0.172.0.jsonl). No network, no OpenAI, no models.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -64,7 +64,8 @@ if (args[0] === '--version') {
         ] });
       }
       case 'thread/start': {
-        const id = `thread-${threads.size + 1}`;
+        // Like the real one, it never gives the same id again after a restart.
+        const id = `thread-${process.pid}-${Date.now().toString(36)}-${threads.size + 1}`;
         threads.set(id, m.params);
         log(`thread/start:${m.params.sandbox}:${m.params.approvalPolicy}:${JSON.stringify(m.params.config)}`);
         log(`cwd:${m.params.cwd}`);
@@ -85,6 +86,7 @@ if (args[0] === '--version') {
         const turnId = `turn-${++turnSeq}`;
         const received = m.params.input[0].text;
         writeFileSync(path.join(home, 'last-input.txt'), received); // the whole message Milo sent, for tests
+        appendFileSync(path.join(home, 'inputs.txt'), `\n=== ${process.cwd()}\n${received}\n`);
         const text = received.includes('The user’s message:\n') ? received.split('The user’s message:\n').at(-1) : received;
         const cwd = threads.get(threadId)?.cwd;
         const turn = { interrupted: false };
@@ -109,7 +111,7 @@ if (args[0] === '--version') {
             const answer = await ask('item/commandExecution/requestApproval', { threadId, turnId, itemId: 'ap1', command: 'git push', cwd, reason: 'Publish', startedAtMs: Date.now() });
             log('auto-push:' + answer?.decision);
           }
-          await new Promise((r) => setTimeout(r, Number(read().autoDelay) || 0));
+          for (let left = Number(read().autoDelay) || 0; left > 0 && !turn.interrupted; left -= 100) await new Promise((r) => setTimeout(r, Math.min(left, 100)));
           if (turn.interrupted) return note('turn/completed', { turn: { id: turnId, items: [], status: 'interrupted' } });
           note('thread/tokenUsage/updated', { tokenUsage: { last: { inputTokens: 9000, outputTokens: 200 }, total: { totalTokens: 9200 }, modelContextWindow: 100000 } });
           await say([auto.text]);

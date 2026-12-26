@@ -1,3 +1,4 @@
+import { KeyRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ConnectionView } from '../../../shared/connections';
 import { request } from '../state';
@@ -91,6 +92,7 @@ export function ConnectionManager({
   }
   return (
     <SettingsGroup
+      icon={<KeyRound size={20} />}
       title="Connections"
       id="connection-management"
       description="Separate API credentials from conversations. OpenCode keeps its own native authentication; Gemini API profiles use Antigravity ACP."

@@ -3,6 +3,7 @@ import { OUTCOMES, RETENTION_CHOICES, type ExecutionRecord, type PerformanceFilt
 import { runtimeLabel } from '../../../shared/runtimes';
 import { request } from '../state';
 import { Button } from './ui';
+import { ChartNoAxesColumn } from 'lucide-react';
 import { SettingsGroup, SettingsRow } from './SettingsControls';
 
 const label = (r: string) => (runtimeLabel as Record<string, string>)[r] || (r === 'opencode' ? 'OpenCode' : r);
@@ -51,6 +52,7 @@ export function PerformanceSettings() {
   const s = summary;
   return (
     <SettingsGroup
+      icon={<ChartNoAxesColumn size={20} />}
       title="Performance"
       id="performance-management"
       description="What Milo recorded about agent turns on this computer: outcomes, times, approvals and reported checks. Stored only here; no prompts, replies, source code or credentials. Codex, Claude Code and Cursor turns are recorded; OpenCode and Antigravity turns are not yet."

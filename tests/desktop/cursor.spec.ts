@@ -6,6 +6,7 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { openCliModelPicker } from '../support/choices';
+import { openPage } from '../support/ui';
 
 const out = 'evidence/local/090/cursor-desktop';
 
@@ -94,6 +95,7 @@ test('Cursor: connect, models with fixed effort, Chat (Ask) turn, Work blocked, 
     // Settings: the same account; sign-out is confirmed and verified.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Cursor');
     const account = page.getByRole('region', { name: 'Cursor account' });
     await account.scrollIntoViewIfNeeded();
     await expect(account.getByRole('status').first()).toContainText('Signed in · Cursor Free · stub@example.invalid');

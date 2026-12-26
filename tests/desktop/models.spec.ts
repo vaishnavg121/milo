@@ -3,6 +3,7 @@ import { mkdtemp, rm, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { launch } from './helpers';
+import { openPage } from '../support/ui';
 test('mocked model picker filters, preserves cancelled selection, configures OAuth and separates TLS from authentication', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'milo041-model-ui-'));
   const app = await launch(path.join(root, 'data'));
@@ -207,7 +208,7 @@ test('mocked model picker filters, preserves cancelled selection, configures OAu
     await panel.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
-    await page.getByRole('button', { name: 'Manage OpenCode', exact: true }).click();
+    await openPage(page, 'OpenCode', 'Connection');
     await page.getByRole('button', { name: 'Providers & model details', exact: true }).click();
     let picker = page.getByRole('dialog', { name: 'OpenCode models', exact: true });
     await picker.getByRole('tab', { name: 'All Models', exact: true }).click();
@@ -266,12 +267,15 @@ test('Settings exposes complete actual model diagnostics without automatic infer
     }, root);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'OpenCode', 'Connection');
     await page.getByRole('button', { name: 'Choose audit workspace', exact: true }).click();
+    await openPage(page, 'OpenCode', 'Model catalog');
     await page.getByRole('button', { name: 'Refresh Metadata', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Model catalog' }).getByRole('status')).toContainText('model entries');
     await page.getByLabel('Audit provider').selectOption('nvidia');
     await page.getByLabel('Audit status').selectOption('configured');
     await expect(page.locator('.diagnostic-table tbody tr').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Back to the list', exact: true }).click();
     await page.locator('#model-diagnostic-details>summary').click();
     await page.locator('.verification-batch summary').click();
     await expect(page.getByRole('button', { name: 'Run approved batch' })).toBeDisabled();

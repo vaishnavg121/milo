@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { FileCode2, FolderOpen, GitBranch, Globe, RotateCcw, SquareTerminal, Undo2 } from 'lucide-react';
+import { Ellipsis, FileCode2, FolderOpen, GitBranch, Globe, RotateCcw, SquareTerminal, Undo2, X } from 'lucide-react';
 import { takePendingFile } from '../openFile';
 import {
   initialDock,
@@ -624,21 +624,24 @@ export function DockWorkspace({
                       if (tab.path) work.setActive(tab.path);
                     }}
                   >
+                    {toolIcons[tab.kind]}
+                    <span>
                     {tab.path &&
                     work.files.find((f) => f.path === tab.path)?.value !==
                       work.files.find((f) => f.path === tab.path)?.content
                       ? '● '
                       : ''}
                     {tabName(tab)}
+                    </span>
                   </button>
-                  <button aria-label={`Actions for ${tabName(tab)}`} onClick={() => setActions(id)}>
-                    ⋯
+                  <button aria-label={`Actions for ${tabName(tab)}`} title="Tab actions" onClick={() => setActions(id)}>
+                    <Ellipsis size={14} aria-hidden="true" />
                   </button>
                   <button
                     aria-label={`Close ${tab.path || tabName(tab)}`}
                     onClick={() => void work.operation(() => close(id))}
                   >
-                    ×
+                    <X size={14} aria-hidden="true" />
                   </button>
                 </div>
               );

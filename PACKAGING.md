@@ -28,6 +28,12 @@ The installer has Milo identity/icons, a normal uninstall registration, a Start 
 
 These artifacts are **unsigned** development builds. No signing certificate was requested or used. Release signing, hardened fuses, signed update provenance, production channels, upgrade/rollback coverage, and distribution belong to M1H. `publish: null` is configured, and no auto-updater is installed or claimed to be active.
 
+## File readers
+
+`src/main/files` reads attached documents in an Electron utility process of its own (`out/main/fileReader.js`). It uses pdfjs-dist, `@napi-rs/canvas` (a native module, unpacked outside ASAR), tesseract.js with its English data, `@e965/xlsx`, word-extractor, utif2 and heic-decode. heic-decode contains libheif (LGPL-3.0), unmodified and replaceable; its licence file ships in the package. `electron-builder.yml` leaves out the parts that never run. tesseract.js loads the `tesseract-core*.js` files WITHOUT `-lstm` in Node, so keep those: without them Milo cannot read words in pictures, and only in the packaged app.
+
+To check a package, run `tests/desktop/files.spec.ts` against its executable.
+
 ## Native terminal binaries
 
 node-pty 1.1.0 ships Windows x64 Node-API ConPTY binaries. `pnpm native:verify` loads the actual binding under Electron (ABI 150 / Node-API 10 here) and checks its bundled ConPTY DLL. Sessions explicitly use that DLL to handle rapid close/shutdown reliably. `pnpm build` requires this check; initial dependency installation may defer it if Electron's separate runtime download is still missing. node-pty runtime files, binaries, DLLs, and helpers are unpacked outside ASAR. Monaco workers and fonts are compiled as local renderer assets. The packaged journey exercises actual editing, worker startup, PowerShell I/O, resizing, child-process cleanup, and immediate shutdown without a dev server.

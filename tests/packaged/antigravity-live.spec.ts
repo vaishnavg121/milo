@@ -1,3 +1,4 @@
+import { openPage } from '../support/ui';
 import { test, expect, _electron as electron } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -47,6 +48,7 @@ test('live: real CLI is detected, real sign-in link is captured, cancel leaves t
     expect(detected.installed && detected.compatible).toBe(true);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Antigravity');
     const account = page.getByRole('region', { name: 'Antigravity CLI Google account' });
     await account.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
     // Sign-in runs in its own Work tools tab; the link opens in the (recorded) system browser.

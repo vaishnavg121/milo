@@ -2,6 +2,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { openPage } from './ui';
 export async function setupJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   out: string,
@@ -33,6 +34,7 @@ export async function setupJourney(
     }, project);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Antigravity');
     await page.getByText('Advanced: key setup in a terminal', { exact: true }).click();
     await page.getByRole('button', { name: 'Open API-key CLI terminal', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Antigravity setup', exact: true })).toBeVisible();
@@ -50,6 +52,7 @@ export async function setupJourney(
     await page.screenshot({ path: out + '/setup-terminal.png', caret: 'hide' });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Antigravity');
     await app.evaluate(({ ipcMain }) => {
       const old = (ipcMain as any)._invokeHandlers.get('milo:invoke');
       (globalThis as any).setupInputs = [];

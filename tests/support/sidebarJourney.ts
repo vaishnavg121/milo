@@ -2,6 +2,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { chatAction, openPage } from './ui';
 export async function sidebarJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   out: string,
@@ -12,6 +13,7 @@ export async function sidebarJourney(
   try {
     let page = await app.firstWindow();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await openPage(page, 'Interface');
     await page.getByLabel('Sidebar mode').selectOption('hover');
     await page.mouse.move(800, 300);
     await expect(page.locator('.sidebar')).toHaveAttribute('data-sidebar-mode', 'hover');
@@ -38,7 +40,7 @@ export async function sidebarJourney(
     await page.getByRole('button', { name: 'Pin sidebar', exact: true }).click();
     await expect(page.locator('.sidebar')).toHaveAttribute('data-sidebar-mode', 'expanded');
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
-    await page.getByRole('button', { name: 'Local notes', exact: true }).click();
+    await chatAction(page, 'Local notes');
     await page.getByLabel('Write a local note').fill('Sidebar fixture');
     await page.getByRole('button', { name: 'Save local note', exact: true }).click();
     await page

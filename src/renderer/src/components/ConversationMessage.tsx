@@ -2,8 +2,9 @@ import { lazy, Suspense } from 'react';
 import { AgentEventView } from './AgentEventView';
 import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
-import { ArrowLeftRight, Check, User } from 'lucide-react';
-import { Brand } from './ui';
+import { ArrowLeftRight, Check } from 'lucide-react';
+import { Milo } from '../mascot/Milo';
+import { AgentLogo } from './AgentLogo';
 import { FileIcon, fileSize } from './AttachmentTray';
 import type { Attachment } from '../../../shared/attachments';
 import type { Message } from '../../../shared/contracts';
@@ -103,15 +104,19 @@ export function ConversationMessage({ message }: { message: Message }) {
   const agent = message.role === 'assistant',
     connected = Boolean(message.agentId);
   // Messages from CLI runtimes carry the runtime id as their agent.
-  const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : message.agentId === 'cursor' ? 'Cursor' : message.agentId === 'milo:auto' ? 'Auto Mode' : null;
+  const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : message.agentId === 'cursor' ? 'Cursor' : message.agentId === 'milo:auto' ? 'Milo' : message.agentId === 'opencode' ? 'OpenCode' : message.agentId === 'milo:team' ? 'Several agents' : null;
   const { body, notice } = agent
     ? message.state === 'error' && runtimeName && !/_\s*$/.test(message.content)
       ? { body: '', notice: { tone: 'error' as const, title: `${runtimeName} could not finish`, text: message.content } }
       : splitNotice(message.content, message.state === 'error')
     : { body: message.content, notice: null };
   return (
-    <article className={`message ${agent ? 'agent-message' : ''}`} id={`message-${message.id}`}>
-      <div className="note-avatar">{agent ? <Brand size={22} /> : <User size={16} />}</div>
+    <article className={`message ${agent ? 'agent-message' : connected ? 'own-message' : 'own-message is-note'}`} id={`message-${message.id}`}>
+      {agent && (
+        <div className="note-avatar">
+          {message.agentId?.startsWith('milo:') ? <Milo face size={2} /> : <AgentLogo runtime={['codex', 'claude-code', 'cursor'].includes(message.agentId || '') ? message.agentId! : 'opencode'} model={message.execution?.modelId || message.modelId || ''} size={34} />}
+        </div>
+      )}
       <div className="message-body">
         <div className="message-meta">
           <strong>{agent ? runtimeName || 'OpenCode' : 'You'}</strong>

@@ -1,3 +1,4 @@
+import { openPage } from '../support/ui';
 import { _electron as electron, expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
@@ -16,6 +17,7 @@ test('packaged 0.10.1: Jev settings, Playground and the non-executing Auto Mode 
     expect(await app.evaluate(({ app }) => app.getVersion())).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Jev');
     const jev = page.locator('#jev-management');
     await jev.scrollIntoViewIfNeeded();
     await expect(jev).toContainText('No key saved for TypeSafe (direct).');

@@ -3,6 +3,7 @@ import type { CliRuntimeId, CliRuntimeOperations } from '../../../shared/runtime
 import { runtimeLabel } from '../../../shared/runtimes';
 import { request } from '../state';
 import { Button } from './ui';
+import { AgentLogo } from './AgentLogo';
 import { SettingsGroup } from './SettingsControls';
 import { installCommands } from './CliConnect';
 import { AccountPanel, useAccounts } from './AccountPanel';
@@ -77,7 +78,7 @@ export function CliRuntimeSettings({ runtime }: { runtime: CliRuntimeId }) {
   );
   // One card, read top to bottom: account and its actions, what can run, models; the rest folded.
   return (
-    <SettingsGroup title={name} id={`${runtime}-management`} description={`Connection, account, models and installation for ${name}.`}>
+    <SettingsGroup icon={<AgentLogo runtime={runtime} size={40} />} title={name} id={`${runtime}-management`} description={`Connection, account, models and installation for ${name}.`}>
       <div className="antigravity-settings runtime-card">
         <AccountPanel runtime={runtime} titled={false} />
         {hasAccounts(runtime) && <RuntimeAccounts runtime={runtime} />}

@@ -27,11 +27,13 @@ import { redactArgs, redactPluginText, type PluginService } from './pluginServic
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
 import { launchNativeAuth } from './nativeAuth';
 import { relativePath } from '../shared/validation';
+import { PROJECT_HOME } from './conversationProjects';
 import type { WorkspaceService } from './workspace';
 import type { Repository } from './database';
 import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
 import { HandoffService } from './handoffService';
 import { withContext, withoutContext } from '../shared/handoff';
+import { splitMemory, withoutMemory, type MemoryReport } from '../shared/projectMemory';
 import { declinedInAuto, installsPackages, openCodeActions, reviewAction } from './approvalPolicy';
 import type { Unattended } from './cliRuntimeService';
 
@@ -43,6 +45,11 @@ const emptyCatalogue = (): AgentCatalogue => ({
   source: '',
   retrievedAt: '',
 });
+const answerText = (m: { content?: unknown }) =>
+  (Array.isArray(m.content) ? m.content : [])
+    .filter((p) => p.type === 'text')
+    .map((p) => p.text)
+    .join('\n');
 export function normalizeMessages(
   session: AgentSession,
   input: readonly SessionMessageInfo[],
@@ -111,10 +118,7 @@ export function normalizeMessages(
         m.type === 'user'
           ? withoutContext(m.text).message
           : assistant
-            ? (Array.isArray(assistant.content) ? assistant.content : [])
-                .filter((p) => p.type === 'text')
-                .map((p) => p.text)
-                .join('\n')
+            ? withoutMemory(answerText(assistant))
             : '';
       const timestamp = Number.isFinite(m.time?.created) ? m.time.created : Date.now();
       return {
@@ -149,6 +153,8 @@ export class AgentService {
   private testAbort: AbortController | null = null;
   private testTask: Promise<ModelVerification> | null = null;
   private catalogueDirty = false;
+  /** Short questions and small tests that run beside the user's own conversation. */
+  private asking = 0;
   private phase: AgentSnapshot['phase'] = 'disconnected';
   private error = '';
   private catalogue = emptyCatalogue();
@@ -186,6 +192,8 @@ export class AgentService {
     private remind?: (chatId: string, workspaceId: string | undefined, queued: string | null) => ReturnType<HandoffService['remind']>,
     /** Auto Mode's own OpenCode: nobody is there to approve, and the user's recent models stay as they are. */
     private background?: { unattended: (chatId: string) => Unattended | null },
+    /** An answer ended: what it reports for the project's memory, and the files it changed. */
+    private learn?: (chatId: string, report: MemoryReport | null, files: string[]) => void,
   ) {
     this.store = new AgentRepository(repo);
     this.modelCatalogue = new ModelCatalogue(repo, seed);
@@ -304,7 +312,14 @@ export class AgentService {
   private bump() {
     this.revision++;
   }
-  async connect(workspaceId: string, requiredModel?: Pick<AgentSession, 'providerId' | 'modelId'>) {
+  /** One connection at a time: Milo also reads the models again, or reconnects, by itself in the background. */
+  connect(workspaceId: string, requiredModel?: Pick<AgentSession, 'providerId' | 'modelId'>) {
+    const next = this.connecting.then(() => this.open(workspaceId, requiredModel));
+    this.connecting = next.then(() => {}, () => {});
+    return next;
+  }
+  private connecting: Promise<void> = Promise.resolve();
+  private async open(workspaceId: string, requiredModel?: Pick<AgentSession, 'providerId' | 'modelId'>) {
     const directory = this.workspaces.root(workspaceId);
     this.wanted = true;
     if (this.workspaceId !== workspaceId && this.running)
@@ -422,6 +437,15 @@ export class AgentService {
       throw new Error('Open the original workspace before using this agent session.');
     return session;
   }
+  /** False as well when the OpenCode program ended after it was connected. */
+  isReady(workspaceId: string) {
+    return Boolean(this.client && this.connection.connected && this.phase === 'ready' && this.workspaceId === workspaceId);
+  }
+  /** A task that starts during such a background connection waits for it instead of failing. */
+  private async settled() {
+    await this.connecting;
+    return this.ready();
+  }
   private ready() {
     if (!this.client || !this.connection.connected || this.phase !== 'ready')
       throw new Error('Reconnect OpenCode to this workspace before continuing.');
@@ -462,7 +486,7 @@ export class AgentService {
       ...sessionRules(rules),
       ...(mode === 'chat' ? [{ action: '*', resource: '*', effect: 'deny' as const }] : []),
       ...pluginRules(this.offered.get(sessionId) || [], mode),
-      ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).slice(-20)),
+      ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).slice(-60)),
     ];
   }
   /** The plugin servers each session may use, as prepared for its latest message. */
@@ -572,10 +596,10 @@ export class AgentService {
     interfaceMode?: 'chat' | 'work';
     chatId?: string;
   }) {
+    const directory = this.workspaces.root(input.workspaceId),
+      client = await this.settled();
     if (this.busy || this.running)
       throw new Error('Stop the current task before creating another session.');
-    const directory = this.workspaces.root(input.workspaceId),
-      client = this.ready();
     if (this.workspaceId !== input.workspaceId)
       throw new Error('Connect the selected workspace first.');
     const original = input.chatId ? this.repo.chat(input.chatId) : null;
@@ -594,9 +618,11 @@ export class AgentService {
     );
     if (requestedProjectId) {
       const project = this.repo.project(requestedProjectId);
+      // An agent beside others works in a copy of the project, which Milo made and noted for this conversation.
+      const home = input.chatId ? this.repo.setting<string | null>(PROJECT_HOME(input.chatId), null) : null;
       if (
         project.directory &&
-        path.resolve(project.directory).toLowerCase() !== directory.toLowerCase()
+        ![directory, home].some((d) => d && path.resolve(project.directory!).toLowerCase() === path.resolve(d).toLowerCase())
       )
         throw new Error(
           'The selected Milo project points to another directory. Select matching project context.',
@@ -666,6 +692,7 @@ export class AgentService {
     if (this.promptPreparation) throw new Error('Wait for the current prompt preparation, or stop it first.');
     if (this.running && session.id !== this.selected?.id)
       throw new Error('Stop the current task before changing sessions.');
+    await this.connecting;
     if (!this.connection.connected || this.workspaceId !== workspaceId || this.phase !== 'ready')
       await this.connect(workspaceId, session);
     const client = this.ready();
@@ -716,15 +743,14 @@ export class AgentService {
     expected?: { providerId: string; modelId: string; agentId: string; variantId: string | null },
     attachmentIds: string[] = [],
   ) {
-    const session = this.scope(workspaceId, id),
-      client = this.ready();
+    const session = this.scope(workspaceId, id);
     if (session.id !== this.selected?.id)
       throw new Error('Resume this session before sending a prompt.');
     if (this.running || this.busy) throw new Error('Wait for the current task, or stop it first.');
     const preparation = new AbortController();
     this.promptPreparation = preparation;
     try {
-      return await this.submitPrompt(client, session, text, expected || session, attachmentIds, preparation);
+      return await this.submitPrompt(await this.settled(), session, text, expected || session, attachmentIds, preparation);
     } finally {
       if (this.promptPreparation === preparation) this.promptPreparation = null;
     }
@@ -754,6 +780,12 @@ export class AgentService {
     this.model(session.providerId, session.modelId, session.agentId, session.variantId);
     const failed = await this.preparePlugins(client, session, preparation.signal);
     preparation.signal.throwIfAborted();
+    if (attachmentIds.length && !this.attachments) throw Error('Attachments are unavailable.');
+    const able = this.modelCatalogue.get(session.providerId, session.modelId)?.capabilities;
+    const attached = (attachmentIds.length && (await this.attachments?.promptFiles(session.chatId, attachmentIds, able?.input || [], able?.tools !== false))) || { files: [], refs: [], allowed: [] };
+    preparation.signal.throwIfAborted();
+    // Before the rules are sent: they let the agent open Milo's copies.
+    HandoffService.readable(this.repo, session.chatId, attached.allowed);
     await client.session.update({
       sessionID: session.remoteId,
       permissions: this.rulesFor(session.id, [
@@ -762,12 +794,6 @@ export class AgentService {
       ]),
     });
     preparation.signal.throwIfAborted();
-    if (attachmentIds.length && !this.attachments) throw Error('Attachments are unavailable.');
-    const attached = (await this.attachments?.promptFiles(
-      session.chatId,
-      attachmentIds,
-      this.modelCatalogue.get(session.providerId, session.modelId)?.capabilities.input || [],
-    )) || { files: [], refs: [] };
     const reminder = (await this.remind?.(session.chatId, session.workspaceId, HandoffService.consume(this.repo, session.chatId, 'opencode')).catch(() => null)) || null;
     preparation.signal.throwIfAborted();
     if (this.selected?.id !== session.id || this.client !== client)
@@ -905,6 +931,7 @@ export class AgentService {
         for (const action of actions) {
           const verdict = await reviewAction(level, session.directory, action);
           if (verdict.ask && !(auto?.installs && action.kind === 'command' && (await installsPackages(session.directory, action.command, action.shell)))) why = verdict.why || 'This tool always asks.';
+          if (auto?.readOnly && action.kind !== 'read') why = 'The lead only reads. Another agent makes the changes.';
         }
         if (!why && working()) {
           await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, decision: 'once' });
@@ -998,6 +1025,8 @@ export class AgentService {
         const relative = path.isAbsolute(resource)
           ? path.relative(session.directory, resource).split(path.sep).join('/')
           : resource.replaceAll('\\', '/');
+        // The project folder itself: that only lists its files.
+        if (permission.action === 'read' && (relative === '' || relative === '.')) continue;
         if (
           !relativePath.safeParse(relative).success ||
           !relative ||
@@ -1122,9 +1151,11 @@ export class AgentService {
     })();
     this.poll = setInterval(() => {
       if (!this.connection.connected || this.phase === 'error') void this.recover();
-      else if (this.catalogueDirty && !this.running && !this.busy && this.workspaceId) {
+      else if (this.catalogueDirty && !this.running && !this.busy && !this.asking && this.workspaceId) {
         this.catalogueDirty = false;
-        void this.refresh(this.workspaceId).catch(() => {});
+        // OpenCode told about a change, so it knows it already: its lists are only read again. A reload would restart
+        // every open folder, cancel what works there and send the same events, for ever.
+        void this.connect(this.workspaceId, this.selected || undefined).catch(() => {});
       } else if (this.selected?.state !== 'missing') void this.reconcile().catch(() => {});
     }, 2000);
   }
@@ -1134,6 +1165,20 @@ export class AgentService {
       this.scheduled = null;
       void this.reconcile().catch(() => {});
     }, 120);
+  }
+  /** The turn that just ended, for the project's memory. `newest`: OpenCode's messages, newest first. */
+  private learned(session: AgentSession, newest: readonly SessionMessageInfo[]) {
+    const end = newest.findIndex((m) => m.type === 'user');
+    const turn = newest.slice(0, end < 0 ? newest.length : end).filter((m) => m.type === 'assistant');
+    const ids = new Set(turn.map((m) => agentMessageId(session.id, m.id)));
+    const files = this.messages
+      .filter((m) => ids.has(m.id))
+      .flatMap((m) => m.toolEvents as AgentTool[])
+      .filter((t) => /^(edit|write|patch|multiedit)$/i.test(t.name) && t.status === 'completed' && t.target)
+      .map((t) => (path.isAbsolute(t.target!) ? path.relative(session.directory, t.target!) : t.target!));
+    try {
+      this.learn!(session.chatId, turn.map((m) => splitMemory(answerText(m)).report).find(Boolean) || null, [...new Set(files)]);
+    } catch {}
   }
   async reconcile(force = false): Promise<void> {
     if (this.syncing) {
@@ -1225,6 +1270,7 @@ export class AgentService {
           for (const m of this.messages)
             if (m.state === 'streaming') m.state = info.outcome === 'failed' ? 'error' : 'complete';
         if (info.outcome === 'succeeded' && !active[selected.remoteId]) this.providerNotice = '';
+        if (wasWorking && selected.state === 'idle' && this.learn) this.learned(selected, messages.data);
         const failure = [...messages.data].find((m) => m.type === 'assistant');
         selected.error =
           failure?.type === 'assistant' && failure.error
@@ -1483,11 +1529,15 @@ export class AgentService {
   }
 
   /** API key: handed straight to OpenCode, which stores it in its own credential store. Milo keeps nothing. */
-  async connectKey(workspaceId: string, providerId: string, key: string) {
+  async connectKey(workspaceId: string, providerId: string, key: string, fields: Record<string, string> = {}) {
     const { client, directory, provider, integrationID } = this.integrationFor(workspaceId, providerId);
     if (!provider.methods.some((m) => m.type === 'key')) throw Error(`${provider.name} does not take an API key in OpenCode.`);
+    const asked = provider.methods.find((m) => m.type === 'key')!.fields || [];
+    const missing = asked.find((f) => !fields[f.key]);
+    if (missing) throw Error(`${provider.name} also needs this: ${missing.title}.`);
+    const answer = Object.fromEntries(asked.map((f) => [f.key, fields[f.key]]));
     try {
-      await client.integration.connect.key({ integrationID, location: { directory }, key, label: 'Added in Milo' });
+      await client.integration.connect.key({ integrationID, location: { directory }, key, ...(asked.length ? { answer } : {}), label: 'Added in Milo' });
     } catch (error) {
       throw Error(`OpenCode did not accept the key for ${provider.name}: ${classifyProviderError(error).error}`);
     }
@@ -1967,6 +2017,7 @@ export class AgentService {
       client = this.ready(),
       agent = this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id;
     const quick = new Map<string, number>();
+    this.asking++;
     await Promise.all(
       models.map(async (m) => {
         const started = Date.now(),
@@ -1992,8 +2043,94 @@ export class AgentService {
           }
         }
       }),
-    );
+    ).finally(() => this.asking--);
     return quick;
+  }
+  /**
+   * Gives several models the same small task at once, each in a folder of its own. They may read and write there and
+   * nothing else: no commands, no other folder, no network tools. Returns what each one said, and how long it took.
+   */
+  async tryout(jobs: { providerId: string; id: string; folder: string }[], text: string, limitMs: number, stop?: AbortSignal, each?: (key: string, result: { text: string; seconds: number; error: string }) => void, /** What to say to a model that says it is done; empty when it is. */ remind?: (folder: string) => Promise<string>): Promise<Map<string, { text: string; seconds: number; error: string }>> {
+    const client = this.ready();
+    const agent = this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id;
+    const results = new Map<string, { text: string; seconds: number; error: string }>();
+    const allow = ['read', 'glob', 'grep', 'edit'].map((action) => ({ action, resource: '*', effect: 'allow' as const }));
+    const outside = ['read', 'edit'].flatMap((action) => ['../*', '*/../*', '/*', '?:/*', '.git/*', '*.env', '*.env.*', 'opencode.json*', '.opencode/*'].map((resource) => ({ action, resource, effect: 'deny' as const })));
+    const one = async (job: (typeof jobs)[number]) => {
+      const started = Date.now();
+      const signal = AbortSignal.any([AbortSignal.timeout(limitMs), ...(stop ? [stop] : [])]);
+      const end = (said: string, error: string) => {
+        const result = { text: said, seconds: (Date.now() - started) / 1000, error: safeDetail(error, 300) };
+        results.set(`${job.providerId}/${job.id}`, result);
+        if (!stop?.aborted) each?.(`${job.providerId}/${job.id}`, result);
+      };
+      let sessionID = '';
+      try {
+        const remote = await client.session.create({ location: { directory: job.folder }, title: 'Milo model test', agent, model: { providerID: job.providerId, id: job.id }, permissions: [{ action: '*', resource: '*', effect: 'deny' }, ...allow, { action: 'external_directory', resource: '*', effect: 'deny' }, ...outside] });
+        sessionID = remote.id;
+        await client.session.prompt({ sessionID, text }, { signal });
+        const go = async (words: string) => {
+          await client.session.prompt({ sessionID, text: words }, { signal });
+          quiet = 0;
+          known = seen;
+        };
+        let quiet = 0;
+        let known = 0;
+        let seen = 0;
+        let waited = false;
+        let reminded = false;
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 500));
+          signal.throwIfAborted();
+          const active = await client.session.active({ signal });
+          // Just after the prompt it is not listed yet, and between two answers it can be missing for a moment.
+          quiet = active[sessionID] ? 0 : quiet + 1;
+          if (quiet < 4) continue;
+          const list = await client.message.list({ sessionID, limit: 100, order: 'desc' }, { signal });
+          const said = list.data.filter((x) => x.type === 'assistant');
+          seen = said.length;
+          if (seen === known && quiet < 20) continue;
+          const failed = said[0]?.error as { message?: string } | undefined;
+          // A tool that did not work explains a missing file better than the model does.
+          const broken = said.flatMap((x) => x.content).flatMap((p) => (p.type === 'tool' && p.state.status === 'error' ? [`${p.name}: ${p.state.error.message}`] : []));
+          // Free plans count tokens per minute: that says nothing about the model, so it gets one more chance.
+          if (failed && classifyProviderError(failed).kind === 'quota') {
+            if (waited) return end('', `Its free plan allows too little per minute for an agent: ${failed.message || 'limit reached'}`);
+            waited = true;
+            const wait = Math.min(90, Number(/(?:retry|again) (?:in|after) (\d+)/i.exec(failed.message || '')?.[1] || 60) + 2);
+            for (const until = Date.now() + wait * 1000; Date.now() < until; await new Promise((r) => setTimeout(r, 300))) signal.throwIfAborted();
+            await go('Go on with the task from where you are.');
+            continue;
+          }
+          const missing = !failed && !reminded && remind ? await remind(job.folder) : '';
+          if (missing) {
+            reminded = true;
+            await go(missing);
+            continue;
+          }
+          const used = new Map<string, number>();
+          for (const x of said) for (const p of x.content) if (p.type === 'tool') used.set(p.name, (used.get(p.name) || 0) + 1);
+          const did = `${reminded ? 'It said it was done before it was, and was reminded once. ' : ''}${used.size ? `It used ${[...used].map(([n, times]) => `${n} ${times}×`).join(', ')}.` : 'It used no tool.'}`;
+          const words = said.map((x) => x.content.map((p) => (p.type === 'text' ? p.text : '')).join('')).find((t) => t.trim()) || '';
+          return end(words, [failed?.message || (words ? '' : 'It gave no answer.'), broken.length ? `Tools that failed: ${[...new Set(broken)].join('; ')}.` : '', did].filter(Boolean).join(' '));
+        }
+      } catch (e) {
+        end('', signal.aborted ? 'It did not finish in time.' : (e as Error).message);
+      } finally {
+        if (sessionID) {
+          await client.session.interrupt({ sessionID, resume: false }).catch(() => {});
+          await client.session.remove({ sessionID }).catch(() => {});
+        }
+      }
+    };
+    // Free services count requests per minute, so only a few of one service work at the same time.
+    const services = new Map<string, typeof jobs>();
+    for (const j of jobs) services.set(j.providerId, [...(services.get(j.providerId) || []), j]);
+    this.asking++;
+    await Promise.all([...services.values()].flatMap((queue) => [0, 1, 2].map(async () => {
+      for (let job = queue.shift(); job && !stop?.aborted; job = queue.shift()) await one(job);
+    }))).finally(() => this.asking--);
+    return results;
   }
   async forgetChat(chatId: string) {
     if (this.selected?.chatId !== chatId) return;

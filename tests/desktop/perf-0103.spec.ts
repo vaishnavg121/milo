@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { openPage } from '../support/ui';
 
 const out = 'artifacts/v0.10.3-verification';
 
@@ -68,9 +69,11 @@ test('measurements: startup, picker, conversation reload, new panels, memory', a
     const nav = page.getByRole('navigation', { name: 'Settings sections' });
     await time('performancePanel', async () => {
       await nav.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+      await openPage(page, 'Performance');
       await page.locator('#performance-management').getByRole('table').waitFor();
     });
     await nav.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await openPage(page, 'Project intelligence');
     await time('projectProfileBuild', async () => {
       await page.locator('#project-intelligence').getByRole('button', { name: 'Build profile', exact: true }).click();
       await page.locator('#project-intelligence').getByLabel('Project facts').waitFor();

@@ -5,6 +5,11 @@
 //   MILO_LIVE_AUTO_CASES=tool,web   choose cases (default: all, one after another)
 //   MILO_LIVE_AUTO_OPENCODE=1       OpenCode's free models may do steps too
 //   MILO_LIVE_AUTO_HOURS=8          how long a run may wait for a plan limit to reset
+//   MILO_LIVE_AUTO_MINUTES=60       end the run after this time, finished or not
+//   MILO_LIVE_AUTO_BUDGET=15        percent of a week's plan the run may use, per service
+//   MILO_LIVE_CODEX_ACCOUNT=<home>  use only this added Codex account: its folder, .../codex-accounts/account-xxxxxxxx,
+//                                   is used where it is and never copied, read or removed here
+//   MILO_LIVE_AUTO_DRY=1            only say whether that account is signed in, sandboxed and what is left; no turn
 // Results: evidence/local/auto/<case>/ (ignored by Git).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,9 +27,11 @@ import { ExecutionLeases } from '../../src/main/executionLeases';
 import { JevService } from '../../src/main/jevService';
 import { autoAgents, AutoOpenCode } from '../../src/main/autoOpenCode';
 import { AutoService } from '../../src/main/autoService';
+import { lookOutside } from '../support/lookOutside';
 
 const live = process.env.MILO_LIVE_AUTO === '1';
 const hours = Number(process.env.MILO_LIVE_AUTO_HOURS || 8);
+const minutes = Number(process.env.MILO_LIVE_AUTO_MINUTES || 0);
 const node = (cwd: string, ...args: string[]) => execFileSync(process.execPath, args, { cwd, encoding: 'utf8', timeout: 60_000 }).trim();
 /** Folders that a sandboxed test made can stay closed to this user. */
 const readable = (f: string) => {
@@ -42,9 +49,27 @@ const files = (dir: string, under = ''): string[] =>
     return statSync(path.join(dir, f)).isDirectory() ? files(dir, f) : [f];
   });
 
-type Case = { statement: string; installs?: boolean; feedback?: string; before?: (dir: string) => void; accept?: (dir: string) => void };
+type Case = { statement: string; installs?: boolean; /** Discuss first: what the user answers, one after another, before they ask for the plan. */ answers?: string[]; /** Free models only. */ free?: boolean; feedback?: string; before?: (dir: string) => void; accept?: (dir: string) => void };
 /** `accept` is the harness's own check: no agent has seen it. */
+const SEMESTER = 'I am a college student. I want one beautiful web page that runs my semester: my week, my deadlines, my grades and a focus timer.';
+const SEMESTER_DETAILS = `It is for me and my friends, engineering students with five or six courses. It opens by double-clicking index.html, no server, and it remembers everything.
+The first thing I want to see is today: which class is now and next, what is due soon, and one button to start focusing.
+The week is a real timetable with coloured blocks per course that I can add, move and edit. Deadlines have a course, a type, a date and how much they count. Grades: I enter marks per course and see what I need in the final to reach the grade I want. The focus timer is tied to a course and shows how much I studied this week.
+The look: warm and confident, like a well-designed print magazine, not like a dashboard template. Big type, lots of character, light by default and a dark version that is just as good. No purple gradients. It must also be great on my phone. Fill it with a believable example semester that I can clear.`;
 const CASES: Record<string, Case> = {
+  semester: { statement: SEMESTER, answers: [SEMESTER_DETAILS] },
+  'semester-free': { statement: SEMESTER, answers: [SEMESTER_DETAILS], free: true },
+  /** Small, and with parts that do not depend on each other: model scores, agents at once and joining their work. */
+  'tools-free': {
+    free: true,
+    statement: 'Build three small helpers in plain Node.js without packages, each in its own file, exported by its name, with its own tests for "node --test". split.js exports splitBill(totalCents, people): an array of whole cents that adds up exactly, larger shares first. slug.js exports slug(text): lower case, words joined with "-", no other signs, accents removed. duration.js exports duration(seconds): "1h 2m 3s", without parts that are zero, and "0s" for 0. Then index.html, which opens by double-clicking and has a small form for each of the three.',
+    accept: (dir) => {
+      const run = (code: string) => JSON.parse(node(dir, '-e', `console.log(JSON.stringify(${code}))`));
+      assert.deepEqual(run("require('./split.js').splitBill(10000, 3)"), [3334, 3333, 3333]);
+      assert.equal(run("require('./slug.js').slug('  Crème Brûlée & Tea! ')"), 'creme-brulee-tea');
+      assert.deepEqual(run("[0, 59, 3600, 3723].map(require('./duration.js').duration)"), ['0s', '59s', '1h', '1h 2m 3s']);
+    },
+  },
   tool: {
     statement: 'Build a command line tool "split.js" in plain Node.js, without packages. "node split.js 100 4" prints how much each of 4 people pays, with 2 decimals. The amounts must add up to the bill exactly to the cent, so "node split.js 100 3" prints 33.34, 33.33 and 33.33, one per line. Wrong input prints a short message to stderr and exits with code 1.',
     feedback: 'Please add an optional --tip 10 that adds a tip in percent before splitting.',
@@ -88,6 +113,9 @@ const CASES: Record<string, Case> = {
   },
 };
 
+/** The same project with the plans allowed, to compare what it uses. */
+CASES['tools-plans'] = { ...CASES['tools-free'], free: false };
+
 /** The provider and model the owner chose, read without changing that database. */
 function jevChoice(data: string) {
   const db = new DatabaseSync(path.join(data, 'milo.sqlite3'), { readOnly: true });
@@ -127,22 +155,43 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
       { has: () => false, get: async () => null, set: async () => {}, remove: async () => {} },
       { approvals, dataRoot: path.join(root, 'cli'), openUrl: async () => {}, leases, projects: () => projects, unattended: (id) => auto.unattended(id) },
     );
+    const home = process.env.MILO_LIVE_CODEX_ACCOUNT;
+    const route = home ? (path.basename(home) as `account-${string}`) : null;
+    if (home && route) {
+      assert.ok(/^account-[0-9a-f]{8}$/.test(route) && existsSync(home), 'MILO_LIVE_CODEX_ACCOUNT is not the folder of an added account.');
+      repo.saveSetting('cliRuntime.accounts/codex', [{ route, name: 'Second account' }]);
+      const own = cli as unknown as { accountHome: (runtime: string, r: string) => string };
+      const usual = own.accountHome.bind(cli);
+      own.accountHome = (runtime, r) => (runtime === 'codex' && r === route ? home : usual(runtime, r));
+      const s = await cli.status('codex', true, route);
+      console.log(`[${name}] second Codex account: signed in ${s.account.signedIn}, may work ${s.gate.workEnabled} ${s.gate.workReason}, limits ${JSON.stringify(s.rateLimits)}`);
+      assert.ok(s.account.signedIn, 'The second Codex account is not signed in.');
+    }
+    if (process.env.MILO_LIVE_AUTO_DRY === '1') {
+      const c = await cli.status('claude-code', true, 'subscription');
+      console.log(`[${name}] Claude: signed in ${c.account.signedIn}, limits ${JSON.stringify(c.rateLimits)}`);
+      cli.close();
+      approvals.close();
+      return repo.close();
+    }
     projects = new ConversationProjects(repo, { dataRoot: path.join(root, 'cli'), recent: () => [], toolsPath: () => null, busy: (id) => cli.busy(id), detach: (id) => repo.forgetRuntimeSessions(id) });
     const openCode = new AutoOpenCode(repo, { projects, leases, unattended: (id) => auto.unattended(id) });
-    auto = new AutoService(repo, { cli: autoAgents(cli, openCode), projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null) });
+    auto = new AutoService(repo, { cli: autoAgents(cli, openCode), projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null), look: lookOutside(), places: path.join(root, 'places'), tryouts: path.join(root, 'model-tests') });
     const chatId = repo.createChat(name).id;
     projects.set(chatId, { kind: 'path', path: project });
     const started = Date.now();
     let shown = 0;
+    let together = 0;
     const save = () => {
       const run = auto.view(chatId).run!;
+      together = Math.max(together, run.steps.filter((s) => s.phase && s.status !== 'done').length);
       const all = [...run.log];
       for (const l of all.slice(shown)) console.log(`[${name}] ${l.at.slice(11, 19)} ${l.text}`);
       shown = all.length;
       const talks = repo.setting<string[]>(`auto.children/${chatId}`, []).map((id) => ({ title: repo.chat(id).chat.title, messages: repo.chat(id).messages.map((m) => ({ role: m.role, by: m.agentId, model: m.modelId, state: m.state, content: m.content })) }));
-      const text = JSON.stringify({ case: name, minutes: Math.round((Date.now() - started) / 6000) / 10, jev: jev?.status().usage || null, run, said: repo.chat(chatId).messages.map((m) => ({ role: m.role, content: m.content })), talks }, null, 2);
+      const text = JSON.stringify({ case: name, minutes: Math.round((Date.now() - started) / 6000) / 10, jev: jev?.status().usage || null, stepsAtOnce: together, scores: repo.setting('auto.scores', null), run, said: repo.chat(chatId).messages.map((m) => ({ role: m.role, content: m.content })), talks }, null, 2);
       // Shared evidence never carries this computer's user folder.
-      writeFileSync(path.join(evidence, 'run.json'), text.split(JSON.stringify(os.homedir()).slice(1, -1)).join('~'));
+      writeFileSync(path.join(evidence, 'run.json'), [JSON.stringify(os.homedir()).slice(1, -1), os.homedir(), os.homedir().replaceAll('\\', '/')].reduce((t, home) => t.split(home).join('~'), text));
       return run;
     };
     const settle = async () => {
@@ -150,12 +199,23 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
         const run = save();
         if (!['working', 'waiting'].includes(run.status)) return run;
         assert.ok(Date.now() - started < (hours + 2) * 3600_000, `still ${run.status} after ${hours + 2} hours`);
+        if (minutes && Date.now() - started > minutes * 60_000) assert.fail(`The time for this run is over (${minutes} minutes); it was ${run.status}.`);
         await new Promise((r) => setTimeout(r, 3000));
       }
     };
     try {
-      auto.start(chatId, c.statement, { installs: Boolean(c.installs), openCode: process.env.MILO_LIVE_AUTO_OPENCODE === '1' });
+      auto.start(chatId, c.statement, { installs: Boolean(c.installs), openCode: process.env.MILO_LIVE_AUTO_OPENCODE === '1' || Boolean(c.free), free: Boolean(c.free), discuss: Boolean(c.answers), git: true, budget: Number(process.env.MILO_LIVE_AUTO_BUDGET || 15) });
+      if (route) auto.account(chatId, 'codex', route);
       let run = await settle();
+      const answers = [...(c.answers || [])];
+      while (run.awaiting) {
+        console.log(`[${name}] the user's turn: ${run.awaiting}`);
+        assert.notEqual(run.awaiting, 'budget', 'It reached its budget; nobody allows more here.');
+        const answer = run.awaiting === 'reply' ? answers.shift() : undefined;
+        if (answer) auto.say(chatId, answer);
+        else auto.next(chatId);
+        run = await settle();
+      }
       assert.equal(run.status, 'finished', run.note);
       if (c.feedback) {
         auto.say(chatId, c.feedback);
@@ -167,6 +227,9 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
     } finally {
       save();
       if (existsSync(project)) cpSync(project, path.join(evidence, 'project'), { recursive: true, filter: (f) => !/node_modules|\.git([\\/]|$)/.test(f) && readable(f) });
+      try {
+        writeFileSync(path.join(evidence, 'git.txt'), execFileSync('git', ['log', '--stat', '--format=%h %s'], { cwd: project, encoding: 'utf8' }));
+      } catch {}
       auto.close();
       await openCode.close();
       cli.close();

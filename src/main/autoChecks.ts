@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { AutoCheck, AutoCheckResult } from '../shared/auto';
 import { AUTO_LIMITS } from '../shared/auto';
@@ -7,7 +7,7 @@ import { acpResourceAllowed } from './antigravityAdapter';
 import { installsPackages, isSingleCommand, reviewAction } from './approvalPolicy';
 
 /** Folders that installs and builds fill: their files say nothing about what an agent wrote. */
-const GENERATED = /^(\.git|node_modules|dist|build|out|target|coverage|__pycache__|\.venv|venv|\.next|\.cache)$/;
+const GENERATED = /^(\.git|\.milo|node_modules|dist|build|out|target|coverage|__pycache__|\.venv|venv|\.next|\.cache)$/;
 
 /** Project files written since `since`. Agents also write with commands, which their own file lists leave out. */
 export async function changedSince(root: string, since: number, max = 200): Promise<string[]> {
@@ -48,7 +48,7 @@ function endTree(pid: number | undefined) {
  * Milo's own evidence: it runs the check itself instead of trusting the agent's word. A command runs
  * only when the approval rules would let an agent run it without a card, so a check can never do more.
  */
-export async function runCheck(root: string, check: AutoCheck, options: { installs: boolean; signal?: AbortSignal; timeoutMs?: number; env?: NodeJS.ProcessEnv }): Promise<AutoCheckResult> {
+export async function runCheck(root: string, check: AutoCheck, options: { installs: boolean; signal?: AbortSignal; timeoutMs?: number; env?: NodeJS.ProcessEnv; /** The end of its output so far. */ output?: (text: string) => void }): Promise<AutoCheckResult> {
   const result = (status: AutoCheckResult['status'], detail: string): AutoCheckResult => ({ check, status, detail });
   if (check.type === 'file') {
     const file = path.resolve(root, check.path);
@@ -68,7 +68,10 @@ export async function runCheck(root: string, check: AutoCheck, options: { instal
     const child = spawn(command, { cwd: root, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...(options.env || process.env), CI: '1', NO_COLOR: '1' } });
     let output = '';
     let ended = '';
-    const take = (chunk: Buffer) => (output = (output + chunk.toString('utf8')).slice(-200_000));
+    const take = (chunk: Buffer) => {
+      output = (output + chunk.toString('utf8')).slice(-200_000);
+      options.output?.(output.slice(-4000));
+    };
     child.stdout.on('data', take);
     child.stderr.on('data', take);
     const stop = (why: string) => {
@@ -93,4 +96,35 @@ export async function runCheck(root: string, check: AutoCheck, options: { instal
     child.on('error', (e) => finish(null, e.message));
     child.on('close', (code) => finish(code));
   });
+}
+
+/** Test files that pass whatever the code does: `console.assert` only prints a line when something is wrong. */
+export async function emptyTests(root: string, files: string[]): Promise<string[]> {
+  const found: string[] = [];
+  for (const f of new Set(files.map((x) => x.replaceAll('\\', '/')))) {
+    if (!/\.(test|spec)\.[cm]?[jt]sx?$/.test(f)) continue;
+    const text = await readFile(path.join(root, f), 'utf8').catch(() => '');
+    if (!/\bconsole\.assert\s*\(/.test(text)) continue;
+    if (!/(?<!console\.)\bassert(\.\w+)*\s*\(|\b(expect|equal|strictEqual|deepEqual|deepStrictEqual|notEqual|match|throws|rejects|ok)\s*\(|\bthrow\b|\bprocess\.exit/.test(text.replace(/console\.assert/g, ''))) found.push(f);
+  }
+  return found;
+}
+
+/**
+ * A step that writes tests has to pass them, also when its plan only asks whether the files are there.
+ * `plainNode`: "npm test" means nothing else than Node's own tests in this project.
+ */
+export function withTests(checks: AutoCheck[], files: string[], plainNode = false): AutoCheck[] {
+  const plain = files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')).filter((f) => /^[\w./-]+$/.test(f) && !f.includes('..'));
+  const js = plain.filter((f) => /\.(test|spec)\.[cm]?js$/.test(f)).slice(0, 5);
+  // Without names Node runs every test file in the folder, also a broken trial that nobody can delete.
+  // "npm test" also needs a package.json, which another step may only be writing.
+  const every = (c: AutoCheck) => c.type === 'command' && (c.command.trim() === 'node --test' || (plainNode && !plain.includes('package.json') && /^npm (run )?test$/.test(c.command.trim())));
+  if (js.length && checks.some(every)) {
+    const own: AutoCheck = { type: 'command', command: `node --test ${js.join(' ')}` };
+    return [...checks.filter((c) => !every(c) && !(c.type === 'command' && c.command === own.command)), own];
+  }
+  if (checks.some((c) => c.type === 'command')) return checks;
+  if (js.length) return [...checks, { type: 'command', command: `node --test ${js.join(' ')}` }];
+  return plain.some((f) => /(^|\/)test_\w+\.py$/.test(f)) ? [...checks, { type: 'command', command: 'python -m unittest' }] : checks;
 }

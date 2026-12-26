@@ -1,3 +1,4 @@
+import { openPage } from './ui';
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -113,6 +114,7 @@ export async function antigravityAccountJourney(
     // Sign in with Google from Settings: a Work tools tab runs `agy acp --login` in Milo's folder.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Antigravity');
     await page
       .getByRole('region', { name: 'Antigravity CLI Google account' })
       .getByRole('button', { name: 'Sign in with Google', exact: true })
@@ -146,6 +148,7 @@ export async function antigravityAccountJourney(
     // Sign Out in Settings: confirmed, official logout, verified.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Antigravity');
     const account = page.getByRole('region', { name: 'Antigravity CLI Google account' });
     await account.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(account.getByText(/Signed out\. Antigravity CLI confirmed/)).toBeVisible({ timeout: 20000 });
@@ -168,6 +171,7 @@ export async function antigravityAccountJourney(
     }
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
+    await openPage(page, 'Antigravity');
     await expect(
       page.getByRole('region', { name: 'Antigravity CLI Google account' }).getByText(/Not checked yet/),
     ).toBeVisible();

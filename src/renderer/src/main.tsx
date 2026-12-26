@@ -1,5 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/agent.css';
@@ -17,6 +18,8 @@ import './styles/typography.css';
 import './styles/panels.css';
 import './styles/plugins.css';
 import './styles/projects.css';
+import './styles/skills.css';
+import './styles/material.css';
 import { App } from './App';
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

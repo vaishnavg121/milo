@@ -10,7 +10,8 @@ import { AutoTextarea } from './AutoTextarea';
 import { SessionToolbar } from './SessionToolbar';
 import { ContextIndicator } from './ContextIndicator';
 import { ConversationMessage } from './ConversationMessage';
-import { Brand, Button } from './ui';
+import { Sitter } from '../mascot/Sitter';
+import { Button } from './ui';
 export function AntigravityPanel({
   control,
   draft,
@@ -95,7 +96,7 @@ export function AntigravityPanel({
         ))}
       {!archivedMessages.length && !state?.text && (
         <div className="conversation-welcome">
-          <Brand size={42} />
+          <Sitter chatId={control.chatId} size={7} className="milo-host" />
           <h2>Build with Antigravity</h2>
           <p>
             {state?.phase === 'connected'
@@ -156,6 +157,7 @@ export function AntigravityPanel({
             }).catch((e) => setError(e.message));
         }}
       >
+        <Sitter chatId={control.chatId} />
         <label className="setup-draft">
           Message
           <AutoTextarea

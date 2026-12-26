@@ -5,13 +5,18 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { autoPlanSchema, autoTestSchema, readAnswer, type AutoCandidate } from '../../src/shared/auto';
+import { z } from 'zod';
+import { cssFaults } from '../../src/main/pageCss';
 import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/main/autoRouter';
 import { freeModels } from '../../src/main/autoOpenCode';
-import { changedSince, runCheck } from '../../src/main/autoChecks';
+import { namedFiles } from '../../src/main/autoPrompts';
+import { safeDetail } from '../../src/main/agentPolicy';
+import { circles } from '../../src/main/autoOpenCode';
+import { changedSince, emptyTests, runCheck, withTests } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
 import { claudeLimit, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
 
-const candidate = (extra: Partial<AutoCandidate> = {}): AutoCandidate => ({ runtime: 'codex', route: 'subscription', model: 'm', modelName: 'M', about: 'A model.', efforts: ['low', 'high'], tier: 2, usedPercent: null, contextWindow: null, session: null, passed: 0, failed: 0, ...extra });
+const candidate = (extra: Partial<AutoCandidate> = {}): AutoCandidate => ({ runtime: 'codex', route: 'subscription', model: 'm', modelName: 'M', about: 'A model.', efforts: ['low', 'high'], tier: 2, usedPercent: null, contextWindow: null, session: null, passed: 0, failed: 0, points: null, known: '', ...extra, cost: extra.cost ?? (extra.tier ?? 2) as 2 });
 const task = (extra: Partial<AutoTask> = {}): AutoTask => ({ role: 'worker', title: 't', detail: 'd', difficulty: 'normal', problems: [], builtBy: [], ...extra });
 
 test('answers are read from fences or bare JSON, also when a prompt inside holds code fences', () => {
@@ -110,11 +115,11 @@ test('files written with commands are found, but not old or generated ones', asy
 
 test('a near tie is decided by the rules, and the reason says so', async () => {
   const answer = (a: number, b: number) => async () => ({ validation: { ok: true, errors: [] }, answers: { agent: { type: 'choice', choice: 'option-1', confidence: 1, probabilities: { 'option-1': a, 'option-2': b } } } });
-  const options = [candidate({ model: 's', modelName: 'Small', tier: 1 }), candidate({ model: 'b', modelName: 'Big', tier: 3 })];
-  const near = await new AutoRouter(() => answer(0.5, 0.48) as never).pick(task(), options);
+  const options = [candidate({ model: 's', modelName: 'Small', tier: 2 }), candidate({ model: 'b', modelName: 'Big', tier: 3 })];
+  const near = await new AutoRouter(() => answer(0.5, 0.48) as never).pick(task({ matters: true }), options);
   assert.deepEqual([near.model, near.by], ['b', 'rules']);
   assert.match(near.why, /almost no difference to Codex Small/);
-  const clear = await new AutoRouter(() => answer(0.7, 0.3) as never).pick(task(), options);
+  const clear = await new AutoRouter(() => answer(0.7, 0.3) as never).pick(task({ matters: true }), options);
   assert.deepEqual([clear.model, clear.by], ['s', 'jev']);
 });
 
@@ -136,4 +141,68 @@ test('OpenCode offers Auto Mode only free models with tools, of providers the us
     model('for-everyone', { providerId: 'opencode' }), model('own-zen', { providerId: 'opencode', connected: true, contextLimit: 200_000 }),
   ]).map((m) => m.id);
   assert.deepEqual(ids, ['favourite', 'own-zen', 'plain']);
+});
+
+test('slightly broken JSON is mended, and what is not JSON stays an error', () => {
+  const schema = z.object({ a: z.string(), b: z.array(z.string()).default([]) });
+  const read = (t: string) => readAnswer(t, schema);
+  assert.deepEqual(read('{"a":"Say "hello" to\n--bg: #FFF;","b":["x",],}'), { ok: true, value: { a: 'Say "hello" to\n--bg: #FFF;', b: ['x'] } });
+  assert.deepEqual(read('{"a":"a regex \\d+ and C:\\\\x"}'), { ok: true, value: { a: 'a regex \\d+ and C:\\x', b: [] } });
+  assert.equal(read('{"a": hello').ok, false);
+  assert.equal(read('{"b":["x"]}').ok, false);
+});
+
+test('styles that a browser would ignore are found, valid ones are not', () => {
+  const good = ':root{--bg:#fff;--a:url(data:image/png;base64,AA==)}@media (min-width:1px){.a{color:var(--bg);&:hover{color:red}}}@import "x.css";.b::after{content:"a;b}"}@keyframes k{from{top:0}to{top:1px}} .c{color:var(--js);width:var(--none, 3px)}';
+  assert.deepEqual(cssFaults('a.css', good, "style.setProperty('--js', 1)"), []);
+  const bad = cssFaults('a.css', ':root {\n  --bg #FAF6EF;\n  --ink: #111;\n}\nbody { color: var(--bg); background: var(--ink) }');
+  assert.equal(bad.length, 2);
+  assert.match(bad[0], /line 2: “--bg #FAF6EF”/);
+  assert.match(bad[1], /never set: --bg\./);
+});
+
+test('files that the user named are known; names of tools are not files', () => {
+  assert.deepEqual(namedFiles('In plain Node.js, without Vue.js: split.js exports splitBill(a, b). Then index.html, styles in css/main.css. See https://example.com/x.html and me@site.py. Use "node split.js 100 4", version 1.2.3.'), ['split.js', 'index.html', 'css/main.css']);
+});
+
+test('errors never carry the id of an account', () => {
+  assert.equal(safeDetail("Function 'x': Not found for account 'a1B2c3D4e5F6g7H8i9J0'"), "Function 'x': Not found for account [hidden]");
+  assert.equal(safeDetail('organization org-1234567890abcd has no user interface-elements'), 'organization [hidden] has no user interface-elements');
+});
+
+test('a step that writes tests has to pass them', () => {
+  const there = [{ type: 'file' as const, path: 'split.js' }];
+  const commands = (files: string[], checks: Parameters<typeof withTests>[0] = there) => withTests(checks, files).flatMap((c) => (c.type === 'command' ? [c.command] : []));
+  assert.deepEqual(commands(['split.js', './split.test.js', 'lib\\slug.test.mjs']), ['node --test split.test.js lib/slug.test.mjs']);
+  assert.deepEqual(commands(['cli.py', 'tests/test_cli.py']), ['python -m unittest']);
+  assert.deepEqual(commands(['index.html', 'a b.test.js', '../x.test.js']), []);
+  assert.deepEqual(commands(['split.test.js'], [{ type: 'command', command: 'npm test' }]), ['npm test']);
+  assert.deepEqual(commands(['split.js', 'split.test.js'], [{ type: 'command', command: 'node --test' }]), ['node --test split.test.js'], 'a stray test file of someone else does not count');
+  const npm = (files: string[], plain: boolean) => withTests([{ type: 'command', command: 'npm test' }], files, plain).map((c) => (c.type === 'command' ? c.command : ''));
+  assert.deepEqual(npm(['split.js', 'split.test.js'], true), ['node --test split.test.js'], 'no package.json is needed');
+  assert.deepEqual(npm(['split.js', 'split.test.js'], false), ['npm test'], 'another test program stays');
+  assert.deepEqual(npm(['package.json', 'split.test.js'], true), ['npm test']);
+});
+
+test('tests that cannot fail are found', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'milo-empty-tests-'));
+  try {
+    await writeFile(path.join(root, 'a.test.js'), "const test = require('node:test');\nconst assert = require('node:assert');\ntest('a', () => console.assert(1 === 2, 'x'));");
+    await writeFile(path.join(root, 'b.test.js'), "const assert = require('node:assert');\nassert.equal(1, 1); console.assert(true);");
+    await writeFile(path.join(root, 'c.js'), 'console.assert(1);');
+    assert.deepEqual(await emptyTests(root, ['a.test.js', 'a.test.js', 'b.test.js', 'c.js', 'missing.test.js']), ['a.test.js']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a model that only repeats itself is found', () => {
+  const run = (target: string, name = 'shell') => ({ name, target, status: 'completed' });
+  const times = (n: number, ...some: object[]) => Array.from({ length: n }, () => some).flat();
+  assert.ok(circles(times(4, run('echo ok'))));
+  assert.ok(circles(times(4, run('echo ok'), run('ls'))));
+  assert.ok(!circles(times(3, run('echo ok'))));
+  assert.ok(!circles(times(5, run('node --test'), run('a.js', 'edit'))), 'testing after every change is work');
+  assert.ok(!circles(times(6, { name: 'other', target: '', status: 'completed' })));
+  assert.ok(!circles(['a', 'b', 'c', 'd', 'e'].map((f) => run(f, 'read'))));
 });

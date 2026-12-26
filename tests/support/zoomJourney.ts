@@ -1,3 +1,4 @@
+import { openPage } from './ui';
 import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -55,6 +56,7 @@ export async function zoomJourney(
     await page.keyboard.press('Control+0');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await openPage(page, 'Interface');
     await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
     await expect.poll(zoom).toBe(1.05);
     await page.keyboard.press('Control+=');
