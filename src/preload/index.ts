@@ -27,7 +27,7 @@ const operations: Operation[] = [
   'antigravity.credentials', 'antigravity.inspect',
   'free.view', 'free.plan', 'free.page',
   'voice.view', 'voice.download', 'voice.remove', 'voice.start', 'voice.audio', 'voice.stop',
-  'skills.view', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
+  'skills.chat', 'skills.search', 'skills.fetch', 'skills.use', 'skills.unuse', 'skills.view', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
   'memory.state', 'memory.page', 'memory.configure', 'memory.user', 'memory.project', 'memory.answer', 'memory.saved',
   'team.view', 'team.agents', 'team.start', 'team.tell', 'team.stop', 'team.add', 'team.diff', 'team.dismiss',
   'runtime.get', 'runtime.select', 'antigravity.detect', 'antigravity.state',

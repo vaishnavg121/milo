@@ -11,6 +11,8 @@ export const SKILL_LIMITS = {
   /** Everything a skill brings is read by an agent and costs usage, so a step gets few. */
   perStep: 2,
   perPlan: 8,
+  /** In one conversation in Work mode. */
+  perChat: 3,
 } as const;
 
 /** Where a skill comes from: found online now, approved in an earlier plan, or in a folder of the user's. */
@@ -27,6 +29,10 @@ export type Skill = {
   url: string | null;
   /** How often it was installed, as the directory counts it. */
   installs: number | null;
+  /** Stars of its repository, when Skills Directory lists it. */
+  stars?: number | null;
+  /** What Skills Directory's last security scan of its text gave it, A to F. Null when it is listed and the grade could not be read. */
+  grade?: string | null;
   /** Files that can be run. */
   code: number;
   /** What the user should know before they say yes. */
@@ -46,7 +52,30 @@ export type PlanSkill = Skill & {
 };
 export type SkillText = { name: string; text: string; files: { path: string; size: number; code: boolean }[] };
 export type SkillsView = { folders: { path: string; count: number }[]; skills: (Skill & { on: boolean })[] };
+/** Skills that the user chose for one conversation in Work mode. */
+export type ChatSkill = Skill & { /** Agents get its scripts too. */ scripts: boolean };
+export type ChatSkillsView = {
+  /** Why skills cannot be used here; empty when they can. */
+  blocked: string;
+  on: ChatSkill[];
+  /** The others that Milo has, best fit first. */
+  known: Skill[];
+  /** The one that clearly fits what the user is writing. */
+  fit: string | null;
+  /** General words for the project and the task, to look online with. */
+  words: string;
+};
+/** A skill from the internet, downloaded to be read. No agent has it yet. */
+export type FetchedSkill = { skill: Skill; hash: string; text: SkillText };
 export type SkillOperations = {
+  /** The skills of a conversation, and what fits the message that is being written. Nothing leaves the computer. */
+  'skills.chat': { input: { chatId: string; draft: string }; output: ChatSkillsView };
+  /** Look online. Only these words are sent. */
+  'skills.search': { input: { chatId: string; words: string }; output: { skills: Skill[]; problem: string } };
+  'skills.fetch': { input: { chatId: string; id: string }; output: FetchedSkill };
+  /** The user's yes to one skill for this conversation. `hash` names the files they saw of one from the internet. */
+  'skills.use': { input: { chatId: string; id: string; hash: string | null; scripts: boolean }; output: ChatSkillsView };
+  'skills.unuse': { input: { chatId: string; id: string }; output: ChatSkillsView };
   'skills.view': { input: Record<string, never>; output: SkillsView };
   /** Choose a folder with skills. Null when the user cancelled. */
   'skills.addFolder': { input: Record<string, never>; output: SkillsView | null };

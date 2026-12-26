@@ -20,6 +20,7 @@ import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
 import { PROJECT_CHANGED, type ProjectView } from './ProjectPicker';
 import { PluginControl } from './PluginControl';
+import { SkillControl } from './Skills';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
 const draftChoices = new Map<
@@ -439,6 +440,7 @@ function OpenCodePanel({
       }}
     />
     {(chatId || session?.chatId) && <PluginControl chatId={(chatId || session?.chatId)!} runtime="opencode" disabled={busy || Boolean(running)} />}
+    {chatId && <SkillControl chatId={chatId} draft={prompt} work={interfaceMode === 'work'} disabled={busy || Boolean(running)} />}
     </>
   );
   return (

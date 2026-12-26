@@ -75,6 +75,7 @@ import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory } from './projectMemory';
 import { SkillService } from './skillService';
+import { ChatSkills } from './chatSkills';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
@@ -144,6 +145,7 @@ let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
 let skills: SkillService;
+let chatSkills: ChatSkills;
 let voice: VoiceService;
 let team: TeamService;
 /** What agents of ordinary conversations finished lately, for the popups. */
@@ -980,6 +982,7 @@ async function dispatch(operation: Operation, input: any) {
         } catch {}
       }
       sideChats.forget(input.id);
+      chatSkills.forget(input.id);
       await agents.forgetChat(input.id);
       antigravity.forget(input.id);
       await records.remove(input.id).catch(() => {});
@@ -1156,6 +1159,11 @@ async function dispatch(operation: Operation, input: any) {
     case 'voice.audio': return voice.audio(input.id, input.pcm, input.cut);
     case 'voice.stop': return voice.stop(input.id);
     case 'skills.view': return skills.view();
+    case 'skills.chat': return chatSkills.view(input.chatId, input.draft);
+    case 'skills.search': return chatSkills.search(input.chatId, input.words);
+    case 'skills.fetch': return chatSkills.fetch(input.chatId, input.id);
+    case 'skills.use': return chatSkills.use(input.chatId, input.id, input.hash, input.scripts);
+    case 'skills.unuse': return chatSkills.unuse(input.chatId, input.id);
     case 'skills.addFolder': {
       const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose a folder with skills', properties: ['openDirectory', 'dontAddToRecent'] });
       return chosen.canceled || !chosen.filePaths[0] ? null : skills.addFolder(chosen.filePaths[0]);
@@ -1576,7 +1584,7 @@ if (ownInstance)
       });
       /** Everything an agent has to hear besides the user's message, whichever agent it is. */
       const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string) =>
-        team.remind(chatId, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued), asked));
+        team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued), asked)));
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
         approvals: approvalServer,
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
@@ -1598,7 +1606,7 @@ if (ownInstance)
           const own = await handoffs.recover(chatId, workspaceId, runtime, exclude);
           const main = SideChatService.isSide(repository, chatId) ? await sideChats.again(chatId, workspaceId) : null;
           if (!own && !main) return null;
-          return { text: [own?.text || '[Milo context recovery: this is a new session.]', memory.again(chatId, workspaceId), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
+          return { text: [own?.text || '[Milo context recovery: this is a new session.]', memory.again(chatId, workspaceId), await chatSkills.again(chatId, workspaceId, runtime), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
         unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
         remind,
@@ -1707,6 +1715,14 @@ if (ownInstance)
         root: join(app.getPath('userData'), 'skills'),
         home: process.env.MILO_TEST_DATA ? null : app.getPath('home'),
         fetch: (url, init) => net.fetch(url, init),
+      });
+      chatSkills = new ChatSkills(repository, {
+        skills,
+        place: (chatId, workspaceId) => {
+          if (repository.chat(chatId).interfaceMode !== 'work') return { blocked: 'Skills are for Work mode, where agents build something.' };
+          const root = projectRoot(chatId, workspaceId || workspace.snapshot().activeId || undefined);
+          return root ? { root } : { blocked: 'Choose a project first. Milo puts the skills there for the agent.' };
+        },
       });
       // Tests bring a small download and the words that are heard.
       const voiceTest = process.env.MILO_TEST_DATA && process.env.MILO_TEST_VOICE ? JSON.parse(process.env.MILO_TEST_VOICE) : null;

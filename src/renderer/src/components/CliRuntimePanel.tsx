@@ -15,6 +15,7 @@ import { ConnectionRecovery } from './ConnectionRecovery';
 import { CliConnect } from './CliConnect';
 import { Check, Puzzle, Star } from 'lucide-react';
 import { PluginControl } from './PluginControl';
+import { SkillControl } from './Skills';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { suggestPlugins } from '../../../shared/pluginCatalog';
 import { modelKeys, type RuntimeControl } from './SessionToolbar';
@@ -789,6 +790,7 @@ export function CliRuntimePanel({
             }}
           />
           <PluginControl chatId={control.chatId} runtime={runtime} disabled={busy} />
+          <SkillControl chatId={control.chatId} draft={text} work={(interfaceMode || state?.mode) === 'work'} disabled={busy} />
           <AttachmentTray slot={fileSlot} chatId={control.chatId} onChange={setAttachmentIds} disabled={busy || live} />
           <span className="cli-usage" title="Reported by the runtime for the last turn">
             {usage?.contextWindow && (usage.contextTokens ?? usage.inputTokens) !== null

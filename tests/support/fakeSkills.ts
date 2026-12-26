@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 const sha = (text: string) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');
 export const skillFile = (name: string, about: string, body = '# How\nDo it well.') => `---\nname: ${name}\ndescription: ${about}\n---\n\n${body}\n`;
 
-/** skills.sh and GitHub as Milo reads them: what a search lists, and the files of each repository. */
-export function fakeSkills(found: Record<string, { name: string; source: string; installs?: number }[]>, repos: Record<string, Record<string, string>>) {
+/** skills.sh, Skills Directory and GitHub as Milo reads them: what a search lists, and the files of each repository. */
+export function fakeSkills(found: Record<string, { name: string; source: string; installs?: number }[]>, repos: Record<string, Record<string, string>>, directory: Record<string, { name: string; repository: string; stars?: number; grade?: string | null }[]> = {}) {
   const asked: string[] = [];
   /** Files served differently from how they are listed. */
   const changed = new Map<string, string>();
@@ -12,6 +12,12 @@ export function fakeSkills(found: Record<string, { name: string; source: string;
     asked.push(url);
     const u = new URL(url);
     if (u.host === 'skills.sh') return { status: 200, body: JSON.stringify({ skills: (found[u.searchParams.get('q')!] || []).map((s) => ({ id: `${s.source}/${s.name}`, skillId: s.name, installs: 5000, ...s })) }) };
+    if (u.host === 'www.skillsdirectory.com') {
+      const slug = (s: { name: string; repository: string }) => `${s.repository.split('/')[0]}-${s.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      if (u.pathname === '/api/registry') return { status: 200, body: JSON.stringify({ registry: 'skillsdirectory', version: '1.0.0', skills: (directory[u.searchParams.get('q')!] || []).map(({ grade: _grade, ...s }) => ({ slug: slug(s), description: '', author: s.repository.split('/')[0], stars: 900, verified: false, ...s })) }) };
+      const s = Object.values(directory).flat().find((x) => u.pathname === `/skills/${slug(x)}`);
+      return s ? { status: 200, body: `<html><head><title>${s.name}${s.grade === null ? '' : ` (Grade ${s.grade || 'A'})`} - Claude Skill | Skills Directory</title></head></html>` } : { status: 404, body: '' };
+    }
     const [, a, b, c, ...rest] = u.pathname.split('/').map(decodeURIComponent);
     if (u.host === 'api.github.com') {
       const files = repos[`${b}/${c}`];

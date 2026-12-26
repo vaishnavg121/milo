@@ -24,3 +24,19 @@
   .plan-skills > ul > li, .skill-list > li { grid-template-columns: auto minmax(0, 1fr); }
   .plan-skills > ul > li > button, .skill-actions { grid-column: 2; justify-self: start; }
 }
+
+/* What Skills Directory's scan said. */
+.skill-grade { display: flex; align-items: center; gap: var(--space-1); }
+/* In the message box of Work mode, and its dialog. */
+.composer-skills.has-fit { color: var(--accent-text); }
+.composer-skills span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.chat-skills { display: grid; gap: var(--space-5); min-width: 0; }
+.chat-skills p { margin: 0; color: var(--secondary); }
+.chat-skills section { display: grid; gap: var(--space-2); min-width: 0; }
+.chat-skills h3 { margin: 0; font-size: var(--text-base); }
+.chat-skills .skill-list > li > svg { margin-top: 2px; color: var(--muted); }
+.chat-skills .skill-list > li:first-child { border-top: 0; }
+.chat-skills .skill-actions { flex-wrap: nowrap; }
+.skill-search { display: flex; gap: var(--space-2); }
+.skill-search input { flex: 1; min-width: 0; }
+.skill-answer { display: flex; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-4); }

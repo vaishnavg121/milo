@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Repository } from '../../src/main/database';
 import { closeMilo, environment, miloUnderTest } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { fakeSkills, skillFile } from '../support/fakeSkills';
@@ -18,11 +19,13 @@ async function standIn(app: ElectronApplication) {
     { 'receipt design': [{ name: 'receipt-look', source: 'paper-studio/skills', installs: 48210 }, { name: 'number-care', source: 'ledger/agent-skills', installs: 9120 }] },
     {
       'paper-studio/skills': { 'skills/receipt-look/SKILL.md': skillFile('receipt-look', 'Lay out amounts, totals and small print the way good printed receipts do. Use for bills, invoices and price lists.', '# Align\nRECEIPT GUIDE. Amounts share one right edge.\n\n# Weight\nOnly the total is bold.'), 'skills/receipt-look/reference/type.md': '# Type\nTabular figures.' },
+      'chart-lab/skills': { 'skills/chart-care/SKILL.md': skillFile('chart-care', 'Draw charts that people read at a glance: axes, labels, colour and honest scales.', '# Axes\nCHART GUIDE. Start bars at zero.\n\n# Colour\nOne accent colour, the rest in grey.') },
       'ledger/agent-skills': { 'number-care/SKILL.md': skillFile('number-care', 'Round, split and add money without losing a cent.', 'NUMBER GUIDE. Count in cents.'), 'number-care/scripts/check.js': 'process.exit(0)' },
     },
+    { 'data visualization': [{ name: 'Chart Care', repository: 'chart-lab/skills', stars: 4310 }] },
   );
-  const urls = ['https://skills.sh/api/search?q=receipt%20design&limit=20'];
-  for (const [repo, files] of [['paper-studio/skills', ['skills/receipt-look/SKILL.md', 'skills/receipt-look/reference/type.md']], ['ledger/agent-skills', ['number-care/SKILL.md', 'number-care/scripts/check.js']]] as const)
+  const urls = ['https://skills.sh/api/search?q=receipt%20design&limit=20', 'https://skills.sh/api/search?q=data%20visualization&limit=20', 'https://www.skillsdirectory.com/api/registry?q=data%20visualization&limit=20', 'https://www.skillsdirectory.com/skills/chart-lab-chart-care'];
+  for (const [repo, files] of [['chart-lab/skills', ['skills/chart-care/SKILL.md']], ['paper-studio/skills', ['skills/receipt-look/SKILL.md', 'skills/receipt-look/reference/type.md']], ['ledger/agent-skills', ['number-care/SKILL.md', 'number-care/scripts/check.js']]] as const)
     urls.push(`https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`, ...files.map((f) => `https://raw.githubusercontent.com/${repo}/HEAD/${f}`));
   await app.evaluate(({ net }, known) => {
     const real = net.fetch.bind(net);
@@ -102,7 +105,7 @@ test('skills: found while talking, read and switched in the plan, given to the r
     await page.getByLabel('Settings sections').getByRole('button', { name: 'AI & Agents' }).click();
     await openPage(page, 'Skills');
     const part = page.locator('#skills');
-    await expect(part.getByRole('list', { name: 'Approved in a plan' })).toContainText('receipt-look');
+    await expect(part.getByRole('list', { name: 'Approved by you' })).toContainText('receipt-look');
     await expect(part).not.toContainText('number-care');
     await choose(mine);
     await part.getByRole('button', { name: 'Add a folder' }).click();
@@ -112,7 +115,73 @@ test('skills: found while talking, read and switched in the plan, given to the r
     await part.getByRole('switch', { name: 'Agents may use house-style' }).click();
     await expect(part.getByRole('switch', { name: 'Agents may use house-style' })).not.toBeChecked();
     await part.getByRole('button', { name: 'Remove receipt-look' }).click();
-    await expect(part.getByRole('list', { name: 'Approved in a plan' })).not.toContainText('receipt-look');
+    await expect(part.getByRole('list', { name: 'Approved by you' })).not.toContainText('receipt-look');
+  } finally {
+    await closeMilo(app).catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});
+
+test('skills in Work mode: one that fits is offered, one from the internet is read first, and the agent gets both once', async () => {
+  test.setTimeout(80_000);
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-skills-'));
+  const data = path.join(root, 'data');
+  const project = path.join(root, 'term planner');
+  await mkdir(path.join(project, '.claude/skills/house-forms'), { recursive: true });
+  await mkdir(data, { recursive: true });
+  await writeFile(path.join(project, '.claude/skills/house-forms/SKILL.md'), skillFile('house-forms', 'How our forms check what people enter.', 'FORM GUIDE. Say what is wrong beside the field.'));
+  const repo = new Repository(path.join(data, 'milo.sqlite3'));
+  const { id } = repo.createChat('Marks page');
+  repo.addRuntimeMessage(id, 'user', 'About marks', { runtime: 'codex' });
+  for (const [k, v] of [['runtime', 'codex'], ['activeRuntime', 'codex'], ['mode', 'work'], ['project', { kind: 'folder', path: project }]] as const) repo.saveSetting(`chat.${k}/${id}`, v);
+  repo.close();
+  const fakes = installFakeClis(root);
+  const env = { ...fakeCliEnvironment(environment(data), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1' };
+  const app = await electron.launch({ args: ['.', ...(shots ? ['--force-device-scale-factor=2'] : [])], env });
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
+    await standIn(app);
+    const shot = async (name: string) => void (shots && (await page.waitForTimeout(600), await page.screenshot({ path: path.join(shots, `${name}.png`) })));
+    await page.locator('.sidebar').getByText('Marks page').first().click();
+    const box = page.getByRole('textbox', { name: /draft message/ });
+    await box.fill('Check the forms before people send them, and draw charts of the marks');
+    const button = page.getByRole('button', { name: /^Skills for this conversation/ });
+    await expect(button).toHaveAccessibleName(/0 on\. house-forms fits your message/, { timeout: 10_000 });
+    await shot('skills-work-offer');
+    await button.click();
+    const dialog = page.getByRole('dialog', { name: 'Skills for this conversation' });
+    await expect(dialog.getByLabel('Kind of work')).toHaveValue('data visualization');
+    const online = dialog.getByRole('region', { name: 'From the internet' });
+    await expect(online).toContainText('Found online, chart-lab/skills, 4,310 stars', { timeout: 10_000 });
+    await expect(online).toContainText('Security grade A, by Skills Directory');
+    await shot('skills-work');
+    await dialog.getByRole('button', { name: 'Use house-forms' }).click();
+    await expect(dialog.getByRole('region', { name: 'In use' })).toContainText('house-forms');
+    await online.getByRole('button', { name: 'Read chart-care before you use it' }).click();
+    const reader = page.getByRole('dialog', { name: 'chart-care' });
+    await expect(reader).toContainText('CHART GUIDE. Start bars at zero.');
+    await shot('skills-work-read');
+    await reader.getByRole('button', { name: 'Use it in this conversation' }).click();
+    await expect(dialog.getByRole('region', { name: 'In use' })).toContainText('chart-care');
+    await shot('skills-work-on');
+    // The draft is untouched, and nothing was sent by choosing.
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveValue(/draw charts of the marks/);
+    await expect(button).toHaveAccessibleName('Skills for this conversation: 2 on');
+    const received = () => { try { return readFileSync(path.join(fakes.codexDir, 'last-input.txt'), 'utf8'); } catch { return ''; } };
+    expect(received()).not.toContain('CHART GUIDE');
+    await page.getByRole('button', { name: /^Send/ }).first().click();
+    await expect.poll(received, { timeout: 20_000 }).toContain('draw charts of the marks');
+    for (const guide of ['FORM GUIDE', 'CHART GUIDE']) expect(received()).toContain(guide);
+    expect(existsSync(path.join(project, '.milo/skills/chart-care/SKILL.md'))).toBe(true);
+    // The conversation shows the user's own words only.
+    await expect(page.locator('.message').filter({ hasText: 'CHART GUIDE' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Send/ }).first()).toBeVisible({ timeout: 20_000 });
+    await box.fill('And now the second page');
+    await page.getByRole('button', { name: /^Send/ }).first().click();
+    await expect.poll(received, { timeout: 20_000 }).toContain('And now the second page');
+    expect(received()).not.toContain('CHART GUIDE');
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
