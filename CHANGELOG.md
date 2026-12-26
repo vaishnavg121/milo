@@ -18,6 +18,8 @@
 - Set how much of your weekly plan a project may use (15% per service at first). Milo asks before it goes over, and can go on with free models instead.
 - Build several steps at the same time: up to three agents work on separate files, each in a copy of the project, and Milo joins and tests their work.
 - Watch every agent live on its own card: what it does this moment, its files, model, cost and time. Tell one something, pause its step, change its model or take it over, while the others go on.
+- Let free models work in a copy of a project too, so they can build beside the others. Bringing the parts together goes to a stronger model.
+- Count Codex's tokens once. A long conversation with the primary agent showed far too many.
 - See a popup when a step starts, finishes or needs you, wherever you are in Milo.
 - Sign in to services that a project needs, such as Supabase, in Milo's browser whenever it suits you. Only the step that needs it waits.
 - Ask several agents at once in any conversation: "@Codex fix the header. @Claude write its tests." In Chat they read and answer. In Work each one changes its own copy of the project, and you look at the changes and add them with one click.
@@ -25,7 +27,7 @@
 - Show the project's page in Milo's own browser as soon as there is one, and bring it up to date after each step.
 - Keep the page that agents build in a browser session of its own: it never sees the sites you are signed in to.
 - Save each finished step in the project's Git history, on this computer only and under your name. In a project that already has a history, Milo works on a branch of its own, and it leaves Git alone while you have changes of your own there.
-- Let each project remember what agents learned: key facts, where the work stands, what worked and what did not. Agents add short lines when they learn something, Auto Mode adds the result of each run, and the next conversation starts with them, whichever agent it uses. An agent that wants a lasting rule asks you first. See, forget or switch it off under Settings > Workspace.
+- Let each project remember what agents learned: key facts, where the work stands, what worked and what did not. Agents add short lines when they learn something, Auto Mode adds its results after every step, and the next conversation starts with them, whichever agent it uses. An agent that wants a lasting rule asks you first. See, forget or switch it off under Settings > Workspace.
 - Give your project notes to every agent of Auto Mode, also to those that work in a copy of the project and to OpenCode. They did not get them before.
 - Use free models only, if you like: OpenCode's free models can then lead a project too. No Codex or Claude plan is used.
 - See every source of free models in one place, under Settings > AI & Agents > Free models: what each one allows, what it does with your text, and how to connect it.

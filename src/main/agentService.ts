@@ -27,6 +27,7 @@ import { redactArgs, redactPluginText, type PluginService } from './pluginServic
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
 import { launchNativeAuth } from './nativeAuth';
 import { relativePath } from '../shared/validation';
+import { PROJECT_HOME } from './conversationProjects';
 import type { WorkspaceService } from './workspace';
 import type { Repository } from './database';
 import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
@@ -617,9 +618,11 @@ export class AgentService {
     );
     if (requestedProjectId) {
       const project = this.repo.project(requestedProjectId);
+      // An agent beside others works in a copy of the project, which Milo made and noted for this conversation.
+      const home = input.chatId ? this.repo.setting<string | null>(PROJECT_HOME(input.chatId), null) : null;
       if (
         project.directory &&
-        path.resolve(project.directory).toLowerCase() !== directory.toLowerCase()
+        ![directory, home].some((d) => d && path.resolve(project.directory!).toLowerCase() === path.resolve(d).toLowerCase())
       )
         throw new Error(
           'The selected Milo project points to another directory. Select matching project context.',

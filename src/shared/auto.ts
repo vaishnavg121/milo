@@ -293,6 +293,15 @@ export function planRounds(steps: { after?: number[] | null }[], agents: number)
   }
   return { rounds, together };
 }
+/** Whether a step brings together parts that were built apart: two it needs, neither of which needed the other. */
+export function joinsParts(steps: Pick<AutoStep, 'id' | 'after'>[], step: Pick<AutoStep, 'after'>) {
+  const before = (id: string, seen = new Set<string>()): Set<string> => {
+    for (const a of steps.find((s) => s.id === id)?.after || []) if (!seen.has(a)) before(a, seen.add(a));
+    return seen;
+  };
+  const needs = (step.after || []).map((id) => ({ id, all: before(id) }));
+  return needs.some((a, i) => needs.slice(i + 1).some((b) => !a.all.has(b.id) && !b.all.has(a.id)));
+}
 /** The usual allowance; the user can change it before the start and while it runs. */
 export const AUTO_BUDGET = 15;
 /** A file the user gave, as a copy in the project folder, where every agent can read it. */
