@@ -32,6 +32,13 @@ test('what one agent learns reaches the next one, also in a copy of the project,
   const first = chat('Pick a database', 'codex', 'chat');
   const second = chat('Add marks', 'claude-code', 'work');
   const plain = chat('No project here', 'codex', 'chat', false);
+  // Left unfinished yesterday.
+  const shop = chat('Unfinished shop', 'codex', 'work');
+  repo.addRuntimeMessage(shop, 'assistant', 'Which look?', { runtime: 'codex' });
+  repo.db.prepare('UPDATE messages SET content=? WHERE chatId=?  AND role=?').run('Build a shop with an invoice page.', shop, 'user');
+  repo.addRuntimeMessage(shop, 'user', 'No, prices are without tax. I don’t want a sidebar.', { runtime: 'codex' });
+  repo.addRuntimeMessage(shop, 'assistant', 'The list works.', { runtime: 'codex', toolEvents: [{ id: 'p', name: 'Plan', status: 'completed', target: '', detail: '', kind: 'plan', steps: [{ text: 'List the orders', status: 'completed' }, { text: 'Print the invoice', status: 'pending' }] }] as never });
+  repo.db.prepare('UPDATE messages SET createdAt=? WHERE chatId=?').run(new Date(Date.now() - 86_400_000).toISOString(), shop);
   repo.close();
   const fakes = installFakeClis(root);
   writeFileSync(path.join(fakes.claudeDir, 'claude-state.json'), JSON.stringify({ loggedIn: true, log: [] }));
@@ -140,6 +147,40 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     await call('cliRuntime.send', { runtime: 'codex', chatId: third, text: 'THIRD: which database did we take?' });
     await expect.poll(() => received(fakes.codexDir), { timeout: 15_000 }).toContain('THIRD:');
     for (const s of ['We took SQLite, because it needs no server.', '[Milo notebook:', 'notebook.md']) expect(received(fakes.codexDir)).toContain(s);
+
+    // The record of a conversation, unfinished work after a while, and a recipe.
+    await page.getByRole('button', { name: 'Home', exact: true }).or(page.locator('.sidebar').getByText('No project here')).first().click();
+    await open('Unfinished shop');
+    const back = page.getByRole('region', { name: 'Unfinished work' });
+    await expect(back).toContainText('Print the invoice', { timeout: 15_000 });
+    if (shots) await page.screenshot({ path: path.join(shots, 'unfinished.png') });
+    await back.getByRole('button', { name: 'Go on with it' }).click();
+    await expect(back).toHaveCount(0);
+    await expect(page.locator('textarea').first()).toHaveValue(/Go on with what is still open here:\n- Print the invoice/);
+    const menu = async (item: string) => {
+      await page.getByRole('button', { name: 'Chat actions' }).click();
+      await page.getByRole('menuitem', { name: item }).click();
+    };
+    await menu('Decisions and open work');
+    const record = page.getByRole('dialog', { name: 'Decisions and open work' });
+    await expect(record.getByRole('region', { name: 'You corrected' })).toContainText('No, prices are without tax.');
+    await expect(record.getByRole('region', { name: 'Turned down, or did not work' })).toContainText('I don’t want a sidebar.');
+    await record.getByLabel('New line').fill('Ask the client about colours');
+    await record.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(record.getByRole('region', { name: 'Still open' })).toContainText('Ask the client about colours');
+    if (shots) await page.screenshot({ path: path.join(shots, 'record.png') });
+    await record.getByRole('button', { name: 'Done: Print the invoice' }).click();
+    await expect(record.getByRole('region', { name: 'Still open' })).not.toContainText('Print the invoice');
+    await record.getByRole('button', { name: 'Close dialog' }).click();
+    await menu('Keep as a recipe');
+    await expect.poll(async () => (await call('recipe.list', undefined)).length).toBe(1);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await nav.getByRole('button', { name: 'Memory', exact: true }).click();
+    if (shots) await page.screenshot({ path: path.join(shots, 'memory-with-recipes.png') });
+    await content.locator('#memory-recipes .page-row').click();
+    await content.locator('#memory-recipes summary').filter({ hasText: 'Unfinished shop' }).click();
+    await expect(content.getByLabel('How it is made')).toHaveValue(/Goal:\n- Build a shop[\s\S]*No, prices are without tax\./);
+    if (shots) await page.screenshot({ path: path.join(shots, 'recipe.png') });
   } finally {
     await closeMilo(app);
     await rm(root, { recursive: true, force: true }).catch(() => {});

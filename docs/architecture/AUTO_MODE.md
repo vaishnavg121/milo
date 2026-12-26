@@ -102,6 +102,14 @@ Compared on made-up conversations of 12, 60 and 240 turns (2026-12-26, two sets 
 
 What still gets lost: something only an agent mentioned, when the message uses other words for it. The search compares words, not meanings. The agent can then only find it in the record.
 
+### The record of a conversation
+
+`src/main/chatRecord.ts` keeps lines of four kinds for each conversation (table `notebook_points`): corrected, decided, turned down or failed, and still open. Most come from Milo's own records: the user's corrections and refusals by their wording, answered questions, plan steps that are not done, commands that failed and did not pass later, and an answer that ended early. Agents add to it with `decided`, `rejected`, `failed`, `open`, `done` and `outdated` in the hidden block. An agent can close only lines that agents or the current state made, never the user's own words. Every handoff carries the record, and only lines whose message goes along in a custom one. After two hours away, or after Milo was closed, the conversation shows its open lines once. A new conversation that is asked to go on gets the open lines of the project's others.
+
+### Recipes
+
+`src/main/recipes.ts` writes down how something was made, when the user asks for it: from Milo's own records at once, and in the words of the agent that made it with the user's next message, so it costs no extra turn. An agent gets one recipe at most with a message, once, when most words of its title or several of its goal are in what the user asks. Recipes of a project that keeps to itself stay there. What the user changed is never overwritten.
+
 ## Who decides what
 
 - **Jev** (`autoRouter.ts`) chooses among options that Milo lists and says whether a question truly needs the user. It gets no account names, only "Account 1". Without a key, an answer or a clear preference, fixed rules choose.

@@ -87,6 +87,8 @@ export type ContextCheckpoint = {
   recent: { id: string; role: string; runtime: string | null; model: string | null; at: string; text: string; form: 'verbatim' | 'shortened'; n?: number; line?: number }[];
   /** Earlier user requests, first line only, when the full messages did not fit. */
   earlier: string[];
+  /** What was corrected, turned down, decided and left open, as Milo keeps it for the conversation. */
+  ledger?: string[];
   /** Notebook: one short note for each turn instead of its messages, and how many older ones are left out. */
   notes?: { lines: string[]; left: number };
   /** The whole conversation in a file the destination may read (never the parts the user left out). */

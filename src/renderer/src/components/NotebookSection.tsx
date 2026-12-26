@@ -2,6 +2,7 @@ import { Pin, PinOff, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { NotebookChange, NotebookConversation, NotebookNote, NotebookPage } from '../../../shared/notebook';
 import { request, useMilo } from '../state';
+import { ChatRecord } from './ChatRecord';
 import { MemoryLine } from './MemorySettings';
 import { Button } from './ui';
 
@@ -55,6 +56,10 @@ function Conversation({ c, keep }: { c: NotebookConversation; keep: (out: boolea
             <input type="checkbox" checked={!c.out} onChange={(e) => keep(!e.target.checked)} />
             Agents in other conversations may use it
           </label>
+          <details className="notebook-conversation">
+            <summary>Decisions and open work</summary>
+            <ChatRecord chatId={c.id} />
+          </details>
           <Notes chatId={c.id} />
         </>
       )}

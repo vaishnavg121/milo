@@ -25,6 +25,7 @@ export const settingsRegistry = [
   {section:'models',label:'Performance',keywords:'telemetry metrics statistics outcomes verified tests duration tokens handoff retention export delete privacy',selector:'#performance-management'},
   {section:'workspace',label:'Project intelligence',keywords:'profile languages scripts commands manifest refresh freshness worktree git',selector:'#project-intelligence'},
   {section:'memory',label:'About you',keywords:'memory personal general context profile preferences remember me',selector:'#memory-user'},
+  {section:'memory',label:'Recipes',keywords:'recipe how it was made again similar liked repeat',selector:'#memory-recipes'},
   {section:'memory',label:'Project memory',keywords:'remember agents learned facts failed worked forget rules notes share other projects milo mode',selector:'#memory-projects'},
   {section:'models',label:'Jev decisions',keywords:'jev typesafe vercel gateway api key playground auto mode evaluation decision journal',selector:'#jev-management'},
   {section:'models',label:'Antigravity setup',keywords:'agy executable API key authentication terminal models Google account sign out change login logout',selector:'#antigravity-management'},

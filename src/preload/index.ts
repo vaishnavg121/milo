@@ -30,6 +30,8 @@ const operations: Operation[] = [
   'skills.view', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
   'memory.state', 'memory.page', 'memory.configure', 'memory.user', 'memory.project', 'memory.answer', 'memory.saved',
   'notebook.page', 'notebook.notes', 'notebook.change', 'notebook.keep',
+  'recipe.make', 'recipe.list', 'recipe.change',
+  'record.points', 'record.change', 'record.unfinished', 'record.close',
   'team.view', 'team.agents', 'team.start', 'team.tell', 'team.stop', 'team.add', 'team.diff', 'team.dismiss',
   'runtime.get', 'runtime.select', 'antigravity.detect', 'antigravity.state',
   'antigravity.executable',

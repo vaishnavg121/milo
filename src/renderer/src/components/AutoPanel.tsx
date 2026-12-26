@@ -386,7 +386,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         {side === 'recap' && run.recap && (
           <aside className="auto-side" aria-label="Summary">
             <header><h2>{run.recap.title}</h2><IconButton label="Close summary" onClick={() => setSide(null)}><X size={18} aria-hidden="true" /></IconButton></header>
-            <AutoRecap key={run.recap.full} recap={run.recap} tryIt={tryIt} busy={busy} say={(text) => act(() => request('auto.say', { chatId, text }))} />
+            <AutoRecap key={run.recap.full} chatId={chatId} recap={run.recap} tryIt={tryIt} busy={busy} say={(text) => act(() => request('auto.say', { chatId, text }))} />
           </aside>
         )}
         {side === 'controls' && (

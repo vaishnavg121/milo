@@ -1,19 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { ArrowLeft,
-  MoreHorizontal,
-  Pin,
-  PinOff,
-  Copy,
-  Download,
-  NotebookPen,
-  PenLine,
-  Trash2,
-  Folder,
-  Globe,
-  MessagesSquare,
-  LayoutDashboard,
-  Users,
-} from 'lucide-react';
+import { ArrowLeft, BookMarked, Copy, Download, Folder, Globe, LayoutDashboard, ListChecks, MessagesSquare, MoreHorizontal, NotebookPen, PenLine, Pin, PinOff, Trash2, Users } from 'lucide-react';
 import { useWork } from '../work';
 import { RightDock, type DockTab } from '../components/RightDock';
 import { SideChatPanel, askSideChat } from '../components/SideChatPanel';
@@ -29,6 +15,7 @@ import { AttachmentTray, attachmentsChanged, takesFiles } from '../components/At
 import { AutoTextarea } from '../components/AutoTextarea';
 import { VoiceButton } from '../components/VoiceButton';
 import { MemoryCard } from '../components/MemoryCard';
+import { ChatRecordDialog, UnfinishedCard } from '../components/ChatRecord';
 import { MentionHint, TeamBoard, TeamDialog, useTeam } from '../components/TeamStrip';
 import { readMentions } from '../../../shared/team';
 import { Milo } from '../mascot/Milo';
@@ -64,6 +51,7 @@ export function ChatView({
     [error, setError] = useState(''),
     [menu, setMenu] = useState(false),
     [renaming, setRenaming] = useState(false),
+    [record, setRecord] = useState(false),
     [title, setTitle] = useState(''),
     [busy, setBusy] = useState(false),
     [useAI, setAI] = useState(true),
@@ -378,6 +366,23 @@ export function ChatView({
                         <NotebookPen size={16} aria-hidden="true" /> {agentChat ? 'Write a note' : 'Local notes'}
                       </button>
                     )}
+                    {agentChat && (
+                      <>
+                        <button role="menuitem" onClick={() => { setMenu(false); setRecord(true); }}>
+                          <ListChecks size={16} aria-hidden="true" /> Decisions and open work
+                        </button>
+                        <button
+                          role="menuitem"
+                          title="Milo writes down how this was made and uses it when you ask for something similar"
+                          onClick={() => {
+                            setMenu(false);
+                            void attempt(async () => notify(`Kept as the recipe “${(await request('recipe.make', { chatId: id })).title}”. You find it under Settings, Memory.`));
+                          }}
+                        >
+                          <BookMarked size={16} aria-hidden="true" /> Keep as a recipe
+                        </button>
+                      </>
+                    )}
                     <button
                       role="menuitem"
                       onClick={() => {
@@ -459,6 +464,7 @@ export function ChatView({
           <ChatScope.Provider value={id}>
             <TeamBoard chatId={id} team={team} openChat={opened} />
             <MemoryCard chatId={id} turn={messages.at(-1)?.id || ''} />
+            {!auto.view?.parent && <UnfinishedCard chatId={id} turn={messages.at(-1)?.id || ''} goOn={(go) => setText((now) => (now.trim() ? `${now}\n\n${go}` : go))} showAll={() => setRecord(true)} />}
             <div
               className="team-scope"
               onSubmitCapture={(e) => {
@@ -538,6 +544,7 @@ export function ChatView({
             </div>
           </>
         )}
+        {record && <ChatRecordDialog chatId={id} close={() => setRecord(false)} />}
         {renaming && (
           <Dialog title="Rename conversation" close={() => setRenaming(false)}>
             <form

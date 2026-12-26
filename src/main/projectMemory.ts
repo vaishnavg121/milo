@@ -7,6 +7,7 @@ import { MEMORY_BRIEF, MEMORY_LABEL, USER_BRIEF, memoryLine, type MemoryEntry, t
 import { match, sameMeaning, words } from './memoryMatch';
 import { UserMemory } from './userMemory';
 import type { Notebook } from './notebook';
+import type { Recipes } from './recipes';
 import { checkText, type AutoRun } from '../shared/auto';
 import type { CodingRuntime } from '../shared/antigravity';
 
@@ -34,6 +35,8 @@ export const MEMORY_STEP = 1600;
 /** How an agent's own words would pass for Milo's or for a rule. */
 const PRETENDS = /\[(?:from )?milo\b|<\/?(?:system|user|assistant)\b/i;
 
+/** Words of a lasting wish. */
+const WISH = /\b(?:always|never|from now on|every time|each time|at least|at most|don['’]?t ask|i prefer|remember (?:that|this|to))\b/i;
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const cut = (s: string, most: number) => (s.length <= most ? s : `${s.slice(0, most - 1).replace(/\s+\S*$/, '')}…`);
 const idOf = (kind: string, name: string | undefined, text: string) => createHash('sha256').update(`${kind}:${plain(name || '')}:${plain(text)}`).digest('hex').slice(0, 12);
@@ -55,6 +58,7 @@ export class ProjectMemory {
       file?: (chatId: string, text: string, name?: 'memory' | 'notebook') => Promise<string | null>;
       /** Notes on every answer, and the text of all conversations to search. */
       notebook?: Notebook;
+      recipes?: Recipes;
     },
   ) {
     this.user = new UserMemory(repo, (text, most) => this.clean(text, most), (text) => redactSecrets(text, deps.redact).text);
@@ -96,6 +100,12 @@ export class ProjectMemory {
   }
 
   // ---------- what the user sees ----------
+
+  /** By the id of a project. */
+  apart(project: string) {
+    const root = this.roots().get(project);
+    return Boolean(root && this.read(root).apart);
+  }
 
   viewOf(chatId: string): MemoryView {
     const root = this.deps.root(chatId);
@@ -229,7 +239,7 @@ export class ProjectMemory {
       ...(state ? [{ kind: 'state' as const, text: `“${cut(title, 60)}”: ${state}` }] : []),
       ...some('decided', report?.decided),
       ...some('worked', report?.worked),
-      ...some('failed', report?.failed),
+      ...some('failed', [...(report?.failed || []), ...(report?.rejected || []).map((r) => `Turned down: ${r}`)]),
     ], report?.outdated);
     // Milo's own line about changed files is no news to the user.
     if (report && saved.added.length) this.repo.saveSetting(`project.memory.saved/${chatId}`, saved);
@@ -381,6 +391,18 @@ export class ProjectMemory {
 
   /** Older parts of the project's conversations that fit the message, and at the start the file with all notes. */
   private async lookUp(chatId: string, runtime: CodingRuntime, place: string, asked: string, first: boolean, given: string[], files: string[]): Promise<string> {
+    return [this.recipe(chatId, place, asked, given), await this.fromNotebook(chatId, runtime, place, asked, first, given, files)].filter(Boolean).join('\n\n');
+  }
+  private recipe(chatId: string, place: string, asked: string, given: string[]) {
+    if (!this.lead(chatId) || this.repo.setting(`sidechat.parent/${chatId}`, null)) return '';
+    // The primary agent of Milo mode is asked in Milo's words, so what the user said there counts.
+    const main = this.repo.setting<string | null>(`auto.parent/${chatId}`, null);
+    const said = main ? this.repo.chat(main).messages.filter((m) => m.role === 'user').slice(-1).map((m) => m.content).join('\n') : asked;
+    const found = this.deps.recipes?.fit(said, place, given);
+    if (found) given.push(found.id);
+    return found?.text || '';
+  }
+  private async fromNotebook(chatId: string, runtime: CodingRuntime, place: string, asked: string, first: boolean, given: string[], files: string[]): Promise<string> {
     const book = this.deps.notebook;
     if (!book || !this.lead(chatId)) return '';
     const main = this.repo.setting<string | null>(`auto.parent/${chatId}`, null) || this.repo.setting<string | null>(`team.parent/${chatId}`, null) || this.repo.setting<string | null>(`sidechat.parent/${chatId}`, null) || chatId;
@@ -438,6 +460,11 @@ export class ProjectMemory {
         await this.lookUp(chatId, runtime, place, asked, false, given, files),
       ].filter(Boolean).join('\n\n');
     }
+    // Asked for once, and only of an agent that was told about the block before.
+    const recipe = sent && this.reports(chatId) ? this.deps.recipes?.ask(chatId) : null;
+    // Lasting wishes and corrections said in passing are what agents forget to report.
+    const wish = sent && !recipe && this.reports(chatId) && (root || this.user.enabled()) && WISH.test(asked) ? '[Milo: if the user states a lasting wish or corrects something here, report it in the milo-memory block.]' : '';
+    text = [text, recipe?.text, wish].filter(Boolean).join('\n\n');
     if (!text) return known;
     return {
       text: [known?.text, text].filter(Boolean).join('\n\n'),
@@ -445,7 +472,10 @@ export class ProjectMemory {
       delivered: () => {
         known?.delivered();
         this.repo.saveSetting(key, { place, user, given: given.slice(-300) } satisfies Sent);
-        this.count(root, given.filter((id) => !sent?.given.includes(id)));
+        const fresh = given.filter((id) => !sent?.given.includes(id));
+        this.count(root, fresh);
+        for (const id of fresh) if (id.startsWith('r:')) this.deps.recipes?.used(id);
+        recipe?.delivered();
       },
     };
   }

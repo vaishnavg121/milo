@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ABOUT_MOST, MEMORY_LABEL, memoryLine, type MemoryKind, type MemoryPage, type MemoryProposal, type ProjectMemoryChange, type UserMemoryChange } from '../../../shared/projectMemory';
 import { request, useMilo } from '../state';
 import { NotebookSection } from './NotebookSection';
+import { RecipesSection } from './RecipesSection';
 import { Button } from './ui';
 import { SettingsGroup, SettingsRow } from './SettingsControls';
 
@@ -142,6 +143,7 @@ export function MemorySettings() {
           <Add label="New line about you" placeholder="For example: my weeks start on Monday" button="Add" max={400} add={(text) => user({ action: 'add', text })} />
         </div>
       </SettingsGroup>
+      <RecipesSection />
       <h3 className="page-list-title" id="memory-projects" tabIndex={-1}>Projects</h3>
       <SettingsRow title="Remember what agents learn" description="Key facts, where the work stands, what worked and what failed. Kept on this computer.">
         <input role="switch" type="checkbox" aria-label="Remember what agents learn about projects" checked={page.enabled} onChange={(e) => void act(request('memory.configure', { enabled: e.target.checked }))} />

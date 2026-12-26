@@ -96,7 +96,7 @@ export type HandoffDeps = {
   /** Documents attached in the conversation: their text, and read-only copies of PDFs and images. */
   documents?: (messages: { contextRefs?: unknown }[], budget: number) => Promise<{ block: string; files: string[]; refs?: { name: string }[] }>;
   /** One conversation as short notes, in at most so many characters. */
-  notebook?: { shortly: (chatId: string, most: number, since: string | null) => { lines: string[]; left: number } };
+  notebook?: { shortly: (chatId: string, most: number, since: string | null) => { lines: string[]; left: number }; sync?: (chatId: string) => void; record?: { lines: (chatId: string, o: { most: number; of?: Set<string>; since?: string | null; without?: string[] }) => string[] } };
   /** v0.10.3: local handoff metrics. */
   metrics?: (m: Omit<HandoffMetric, 'status' | 'deliveredAfterMs' | 'firstTurn'>) => void;
 };
@@ -138,6 +138,8 @@ function shorten(role: string, text: string, keep: 'line' | 'paragraph' = 'line'
   const results = [...new Set(evidenceLines(t))].filter((l) => !first.includes(l) && !end.includes(l)).slice(0, 5);
   return { text: `${first}${end ? `\n[…]\n${end}` : ''}${results.length ? `\nReported: ${results.join(' | ')}` : ''} [shortened; full text stays in Milo]`, changed: true };
 }
+/** Where the user says that something is wrong or should be otherwise. */
+export const userCorrections = (text: string) => text.split(/(?<=[.!?])\s+|\r?\n/).map((s) => s.trim()).filter((s) => s.length > 12 && s.length <= 300 && !/\?$/.test(s) && CORRECTION.test(s));
 /** Something the user stated about their project, as opposed to a request or a question. */
 const STATED = /\b(?:is|are|was|were|has|have|had|will|cannot|can't|isn't|aren't|means?|starts?|ends?|costs?|belongs?|needs?|expects?|wants?|uses?)\b/i;
 const SUBJECT = /^(?:our|my|the|we|i|it|they|this|that|these|those|there|he|she|every|each|all|some|most|people|users?|customers?|clients?)\s+(?!looks? good|works?\b)/i;
@@ -495,6 +497,12 @@ export class HandoffService {
       redactions: 0,
       warnings,
     };
+    // What was decided, turned down and left open, beyond what already stands above in the user's words.
+    if (has('checkpoint') && !extra.side) {
+      this.deps.notebook?.sync?.(chatId);
+      const lines = this.deps.notebook?.record?.lines(chatId, { most: brief ? 2200 : 5000, since, without: [...constraints, ...decisions], ...(picked ? { of: new Set(messages.map((m) => m.id)) } : {}) }).map(clean);
+      if (lines?.length) checkpoint.ledger = lines;
+    }
     const compression = checkpoint.compression;
     const recent: ContextCheckpoint['recent'] = [];
     const bare = brief && has('history') ? HandoffService.render(checkpoint) : '';
@@ -633,6 +641,7 @@ export class HandoffService {
     if (c.unlisted) lines.push(`- (${c.unlisted} more ${c.record ? `are listed at the start of the conversation record: read them there before you start` : 'did not fit; ask the user if you are unsure'})`);
     if (c.projectNotes?.length) lines.push('', '## The user’s notes for this project (binding in every conversation here)', ...c.projectNotes.map((n) => `- ${n}`));
     if (c.decisions?.length) lines.push('', '## Decisions the user made when an agent asked (binding)', ...c.decisions.flatMap((d) => d.split('\n').map((l) => `- ${l}`)));
+    if (c.ledger?.length) lines.push('', '## The record of this conversation', ...c.ledger);
     if (c.plan?.length) lines.push('', '## Latest plan (as the agent reported it)', ...c.plan.map((s) => `- [${s.status === 'completed' ? 'x' : s.status === 'in_progress' ? '~' : ' '}] ${s.text}`));
     if (c.git) {
       lines.push('', `## Project state (checked just now)`, `Branch: ${c.git.branch || 'unknown'}. Last commit: ${c.git.head || 'unknown'}.`);

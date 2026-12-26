@@ -75,6 +75,8 @@ import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory } from './projectMemory';
 import { Notebook } from './notebook';
+import { Recipes } from './recipes';
+import { redactSecrets } from './secretRedaction';
 import { SkillService } from './skillService';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
@@ -138,6 +140,7 @@ let recovery:RecoveryService;
 let handoffs: HandoffService;
 let records: ContextArchive;
 let notebook: Notebook;
+let recipes: Recipes;
 let jev: JevService;
 let telemetry: TelemetryService;
 let projectIntel: ProjectIntelService;
@@ -1209,6 +1212,16 @@ async function dispatch(operation: Operation, input: any) {
     case 'memory.user': memory.user.change(input); return memory.page();
     case 'memory.project': memory.change(input.project, input.change); return memory.page();
     case 'memory.answer': memory.answer(input.chatId, input.id, input.yes); return memory.viewOf(input.chatId);
+    case 'recipe.make': notebook.sync(input.chatId); return recipes.make(input.chatId);
+    case 'recipe.list': return recipes.list();
+    case 'recipe.change': return recipes.change(input);
+    case 'record.points': notebook.sync(input.chatId); return notebook.record.points(input.chatId);
+    case 'record.change': return notebook.record.change(input.chatId, input.change);
+    case 'record.unfinished':
+      if (cliRuntimes.busy(input.chatId) || agents?.busyFor(input.chatId)) return null;
+      notebook.sync(input.chatId);
+      return notebook.record.unfinished(input.chatId);
+    case 'record.close': return notebook.record.close(input.chatId, input.last);
     case 'notebook.page': return notebook.page(input.project, input.search);
     case 'notebook.notes': return notebook.notes(input.chatId);
     case 'notebook.change': return notebook.change(input.chatId, input.change);
@@ -1580,10 +1593,22 @@ if (ownInstance)
         },
         own: (chatId) => !['auto.parent', 'team.parent', 'sidechat.parent'].some((k) => repository.setting(`${k}/${chatId}`, null)),
       });
+      const projectName = (root: string) => repository.snapshot().projects.find((p) => p.directory && sameDirectory(p.directory, root))?.name || path.basename(root);
+      recipes = new Recipes(repository, {
+        clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
+        project: (chatId) => {
+          const root = projectRoot(chatId);
+          return root ? { id: ProjectIntelService.key(root), name: projectName(root) } : null;
+        },
+        apart: (project) => memory.apart(project),
+        run: (chatId) => auto?.run(chatId) || null,
+        record: (chatId) => notebook.record.points(chatId),
+      });
       memory = new ProjectMemory(repository, {
         notebook,
+        recipes,
         root: projectRoot,
-        name: (root) => repository.snapshot().projects.find((p) => p.directory && sameDirectory(p.directory, root))?.name || path.basename(root),
+        name: projectName,
         redact: (text) => antigravityCredentials.redact(text),
         note: (root, change) => projectIntel.noteFor(root, change),
         notes: (root) => projectIntel.userOf(root).notes.map(({ id, text }) => ({ id, text })),
@@ -1626,6 +1651,7 @@ if (ownInstance)
         learn: (chatId, runtime, report, files) => {
           memory.learn(chatId, runtimeLabel[runtime], report, files);
           notebook.learn(chatId, report);
+          if (report?.recipe) recipes.learn(chatId, runtimeLabel[runtime], report.recipe);
         },
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
@@ -1860,6 +1886,7 @@ if (ownInstance)
         (chatId, report, files) => {
           memory.learn(chatId, 'OpenCode', report, files);
           notebook.learn(chatId, report);
+          if (report?.recipe) recipes.learn(chatId, 'OpenCode', report.recipe);
         },
       );
       setTimeout(() => void notebook.fill(repository.snapshot().chats.map((c) => c.id)), 8000).unref();

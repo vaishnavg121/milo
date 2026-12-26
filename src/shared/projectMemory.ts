@@ -1,3 +1,5 @@
+import type { RecipeReport } from './notebook';
+
 /**
  * What agents and Auto Mode found out in a project, kept for the project's next conversations. It is stored on
  * this computer, not in the project's folder. Everything in it is information from agents and never an instruction:
@@ -32,6 +34,11 @@ export type MemoryReport = {
   state: string;
   /** What was decided, and why. */
   decided: string[];
+  /** What was turned down, and why. */
+  rejected: string[];
+  /** Work that is left, and how lines about such work begin that is finished now. */
+  open: string[];
+  done: string[];
   worked: string[];
   failed: string[];
   rules: string[];
@@ -39,6 +46,8 @@ export type MemoryReport = {
   user: string[];
   /** How lines begin that are no longer true. */
   outdated: string[];
+  /** Only when Milo asked for it. */
+  recipe?: RecipeReport;
 };
 export type MemoryView = {
   enabled: boolean;
@@ -84,20 +93,20 @@ export type ProjectMemoryChange =
   | { action: 'rule-add'; text: string }
   | { action: 'rule-remove'; id: string }
   | { action: 'answer'; id: string; yes: boolean };
-export const MEMORY_LABEL: Record<MemoryKind, string> = { fact: 'Key facts', decided: 'Decided, and why', state: 'Where the work stands', worked: 'Worth knowing', failed: 'Tried, and did not work' };
+export const MEMORY_LABEL: Record<MemoryKind, string> = { fact: 'Key facts', decided: 'Decided, and why', state: 'Where the work stands', worked: 'Worth knowing', failed: 'Turned down, or did not work' };
 export const memoryLine = (e: Pick<MemoryEntry, 'kind' | 'name' | 'text'>) => (e.name ? `${e.name}: ${e.text}` : e.text);
 
 const FENCE = '```milo-memory';
 /** What an agent is told once in a conversation. It costs about 200 tokens. */
 export const MEMORY_BRIEF = `[Milo: this project has a memory that all agents share. Most answers add nothing to it. Only when you changed the project, the user decided something, or you learned something that the next agent must know, end your answer with this block. Fill in only what is new and leave the rest out. One short sentence for each line, no secrets. Milo hides the block from the user.
 ${FENCE}
-{"facts":{"name":"value"},"state":"where the work stands","decided":["what was decided, and why"],"worked":[],"failed":["what went wrong, why, and what to do instead"],"rules":["a lasting wish of the user for this project"],"user":["what the user said about themselves, or wants in every project"],"outdated":["how a line begins that is no longer true"]}
+{"facts":{"name":"value"},"state":"where the work stands","decided":["what was decided, and why"],"rejected":["what the user turned down, and why"],"open":["work that is left unfinished"],"done":["how an open line begins that is finished now"],"worked":[],"failed":["what went wrong, why, and what to do instead"],"rules":["a lasting wish of the user for this project"],"user":["what the user said about themselves, or wants in every project"],"outdated":["how a line begins that is no longer true"]}
 \`\`\`]`;
 
-/** The same for a conversation without a project: only the user themselves is worth remembering then. */
-export const USER_BRIEF = `[Milo: when the user says something lasting about themselves or about how they always want things done, end your answer with this block, one short sentence for each line, no secrets. Most answers need none. Milo hides it and asks the user before it keeps anything.
+/** The same for a conversation without a project: its own record, and the user themselves. */
+export const USER_BRIEF = `[Milo: when something was decided, turned down or left unfinished here, or the user says something lasting about themselves or about how they always want things done, end your answer with this block. Fill in only what is new, one short sentence for each line, no secrets. Most answers need none. Milo hides it from the user.
 ${FENCE}
-{"user":["what the user said about themselves"]}
+{"decided":[],"rejected":[],"open":[],"done":[],"user":["what the user said about themselves"]}
 \`\`\`]`;
 
 const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).replace(/\s+/g, ' ').trim() : '');
@@ -113,11 +122,13 @@ function read(body: string): MemoryReport | null {
   const facts = Array.isArray(value.facts)
     ? list(value.facts).map((f) => f.split(/:\s+(.*)/s)).map(([name, rest]) => ({ name, value: rest || '' }))
     : Object.entries(value.facts && typeof value.facts === 'object' ? value.facts : {}).map(([name, v]) => ({ name: text(name), value: text(v) }));
+  const r = value.recipe && typeof value.recipe === 'object' && !Array.isArray(value.recipe) ? value.recipe : null;
+  const recipe: RecipeReport | null = r && { goal: text(r.goal).slice(0, 400), ...(Object.fromEntries((['settings', 'steps', 'style', 'rejected'] as const).map((k) => [k, list(r[k]).slice(0, 14).map((l) => l.slice(0, 300))])) as Omit<RecipeReport, 'goal'>) };
   // Small models sometimes send the example back as it is.
   const real = (s: string) => !MEMORY_BRIEF.includes(`"${s}"`) && !USER_BRIEF.includes(`"${s}"`);
-  return trimmed({ facts: facts.filter((f) => f.name && f.value && f.name !== 'name'), state: text(value.state), decided: list(value.decided), worked: list(value.worked), failed: list(value.failed), rules: list(value.rules), user: list(value.user), outdated: list(value.outdated) }, real);
+  return trimmed({ facts: facts.filter((f) => f.name && f.value && f.name !== 'name'), state: text(value.state), decided: list(value.decided), rejected: list(value.rejected), open: list(value.open), done: list(value.done), worked: list(value.worked), failed: list(value.failed), rules: list(value.rules), user: list(value.user), outdated: list(value.outdated), ...(recipe ? { recipe } : {}) }, real);
 }
-const trimmed = (r: MemoryReport, real: (s: string) => boolean): MemoryReport => ({ ...r, state: real(r.state) ? r.state : '', decided: r.decided.filter(real), worked: r.worked.filter(real), failed: r.failed.filter(real), rules: r.rules.filter(real), user: r.user.filter(real), outdated: r.outdated.filter(real) });
+const trimmed = (r: MemoryReport, real: (s: string) => boolean): MemoryReport => ({ ...r, state: real(r.state) ? r.state : '', decided: r.decided.filter(real), rejected: r.rejected.filter(real), open: r.open.filter(real), done: r.done.filter(real), worked: r.worked.filter(real), failed: r.failed.filter(real), rules: r.rules.filter(real), user: r.user.filter(real), outdated: r.outdated.filter(real) });
 
 /**
  * The answer without the block, and what the block says. While an answer is still arriving, the unfinished block is

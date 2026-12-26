@@ -6,6 +6,9 @@
 - Start a new conversation in a project and the agent finds what earlier ones said. Milo searches them on your computer, without an agent and without using any of your plan, and adds only what fits your message.
 - Nothing is thrown away: every project has a notebook with a short note on each answer, also for the conversations you already have. Under Settings > Memory you can search it, correct a note, pin one for every agent, or keep a conversation out of it.
 - Agents also note what was decided and why.
+- Every conversation keeps a record of what you corrected, what was decided, what you turned down and what is still open. The next agent gets it, so it does not suggest again what you refused. Open it with "Decisions and open work" in the "…" menu, tick things off, mark a line as no longer true or add your own. Milo writes most of it from its own records, without an agent.
+- Come back to unfinished work: after a while away, a conversation shows what was still open, and "Go on with it" writes the message for you.
+- Keep a recipe of something you liked, with "Keep as a recipe" in the "…" menu or in the summary of Milo mode: the goal, what you corrected, the steps, files and commands. When you ask for something similar, also in another project, the agent gets it. You can read, change and delete recipes under Settings > Memory.
 
 ## 0.11.0-stage-a.20
 
