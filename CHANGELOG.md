@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0-stage-a.20
+
+- Tell Milo about yourself once: write it under Settings > Memory > About you, and every agent knows it, in every project and in conversations without one. Agents can suggest a line about you too, and Milo keeps it only when you say yes.
+- Use what you learned in one project in the next. Name another project, or ask about something that clearly fits, and the agent gets the lines that help. You can keep a project apart from the others.
+- See everything Milo remembers in one place, project by project: your rules and what agents learned. Change, pin or forget each line.
+- Agents get the lines that fit what you ask, however old they are, instead of the same summary every time. When a later message fits something they have not heard, they get that too.
+- Milo remembers far more for each project, up to 310 lines instead of 46, and what was never of use makes room first. Agents can search the rest when they need it.
+- Milo mode saves better lines: what the product does, how to run it, every check, and why something failed. Notes about single steps, which soon were wrong, are left out, and those of your earlier projects are cleaned up.
+
 ## 0.11.0-stage-a.19
 
 - The message box in Milo mode stands in the middle, under Chat, Work and Milo, and stays there when Progress, Controls or Summary opens.
