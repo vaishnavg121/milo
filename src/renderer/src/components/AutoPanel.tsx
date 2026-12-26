@@ -221,7 +221,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       await request('chat.mode', { id: chatId, mode: 'work' });
       window.dispatchEvent(new CustomEvent('milo:interface-mode', { detail: { id: chatId, mode: 'work' } }));
       window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId } }));
-      return request('auto.start', { chatId, statement: value, options: { installs: a.installs, findSkills: a.discuss && a.findSkills, openCode: (a.openCode || freeOnly) && hasOpenCode, discuss: a.discuss, free: freeOnly, git: a.git, budget: freeOnly ? 0 : a.budget, agents: a.together }, attachments: files });
+      return request('auto.start', { chatId, statement: value, options: { installs: a.installs, findSkills: a.discuss && a.findSkills, openCode: (a.openCode || freeOnly) && hasOpenCode, discuss: a.discuss, free: freeOnly, git: a.git, ...(a.git && a.github !== 'off' ? { github: a.github } : {}), budget: freeOnly ? 0 : a.budget, agents: a.together }, attachments: files });
     });
     if (!sent) return;
     setTyping((t) => ({ n: t.n + 1, what: 'send' }));

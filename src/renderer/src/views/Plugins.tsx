@@ -3,6 +3,7 @@ import { CheckCircle2, ExternalLink, FileJson, Play, Plug, RefreshCw, Search, Sh
 import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
 import { Button, Dialog } from '../components/ui';
+import { GitHubView } from '../components/GitHubView';
 import { PLUGIN_CATALOG, catalogCategoryLabel, type CatalogCategory, type CatalogEntry } from '../../../shared/pluginCatalog';
 import {
   PLUGIN_RUNTIMES,
@@ -23,9 +24,10 @@ import {
   type RuntimeSupport,
 } from '../../../shared/plugins';
 
-export type PluginsTab = 'discover' | 'installed' | 'updates' | 'custom' | 'runtimes' | 'diagnostics';
+export type PluginsTab = 'discover' | 'github' | 'installed' | 'updates' | 'custom' | 'runtimes' | 'diagnostics';
 const TABS: [PluginsTab, string][] = [
   ['discover', 'Discover'],
+  ['github', 'GitHub'],
   ['installed', 'Installed'],
   ['updates', 'Updates'],
   ['custom', 'Custom'],
@@ -82,6 +84,7 @@ export function PluginsView({ initialTab, focus }: { initialTab?: PluginsTab; fo
       </nav>
       <div className="plugins-body" role="tabpanel" aria-label={TABS.find(([id]) => id === tab)?.[1]}>
         {tab === 'discover' && <Discover installed={installedIds} add={(entry) => setAdding({ entry, draft: draftFrom(entry, workspace) })} />}
+        {tab === 'github' && <GitHubView />}
         {tab === 'installed' && <Installed plugins={plugins} support={support} reload={load} focus={focus} />}
         {tab === 'updates' && <Updates plugins={plugins} reload={load} />}
         {tab === 'custom' && <Custom open={(draft) => setAdding({ entry: null, draft })} />}

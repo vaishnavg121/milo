@@ -325,6 +325,8 @@ export type AutoOptions = {
   free?: boolean;
   /** Save each finished step in the project's Git history, on this computer only. */
   git?: boolean;
+  /** Put the finished project in a new repository on GitHub, or push it to the one it has. Only with `git`. */
+  github?: import('./github').GitHubVisibility;
   /** Percent of a week's plan this project may use, of each service. Milo asks before it goes over. Missing or 0: no limit. */
   budget?: number;
   /** How many agents may build at the same time. */
@@ -466,6 +468,8 @@ export type AutoRun = {
   polishFailed?: number;
   /** Milo saves steps in Git here; or why it does not. */
   git?: { on: boolean; note: string; branch: string };
+  /** Where Milo put it on GitHub, as the user chose at the start; or why it is not there. */
+  github?: { full: string | null; note: string };
   /** When Milo last took pictures of the page. */
   looked?: string;
   /** What really happened so far, in order: it only grows. Missing in projects of an earlier version. */

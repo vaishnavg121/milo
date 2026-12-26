@@ -1,0 +1,322 @@
+/* GitHub: the bar in the Git tool, the page with repositories, and the questions before something goes there. */
+.github-bar {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+p.github-bar {
+  display: block;
+}
+.github-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.github-line > svg {
+  flex: none;
+}
+.github-line > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+.github-line .hub-link {
+  font-size: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+.github-line small {
+  font-size: var(--text-sm);
+}
+.github-bar .button {
+  flex: none;
+  gap: 6px;
+}
+.github-save,
+.github-token {
+  display: flex;
+  gap: 8px;
+}
+.github-save input,
+.github-token input {
+  flex: 1;
+  min-width: 0;
+}
+.github-bar .muted,
+.github-signin .muted,
+.github-publish .muted {
+  margin: 0;
+}
+
+.github-signin,
+.github-publish {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+.github-signin > p,
+.github-publish > p {
+  margin: 0;
+}
+.github-signin details,
+.github-token {
+  width: 100%;
+}
+.github-signin details[open] {
+  display: grid;
+  gap: 8px;
+}
+.github-signin summary {
+  width: fit-content;
+  color: var(--secondary);
+  cursor: pointer;
+}
+.start-rows .github-signin {
+  padding: 14px 18px;
+}
+.github-publish {
+  justify-items: stretch;
+}
+.github-publish > label:not(.check-row) {
+  display: grid;
+  gap: 5px;
+}
+.github-visibility {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.github-visibility legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.github-visibility label {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 4px 10px;
+  align-content: start;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+.github-visibility label:hover {
+  border-color: var(--border-strong);
+}
+.github-visibility label.is-chosen {
+  border-color: var(--accent-text);
+  background: var(--selected);
+}
+.github-visibility label:has(:focus-visible) {
+  box-shadow: var(--focus);
+}
+.github-visibility input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.github-visibility label > span {
+  grid-column: 2;
+  color: var(--secondary);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.github-private ul {
+  max-height: 220px;
+  margin: 0 0 12px;
+  padding-left: 20px;
+  overflow: auto;
+}
+.github-private code {
+  overflow-wrap: anywhere;
+}
+
+.github-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-width: 1080px;
+  padding: 4px;
+}
+/* As the Git tool beside it. */
+.dock-workspace .github-view {
+  background: var(--surface);
+  padding: 14px;
+  overflow: auto;
+}
+.github-view > * {
+  flex: none;
+}
+.github-view > .button {
+  align-self: center;
+}
+.github-view :is(h2, h3, h4) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.github-view h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.github-title h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.github-title h2 > svg {
+  flex: none;
+  color: var(--muted);
+}
+.github-item > h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.github-view .button {
+  gap: 6px;
+}
+.github-head,
+.github-title,
+.github-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.github-head > :first-child,
+.github-title > :first-child {
+  margin-right: auto;
+}
+.github-tools > .icon-button {
+  margin-left: auto;
+}
+.github-tools > span,
+.github-row > small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.github-about,
+.github-item > p {
+  margin: 0;
+}
+.github-filter {
+  display: flex;
+  gap: 6px;
+}
+.github-filter [aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--accent-text);
+}
+.github-welcome {
+  display: grid;
+  gap: 14px;
+  max-width: 460px;
+  margin: 6vh auto;
+}
+.dock-workspace :is(.github-row, .github-text, .github-comment, .github-file) {
+  background: var(--raised);
+}
+.dock-workspace .github-row:hover {
+  background: color-mix(in srgb, var(--text) 7%, var(--raised));
+}
+.github-empty {
+  padding: 28px 0;
+  text-align: center;
+}
+.github-list {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.github-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.github-list > li:first-child .github-row {
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+.github-list > li:last-child .github-row {
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+.github-row:hover {
+  background: var(--raised);
+}
+.github-row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.github-row > svg {
+  flex: none;
+  color: var(--muted);
+}
+.github-row > span {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.github-row small {
+  font-size: var(--text-sm);
+}
+.github-item {
+  display: grid;
+  gap: 12px;
+}
+.github-text,
+.github-comment {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.github-plain {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.github-file {
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.github-file summary {
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.github-file pre {
+  max-height: 480px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  font: 12px/1.5 var(--font-mono);
+}

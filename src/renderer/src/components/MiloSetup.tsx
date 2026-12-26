@@ -6,18 +6,21 @@ import { request } from '../state';
 import { Milo, useHomeSize } from '../mascot/Milo';
 import { useActor, readTyping, type Short } from '../mascot/reactions';
 import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
+import { GitHubStart, type GitHubChoice } from './GitHubStart';
 import { Button, Dialog } from './ui';
 
 export type { Short };
 export { readTyping };
 
 /** How a project in Milo mode is set up, filled in as last time. */
-export type Answers = { discuss: boolean; free: boolean; openCode: boolean; git: boolean; installs: boolean; findSkills: boolean; budget: number; together: number };
-export const USUAL: Answers = { discuss: true, free: false, openCode: true, git: true, installs: false, findSkills: true, budget: AUTO_BUDGET, together: AUTO_AGENTS };
+export type Answers = { discuss: boolean; free: boolean; openCode: boolean; git: boolean; installs: boolean; findSkills: boolean; budget: number; together: number; github: GitHubChoice };
+export const USUAL: Answers = { discuss: true, free: false, openCode: true, git: true, installs: false, findSkills: true, budget: AUTO_BUDGET, together: AUTO_AGENTS, github: 'off' };
 const KEPT = 'milo-start-answers';
 export function keptAnswers(): Answers {
   try {
     const saved = JSON.parse(localStorage.getItem(KEPT) || 'null');
+    // Public is never the usual answer: it is chosen each time.
+    if (saved && saved.github !== 'private') delete saved.github;
     return saved && typeof saved === 'object' ? { ...USUAL, ...Object.fromEntries(Object.entries(saved).filter(([k, v]) => k in USUAL && typeof v === typeof USUAL[k as keyof Answers])) } : USUAL;
   } catch {
     return USUAL;
@@ -147,11 +150,12 @@ export function SetupDialog({ chatId, a, set, hasOpenCode, close, done }: { chat
                   {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? 'One' : `Up to ${n}`}</option>)}
                 </select>
               </label>
-              <Switch checked={a.git} set={(on) => set({ git: on })} title="Save each step in Git">On this computer only. Nothing is ever pushed.</Switch>
+              <Switch checked={a.git} set={(on) => set({ git: on })} title="Save each step in Git">On this computer.</Switch>
+              <GitHubStart value={a.github} git={a.git} set={(github) => set({ github })} />
               <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on this computer.</Switch>
               {a.discuss && <Switch checked={a.findSkills} set={(on) => set({ findSkills: on })} title="Look online for skills that fit">I search with a few general words and show you what I found in the plan. Agents get it only after your yes.</Switch>}
             </div>
-            <p className="auto-quiet">Agents never delete files, push to Git or use paid extras.</p>
+            <p className="auto-quiet">Agents never delete files, push to GitHub or use paid extras.</p>
           </details>
         </div>
         <footer>
