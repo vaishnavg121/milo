@@ -20,13 +20,15 @@ export function partsOf(text: string): Part[] {
 
 const tokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 /** A row is in the product when this share of it stands together there. Rare words count more than those of every row. */
-const TOGETHER = 0.8;
+const TOGETHER = 0.85;
 /** An entry may be this much longer in the product than its row, for the names of its fields. */
 const LONGER = 3;
 /** Rows with fewer different words could stand anywhere. */
 const ROW_WORDS = 4;
 /** When the best pages reach this share, the product keeps the rows as they are, and pages can be compared. */
 const COMPARABLE = 0.7;
+/** More rows would keep Milo busy for too long. */
+const MOST_ROWS = 8000;
 
 /** A page counts as there only from this share of its rows on. */
 const SURE = 0.85;
@@ -43,7 +45,7 @@ export type Coverage = {
  * Null when the text says too little to measure.
  */
 export function coverage(source: string, product: string): Coverage | null {
-  const all = tokens(product);
+  const all = tokens(unescaped(product));
   const places = new Map<string, number[]>();
   all.forEach((w, i) => {
     const at = places.get(w);
@@ -55,37 +57,63 @@ export function coverage(source: string, product: string): Coverage | null {
   const total = [...said.values()].reduce((x, y) => x + y, 0);
   const weight = (w: string) => Math.log(1 + total / said.get(w)!) * (w.length === 1 ? 0.5 : 1);
   const sum = (list: string[]) => list.reduce((x, w) => x + weight(w), 0);
-  const found = (row: string[]) => {
+  /** Where the entries of a row may be in the product, each named by the place of its rarest word. */
+  const entries = (row: string[]): number[] => {
     const need = sum(row) * TOGETHER;
     // The rarest words lead to the entry fastest; one of them may be written differently in the product.
     const lead = row.filter((w) => places.has(w)).sort((a, b) => places.get(a)!.length - places.get(b)!.length);
-    if (sum(lead) < need) return false;
+    if (sum(lead) < need) return [];
     const length = row.length * LONGER;
-    return lead.slice(0, 3).some((w) => places.get(w)!.slice(0, 400).some((i) => {
+    const words = new Set(row);
+    const near = (i: number) => {
       // Every stretch of that length around the word.
       const last = new Map<string, number>();
       for (let k = Math.max(0, i - length + 1); k < Math.min(all.length, i + length); k++) {
-        if (!row.includes(all[k])) continue;
+        if (!words.has(all[k])) continue;
         last.set(all[k], k);
         if (k >= i && sum([...last].filter(([, at]) => at > k - length).map(([x]) => x)) >= need) return true;
       }
       return false;
-    }));
+    };
+    for (const w of lead.slice(0, 3)) {
+      const at = places.get(w)!.slice(0, 400).filter(near);
+      if (at.length) return at;
+    }
+    return [];
   };
-  const rows = partsOf(source).map((p) => ({ name: p.name, empty: !p.text.trim(), rows: p.text.split('\n').map((l) => [...new Set(tokens(l))]).filter((r) => r.length >= ROW_WORDS) }));
+  const rows = partsOf(source).map((p) => ({ name: p.name, empty: /^\s*(\(empty\)|\(nothing to read on this page\))?\s*$/.test(p.text), rows: p.text.split('\n').map((l) => [...new Set(tokens(l))]).filter((r) => r.length >= ROW_WORDS) }));
   // A heading that stands on many pages says nothing about one of them.
   const seen = new Map<string, number>();
   for (const p of rows) for (const key of new Set(p.rows.map((r) => r.join(' ')))) seen.set(key, (seen.get(key) || 0) + 1);
   const often = Math.max(2, rows.length * 0.15);
   const told = rows.map((p) => ({ ...p, rows: p.rows.filter((r) => seen.get(r.join(' '))! <= often) }));
-  const measured = told.filter((p) => p.rows.length).map((p) => ({ name: p.name, share: p.rows.filter(found).length / p.rows.length }));
+  const every = told.flatMap((p) => p.rows.map((row) => ({ page: p.name, row })));
+  if (every.length > MOST_ROWS) return { parts: rows.length, missing: [], unsure: rows.map((p) => p.name) };
+  // A row that is printed on four pages has to be there four times: each entry counts for one row, and those with the fewest places choose first.
+  const taken = new Set<number>();
+  const there = new Map<string, number>();
+  const own = new Map<string, number>();
+  const add = (to: Map<string, number>, name: string) => to.set(name, (to.get(name) || 0) + 1);
+  for (const { page, at } of every.map((e) => ({ page: e.page, at: entries(e.row) })).sort((a, b) => a.at.length - b.at.length)) {
+    if (!at.length) continue;
+    add(there, page);
+    const free = at.find((i) => !taken.has(i));
+    if (free === undefined) continue;
+    taken.add(free);
+    add(own, page);
+  }
+  // `share` also counts entries that belong to another page: only what is lost even then is called missing.
+  const measured = told.filter((p) => p.rows.length).map((p) => ({ name: p.name, share: (there.get(p.name) || 0) / p.rows.length, sure: (own.get(p.name) || 0) / p.rows.length }));
   if (!measured.length) return null;
   const best = [...measured].sort((a, b) => b.share - a.share)[Math.floor(measured.length * 0.1)].share;
   const silent = told.filter((p) => !p.rows.length && !p.empty).map((p) => p.name);
   // Nothing of any page: it is not there. Something in between: the product keeps the data in another form.
   if (best < COMPARABLE) return measured.every((p) => p.share < 0.05) && !shares(source, places) ? { parts: rows.length, missing: measured.map((p) => p.name), unsure: silent } : { parts: rows.length, missing: [], unsure: rows.map((p) => p.name) };
-  return { parts: rows.length, missing: measured.filter((p) => p.share < best * 0.5).map((p) => p.name), unsure: [...measured.filter((p) => p.share >= best * 0.5 && p.share < SURE).map((p) => p.name), ...silent] };
+  return { parts: rows.length, missing: measured.filter((p) => p.share < best * 0.5).map((p) => p.name), unsure: [...measured.filter((p) => p.share >= best * 0.5 && p.sure < SURE).map((p) => p.name), ...silent] };
 }
+
+/** A name stored as "Mira\\nHolt" is two words. */
+const unescaped = (code: string) => code.replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\[nrt]/g, ' ');
 
 /** Whether at least some of the source's own words are in the product at all. */
 function shares(source: string, places: Map<string, unknown>) {

@@ -36,6 +36,20 @@ test('Milo measures which pages of a document are in the product', () => {
   assert.equal(coverage('Hello there', 'x'), null);
 });
 
+test('rows printed twice, names with a stored line break and empty sheets are measured right', () => {
+  const page = (n: number, rows: string[]) => `--- Page ${n} of 4 ---\n${rows.join('\n')}`;
+  const line = (r: ReturnType<typeof row>) => `${r.code} ${r.section} ${r.teacher} ${r.room} ${r.days} ${r.hour}`;
+  // Pages 2 and 4 hold the same rows, as catalogues with shared classes do.
+  const pages = [pageRows(1), pageRows(4), pageRows(8), pageRows(4)];
+  const source = pages.map((p, i) => page(i + 1, p.map(line))).join('\n\n');
+  const kept = (list: typeof pages) => `const rows = ${JSON.stringify(list.flat().map((r) => ({ ...r, teacher: r.teacher.replace(' ', '\n') })))};`;
+  assert.deepEqual(coverage(source, kept(pages)), { parts: 4, missing: [], unsure: [] });
+  const lost = coverage(source, kept(pages.slice(0, 3)))!;
+  assert.ok(lost.unsure.length > 0 && [...lost.missing, ...lost.unsure].every((p) => /Page [24]/.test(p)), JSON.stringify(lost));
+  const sheet = `## Sheet: Marks\n\n${pageRows(2).map(line).join('\n')}\n\n## Sheet: Notes\n\n(empty)`;
+  assert.deepEqual(coverage(sheet, JSON.stringify(pageRows(2))), { parts: 2, missing: [], unsure: [] });
+});
+
 test('what an agent only believes does not count as checked', () => {
   const run = { references: [{ name: 'list.pdf', path: 'references/list.pdf', kind: 'pdf', text: 'references/list.pdf.md' }], sourceUse: { 'references/list.pdf': 'all' } } as unknown as AutoRun;
   const good = { 'references/list.pdf': { parts: 12, missing: [], unsure: [] } };
