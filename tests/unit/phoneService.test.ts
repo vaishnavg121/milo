@@ -236,3 +236,15 @@ test('the settings say ready only when Windows lets phones in or one came', asyn
   await until(() => silent.service.view().near.reach === 'unknown');
   silent.service.close();
 });
+
+test('a phone that is connected learns a new relay address at once', async () => {
+  const c = await computer();
+  const p = await paired(c);
+  let known = '';
+  (p.link as any).options.learned = (host: KnownHost) => (known = host.relay);
+  await c.service.configure({ relay: 'https://relay.example' });
+  await until(() => known === 'wss://relay.example');
+  await until(() => p.link.state.at === 'ready');
+  p.link.close();
+  c.service.close();
+});

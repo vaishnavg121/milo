@@ -42,6 +42,10 @@ Windows keeps other devices away from a program in a public network, or when its
 
 "Ready" is shown when nothing stands against it, or once a phone came in this way. If Windows gives no answer, the settings say "Not used yet". Virtual adapters without internet do not count. Not seen: firewalls of other makers, rules that let in only some addresses, and routers that keep devices apart.
 
+## When the computer does not answer
+
+Android 17 lets an app reach the own network only after the user allows it (`ACCESS_LOCAL_NETWORK`). `MiloNetwork.java` asks for that before the first connection. While there is no answer and no relay, the phone looks for the reason every few seconds (`phone/src/network.ts`): the permission, mobile data, a computer on which Milo does not listen, or no answer at all. It says what to do. It only knocks at the addresses of the computer it belongs to.
+
 ## Staying up to date
 
 The phone follows a state (`watch`), and the computer sends only what changed (`phonePatch.ts`). The connection comes back by itself, first at home, then through the relay. While a phone is connected, the computer does not go to sleep by itself.

@@ -4,6 +4,8 @@ import { Connect } from './Connect';
 import { Conversation } from './Conversation';
 import { Home } from './Home';
 import { Laptop } from './Laptop';
+import { useTrouble } from './network';
+import { TroubleHelp } from './Trouble';
 import { look } from './update';
 import { barsFor, leaveApp, onPhoneEvents } from './native';
 
@@ -12,6 +14,7 @@ const HOME: Page = { page: 'home' };
 
 export function App() {
   const { host, adding, link } = usePlace();
+  const trouble = useTrouble();
   const [page, setPage] = useState<Page>(() => (history.state?.page ? (history.state as Page) : HOME));
   const go = (next: Page) => {
     // An open conversation is replaced by the next one, so "back" always leads home.
@@ -59,11 +62,12 @@ export function App() {
       {/* Milo's landscape is drawn here, behind everything. */}
       <div className="milo-scene" aria-hidden="true" />
       {link.at !== 'ready' && (
-        <p className="phone-away" role="status">
+        <div className="phone-away" role="status">
           {link.at === 'connecting' || (link.at === 'away' && link.computer)
             ? `Looking for ${host.name}…`
             : `${host.name} is not reachable. It has to be on, with Milo open.`}
-        </p>
+          {trouble && page.page !== 'chat' && <TroubleHelp trouble={trouble} name={host.name} />}
+        </div>
       )}
       {page.page === 'chat' ? <Conversation key={page.id} id={page.id} open={(id) => go({ page: 'chat', id })} back={back} /> : page.page === 'laptop' ? <Laptop back={back} /> : <Home go={go} />}
     </div>

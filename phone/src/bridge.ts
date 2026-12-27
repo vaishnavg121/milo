@@ -4,6 +4,7 @@ import { base64url, fromBase64url, readInvite, type PairingInvite, type PhoneOpe
 import { newKeys, type Keys } from '../../src/shared/phoneChannel';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
 import { phoneName, vault } from './native';
+import { askForNetwork } from './network';
 
 /**
  * Milo's screens ask `window.milo`, as they do on the computer. Here that is the encrypted connection to the computer,
@@ -52,6 +53,7 @@ async function call(host: KnownHost, code?: string) {
       void vault.set(HOST, JSON.stringify(known));
     },
   });
+  if (host.near.length) void askForNetwork().catch(() => {});
 }
 let started: Promise<void> = Promise.resolve();
 export function start() {

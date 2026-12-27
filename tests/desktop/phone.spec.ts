@@ -324,3 +324,42 @@ test('A newer phone app is found, downloaded and handed to Android', async () =>
     await end(s);
   }
 });
+
+test('A phone that cannot reach the computer says why', async () => {
+  test.setTimeout(90_000);
+  const s = await setup('milo-phone-');
+  const { page, phone, web, faults } = s;
+  const shot = async (name: string) => void (shots && (await phone.screenshot({ path: path.join(shots, `${name}.png`) })));
+  const network = (now: object) => phone.evaluate((text) => localStorage.setItem('milo.network', text), JSON.stringify(now));
+  try {
+    await pairUp(page, phone, web.url, async () => {});
+    await page.getByRole('switch', { name: 'Phone access' }).click();
+    const status = phone.getByRole('status');
+    await expect(status).toContainText('does not answer on this network');
+    await expect(status).toContainText('Private network');
+    await shot('phone-silent');
+    await network({ allowed: false });
+    await expect(status).toContainText('Android does not let Milo reach your Wi-Fi', { timeout: 15_000 });
+    await shot('phone-permission');
+    await status.getByRole('button', { name: 'Allow' }).click();
+    await network({ reach: 'closed' });
+    await expect(status).toContainText('Milo is not answering', { timeout: 15_000 });
+    await page.getByRole('switch', { name: 'Phone access' }).click();
+    await expect(status).toBeHidden({ timeout: 25_000 });
+    // The same help while a phone is being added.
+    await page.getByRole('button', { name: 'Show the code' }).click();
+    const link = await page.evaluate(async () => (await (window as any).milo.invoke('phone.view', undefined)).value.invite.link as string);
+    await page.getByRole('switch', { name: 'Phone access' }).click();
+    const fresh = await (await s.browser.newContext({ viewport: { width: 412, height: 915 } })).newPage();
+    await fresh.goto(web.url);
+    await fresh.evaluate(() => localStorage.setItem('milo.network', JSON.stringify({ vpn: true })));
+    await fresh.getByRole('button', { name: 'Paste the code instead' }).click();
+    await fresh.getByLabel('Code from your computer').fill(link);
+    await fresh.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(fresh.getByText('A VPN is on')).toBeVisible({ timeout: 15_000 });
+    if (shots) await fresh.screenshot({ path: path.join(shots, 'phone-silent-adding.png') });
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});

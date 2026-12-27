@@ -130,7 +130,7 @@ function LetIn({ reach, network, open }: { reach: 'public' | 'blocked' | 'unaske
 function Relay({ url, busy, save }: { url: string; busy: boolean; save: (url: string) => void }) {
   const [text, setText] = useState<string | null>(null);
   return (
-    <SettingsRow title="Relay address" description="Phones learn a new address the next time they connect on the same network.">
+    <SettingsRow title="Relay address" description="Your phone learns a new address as soon as it is on the same network as this computer.">
       <form
         className="phone-relay"
         onSubmit={(e) => {

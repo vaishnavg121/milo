@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, IconButton } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { leave, pair, usePlace } from './bridge';
+import { useTrouble } from './network';
+import { TroubleHelp } from './Trouble';
 
 const WHY = {
   code: 'This code was already used, or its five minutes are over. Show a new one on your computer.',
@@ -15,6 +17,7 @@ const WHY = {
 /** Before there is a computer: how to add this phone to one. */
 export function Connect() {
   const { host, adding, link } = usePlace();
+  const trouble = useTrouble();
   const [way, setWay] = useState<'start' | 'scan' | 'paste'>('start');
   const [text, setText] = useState('');
   const [error, setError] = useState('');
@@ -35,7 +38,8 @@ export function Connect() {
   if (adding && (link.at === 'connecting' || link.at === 'away'))
     return (
       <Welcome move="run" title={`Looking for ${host?.name || 'your computer'}…`}>
-        {link.at === 'away' && (
+        {link.at === 'away' && trouble && <TroubleHelp trouble={trouble} name={host?.name || 'your computer'} />}
+        {link.at === 'away' && !trouble && (
           <p>{host?.relay ? 'It does not answer yet. Keep Milo open there, with phone access on.' : 'It does not answer yet. Keep Milo open there, and connect this phone to the same Wi-Fi.'}</p>
         )}
         <Button onClick={() => void leave()}>Cancel</Button>

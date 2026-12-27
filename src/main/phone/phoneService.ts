@@ -117,6 +117,7 @@ export class PhoneService {
     return { reach: this.deps.windows && windows === undefined ? 'checking' : 'unknown', network: '' };
   }
   async configure(input: { on?: boolean; relay?: string }) {
+    const before = this.relayUrl;
     if (input.relay !== undefined) {
       const url = input.relay.trim() ? relayAddress(input.relay) : '';
       if (url === null) throw new Error('That is not the address of a relay. It starts with https://.');
@@ -125,6 +126,8 @@ export class PhoneService {
     if (input.on !== undefined) this.deps.store.set('phone.on', input.on);
     if (!this.on) this.shut();
     else await this.open();
+    // Phones hear the relay's address as they come in, so those that are here come in again. That takes them a second.
+    if (this.relayUrl !== before) for (const s of [...this.sessions]) if (s.phone) s.end();
     return this.view();
   }
   /** A new QR code. The one before it stops working. */
