@@ -1220,15 +1220,20 @@ async function dispatch(operation: Operation, input: any) {
       repository.saveSetting(`chat.draft/${input.id}`, input.text);
       return true;
     case 'chat.export': {
+      const MARKDOWN_FILE = { name: 'Markdown', extensions: ['md'] };
+      const JSON_FILE = { name: 'JSON', extensions: ['json'] };
       const thread = repository.chat(input.id);
       const target = await dialog.showSaveDialog(mainWindow!, {
         title: 'Export conversation locally',
         defaultPath: `Milo-conversation.${input.format === 'json' ? 'json' : 'md'}`,
+        filters: input.format === 'json' ? [JSON_FILE, MARKDOWN_FILE] : [MARKDOWN_FILE, JSON_FILE],
         properties: ['showOverwriteConfirmation', 'dontAddToRecent'],
       });
       if (target.canceled || !target.filePath) return false;
+      // The type that the user picked in the dialog counts.
+      const format = /\.json$/i.test(target.filePath) ? 'json' : /\.(?:md|markdown)$/i.test(target.filePath) ? 'markdown' : input.format;
       const content =
-        input.format === 'json'
+        format === 'json'
           ? JSON.stringify({ chat: thread.chat, messages: thread.messages }, null, 2)
           : `# ${thread.chat.title}\n\n` +
             thread.messages.map((m) => `## ${m.role}\n\n${m.content}\n`).join('\n');
@@ -1246,11 +1251,13 @@ async function dispatch(operation: Operation, input: any) {
       return repository.updateChat(input);
     case 'chat.remove': {
       const chat = repository.chat(input.id).chat;
+      const learned = memory.countFrom(input.id);
       const result = await dialog.showMessageBox(mainWindow!, {
         type: 'warning',
         title: 'Delete chat?',
         message: `Delete “${chat.title}”?`,
-        detail: 'This permanently removes the local conversation and its saved messages.',
+        detail: `This permanently removes the local conversation and its saved messages.${learned ? ` What agents noted in it for your projects (${learned} ${learned === 1 ? 'line' : 'lines'}) stays in Milo’s memory unless you tick the box. Lines that you pinned or changed stay in any case. You can look at them in Settings > Memory.` : ''}`,
+        ...(learned ? { checkboxLabel: 'Also delete what the memory learned from it' } : {}),
         buttons: ['Keep chat', 'Delete chat'],
         defaultId: 0,
         cancelId: 0,
@@ -1275,8 +1282,13 @@ async function dispatch(operation: Operation, input: any) {
       await records.remove(input.id).catch(() => {});
       notebook.forget(input.id);
       // Other conversations' copies of the notes hold those of this one.
-      await records.dropAll('notebook');
-      return repository.removeChat(input.id);
+      await records.dropAll('notebook', repository);
+      const removed = repository.removeChat(input.id);
+      if (learned && result.checkboxChecked) {
+        memory.forgetFrom(input.id);
+        await memory.revoke();
+      }
+      return removed;
     }
     case 'chat.get':
       return repository.chat(input.id);
@@ -1533,10 +1545,13 @@ async function dispatch(operation: Operation, input: any) {
     case 'project.forChat': return projectView(input.chatId);
     case 'memory.state': return memory.viewOf(input.chatId);
     case 'memory.page': return memory.page();
-    case 'memory.configure': memory.configure(input.enabled); return memory.page();
+    case 'memory.configure': memory.configure(input.enabled); await memory.revoke(); return memory.page();
     case 'memory.user': memory.user.change(input); return memory.page();
     case 'memory.main': memory.main.change(input); return memory.page();
-    case 'memory.project': memory.change(input.project, input.change); return memory.page();
+    case 'memory.project':
+      memory.change(input.project, input.change);
+      if (!['pin', 'answer', 'rule-add', 'rule-remove'].includes(input.change.action)) await memory.revoke();
+      return memory.page();
     case 'memory.answer': memory.answer(input.chatId, input.id, input.yes); return memory.viewOf(input.chatId);
     case 'recipe.make': notebook.sync(input.chatId); return recipes.make(input.chatId);
     case 'recipe.list': return recipes.list();
@@ -1553,9 +1568,12 @@ async function dispatch(operation: Operation, input: any) {
     case 'notebook.change': return notebook.change(input.chatId, input.change);
     case 'notebook.keep':
       notebook.keep(input.chatId, input.out);
-      if (input.out) await records.dropAll('notebook');
+      if (input.out) await records.dropAll('notebook', repository);
       return true;
-    case 'memory.saved': memory.saved(input.chatId, input.action); return memory.viewOf(input.chatId);
+    case 'memory.saved':
+      memory.saved(input.chatId, input.action);
+      if (input.action === 'undo') await memory.revoke();
+      return memory.viewOf(input.chatId);
     case 'project.remember': {
       const project = conversationProjects.get(input.chatId);
       if (project.kind !== 'folder') throw Error('This conversation has no project. Choose one at the top of the conversation first.');
@@ -1960,7 +1978,7 @@ if (ownInstance)
         },
         own: (chatId) => !['auto.parent', 'team.parent', 'sidechat.parent'].some((k) => repository.setting(`${k}/${chatId}`, null)),
       });
-      const projectName = (root: string) => repository.snapshot().projects.find((p) => p.directory && sameDirectory(p.directory, root))?.name || path.basename(root);
+      const projectName = (root: string) => repository.projectFolders().find((p) => sameDirectory(p.directory, root))?.name || path.basename(root);
       recipes = new Recipes(repository, {
         clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
         project: (chatId) => {
@@ -1979,13 +1997,15 @@ if (ownInstance)
         redact: (text) => antigravityCredentials.redact(text),
         note: (root, change) => projectIntel.noteFor(root, change),
         notes: (root) => projectIntel.userOf(root).notes.map(({ id, text }) => ({ id, text })),
-        folders: () => repository.snapshot().projects.flatMap((p) => p.directory || []),
+        folders: () => repository.projectFolders().map((p) => p.directory),
         file: async (chatId, text, name = 'memory') => {
           const file = records.file(chatId, name);
           await records.write(file, text);
           HandoffService.readable(repository, chatId, [file]);
           return file;
         },
+        dropFiles: () => records.dropAll('memory', repository),
+        hasFile: (chatId) => repository.setting<string[]>(`chat.readableFiles/${chatId}`, []).includes(records.file(chatId, 'memory')),
       });
       /** Everything an agent has to hear besides the user's message, whichever agent it is. */
       const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string) =>
@@ -2059,6 +2079,7 @@ if (ownInstance)
           const profile = projectIntel.profile(workspaceId);
           return profile ? { profile, stale: (await projectIntel.freshness(workspaceId, profile)).status !== 'fresh', user: projectIntel.user(workspaceId) } : null;
         },
+        memory: (chatId, workspaceId, runtime) => memory.preview(chatId, workspaceId, runtime),
         projectNotes: (chatId, workspaceId) => {
           const root = projectRoot(chatId, workspaceId);
           return root ? projectIntel.userOf(root).notes.map((n) => n.text) : null;
@@ -2109,7 +2130,7 @@ if (ownInstance)
               notebook.sync(chatId);
             } catch {}
           });
-          void records.dropAll('notebook');
+          void records.dropAll('notebook', repository);
         },
       });
       autoOpenCode = new AutoOpenCode(repository, { connection: openCodeConnection, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked) => remind(chatId, undefined, 'opencode', queued, asked) });
@@ -2315,6 +2336,9 @@ if (ownInstance)
       }, quit: () => void quitMilo(), atWork });
       agentNews.on(agentsNews);
       background.show(repository.preferences().keepRunning !== false);
+      // Files from before a.25 may hold what the user has taken out or stopped sharing since.
+      if (!repository.setting('project.memory.filesChecked', false))
+        await memory.revoke().then(() => repository.saveSetting('project.memory.filesChecked', true)).catch(() => {});
       memory.adopt(repository.snapshot().chats.map((c) => c.id), repository.setting<string[]>('auto.runs', []).flatMap((id) => auto.run(id) || []));
       phone = createPhone();
       void phone.start();

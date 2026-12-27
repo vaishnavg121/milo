@@ -6,6 +6,14 @@
 - Agents called together stand side by side, each in a card with its live output, its changed files, "Add to project" and a line to answer it. "Conversation" brings the chat back.
 - Arrange them like windows on a desktop: zoom in on one agent and switch between them with tabs, drag a card by its top onto another to swap places, move the edges between them, and choose how they stand: next to each other, in a grid, one large with the others beside it, or below each other. Put an agent aside and bring it back with one click. Milo remembers this for each chat.
 - Two agents of the same kind can work at once with different models, as @Codex and @Codex-2.
+- Turning off "Share with your other projects", and forgetting or clearing what a project remembers, now reaches older conversations too. Before, they could still read an earlier copy of the notes. Copies from earlier versions are deleted at the first start.
+- Correct a line in the memory and every conversation that had the old one gets the new one with its next message. The same when a newer fact replaces it, and an agent is told when a note it got is no longer there.
+- Pinned lines always go along, all of them, and a pinned fact stays pinned when an agent brings it up to date. When there are too many, Milo says so as you pin.
+- "Node 8" and "Node 9" are two different things in the memory now.
+- Deleting a conversation says how many lines of the memory came from it, and can delete them too. What you pinned or changed stays.
+- With many projects, messages start faster: Milo no longer reads all conversations to look up project names.
+- When you switch agents, "Review context" also shows what Milo's memory adds and which notes the agent may look into.
+- Export a conversation as Markdown or JSON, whichever you pick in the save dialog.
 
 ## 0.11.0-stage-a.24
 

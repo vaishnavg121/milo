@@ -174,7 +174,7 @@ export function HandoffPanel({
             ))}
           </div>
           <p className="muted">
-            Includes {included.join(', ') || 'the conversation so far'}. About {compact(preview.estimate.tokens)} of {compact(preview.budget.tokens)} tokens
+            Includes {included.join(', ') || 'the conversation so far'}{preview.memory ? ', and notes from Milo’s memory' : ''}. About {compact(preview.estimate.tokens)} of {compact(preview.budget.tokens)} tokens
             {preview.budget.contextWindow ? ` (${to}’s window ${compact(preview.budget.contextWindow)}, ${Math.round(preview.budget.headroom * 100)}% kept free)` : ' (window not reported yet; conservative budget)'}.{' '}
             <Button variant="ghost" className="inline-toggle" disabled={busy} aria-expanded={review} onClick={() => setReview((v) => !v)}>
               {review ? 'Hide context' : 'Review context'}
@@ -256,6 +256,19 @@ export function HandoffPanel({
                 {c!.redactions ? `${c!.redactions} secret-looking value${c!.redactions === 1 ? ' was' : 's were'} replaced with [redacted]. ` : ''}
                 Environment variables and saved credentials are never included. Editing this text does not change the conversation file above. Size limit: {preview.budget.source}.
               </p>
+              {preview.memory && (
+                <details className="handoff-memory">
+                  <summary>Milo’s memory also goes along</summary>
+                  <p className="muted">You can change it, or keep projects apart, under Settings, Memory. Lines that fit your next message may be added.</p>
+                  {preview.memory.text && <pre tabIndex={0} aria-label="From Milo’s memory">{preview.memory.text}</pre>}
+                  {Boolean(preview.memory.files.length) && (
+                    <>
+                      <p>{to} may also look into these notes on this PC:</p>
+                      <ul>{preview.memory.files.map((f) => <li key={f}>{f}</li>)}</ul>
+                    </>
+                  )}
+                </details>
+              )}
               {Boolean(preview.omitted.length) && (
                 <ul className="handoff-omitted" aria-label="Shortened or left out">
                   {preview.omitted.map((o) => (

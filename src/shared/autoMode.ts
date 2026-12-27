@@ -126,7 +126,7 @@ export function eligibleCandidates(task: TaskRequirements, facts: RuntimeFacts[]
     // Antigravity's models come from its own service, not this catalog.
     if (runtime !== 'antigravity' && f && f.installed && f.connected && f.models.length === 0) reasons.push('No models available.');
     if (task.minContextTokens && f?.contextTokens && f.contextTokens < task.minContextTokens)
-      reasons.push(`Context window ${f.contextTokens.toLocaleString()} is below ${task.minContextTokens.toLocaleString()} tokens.`);
+      reasons.push(`Context window ${f.contextTokens.toLocaleString('en-US')} is below ${task.minContextTokens.toLocaleString('en-US')} tokens.`);
     if (task.needsWork && task.kind && TASK_KINDS[task.kind].needsProject && task.project?.kind === 'none') reasons.push('Choose a project for this conversation first (Work on a project).');
     if (task.needsWork && task.project?.kind === 'folder' && !task.project.available) reasons.push('This conversation’s project folder is missing.');
     if (runtime === 'opencode' && task.project?.kind === 'none') reasons.push('OpenCode needs a project folder.');

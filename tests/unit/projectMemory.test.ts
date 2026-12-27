@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
+import { ContextArchive } from '../../src/main/contextArchive';
+import { HandoffService } from '../../src/main/handoffService';
+import { sameMeaning } from '../../src/main/memoryMatch';
 import { Repository } from '../../src/main/database';
 import { ProjectMemory, MEMORY_STEP, MEMORY_MOST, fromAuto } from '../../src/main/projectMemory';
 import { MEMORY_BRIEF, USER_BRIEF, splitMemory, withoutMemory, type MemoryReport } from '../../src/shared/projectMemory';
@@ -265,4 +272,177 @@ test('memory across projects: a named project or a clear fit helps, and one that
 
 test('Auto review: “learned” is optional and never makes a good answer unusable', () => {
   for (const learned of [undefined, null, 'One line', ['A', 'B'], [1, {}], { a: 1 }]) assert.equal((autoReviewSchema.parse({ verdict: 'accept', learned }) as { verdict: string }).verdict, 'accept');
+});
+
+/** With the real files that agents may read, and two projects. */
+async function withFiles() {
+  const base = make();
+  const folder = await mkdtemp(path.join(tmpdir(), 'milo-memory-'));
+  const records = new ContextArchive(folder);
+  const file = (chatId: string) => records.file(chatId, 'memory');
+  const files = (chatId: string) => base.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []);
+  const deps = (base.memory as any).deps;
+  Object.assign(deps, {
+    file: async (chatId: string, text: string, name = 'memory') => {
+      await records.write(records.file(chatId, name), text);
+      HandoffService.readable(base.repo, chatId, [records.file(chatId, name)]);
+      return records.file(chatId, name);
+    },
+    dropFiles: () => records.dropAll('memory', base.repo),
+    hasFile: (chatId: string) => files(chatId).includes(file(chatId)),
+  });
+  const send = async (chatId: string, asked: string) => {
+    const r = await base.memory.remind(chatId, undefined, 'codex', Promise.resolve(null), asked);
+    r?.delivered();
+    return r?.text || '';
+  };
+  const read = (chatId: string) => (existsSync(file(chatId)) ? readFileSync(file(chatId), 'utf8') : '');
+  return { ...base, deps, records, file, files, send, read, done: () => rm(folder, { recursive: true, force: true }) };
+}
+
+test('memory: what the user takes back leaves every conversation, also the file of an older one', async () => {
+  const { chat, memory, roots, send, read, files, file, done } = await withFiles();
+  try {
+    const a = chat('Client A');
+    const b = chat('Client B');
+    const none = chat('A question');
+    roots.set(b, '/work/recipes');
+    roots.set(none, null);
+    memory.learn(a, 'Codex', report({ facts: [{ name: 'Theme', value: 'zebra violet' }] }));
+    memory.learn(b, 'Codex', report({ facts: [{ name: 'Oven', value: 'gas' }] }));
+    await send(b, 'fix the login');
+    await send(none, 'what is a monad');
+    assert.match(read(b), /zebra/);
+    assert.match(read(none), /zebra/);
+    memory.change(idOf(memory, 'planner'), { action: 'share', shared: false });
+    await memory.revoke();
+    for (const id of [b, none]) {
+      assert.equal(read(id), '');
+      assert.ok(!files(id).includes(file(id)));
+      assert.doesNotMatch(await send(id, 'and now the zebra theme'), /violet/);
+      assert.doesNotMatch(read(id), /zebra/);
+    }
+    // The user's own later notes come into the new file.
+    memory.change(idOf(memory, 'planner'), { action: 'share', shared: true });
+    await memory.revoke();
+    await send(b, 'go on');
+    assert.match(read(b), /zebra/, 'a conversation that knew of the file gets a new one');
+    memory.change(idOf(memory, 'planner'), { action: 'clear' });
+    await memory.revoke();
+    await send(b, 'go on');
+    assert.doesNotMatch(read(b), /zebra/);
+  } finally {
+    await done();
+  }
+});
+
+test('memory: a file written while the user takes something back is written anew', async () => {
+  const { chat, memory, roots, send, read, deps, done } = await withFiles();
+  try {
+    const a = chat('Client A');
+    const b = chat('Client B');
+    roots.set(b, '/work/recipes');
+    memory.learn(a, 'Codex', report({ facts: [{ name: 'Theme', value: 'zebra violet' }] }));
+    const write = deps.file;
+    let first = true;
+    deps.file = async (...args: unknown[]) => {
+      if (first) {
+        first = false;
+        memory.change(idOf(memory, 'planner'), { action: 'clear' });
+        await memory.revoke();
+      }
+      return write(...args);
+    };
+    await send(b, 'fix the login');
+    assert.equal(read(b), '');
+  } finally {
+    await done();
+  }
+});
+
+test('memory: a corrected line reaches a conversation that had the old one, once, and it hears of a note taken out', async () => {
+  const { chat, memory, send, done } = await withFiles();
+  try {
+    const a = chat('Checkout');
+    const b = chat('Tests');
+    memory.learn(a, 'Codex', report({ facts: [{ name: 'Port', value: '4100' }], worked: ['Seed the staging database first'] }));
+    assert.match(await send(b, 'start it'), /Port: 4100/);
+    const line = (name: string) => project(memory).entries.find((e) => (e.name || e.text).startsWith(name))!;
+    memory.change(idOf(memory, 'planner'), { action: 'edit', id: line('Port').id, text: '4200' });
+    assert.match(await send(b, 'go on'), /corrected in the memory[\s\S]*- Port: 4200/);
+    assert.equal(await send(b, 'go on'), '');
+    // A newer fact of the same name, from an agent in another conversation.
+    memory.learn(a, 'Codex', report({ facts: [{ name: 'Shop', value: 'closed' }] }));
+    await send(b, 'is the shop closed');
+    memory.learn(a, 'Codex', report({ facts: [{ name: 'Shop', value: 'open' }] }));
+    assert.match(await send(b, 'go on'), /- Shop: open/);
+    memory.change(idOf(memory, 'planner'), { action: 'remove', id: line('Seed').id });
+    const gone = await send(b, 'go on');
+    assert.match(gone, /a note from the memory .* is no longer in it/);
+    assert.doesNotMatch(gone, /Seed/);
+    assert.equal(await send(b, 'go on'), '');
+  } finally {
+    await done();
+  }
+});
+
+test('memory: every pinned line goes along, a new value stays pinned, and too many are refused', () => {
+  const { chat, memory } = make();
+  const a = chat('Rules');
+  for (let i = 0; i < 24; i++) memory.learn(a, 'Codex', report({ facts: [{ name: `Limit ${i}x`, value: `${i} ${'long words '.repeat(19)}` }] }));
+  const id = idOf(memory, 'planner');
+  for (const e of project(memory).entries) memory.change(id, { action: 'pin', id: e.id, pinned: true });
+  const text = memory.opening('/work/planner', chat('Next'));
+  for (let i = 0; i < 24; i++) assert.ok(text.includes(`- Limit ${i}x: ${i} `), String(i));
+  memory.learn(a, 'Codex', report({ facts: [{ name: 'Limit 3x', value: 'new' }] }));
+  assert.equal(project(memory).entries.find((e) => e.name === 'Limit 3x' && e.text === 'new')?.pinned, true);
+  for (let i = 30; i < 50; i++) memory.learn(a, 'Codex', report({ facts: [{ name: `Limit ${i}x`, value: `${i} ${'long words '.repeat(19)}` }] }));
+  assert.throws(() => { for (const e of project(memory).entries) memory.change(id, { action: 'pin', id: e.id, pinned: true }); }, /no room for one more/);
+});
+
+test('memory: other version numbers are other lines', () => {
+  assert.equal(sameMeaning('Installing packages with pnpm works on Node 8', 'Installing packages with pnpm works on Node 9'), false);
+  assert.equal(sameMeaning('Installing packages with pnpm works on Node 8.1', 'Installing packages with pnpm works on Node 8.2'), false);
+  assert.equal(sameMeaning('Installing packages with pnpm works on Node 8', 'Installing packages with pnpm works on Node 8 now'), true);
+});
+
+test('memory: a deleted conversation can take its lines along, except those of the user', () => {
+  const { chat, memory } = make();
+  const a = chat('Old');
+  const b = chat('Kept');
+  memory.learn(a, 'Codex', report({ facts: [{ name: 'Port', value: '3000' }, { name: 'Shop', value: 'closed' }], worked: ['Seed the database first'], everywhere: ['Read the lock file before installing'] }));
+  memory.learn(b, 'Codex', report({ failed: ['The old importer drops zeros'] }));
+  memory.change(idOf(memory, 'planner'), { action: 'pin', id: project(memory).entries.find((e) => e.name === 'Shop')!.id, pinned: true });
+  assert.equal(memory.countFrom(a), 3);
+  memory.forgetFrom(a);
+  assert.equal(memory.countFrom(a), 0);
+  assert.deepEqual(project(memory).entries.map((e) => e.name || e.text).sort(), ['Shop', 'The old importer drops zeros']);
+});
+
+test('memory: the preview of a switch shows what goes along and writes nothing', async () => {
+  const { chat, memory, roots, send, files, done } = await withFiles();
+  try {
+    const a = chat('Client A');
+    const b = chat('Client B');
+    roots.set(b, '/work/recipes');
+    memory.learn(a, 'Codex', report({ facts: [{ name: 'Theme', value: 'violet' }] }));
+    memory.learn(b, 'Codex', report({ facts: [{ name: 'Oven', value: 'gas' }] }));
+    const shown = memory.preview(b, undefined, 'claude-code')!;
+    assert.match(shown.text, /Oven: gas/);
+    assert.doesNotMatch(shown.text, /milo-memory/);
+    assert.deepEqual(shown.files, ['Everything remembered about recipes, planner']);
+    assert.deepEqual(files(b), []);
+    assert.deepEqual(memory.preview(b, undefined, 'cursor')!.files, []);
+    await send(b, 'hello');
+    assert.equal(memory.preview(b, undefined, 'codex'), null);
+  } finally {
+    await done();
+  }
+});
+
+test('project names and folders are looked up without loading conversations', () => {
+  const { repo } = make();
+  repo.createProject('Shop', '', '/work/shop');
+  repo.createProject('Idea', '', null);
+  assert.deepEqual(repo.projectFolders().map((p) => ({ ...p })), [{ name: 'Shop', directory: '/work/shop' }]);
 });

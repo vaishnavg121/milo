@@ -402,6 +402,10 @@ export class Repository {
     if (!project) throw new Error('Project no longer exists.');
     return project;
   }
+  /** Only names and folders: cheap enough to ask for each project. */
+  projectFolders() {
+    return this.all<{ name: string; directory: string }>('SELECT name,directory FROM projects WHERE directory IS NOT NULL ORDER BY updatedAt DESC, rowid DESC');
+  }
   createProject(name: string, description: string, directory: string | null): Project {
     return this.transaction(() => {
       const id = randomUUID(),

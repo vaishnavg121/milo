@@ -68,28 +68,16 @@ Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.25** (bein
 | `main` | 0.11.0-stage-a.24, merge `ff9668f`. |
 | Working branch | `claude/project-thread-s4hyun`. New work starts from there, and each finished version is merged into `main`. |
 | a.24 | Done. Installer built and on the owner's PC, not published. Windows: 644 unit tests passed; 46 of 47 desktop tests passed, and the one failure was an outdated test, corrected in `4b2d2b1` and not run again there; packaged tests passed. |
-| a.25 | Has agents called with @ and the side-by-side cards (PR 28), checked on Linux with stand-in agents. Waits for the memory fixes below, then the Windows check, one installer and the merge into `main`. |
+| a.25 | Has agents called with @ and the side-by-side cards (PR 28), checked on Linux with stand-in agents. Also has the seven fixes from an outside review (memory that is taken back, corrected or pinned, deleting a conversation, speed with many projects, the memory in the handoff preview, outdated texts), checked on Linux with stand-ins. Waits for the Windows check, one installer and the merge into `main`. |
 | Public download | a.19 is the newest published release, and the README points to it. |
 | Phone app | Built by GitHub Actions. Never published as a release, because the signing key is not set up yet. |
 
 ### What is next
 
-1. **Seven fixes from an outside review** (go given by the owner on 2026-12-27; being made for a.25):
-   1. Switching a project's sharing off, or clearing it, must also take its lines away from other conversations that
-      already got a `memory.md` file (`chat.readableFiles`, `records.dropAll`).
-   2. A memory line that the user corrects must reach conversations that already got the old one.
-   3. Pinned lines must always go along, also when there are many long ones, and a replaced fact must keep its pin.
-   4. "Node 8" and "Node 9" must not count as the same line (`words` in `memoryMatch.ts` drops single digits).
-   5. Deleting a conversation must say what the project learned from it, and offer to remove that.
-   6. Memory must stay fast with many projects (names are looked up through whole snapshots: 243 times per message with
-      80 projects, about half a second).
-   7. Smaller things: the handoff preview leaves out the memory that goes along; two different token estimates; wrong
-      privacy and help texts; SECURITY.md is outdated; `autoMode.test.ts` fails with the Indian number format. (The plugin
-      test that waited a fixed 1.5 seconds is corrected in `6133c06`.)
-2. **Finish a.25**: Windows check (team, files, layout-pass, work-tools, composer, side chat, daily and the full unit
+1. **Finish a.25**: Windows check (project-memory, handoff, team, files, layout-pass, work-tools, composer, side chat, daily and the full unit
    suite), one installer in `release`, merge into `main`, then tell the owner once.
-3. **The owner tests a.25 by hand.** They want to test everything at once. Fix what they find.
-4. **Publish** a.25, or the version that replaces it, only after the owner says it works.
+2. **The owner tests a.25 by hand.** They want to test everything at once. Fix what they find.
+3. **Publish** a.25, or the version that replaces it, only after the owner says it works.
 
 ### Waiting for the owner
 

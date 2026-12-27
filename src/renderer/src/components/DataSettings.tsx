@@ -47,21 +47,27 @@ export function DataPrivacySettings() {
       <SettingsGroup icon={<Lock size={20} />} title="Privacy and export" description="What leaves this computer, and how to export it.">
         <SettingsRow
           title="Local-first conversations"
-          description="Local notes stay on this device. Explicitly submitted OpenCode prompts use the selected provider; attached content is sent only through that workflow."
+          description="Conversations, notes and memory are kept on this computer. What you send goes to the service of the agent you chose, with its attachments, the context of a switch, and the lines of Milo’s memory that fit."
         >
           <span className="settings-status">Your choice</span>
         </SettingsRow>
         <SettingsRow
+          title="Memory shared between projects"
+          description="Notes from one project may help in another. Under Settings, Memory you can keep a project apart, and change or delete each line."
+        >
+          <span className="settings-status">On for new projects</span>
+        </SettingsRow>
+        <SettingsRow
           title="Conversation export"
-          description="Use a conversation's Export action to save Markdown or JSON through the existing export workflow."
+          description="Choose Export conversation in the menu of a conversation, and Markdown or JSON as the file type."
         >
           <span className="settings-status">Available in chats</span>
         </SettingsRow>
         <SettingsRow
           title="Provider credentials"
-          description="OpenCode manages authentication. Milo does not copy raw credentials into its database."
+          description="Each agent’s own program keeps its sign-in. Keys you give to Milo are encrypted by Windows and are not in its database."
         >
-          <span className="settings-status">Managed by OpenCode</span>
+          <span className="settings-status">Never in the database</span>
         </SettingsRow>
       </SettingsGroup>
     </>
