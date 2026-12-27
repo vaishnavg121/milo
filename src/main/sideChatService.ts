@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Repository } from './database';
-import { HandoffService } from './handoffService';
+import { HandoffService, estimateTokens } from './handoffService';
 import type { CodingRuntime } from '../shared/antigravity';
 import {
   DEFAULT_SIDE_CONFIG,
@@ -148,7 +148,7 @@ export class SideChatService {
     HandoffService.readable(this.repo, id, [...(docs?.files || []), ...(pkg.record && this.deps.writeRecord ? [pkg.record.file] : [])]);
     if (!docs?.block) return pkg;
     const text = `${pkg.text}\n\n${docs.block}`;
-    return { ...pkg, text, tokens: Math.ceil(text.length / 4) };
+    return { ...pkg, text, tokens: estimateTokens(text) };
   }
 
   /** The main conversation's finished messages. One still being written is not counted as seen: it goes as the live note now, and whole once it is done. */
@@ -212,7 +212,7 @@ export class SideChatService {
     const result = (text: string | null, summary: string, extra: Partial<SideContextPreview> = {}): SideContextPreview => ({
       mode: c.mode,
       text,
-      tokens: text ? Math.ceil(text.length / 4) : 0,
+      tokens: text ? estimateTokens(text) : 0,
       budgetTokens: 0,
       summary,
       newMessages: 0,
@@ -231,7 +231,7 @@ export class SideChatService {
         this.repo.saveSetting(key, { handoffId: `side:${randomUUID()}`, text: c.frozen.text, createdAt: new Date().toISOString() });
         this.saveConfig(id, { ...c, pendingSyncTo: { messageId: last?.id || null, at: new Date().toISOString() } });
       }
-      return result(c.frozen.text, `${c.mode === 'snapshot' ? 'Snapshot' : 'Custom context'} from ${new Date(c.frozen.at).toLocaleString()}, sent with your next question.`, { tokens: Math.ceil(c.frozen.text.length / 4) });
+      return result(c.frozen.text, `${c.mode === 'snapshot' ? 'Snapshot' : 'Custom context'} from ${new Date(c.frozen.at).toLocaleString()}, sent with your next question.`, { tokens: estimateTokens(c.frozen.text) });
     }
     // Follow: everything the first time; afterwards only what is new (undelivered packages are rebuilt, never lost).
     const followUp = Boolean(c.syncedMessageId);

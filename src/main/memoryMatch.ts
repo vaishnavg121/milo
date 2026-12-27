@@ -24,12 +24,12 @@ export function match(lines: string[], asked: string): Match[] {
   });
 }
 
-/** Two lines that say nearly the same. Numbers and names in it must agree: "port 3000" is not "port 4000". */
+/** Two lines that say nearly the same. Numbers and names in it must agree: "port 3000" is not "port 4000", and "Node 8" not "Node 9". */
 export function sameMeaning(a: string, b: string): boolean {
   const [x, y] = [words(a), words(b)];
   if (x.size < 3 || y.size < 3) return false;
-  const digits = (s: Set<string>) => [...s].filter((w) => /\d/.test(w)).sort().join(' ');
-  if (digits(x) !== digits(y)) return false;
+  const digits = (s: string) => [...new Set(s.toLowerCase().match(/[\p{L}\p{N}]*\p{N}+(?:\.\p{N}+)*[\p{L}\p{N}]*/gu) || [])].sort().join(' ');
+  if (digits(a) !== digits(b)) return false;
   // One of them says no and the other does not.
   const no = (s: string) => /\b(?:not|never|no|without|cannot|don['’]?t|doesn['’]?t|can['’]?t|isn['’]?t)\b/i.test(s);
   if (no(a) !== no(b)) return false;

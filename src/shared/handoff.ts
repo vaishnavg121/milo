@@ -1,4 +1,5 @@
 import type { CodingRuntime } from './antigravity';
+import type { MemoryPreview } from './projectMemory';
 
 /**
  * How much context a handoff carries (v0.10.0). Maximum is the default: as much of the original
@@ -146,6 +147,8 @@ export type HandoffPreview = {
   /** What Milo suggests for this destination (Incremental when it has a synchronized session). */
   suggested: HandoffStrategy;
   omitted: string[];
+  /** What Milo's memory adds to that message, besides the text above. */
+  memory: MemoryPreview | null;
   incremental: boolean;
   /** Why this handoff cannot go ahead right now (nothing is shared). */
   blocked: string | null;

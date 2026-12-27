@@ -1,6 +1,6 @@
 // The project's memory through Milo's real main process, IPC and database. Only the CLIs are stand-ins.
 import { expect, test, _electron as electron } from '@playwright/test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import { Repository } from '../../src/main/database';
 import { closeMilo, environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { openPage } from '../support/ui';
+import { pickAgent } from '../support/choices';
 
 const shots = process.env.MILO_SHOTS;
 
@@ -148,6 +149,33 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     await expect.poll(() => received(fakes.codexDir), { timeout: 15_000 }).toContain('THIRD:');
     for (const s of ['We took SQLite, because it needs no server.', '[Milo notebook:', 'notebook.md']) expect(received(fakes.codexDir)).toContain(s);
 
+    // Before a switch, the user sees what the memory adds. Then the project keeps to itself: older conversations lose its notes.
+    await open('Pick a database');
+    await page.getByRole('button', { name: 'Choose Codex model', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose model' });
+    await pickAgent(picker, 'Claude Code', true);
+    await picker.getByRole('button', { name: 'Review context', exact: true }).click();
+    await picker.getByText('Milo’s memory also goes along').click();
+    await expect(picker.getByLabel('From Milo’s memory')).toContainText('Database: SQLite 3');
+    await expect(picker.getByText(/^Everything remembered about|^A short note on each answer/).first()).toBeVisible();
+    if (shots) {
+      await picker.getByText('Milo’s memory also goes along').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(shots, 'handoff-memory.png') });
+    }
+    await picker.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.keyboard.press('Escape');
+    const copy = path.join(data, 'conversation-records', plain, 'memory.md');
+    // The changes above took its file away. The next message brings a new one, and the corrected line.
+    expect(existsSync(copy)).toBe(false);
+    await call('cliRuntime.send', { runtime: 'codex', chatId: plain, text: 'GOON: next' });
+    await expect.poll(() => received(fakes.codexDir), { timeout: 15_000 }).toContain('GOON: next');
+    expect(readFileSync(copy, 'utf8')).toContain('SQLite 3');
+    await expect.poll(async () => (await call('cliRuntime.state', { runtime: 'codex', chatId: plain })).phase, { timeout: 15_000 }).toBe('ready');
+    const id = (await call('memory.page', undefined)).projects.find((p: any) => p.name === 'term planner').id;
+    await call('memory.project', { project: id, change: { action: 'share', shared: false } });
+    expect(existsSync(copy)).toBe(false);
+    await call('memory.project', { project: id, change: { action: 'share', shared: true } });
+
     // The main notebook: change a line, add one, and bring back what was tidied out.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await nav.getByRole('button', { name: 'Memory', exact: true }).click();
@@ -172,6 +200,17 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     if (shots) await page.screenshot({ path: path.join(shots, 'memory-main.png') });
     await content.getByRole('button', { name: 'Bring back: Port 3000 is taken on this computer' }).click();
     await expect(everywhere).toContainText('Port 3000');
+
+    // Deleting a conversation says what the memory has from it, and takes it along when the user ticks the box.
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = (async (_w: unknown, o: any) => (((globalThis as any).asked = o), { response: 1, checkboxChecked: true })) as any;
+    });
+    await call('chat.remove', { id: first });
+    const asked = await app.evaluate(() => (globalThis as any).asked);
+    expect(asked.detail).toMatch(/\(\d+ lines?\) stays in Milo’s memory/);
+    expect(asked.checkboxLabel).toBe('Also delete what the memory learned from it');
+    const kept = (await call('memory.page', undefined)).projects.find((p: any) => p.id === id).entries;
+    expect(kept.filter((e: any) => e.chatId === first).map((e: any) => e.text)).toEqual(['SQLite 3']);
 
     // The record of a conversation, unfinished work after a while, and a recipe.
     await page.getByRole('button', { name: 'Home', exact: true }).or(page.locator('.sidebar').getByText('No project here')).first().click();

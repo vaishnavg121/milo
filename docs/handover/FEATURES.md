@@ -70,7 +70,7 @@ Contents: [1 Foundation](#1-foundation) · [2 Agents](#2-agents-and-accounts) ·
 - **Drafts**, choices and scroll position stay for each conversation. Text typed while a message is being sent is kept.
 - **Next message** (`nextMessages.ts`): up to ten can wait while an agent works, with their files. They go by themselves after a finished
   answer. After Stop, an error or a restart they wait for "Send now". OpenCode and the CLI agents use the same queue.
-- **Titles** are made on this computer from the first message. Export to Markdown, pin, search and delete exist.
+- **Titles** are made on this computer from the first message. Export to Markdown or JSON, pin, search and delete exist.
 - **Restart:** a turn that was running when Milo closed is marked as interrupted, and the conversation says so.
 - Files: `cliRuntimeService.ts`, `agentService.ts`; screens `views/Chat.tsx`, `CliRuntimePanel.tsx`, `AgentPanel.tsx`,
   `ConversationFrame.tsx`, `ConversationMessage.tsx`.
@@ -102,7 +102,8 @@ Contents: [1 Foundation](#1-foundation) · [2 Agents](#2-agents-and-accounts) ·
 - **Reminders:** after an agent summarised its own long session, the rules, decisions and plan go along again with the next message.
 - `recoveryService.ts` offers a way on when a provider fails in the middle of a task.
 - *Untested:* live handoffs of the present code between all pairs. Codex to Claude Code and back was tried in a.8.
-- *Known fault, being fixed for a.25:* the preview does not show the memory that goes along.
+- **Memory in the preview** (a.25): `ProjectMemory.preview` gives what `remind` would add, without writing or counting anything, and names the notes the
+  agent may look into. Lines that fit the message itself come on top, so it is not word for word what is sent.
 
 ## 6. Side Chat
 
@@ -174,7 +175,15 @@ nothing, and misses things that are said in other words.
 - **Record of a conversation** (`chatRecord.ts`): corrected, decided, turned down, still open. The next agent gets it. After a while away the
   conversation shows what was open.
 - **Recipes** (`recipes.ts`): how something the user liked was made, offered to the agent when a similar wish comes.
-- *Being fixed for a.25:* the seven points in [HANDOVER.md](../../HANDOVER.md). *Untested:* whether real agents report useful lines; how much usage the
+- **Taking something back** (a.25): `ProjectMemory.revoke` runs after sharing is switched off, a line is changed, forgotten or restored, a project is
+  cleared, the memory is switched off, or an undo. `ContextArchive.dropAll` takes `memory.md` and the leave to read it from every conversation; each gets
+  a new file with its next message. A native session keeps what it already read: Milo can only tell it.
+- **Corrections** (a.25): `chat.memorySent/<chat>/<runtime>` keeps a hash of each line an agent got (`told`). When a line was changed, or a newer fact
+  replaced it, the next message carries the new one; when it is gone, a short note says so. Lines about where work stands are not followed.
+- **Pins** (a.25): all pinned lines go along, and the others share the room that is left. Pinning is refused above 8,000 characters for a project and 4,000 in
+  the main notebook. A new value of a pinned fact stays pinned, and agents cannot report a pinned line as outdated.
+- **Deleting a conversation** (a.25) says how many lines of the memory came from it and has a box to delete them too. Pinned and changed lines stay.
+- *Untested:* whether real agents report useful lines; how much usage the
   notebook really saves (made-up conversations: 3,800 instead of 14,000 tokens).
 
 ## 10. Skills

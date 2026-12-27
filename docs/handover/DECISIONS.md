@@ -108,7 +108,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Milo mode | 15% of a week per service, two last-resort turns, one polish round, 3 agents at once; npm installs off |
 | Chat and Work | up to 4 agents called with @; "@Codex-2" for a second one; no freely overlapping windows |
 | Skills | a yes for each new skill, at least 100 installs or 50 stars, grade B or better, 2 per step, 3 per conversation, online scripts off, no search in Quick or Chat |
-| Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user |
+| Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user; pinned lines at most 8,000 characters for a project and 4,000 in the main notebook; deleting a conversation keeps its memory lines unless the box is ticked |
 | GitHub | uses Git's own sign-in or a token; new repositories private; files that look private stop a push |
 | Home widgets | none until added; they stand on the first screen of a conversation |
 | Voice | on the PC, English, one download of 661 MB |

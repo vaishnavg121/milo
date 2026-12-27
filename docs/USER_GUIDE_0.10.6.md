@@ -15,7 +15,7 @@ An agent's own modes (for example OpenCode's Build and Plan) stay in the compose
 
 Under the conversation title, the project chip says what this conversation works on:
 
-- **No project**: nothing from any project is used. The agent works in an empty folder of its own, so general questions never pick up a repository's instructions or files.
+- **No project**: the agent works in an empty folder of its own, so general questions never pick up a repository's instructions or files. It may get notes from Milo's memory, also from your projects. To keep a project's notes out, turn off **Share with your other projects** for it under Settings > Memory.
 - **A project**: choose a Milo project, a recent folder, or **Open folder…**. Only this conversation changes; other conversations keep theirs.
 
 Good to know:

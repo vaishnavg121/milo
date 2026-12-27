@@ -33,6 +33,8 @@ export type MainLine = MemoryEntry & { project: string; place: string };
 /** A line that agents no longer get by themselves. It stays here and can be brought back. */
 export type PastLine = { id: string; why: 'outdated' | 'replaced' | 'unused'; gone: string; line: MemoryEntry | MainLine };
 export const PAST_LABEL: Record<PastLine['why'], string> = { outdated: 'No longer true', replaced: 'Replaced by a newer line', unused: 'Not of use for long' };
+/** What the memory adds to the next message: its text, and what the files hold that the agent may look into. */
+export type MemoryPreview = { text: string; files: string[] };
 /** A project in one line, for the overview. */
 export type ProjectGlance = { id: string; name: string; about: string; state: string; at: string };
 export type MainChange =
