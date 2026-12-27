@@ -36,6 +36,8 @@ Allowed: conversations, sending, waiting messages, remembering a line for the pr
 
 Refused: sign-ins and keys, settings, using an agent version that failed Milo's check, the approval level, new folders, terminal, editor, Git tool, GitHub, plugins, changing or deleting files, and npm packages (`installs` is always off for a project started on the phone). A phone does see folder paths of the computer: the project picker shows them and chooses by them, and an approval names the files it is about. The list of conversations leaves them out.
 
+The model sheet previews model names and thinking levels through `phone.catalog` for one conversation and one allowed runtime. A final choice uses the existing switch and choose operations. Only the active plan's reported limits and the conversation's measured context are shown under the composer.
+
 ## Files
 
 `src/main/phone/files.ts` lets a phone look at and download the files of the projects that Milo knows. It only reads.

@@ -103,6 +103,8 @@ export type PhoneAgent = {
   approvals: CliApproval[];
   questions: AgentQuestion[];
   contextPercent: number | null;
+  /** Only the active plan's reported windows. Absent on older computers. */
+  limits?: { label: string; left: number }[];
   error: string;
 };
 export type PhoneChat = {
@@ -140,6 +142,7 @@ export const fileKind = (name: string): PhoneFileKind => KINDS.find(([, like]) =
 export interface PhoneOperations {
   'phone.chat': { input: { chatId: string; most?: number }; output: PhoneChat };
   'phone.working': { input: undefined; output: PhoneWork[] };
+  'phone.catalog': { input: { chatId: string; runtime: CodingRuntime }; output: Pick<PhoneAgent, 'models' | 'reason'> };
   'phone.agents': { input: undefined; output: PhoneAgentChoice[] };
   'phone.send': { input: { chatId: string; text: string; attachments?: string[] }; output: boolean };
   'phone.stop': { input: { chatId: string }; output: boolean };

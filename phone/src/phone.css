@@ -564,19 +564,97 @@ html,
   max-height: 86dvh;
   margin: auto auto calc(8px + var(--edge-bottom));
 }
-.phone-picker .quick-model-list {
-  max-height: 46dvh;
+.phone-chat .composer-bottom .model-chip {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 9px;
+  min-width: 0;
+  white-space: normal;
 }
-.phone-picker .quick-model-row button {
-  min-height: 52px;
+.phone-chat .model-chip .model-choice-label {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: 1.25;
+  text-align: left;
 }
-.phone-other {
-  display: grid;
-  gap: 14px;
-  padding: 16px 4px 8px;
+.phone-chat .model-chip :is(small, .agent-logo) {
+  flex: none;
 }
-.phone-efforts .quick-segments {
+.phone-chat .model-chip small {
+  font-weight: 600;
+  color: var(--accent-text);
+}
+#root .phone-chat .agent-configuration .composer-action[type='submit'] {
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+#root .phone-chat .composer-action[type='submit'] svg {
+  width: 19px;
+  height: 19px;
+}
+.phone-remaining {
+  display: flex;
   flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 6px 10px 0;
+  color: var(--secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.phone-picker, .phone-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  min-height: 0;
+}
+.phone-picker > header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.phone-picker h3, .phone-picker p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.phone-options {
+  overflow-y: auto;
+  max-height: 48dvh;
+  padding: 6px;
+}
+.phone-options > button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border: 0;
+  border-radius: 20px;
+  padding: 12px 14px;
+  min-height: 48px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: var(--raised);
+  box-shadow: var(--raised-part);
+  transition: background 160ms var(--out);
+}
+.phone-options > button:disabled { opacity: 0.65; }
+.phone-options > button > span:not(.agent-logo) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.phone-options small {
+  display: block;
+  margin-top: 3px;
+  color: var(--secondary);
+}
+.phone-options > button:is([aria-selected='true'], [aria-pressed='true'], :active) {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
 }
 
 /* ---------- Files ---------- */

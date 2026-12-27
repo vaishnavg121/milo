@@ -272,6 +272,7 @@ file again before it starts it, and asks first when agents work or files are uns
 
 ## 20. Phone
 
+The phone previews models by agent and applies a choice at the last step. Limits belong to the active plan. Services that report no number leave a gap in the available data.
 An Android app (`phone/`, Capacitor) with the desktop's own components and styles. It works only through Milo on the computer. `phone/desk.ts` lists all that a
 phone may do; the rest is refused. Pairing by QR code with a six-digit comparison, then the Noise protocol for encryption, at home and through the relay. UDP finds
 the computer again after a change of network. The app can update itself from releases tagged `phone-v0.1.<build>`. New operations are refused on the phone until they

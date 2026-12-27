@@ -23,7 +23,7 @@ import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui
 import { Sitter } from '../../src/renderer/src/mascot/Sitter';
 import { request, useMilo } from '../../src/renderer/src/state';
 import { useReportWork, type Work } from '../../src/renderer/src/work';
-import { AgentSheet, agentLabel } from './AgentSheet';
+import { AgentSheet, shortEffort } from './AgentSheet';
 import { MenuButton } from './Bar';
 import { ask, tell, usePlace, useWatch } from './bridge';
 import { NEW_CHAT, type Page } from './pages';
@@ -233,7 +233,7 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
       ? { text: error, tone: 'error' as const }
       : agent.reason
         ? { text: agent.reason, tone: 'muted' as const }
-        : { text: agent.contextPercent ? `${agent.contextPercent}% of its memory used` : mode === 'work' ? 'Agents may change files, with your approval' : 'Chat mode reads only', tone: 'muted' as const };
+        : { text: mode === 'work' ? 'Agents may change files, with your approval' : 'Chat mode reads only', tone: 'muted' as const };
   return (
     <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${agent.name} conversation`}>
       <HistoryFrame label="Conversation" attention={agent.questions.length ? 'Answer needed' : agent.approvals.length ? 'Approval needed' : undefined}>
@@ -282,12 +282,21 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
           <AttachmentTray slot={slot} chatId={id} onChange={setFiles} disabled={busy || away} />
           <div className="session-toolbar">
             <button type="button" className="model-chip" aria-label="Choose agent and model" aria-haspopup="dialog" disabled={busy || away} onClick={() => setChoosing(true)}>
-              <span className="model-choice-label">{agentLabel(agent)}</span>
+              <AgentLogo runtime={agent.runtime} model={agent.model || agent.modelName} size={22} />
+              <span className="model-choice-label">{agent.modelName || 'Choose model'}</span>
+              {agent.effort && <small>{shortEffort(agent.effort)}</small>}
             </button>
           </div>
-          <ComposerAction live={agent.live} stopping={agent.stopping} stopDisabled={busy || away} onStop={stop} disabled={busy || away || !text.trim() || !agent.ready} next={!busy && !away && Boolean(text.trim())} />
+          <ComposerAction compact live={agent.live} stopping={agent.stopping} stopDisabled={busy || away} onStop={stop} disabled={busy || away || !text.trim() || !agent.ready} next={!busy && !away && Boolean(text.trim())} />
         </div>
-        <ComposerStatus text={status.text} tone={status.tone} />
+        {away || error || agent.reason || (agent.contextPercent == null && !agent.limits?.length) ? (
+          <ComposerStatus text={status.text} tone={status.tone} />
+        ) : (
+          <div className="phone-remaining" aria-label="Available for this chat">
+            {agent.contextPercent != null && <span>Context {Math.max(0, 100 - agent.contextPercent)}% left</span>}
+            {agent.limits?.map((l) => <span key={l.label}>{l.label} · {l.left}% left</span>)}
+          </div>
+        )}
       </form>
       {choosing && <AgentSheet chatId={id} agent={agent} talked={chat.messages.length > 0} close={() => setChoosing(false)} />}
     </div>

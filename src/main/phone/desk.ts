@@ -48,13 +48,14 @@ const SAME = {
   'auto.stop': null, 'auto.budget': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
 const OWN = {
   'phone.chat': z.strictObject({ chatId: id, most: z.number().int().min(1).max(1000).optional() }),
   'phone.working': z.undefined().or(z.null()),
+  'phone.catalog': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code', 'cursor', 'opencode']) }),
   'phone.agents': z.undefined().or(z.null()),
   'phone.send': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(60_000), attachments: z.array(id).max(20).optional() }),
   'phone.stop': chatId,
@@ -68,7 +69,7 @@ const OWN = {
   'phone.file': z.strictObject({ project: folder, path: relativePath.min(1), at: z.number().int().min(0), stamp: z.string().max(60).optional() }),
   'phone.find': z.strictObject({ chatId: id.nullable(), name: z.string().min(1).max(2000) }),
 } satisfies Record<keyof PhoneOperations, z.ZodType>;
-const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
+const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.catalog': 1200, 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
 
 /** What a phone can see and do. There is no way from here to the terminal, the editor, sign-ins, keys or settings. */
 export class PhoneDesk implements Desk {
@@ -121,6 +122,15 @@ export class PhoneDesk implements Desk {
     switch (op) {
       case 'phone.working': return this.deps.working();
       case 'phone.agents': return this.agents();
+      case 'phone.catalog': {
+        // Preview the other agent without moving the conversation or changing its model.
+        const { chatId, runtime } = input;
+        this.deps.chat(chatId);
+        const preview = isCli(runtime)
+          ? cliAgent(await this.deps.desktop('cliRuntime.state', { runtime, chatId }))
+          : this.openCodeAgent(chatId, this.deps.openCode(chatId)?.snapshot || null, null, false);
+        return { models: preview.models, reason: preview.reason };
+      }
       case 'phone.chat': return this.chat(input.chatId, input.most);
       case 'phone.send': return this.send(input.chatId, input.text, input.attachments || []);
       case 'phone.stop': {
@@ -322,7 +332,11 @@ function cliAgent(s: CliRuntimeState): PhoneAgent {
     text: live ? s.text : '',
     activity: live ? s.activity.map((a) => ({ ...a, text: a.text.slice(-4000), ...(a.diff ? { diff: a.diff.slice(0, 20_000) } : {}) })) : [],
     approvals: s.approvals, questions: s.questions,
-    contextPercent: context && s.usage?.contextWindow ? Math.round((context / s.usage.contextWindow) * 100) : null,
+    contextPercent: context != null && s.usage?.contextWindow ? Math.min(100, Math.max(0, Math.round((context / s.usage.contextWindow) * 100))) : null,
+    limits: s.route === 'api-key' ? [] : s.rateLimits.flatMap((l) => {
+      if (!l.reached && (l.usedPercent == null || !Number.isFinite(l.usedPercent))) return [];
+      return [{ label: l.label, left: l.reached ? 0 : Math.max(0, Math.min(100, 100 - Math.round(l.usedPercent!))) }];
+    }),
     error: live ? '' : s.issue?.message || s.error,
   };
 }

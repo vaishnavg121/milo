@@ -81,3 +81,29 @@ test('a conversation is deleted from the phone only while nobody works in it', a
   await assert.rejects(phone.answer('phone.forget', { chatId: CHAT }), /Stop it first/);
   assert.equal(calls.length, 1);
 });
+
+test('model previews disclose only choices and never select or configure a runtime', async () => {
+  const state = {
+    runtime: 'codex', account: { verified: true, signedIn: true }, detection: { installed: true },
+    gate: { executionEnabled: true }, models: [{ id: 'plain', name: 'Plain', efforts: ['low'] }],
+    rateLimits: [{ label: 'Day', usedPercent: 30 }, { label: 'Week', usedPercent: null }],
+    clock: { startedAt: null }, approvals: [], questions: [], usage: { contextTokens: 0, contextWindow: 100 },
+    model: 'plain', text: 'private', turn: 'idle',
+  };
+  const { phone, calls, told } = desk({ 'cliRuntime.state': state, 'project.forChat': { kind: 'none' } });
+  const preview = { chatId: CHAT, runtime: 'codex' };
+  await assert.rejects(phone.answer('phone.catalog', { ...preview, route: 'api-key' }), /Invalid input/);
+  await assert.rejects(phone.answer('phone.catalog', { ...preview, runtime: 'antigravity' }), /Invalid input/);
+  const choices = await phone.answer('phone.catalog', preview) as any;
+  assert.deepEqual(Object.keys(choices).sort(), ['models', 'reason']);
+  assert.equal(choices.models[0].name, 'Plain');
+  assert.deepEqual(calls, [['cliRuntime.state', preview]]);
+  assert.equal(told.times, 0);
+  const read = async () => (await phone.answer('phone.chat', { chatId: CHAT }) as any).agent;
+  const agent = await read();
+  assert.equal(agent.contextPercent, 0);
+  assert.deepEqual(agent.limits, [{ label: 'Day', left: 70 }]);
+  Object.assign(state, { route: 'api-key', usage: null });
+  assert.deepEqual((await read()).limits, []);
+  assert.equal((await read()).contextPercent, null);
+});
