@@ -61,24 +61,27 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.25** (code complete; its Windows window tests are not finished).
+Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.25** (code and installer ready; its Windows window tests are not finished).
 
 | | State |
 | --- | --- |
 | `main` | 0.11.0-stage-a.25, merged on the owner's wish to have everything ready before an account switch, before all window tests had run on Windows. a.24 is merge `ff9668f`. |
 | Working branch | `claude/project-thread-s4hyun`. New work starts from there, and each finished version is merged into `main`. |
 | a.24 | Done. Installer built and on the owner's PC, not published. Windows: 644 unit tests passed; 46 of 47 desktop tests passed, and the one failure was an outdated test, corrected in `4b2d2b1` and not run again there; packaged tests passed. |
-| a.25 | Complete: agents called with @ and the side-by-side cards (PR 28), this handover (PR 29), the seven fixes from an outside review (PR 30), and a fix for finding the computer again when Windows refuses a UDP port (`7b4875f`). **Linux, stand-in agents:** type check, all unit tests except the 19 known Windows-only ones, and 61 desktop spec files with only the known Linux-only failures; after `7b4875f` only the phone tests were repeated there. **Windows, on `bf97d76`:** type check, builds, 663 of 665 unit tests (1 skipped; the 1 failure led to `7b4875f`). Window tests only began there. The installer is built from `7b4875f` into `release`; its checksum and the exact list of window tests that ran are in `private-handover/README.md`. |
+| a.25 | Complete: agents called with @ and the side-by-side cards (PR 28), this handover (PR 29), the seven fixes from an outside review (PR 30), and a fix for finding the computer again when Windows refuses a UDP port (`7b4875f`). **Installer:** built from `7b4875f`, in `release` on the owner's PC (SHA-256 starts `60BA45C6`), never run by an agent, not published. **Linux, stand-in agents:** type check, all unit tests except the 19 known Windows-only ones, and 61 desktop spec files with only the known Linux-only failures; after `7b4875f` only the phone tests were repeated there. **Windows, `7b4875f`:** type check, builds, 665 of 666 unit tests (1 skipped). **Windows, `bf97d76`:** packaged tests 7 passed, 1 skipped; layout-pass 7 passed; team 2 passed, 1 failed (see below). The other window tests have not run. |
 | Public download | a.19 is the newest published release, and the README points to it. |
 | Phone app | Built by GitHub Actions. Never published as a release, because the signing key is not set up yet. |
 
 ### What is next
 
-1. **Finish the Windows check of a.25.** `private-handover/README.md` says which window tests ran; run the others when nobody uses
-   the PC (they open and close Milo windows): packaged tests, phone, layout-pass, team, project-memory, handoff, sidechat,
-   sidechat-0105, work-tools, files, daily, chat-layout, composer-stability, send-key, settings-audit, projects-0106,
-   lifecycle, runtime-accounts, picker-accounts, browser-tabs, docking, workspace, cli-runtimes, auto-mode. If `release` has no
-   a.25 installer, or its commit is not `7b4875f` or newer, build it first. Fix what fails and build a new one only then.
+1. **Finish the Windows check of a.25.**
+   - Open failure: "three and four agents side by side" (`tests/desktop/team.spec.ts:277`) expected `"@"` in the message box and
+     found `"Thank you @"`. "Thank you" had been sent, but was in the box again when "Call an agent" was clicked. It passes on
+     Linux. Not known yet whether Milo (a sent draft that comes back) or the test is at fault. Run it again first.
+   - Not run on a.25: project-memory, handoff, sidechat-0105, work-tools, files, daily, chat-layout, composer-stability,
+     send-key, settings-audit, projects-0106, lifecycle, phone, runtime-accounts, picker-accounts, browser-tabs, docking,
+     workspace, cli-runtimes, auto-mode. Run them when nobody uses the PC: they open and close Milo windows.
+   - Fix what fails, and build a new installer only then.
 2. **The owner tests a.25 by hand.** They want to test everything at once. Fix what they find.
 3. **Publish** a.25, or the version that replaces it, only after the owner says it works.
 
