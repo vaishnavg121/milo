@@ -2,6 +2,7 @@
 
 ## 0.11.0-stage-a.23
 
+- Milo updates itself. When a newer version is on the downloads page, "Update Milo" appears at the bottom of the sidebar. Milo downloads it while you work, compares it with its checksum, and after "Restart and update" it closes, installs and opens again. It asks first when agents are working or files are not saved. Nothing is downloaded or installed without your click, and you can switch the looking off under Settings > Advanced.
 - Settings > Phone tells you when Windows keeps your phone out of Milo on the same Wi-Fi, for example because the network is set to public. It explains what to do and opens the right page of Windows. Milo itself changes nothing there.
 
 ## 0.11.0-stage-a.22

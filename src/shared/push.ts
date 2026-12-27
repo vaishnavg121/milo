@@ -4,5 +4,7 @@ export type Push =
   | { type: 'open'; chatId: string; auto: boolean }
   /** Waiting messages of this conversation changed; `sent`: one of them went to the agent. */
   | { type: 'next'; chatId: string; sent: boolean }
+  /** A newer Milo was found, or whether it is there changed. */
+  | { type: 'update' }
   /** The window was closed and Milo goes on without it. */
   | { type: 'hidden' };

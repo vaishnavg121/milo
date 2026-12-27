@@ -417,3 +417,7 @@
 .settings-page .settings-content :is(.antigravity-settings, .jev-settings, .jev-playground, .auto-mode-preview) > * {
   min-width: 0;
 }
+.update-progress {
+  width: 100%;
+  accent-color: var(--accent);
+}

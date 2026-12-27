@@ -409,3 +409,9 @@
     padding-left: 20px;
   }
 }
+.update-button {
+  color: var(--accent);
+}
+.update-button small {
+  border: 0;
+}

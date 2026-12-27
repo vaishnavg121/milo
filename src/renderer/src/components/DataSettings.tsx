@@ -4,6 +4,7 @@ import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
 import { SettingsGroup, SettingsRow } from './SettingsControls';
 import { Button } from './ui';
+import { UpdateSettings } from './MiloUpdate';
 export function DataPrivacySettings() {
   const { info, attempt, notify } = useMilo();
   return (
@@ -191,12 +192,7 @@ export function AdvancedSettings({ active }: { active: boolean }) {
         <SettingsRow title="Log location">
           <code>{info?.logsDirectory || 'Loading…'}</code>
         </SettingsRow>
-        <SettingsRow
-          title="Updates"
-          description="Automatic updates are not configured in this release. Installers are reviewed and installed manually."
-        >
-          <span className="settings-status">Manual distribution</span>
-        </SettingsRow>
+        <UpdateSettings />
       </SettingsGroup>
     </>
   );

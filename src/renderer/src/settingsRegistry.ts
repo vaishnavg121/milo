@@ -164,6 +164,12 @@ export const settingsRegistry = [
   },
   {
     section: 'advanced',
+    label: 'Updates of Milo',
+    keywords: 'update new version download install newer release automatic',
+    selector: '#milo-update',
+  },
+  {
+    section: 'advanced',
     label: 'Application information',
     keywords: 'about version electron chromium node build',
     selector: '.build-facts',

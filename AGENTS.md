@@ -41,6 +41,9 @@ GitHub (stage a.20, `githubService.ts`, `githubGit.ts`) is for the user, not for
 credential helper or a token in DPAPI storage, stays in main, reaches `git push` through the environment only, and never
 an agent. Making a repository or pushing needs the user's click, or their choice when they set up a Milo mode project;
 new repositories are private unless they pick public. Never force a push, and stop before files that look private.
+Milo's own updates (`updater.ts`) come only from this repository's GitHub releases: a release counts when it has
+`Milo-Setup-<version>-x64.exe` and GitHub's checksum for it. Milo may look by itself, but downloads and installs only
+after the user's clicks, and checks the file again right before it starts it.
 Keep terminal/agent sessions out of untrusted content and use disposable test repositories.
 Run type checking, repository tests, and Electron
 journey tests before committing functional changes. Keep generated data and release binaries
