@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.21
+
+- Close Milo's window and the agents go on. Milo's icon by the clock shows who is working or waiting for you, opens the conversation, and quits Milo; it asks first when that would stop an agent. Settings > General > Keep running when closed turns this off.
+- Get a Windows notification when an agent in Chat or Work is done, failed or needs your answer, as Milo mode already did. A click opens the conversation. None appear while Milo is in front of you, and Settings > General > Notifications turns them off.
+- Write your next message while an agent is still working. It waits above the message box, with its files, and goes by itself when the agent is done. You can edit or remove it, and up to ten can wait. After Stop, an error or a restart it stays until you choose Send now.
+- The computer stays awake while an agent works in Chat or Work too, but not while one waits for you.
+
 ## 0.11.0-stage-a.20
 
 - Milo mode talks before anyone builds. You choose Discuss first or Quick, set the project up in one popup that is filled in as last time, and then tell Milo about it. In Discuss first he asks right away and goes on until the idea is clear; agents start only after you say yes to the plan.

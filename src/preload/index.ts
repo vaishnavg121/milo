@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { MiloBridge, Operation } from '../shared/contracts';
 import { MAX_ATTACHMENT_BYTES, type DroppedFile } from '../shared/attachments';
 import type { AccountSnapshot } from '../shared/accounts';
+import type { Push } from '../shared/push';
 const operations: Operation[] = [
   'recovery.prepare', 'recovery.accept', 'antigravity.install', 'antigravity.cliAccount',
   'connections.list', 'connections.add', 'connections.update', 'connections.remove', 'connections.bind', 'connections.current',
@@ -30,6 +31,7 @@ const operations: Operation[] = [
   'voice.view', 'voice.download', 'voice.remove', 'voice.warm', 'voice.start', 'voice.audio', 'voice.stop',
   'skills.view', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
   'memory.state', 'memory.page', 'memory.configure', 'memory.user', 'memory.project', 'memory.answer', 'memory.saved',
+  'next.view', 'next.add', 'next.take', 'next.send',
   'team.view', 'team.agents', 'team.start', 'team.tell', 'team.stop', 'team.add', 'team.diff', 'team.dismiss',
   'runtime.get', 'runtime.select', 'antigravity.detect', 'antigravity.state',
   'antigravity.executable',
@@ -151,6 +153,11 @@ const bridge: MiloBridge = {
     const handler = () => listener();
     ipcRenderer.on('milo:changed', handler);
     return () => ipcRenderer.removeListener('milo:changed', handler);
+  },
+  onPush(listener) {
+    const handler = (_event: Electron.IpcRendererEvent, push: Push) => listener(push);
+    ipcRenderer.on('milo:push', handler);
+    return () => ipcRenderer.removeListener('milo:push', handler);
   },
 };
 contextBridge.exposeInMainWorld('milo', Object.freeze(bridge));

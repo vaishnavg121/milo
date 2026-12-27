@@ -14,6 +14,7 @@ import { AutoTextarea } from '../../src/renderer/src/components/AutoTextarea';
 import { ComposerAction, ComposerStatus, HistoryFrame } from '../../src/renderer/src/components/ConversationFrame';
 import { ConversationMessage } from '../../src/renderer/src/components/ConversationMessage';
 import { MoreMenu } from '../../src/renderer/src/components/MoreMenu';
+import { NextMessages, useNextMessages } from '../../src/renderer/src/components/NextMessages';
 import { ProjectChip, PROJECT_CHANGED } from '../../src/renderer/src/components/ProjectPicker';
 import { QuestionCard } from '../../src/renderer/src/components/QuestionCard';
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
@@ -21,7 +22,7 @@ import { Sitter } from '../../src/renderer/src/mascot/Sitter';
 import { request, useMilo } from '../../src/renderer/src/state';
 import { useReportWork, type Work } from '../../src/renderer/src/work';
 import { AgentSheet, agentLabel } from './AgentSheet';
-import { ask, usePlace, useWatch } from './bridge';
+import { ask, tell, usePlace, useWatch } from './bridge';
 import { confirmOwner } from './Laptop';
 
 const Markdown = lazy(() => import('../../src/renderer/src/components/Markdown').then((m) => ({ default: m.Markdown })));
@@ -130,6 +131,8 @@ function Talk({ id, chat, more }: { id: string; chat: PhoneChat; more: (() => vo
   useEffect(() => {
     if (sent && own > sent.after) setSent(null);
   }, [own, sent]);
+  const next = useNextMessages(id, () => {});
+  useEffect(() => tell({ type: 'next', chatId: id, sent: false }), [id, chat.next]);
   async function act(work: () => Promise<unknown>) {
     if (busy) return false;
     setBusy(true);
@@ -146,7 +149,12 @@ function Talk({ id, chat, more }: { id: string; chat: PhoneChat; more: (() => vo
   }
   async function send() {
     const value = text.trim();
-    if (!value || agent.live) return;
+    if (!value) return;
+    if (agent.live) {
+      // It waits on the computer, and goes when the agent is done.
+      if (await next.add(value, undefined, files)) setText((now) => (now.trim() === value ? '' : now));
+      return;
+    }
     setSent({ text: value, after: own });
     setText('');
     const ok = await act(() => ask('phone.send', { chatId: id, text: value, attachments: files }));
@@ -213,19 +221,20 @@ function Talk({ id, chat, more }: { id: string; chat: PhoneChat; more: (() => vo
         }}
       >
         <Sitter chatId={id} />
+        <NextMessages next={next} live={agent.live} edit={(message) => setText((now) => (now.trim() ? `${message}\n\n${now}` : message))} />
         <div className="attachment-slot" ref={setSlot} />
         <label className="setup-draft">
           Message
           <AutoTextarea aria-label={`Message to ${agent.name}`} value={text} onChange={(e) => setText(e.target.value)} placeholder={`Message ${agent.name}…`} />
         </label>
         <div className="composer-bottom">
-          <AttachmentTray slot={slot} chatId={id} onChange={setFiles} disabled={busy || agent.live || away} />
+          <AttachmentTray slot={slot} chatId={id} onChange={setFiles} disabled={busy || away} />
           <div className="session-toolbar">
             <button type="button" className="model-chip" aria-label="Choose agent and model" aria-haspopup="dialog" disabled={busy || away} onClick={() => setChoosing(true)}>
               <span className="model-choice-label">{agentLabel(agent)}</span>
             </button>
           </div>
-          <ComposerAction live={agent.live} stopping={agent.stopping} stopDisabled={busy || away} onStop={stop} disabled={busy || away || !text.trim() || !agent.ready} />
+          <ComposerAction live={agent.live} stopping={agent.stopping} stopDisabled={busy || away} onStop={stop} disabled={busy || away || !text.trim() || !agent.ready} next={!busy && !away && Boolean(text.trim())} />
         </div>
         <ComposerStatus text={status.text} tone={status.tone} />
       </form>

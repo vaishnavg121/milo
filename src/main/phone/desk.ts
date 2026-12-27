@@ -38,11 +38,12 @@ const SAME = {
   'project.choices': null, 'project.forChat': null, 'project.setForChat': null, 'project.image': null,
   'attachment.list': 1500, 'attachment.paste': null, 'attachment.remove': null, 'attachment.preview': null,
   snapshot: 2000,
+  'next.view': null, 'next.add': null, 'next.take': null, 'next.send': null,
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
   'auto.stop': null, 'auto.budget': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.agents']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.agents']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
@@ -174,6 +175,7 @@ export class PhoneDesk implements Desk {
       earlier: Math.max(0, listed.length - most),
       project: project.kind === 'folder' ? { name: project.name, available: project.available } : project.linked ? { name: project.linked, available: false } : null,
       agent,
+      next: JSON.stringify(await this.deps.desktop('next.view', { chatId: chat })),
       parent: this.deps.setting.get<string | null>(`auto.parent/${chat}`, null),
     };
   }

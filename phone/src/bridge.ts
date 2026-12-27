@@ -220,6 +220,11 @@ async function answer(op: string, input: any): Promise<unknown> {
 /** An on-screen keyboard has no Shift+Enter: Enter starts a new line, and the button sends. */
 const forPhone = (op: string, value: unknown) => (op === 'snapshot' ? { ...(value as Snapshot), preferences: { ...(value as Snapshot).preferences, sendWithEnter: false } } : value);
 
+type Push = Parameters<Parameters<MiloBridge['onPush']>[0]>[0];
+const pushes = new Set<(p: Push) => void>();
+/** Tells Milo's screens what the computer's window learns by itself. */
+export const tell = (p: Push) => pushes.forEach((l) => l(p));
+
 const bridge: MiloBridge = {
   phone: true,
   invoke: (op, input) =>
@@ -230,6 +235,7 @@ const bridge: MiloBridge = {
   dropAttachments: async () => ({ ok: false, error: 'Use the + button to add a picture.' }) as Result<any>,
   onShortcut: () => () => {},
   onAccounts: () => () => {},
+  onPush: (l) => (pushes.add(l), () => void pushes.delete(l)),
   onChanged: (l) => (changed.add(l), () => void changed.delete(l)),
 };
 window.milo = bridge;

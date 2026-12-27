@@ -114,6 +114,8 @@ export type PhoneChat = {
   earlier: number;
   project: { name: string; available: boolean } | null;
   agent: PhoneAgent;
+  /** Changes whenever the messages that wait for the agent do. */
+  next: string;
   /** The Milo project this agent works for. */
   parent: string | null;
 };

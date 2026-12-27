@@ -682,7 +682,7 @@ export class Repository {
     });
   }
   /** Every setting whose key is the name, a slash and an id, by id. */
-  private settingsOf<T>(name: string) {
+  settingsOf<T>(name: string) {
     const found = new Map<string, T>();
     // '0' is the character after '/'.
     for (const row of this.all<{ key: string; value: string }>('SELECT key,value FROM settings WHERE key>=? AND key<?', `${name}/`, `${name}0`))

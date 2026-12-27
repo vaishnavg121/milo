@@ -128,10 +128,10 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     if (await sheet.isVisible()) await sheet.getByRole('button', { name: 'Close dialog' }).click();
     const box = phone.getByLabel('Message to Codex');
     await box.fill('Say hello from my phone');
-    await phone.getByRole('button', { name: 'Send' }).click();
+    await phone.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(phone.locator('.own-message')).toContainText('Say hello from my phone');
     await expect(phone.locator('.agent-message .markdown').first()).toBeVisible({ timeout: 20_000 });
-    await expect(phone.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 20_000 });
+    await expect(phone.getByRole('button', { name: 'Send', exact: true })).toBeVisible({ timeout: 20_000 });
     await shot(phone, 'phone-chat');
 
     // Work: the change waits for a yes, which comes from the phone.
@@ -140,16 +140,30 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await shot(phone, 'phone-projects');
     await phone.getByRole('option', { name: /tip calculator/ }).click();
     await box.fill('Please edit the calculator');
-    await phone.getByRole('button', { name: 'Send' }).click();
+    await phone.getByRole('button', { name: 'Send', exact: true }).click();
     const approval = phone.getByRole('region', { name: 'Codex approval request' });
     await expect(approval).toBeVisible({ timeout: 20_000 });
     await expect(approval).toContainText('calc.py');
     await shot(phone, 'phone-approval');
     expect(existsSync(path.join(project, 'calc.py'))).toBe(false);
+    // The next message waits on the computer while the agent is busy. It can be taken back, and goes by itself.
+    const waiting = phone.getByRole('group', { name: 'Next messages' });
+    for (const text of ['Never mind this one', 'And say hello again']) {
+      await box.fill(text);
+      await phone.getByRole('button', { name: 'Send when the agent is done' }).click();
+      await expect(waiting).toContainText(text);
+      await expect(box).toHaveValue('');
+    }
+    await shot(phone, 'phone-next');
+    await waiting.getByRole('button', { name: 'Remove this message' }).first().click();
+    await expect(waiting).not.toContainText('Never mind');
     await approval.getByRole('button', { name: 'Approve once' }).click();
     await expect(approval).toBeHidden();
     await expect.poll(() => existsSync(path.join(project, 'calc.py'))).toBe(true);
-    await expect(phone.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 20_000 });
+    await expect(phone.getByRole('button', { name: 'Send', exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(waiting).toBeHidden();
+    await expect(phone.locator('.own-message').last()).toContainText('And say hello again');
+    await expect(phone.getByRole('button', { name: 'Send', exact: true })).toBeVisible({ timeout: 20_000 });
     await shot(phone, 'phone-work');
 
     // What only the computer may do is refused by the computer, not only hidden here.

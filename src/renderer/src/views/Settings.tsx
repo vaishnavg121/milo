@@ -532,6 +532,24 @@ export function SettingsView({
                   <option value="work">Work</option>
                 </select>
               </SettingsRow>
+              <SettingsRow title="Keep running when closed" description="Agents go on with their work after you close the window. Milo stays by the clock, where you can open or quit it.">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Keep running when closed"
+                  checked={preferences.keepRunning !== false}
+                  onChange={(event) => save({ keepRunning: event.target.checked })}
+                />
+              </SettingsRow>
+              <SettingsRow title="Notifications" description="When an agent finishes or needs you while you are not looking at Milo.">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Notifications"
+                  checked={preferences.notifications !== false}
+                  onChange={(event) => save({ notifications: event.target.checked })}
+                />
+              </SettingsRow>
               <SettingsRow title="Automatic chat naming">
                 <input
                   type="checkbox"

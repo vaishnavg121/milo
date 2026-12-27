@@ -14,6 +14,7 @@ export const settingsSections = [
 export type SettingsSection = (typeof settingsSections)[number][0];
 export const settingsRegistry = [
   {section:'phone',label:'Milo on your phone',keywords:'phone mobile android app pair qr code remote connect relay device',selector:'#phone-access'},
+  {section:'general',label:'Keep running and notifications',keywords:'background tray close window minimize clock notification notify sound quit',selector:'[aria-label="Keep running when closed"]'},
   {section:'general',label:'Voice typing',keywords:'voice speech microphone dictation transcribe speak talk parakeet',selector:'#voice-typing'},
   {section:'accounts',label:'Connections',keywords:'accounts API key profiles authentication onboarding',selector:'#connection-management'},
   {section:'usage',label:'Provider usage & limits',keywords:'quota context retry billing recovery fallback',selector:'#provider-usage'},

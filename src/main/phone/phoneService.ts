@@ -29,6 +29,8 @@ type Deps = {
   now?: () => number;
   /** Someone wants to add a phone: the user should see it. */
   asked?: (name: string) => void;
+  /** A phone came or went. */
+  moved?: () => void;
 };
 
 /** Where Milo's own relay (relay/) runs. Empty until it has a home: then phones reach the computer on the same network only. */
@@ -187,9 +189,14 @@ export class PhoneService {
     const session = new Session(pipe, this.keys, this);
     this.sessions.add(session);
   }
+  /** Whether a phone uses this computer right now. */
+  get inUse() {
+    return [...this.sessions].some((s) => s.phone);
+  }
   /** @internal */
   left(session: Session) {
     this.sessions.delete(session);
+    this.deps.moved?.();
   }
   /** @internal Lets a phone in, or says why not. */
   async admit(id: string, name: string, code: string | undefined, check: string, wait: () => void, gone: AbortSignal): Promise<FromHost & { t: 'welcome' | 'refused' }> {
@@ -301,7 +308,10 @@ class Session {
     else {
       const answer = await this.service.admit(this.caller, words(name), code, this.secure!.check, () => this.say({ t: 'wait' }), this.over.signal);
       if (this.over.signal.aborted) return;
-      if (answer.t === 'welcome') this.phone = this.caller;
+      if (answer.t === 'welcome') {
+        this.phone = this.caller;
+        this.service.deps.moved?.();
+      }
       this.say(answer);
       if (this.phone) return;
     }

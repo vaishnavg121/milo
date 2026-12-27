@@ -80,6 +80,9 @@ export class TeamService {
     };
   }
 
+  /** Conversations in which several agents are at work now. */
+  atWork = () => [...new Set([...this.live.values()].map((w) => w.parent))];
+
   view(chatId: string): TeamView {
     const helpers = this.read(chatId);
     return {
