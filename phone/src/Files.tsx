@@ -6,7 +6,7 @@ import { Button, IconButton } from '../../src/renderer/src/components/ui';
 import { useMilo } from '../../src/renderer/src/state';
 import { MenuButton } from './Bar';
 import { ask, usePlace } from './bridge';
-import { bytesOf, fetchToPhone, phoneFiles, readFile } from './files';
+import { bytesOf, fetchToPhone, phoneFiles, readFile } from './saveFiles';
 import type { Page } from './pages';
 
 const Markdown = lazy(() => import('../../src/renderer/src/components/Markdown').then((m) => ({ default: m.Markdown })));

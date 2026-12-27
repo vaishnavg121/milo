@@ -117,6 +117,8 @@ export class PhoneFileDesk {
   }
   /** The real place of something in a project. What leads out of it, or is kept back, is refused. */
   private async inside(project: string, relative: string) {
+    // On Windows "notes.txt:other" is a second, hidden content of a file.
+    if (process.platform === 'win32' && relative.includes(':')) throw new Error('This stays on your computer.');
     const base = await realpath(project);
     const real = await realpath(path.join(base, relative)).catch(() => {
       throw new Error('This is no longer there.');

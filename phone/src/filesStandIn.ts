@@ -1,5 +1,5 @@
 import { WebPlugin } from '@capacitor/core';
-import { bytesOf, type FilesPlugin } from './files';
+import { bytesOf, type FilesPlugin } from './saveFiles';
 
 /** In a browser: its own downloads. */
 export class FilesStandIn extends WebPlugin implements FilesPlugin {
