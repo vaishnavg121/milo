@@ -36,6 +36,7 @@ import { CursorAcp, cursorEnvironment, cursorModels, type CursorLaunch } from '.
 import { cliAccountStatus, type AccountStatus } from '../shared/accounts';
 import { HandoffService } from './handoffService';
 import { ProjectIntelService } from './projectIntelService';
+import { AgentVersions } from './agentVersions';
 import type { TelemetryService } from './telemetryService';
 import type { ExecutionLeases } from './executionLeases';
 import type { ExecutionOutcome } from '../shared/telemetry';
@@ -45,21 +46,6 @@ import { splitMemory, withoutMemory, type MemoryReport } from '../shared/project
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 import { same, type ConversationProjects } from './conversationProjects';
-
-/**
- * CLI versions whose live restriction checks all passed (docs/reports/MILO_CODEX_CLAUDE_CODE_INTEGRATION_REPORT.md).
- * Any other version keeps execution blocked until it is verified.
- */
-export const VERIFIED_EXECUTION: Record<CliRuntimeId, string[]> = {
-  // 2026-11-25: checks (a)-(d) passed live; evidence/local/080/codex-live/restriction-results.json.
-  codex: ['0.172.0'],
-  // 2026-11-26: checks (a)-(d) passed live (run by the owner outside any Claude Code session);
-  // evidence/local/080/claude-live/restriction-results.json and route-check.json.
-  'claude-code': ['2.1.332'],
-  // 2026-11-27: Chat mode only (Cursor's Ask mode made no edits and ran no commands); Work
-  // mode stays blocked below. Evidence: evidence/local/090/cursor-live/restriction-results.json.
-  cursor: ['2026.11.22-e9042b2'],
-};
 
 /**
  * Work mode (edits and commands) stays blocked where a runtime cannot keep edits inside the open
@@ -133,6 +119,9 @@ export type SecretStore = {
   set: (runtime: CliRuntimeId, key: string) => Promise<void>;
   remove: (runtime: CliRuntimeId) => Promise<void>;
 };
+
+/** How long a status waits for the check of a new version. A message always waits for its end. */
+const VERSION_WAIT_MS = 10_000;
 
 /** How much of one step's output or diff is saved with the conversation. */
 const SAVED_DETAIL = 60_000;
@@ -243,6 +232,8 @@ export class CliRuntimeService {
       openUrl: (url: string) => Promise<void>;
       /** Test-only override (MILO_TEST_DATA profiles) used by the verification harness. */
       executionOverride?: boolean;
+      /** Which versions may work; Milo tries new ones itself. Shared with OpenCode in the app. */
+      versions?: AgentVersions;
       /** Test-only (MILO_TEST_DATA profiles): shorter quiet notice and stop confirmation, in ms. */
       timing?: { quietAfterMs?: number; stopConfirmMs?: number; idleAccountMs?: number };
       makeCodex?: (executable: string, credential: RouteCredential, closed: (reason: string) => void) => CodexAppServer;
@@ -272,7 +263,27 @@ export class CliRuntimeService {
       /** An answer ended: what it reports for the project's memory, and the files it changed. */
       learn?: (chatId: string, runtime: CliRuntimeId, report: MemoryReport | null, files: string[]) => void;
     },
-  ) {}
+  ) {
+    this.versions = deps.versions || new AgentVersions(repo, { changed: (agent) => agent !== 'opencode' && this.versionChanged(agent) });
+  }
+
+  readonly versions: AgentVersions;
+  /** The check of a new version has ended: every view and open conversation hears it. */
+  versionChanged(runtime: CliRuntimeId) {
+    for (const run of this.runs.values()) if (run.state.runtime === runtime) run.state.gate = this.gate(runtime);
+    this.publishAccount(runtime);
+  }
+  /** Try the installed version if it is new. Whoever wants to use it waits for this. */
+  private tried(runtime: CliRuntimeId, again = false) {
+    const detection = this.detections.get(runtime);
+    if (!detection?.installed || this.deps.executionOverride) return Promise.resolve();
+    return this.versions.ensure(runtime, detection.path, detection.version, again);
+  }
+  async tryAgain(runtime: CliRuntimeId) {
+    await this.detect(runtime);
+    if (runtime === 'cursor') this.versions.forget(runtime);
+    await this.tried(runtime, true);
+  }
 
   // ---------- account status, pushed to every view ----------
 
@@ -454,6 +465,7 @@ export class CliRuntimeService {
     // A different executable or version invalidates processes and evidence from the old one.
     if (previous && (previous.path !== detection.path || previous.version !== detection.version)) this.reset(runtime);
     this.detections.set(runtime, detection);
+    void this.tried(runtime).catch(() => {});
     if (!previous || previous.installed !== detection.installed || previous.version !== detection.version) this.publishAccount(runtime);
     return detection;
   }
@@ -484,10 +496,9 @@ export class CliRuntimeService {
     if (!detection?.installed) return blocked(`${runtimeLabel[runtime]} is not installed.`);
     const work = WORK_BLOCKED[runtime];
     if (this.deps.executionOverride) return { executionEnabled: true, reason: '', workEnabled: !work, workReason: work || '' };
-    if (!VERIFIED_EXECUTION[runtime].includes(detection.version))
-      return blocked(
-        `Running ${runtimeLabel[runtime]} from Milo is blocked until its workspace and approval restrictions are verified on version ${detection.version}. You can still use it in a Work terminal tab.`,
-      );
+    const limits = this.versions.limits(runtime, detection.version);
+    if (limits.chat) return blocked(limits.chat);
+    if (limits.work && !work) return { executionEnabled: true, reason: '', workEnabled: false, workReason: limits.work };
     return { executionEnabled: true, reason: '', workEnabled: !work, workReason: work || '' };
   }
 
@@ -670,6 +681,8 @@ export class CliRuntimeService {
     }
     // Codex reports real plan limits; anything not reported stays unknown (empty).
     const rateLimits = runtime === 'claude-code' ? this.claudeLimitsOf(route) : runtime === 'codex' && account.signedIn && isPlanRoute(route) ? await this.codexServers.get(route)?.rateLimits().catch(() => []) || [] : [];
+    // A version that Milo is trying for the first time: the answer says whether it may work.
+    await Promise.race([this.tried(runtime), new Promise((r) => setTimeout(r, VERSION_WAIT_MS).unref())]);
     return { detection, account, keyPresent: this.secrets.has(runtime), gate: this.gate(runtime), rateLimits };
   }
 
@@ -1138,6 +1151,7 @@ export class CliRuntimeService {
     let reminder: Awaited<ReturnType<HandoffService['remind']>> = null;
     try {
       await this.detect(runtime);
+      await this.tried(runtime);
       check();
       s.gate = this.gate(runtime);
       if (!s.gate.executionEnabled) throw Error(s.gate.reason);
@@ -1588,6 +1602,11 @@ export class CliRuntimeService {
           .map((c: any) => `--- ${c.path}\n${String(c.newText || '')}`)
           .join('\n');
         const output = (u.content || []).filter((c: any) => c?.type === 'content' && c.content?.type === 'text').map((c: any) => String(c.content?.text || '')).join('\n');
+        // Cursor cannot be tried without an account, so Milo watches: in Chat mode it must not change a file.
+        if (s.mode === 'chat' && u.status === 'completed' && (/^(edit|delete|move)$/.test(kind) || diff)) {
+          this.versions.broke('cursor', s.detection.version, 'it changed a file in Chat mode');
+          void this.stop(s.chatId, 'Milo stopped Cursor: it changed a file, which it must not do in Chat mode. Look at the last step to see which one.');
+        }
         const paths = [
           ...(u.content || []).filter((c: any) => c?.type === 'diff' && c.path).map((c: any) => String(c.path)),
           ...(u.locations || []).map((l: any) => String(l?.path || '')).filter(Boolean),

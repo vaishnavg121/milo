@@ -30,5 +30,5 @@ Jev will be Milo's evaluator and router: it will recommend an agent, prepare a h
 - **Credentials:** Jev never reads, copies or forwards them. Provider sign-ins stay in each CLI. API keys stay in DPAPI and go only to their own child process.
 - **Accounts:** no automatic account, connection or billing change, and no rotation of consumer accounts to get around limits.
 - **Approvals:** never approves on the user's behalf, and approvals never carry from one agent to another.
-- **Gates:** never bypasses a gate (`VERIFIED_EXECUTION`, `WORK_BLOCKED`) or a provider restriction (Antigravity personal sign-in).
+- **Gates:** never bypasses a gate (`AgentVersions`, `WORK_BLOCKED`) or a provider restriction (Antigravity personal sign-in).
 - **Content:** never sends anything the user has not reviewed to another provider. Handoff text is redacted (`secretRedaction.ts`) and contains no file contents or environment.

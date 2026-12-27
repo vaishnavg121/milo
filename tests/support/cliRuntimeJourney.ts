@@ -36,7 +36,7 @@ export async function cliRuntimeJourney(
   const tabs = (page: Page, name: string) =>
     page.getByRole('region', { name: 'Dockable workspace' }).getByRole('tab', { name, exact: true });
 
-  // 1. Picker shows four runtimes; an unverified CLI version is gated, with the reason.
+  // 1. Picker shows four runtimes; a version whose check cannot end (the stand-in ignores it) is gated, with the reason.
   let app = await launch(base);
   let page = await app.firstWindow();
   await stub(app);
@@ -48,8 +48,15 @@ export async function cliRuntimeJourney(
   await shot(page, 'picker-four-runtimes.png');
   await pickAgent(picker, 'Codex');
   await expect(page.getByLabel('Codex draft message')).toHaveValue('Draft survives runtime changes.');
-  await expect(page.locator('.composer-status').getByText(/Running Codex from Milo is blocked until/)).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.composer-status').getByText(/could not finish its safety check of Codex/)).toBeVisible({ timeout: 20000 });
   await shot(page, 'codex-gated.png');
+  // The user may let this version work after all; Milo asks once more.
+  const version = (action: string) => page.evaluate(async (action) => (await (window as any).milo.invoke('agents.version', { agent: 'codex', action })).value, action);
+  expect((await version('look')).state).toBe('unfinished');
+  expect((await version('allow')).state).toBe('allowed');
+  await expect(page.locator('.composer-status').getByText(/could not finish its safety check of Codex/)).toBeHidden({ timeout: 20000 });
+  // Forgotten again, so the rest of the journey starts as before.
+  expect((await version('again')).state).toBe('unfinished');
   await app.close();
 
   // 2. Verification profile: connect, choose model and effort, Work mode with approvals.

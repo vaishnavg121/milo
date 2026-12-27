@@ -47,4 +47,4 @@ Sources:
 
 **Decision:** Milo runs Cursor only in **Chat mode**, which uses Cursor's own read-only Ask mode, and Milo also declines every permission request. **Work mode is blocked** (`WORK_BLOCKED.cursor`), with the reason shown in the composer. Edits remain possible by opening Cursor in a Work terminal tab: there you drive Cursor directly, with its own approvals, and Milo does not drive it. Evidence (git-ignored): `evidence/local/090/cursor-live/restriction-results.json` and `stop-results.json`.
 
-Any other Cursor version stays blocked until these checks are run again (`VERIFIED_EXECUTION.cursor`).
+Newer Cursor versions run in Chat mode too. Milo cannot try them by itself, because Cursor works only with its own service and an account. Cursor has to confirm Ask mode before each message, Milo declines every request, and a version that still changes a file in Chat mode is stopped and switched off (`AgentVersions.broke`).

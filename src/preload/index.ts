@@ -24,7 +24,7 @@ const operations: Operation[] = [
   'hub.switchBranch', 'hub.openWorktree', 'hub.diff',
   'cliRuntime.favorite', 'cliRuntime.catalog',
   'accounts.status',
-  'cliRuntime.state', 'cliRuntime.configure', 'cliRuntime.send', 'cliRuntime.stop', 'cliRuntime.approve', 'cliRuntime.answer', 'cliRuntime.login', 'cliRuntime.logout', 'cliRuntime.saveKey', 'cliRuntime.removeKey', 'cliRuntime.executable', 'cliRuntime.terminal',
+  'cliRuntime.state', 'cliRuntime.configure', 'cliRuntime.send', 'cliRuntime.stop', 'cliRuntime.approve', 'cliRuntime.answer', 'cliRuntime.login', 'cliRuntime.logout', 'cliRuntime.saveKey', 'cliRuntime.removeKey', 'cliRuntime.executable', 'agents.version', 'cliRuntime.terminal',
   'antigravity.credentials', 'antigravity.inspect',
   'free.view', 'free.plan', 'free.page',
   'voice.view', 'voice.download', 'voice.remove', 'voice.warm', 'voice.start', 'voice.audio', 'voice.stop',

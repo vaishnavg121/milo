@@ -1,4 +1,5 @@
 import type { CliRuntimeOperations } from './runtimes';
+import type { AgentVersionOperations } from './agentVersions';
 import type { AccountOperations, AccountSnapshot } from './accounts';
 import type { HandoffOperations } from './handoff';
 import type { JevOperations } from './jev';
@@ -150,7 +151,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends RecoveryOperations, GitHubOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, FreeOperations, SkillOperations, VoiceOperations, HubOperations, PluginOperations, ConversationProjectOperations {
+  extends RecoveryOperations, GitHubOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AgentVersionOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, FreeOperations, SkillOperations, VoiceOperations, HubOperations, PluginOperations, ConversationProjectOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };

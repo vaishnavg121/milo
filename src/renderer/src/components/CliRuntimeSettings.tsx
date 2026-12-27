@@ -3,6 +3,7 @@ import type { CliRuntimeId, CliRuntimeOperations } from '../../../shared/runtime
 import { runtimeLabel } from '../../../shared/runtimes';
 import { request } from '../state';
 import { Button } from './ui';
+import { AgentVersion } from './AgentVersion';
 import { AgentLogo } from './AgentLogo';
 import { SettingsGroup } from './SettingsControls';
 import { installCommands } from './CliConnect';
@@ -88,12 +89,9 @@ export function CliRuntimeSettings({ runtime }: { runtime: CliRuntimeId }) {
             : runtime === 'cursor'
               ? 'Cursor CLI keeps its own sign-in (`agent login`). Milo only runs `agent status` and `agent about`; it never reads credential files.'
               : 'Claude Code keeps its own sign-in. Milo only runs `claude auth status`; it never reads credential files.'}{' '}
-          {status?.gate.executionEnabled
-            ? status.gate.workEnabled
-              ? `Running ${name} from Milo is enabled for this version.`
-              : `Chat mode is enabled for this version. ${status.gate.workReason}`
-            : status?.gate.reason}
+          {runtime === 'cursor' && status?.gate.executionEnabled ? status.gate.workReason : ''}
         </p>
+        <AgentVersion agent={runtime} version={d?.version} onChange={() => void request('cliRuntime.status', { runtime }).then(setStatus).catch(() => {})} />
 
         <h3>Models</h3>
         <p role="status">

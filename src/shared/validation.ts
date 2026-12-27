@@ -328,6 +328,7 @@ export const schemas = {
   'cliRuntime.logout': z.strictObject({ runtime: cliRuntime, intent: z.enum(['sign-out', 'change-account']).optional(), route: planRoute.optional() }),
   'cliRuntime.saveKey': z.strictObject({ runtime: cliRuntime, key: z.string().trim().min(20).max(400) }),
   'cliRuntime.removeKey': z.strictObject({ runtime: cliRuntime }),
+  'agents.version': z.strictObject({ agent: z.enum(['codex', 'claude-code', 'cursor', 'opencode']), action: z.enum(['look', 'again', 'allow']) }),
   'cliRuntime.executable': z.strictObject({ runtime: cliRuntime, action: z.enum(['choose', 'automatic']) }),
   'cliRuntime.terminal': z.strictObject({ runtime: cliRuntime, purpose: z.enum(['interactive', 'login']), route: planRoute.optional(), workspaceId: id.optional(), tabId: z.string().regex(/^terminal:cli:[0-9a-f-]{36}$/).optional() }),
   'antigravity.detect': empty,

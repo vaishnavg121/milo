@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0-stage-a.21
+
+- Update Codex, Claude Code, OpenCode and Cursor whenever you like: new versions work in Milo at once. Milo tries each new version once by itself, in a few seconds and without using anything of your plan, to see that it still stays in the open folder and asks before it changes something. Before, Milo refused every version it did not know.
+- If a new version breaks one of these promises, Milo says which one, and switches off only Work mode where Chat mode is still safe. If Milo cannot finish the check, you can repeat it or decide yourself, in Settings > AI & Agents.
+- OpenCode works in every version from 2 on, not only 2.0.
+
 ## 0.11.0-stage-a.20
 
 - Milo mode talks before anyone builds. You choose Discuss first or Quick, set the project up in one popup that is filled in as last time, and then tell Milo about it. In Discuss first he asks right away and goes on until the idea is clear; agents start only after you say yes to the plan.
