@@ -128,6 +128,10 @@ room. Files: `sideChatService.ts`, `SideChatPanel.tsx`, `AskSideSelection.tsx`.
 
 ## 8. Milo mode
 
+The status, conversation and composer share a column. While talking or inspecting a panel, Progress holds the history.
+While watching work on a wide stage, the live information has its own card. Pause and Stop are in the header, and
+Controls has the limits and individual agents.
+
 Called Auto Mode in the code. `autoService.ts` is a state machine that is saved after each step. One run for each conversation, one active run
 in Milo. Read [AUTO_MODE.md](../architecture/AUTO_MODE.md) before you change it. In short:
 

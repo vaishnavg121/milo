@@ -359,7 +359,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       {!early && !(wide && room) && <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />}
       <div className={`auto-body${side ? ' shows-progress' : ''}`}>
         <div className={`milo-main${wide && room ? ' is-wide' : ''}`}>
-          <MiloStage run={run} view={view} jobs={jobs} talking={talking} typing={typing} busy={busy} composer={box} onRoom={(enough, wide) => { setRoom(enough); setWide(wide); }} team={!early && <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />} open={openChat} head={head} ready={tryIt || <Button variant="primary" onClick={() => setHeld(true)}>How to try it</Button>}>
+          <MiloStage panelOpen={Boolean(side)} run={run} view={view} jobs={jobs} talking={talking} typing={typing} busy={busy} composer={box} onRoom={(enough, wide) => { setRoom(enough); setWide(wide); }} team={!early && <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />} open={openChat} head={head} ready={tryIt || <Button variant="primary" onClick={() => setHeld(true)}>How to try it</Button>}>
             <div className="auto-talk" ref={talk} inert={!talking}>
               <div className="message-scroll" ref={scroll}>
                 {messages.map((m) => <ConversationMessage key={m.id} message={m} />)}

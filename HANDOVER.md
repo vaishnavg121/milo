@@ -61,39 +61,28 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.27** (installer ready and checked on Windows; the owner has tested a.26, not a.27).
+Last updated: 2026-12-28, version in `package.json`: **0.11.0-stage-a.28** (in progress). The latest installer is a.27.
 
 | | State |
 | --- | --- |
 | `main` | 0.11.0-stage-a.27. |
-| Working branch | `claude/project-thread-s4hyun`. New work starts from there, and each finished version is merged into `main`. |
+| Working branch | `codex/a28-issues` from `claude/project-thread-s4hyun`. One pull request back to that branch for a.28. |
 | a.24 | Done. Installer built and on the owner's PC, not published. Windows: 644 unit tests passed; 46 of 47 desktop tests passed, and the one failure was an outdated test, corrected in `4b2d2b1` and not run again there; packaged tests passed. |
 | a.25 | Complete, replaced by a.26, not published: agents called with @ and the side-by-side cards (PR 28), this handover (PR 29), the seven fixes from an outside review (PR 30), and a fix for finding the computer again when Windows refuses a UDP port (`7b4875f`). Its installer (from `7b4875f`, SHA-256 starts `60BA45C6`) is in `release` on the owner's PC. |
 | a.26 | Complete: the phone app's second round (PR 31, 32), and words written while a message is sent no longer keep the sent text in the box. **Installer:** built from `bef9445`, in `release` on the owner's PC (SHA-256 starts `BA0D63E7`), never run by an agent, not published. Later commits change only the phone app, tests and documents. **Windows, `bef9445`, stand-in agents:** type checks, builds, 673 of 675 unit tests (1 skipped; 1 waited too short a time and is corrected), the file rules for phones, and 26 window spec files: 55 passed, 1 skipped, 1 failed. That one (`phone.spec.ts`) looked for a deleted chat too early; the corrected test passed on Linux only. **Linux:** the phone tests with PR 32. **Not tested:** real agents, a real phone, the installer, an update from an earlier version. |
 | a.27 | Complete: the user chooses who picks the agents in Milo mode, Jev or Milo (PR 33). **Installer:** built from `f7be494`, in `release` on the owner's PC (SHA-256 starts `A7650FF4`), never run by an agent, not published. **Windows, stand-in agents and a fake key:** type checks, builds, 676 unit tests (1 skipped), and the packaged, jev, jev-or-milo, auto-mode, phone and settings-audit window tests: 21 passed, 1 skipped. **Not run:** layout-pass. **Not tested:** a real Jev key, real agents, a real phone, the installer. |
-| a.28 | Six issues that the owner found in a.26, given to Codex on branch `codex/a28-issues`. The task with its screenshots is in `private-handover/issues-a26/PROMPT.md` on the owner's PC. |
+| a.28 | Laptop layout fixed. Desktop and phone typechecks and builds passed, 676 unit tests passed and 1 skipped. Windows stand-ins passed all three Milo mode journeys, the Milo layout check and phone project journey. Next is phone navigation, then models, widgets, Milo mode and reconnection. |
 | Public download | a.19 is the newest published release, and the README points to it. |
 | Phone app | Built by GitHub Actions. Never published as a release, because the signing key is not set up yet. |
 
 ### In progress
 
-Phone app, second round (branch `claude/project-thread-7fp3re`, into the working branch, for a.26). The owner wants it to work like
-the ChatGPT and Claude apps, in Milo's own look: conversations in a slide-out sidebar, a bar at the bottom (Chat, Milo, Files), a
-settings page with the updates, and the files made on the computer to look at and download.
-
-- Built, and tested on Linux with stand-in agents: all of it (FEATURES.md, section 20). Also fixed: right after connecting, the
-  phone asked for the same state twice, was refused, and its list of conversations stayed old (`phoneClient.ts`).
-- Then the owner asked that the app does not look logged out before it is connected. Built and tested on Linux: it opens into its normal
-  screens without the computer and keeps the last conversations to read (`Away.tsx`, `seen.ts`). Phone only; the computer needs nothing new.
-- Open: the new APK on a real phone, with a.26 on the computer. `MiloFiles.java`
-  (saving into Downloads, opening, sharing) has never run on a phone.
-- The owner's Android file is build 36 of the Phone app workflow (from `e27da94`, with PR 31 and 32), signed with a throwaway key: the old app
-  must be removed before it installs. Given to the owner together with the a.26 installer.
-- The owner tests it then and says what else the app needs.
+The owner tried a.26 and phone build 36. The six fixes go together into one installer. Use stand-ins only.
+The owner tests on Android and over mobile data. Keep the working branch separate until review.
 
 ### What is next
 
-1. **Fix the six issues of a.28** (see the table above).
+1. Continue a.28. See the table above.
 2. **Milo keeps `.asar` files open.** While Milo runs, `pnpm.cmd package` can fail on `release\win-unpacked\resources\app.asar`. Likely cause, not proven
    in the owner's Milo: the phone's file list reads the details of every file (`src/main/phone/files.ts`), and Electron then locks an `.asar`
    file. Use `original-fs` there. Until then never close the owner's Milo for a build: build into another folder and copy the installer.

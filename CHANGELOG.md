@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0-stage-a.28
+
+- Milo mode on Windows keeps the status, conversation and message box together when a panel opens. Project actions appear once and agent guidance fits the field.
+
 ## 0.11.0-stage-a.27
 
 - Choose who picks the agents in Milo mode: Milo or Jev. You find it when you set up a project, in a running project, and in Settings under Jev. Without a Jev key it is Milo. With a key it is Jev until you choose Milo, and your key stays saved. A switch counts from the next choice on, in every project.

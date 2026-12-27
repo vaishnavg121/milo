@@ -285,9 +285,9 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     phone.setDefaultTimeout(10_000);
     await phone.getByRole('button', { name: 'Controls' }).click();
     await shot(phone, 'phone-milo-controls');
-    await phone.getByRole('button', { name: 'Pause everything' }).click();
-    await expect(status).toContainText('Paused');
     await phone.getByRole('button', { name: 'Close controls' }).click();
+    await phone.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(status).toContainText('Paused');
     await phone.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(status).not.toContainText('Paused');
     delay(0);
