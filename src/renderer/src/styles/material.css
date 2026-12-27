@@ -3971,3 +3971,56 @@
     transform: scaleX(0);
   }
 }
+
+/* ---------- Memory, notebook and recipes ---------- */
+:is(#root, body) {
+  .memory-part h4,
+  .chat-record h3 {
+    margin: 14px 0 2px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent-text);
+  }
+  .notebook-conversation > summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-inline: -10px;
+    padding: 8px 10px;
+    border-radius: 14px;
+    list-style: none;
+  }
+  .notebook-conversation > summary::-webkit-details-marker {
+    display: none;
+  }
+  .notebook-conversation > summary::before {
+    content: '';
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-inline: 2px 4px;
+    border: solid var(--muted);
+    border-width: 0 2px 2px 0;
+    border-radius: 1px;
+    transform: rotate(-45deg);
+    transition: transform 160ms ease;
+  }
+  .notebook-conversation[open] > summary::before {
+    transform: rotate(45deg);
+  }
+  .notebook-conversation > summary:hover {
+    background: var(--hover);
+  }
+  .notebook-conversation > :not(summary) {
+    margin-left: 22px;
+  }
+  .memory-form :is(input, select, .button) {
+    height: 40px;
+    min-height: 40px;
+    margin: 0;
+  }
+  /* As wide as the conversation below them. */
+  .memory-cards {
+    width: min(820px, calc(100% - 56px));
+  }
+}
