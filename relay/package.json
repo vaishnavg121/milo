@@ -1,0 +1,20 @@
+{
+  "name": "milo-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Connects Milo on a phone with Milo on a computer when they are on different networks",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "test": "node --import tsx --test test/*.test.ts",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "esbuild": "^0.28.2",
+    "miniflare": "5.20261217.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "wrangler": "4.177.0"
+  }
+}

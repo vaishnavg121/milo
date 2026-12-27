@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Copy, Hand, MessageSquare, Pause, Play, Repeat, ShieldCheck } from 'lucide-react';
 import { autoLabel, type AutoChoice, type AutoLive, type AutoLogin, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
 import { numberOf } from '../../../shared/autoProgress';
+import { onPhone } from '../device';
 import { request } from '../state';
 import { AgentCard } from './AgentCard';
 import { MoreMenu } from './MoreMenu';
@@ -62,7 +63,7 @@ export function LiveBoard({ chatId, view, run, act, openChat }: { chatId: string
           {s.mine ? <Button type="button" variant="primary" onClick={() => step(s, 'back')}><ShieldCheck size={13} aria-hidden="true" /> Hand back</Button> : <Button type="button" variant="primary" onClick={() => step(s, 'go')}><Play size={13} aria-hidden="true" /> Go on</Button>}
           {!s.mine && <Button type="button" onClick={() => setChoosing({ step: s })}>Change model</Button>}
           {s.mine && s.attempts.length > 0 && <Button type="button" onClick={() => openChat(s.attempts.at(-1)!.chatId)}>Open its conversation</Button>}
-          {s.mine && s.place && <Button type="button" title={s.place} onClick={() => void navigator.clipboard.writeText(s.place!)}><Copy size={13} aria-hidden="true" /> Folder path</Button>}
+          {s.mine && s.place && !onPhone && <Button type="button" title={s.place} onClick={() => void navigator.clipboard.writeText(s.place!)}><Copy size={13} aria-hidden="true" /> Folder path</Button>}
         </AgentCard>
       ))}
       {choosing && <ChooseModel chatId={chatId} step={choosing.step} act={act} close={() => setChoosing(null)} />}
@@ -135,7 +136,8 @@ function Login({ chatId, login, waits, act }: { chatId: string; login: AutoLogin
         <strong>{login.service} needs your sign-in</strong>
         <p>{login.why} Do it whenever it suits you: only {waits.map((w) => `“${w}”`).join(', ')} waits for it.</p>
       </div>
-      {asks && writing && (
+      {onPhone && <p>Sign in on your computer.</p>}
+      {!onPhone && asks && writing && (
         <div className="auto-login-values">
           {login.values.map((v) => (
             <label key={v.name}>
@@ -147,11 +149,11 @@ function Login({ chatId, login, waits, act }: { chatId: string; login: AutoLogin
           <small>Saved only in the project’s .env file, outside Git. Agents cannot read it.</small>
         </div>
       )}
-      <footer>
+      {!onPhone && <footer>
         <Button type="button" variant={opened ? 'secondary' : 'primary'} onClick={() => void send('open').then((ok) => { if (!ok) return; setOpened(true); setWriting(true); })}>Open {login.service}</Button>
         <Button type="button" variant={opened ? 'primary' : 'secondary'} onClick={() => (asks && !writing ? setWriting(true) : void send('done').then((ok) => ok && setValues({})))}>{!asks ? 'I am signed in' : writing ? 'Save and go on' : 'Enter its values'}</Button>
         <Button type="button" variant="ghost" onClick={() => void send('skip')}>Go on without it</Button>
-      </footer>
+      </footer>}
     </article>
   );
 }

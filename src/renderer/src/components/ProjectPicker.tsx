@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type F
 import { AlertTriangle, ArrowLeft, Check, ChevronDown, FolderOpen, FolderPlus, FolderX, Search } from 'lucide-react';
 import { projectFolderName, type ConversationProjectView, type ProjectChoice } from '../../../shared/conversationProject';
 import { AnchoredPopover } from './AnchoredPopover';
+import { onPhone } from '../device';
 import { request, useMilo } from '../state';
 
 export type ProjectView = ConversationProjectView;
@@ -133,7 +134,8 @@ function ProjectMenu({
   const projects = useMemo(() => (choices?.projects || []).filter((p) => match(p.name) || match(p.path)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || Number(b.recent) - Number(a.recent)), [choices, q]);
   const folders = (choices?.folders || []).filter((f) => match(f.name) || match(f.path));
   const current = (path: string) => project.kind === 'folder' && project.path.toLowerCase() === path.toLowerCase();
-  const unlinked = (choices?.unlinked || []).filter((p) => match(p.name));
+  // Folders are chosen on the computer.
+  const unlinked = (choices?.unlinked || []).filter((p) => match(p.name) && (!onPhone || notes));
   /** The conversation the choice applies to: this one, or a new one in the same mode. */
   const choose = async (run: (chatId: string) => Promise<ProjectView | null>, message: (p: ProjectView) => string, here = false) => {
     setBusy(true);
@@ -256,7 +258,7 @@ function ProjectMenu({
         ))}
         {choices && !projects.length && !folders.length && !unlinked.length && q && <p className="muted project-empty">Nothing matches “{query}”.</p>}
       </div>
-      <footer className="project-actions">
+      {!onPhone && <footer className="project-actions">
         <button type="button" className="button button-primary" disabled={busy || Boolean(locked)} onClick={() => setCreating(true)}>
           <FolderPlus size={14} aria-hidden="true" /> New project…
         </button>
@@ -280,7 +282,7 @@ function ProjectMenu({
             Show in tools
           </button>
         )}
-      </footer>
+      </footer>}
     </div>
   );
 }

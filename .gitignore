@@ -34,3 +34,6 @@ artifacts/v0.10.6-verification/
 
 # Bundled fonts copied from the official Fontsource packages at build time (scripts/bundle-fonts.mjs)
 /build/fonts/
+
+# The phone app's Android project keeps its own ignore rules; what it builds stays local.
+/phone/dist/
