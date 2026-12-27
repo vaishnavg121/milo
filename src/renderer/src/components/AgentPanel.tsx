@@ -12,6 +12,7 @@ import { useAgent } from '../agentState';
 import type { Message } from '../../../shared/contracts';
 import { request, useMilo } from '../state';
 import { Sitter } from '../mascot/Sitter';
+import { HomeWidgets } from './HomeWidgets';
 import { useReportWork } from '../work';
 import { Brand, Button } from './ui';
 import { OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
@@ -23,6 +24,7 @@ import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
 import { PROJECT_CHANGED, ProjectInComposer, type ProjectView } from './ProjectPicker';
 import { PluginControl } from './PluginControl';
+import { SkillControl } from './Skills';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
 function OpenCodePanel({
@@ -357,7 +359,7 @@ function OpenCodePanel({
           : state?.phase === 'missing'
             ? 'OpenCode not installed'
             : state?.phase === 'incompatible'
-              ? 'CLI version incompatible'
+              ? 'Needs an update'
               : state?.phase === 'error'
                 ? 'Connection error'
                 : 'OpenCode disconnected';
@@ -446,6 +448,7 @@ function OpenCodePanel({
       }}
     />
     {(chatId || session?.chatId) && <PluginControl chatId={(chatId || session?.chatId)!} runtime="opencode" disabled={busy || Boolean(running)} />}
+    {chatId && <SkillControl chatId={chatId} draft={prompt} work={interfaceMode === 'work'} disabled={busy || Boolean(running)} />}
     </>
   );
   return (
@@ -473,7 +476,7 @@ function OpenCodePanel({
                 const d = await request('agent.detect', undefined);
                 setDetection(
                   d.installed
-                    ? `Detected v${d.version}${d.compatible ? '' : ' · this adapter requires v2.0.x'}`
+                    ? `Detected v${d.version}${d.compatible ? '' : ' · Milo needs version 2 or newer'}`
                     : 'OpenCode was not found on PATH.',
                 );
               })
@@ -564,6 +567,7 @@ function OpenCodePanel({
               <h2>What are we building?</h2>
               <p>Ask a question, shape an idea, or make something work.</p>
               {!ready && <span>Choose a workspace below, or keep a local note.</span>}
+              {!runtimeControl?.welcome && <HomeWidgets />}
             </div>
           )}
           {shownError && !elsewhere && <p className="history-error" role="alert">{shownError}</p>}

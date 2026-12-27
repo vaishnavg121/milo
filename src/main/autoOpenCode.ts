@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { AgentModel } from '../shared/agent';
 import type { AutoRuntime } from '../shared/auto';
-import { LEAST_CONTEXT, ONLINE_SOURCES, type LocalState } from '../shared/freeSources';
+import { FREE_PLANS, freeKind, LEAST_CONTEXT, ONLINE_SOURCES, roomOf, type LocalState } from '../shared/freeSources';
 import type { ConnectionIssue } from '../shared/connections';
 import type { CliModel, CliRoute } from '../shared/runtimes';
 import type { Repository } from './database';
@@ -76,8 +76,6 @@ export type AutoAgents = {
   leave?: (folder: string) => Promise<void>;
 };
 
-/** Services whose key the user said is on the free plan. */
-export const FREE_PLANS = 'free.plans';
 const id = (m: { providerId: string; id: string }) => `${m.providerId}/${m.id}`;
 
 /**
@@ -86,7 +84,9 @@ const id = (m: { providerId: string; id: string }) => `${m.providerId}/${m.id}`;
  * OpenCode also lists free models of its own service to everyone: they count only once the user connected it.
  */
 export function freeModels(models: AgentModel[], plans: string[] = []): AgentModel[] {
-  const free = (m: AgentModel) => m.local || (m.inputCost === 0 && m.outputCost === 0) || (m.connected === true && plans.includes(m.providerId) && ONLINE_SOURCES.some((s) => s.id === m.providerId && s.free === 'plan'));
+  // The copy that Milo set up to read more stands for its original.
+  const copied = new Set(models.flatMap((m) => (m.local && roomOf(m.id)) || []));
+  const free = (m: AgentModel) => freeKind(m, plans) && !(m.local && copied.has(m.id));
   // Free plans count requests for the whole service, so only its first few models are tried.
   const left = new Map<string, number>(ONLINE_SOURCES.map((s) => [s.id, s.most]));
   let local = MOST_LOCAL;

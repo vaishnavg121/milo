@@ -23,6 +23,7 @@ import './styles/material.css';
 import './styles/voice.css';
 import './styles/phone.css';
 import './styles/github.css';
+import './styles/widgets.css';
 import './styles/moonlight.css';
 import { App } from './App';
 import { Hints } from './components/Hints';

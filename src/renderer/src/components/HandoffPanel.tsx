@@ -126,6 +126,7 @@ export function HandoffPanel({
         c.objective.first ? 'the objective' : '',
         c.constraints.length ? `${c.constraints.length} instruction${c.constraints.length === 1 ? '' : 's'} (verbatim)` : '',
         c.recent.length ? `${c.recent.length} ${preview!.incremental ? 'new ' : ''}message${c.recent.length === 1 ? '' : 's'}${c.compression.shortened ? ` (${c.compression.shortened} shortened)` : ''}` : '',
+        c.notes?.lines.length ? `${c.notes.lines.length} note${c.notes.lines.length === 1 ? '' : 's'} on earlier answers` : '',
         c.documents ? 'attached files' : '',
         c.workOutput?.length ? `output of ${c.workOutput.length} recent step${c.workOutput.length === 1 ? '' : 's'}` : '',
         c.git ? `${c.git.files.length} changed file${c.git.files.length === 1 ? '' : 's'}` : '',

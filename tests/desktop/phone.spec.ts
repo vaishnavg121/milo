@@ -261,6 +261,8 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await expect(status).toHaveClass(/is-finished/, { timeout: 60_000 });
     await expect(phone.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 });
     await shot(phone, 'phone-milo-done');
+    await phone.getByRole('button', { name: 'Keep as a recipe' }).click();
+    await expect(phone.getByText(/Kept as the recipe/)).toBeVisible();
     expect(faults).toEqual([]);
   } finally {
     await end(s);

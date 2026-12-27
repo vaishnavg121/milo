@@ -34,6 +34,12 @@ function Desktop() {
     return () => window.removeEventListener('milo:open-plugins', open);
   }, []);
   useEffect(watchComposers, []);
+  // A widget on Milo's home opens a project, a conversation or a page.
+  useEffect(() => {
+    const go = (e: Event) => setRoute((e as CustomEvent<Route>).detail);
+    window.addEventListener('milo:go', go);
+    return () => window.removeEventListener('milo:go', go);
+  }, []);
   // A click on a notification, or on a conversation in the menu by the clock.
   useEffect(
     () =>

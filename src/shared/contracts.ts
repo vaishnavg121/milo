@@ -1,4 +1,5 @@
 import type { CliRuntimeOperations } from './runtimes';
+import type { AgentVersionOperations } from './agentVersions';
 import type { AccountOperations, AccountSnapshot } from './accounts';
 import type { HandoffOperations } from './handoff';
 import type { JevOperations } from './jev';
@@ -10,6 +11,7 @@ import type { SideChatOperations } from './sideChat';
 import type { AutoOperations } from './auto';
 import type { TeamOperations } from './team';
 import type { MemoryOperations } from './projectMemory';
+import type { NotebookOperations, RecipeOperations, RecordOperations } from './notebook';
 import type { FreeOperations } from './freeSources';
 import type { SkillOperations } from './skills';
 import type { VoiceOperations } from './voice';
@@ -17,6 +19,7 @@ import type { HubOperations } from './hub';
 import type { NextOperations } from './nextMessages';
 import type { Push } from './push';
 import type { GitHubOperations } from './github';
+import type { HomeOperations, HomeWidget } from './home';
 import type { FontLibraryOperations } from './fontLibrary';
 import type { PluginOperations } from './plugins';
 import type { ConversationProjectOperations } from './conversationProject';
@@ -102,6 +105,8 @@ export type Preferences = {
   workspaceTools?: { editorFontSize: number; terminalFontSize: number; wordWrap: boolean };
   /** v0.10.4: the right-hand panel beside a conversation (Side Chat, Workspace Hub). */
   rightPanel?: { open: boolean; tab: 'side' | 'hub'; width: number };
+  /** v0.11.0: widgets on the first screen of a new conversation. None until the user adds some. */
+  homeWidgets?: HomeWidget[];
   /** v0.10.4: the side conversation last open for each main conversation. */
   sideChatActive?: Record<string, string>;
   /** v0.10.4: independent interface, conversation, code and terminal fonts. */
@@ -157,7 +162,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends RecoveryOperations, NextOperations, GitHubOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, FreeOperations, SkillOperations, VoiceOperations, HubOperations, PluginOperations, ConversationProjectOperations, PhoneSettingsOperations {
+  extends RecoveryOperations, NextOperations, GitHubOperations, HomeOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AgentVersionOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, NotebookOperations, RecordOperations, RecipeOperations, FreeOperations, SkillOperations, VoiceOperations, HubOperations, PluginOperations, ConversationProjectOperations, PhoneSettingsOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };

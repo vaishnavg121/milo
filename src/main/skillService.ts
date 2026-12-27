@@ -15,6 +15,8 @@ export type SkillOffer = Skill & { /** Its sections, so it can be judged without
 export type GivenSkill = { id: string; name: string; path: string; text: string; files: string[]; leftOut: boolean };
 
 const DIRECTORY = 'https://skills.sh';
+/** Its open list, made for tools and without a key. The security grade stands only on each skill's own page. */
+const GRADED = 'https://www.skillsdirectory.com';
 const API = 'https://api.github.com';
 const RAW = 'https://raw.githubusercontent.com';
 const FOLDERS = 'skills.folders';
@@ -25,12 +27,17 @@ const SEARCH_MS = 25_000;
 const MOST = { text: 200_000, file: 300_000, files: 60, bytes: 1_500_000, ownFiles: 300, ownBytes: 8_000_000, skills: 200, json: 12_000_000 };
 /** Skills hardly anybody uses are not worth a stranger's instructions in the project. */
 const LEAST_INSTALLS = 100;
+const LEAST_STARS = 50;
+/** From each place for one search: GitHub answers only 60 questions an hour. */
+const EACH = 4;
 /** From the internet Milo takes texts, data and code to read, and nothing that is only a program. */
 const TEXT = /\.(md|mdx|txt|json|jsonc|ya?ml|toml|csv|tsv|html?|css|scss|svg|xml|glsl|frag|vert|sql|graphql|m?[jt]sx?|cjs|cts|vue|svelte|py|sh|bash|ps1|rb|go|rs|lua)$|(^|\/)(license|notice)$/i;
 const REPO = /^[A-Za-z0-9][\w-]{0,38}\/[\w.-]{1,100}$/;
+const fromGitHub = (source: string) => REPO.test(source) && !source.includes('..');
 const HOMES = ['.claude/skills', '.agents/skills', '.codex/skills', '.config/opencode/skills'];
 
 const results = z.object({ skills: z.array(z.object({ id: z.string().max(400).catch(''), skillId: z.string().max(200).nullish().catch(null), name: z.string().max(200), source: z.string().max(200).catch(''), installs: z.number().nullish().catch(null) }).nullable().catch(null)) });
+const graded = z.object({ skills: z.array(z.object({ name: z.string().max(200), slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,250}$/), repository: z.string().max(200), stars: z.number().nullish().catch(null) }).nullable().catch(null)) });
 const tree = z.object({ tree: z.array(z.object({ path: z.string(), mode: z.string(), type: z.string(), sha: z.string(), size: z.number().optional() })) });
 
 /** Only plain names inside the skill's own folder, also on Windows. */
@@ -79,7 +86,7 @@ function start(file: string, max: number) {
 
 /**
  * Finds skills, keeps the ones the user approved, and hands copies to agents. Milo only reads and copies skills: it
- * never runs anything of them. Searches send the search words and nothing else, to a public directory and GitHub.
+ * never runs anything of them. Searches send the search words and nothing else, to two public directories and GitHub.
  */
 export class SkillService {
   private searches = new Map<string, Promise<FoundSkill[]>>();
@@ -131,7 +138,7 @@ export class SkillService {
       let saved: Partial<Skill> = {};
       if (origin !== 'own') saved = JSON.parse(readFileSync(path.join(dir, 'milo.json'), 'utf8'));
       return {
-        id, name: name || id, about, origin, source: saved.source || source, url: saved.url || null, installs: saved.installs ?? null,
+        id, name: name || id, about, origin, source: saved.source || source, url: saved.url || null, installs: saved.installs ?? null, ...(saved.stars ? { stars: saved.stars } : {}), ...(saved.grade !== undefined ? { grade: saved.grade } : {}),
         code: filesOf(dir).filter((f) => isCode(f.path)).length, ...inspectSkill(text), parts: parts(body),
       };
     } catch {
@@ -250,23 +257,66 @@ export class SkillService {
     for (const s of offers.values()) this.found.set(s.id, s);
     return { offers: [...offers.values()].map(({ text, repo: _repo, dir: _dir, entries: _entries, ...s }) => ({ ...s, parts: parts(readSkill(text).body) })), problem: offers.size ? '' : problem };
   }
+  /** skills.sh: what people install. */
+  private async installed(words: string, signal: AbortSignal) {
+    const answer = results.parse(JSON.parse((await this.get(`${DIRECTORY}/api/search?q=${encodeURIComponent(words)}&limit=20`, 2_000_000, signal)).toString('utf8')));
+    const listed = answer.skills.filter((s) => s !== null).map((s) => ({ ...s, source: s.source || s.id.split('/').slice(0, -1).join('/') })).filter((s) => fromGitHub(s.source) && skillId(s.name) && (s.installs ?? 0) >= LEAST_INSTALLS).slice(0, EACH);
+    return this.read(listed.map((s) => () => this.look(s.source, s.skillId || s.name, s.installs ?? null, signal)));
+  }
+  /** Skills Directory: scanned for what could harm. Whatever it grades below B is not offered. */
+  private async graded(words: string, signal: AbortSignal) {
+    const answer = graded.parse(JSON.parse((await this.get(`${GRADED}/api/registry?q=${encodeURIComponent(words)}&limit=20`, 2_000_000, signal)).toString('utf8')));
+    const listed = answer.skills.filter((s) => s !== null).filter((s) => fromGitHub(s.repository) && skillId(s.name) && (s.stars ?? 0) >= LEAST_STARS)
+      // A collection that has the words everywhere must not fill the whole list.
+      .filter((s, i, all) => all.slice(0, i).filter((x) => x.repository === s.repository).length < 2).slice(0, EACH);
+    return this.read(listed.map((s) => async () => {
+      const grade = await this.grade(s.slug, signal);
+      if (grade && !['A', 'B'].includes(grade)) return null;
+      const skill = await this.look(s.repository, s.name, null, signal);
+      return skill && { ...skill, stars: s.stars ?? null, grade };
+    }));
+  }
+  private async read(work: (() => Promise<FoundSkill | null>)[]) {
+    let failed: Error | null = null;
+    const good = (await Promise.all(work.map((w) => w().catch((e: Error) => ((failed = e), null))))).filter((s) => s !== null);
+    if (!good.length && failed) throw failed;
+    return good;
+  }
+  /** The title of a skill's page names the grade. Null when it cannot be read there. */
+  private async grade(slug: string, signal: AbortSignal) {
+    const page = await this.get(`${GRADED}/skills/${slug}`, 2_000_000, signal).catch(() => null);
+    return /<title>[^<]*\(Grade ([A-F])\)/.exec(page?.toString('utf8') || '')?.[1] ?? null;
+  }
   private one(words: string) {
     const key = words.toLowerCase();
     const known = this.searches.get(key);
     if (known) return known;
     const searching = (async () => {
       const signal = AbortSignal.timeout(SEARCH_MS);
-      const answer = results.parse(JSON.parse((await this.get(`${DIRECTORY}/api/search?q=${encodeURIComponent(words)}&limit=20`, 2_000_000, signal)).toString('utf8')));
-      const listed = answer.skills.filter((s) => s !== null).map((s) => ({ ...s, source: s.source || s.id.split('/').slice(0, -1).join('/') })).filter((s) => REPO.test(s.source) && !s.source.includes('..') && skillId(s.name) && (s.installs ?? 0) >= LEAST_INSTALLS).slice(0, 5);
-      let failed: Error | null = null;
-      const read = await Promise.all(listed.map((s) => this.look(s.source, s.skillId || s.name, s.installs ?? null, signal).catch((e: Error) => ((failed = e), null))));
-      const good = read.filter((s) => s !== null);
-      if (!good.length && failed) throw failed;
-      return good;
+      const places = await Promise.allSettled([this.installed(words, signal), this.graded(words, signal)]);
+      const good = places.map((p) => (p.status === 'fulfilled' ? p.value : []));
+      const all: FoundSkill[] = [];
+      for (let i = 0; i < EACH; i++) for (const s of good.flatMap((list) => list[i] || [])) {
+        const twin = all.find((x) => x.id === s.id);
+        if (!twin) all.push(s);
+        // Both places list the same skill: what each knows about it is worth showing.
+        else if (twin.source.toLowerCase() === s.source.toLowerCase()) Object.assign(twin, { installs: twin.installs ?? s.installs, stars: twin.stars ?? s.stars, grade: twin.grade ?? s.grade });
+      }
+      const failed = places.find((p) => p.status === 'rejected');
+      if (!all.length && failed) throw failed.reason;
+      return all;
     })();
     this.searches.set(key, searching);
     searching.catch(() => this.searches.delete(key));
     return searching;
+  }
+
+  /** What a search found under this name, without its text. */
+  offered(id: string): Skill | null {
+    const s = this.found.get(id);
+    if (!s) return null;
+    const { text: _text, repo: _repo, dir: _dir, entries: _entries, ...skill } = s;
+    return skill;
   }
 
   /** Downloads a chosen skill, so that the user sees exactly what would be used. Nothing of it reaches an agent yet. */
@@ -296,7 +346,7 @@ export class SkillService {
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, data);
     }
-    writeFileSync(path.join(dir, 'milo.json'), JSON.stringify({ source: s.source, url: s.url, installs: s.installs, at: new Date().toISOString() }));
+    writeFileSync(path.join(dir, 'milo.json'), JSON.stringify({ source: s.source, url: s.url, installs: s.installs, stars: s.stars, grade: s.grade, at: new Date().toISOString() }));
     return { hash: hashOf(dir), code: [...files.keys()].filter(isCode).length, notes, risky: seen.risky };
   }
   /** The user approved the plan: what they saw is kept for this and later projects. */

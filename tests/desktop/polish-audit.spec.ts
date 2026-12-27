@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
-import { pickAgent } from '../support/choices';
+import { closePicker, pickAgent } from '../support/choices';
 
 /** Audit only (Phase 1): records the composer box through a turn. Uses STUB CLIs. */
 test('audit: composer geometry through a Codex turn at 100% and 200% zoom (STUB CLI)', async () => {
@@ -27,11 +27,9 @@ test('audit: composer geometry through a Codex turn at 100% and 200% zoom (STUB 
   await pickAgent(page.getByRole('dialog', { name: 'Choose model', exact: true }), 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
   await chip.click();
-  await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: 'Connect Codex', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Connect Codex' }).getByRole('button', { name: 'Use this sign-in', exact: true }).click();
-  await chip.click();
-  await page.getByRole('dialog', { name: 'Choose model' }).getByRole('option', { name: /Stub Model/ }).click();
-  await page.keyboard.press('Escape');
+  const picker = page.getByRole('dialog', { name: 'Choose model' });
+  await picker.getByRole('option', { name: /Stub Model/ }).first().click();
+  await closePicker(picker);
   const box = (page: Page) =>
     page.evaluate(() => {
       const form = document.querySelector('.cli-runtime-panel .agent-configuration')!.getBoundingClientRect();

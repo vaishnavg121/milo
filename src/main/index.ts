@@ -76,7 +76,11 @@ import { AgentService } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory } from './projectMemory';
+import { Notebook } from './notebook';
+import { Recipes } from './recipes';
+import { redactSecrets } from './secretRedaction';
 import { SkillService } from './skillService';
+import { ChatSkills } from './chatSkills';
 import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
@@ -91,9 +95,13 @@ import { plainly } from '../shared/doing';
 import { decryptWindowsSecret, encryptWindowsSecret } from './windowsSecrets';
 import { PhoneDesk, autoWork } from './phone/desk';
 import { MILO_RELAY, PhoneService } from './phone/phoneService';
-import { autoAgents, AutoOpenCode, FREE_PLANS } from './autoOpenCode';
+import { autoAgents, AutoOpenCode } from './autoOpenCode';
+import { AgentVersions, agentName } from './agentVersions';
+import { OpenCodeConnection } from './opencodeConnection';
+import type { VersionedAgent } from '../shared/agentVersions';
 import { localModels } from './localModels';
-import { LOCAL_SOURCES, ONLINE_SOURCES, type LocalSource } from '../shared/freeSources';
+import { LocalSetup } from './localSetup';
+import { FREE_PLANS, LOCAL_SOURCES, ONLINE_SOURCES, type LocalSource } from '../shared/freeSources';
 import { AutoService } from './autoService';
 import { TeamService } from './teamService';
 import type { TeamTask } from '../shared/team';
@@ -106,6 +114,7 @@ import { NextMessages } from './nextMessages';
 import { Background } from './background';
 import type { Push } from '../shared/push';
 import { HubService } from './hubService';
+import { HomeService } from './homeService';
 import { GitHubService } from './githubService';
 import type { GitHubTarget } from '../shared/github';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
@@ -134,6 +143,15 @@ let workspace: WorkspaceService;
 let agents: AgentService;
 let antigravity: AntigravityService;
 let cliRuntimes: CliRuntimeService;
+/** Which versions of the agents may work; new ones are tried once. */
+let versions: AgentVersions;
+const openCodeConnection = () =>
+  new OpenCodeConnection(undefined, {
+    blocked: async ({ executable, version }) => {
+      await versions.ensure('opencode', executable, version);
+      return versions.limits('opencode', version).chat;
+    },
+  });
 const approvalServer = new ApprovalMcpServer();
 /** Running interactive CLI tabs per runtime and workspace, so repeated requests focus them. */
 /** Claude Code's own sign-out, for the account whose folder the credential names. */
@@ -149,6 +167,8 @@ let antigravitySetup: AntigravitySetup;
 let recovery:RecoveryService;
 let handoffs: HandoffService;
 let records: ContextArchive;
+let notebook: Notebook;
+let recipes: Recipes;
 let jev: JevService;
 let telemetry: TelemetryService;
 let projectIntel: ProjectIntelService;
@@ -157,6 +177,7 @@ let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
 let skills: SkillService;
+let chatSkills: ChatSkills;
 let voice: VoiceService;
 let team: TeamService;
 /** What agents of ordinary conversations finished lately, for the popups. */
@@ -165,7 +186,14 @@ const autoPreview = new AutoPreview();
 /** The browser tab that shows the project of an Auto run. */
 let autoTab: { id: string; chatId: string } | null = null;
 let autoOpenCode: AutoOpenCode;
-const freeView = async () => ({ local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []) });
+const localSetup = new LocalSetup({
+  changed: (model) => {
+    autoOpenCode.forget();
+    void agents.expectModel('ollama', model);
+  },
+});
+// The download is read first: once it is done, the list that comes after it has the model.
+const freeView = async () => ({ download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory() });
 let awake: number | null = null;
 /** What every agent does, for notifications, the icon by the clock and whoever else wants to know. */
 const agentNews = new AgentNews();
@@ -201,8 +229,8 @@ function atWork(): AtWork[] {
   });
   const open = agents?.activeTurn();
   if (open) all.push({ chatId: open.chatId, title: open.title, who: 'OpenCode', asks: open.state === 'permission', auto: false });
-  for (const a of auto?.atWork() || []) all.push({ chatId: a.chatId, title: titleOf(a.chatId), who: 'Milo', asks: a.asks, auto: true });
-  for (const chatId of team?.atWork() || []) all.push({ chatId, title: titleOf(chatId), who: 'Several agents', asks: false, auto: false });
+  for (const a of auto?.projectsAtWork() || []) all.push({ chatId: a.chatId, title: titleOf(a.chatId), who: 'Milo', asks: a.asks, auto: true });
+  for (const chatId of new Set((team?.atWork() || []).map((w) => w.chatId))) all.push({ chatId, title: titleOf(chatId), who: 'Several agents', asks: false, auto: false });
   return all;
 }
 /** The screen may turn off, but the computer does not go to sleep while an agent works. One that waits for the user does not keep it awake. */
@@ -280,6 +308,7 @@ async function quitMilo() {
 }
 let hub: HubService;
 let phone: PhoneService;
+let home: HomeService;
 let github: GitHubService;
 let fontLibrary: FontLibrary;
 let plugins: PluginService;
@@ -765,6 +794,25 @@ async function dispatch(operation: Operation, input: any) {
       case 'handoff.cancel': return handoffs.cancel(input.id);
     }
   }
+  if (operation === 'agents.version') {
+    const agent = input.agent as VersionedAgent;
+    const installed = async () => (agent === 'opencode' ? await agents.connection.inspect() : await cliRuntimes.detect(agent));
+    const { version, installed: there } = await installed();
+    if (there && input.action === 'again') {
+      if (agent === 'opencode') await versions.ensure(agent, agents.connection.installation.executable, version, true);
+      else await cliRuntimes.tryAgain(agent);
+    }
+    if (there && input.action === 'allow' && versions.view(agent, version).state === 'unfinished') {
+      const name = `${agentName[agent]} ${version}`;
+      const answer = await dialog.showMessageBox(mainWindow!, {
+        type: 'warning', title: `Use ${name} anyway?`, message: `Use ${name} anyway?`,
+        detail: 'Milo could not find out whether this version stays in the open folder and asks before it changes something. Milo still sends all its limits, but it cannot promise that this version keeps to them. This counts for this version only.',
+        buttons: ['Cancel', 'Use it anyway'], defaultId: 0, cancelId: 0,
+      });
+      if (answer.response === 1) versions.allow(agent, version);
+    }
+    return versions.view(agent, there ? version : '');
+  }
   if (operation.startsWith('cliRuntime.') || operation === 'accounts.status') {
     switch (operation) {
       case 'cliRuntime.status': return cliRuntimes.status(input.runtime, input.refresh, input.route);
@@ -1196,10 +1244,14 @@ async function dispatch(operation: Operation, input: any) {
         } catch {}
       }
       sideChats.forget(input.id);
+      chatSkills.forget(input.id);
       await agents.forgetChat(input.id);
       antigravity.forget(input.id);
       nextMessages.forget(input.id);
       await records.remove(input.id).catch(() => {});
+      notebook.forget(input.id);
+      // Other conversations' copies of the notes hold those of this one.
+      await records.dropAll('notebook');
       return repository.removeChat(input.id);
     }
     case 'chat.get':
@@ -1379,6 +1431,11 @@ async function dispatch(operation: Operation, input: any) {
     case 'voice.audio': return voice.audio(input.id, input.pcm, input.cut);
     case 'voice.stop': return voice.stop(input.id);
     case 'skills.view': return skills.view();
+    case 'skills.chat': return chatSkills.view(input.chatId, input.draft);
+    case 'skills.search': return chatSkills.search(input.chatId, input.words);
+    case 'skills.fetch': return chatSkills.fetch(input.chatId, input.id);
+    case 'skills.use': return chatSkills.use(input.chatId, input.id, input.hash, input.scripts);
+    case 'skills.unuse': return chatSkills.unuse(input.chatId, input.id);
     case 'skills.addFolder': {
       const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose a folder with skills', properties: ['openDirectory', 'dontAddToRecent'] });
       return chosen.canceled || !chosen.filePaths[0] ? null : skills.addFolder(chosen.filePaths[0]);
@@ -1398,6 +1455,15 @@ async function dispatch(operation: Operation, input: any) {
       autoOpenCode.forget();
       return freeView();
     }
+    case 'free.download':
+      await localSetup.start(input.model);
+      return freeView();
+    case 'free.cancel':
+      localSetup.cancel();
+      return freeView();
+    case 'free.room':
+      await localSetup.room(input.model);
+      return freeView();
     case 'free.page': {
       const url = ONLINE_SOURCES.find((s) => s.id === input.source)?.url || (Object.hasOwn(LOCAL_SOURCES, input.source) ? LOCAL_SOURCES[input.source as LocalSource].url : '');
       if (!url) throw Error('This source has no page.');
@@ -1425,8 +1491,26 @@ async function dispatch(operation: Operation, input: any) {
     case 'memory.page': return memory.page();
     case 'memory.configure': memory.configure(input.enabled); return memory.page();
     case 'memory.user': memory.user.change(input); return memory.page();
+    case 'memory.main': memory.main.change(input); return memory.page();
     case 'memory.project': memory.change(input.project, input.change); return memory.page();
     case 'memory.answer': memory.answer(input.chatId, input.id, input.yes); return memory.viewOf(input.chatId);
+    case 'recipe.make': notebook.sync(input.chatId); return recipes.make(input.chatId);
+    case 'recipe.list': return recipes.list();
+    case 'recipe.change': return recipes.change(input);
+    case 'record.points': notebook.sync(input.chatId); return notebook.record.points(input.chatId);
+    case 'record.change': return notebook.record.change(input.chatId, input.change);
+    case 'record.unfinished':
+      if (cliRuntimes.busy(input.chatId) || agents?.busyFor(input.chatId)) return null;
+      notebook.sync(input.chatId);
+      return notebook.record.unfinished(input.chatId);
+    case 'record.close': return notebook.record.close(input.chatId, input.last);
+    case 'notebook.page': return notebook.page(input.project, input.search);
+    case 'notebook.notes': return notebook.notes(input.chatId);
+    case 'notebook.change': return notebook.change(input.chatId, input.change);
+    case 'notebook.keep':
+      notebook.keep(input.chatId, input.out);
+      if (input.out) await records.dropAll('notebook');
+      return true;
     case 'memory.saved': memory.saved(input.chatId, input.action); return memory.viewOf(input.chatId);
     case 'project.remember': {
       const project = conversationProjects.get(input.chatId);
@@ -1500,6 +1584,9 @@ async function dispatch(operation: Operation, input: any) {
       terminals.closeAll();
       return true;
     }
+    case 'home.agents': return home.agents();
+    case 'home.usage': return home.usage();
+    case 'github.graph': return github.graph();
     case 'github.account': return github.account();
     case 'github.signIn': return github.signIn(input.token);
     case 'github.signOut': return github.signOut();
@@ -1819,15 +1906,36 @@ if (ownInstance)
         // A conversation that never chose a project has none, except OpenCode's, which works in the open folder.
         return project.kind === 'folder' ? project.path : project.source === 'default' && workspaceId && antigravity.runtime(chatId) === 'opencode' ? workspace.root(workspaceId) : null;
       };
+      notebook = new Notebook(repository, {
+        redact: (text) => antigravityCredentials.redact(text),
+        place: (chatId) => {
+          const root = projectRoot(chatId);
+          return root ? ProjectIntelService.key(root) : '';
+        },
+        own: (chatId) => !['auto.parent', 'team.parent', 'sidechat.parent'].some((k) => repository.setting(`${k}/${chatId}`, null)),
+      });
+      const projectName = (root: string) => repository.snapshot().projects.find((p) => p.directory && sameDirectory(p.directory, root))?.name || path.basename(root);
+      recipes = new Recipes(repository, {
+        clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
+        project: (chatId) => {
+          const root = projectRoot(chatId);
+          return root ? { id: ProjectIntelService.key(root), name: projectName(root) } : null;
+        },
+        apart: (project) => memory.apart(project),
+        run: (chatId) => auto?.run(chatId) || null,
+        record: (chatId) => notebook.record.points(chatId),
+      });
       memory = new ProjectMemory(repository, {
+        notebook,
+        recipes,
         root: projectRoot,
-        name: (root) => repository.snapshot().projects.find((p) => p.directory && sameDirectory(p.directory, root))?.name || path.basename(root),
+        name: projectName,
         redact: (text) => antigravityCredentials.redact(text),
         note: (root, change) => projectIntel.noteFor(root, change),
         notes: (root) => projectIntel.userOf(root).notes.map(({ id, text }) => ({ id, text })),
         folders: () => repository.snapshot().projects.flatMap((p) => p.directory || []),
-        file: async (chatId, text) => {
-          const file = records.file(chatId, 'memory');
+        file: async (chatId, text, name = 'memory') => {
+          const file = records.file(chatId, name);
           await records.write(file, text);
           HandoffService.readable(repository, chatId, [file]);
           return file;
@@ -1835,8 +1943,10 @@ if (ownInstance)
       });
       /** Everything an agent has to hear besides the user's message, whichever agent it is. */
       const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string) =>
-        team.remind(chatId, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued), asked));
+        team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued), asked)));
+      versions = new AgentVersions(repository, { changed: (agent) => agent !== 'opencode' && cliRuntimes.versionChanged(agent) });
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
+        versions,
         approvals: approvalServer,
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
         openUrl: async (url) => {
@@ -1857,11 +1967,15 @@ if (ownInstance)
           const own = await handoffs.recover(chatId, workspaceId, runtime, exclude);
           const main = SideChatService.isSide(repository, chatId) ? await sideChats.again(chatId, workspaceId) : null;
           if (!own && !main) return null;
-          return { text: [own?.text || '[Milo context recovery: this is a new session.]', memory.again(chatId, workspaceId), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
+          return { text: [own?.text || '[Milo context recovery: this is a new session.]', memory.again(chatId, workspaceId), await chatSkills.again(chatId, workspaceId, runtime), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
         unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
         remind,
-        learn: (chatId, runtime, report, files) => memory.learn(chatId, runtimeLabel[runtime], report, files),
+        learn: (chatId, runtime, report, files) => {
+          memory.learn(chatId, runtimeLabel[runtime], report, files);
+          notebook.learn(chatId, report);
+          if (report?.recipe) recipes.learn(chatId, runtimeLabel[runtime], report.recipe);
+        },
         turn: (n) => agentNews.tell(n),
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
@@ -1881,6 +1995,7 @@ if (ownInstance)
       };
       handoffs = new HandoffService(repository, workspace, {
         archive: records,
+        notebook,
         documents: (messages, budget) => attachments.documents(messages, budget),
         runtimeOf: (chatId) => antigravity.runtime(chatId),
         projectScope: (chatId) => {
@@ -1940,9 +2055,18 @@ if (ownInstance)
           (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null) ||
           (['working', 'waiting', 'needs-you', 'paused'].includes(auto?.view(chatId).run?.status || '') ? 'Milo has an unfinished project in this conversation.' : null),
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
-        dropRecords: (chatId) => void records.remove(chatId).catch(() => {}),
+        dropRecords: (chatId) => {
+          void records.remove(chatId).catch(() => {});
+          // Once the new project is saved, its notes belong there.
+          setImmediate(() => {
+            try {
+              notebook.sync(chatId);
+            } catch {}
+          });
+          void records.dropAll('notebook');
+        },
       });
-      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked) => remind(chatId, undefined, 'opencode', queued, asked) });
+      autoOpenCode = new AutoOpenCode(repository, { connection: openCodeConnection, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked) => remind(chatId, undefined, 'opencode', queued, asked) });
       team = new TeamService(repository, {
         agents: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
@@ -1967,6 +2091,14 @@ if (ownInstance)
         root: join(app.getPath('userData'), 'skills'),
         home: process.env.MILO_TEST_DATA ? null : app.getPath('home'),
         fetch: (url, init) => net.fetch(url, init),
+      });
+      chatSkills = new ChatSkills(repository, {
+        skills,
+        place: (chatId, workspaceId) => {
+          if (repository.chat(chatId).interfaceMode !== 'work') return { blocked: 'Skills are for Work mode, where agents build something.' };
+          const root = projectRoot(chatId, workspaceId || workspace.snapshot().activeId || undefined);
+          return root ? { root } : { blocked: 'Choose a project first. Milo puts the skills there for the agent.' };
+        },
       });
       // Tests bring a small download and the words that are heard.
       const voiceTest = process.env.MILO_TEST_DATA && process.env.MILO_TEST_VOICE ? JSON.parse(process.env.MILO_TEST_VOICE) : null;
@@ -2052,6 +2184,16 @@ if (ownInstance)
         // Tests bring a stand-in for GitHub and never reach the real one.
         ...(process.env.MILO_TEST_DATA ? { api: process.env.MILO_TEST_GITHUB || 'http://127.0.0.1:9', web: process.env.MILO_TEST_GITHUB_FILES || 'file:///nowhere' } : {}),
       });
+      home = new HomeService(repository, {
+        cli: cliRuntimes,
+        auto: () => auto,
+        team: () => team,
+        openCode: () => agents?.activeTurn() || null,
+        root: (chatId) => {
+          const project = conversationProjects.get(chatId);
+          return project.kind === 'folder' ? project.path : null;
+        },
+      });
       hub = new HubService(repository, {
         workspace: () => {
           const s = workspace.snapshot();
@@ -2075,7 +2217,7 @@ if (ownInstance)
       agents = new AgentService(
         repository,
         workspace,
-        undefined,
+        openCodeConnection(),
         loadModelSeed(
           app.isPackaged
             ? join(process.resourcesPath, 'opencode-catalog.json')
@@ -2086,9 +2228,14 @@ if (ownInstance)
         () => plugins ?? null,
         (chatId, workspaceId, queued, asked) => remind(chatId, workspaceId, 'opencode', queued, asked),
         undefined,
-        (chatId, report, files) => memory.learn(chatId, 'OpenCode', report, files),
+        (chatId, report, files) => {
+          memory.learn(chatId, 'OpenCode', report, files);
+          notebook.learn(chatId, report);
+          if (report?.recipe) recipes.learn(chatId, 'OpenCode', report.recipe);
+        },
         (n) => agentNews.tell(n),
       );
+      setTimeout(() => void notebook.fill(repository.snapshot().chats.map((c) => c.id)), 8000).unref();
       nextMessages = new NextMessages(repository, {
         busy: (chatId) => cliRuntimes.busy(chatId) !== null || agents.busyFor(chatId),
         send: sendWaiting,
@@ -2265,6 +2412,7 @@ app.on('will-quit', () => {
   antigravityCredentials?.close();
   preview.close();
   terminals.closeAll();
+  notebook?.close();
   repository?.close();
 });
 app.on('quit', () => {

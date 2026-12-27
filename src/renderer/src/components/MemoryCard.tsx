@@ -39,7 +39,7 @@ export function MemoryCard({ chatId, turn }: { chatId: string; /** Changes when 
         </ChatNotice>
       ))}
       {view.saved && (
-        <ChatNotice tone="info" title="Saved to this project’s memory">
+        <ChatNotice tone="info" title={view.project ? 'Saved to this project’s memory' : 'Saved to the main notebook'}>
           <details>
             <summary>{view.saved.lines.length === 1 ? '1 thing' : `${view.saved.lines.length} things`}</summary>
             <ul>{view.saved.lines.map((l) => <li key={l}>{l}</li>)}</ul>

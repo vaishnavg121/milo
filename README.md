@@ -34,13 +34,13 @@
 
 | Agent | Chat | Work (edits and commands) | Notes |
 | --- | --- | --- | --- |
-| OpenCode 2.0.x | Yes | Yes, with approvals | Its own provider accounts or API keys |
+| OpenCode 2 or newer | Yes | Yes, with approvals | Its own provider accounts or API keys |
 | Codex | Yes | Yes, with approvals | ChatGPT sign-in or API key |
 | Claude Code | Yes | Yes, with approvals | Its own sign-in or API key |
 | Cursor | Yes | No | Chat only: its edit tool can write outside the open folder without asking |
 | Antigravity | No | No | Setup and model listing only; it cannot run prompts inside Milo |
 
-Install each agent's CLI separately. Milo runs Codex, Claude Code and Cursor only on CLI versions whose safety checks have passed. Those are currently Codex 0.172.0, Claude Code 2.1.332 and Cursor 2026.11.22, so other versions stay blocked until they are checked.
+Install each agent's CLI separately. New versions work at once: Milo tries each one once on your computer, without your account and without using your plan, and sees whether it still stays in the open folder and asks before it changes anything. If one does not, Milo says what is wrong and switches off only what is not safe. Cursor cannot be tried without an account, so Milo runs it read-only and stops it if it changes a file.
 
 ## Known limits
 

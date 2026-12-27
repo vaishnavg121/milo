@@ -18,14 +18,27 @@ export type OnlineSource = {
   most: number;
 };
 
-export const SOURCES_CHECKED = '2026-12-20';
+export const SOURCES_CHECKED = '2026-12-26';
 export const ONLINE_SOURCES: readonly OnlineSource[] = [
   { id: 'nvidia', name: 'NVIDIA', limits: 'For trying things out. Limits differ by model.', data: 'NVIDIA may use what you send.', url: 'https://build.nvidia.com/settings/api-keys', free: 'price', most: 24 },
+  { id: 'zai', name: 'Z.ai', limits: 'Its GLM Flash models are free. Only a few requests run at the same time.', data: 'Z.ai says that it does not store what you send through its API.', url: 'https://z.ai/manage-apikey/apikey-list', free: 'price', most: 2 },
   { id: 'openrouter', name: 'OpenRouter', limits: '20 requests a minute and 50 a day. An agent uses many requests for one step.', data: 'How your text is used depends on the service that runs each model.', url: 'https://openrouter.ai/settings/keys', free: 'price', most: 3 },
+  { id: 'kilo', name: 'Kilo Gateway', limits: 'Its free models change often and share one limit, reported as about 200 requests an hour.', data: 'Some of its free models keep what you send to improve themselves.', url: 'https://kilo.ai/gateway', free: 'price', most: 3 },
   { id: 'google', name: 'Google AI Studio', limits: 'Limits differ by model and are shown in AI Studio.', data: 'Google may train on what you send, except in the EEA, the UK and Switzerland.', url: 'https://aistudio.google.com/apikey', free: 'plan', most: 4 },
-  { id: 'groq', name: 'Groq', limits: 'Very fast, but about 8,000 tokens a minute: enough for small steps only.', data: 'Groq does not train on what you send.', url: 'https://console.groq.com/keys', free: 'plan', most: 3 },
+  { id: 'groq', name: 'Groq', limits: 'Very fast, but only about 100 requests a day for each model, and 8,000 tokens a minute: enough for small steps only.', data: 'Groq does not train on what you send.', url: 'https://console.groq.com/keys', free: 'plan', most: 3 },
   { id: 'cloudflare-workers-ai', name: 'Cloudflare Workers AI', limits: '10,000 units a day, shared by all its models.', data: 'See Cloudflare’s terms.', url: 'https://dash.cloudflare.com/profile/api-tokens', free: 'plan', most: 3 },
 ];
+/** Services whose key the user said is on the free plan. */
+export const FREE_PLANS = 'free.plans';
+/** Runs on this computer, costs nothing by price, or costs nothing on the key's free plan. */
+export type FreeKind = 'here' | 'free' | 'plan';
+/** Services where a price of 0 means free. Elsewhere it can also mean "part of a subscription" or "passed on to a paid model". */
+const PRICE_HOLDS = ['opencode', 'nvidia', 'zai', 'google', 'groq', 'cloudflare-workers-ai'];
+export function freeKind(m: { providerId: string; id: string; inputCost: number | null; outputCost: number | null; connected: boolean | null; local?: boolean }, plans: string[]): FreeKind | null {
+  if (m.local) return 'here';
+  if (m.inputCost === 0 && m.outputCost === 0 && (PRICE_HOLDS.includes(m.providerId) || /[^a-z]free$/i.test(m.id))) return 'free';
+  return m.connected === true && plans.includes(m.providerId) && ONLINE_SOURCES.some((s) => s.id === m.providerId && s.free === 'plan') ? 'plan' : null;
+}
 /** Local programs that OpenCode finds by itself at their usual address. */
 export const LOCAL_SOURCES: Record<LocalSource, { name: string; url: string; origin: string }> = {
   ollama: { name: 'Ollama', url: 'https://ollama.com/download', origin: 'http://127.0.0.1:11434' },
@@ -41,14 +54,38 @@ export type LocalModel = {
   id: string;
   name: string;
   tools: boolean | null;
-  /** How much it can read at once as it is loaded now. Null while it is not loaded. */
+  /** How much it reads at once: as it is loaded now, or as it was set up. Null when neither is known. */
   context: number | null;
+  /** Milo can set it up to read this much at once. */
+  room?: number;
 };
+/** Models that work well as agents, small to large. Sizes from ollama.com, checked on the date above. `memory` is what they need on the graphics card in GB. */
+export const LOCAL_PICKS = [
+  { id: 'qwen3.5:4b', name: 'Qwen 3.5 4B', download: 3.4, memory: 6, context: 64_000, good: 'Small steps and questions' },
+  { id: 'qwen3.5:9b', name: 'Qwen 3.5 9B', download: 6.6, memory: 8, context: 32_000, good: 'Small steps, with files and commands' },
+  { id: 'qwen3.5:9b-q8_0', name: 'Qwen 3.5 9B, finer', download: 10, memory: 14, context: 64_000, good: 'As above, a little more exact' },
+  { id: 'qwen3.8:27b', name: 'Qwen 3.8 27B', download: 18, memory: 24, context: 64_000, good: 'Real work on a project' },
+  { id: 'qwen3.8:27b-q8_0', name: 'Qwen 3.8 27B, finer', download: 30, memory: 40, context: 64_000, good: 'As above, a little more exact' },
+] as const;
+/** The largest that fits, and the one below it. Without a known graphics card, the two smallest. */
+export function localPicks(memory: number | null) {
+  const fits = LOCAL_PICKS.filter((p) => p.memory <= (memory ?? 0));
+  return memory === null ? LOCAL_PICKS.slice(0, 2) : fits.slice(-2).reverse();
+}
+/** A copy of a model that is set up to read more takes no extra space. Its name says how much. */
+export const roomName = (id: string, context: number) => `${id.includes(':') ? id : `${id}:latest`}-${Math.round(context / 1000)}k`;
+export const roomOf = (id: string) => /^(.+)-\d+k$/.exec(id)?.[1] ?? null;
+export type LocalDownload = { model: string; name: string; /** 0 to 1, null while the size is not known yet. */ part: number | null; state: 'loading' | 'done' | 'stopped' | 'failed'; error: string };
 export type LocalState = { id: LocalSource; running: boolean; models: LocalModel[] };
-export type FreeView = { local: LocalState[]; /** Services whose key the user said is on the free plan. */ plans: string[] };
+export type FreeView = { local: LocalState[]; /** Services whose key the user said is on the free plan. */ plans: string[]; /** Memory of the graphics card in GB. */ memory: number | null; download: LocalDownload | null };
 export type FreeOperations = {
   'free.view': { input: Record<string, never>; output: FreeView };
   'free.plan': { input: { provider: string; on: boolean }; output: FreeView };
+  /** Downloads one of `LOCAL_PICKS` through Ollama, only after the user's click, and sets it up for agents. */
+  'free.download': { input: { model: string }; output: FreeView };
+  'free.cancel': { input: Record<string, never>; output: FreeView };
+  /** Sets an Ollama model up to read enough at once for an agent. */
+  'free.room': { input: { model: string }; output: FreeView };
   /** Opens a source's own page for a key or a download, in the user's browser. */
   'free.page': { input: { source: string }; output: void };
 };

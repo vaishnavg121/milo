@@ -134,7 +134,7 @@ test('the context window is the one of the model that answered, not of a helper'
 });
 
 test('OpenCode offers Auto Mode only free models with tools, of providers the user set up', () => {
-  const model = (id: string, extra = {}) => ({ id, providerId: 'mine', inProject: true, connected: false, inputCost: 0, outputCost: 0, readiness: 'CONFIGURED', capabilities: { tools: true, input: ['text'], output: ['text'] }, favorite: false, recentAt: null, contextLimit: 100_000, ...extra }) as never;
+  const model = (id: string, extra = {}) => ({ id, providerId: 'nvidia', inProject: true, connected: false, inputCost: 0, outputCost: 0, readiness: 'CONFIGURED', capabilities: { tools: true, input: ['text'], output: ['text'] }, favorite: false, recentAt: null, contextLimit: 100_000, ...extra }) as never;
   const ids = freeModels([
     model('plain'), model('favourite', { favorite: true }), model('paid', { inputCost: 1 }), model('paid-answers', { outputCost: 1 }), model('unknown-price', { inputCost: null }),
     model('no-tools', { capabilities: { tools: null, input: [], output: ['text'] } }), model('failed', { readiness: 'QUOTA_EXCEEDED' }), model('not-connected', { inProject: false }),

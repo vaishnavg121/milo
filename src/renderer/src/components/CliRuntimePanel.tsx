@@ -15,6 +15,7 @@ import { ConnectionRecovery } from './ConnectionRecovery';
 import { CliConnect } from './CliConnect';
 import { Check, Puzzle, Star } from 'lucide-react';
 import { PluginControl } from './PluginControl';
+import { SkillControl } from './Skills';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { suggestPlugins } from '../../../shared/pluginCatalog';
 import { modelKeys, type RuntimeControl } from './SessionToolbar';
@@ -31,6 +32,7 @@ import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
 import { ProjectInComposer } from './ProjectPicker';
 import { Sitter } from '../mascot/Sitter';
+import { HomeWidgets } from './HomeWidgets';
 import { useReportWork } from '../work';
 import { AgentLogo } from './AgentLogo';
 import { Button } from './ui';
@@ -697,6 +699,7 @@ export function CliRuntimePanel({
                     : `Choose the model picker below and select Connect ${name}.`}
             </p>
             {gate && !gate.executionEnabled && <span>{gate.reason}</span>}
+            {!control.welcome && <HomeWidgets />}
           </div>
         )}
         {live && (
@@ -788,6 +791,7 @@ export function CliRuntimePanel({
             }}
           />
           <PluginControl chatId={control.chatId} runtime={runtime} disabled={busy} />
+          <SkillControl chatId={control.chatId} draft={text} work={(interfaceMode || state?.mode) === 'work'} disabled={busy} />
           <AttachmentTray slot={fileSlot} chatId={control.chatId} onChange={setAttachmentIds} disabled={busy} />
           <span className="cli-usage" data-unknown={!usage?.contextWindow || undefined} title="Reported by the runtime for the last turn">
             {usage?.contextWindow && (usage.contextTokens ?? usage.inputTokens) !== null

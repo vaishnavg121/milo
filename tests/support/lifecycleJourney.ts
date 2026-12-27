@@ -37,6 +37,8 @@ export async function lifecycleJourney(
     await page.getByRole('menuitem', { name: 'Rename chat', exact: true }).click();
     await page.getByLabel('Chat title').fill('My manual title');
     await page.getByRole('button', { name: 'Save title', exact: true }).click();
+    // Until the dialog is gone it keeps the focus, and with it what is typed.
+    await expect(page.getByRole('dialog', { name: 'Rename conversation' })).toBeHidden();
     await page.getByLabel('Write a local note').fill('This must not retitle it');
     await page.getByRole('button', { name: 'Save local note', exact: true }).click();
     await expect(page.locator('.message')).toHaveCount(2);
