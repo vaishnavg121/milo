@@ -4,6 +4,7 @@ import { Connect } from './Connect';
 import { Conversation } from './Conversation';
 import { Home } from './Home';
 import { Laptop } from './Laptop';
+import { look } from './update';
 import { barsFor, leaveApp, onPhoneEvents } from './native';
 
 export type Page = { page: 'home' } | { page: 'chat'; id: string } | { page: 'laptop' };
@@ -25,8 +26,12 @@ export function App() {
     if (!history.state?.page) history.replaceState(HOME, '');
     const popped = (e: PopStateEvent) => setPage((e.state as Page) || HOME);
     window.addEventListener('popstate', popped);
+    void look();
     onPhoneEvents({
-      front: retry,
+      front: () => {
+        retry();
+        void look();
+      },
       link: (url) => void fromLink(url),
       back: () => {
         // An open window or menu goes first, as everywhere on a phone.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The phone app updates itself: when a newer one is on GitHub, "Update Milo" appears on its first page. One tap downloads and checks it, and Android asks before it installs. Your phone stays connected. The phone files up to a.23 have to be replaced by hand once.
+
 ## 0.11.0-stage-a.23
 
 - Milo updates itself. When a newer version is on the downloads page, "Update Milo" appears at the bottom of the sidebar. Milo downloads it while you work, compares it with its checksum, and after "Restart and update" it closes, installs and opens again. It asks first when agents are working or files are not saved. Nothing is downloaded or installed without your click, and you can switch the looking off under Settings > Advanced.

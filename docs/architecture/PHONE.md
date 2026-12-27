@@ -46,6 +46,14 @@ Windows keeps other devices away from a program in a public network, or when its
 
 The phone follows a state (`watch`), and the computer sends only what changed (`phonePatch.ts`). The connection comes back by itself, first at home, then through the relay. While a phone is connected, the computer does not go to sleep by itself.
 
+## A newer phone app
+
+`phone/src/update.ts` looks at this repository's releases when the app comes to the front, at most every six hours, or when the user asks. A release counts when its tag is `phone-v0.1.<build>`, it has `Milo-phone.apk` with a SHA-256 from GitHub, and its text has a line `Key: <SHA-256 of the signing certificate>`. The desktop app does not take these tags for its own.
+
+`MiloUpdate.java` downloads only from that place, compares the checksum after the download and again before it hands the file to Android. Android asks the user every time, and replaces the app only with one of the same key. If the key differs, Milo says so before downloading anything.
+
+No workflow publishes such releases yet.
+
 ## Limits
 
 - No message reaches a closed app: that needs Firebase, which is not set up. Then a push would say only "Something needs you".

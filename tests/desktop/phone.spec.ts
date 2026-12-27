@@ -290,3 +290,37 @@ test('Settings say when Windows keeps phones out, and what to do', async () => {
     await end(s);
   }
 });
+
+test('A newer phone app is found, downloaded and handed to Android', async () => {
+  test.setTimeout(60_000);
+  const s = await setup('milo-phone-');
+  const { page, phone, web, context, faults } = s;
+  const shot = async (p: Page, name: string) => void (shots && (await p.screenshot({ path: path.join(shots, `${name}.png`) })));
+  try {
+    let key = 'b'.repeat(64);
+    await context.addInitScript(() => localStorage.setItem('milo.build', '5'));
+    await context.route('https://api.github.com/**', (route) =>
+      route.fulfill({ json: [{ tag_name: 'phone-v0.1.7', draft: false, body: `Key: ${key}`, assets: [{ name: 'Milo-phone.apk', size: 7_400_000, digest: `sha256:${'d'.repeat(64)}` }] }], headers: { 'access-control-allow-origin': '*' } }),
+    );
+    await pairUp(page, phone, web.url, async () => {});
+    // Signed with another key: Android would refuse it, so Milo says what to do instead.
+    await phone.getByRole('button', { name: 'Update Milo' }).click();
+    await expect(phone.getByText('signed with another key')).toBeVisible();
+    await shot(phone, 'phone-update-other');
+    key = 'a'.repeat(64);
+    await phone.getByRole('button', { name: 'Back' }).click();
+    await phone.reload();
+    await expect(phone.getByRole('button', { name: 'Update Milo' })).toBeVisible();
+    await shot(phone, 'phone-update-home');
+    await phone.getByRole('button', { name: 'Update Milo' }).click();
+    await expect(phone.getByText('Version 0.1.7 is available.')).toBeVisible();
+    await shot(phone, 'phone-update');
+    await phone.getByRole('button', { name: 'Update (7 MB)' }).click();
+    await expect(phone.getByText('Allow Milo to install apps')).toBeVisible();
+    await phone.getByRole('button', { name: 'Install', exact: true }).click();
+    await expect(phone.getByText('Version 0.1.7 is downloaded.')).toBeVisible();
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
