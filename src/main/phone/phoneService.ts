@@ -99,10 +99,10 @@ export class PhoneService {
       phones: this.phones.map((p) => ({ ...p, connected: connected(p.id) })),
     };
   }
-  private reach(): Pick<PhoneView['near'], 'reach' | 'network'> {
+  private reach(): Pick<PhoneView['near'], 'reach' | 'network' | 'kind'> {
     const { addresses, port } = this.near;
-    if (!addresses.length || !port) return { reach: 'unknown', network: '' };
-    if ([...this.sessions].some((s) => s.phone && s.pipe.way === 'near')) return { reach: 'open', network: '' };
+    if (!addresses.length || !port) return { reach: 'unknown', network: '', kind: 'private' };
+    if ([...this.sessions].some((s) => s.phone && s.pipe.way === 'near')) return { reach: 'open', network: '', kind: 'private' };
     if (this.deps.windows && !this.look.busy && this.now() - this.look.at > LOOK_MS) {
       this.look.busy = true;
       void this.deps.windows().catch(() => null).then((windows) => (this.look = { at: this.now(), busy: false, windows }));
@@ -110,11 +110,11 @@ export class PhoneService {
     const { windows } = this.look;
     if (this.came?.addresses === addresses.join()) {
       if (windows) this.came.windows ??= JSON.stringify(windows);
-      if (!windows || this.came.windows === JSON.stringify(windows)) return { reach: 'open', network: '' };
+      if (!windows || this.came.windows === JSON.stringify(windows)) return { reach: 'open', network: '', kind: 'private' };
     }
     const found = windows && reachOf(windows, addresses.map((a) => a.replace(/:\d+$/, '')), port);
     if (found) return found;
-    return { reach: this.deps.windows && windows === undefined ? 'checking' : 'unknown', network: '' };
+    return { reach: this.deps.windows && windows === undefined ? 'checking' : 'unknown', network: '', kind: 'private' };
   }
   async configure(input: { on?: boolean; relay?: string }) {
     const before = this.relayUrl;

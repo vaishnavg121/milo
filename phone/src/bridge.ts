@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { MiloBridge, Preferences, Result, Snapshot } from '../../src/shared/contracts';
 import { base64url, fromBase64url, readInvite, type PairingInvite, type PhoneOperations } from '../../src/shared/phone';
 import { newKeys, type Keys } from '../../src/shared/phoneChannel';
+import { addressBook } from '../../src/shared/phoneFind';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
 import { phoneName, vault } from './native';
 import { askForNetwork, findComputer } from './network';
@@ -81,6 +82,17 @@ export function pair(text: string): PairingInvite | null {
   const invite = readInvite(text);
   if (invite) void call({ name: invite.host, key: invite.key, room: invite.room, relay: invite.relay, near: invite.near }, invite.code);
   return invite;
+}
+/** The user scanned a code although this phone has a computer. The same one only tells where it is now; nobody has to say yes again. */
+export function scanAgain(text: string): boolean {
+  const invite = readInvite(text);
+  if (!invite) return false;
+  const { host } = place;
+  if (host?.key !== invite.key) return Boolean(pair(text));
+  const known = { ...host, name: invite.host, relay: invite.relay || host.relay, near: addressBook(invite.near, host.near) };
+  void vault.set(HOST, JSON.stringify(known));
+  void call(known);
+  return true;
 }
 /** A link can come from any web page: it never replaces the computer this phone already belongs to. */
 export async function fromLink(url: string) {

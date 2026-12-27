@@ -1,5 +1,6 @@
 // Milo on the phone against Milo's real main process: pairing with the code, chats, approvals and Milo mode through the
 // encrypted connection. The phone app runs in Chromium at the size of a phone; only the CLIs are stand-ins.
+import qrcode from 'qrcode-generator';
 import { chromium, expect, test, _electron as electron, type Browser, type Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
@@ -274,7 +275,7 @@ test('From another network: Milo mode is started, discussed, approved, paused an
 test('Settings say when Windows keeps phones out, and what to do', async () => {
   const ip = Object.values(networkInterfaces()).flatMap((list) => list || []).filter((a) => a.family === 'IPv4').map((a) => a.address);
   const s = await setup('milo-phone-', {
-    MILO_TEST_NETWORK: JSON.stringify({ networks: [{ name: 'Home', category: 0, internet: true, ip }], firewall: [{ bit: 4, on: true, shut: false, open: false }], rules: [] }),
+    MILO_TEST_NETWORK: JSON.stringify({ networks: [{ name: 'Home', category: 0, internet: true, ip }], firewall: [2, 4].map((bit) => ({ bit, on: true, shut: false, open: false })), rules: [{ allow: true, profiles: 2, protocol: 6, ports: '*' }] }),
   });
   const { page } = s;
   try {
@@ -339,6 +340,11 @@ test('A phone that cannot reach the computer says why', async () => {
     await expect(status).toContainText('does not answer on this network');
     await expect(status).toContainText('Windows keeps other devices out');
     await shot('phone-silent');
+    // The code of the same computer brings its new address, without adding this phone again.
+    await status.getByRole('button', { name: 'Scan the code again' }).click();
+    await expect(phone.getByRole('heading', { name: 'Scan the code' })).toBeVisible();
+    await phone.getByRole('button', { name: 'Back' }).click();
+    await expect(status).toContainText('does not answer on this network', { timeout: 15_000 });
     await network({ allowed: false });
     await expect(status).toContainText('Android does not let Milo reach your Wi-Fi', { timeout: 15_000 });
     await shot('phone-permission');
@@ -388,6 +394,55 @@ test('The phone finds the computer again after a change of network', async () =>
     });
     await phone.reload();
     await expect(phone.getByRole('button', { name: 'Test computer: connected' }).or(phone.getByLabel(/: connected$/))).toBeVisible({ timeout: 8000 });
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
+test('Scanning the code again brings the new address, without adding the phone again', async () => {
+  test.setTimeout(60_000);
+  const s = await setup('milo-phone-');
+  const { page, phone, web, faults } = s;
+  try {
+    const first = await pairUp(page, phone, web.url, async () => {});
+    await page.getByRole('button', { name: 'Show the code' }).click();
+    await expect(page.getByRole('img', { name: 'Code for your phone' })).toBeVisible();
+    const link = await page.evaluate(async () => (await (window as any).milo.invoke('phone.view', undefined)).value.invite.link as string);
+    expect(link).not.toBe(first);
+    const qr = qrcode(0, 'L');
+    qr.addData(link);
+    qr.make();
+    const dots = Array.from({ length: qr.getModuleCount() }, (_, y) => Array.from({ length: qr.getModuleCount() }, (_, x) => qr.isDark(y, x)));
+    // The address from the network before, where nobody is now, and a camera that looks at the code.
+    await phone.evaluate(() => {
+      const known = JSON.parse(localStorage.getItem('milo.computer')!);
+      localStorage.setItem('milo.computer', JSON.stringify({ ...known, near: ['10.255.255.1:1'] }));
+    });
+    await phone.addInitScript((dots) => {
+      const camera = async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 720;
+        const pen = canvas.getContext('2d')!;
+        const dot = Math.floor(600 / dots.length);
+        const edge = (720 - dot * dots.length) / 2;
+        const draw = () => {
+          pen.fillStyle = '#fff';
+          pen.fillRect(0, 0, 720, 720);
+          pen.fillStyle = '#000';
+          dots.forEach((row, y) => row.forEach((on, x) => on && pen.fillRect(edge + x * dot, edge + y * dot, dot, dot)));
+        };
+        draw();
+        setInterval(draw, 100);
+        return canvas.captureStream(10);
+      };
+      Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: camera } });
+    }, dots);
+    await phone.reload();
+    await phone.getByRole('button', { name: 'Scan the code again' }).click({ timeout: 20_000 });
+    await expect(phone.getByLabel(/: connected$/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    expect((await page.evaluate(async () => (await (window as any).milo.invoke('phone.view', undefined)).value.phones)).length).toBe(1);
     expect(faults).toEqual([]);
   } finally {
     await end(s);

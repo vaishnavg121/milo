@@ -201,13 +201,16 @@ const rule = (allow: boolean, profiles: number, protocol = 6, ports = '*') => ({
 
 test('what Windows says decides whether a phone in the same network gets in', () => {
   const at = (w: WindowsNetwork) => reachOf(w, ['192.168.1.5', '172.20.0.1'], 47821);
-  assert.deepEqual(at(wifi(1, [rule(true, 2)])), { reach: 'open', network: 'Home' });
+  assert.deepEqual(at(wifi(1, [rule(true, 2)])), { reach: 'open', network: 'Home', kind: 'private' });
   assert.equal(at(wifi(1))!.reach, 'unasked');
   assert.equal(at(wifi(1, [rule(true, 4)]))!.reach, 'unasked', 'allowed for public networks only');
   assert.equal(at(wifi(1, [rule(true, 2, 17)]))!.reach, 'unasked', 'UDP only');
   assert.equal(at(wifi(1, [rule(true, 2, 6, '80,47000-48000')]))!.reach, 'open');
   assert.equal(at(wifi(1, [rule(true, 2), rule(false, 2)]))!.reach, 'blocked', 'a refusal wins');
   assert.equal(at(wifi(0, [rule(true, 2)]))!.reach, 'public');
+  assert.deepEqual(at(wifi(0)), { reach: 'unasked', network: 'Home', kind: 'public' }, 'calling it private would not help');
+  assert.equal(at(wifi(0, [rule(true, 4)]))!.reach, 'open');
+  assert.equal(at(wifi(0, [rule(true, 4), rule(false, 4)]))!.reach, 'blocked');
   assert.equal(at(wifi(0, [rule(true, 2 ** 31 - 1, 256)]))!.reach, 'open', 'allowed everywhere');
   assert.equal(at(wifi(0, [], { firewall: [{ bit: 4, on: false, shut: false, open: false }] }))!.reach, 'open', 'no firewall');
   assert.equal(at(wifi(1, [rule(true, 2)], { firewall: [{ bit: 2, on: true, shut: true, open: false }] }))!.reach, 'blocked');
@@ -217,7 +220,7 @@ test('what Windows says decides whether a phone in the same network gets in', ()
 test('the settings say ready only when Windows lets phones in or one came', async () => {
   let says: WindowsNetwork | null = null;
   const ip = ownAddresses();
-  const network = (category: number) => ({ ...wifi(category), networks: [{ name: 'Home', category, internet: true, ip }] });
+  const network = (category: number) => ({ ...wifi(category, [rule(true, 2)]), networks: [{ name: 'Home', category, internet: true, ip }] });
   const c = await computer({ windows: async () => says });
   says = network(0);
   await c.service.configure({ on: true });

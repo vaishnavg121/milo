@@ -5,7 +5,8 @@
 - A popup tells you when a new Milo is out. It stands in the sidebar, downloads the update after one click, shows how far it is, and then offers "Restart now". Put it away with "Later" or the cross and a small button stays. When Milo is in the background, Windows shows a notification instead.
 - Check for updates yourself: in the menu of Milo's icon by the clock, or under Settings > General > Updates, where all of it is now. Milo also looks again when you come back to it after an hour.
 - The phone app says why it cannot find your computer: for example another Wi-Fi, mobile data, Windows keeping it out, or Milo not running there. On Android 17 it asks for the permission to use your Wi-Fi, without which it found nothing.
-- The phone finds your computer again by itself after either of them moved to another Wi-Fi or a hotspot. Before, the phone had to be added again.
+- The phone finds your computer again by itself after either of them moved to another Wi-Fi or a hotspot. Before, the phone had to be added again. On networks where it cannot, scanning the code once more is enough.
+- Settings > Phone names the box in the Windows firewall that counts for your network, and speaks of a private network only when that helps.
 - A phone that is connected learns a new relay address at once.
 - The phone app updates itself: when a newer one is on GitHub, "Update Milo" appears on its first page. One tap downloads and checks it, and Android asks before it installs. Your phone stays connected. The phone files up to a.23 have to be replaced by hand once.
 

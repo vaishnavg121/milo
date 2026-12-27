@@ -11,6 +11,8 @@ export type WindowsNetwork = {
 };
 /** `public` and `blocked`: Windows keeps phones out. `unasked`: nobody has allowed or refused Milo yet. */
 export type Reach = 'open' | 'public' | 'blocked' | 'unasked';
+/** `kind`: the box in Windows' firewall page that counts for this network. */
+export type Found = { reach: Reach; network: string; kind: 'private' | 'public' };
 
 /** Windows numbers its firewall profiles 1 (work domain), 2 (private) and 4 (public), and network categories 2, 1 and 0. */
 const PROFILE: Record<number, number> = { 0: 4, 1: 2, 2: 1 };
@@ -18,18 +20,22 @@ const TCP = 6;
 const ANY = 256;
 
 /** Whether a phone gets through to `port`, and the network that is in the way. null when Windows named none of these networks. */
-export function reachOf(w: WindowsNetwork, addresses: string[], port: number): { reach: Reach; network: string } | null {
+export function reachOf(w: WindowsNetwork, addresses: string[], port: number): Found | null {
   const mine = w.networks.filter((n) => n.ip.some((ip) => addresses.includes(ip)));
   // Virtual adapters of this computer are often “public” too, but no phone is in them.
   const outside = mine.filter((n) => n.internet);
-  const found = (outside.length ? outside : mine).map((n) => {
-    const bit = PROFILE[n.category] ?? 4;
+  const at = (bit: number): Exclude<Reach, 'public'> => {
     const wall = w.firewall.find((f) => f.bit === bit);
     const rules = w.rules.filter((r) => r.profiles & bit && [TCP, ANY].includes(r.protocol) && forPort(r.ports, port));
     const refused = wall?.shut || rules.some((r) => !r.allow);
     // A refusal wins over a permission, as in Windows itself.
-    const reach: Reach = wall && !wall.on ? 'open' : !refused && (rules.length || wall?.open) ? 'open' : bit === 4 ? 'public' : refused ? 'blocked' : 'unasked';
-    return { reach, network: n.name };
+    return wall && !wall.on ? 'open' : refused ? 'blocked' : rules.length || wall?.open ? 'open' : 'unasked';
+  };
+  const found = (outside.length ? outside : mine).map((n): Found => {
+    const bit = PROFILE[n.category] ?? 4;
+    const here = at(bit);
+    // Calling the network private helps only when Milo is let in there.
+    return { reach: here !== 'open' && bit === 4 && at(2) === 'open' ? 'public' : here, network: n.name, kind: bit === 4 ? 'public' : 'private' };
   });
   // The phone may be in any of them, so one closed door counts.
   return found.find((f) => f.reach !== 'open') || found[0] || null;

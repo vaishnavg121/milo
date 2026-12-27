@@ -92,7 +92,7 @@ function Welcome({ move, title, children }: { move: 'wave' | 'run' | 'think' | '
 }
 
 /** Reads the code with the camera. The pictures are looked at here and kept nowhere. */
-function Scan({ read, error, back }: { read: (code: string) => boolean; error: string; back: () => void }) {
+export function Scan({ read, error, back }: { read: (code: string) => boolean; error: string; back: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState('');
   const latest = useRef(read);
