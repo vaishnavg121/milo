@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { AgentModel } from '../shared/agent';
 import type { AutoRuntime } from '../shared/auto';
+import type { TeamRuntime } from '../shared/team';
 import { FREE_PLANS, freeKind, LEAST_CONTEXT, ONLINE_SOURCES, roomOf, type LocalState } from '../shared/freeSources';
 import type { ConnectionIssue } from '../shared/connections';
 import type { CliModel, CliRoute } from '../shared/runtimes';
@@ -61,15 +62,15 @@ const NO_AGENT = /\b(safety|guard|embed(ding)?|rerank|reward|ocr|tts|asr|transla
 type Tried = { model: string; name: string; folder: string; text: string; seconds: number; error: string };
 type Slot = { folder: string; workspaceId: string; agent: AgentService; running: { chatId: string; stopped: string } | null; /** Listing its models. */ used: number };
 type Cli = Pick<CliRuntimeService, 'status' | 'models' | 'namedAccounts' | 'sendAndWait' | 'stop' | 'live'>;
-/** What Auto Mode needs from any agent. Codex and Claude Code answer through CliRuntimeService. */
+/** What Auto Mode and several agents in a chat need from any agent. Codex, Claude Code and Cursor answer through CliRuntimeService. */
 export type AutoAgents = {
-  namedAccounts: (runtime: AutoRuntime) => { route: CliRoute; name: string }[];
-  status: (runtime: AutoRuntime, refresh: boolean, route: CliRoute) => Promise<Pick<Awaited<ReturnType<Cli['status']>>, 'rateLimits'> & { account: { signedIn: boolean; expired?: boolean }; gate: { executionEnabled: boolean; reason: string; workEnabled: boolean; workReason: string } }>;
+  namedAccounts: (runtime: TeamRuntime) => { route: CliRoute; name: string }[];
+  status: (runtime: TeamRuntime, refresh: boolean, route: CliRoute) => Promise<Pick<Awaited<ReturnType<Cli['status']>>, 'rateLimits'> & { account: { signedIn: boolean; expired?: boolean }; gate: { executionEnabled: boolean; reason: string; workEnabled: boolean; workReason: string } }>;
   /** `chatId` is the Auto conversation: OpenCode lists models for its project folder. */
-  models: (runtime: AutoRuntime, route: CliRoute, chatId: string) => Promise<CliModel[]>;
-  sendAndWait: (runtime: AutoRuntime, chatId: string, text: string) => Promise<TurnResult>;
+  models: (runtime: TeamRuntime, route: CliRoute, chatId: string) => Promise<CliModel[]>;
+  sendAndWait: (runtime: TeamRuntime, chatId: string, text: string) => Promise<TurnResult>;
   stop: (chatId: string, reason: string) => Promise<unknown>;
-  live: (chatId: string) => { doing: string | null } | null;
+  live: (chatId: string) => { doing: string | null; text?: string } | null;
   /** The tiny test for free models. */
   tryout?: AutoOpenCode['tryout'];
   /** Nothing may hold this folder open any more. */

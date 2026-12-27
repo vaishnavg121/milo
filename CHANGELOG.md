@@ -1,5 +1,12 @@
 # Changelog
 
+## After 0.11.0-stage-a.24
+
+- Call agents right in the message box: type @, choose Codex, Claude Code, OpenCode or (in Chat) Cursor, then its account, model and thinking level in a small popup, and write its task. Call up to four in one message. The window "Several agents at once" is gone.
+- Agents called together stand side by side, each in a card with its live output, its changed files, "Add to project" and a line to answer it. "Conversation" brings the chat back.
+- Arrange them like windows on a desktop: zoom in on one agent and switch between them with tabs, drag a card by its top onto another to swap places, move the edges between them, and choose how they stand: next to each other, in a grid, one large with the others beside it, or below each other. Put an agent aside and bring it back with one click. Milo remembers this for each chat.
+- Two agents of the same kind can work at once with different models, as @Codex and @Codex-2.
+
 ## 0.11.0-stage-a.24
 
 - A popup tells you when a new Milo is out. It stands in the sidebar, downloads the update after one click, shows how far it is, and then offers "Restart now". Put it away with "Later" or the cross and a small button stays. When Milo is in the background, Windows shows a notification instead.

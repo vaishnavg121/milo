@@ -19,6 +19,7 @@ import { OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
 import { NextMessages, useNextMessages } from './NextMessages';
 import { ComposerAction, ComposerStatus, HistoryFrame, useNow } from './ConversationFrame';
 import { NO_EVENT_NOTICE_MS, formatSeconds } from '../../../shared/turnLifecycle';
+import { MentionsInComposer } from './Mentions';
 import { AutoTextarea } from './AutoTextarea';
 import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
@@ -631,6 +632,7 @@ function OpenCodePanel({
           )}
           {chatId && <Sitter chatId={chatId} />}
           {chatId && <div className="attachment-slot" ref={setFileSlot} />}
+          {chatId && <MentionsInComposer />}
           {chatId && (
             <label className="setup-draft">
               Message
@@ -770,6 +772,7 @@ function OpenCodePanel({
               <Sitter chatId={chatId} />
               <NextMessages next={next} live={Boolean(running)} edit={editNext} />
               <div className="attachment-slot" ref={setFileSlot} />
+              <MentionsInComposer />
               <label className="setup-draft">
                 Message
                 <AutoTextarea

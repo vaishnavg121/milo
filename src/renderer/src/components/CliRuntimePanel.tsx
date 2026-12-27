@@ -8,6 +8,7 @@ import type { Message } from '../../../shared/contracts';
 import { useAgent } from '../agentState';
 import { request, useMilo } from '../state';
 import { approvalLevelText } from '../../../shared/approvalLevels';
+import { MentionsInComposer } from './Mentions';
 import { AutoTextarea } from './AutoTextarea';
 import { ComposerPopover } from './ComposerPopover';
 import { ConversationMessage } from './ConversationMessage';
@@ -781,6 +782,7 @@ export function CliRuntimePanel({
         <Sitter chatId={control.chatId} />
         <NextMessages next={next} live={live} edit={(message) => setText((now) => (now.trim() ? `${message}\n\n${now}` : message))} />
         <div className="attachment-slot" ref={setFileSlot} />
+        <MentionsInComposer />
         <label className="setup-draft">
           Message
           <AutoTextarea aria-label={`${name} draft message`} value={text} onChange={(e) => setText(e.target.value)} placeholder="Draft a message…" />

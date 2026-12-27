@@ -6,6 +6,7 @@ import type { RuntimeControl } from './SessionToolbar';
 import type { Message } from '../../../shared/contracts';
 import { useAgent } from '../agentState';
 import { request } from '../state';
+import { MentionsInComposer } from './Mentions';
 import { AutoTextarea } from './AutoTextarea';
 import { SessionToolbar } from './SessionToolbar';
 import { ContextIndicator } from './ContextIndicator';
@@ -161,6 +162,7 @@ export function AntigravityPanel({
         }}
       >
         <Sitter chatId={control.chatId} />
+        <MentionsInComposer />
         <label className="setup-draft">
           Message
           <AutoTextarea
