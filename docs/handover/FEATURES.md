@@ -123,7 +123,7 @@ room. Files: `sideChatService.ts`, `SideChatPanel.tsx`, `AskSideSelection.tsx`.
   changes in as uncommitted ones, all or none. Files it deleted are only named.
 - The main agent hears the others' answers with its next turn.
 - Files: `teamService.ts`, `teamCopy.ts`, `Mentions.tsx`, `TeamDesk.tsx`, `TeamStrip.tsx`, `AgentCard.tsx`, `styles/mentions.css`.
-- *Untested:* Windows (planned for a.25), real agents, Cursor beside others. *Left out:* freely overlapping windows, and the main conversation
+- *Untested:* its window tests on Windows (see HANDOVER.md), real agents, Cursor beside others. *Left out:* freely overlapping windows, and the main conversation
   as a card.
 
 ## 8. Milo mode

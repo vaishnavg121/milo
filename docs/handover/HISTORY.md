@@ -15,7 +15,7 @@ requests and the lessons.
 | 2026-12-24 | a.9: several accounts, fonts, long handoffs. a.10: first real Auto Mode. a.11.1: Google sign-in in Milo's browser. |
 | 2026-12-25 | a.12: Discuss first, model scores, budget, parallel agents, free models, project memory. |
 | 2026-12-26 | a.13 to a.19: the redesign, files, skills, voice typing, summary, the moonlit look. a.19 published. |
-| 2026-12-27 | a.20: setup order, GitHub, memory about the user, Milo mode without Jev. a.21: notebook, widgets, skills in Work, local models, background running, new agent versions. a.22: phone app. a.23: Milo updates itself. a.24: layout pass, phone finds the computer again. a.25 started: agents with @. |
+| 2026-12-27 | a.20: setup order, GitHub, memory about the user, Milo mode without Jev. a.21: notebook, widgets, skills in Work, local models, background running, new agent versions. a.22: phone app. a.23: Milo updates itself. a.24: layout pass, phone finds the computer again. a.25: agents with @ side by side, memory fixes from a review, this handover. |
 
 ## Pull requests
 
@@ -35,7 +35,8 @@ requests and the lessons.
 | 20, 21, 22 | Phone app; its key and relay; what Windows blocks | merged |
 | 23, 24 | Milo updates itself; popup and check by hand | merged |
 | 25, 26, 27 | Phone app updates itself; Publish step; finding the computer again | merged |
-| 28 | Agents with @ and side by side | merged into the working branch, for a.25 |
+| 28 | Agents with @ and side by side | merged |
+| 29, 30 | Handover; memory fixes from an outside review | merged |
 
 Voice typing's branch was once force-pushed with the owner's yes. Never bring back `e55a4b0` or `9d225b1`.
 

@@ -61,21 +61,24 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.25** (being put together).
+Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.25** (code complete; its Windows window tests are not finished).
 
 | | State |
 | --- | --- |
-| `main` | 0.11.0-stage-a.24, merge `ff9668f`. |
+| `main` | 0.11.0-stage-a.25, merged on the owner's wish to have everything ready before an account switch, before all window tests had run on Windows. a.24 is merge `ff9668f`. |
 | Working branch | `claude/project-thread-s4hyun`. New work starts from there, and each finished version is merged into `main`. |
 | a.24 | Done. Installer built and on the owner's PC, not published. Windows: 644 unit tests passed; 46 of 47 desktop tests passed, and the one failure was an outdated test, corrected in `4b2d2b1` and not run again there; packaged tests passed. |
-| a.25 | Has agents called with @ and the side-by-side cards (PR 28), checked on Linux with stand-in agents. Also has the seven fixes from an outside review (memory that is taken back, corrected or pinned, deleting a conversation, speed with many projects, the memory in the handoff preview, outdated texts), checked on Linux with stand-ins. Waits for the Windows check, one installer and the merge into `main`. |
+| a.25 | Complete: agents called with @ and the side-by-side cards (PR 28), this handover (PR 29), the seven fixes from an outside review (PR 30), and a fix for finding the computer again when Windows refuses a UDP port (`7b4875f`). **Linux, stand-in agents:** type check, all unit tests except the 19 known Windows-only ones, and 61 desktop spec files with only the known Linux-only failures; after `7b4875f` only the phone tests were repeated there. **Windows, on `bf97d76`:** type check, builds, 663 of 665 unit tests (1 skipped; the 1 failure led to `7b4875f`). Window tests only began there. The installer is built from `7b4875f` into `release`; its checksum and the exact list of window tests that ran are in `private-handover/README.md`. |
 | Public download | a.19 is the newest published release, and the README points to it. |
 | Phone app | Built by GitHub Actions. Never published as a release, because the signing key is not set up yet. |
 
 ### What is next
 
-1. **Finish a.25**: Windows check (project-memory, handoff, team, files, layout-pass, work-tools, composer, side chat, daily and the full unit
-   suite), one installer in `release`, merge into `main`, then tell the owner once.
+1. **Finish the Windows check of a.25.** `private-handover/README.md` says which window tests ran; run the others when nobody uses
+   the PC (they open and close Milo windows): packaged tests, phone, layout-pass, team, project-memory, handoff, sidechat,
+   sidechat-0105, work-tools, files, daily, chat-layout, composer-stability, send-key, settings-audit, projects-0106,
+   lifecycle, runtime-accounts, picker-accounts, browser-tabs, docking, workspace, cli-runtimes, auto-mode. If `release` has no
+   a.25 installer, or its commit is not `7b4875f` or newer, build it first. Fix what fails and build a new one only then.
 2. **The owner tests a.25 by hand.** They want to test everything at once. Fix what they find.
 3. **Publish** a.25, or the version that replaces it, only after the owner says it works.
 
