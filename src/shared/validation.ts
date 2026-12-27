@@ -258,7 +258,7 @@ export const schemas = {
     runtime: z.enum(['opencode', 'antigravity', 'codex', 'claude-code', 'cursor']),
     options: z
       .strictObject({
-        strategy: z.enum(['maximum', 'smart', 'incremental', 'custom']).optional(),
+        strategy: z.enum(['maximum', 'notebook', 'smart', 'incremental', 'custom']).optional(),
         layers: z.array(z.enum(['objective', 'history', 'checkpoint', 'project', 'evidence', 'attachments', 'sync'])).max(7).optional(),
         budgetTokens: z.number().int().min(2000).max(2_000_000).optional(),
         messageIds: z.array(id).max(5000).optional(),
@@ -711,6 +711,14 @@ export const schemas = {
     z.strictObject({ action: z.literal('enable'), enabled: z.boolean() }),
     z.strictObject({ action: z.literal('answer'), id: memoryId, yes: z.boolean() }),
   ]),
+  'memory.main': z.discriminatedUnion('action', [
+    z.strictObject({ action: z.literal('add'), text: z.string().trim().min(1).max(400) }),
+    z.strictObject({ action: z.literal('edit'), id: memoryId, text: z.string().trim().min(1).max(400) }),
+    z.strictObject({ action: z.literal('pin'), id: memoryId, pinned: z.boolean() }),
+    z.strictObject({ action: z.literal('remove'), id: memoryId }),
+    z.strictObject({ action: z.literal('restore'), id: memoryId }),
+    z.strictObject({ action: z.literal('drop'), id: memoryId }),
+  ]),
   'memory.project': z.strictObject({
     project: memoryId,
     change: z.discriminatedUnion('action', [
@@ -718,6 +726,8 @@ export const schemas = {
       z.strictObject({ action: z.literal('pin'), id: memoryId, pinned: z.boolean() }),
       z.strictObject({ action: z.literal('remove'), id: memoryId }),
       z.strictObject({ action: z.literal('clear') }),
+      z.strictObject({ action: z.literal('restore'), id: memoryId }),
+      z.strictObject({ action: z.literal('drop'), id: memoryId }),
       z.strictObject({ action: z.literal('share'), shared: z.boolean() }),
       z.strictObject({ action: z.literal('rule-add'), text: z.string().trim().min(1).max(500) }),
       z.strictObject({ action: z.literal('rule-remove'), id: memoryId }),
@@ -725,6 +735,35 @@ export const schemas = {
     ]),
   }),
   'memory.answer': z.strictObject({ chatId: id, id: z.string().min(1).max(40), yes: z.boolean() }),
+  'notebook.page': z.strictObject({ project: memoryId, search: z.string().max(400).optional() }),
+  'notebook.notes': z.strictObject({ chatId: id }),
+  'notebook.change': z.strictObject({
+    chatId: id,
+    change: z.discriminatedUnion('action', [
+      z.strictObject({ action: z.literal('edit'), id, text: z.string().trim().min(1).max(700) }),
+      z.strictObject({ action: z.literal('reset'), id }),
+      z.strictObject({ action: z.literal('pin'), id, pinned: z.boolean() }),
+    ]),
+  }),
+  'recipe.make': z.strictObject({ chatId: id }),
+  'recipe.list': z.undefined(),
+  'recipe.change': z.discriminatedUnion('action', [
+    z.strictObject({ action: z.literal('edit'), id: memoryId, title: z.string().trim().min(1).max(80), text: z.string().trim().min(1).max(4000) }),
+    z.strictObject({ action: z.literal('remove'), id: memoryId }),
+  ]),
+  'record.points': z.strictObject({ chatId: id }),
+  'record.change': z.strictObject({
+    chatId: id,
+    change: z.discriminatedUnion('action', [
+      z.strictObject({ action: z.literal('add'), kind: z.enum(['decided', 'corrected', 'rejected', 'open']), text: z.string().trim().min(1).max(400) }),
+      z.strictObject({ action: z.literal('edit'), id: memoryId, text: z.string().trim().min(1).max(400) }),
+      z.strictObject({ action: z.literal('state'), id: memoryId, state: z.enum(['holds', 'done', 'outdated']) }),
+      z.strictObject({ action: z.literal('remove'), id: memoryId }),
+    ]),
+  }),
+  'record.unfinished': z.strictObject({ chatId: id }),
+  'record.close': z.strictObject({ chatId: id, last: id }),
+  'notebook.keep': z.strictObject({ chatId: id, out: z.boolean() }),
   'memory.saved': z.strictObject({ chatId: id, action: z.enum(['undo', 'close']) }),
   'team.view': z.strictObject({ chatId: id }),
   'team.agents': z.strictObject({ chatId: id, runtimes: z.array(z.enum(['codex', 'claude-code', 'opencode'])).max(3).optional() }),

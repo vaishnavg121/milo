@@ -1,4 +1,4 @@
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Message } from '../shared/contracts';
 import { normalizeToolEvent, type SavedToolEvent } from '../shared/agentEvents';
@@ -101,6 +101,11 @@ export class ContextArchive {
       await rm(draft, { force: true });
       throw error;
     });
+  }
+
+  /** Deletes the files of this name in every conversation: they hold something that must not be read any more. */
+  async dropAll(name: string) {
+    for (const folder of await readdir(this.root).catch(() => [])) await rm(path.join(this.root, folder, `${name}.md`), { force: true }).catch(() => {});
   }
 
   async remove(chatId: string) {

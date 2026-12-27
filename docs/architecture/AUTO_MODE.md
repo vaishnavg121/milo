@@ -87,6 +87,35 @@ Milo keeps three things on this computer. The user sees, changes and deletes all
 
 **Other projects.** Up to three lines of another project come along when the user names that project, or when a line shares at least three uncommon words with the message. The user can keep a project apart: then nothing goes out and nothing comes in.
 
+**The main notebook** (`mainMemory.ts`) stands above all projects. A line gets there when an agent reports it under `everywhere`, when two projects noted nearly the same, or when the user writes it. A line that speaks of the user becomes a suggestion about them instead. It keeps 60 lines in use. A new conversation gets pinned and fitting lines, up to 1,400 characters, or 600 when nothing fits. A conversation without a project, or a message about "projects", also brings one line for each project: what it is and where it stands. A project that keeps to itself sends nothing up and hears only what the user wrote. Agents on one step get nothing of it.
+
+**Tidying.** After every answer, lines that an agent called outdated, facts with a new value, and the least useful lines above the limits leave the memory. So do lines about states, successes and failures that nobody needed for 90 days, but never facts, decisions, the newest ten, or what the user pinned or changed. All of them go into the table `memory_past`. The user can search them, bring them back or delete them, and an agent finds the project's in the file with everything. Only what the user forgets is deleted.
+
+## Notebook
+
+`notebook.ts` keeps one short note for each turn of the user's own conversations, and an index of all their text (SQLite FTS5) in Milo's database. Both come from what Milo recorded, so they cost no agent turn, and conversations from before it are filled in after the start, one at a time. The index can be made again; only the user's own words, pins and "keep out" cannot. The tables are made when missing, so older versions still open the database. Steps of Milo mode, helpers and side conversations have no notes of their own.
+
+- **A switch** with the strategy `notebook` sends about 3,500 tokens: the objective, the user's rules and what they told in passing, decisions, the Git state, the notes that fit and the last exchange. A conversation that is shorter than that goes along whole. It is suggested where Smart context was, for conversations over 16,000 tokens.
+- **With the message** Milo adds passages that share rare words with it: up to 5,000 characters when an agent starts, 1,800 later. From its own conversation an agent gets them only after a switch with the notebook whose record the user did not turn off. From other conversations of the same project it gets them always, unless the project's memory is off or the user kept that conversation out. Never from another project, and never for an agent on one step of Milo mode.
+- **A file** with all notes of the project's other conversations goes to agents that can open files.
+
+Compared on made-up conversations of 12, 60 and 240 turns (2026-12-26, two sets of 12 planted facts, the second written after the code and used to widen it once; no real agents). In the longest, 353,000 characters:
+
+| | Tokens sent | Facts that arrive when the next message asks about them | When it only touches them |
+|---|---|---|---|
+| Smart context | about 14,000 | 7 of 12, 5 of 12 | 7 of 12, 5 of 12 |
+| Notebook | about 3,800 | 11 of 12, 12 of 12 | 8 of 12, 6 of 12 |
+
+What still gets lost: something only an agent mentioned, when the message uses other words for it. The search compares words, not meanings. The agent can then only find it in the record.
+
+### The record of a conversation
+
+`src/main/chatRecord.ts` keeps lines of four kinds for each conversation (table `notebook_points`): corrected, decided, turned down or failed, and still open. Most come from Milo's own records: the user's corrections and refusals by their wording, answered questions, plan steps that are not done, commands that failed and did not pass later, and an answer that ended early. Agents add to it with `decided`, `rejected`, `failed`, `open`, `done` and `outdated` in the hidden block. An agent can close only lines that agents or the current state made, never the user's own words. Every handoff carries the record, and only lines whose message goes along in a custom one. After two hours away, or after Milo was closed, the conversation shows its open lines once. A new conversation that is asked to go on gets the open lines of the project's others.
+
+### Recipes
+
+`src/main/recipes.ts` writes down how something was made, when the user asks for it: from Milo's own records at once, and in the words of the agent that made it with the user's next message, so it costs no extra turn. An agent gets one recipe at most with a message, once, when most words of its title or several of its goal are in what the user asks. Recipes of a project that keeps to itself stay there. What the user changed is never overwritten.
+
 ## Who decides what
 
 - **Jev** (`autoRouter.ts`) chooses among options that Milo lists and says whether a question truly needs the user. It gets no account names, only "Account 1". Without a key, an answer or a clear preference, `ruleScore` chooses from the same shortlist: points from the small test and real steps, results in this project, cost, how far the plan is used, turns this project already used of the service, and whether the model knows the work. Jev is optional: nothing else depends on him, and nothing in Milo mode asks for a key.
@@ -97,7 +126,7 @@ Milo keeps three things on this computer. The user sees, changes and deletes all
 
 Agents never have to work out where things stand. Milo writes a short handoff from facts it already has (`handoff` in `autoPrompts.ts`): the goal, finished steps and their files, earlier attempts at this step, the real output of failed checks and what was refused. An agent that already worked on the step continues in its own conversation, if its context is at most 70% full, and hears only what is new.
 
-A smaller package was compared on the same made-up conversations with 12 planted facts (2026-12-25). In a long one (350,000 characters), 4,000 tokens lost a correction by the user that 16,000 kept. No size kept five of the six facts that agents had mentioned in the middle of long answers. So the size stays at 16,000 tokens, the whole conversation stays readable in its record file, and such facts belong in the project's memory.
+A smaller package was compared on the same made-up conversations with 12 planted facts (2026-12-25). In a long one (350,000 characters), 4,000 tokens lost a correction by the user that 16,000 kept. No size kept five of the six facts that agents had mentioned in the middle of long answers. So Smart context stays at 16,000 tokens, the whole conversation stays readable in its record file, and such facts belong in the project's memory.
 
 ## OpenCode
 
