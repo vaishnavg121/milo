@@ -5,10 +5,10 @@
   "description": "Milo on the phone: talks to your agents and steers Milo mode through Milo on your computer",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "node ../node_modules/vite/bin/vite.js",
+    "build": "node ../node_modules/vite/bin/vite.js build",
     "typecheck": "tsc --noEmit",
-    "sync": "vite build && cap sync android"
+    "sync": "node ../node_modules/vite/bin/vite.js build && cap sync android"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "11.0.0",

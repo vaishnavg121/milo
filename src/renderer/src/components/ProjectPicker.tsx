@@ -81,6 +81,8 @@ export function ProjectChip({ chatId, mode, locked, notes, moved }: { chatId: st
             notes={notes}
             fresh={Boolean(moved)}
             done={(next, message, target) => {
+              // Someone who already writes on keeps the focus.
+              const elsewhere = document.activeElement !== document.body && !document.activeElement?.closest('.project-popover');
               setOpen(false);
               if (target !== chatId) {
                 void refresh().then(() => moved?.(target));
@@ -94,7 +96,7 @@ export function ProjectChip({ chatId, mode, locked, notes, moved }: { chatId: st
                 void refresh();
               }
               if (message) notify(message);
-              button.current?.focus({ preventScroll: true });
+              if (!elsewhere) button.current?.focus({ preventScroll: true });
             }}
           />
         </AnchoredPopover>
