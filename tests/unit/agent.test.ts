@@ -230,7 +230,7 @@ test('missing executable and incompatible connection have actionable errors', as
       compatible: false,
       executable: 'unused',
     }));
-    await assert.rejects(c.connect(root), /not supported/);
+    await assert.rejects(c.connect(root), /too old for Milo/);
     const absent = new OpenCodeConnection(async () => ({
       installed: false,
       version: '',

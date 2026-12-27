@@ -3,14 +3,16 @@ import { Check, CircleAlert, CircleHelp } from 'lucide-react';
 import type { AutoRecap as Recap } from '../../../shared/auto';
 import { ORDER } from '../../../shared/autoRecap';
 import { AutoTextarea } from './AutoTextarea';
+import { request, useMilo } from '../state';
 import { Button } from './ui';
 
 const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
 
 /** How a project ended: what is there, what is not, and what the user can order next with a tick. */
-export function AutoRecap({ recap, tryIt, busy, say }: { recap: Recap; tryIt: ReactNode; busy: boolean; say: (text: string) => Promise<boolean> }) {
+export function AutoRecap({ chatId, recap, tryIt, busy, say }: { chatId: string; recap: Recap; tryIt: ReactNode; busy: boolean; say: (text: string) => Promise<boolean> }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [own, setOwn] = useState('');
+  const { attempt, notify } = useMilo();
   const wishes = [...picked, ...(own.trim() ? [own.trim()] : [])];
   const choice = (text: string, mark?: ReactNode) => (
     <li key={text}>
@@ -67,6 +69,7 @@ export function AutoRecap({ recap, tryIt, busy, say }: { recap: Recap; tryIt: Re
         <AutoTextarea aria-label="Another change" placeholder="Say what should change…" value={own} onChange={(e) => setOwn(e.target.value)} />
       </section>
       <Button variant={wishes.length ? 'primary' : 'secondary'} disabled={busy || !wishes.length}>{wishes.length > 1 ? `Do these ${wishes.length} things` : wishes.length ? 'Do this' : 'Tick what Milo should do'}</Button>
+      <Button type="button" title="Milo writes down how this was made and uses it when you ask for something similar" onClick={() => void attempt(async () => notify(`Kept as the recipe “${(await request('recipe.make', { chatId })).title}”. You find it under Settings, Memory.`))}>Keep as a recipe</Button>
       {recap.full && (
         <details>
           <summary>Full report</summary>

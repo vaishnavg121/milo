@@ -76,6 +76,8 @@ export type AgentModel = {
   source: 'project' | 'models.dev';
   /** It runs in Ollama or LM Studio on this computer. */
   local?: boolean;
+  /** Why it costs nothing: it runs here, its price is 0, or the user's key is on the free plan. */
+  free?: import('./freeSources').FreeKind | null;
 };
 export type AgentCatalogue = {
   providers: AgentProviderInfo[];
@@ -220,7 +222,7 @@ export interface AgentOperations {
       workspaceId: string;
       query: string;
       providerId: string;
-      filter: 'all' | 'ready' | 'setup' | 'favorites' | 'recent' | 'project' | 'connected';
+      filter: 'all' | 'ready' | 'setup' | 'favorites' | 'recent' | 'project' | 'connected' | 'free';
       offset: number;
     };
     output: { items: AgentModel[]; total: number; source: string; retrievedAt: string };

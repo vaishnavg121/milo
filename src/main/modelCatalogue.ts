@@ -1,4 +1,4 @@
-import { LOCAL_SOURCES, runsInCloud } from '../shared/freeSources';
+import { FREE_PLANS, freeKind, LOCAL_SOURCES, runsInCloud } from '../shared/freeSources';
 import { compareModels, compareProviders } from '../shared/modelOrder';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -426,6 +426,8 @@ export class ModelCatalogue {
         (!input.providerId || m.providerId === input.providerId) &&
         words.every((w) => `${m.providerId} ${m.name} ${m.id}`.toLowerCase().includes(w)),
     );
+    const plans = this.repo.setting<string[]>(FREE_PLANS, []);
+    if (input.filter === 'free') items = items.filter((m) => m.inProject && freeKind(m, plans));
     if (input.filter === 'connected')
       items = items.filter((m) => m.inProject && m.connected === true);
     if (input.filter === 'ready')
@@ -439,7 +441,7 @@ export class ModelCatalogue {
     if (input.filter === 'project') items = items.filter((m) => m.inProject);
     items.sort(compareModels);
     return {
-      items: structuredClone(items.slice(input.offset, input.offset + 60)),
+      items: structuredClone(items.slice(input.offset, input.offset + 60)).map((m) => ({ ...m, free: freeKind(m, plans) })),
       total: items.length,
       source: this.seed.source,
       retrievedAt: this.seed.retrievedAt,

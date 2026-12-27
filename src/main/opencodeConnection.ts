@@ -36,7 +36,7 @@ export async function detectOpenCode(
         .trim()
         .match(/(?:opencode\s+v?)?(\d+\.\d+\.\d+)(?:[-+][\w.-]+)?$/i)?.[1];
       if (version)
-        return { installed: true, version, compatible: /^2\.0\./.test(version), executable };
+        return { installed: true, version, compatible: Number(version.split('.')[0]) >= 2, executable };
     } catch {}
   }
   return { installed: false, version: '', compatible: false };
@@ -55,7 +55,15 @@ export class OpenCodeConnection {
   private directory = '';
   private stopping = false;
   private generation = 0;
-  constructor(private detect = detectOpenCode) {}
+  constructor(
+    private detect = detectOpenCode,
+    private options: {
+      /** Added to the program's environment (Milo's own check of a new version). */
+      env?: NodeJS.ProcessEnv;
+      /** Why this version may not run, or an empty string. */
+      blocked?: (installation: OpenCodeInstallation) => Promise<string>;
+    } = {},
+  ) {}
   get connected() {
     return (
       this.current !== null &&
@@ -107,8 +115,10 @@ export class OpenCodeConnection {
       );
     if (!installation.compatible)
       throw new Error(
-        `OpenCode ${installation.version} is not supported by this adapter. This release supports v2.0.x; no CLI update or downgrade was performed.`,
+        `OpenCode ${installation.version} is too old for Milo. Update it to version 2 or newer, then retry.`,
       );
+    const blocked = await this.options.blocked?.(installation);
+    if (blocked) throw new Error(blocked);
     this.stopping = false;
     const generation = ++this.generation;
     const password = randomBytes(32).toString('base64url');
@@ -117,6 +127,7 @@ export class OpenCodeConnection {
       OPENCODE_PASSWORD: password,
       OPENCODE_SERVER_PASSWORD: password,
       OPENCODE_CLIENT: 'Milo',
+      ...this.options.env,
     };
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.MILO_TEST_DATA;
@@ -213,7 +224,7 @@ export class OpenCodeConnection {
         },
       });
       const info = await client.server.info({ signal: AbortSignal.timeout(15000) });
-      if (!info.version?.startsWith('2.0.') || info.pid !== child.pid)
+      if (!info.version || info.pid !== child.pid)
         throw new Error(
           'OpenCode service identity or API version did not match the managed process.',
         );

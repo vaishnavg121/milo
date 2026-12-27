@@ -14,6 +14,7 @@ import { AccountFooter } from './AccountPanel';
 import { HandoffPanel } from './HandoffPanel';
 import type { CliRuntimeId } from '../../../shared/runtimes';
 import { openCodeModelReadiness, type Readiness } from '../../../shared/readiness';
+import { FreeMark } from './FreeMark';
 import { ReadyDot } from './ReadyDot';
 import { ProviderSetup } from './ProviderSetup';
 
@@ -53,6 +54,7 @@ type Row = {
   favorite: boolean;
   readiness?: Readiness;
   recent: string | null;
+  free?: AgentModel['free'];
   choose: () => void;
   toggle: () => void;
 };
@@ -111,7 +113,7 @@ export function SessionToolbar({
   const antigravity = snapshot || nativeState;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<'available' | 'favorites' | 'recent'>('available');
+  const [scope, setScope] = useState<'available' | 'favorites' | 'recent' | 'free'>('available');
   const [step, setStep] = useState<'models' | 'thinking' | 'providers'>('models');
   // The provider whose sign-in to open directly (from a "Needs sign-in" row).
   const [connectProvider, setConnectProvider] = useState<string | null>(null);
@@ -405,6 +407,7 @@ export function SessionToolbar({
     selected: model.providerId === value.providerId && model.id === value.modelId,
     favorite: model.favorite,
     recent: model.recentAt,
+    free: model.free,
     readiness: openCodeModelReadiness(model, state?.phase === 'ready'),
     choose: () => chooseModel(model),
     toggle: () => {
@@ -467,6 +470,7 @@ export function SessionToolbar({
           <strong>{row.name}</strong>
           <small>{row.provider}</small>
         </span>
+        <FreeMark kind={row.free} />
         {row.selected && <Check size={15} aria-label="Current model" />}
       </button>
       <button
@@ -646,7 +650,7 @@ export function SessionToolbar({
                       role="group"
                       aria-label="Model list"
                     >
-                      {(['available', 'favorites', 'recent'] as const).map((filter) => (
+                      {(['available', ...(native ? [] : (['free'] as const)), 'favorites', 'recent'] as const).map((filter) => (
                         <button
                           type="button"
                           key={filter}
@@ -658,7 +662,7 @@ export function SessionToolbar({
                           }}
                         >
                           {
-                            { available: 'Available', favorites: 'Favorites', recent: 'Recent' }[
+                            { available: 'Available', free: 'Free', favorites: 'Favorites', recent: 'Recent' }[
                               filter
                             ]
                           }

@@ -43,7 +43,7 @@ flowchart LR
 ```
 
 * One **canonical Milo conversation**; each runtime keeps its **own native session** for it (`runtime_sessions`, keyed by conversation and runtime). **Implemented, tested.**
-* Runtimes: OpenCode (server SDK), Codex (`codex app-server`), Claude Code (`claude -p` stream-json with Milo's approval MCP tool), Cursor (official ACP, **Chat only** because its Agent-mode edits are not confined to the workspace), Antigravity (**restricted** until its tool restrictions are verified). Each CLI runs only on versions whose restriction checks passed (`VERIFIED_EXECUTION`).
+* Runtimes: OpenCode (server SDK), Codex (`codex app-server`), Claude Code (`claude -p` stream-json with Milo's approval MCP tool), Cursor (official ACP, **Chat only** because its Agent-mode edits are not confined to the workspace), Antigravity (**restricted** until its tool restrictions are verified). Each CLI runs only on versions whose restriction checks passed; Milo tries new versions itself (`AgentVersions`).
 * Jev is a **decision evaluator** (TypeSafe's Jev, via TypeSafe directly or Vercel AI Gateway). It scores supplied state against structured questions (yes/no "noul", choice, score) and returns probabilities. It writes no code, plans or summaries, and is not in the coding model list. **Implemented, tested; live verification in the v0.10.0 report.**
 
 ## 2. Manual Mode (today)

@@ -25,10 +25,13 @@ import { AgentRepository, agentMessageId } from './agentRepository';
 import { pluginRules, providerError, readableRules, safeDetail, sessionRules } from './agentPolicy';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
+import { localModels } from './localModels';
+import { LEAST_CONTEXT, type LocalState } from '../shared/freeSources';
 import { launchNativeAuth } from './nativeAuth';
 import { relativePath } from '../shared/validation';
 import { PROJECT_HOME } from './conversationProjects';
 import type { WorkspaceService } from './workspace';
+import type { AgentNewsKind } from './agentNews';
 import type { Repository } from './database';
 import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
 import { HandoffService } from './handoffService';
@@ -141,6 +144,8 @@ export function normalizeMessages(
       };
     });
 }
+/** An ended turn is told after this long, when it has not turned out to go on. */
+const TURN_ENDED_MS = 700;
 export class AgentService {
   /** Why a waiting request still asks, by request id. */
   private approvalWhy = new Map<string, string>();
@@ -179,6 +184,7 @@ export class AgentService {
   private reconnectAttempts = 0;
   private wanted = false;
   private providerNotice = '';
+  private roomNotice = '';
   constructor(
     private repo: Repository,
     private workspaces: WorkspaceService,
@@ -194,6 +200,8 @@ export class AgentService {
     private background?: { unattended: (chatId: string) => Unattended | null },
     /** An answer ended: what it reports for the project's memory, and the files it changed. */
     private learn?: (chatId: string, report: MemoryReport | null, files: string[]) => void,
+    /** A turn started, waits for the user, goes on after the answer, or ended. */
+    private turn?: (n: { chatId: string; runtime: 'opencode'; kind: AgentNewsKind; title: string; text: string }) => void,
   ) {
     this.store = new AgentRepository(repo);
     this.modelCatalogue = new ModelCatalogue(repo, seed);
@@ -311,6 +319,47 @@ export class AgentService {
   }
   private bump() {
     this.revision++;
+    if (this.turn) this.tellTurn();
+  }
+  /** What was told about the turn at work. */
+  private told: { id: string; chatId: string; asks: string; stopping: boolean } | null = null;
+  private ending: ReturnType<typeof setTimeout> | null = null;
+  private tellTurn() {
+    const s = this.selected;
+    const working = s && ['running', 'permission', 'stopping'].includes(s.state);
+    const tell = (chatId: string, kind: AgentNewsKind, title: string, text = '') => this.turn!({ chatId, runtime: 'opencode', kind, title, text });
+    if (working) {
+      if (this.told?.id === s.id && this.ending) clearTimeout(this.ending);
+      if (this.told?.id === s.id) this.ending = null;
+      else {
+        this.told = { id: s.id, chatId: s.chatId, asks: '', stopping: false };
+        tell(s.chatId, 'started', 'OpenCode started');
+      }
+      const told = this.told!;
+      told.stopping = s.state === 'stopping';
+      const asks = s.state === 'permission' ? this.permissions[0] : undefined;
+      if (asks && told.asks !== asks.id) tell(s.chatId, 'asks', 'OpenCode needs your approval', [asks.action, ...asks.resources].join(' '));
+      if (!asks && told.asks && s.state === 'running') tell(s.chatId, 'answered', 'OpenCode goes on');
+      told.asks = asks?.id || '';
+      return;
+    }
+    if (!this.told || this.ending) return;
+    const told = this.told;
+    // Right after a prompt OpenCode may not list the run yet. Only a turn that stays ended has ended.
+    this.ending = setTimeout(() => {
+      this.ending = null;
+      this.told = null;
+      const now = this.selected?.id === told.id ? this.selected : null;
+      const answer = this.messages.filter((m) => m.chatId === told.chatId && m.role === 'assistant').at(-1)?.content || '';
+      if (now?.state === 'idle' && !told.stopping) tell(told.chatId, 'finished', 'OpenCode is done', answer);
+      else if (now && !told.stopping && (now.state === 'error' || now.state === 'missing' || (now.state === 'disconnected' && this.wanted))) tell(told.chatId, 'failed', 'OpenCode stopped with a problem', now.error);
+      else tell(told.chatId, 'stopped', 'OpenCode stopped');
+    }, TURN_ENDED_MS);
+    this.ending.unref?.();
+  }
+  /** The session this conversation can be sent to right now, for a message that waited. */
+  sessionFor(chatId: string) {
+    return this.selected?.chatId === chatId && this.workspaceId ? this.selected : null;
   }
   /** One connection at a time: Milo also reads the models again, or reconnects, by itself in the background. */
   connect(workspaceId: string, requiredModel?: Pick<AgentSession, 'providerId' | 'modelId'>) {
@@ -331,7 +380,7 @@ export class AgentService {
       this.permissions = [];
       this.activity = [];
       this.changes = [];
-      this.providerNotice = '';
+      this.providerNotice = this.roomNotice = '';
       this.seen.clear();
     }
     this.phase = 'connecting';
@@ -673,7 +722,7 @@ export class AgentService {
       if (!this.background) this.modelCatalogue.used(input.providerId, input.modelId);
       this.repo.saveSetting(`agent.active/${input.workspaceId}`, this.selected.id);
       this.repo.saveSetting(`chat.mode/${this.selected.chatId}`, input.interfaceMode || 'work');
-      this.providerNotice = '';
+      this.providerNotice = this.roomNotice = '';
       this.messages = [];
       this.activity = [];
       this.permissions = [];
@@ -806,6 +855,8 @@ export class AgentService {
     this.selected!.error = this.providerNotice;
     this.error = '';
     this.bump();
+    this.roomNotice = '';
+    if (this.modelCatalogue.get(session.providerId, session.modelId)?.local) void this.checkRoom(this.selected!);
     // An approved handoff rides along with this message.
     const handoff = HandoffService.consume(this.repo, session.chatId, 'opencode');
     const context = [handoff, reminder?.text].filter(Boolean).join('\n\n');
@@ -834,6 +885,32 @@ export class AgentService {
       this.store.save(this.selected!, this.messages);
       this.bump();
       return false;
+    }
+  }
+  /** Asked for what local models really read at once. */
+  localModels: () => Promise<LocalState[]> = localModels;
+  /** A local model often reads too little to use files and commands, and only shows it by poor answers. It has to be loaded to tell. */
+  private async checkRoom(session: AgentSession) {
+    for (let tries = 0; tries < 40; tries++) {
+      const model = (await this.localModels().catch(() => [])).find((s) => s.id === session.providerId)?.models.find((m) => m.id === session.modelId);
+      if (this.selected !== session || !model) return;
+      if (model.context !== null) {
+        if (model.context >= LEAST_CONTEXT) return;
+        this.roomNotice = `${model.name} reads only ${model.context.toLocaleString('en-US')} tokens at once here, which is too little for files and commands. Settings > AI & Agents > Free models can set it up to read more.`;
+        this.providerNotice = [this.providerNotice, this.roomNotice].filter(Boolean).join(' ');
+        if (!session.error) session.error = this.providerNotice;
+        this.bump();
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 3000).unref());
+    }
+  }
+  /** Waits until OpenCode lists a new local model: it looks for them by itself, about every 30 seconds. A session at work is left alone. */
+  async expectModel(providerId: string, modelId: string) {
+    for (const end = Date.now() + 70_000; Date.now() < end; await new Promise((r) => setTimeout(r, 5000).unref())) {
+      if (!this.workspaceId || !this.connection.connected) return;
+      if (!this.running && !this.busy) await this.connect(this.workspaceId, this.selected || undefined).catch(() => {});
+      if (this.modelCatalogue.get(providerId, modelId)?.inProject) return;
     }
   }
   async stop(workspaceId: string, id: string) {
@@ -1269,7 +1346,8 @@ export class AgentService {
         if (!active[selected.remoteId])
           for (const m of this.messages)
             if (m.state === 'streaming') m.state = info.outcome === 'failed' ? 'error' : 'complete';
-        if (info.outcome === 'succeeded' && !active[selected.remoteId]) this.providerNotice = '';
+        // How little a local model reads stays true after its answer.
+        if (info.outcome === 'succeeded' && !active[selected.remoteId]) this.providerNotice = this.roomNotice;
         if (wasWorking && selected.state === 'idle' && this.learn) this.learned(selected, messages.data);
         const failure = [...messages.data].find((m) => m.type === 'assistant');
         selected.error =

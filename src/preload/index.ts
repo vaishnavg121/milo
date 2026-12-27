@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { MiloBridge, Operation } from '../shared/contracts';
 import { MAX_ATTACHMENT_BYTES, type DroppedFile } from '../shared/attachments';
 import type { AccountSnapshot } from '../shared/accounts';
+import type { Push } from '../shared/push';
 const operations: Operation[] = [
   'recovery.prepare', 'recovery.accept', 'antigravity.install', 'antigravity.cliAccount',
   'connections.list', 'connections.add', 'connections.update', 'connections.remove', 'connections.bind', 'connections.current',
@@ -20,16 +21,21 @@ const operations: Operation[] = [
   'auto.state', 'auto.open', 'auto.start', 'auto.say', 'auto.next', 'auto.skill', 'auto.preview', 'auto.looks', 'auto.pause', 'auto.resume', 'auto.stop', 'auto.budget', 'auto.news', 'auto.guide', 'auto.step', 'auto.models', 'auto.model', 'auto.login', 'auto.account',
   'hub.state',
   'project.forChat', 'project.remember', 'project.choices', 'project.setForChat', 'project.chooseFolder', 'project.showInTools', 'project.image',
+  'home.agents', 'home.usage', 'github.graph',
   'github.account', 'github.signIn', 'github.signOut', 'github.repos', 'github.repo', 'github.list', 'github.item', 'github.project', 'github.save', 'github.publish', 'github.push',
   'hub.switchBranch', 'hub.openWorktree', 'hub.diff',
   'cliRuntime.favorite', 'cliRuntime.catalog',
   'accounts.status',
-  'cliRuntime.state', 'cliRuntime.configure', 'cliRuntime.send', 'cliRuntime.stop', 'cliRuntime.approve', 'cliRuntime.answer', 'cliRuntime.login', 'cliRuntime.logout', 'cliRuntime.saveKey', 'cliRuntime.removeKey', 'cliRuntime.executable', 'cliRuntime.terminal',
+  'cliRuntime.state', 'cliRuntime.configure', 'cliRuntime.send', 'cliRuntime.stop', 'cliRuntime.approve', 'cliRuntime.answer', 'cliRuntime.login', 'cliRuntime.logout', 'cliRuntime.saveKey', 'cliRuntime.removeKey', 'cliRuntime.executable', 'agents.version', 'cliRuntime.terminal',
   'antigravity.credentials', 'antigravity.inspect',
-  'free.view', 'free.plan', 'free.page',
+  'free.view', 'free.plan', 'free.download', 'free.cancel', 'free.room', 'free.page',
   'voice.view', 'voice.download', 'voice.remove', 'voice.warm', 'voice.start', 'voice.audio', 'voice.stop',
-  'skills.view', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
-  'memory.state', 'memory.page', 'memory.configure', 'memory.user', 'memory.project', 'memory.answer', 'memory.saved',
+  'skills.chat', 'skills.search', 'skills.fetch', 'skills.use', 'skills.unuse', 'skills.view', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
+  'memory.state', 'memory.page', 'memory.configure', 'memory.user', 'memory.main', 'memory.project', 'memory.answer', 'memory.saved',
+  'notebook.page', 'notebook.notes', 'notebook.change', 'notebook.keep',
+  'recipe.make', 'recipe.list', 'recipe.change',
+  'record.points', 'record.change', 'record.unfinished', 'record.close',
+  'next.view', 'next.add', 'next.take', 'next.send',
   'team.view', 'team.agents', 'team.start', 'team.tell', 'team.stop', 'team.add', 'team.diff', 'team.dismiss',
   'runtime.get', 'runtime.select', 'antigravity.detect', 'antigravity.state',
   'antigravity.executable',
@@ -145,6 +151,11 @@ const bridge: MiloBridge = {
     const handler = (_event: Electron.IpcRendererEvent, snapshot: AccountSnapshot) => listener(snapshot);
     ipcRenderer.on('milo:accounts', handler);
     return () => ipcRenderer.removeListener('milo:accounts', handler);
+  },
+  onPush(listener) {
+    const handler = (_event: Electron.IpcRendererEvent, push: Push) => listener(push);
+    ipcRenderer.on('milo:push', handler);
+    return () => ipcRenderer.removeListener('milo:push', handler);
   },
 };
 contextBridge.exposeInMainWorld('milo', Object.freeze(bridge));

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Square } from 'lucide-react';
+import { ArrowDown, ArrowUp, ListPlus, Square } from 'lucide-react';
 import { Button } from './ui';
 import { VoiceButton } from './VoiceButton';
 
@@ -42,11 +42,12 @@ export function useBottomAnchor<T extends HTMLElement>() {
         return;
       }
       pinned.current = distance() < PINNED_PX;
-      setBelow(distance() > FAR_PX);
+      setBelow(!greets() && distance() > FAR_PX);
     };
     const follow = () => {
       if (!el.clientHeight || ride.current) return;
-      if (pinned.current) toEnd();
+      // A welcome stays where the user scrolled it.
+      if (pinned.current && !greets()) toEnd();
       setBelow(!greets() && distance() > FAR_PX);
     };
     // The user takes over at any time, also in the middle of a jump.
@@ -145,6 +146,7 @@ export function ComposerAction({
   stopDisabled,
   onStop,
   label = 'Send',
+  next,
 }: {
   live: boolean;
   stopping?: boolean;
@@ -152,8 +154,14 @@ export function ComposerAction({
   stopDisabled?: boolean;
   onStop: () => void;
   label?: string;
+  /** While the agent works: whether what is written can wait for it. */
+  next?: boolean;
 }) {
-  return <><VoiceButton />{live ? (
+  return <><VoiceButton />{live && next !== undefined && (
+    <Button type="submit" className="composer-next" disabled={!next} aria-label="Send when the agent is done" title="Send when the agent is done">
+      <ListPlus size={18} aria-hidden="true" />
+    </Button>
+  )}{live ? (
     <Button type="button" className="composer-action" disabled={stopDisabled || stopping} aria-busy={stopping || undefined} onClick={onStop}>
       <Square size={12} aria-hidden="true" />
       <span>{stopping ? 'Stopping…' : 'Stop'}</span>

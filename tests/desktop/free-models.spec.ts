@@ -26,6 +26,7 @@ test('free models: what runs here, what is online, and a paid-for key is never t
       g.opened = [];
       shell.openExternal = async (url: string) => void g.opened.push(url);
       // A real Ollama or LM Studio on this computer stays out of the test.
+      process.getBuiltinModule('node:fs/promises').statfs = async () => ({ bavail: 1e8, bsize: 4096 }) as never;
       const real = g.fetch;
       g.ollama = origin;
       g.fetch = (url: string, init: unknown) => real(String(url).replace('http://127.0.0.1:11434', g.ollama).replace('http://127.0.0.1:1234', 'http://127.0.0.1:9'), init);
@@ -39,8 +40,23 @@ test('free models: what runs here, what is online, and a paid-for key is never t
     await expect(part.getByText('Running, 2 models')).toBeVisible();
     await expect(part.getByText('Reads only 4,096 tokens at once: too little for an agent')).toBeVisible();
     await expect(part.getByText('Cannot use tools, so agents skip it')).toBeVisible();
-    await expect(part.getByText(/raise the context length to 64k/)).toBeVisible();
+    await expect(part.getByText(/cannot work with files and commands/)).toBeVisible();
     await expect(part.getByText('Not found. Install and start it, then check again.')).toBeVisible();
+    // One click makes a copy that reads enough, and the hint is gone.
+    await part.getByRole('button', { name: 'Set up qwen3.5:9b for agents' }).click();
+    await expect(part.getByText('Reads 32,000 tokens at once')).toBeVisible();
+    await expect(part.getByText(/cannot work with files and commands/)).toHaveCount(0);
+    // Nothing is downloaded before the click, and the button says how much it is.
+    ollama.state.hold = true;
+    await part.getByRole('button', { name: 'Download Qwen 3.5 4B (3.4 GB)' }).click();
+    await expect(part.getByText('Downloading Qwen 3.5 4B: 50%')).toBeVisible();
+    if (shots) await part.screenshot({ path: path.join(shots, 'free-models-download.png') });
+    await part.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(part.getByText(/^Stopped\./)).toBeVisible();
+    ollama.state.hold = false;
+    await part.getByRole('button', { name: 'Download Qwen 3.5 4B (3.4 GB)' }).click();
+    await expect(part.getByText(/Qwen 3.5 4B is ready for agents/)).toBeVisible();
+    await expect(part.getByText('qwen3.5:4b-64k')).toBeVisible();
     // Without OpenCode nothing claims to be connected, and nothing can be connected yet.
     await expect(part.getByRole('button', { name: /^Connect (NVIDIA|Groq)/ })).toHaveCount(0);
     if (shots) await part.screenshot({ path: path.join(shots, 'free-models-start.png') });

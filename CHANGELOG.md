@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.11.0-stage-a.21
+
+- Make Milo's home your own: the first screen of a new conversation takes widgets. Choose from your GitHub contributions, the projects you used last, what is used and left of your Codex and Claude Code plans, and the agents at work, with those that wait for you on top. Drag them into your order, make them wider or smaller, or remove them. Until you add one, the page stays as clean as before.
+- The first screen of a conversation stays where you scrolled it.
+- Find skills in Skills Directory too. Milo shows the security grade that each skill got there and leaves out the ones graded below B.
+- Use skills in Work mode. A button in the message box shows the skills of the conversation. When one of yours clearly fits what you write, Milo names it there. It also looks online with general words such as "react dashboard", and you read a skill before you use it.
+- Each agent gets the skills of a conversation once, also after you switch to another agent, so they cost little of your plan.
+- Get a model that runs on your own computer in one click. Under Settings > AI & Agents > Free models, Milo looks at your graphics card and offers Ollama models that fit it. The button says how big the download is, and nothing is downloaded before you click. You can stop it and go on later.
+- Set up the Ollama models you already have for agents. Ollama often lets them read too little at once for files and commands; one click makes a copy that reads enough and takes no extra space.
+- Learn in Chat and Work when a local model reads too little for files and commands, instead of only getting poor answers.
+- Two more online services with free models: Z.ai and Kilo Gateway. The limits of all services were checked again; Groq's free plan has become much smaller.
+- See in the model window which models are free and which run on this PC, and list only those with the new Free filter.
+- Milo mode no longer takes models for free that only belong to a subscription, or that pass your request on to a paid model.
+- Hand a long conversation to another agent in about a page. The new "Notebook" choice sends your rules and decisions, a short note on each answer and the last exchange, instead of up to 16,000 tokens of old chat. When you send your next message, Milo adds the older parts that fit it, and the agent can still open the whole conversation. Milo suggests it for long conversations; short ones go along whole, as before.
+- Start a new conversation in a project and the agent finds what earlier ones said. Milo searches them on your computer, without an agent and without using any of your plan, and adds only what fits your message.
+- Nothing is thrown away: every project has a notebook with a short note on each answer, also for the conversations you already have. Under Settings > Memory you can search it, correct a note, pin one for every agent, or keep a conversation out of it.
+- Agents also note what was decided and why.
+- A main notebook stands above your projects and conversations. After a run, what helps everywhere goes up into it: when an agent says so, or when two projects learned the same. Every new conversation gets the lines that fit it, and one without a project also hears what your projects are. What is about you still needs your yes.
+- The memory tidies itself after each run. Lines that are outdated, replaced or long unused no longer go to agents, but they stay under "Tidied out", where you can search them and bring them back.
+- Every conversation keeps a record of what you corrected, what was decided, what you turned down and what is still open. The next agent gets it, so it does not suggest again what you refused. Open it with "Decisions and open work" in the "…" menu, tick things off, mark a line as no longer true or add your own. Milo writes most of it from its own records, without an agent.
+- Come back to unfinished work: after a while away, a conversation shows what was still open, and "Go on with it" writes the message for you.
+- Keep a recipe of something you liked, with "Keep as a recipe" in the "…" menu or in the summary of Milo mode: the goal, what you corrected, the steps, files and commands. When you ask for something similar, also in another project, the agent gets it. You can read, change and delete recipes under Settings > Memory.
+- Close Milo's window and the agents go on. Milo's icon by the clock shows who is working or waiting for you, opens the conversation, and quits Milo; it asks first when that would stop an agent. Settings > General > Keep running when closed turns this off.
+- Get a Windows notification when an agent in Chat or Work is done, failed or needs your answer, as Milo mode already did. A click opens the conversation. None appear while Milo is in front of you, and Settings > General > Notifications turns them off.
+- Write your next message while an agent is still working. It waits above the message box, with its files, and goes by itself when the agent is done. You can edit or remove it, and up to ten can wait. After Stop, an error or a restart it stays until you choose Send now.
+- The computer stays awake while an agent works in Chat or Work too, but not while one waits for you.
+- Update Codex, Claude Code, OpenCode and Cursor whenever you like: new versions work in Milo at once. Milo tries each new version once by itself, in a few seconds and without using anything of your plan, to see that it still stays in the open folder and asks before it changes something. Before, Milo refused every version it did not know.
+- If a new version breaks one of these promises, Milo says which one, and switches off only Work mode where Chat mode is still safe. If Milo cannot finish the check, you can repeat it or decide yourself, in Settings > AI & Agents.
+- OpenCode works in every version from 2 on, not only 2.0.
+
 ## 0.11.0-stage-a.20
 
 - Milo mode talks before anyone builds. You choose Discuss first or Quick, set the project up in one popup that is filled in as last time, and then tell Milo about it. In Discuss first he asks right away and goes on until the idea is clear; agents start only after you say yes to the plan.

@@ -90,7 +90,7 @@ function RememberButton({ message }: { message: Message }) {
           const inside = selection && !selection.isCollapsed && document.getElementById(`message-${message.id}`)?.contains(selection.anchorNode);
           const text = (inside ? selection.toString() : message.content).trim();
           if (text.length > 500) throw Error('A project note has up to 500 characters. Select the important part of the message, then choose Remember again.');
-          notify(`Every agent in ${await request('project.remember', { chatId: message.chatId, text })} will be told this. Edit the notes in Settings > Workspace.`);
+          notify(`Every agent in ${await request('project.remember', { chatId: message.chatId, text })} will be told this. Edit the notes in Settings, Memory.`);
         })
       }
     >

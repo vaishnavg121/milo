@@ -7,7 +7,7 @@ const ICON = { start: Play, done: Check, fix: Wrench, login: KeyRound, 'needs-yo
 const WORD: Record<AutoNews['kind'], string> = { start: 'Started', done: 'Step done', fix: 'Being repaired', login: 'Sign-in', 'needs-you': '', finished: '' };
 const STAYS = ['login', 'needs-you', 'finished'];
 /** What needs the user, or ends a project, stays until they saw it. An agent's answer in a chat does not. */
-const stays = (i: Item) => STAYS.includes(i.kind) && !i.team;
+const stays = (i: Item) => STAYS.includes(i.kind) && (!i.team || i.kind === 'needs-you');
 type Item = AutoNews & { chatId: string; project: string; team?: boolean };
 
 /** The project whose stage is on the screen: Milo himself tells its news there, so it needs no popup. */
@@ -28,12 +28,17 @@ export function useOnStage(chatId: string) {
  * News of Milo's projects while the user is somewhere else in Milo. It has its own place in the sidebar and takes room
  * there, so it never lies over a button. At most three at a time, newest at the bottom.
  */
-export function AutoPopups({ open }: { open: (chatId: string, team?: boolean) => void }) {
+export function AutoPopups({ open, shown }: { open: (chatId: string, team?: boolean) => void; /** The conversation on the screen: what its agent does is seen there. */ shown?: string }) {
   const [items, setItems] = useState<Item[]>([]);
   const here = useSyncExternalStore((f) => (watchers.add(f), () => void watchers.delete(f)), () => watched);
   useEffect(() => {
     if (here) setItems((all) => all.filter((i) => i.team || i.chatId !== here));
   }, [here]);
+  const onScreen = useRef(shown);
+  onScreen.current = shown;
+  useEffect(() => {
+    if (shown) setItems((all) => all.filter((i) => !i.team || i.chatId !== shown));
+  }, [shown]);
   const after = useRef(new Date().toISOString());
   useEffect(() => {
     let live = true;
@@ -43,10 +48,10 @@ export function AutoPopups({ open }: { open: (chatId: string, team?: boolean) =>
       const fresh = found.flatMap((f) => f.items.map((n) => ({ ...n, chatId: f.chatId, project: f.title, team: f.team }))).sort((a, b) => a.at.localeCompare(b.at));
       if (!live || !fresh.length) return;
       after.current = fresh.at(-1)!.at;
-      const unseen = fresh.filter((f) => f.team || f.chatId !== watched);
+      const unseen = fresh.filter((f) => f.chatId !== (f.team ? onScreen.current : watched));
       if (!unseen.length) return;
       setItems((all) => {
-        const next = [...all.filter((i) => !unseen.some((f) => f.chatId === i.chatId && !f.team && STAYS.includes(f.kind) && f.kind === i.kind)), ...unseen];
+        const next = [...all.filter((i) => !unseen.some((f) => f.chatId === i.chatId && (!f.team || f.kind === 'needs-you') && STAYS.includes(f.kind) && f.kind === i.kind)), ...unseen];
         return [...next.filter(stays).slice(-2), ...next.filter((i) => !stays(i)).slice(-2)].sort((a, b) => a.at.localeCompare(b.at)).slice(-3);
       });
     };
@@ -64,7 +69,7 @@ export function AutoPopups({ open }: { open: (chatId: string, team?: boolean) =>
   );
 }
 function Popup({ item, close, open }: { item: Item; close: () => void; open: () => void }) {
-  const Icon = item.team ? Check : ICON[item.kind];
+  const Icon = item.team && item.kind === 'finished' ? Check : ICON[item.kind];
   const [over, setOver] = useState(false);
   useEffect(() => {
     if (stays(item) || over) return;

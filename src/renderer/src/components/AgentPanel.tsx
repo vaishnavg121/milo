@@ -12,9 +12,11 @@ import { useAgent } from '../agentState';
 import type { Message } from '../../../shared/contracts';
 import { request, useMilo } from '../state';
 import { Sitter } from '../mascot/Sitter';
+import { HomeWidgets } from './HomeWidgets';
 import { useReportWork } from '../work';
 import { Brand, Button } from './ui';
 import { OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
+import { NextMessages, useNextMessages } from './NextMessages';
 import { ComposerAction, ComposerStatus, HistoryFrame, useNow } from './ConversationFrame';
 import { NO_EVENT_NOTICE_MS, formatSeconds } from '../../../shared/turnLifecycle';
 import { AutoTextarea } from './AutoTextarea';
@@ -22,6 +24,7 @@ import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
 import { PROJECT_CHANGED, ProjectInComposer, type ProjectView } from './ProjectPicker';
 import { PluginControl } from './PluginControl';
+import { SkillControl } from './Skills';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
 function OpenCodePanel({
@@ -305,7 +308,14 @@ function OpenCodePanel({
       if (!compact) openChat?.(result.chatId);
     }
   }
+  const next = useNextMessages(session && matches ? session.chatId : undefined, () => void refresh());
+  const editNext = (message: string) => setPrompt((now) => (now.trim() ? `${message}\n\n${now}` : message));
   async function send(text = prompt) {
+    // OpenCode is at work: this waits for it.
+    if (running && session && matches && text === prompt && text.trim() && !busy) {
+      if (await next.add(text, workspace?.id, attachmentIds)) setPrompt((now) => (now === text ? '' : now));
+      return;
+    }
     if (
       !workspace ||
       !session ||
@@ -349,7 +359,7 @@ function OpenCodePanel({
           : state?.phase === 'missing'
             ? 'OpenCode not installed'
             : state?.phase === 'incompatible'
-              ? 'CLI version incompatible'
+              ? 'Needs an update'
               : state?.phase === 'error'
                 ? 'Connection error'
                 : 'OpenCode disconnected';
@@ -438,6 +448,7 @@ function OpenCodePanel({
       }}
     />
     {(chatId || session?.chatId) && <PluginControl chatId={(chatId || session?.chatId)!} runtime="opencode" disabled={busy || Boolean(running)} />}
+    {chatId && <SkillControl chatId={chatId} draft={prompt} work={interfaceMode === 'work'} disabled={busy || Boolean(running)} />}
     </>
   );
   return (
@@ -465,7 +476,7 @@ function OpenCodePanel({
                 const d = await request('agent.detect', undefined);
                 setDetection(
                   d.installed
-                    ? `Detected v${d.version}${d.compatible ? '' : ' · this adapter requires v2.0.x'}`
+                    ? `Detected v${d.version}${d.compatible ? '' : ' · Milo needs version 2 or newer'}`
                     : 'OpenCode was not found on PATH.',
                 );
               })
@@ -556,6 +567,7 @@ function OpenCodePanel({
               <h2>What are we building?</h2>
               <p>Ask a question, shape an idea, or make something work.</p>
               {!ready && <span>Choose a workspace below, or keep a local note.</span>}
+              {!runtimeControl?.welcome && <HomeWidgets />}
             </div>
           )}
           {shownError && !elsewhere && <p className="history-error" role="alert">{shownError}</p>}
@@ -756,6 +768,7 @@ function OpenCodePanel({
               }}
             >
               <Sitter chatId={chatId} />
+              <NextMessages next={next} live={Boolean(running)} edit={editNext} />
               <div className="attachment-slot" ref={setFileSlot} />
               <label className="setup-draft">
                 Message
@@ -763,13 +776,13 @@ function OpenCodePanel({
                   aria-label="OpenCode prompt"
                   placeholder="Message Milo…"
                   value={prompt}
-                  disabled={!state?.reconciled || busy || Boolean(running)}
+                  disabled={!state?.reconciled || busy}
                   onChange={(e) => setPrompt(e.target.value)}
                 />
               </label>
               <div className="composer-bottom">
                 <ProjectInComposer />
-                <AttachmentTray slot={fileSlot} chatId={session.chatId} onChange={setAttachmentIds} disabled={busy || Boolean(running)} />
+                <AttachmentTray slot={fileSlot} chatId={session.chatId} onChange={setAttachmentIds} disabled={busy} />
                 {controls}
                 <ContextIndicator session={matches ? session : null} model={selectedModel} connected={ready} draft={Boolean(prompt.trim())} />
                 <ComposerAction
@@ -779,6 +792,7 @@ function OpenCodePanel({
                   onStop={stopSession}
                   label="Start"
                   disabled={!prompt.trim() || !state?.reconciled || !executionValid || busy}
+                  next={!busy && Boolean(prompt.trim())}
                 />
               </div>
               <ComposerStatus text={status.text} tone={status.tone} actions={status.actions} />
@@ -791,13 +805,14 @@ function OpenCodePanel({
               void send();
             }}
           >
+            <NextMessages next={next} live={Boolean(running)} edit={editNext} />
             <div className="attachment-slot" ref={setFileSlot} />
             <AutoTextarea
               aria-label="OpenCode prompt"
               placeholder="Message Milo…"
               rows={compact ? 3 : 4}
               value={prompt}
-              disabled={!state?.reconciled || busy || Boolean(running)}
+              disabled={!state?.reconciled || busy}
               onChange={(e) => setPrompt(e.target.value)}
             />
             <div className="composer-bottom">
@@ -806,7 +821,7 @@ function OpenCodePanel({
                 slot={fileSlot}
                 chatId={session.chatId}
                 onChange={setAttachmentIds}
-                disabled={busy || Boolean(running)}
+                disabled={busy}
               />
               {chatId && controls}
               {chatId && (
@@ -825,6 +840,7 @@ function OpenCodePanel({
                 onStop={stopSession}
                 label="Start"
                 disabled={!prompt.trim() || !state?.reconciled || !executionValid || busy}
+                next={!busy && Boolean(prompt.trim())}
               />
             </div>
           </form>

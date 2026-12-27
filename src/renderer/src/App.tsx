@@ -34,6 +34,22 @@ function Desktop() {
     return () => window.removeEventListener('milo:open-plugins', open);
   }, []);
   useEffect(watchComposers, []);
+  // A widget on Milo's home opens a project, a conversation or a page.
+  useEffect(() => {
+    const go = (e: Event) => setRoute((e as CustomEvent<Route>).detail);
+    window.addEventListener('milo:go', go);
+    return () => window.removeEventListener('milo:go', go);
+  }, []);
+  // A click on a notification, or on a conversation in the menu by the clock.
+  useEffect(
+    () =>
+      window.milo?.onPush((p) => {
+        if (p.type !== 'open') return;
+        if (p.auto) void request('auto.open', { chatId: p.chatId, open: true }).catch(() => {});
+        setRoute({ page: 'chat', id: p.chatId });
+      }),
+    [],
+  );
   const [routeReady, setRouteReady] = useState(false);
   const lastConversation = useRef<string | null>(null);
   if (route.page === 'chat') lastConversation.current = route.id;
@@ -312,7 +328,7 @@ function Desktop() {
         navigate={(next) => (next.page === 'home' ? openConversation() : setRoute(next))}
         newChat={() => newChat()}
         search={() => setSearch(true)}
-        news={<AutoPopups open={(id, team) => { if (!team) void request('auto.open', { chatId: id, open: true }); setRoute({ page: 'chat', id }); }} />}
+        news={<AutoPopups shown={route.page === 'chat' ? route.id : undefined} open={(id, team) => { if (!team) void request('auto.open', { chatId: id, open: true }); setRoute({ page: 'chat', id }); }} />}
       />
       {!data.preferences.sidebarCollapsed && (
         <ResizeHandle

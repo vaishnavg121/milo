@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, RefreshCw, Gift } from 'lucide-react';
-import { GOOD_CONTEXT, LEAST_CONTEXT, LOCAL_SOURCES, ONLINE_SOURCES, SOURCES_CHECKED, type FreeView, type LocalSource, type LocalState } from '../../../shared/freeSources';
+import { Download, ExternalLink, RefreshCw, Gift } from 'lucide-react';
+import { LEAST_CONTEXT, LOCAL_PICKS, LOCAL_SOURCES, localPicks, ONLINE_SOURCES, SOURCES_CHECKED, roomName, roomOf, type FreeView, type LocalSource, type LocalState } from '../../../shared/freeSources';
 import { useAgent } from '../agentState';
 import { request } from '../state';
 import { ProviderConnect } from './ProviderSetup';
@@ -9,13 +9,61 @@ import { Button } from './ui';
 
 const thousands = (n: number) => n.toLocaleString('en-US');
 const HOW: Record<LocalSource, { room: string; empty: string }> = {
-  ollama: { room: 'In Ollama’s settings, raise the context length to 64k, or as far as your graphics card allows.', empty: 'Ollama is running but has no models yet. Download one that can use tools in Ollama.' },
+  ollama: { room: 'Models that read too little cannot work with files and commands. “Set up for agents” makes a copy that reads more. It takes no extra space on your drive.', empty: 'Ollama is running but has no models yet. Download one below.' },
   lmstudio: { room: 'In LM Studio, load the model with a context length of 64k, or as far as your graphics card allows.', empty: 'LM Studio is running but has no models yet. Download one that can use tools in LM Studio.' },
 };
 
-function Local({ source }: { source: LocalState }) {
+type Change = (operation: 'free.download' | 'free.room' | 'free.cancel', model?: string) => void;
+
+/** Which models suit this computer. Nothing is downloaded before the click, and the button says how much it is. */
+function Picks({ view, busy, change }: { view: FreeView; busy: boolean; change: Change }) {
+  const { memory, download } = view;
+  const ollama = view.local.find((s) => s.id === 'ollama')!;
+  const loading = download?.state === 'loading';
+  const there = (id: string) => ollama.models.some((m) => m.id === id || m.id.startsWith(`${id}-`) && LOCAL_PICKS.some((p) => p.id === id && m.id === roomName(id, p.context)));
+  const picks = localPicks(memory).filter((p) => !there(p.id));
+  if (!ollama.running || (!picks.length && !download && localPicks(memory).length)) return null;
+  return (
+    <div className="free-source">
+      <div>
+        <h3>Models for your computer</h3>
+        <p className="free-hint">
+          {memory === null
+            ? `Milo could not tell how much memory your graphics card has${picks.length ? ', so these are small ones' : ''}.`
+            : `Your graphics card has ${memory} GB of memory. ${picks.length ? 'These fit.' : localPicks(memory).length ? '' : 'That is too little for a model that can work as an agent. The free online models suit you better.'}`}
+        </p>
+      </div>
+      <ul className="free-models">
+        {picks.map((p) => (
+          <li key={p.id}>
+            <span>{p.name}<small> {p.good}</small></span>
+            <Button disabled={busy || loading} onClick={() => change('free.download', p.id)}><Download size={14} aria-hidden="true" /> Download {p.name} ({p.download} GB)</Button>
+          </li>
+        ))}
+      </ul>
+      {download && (
+        <div className="free-download">
+          <div role="status">
+            {loading
+              ? `Downloading ${download.name}${download.part === null ? '…' : `: ${Math.floor(download.part * 100)}%`}`
+              : download.state === 'done'
+                ? `${download.name} is ready for agents. OpenCode lists it in Chat and Work within a minute.`
+                : download.state === 'stopped'
+                  ? `Stopped. A new download of ${download.name} goes on where it was.`
+                  : `${download.name} was not downloaded. ${download.error}`}
+          </div>
+          {loading && <progress aria-label={`Download of ${download.name}`} max={1} {...(download.part === null ? {} : { value: download.part })} />}
+          {loading && <Button variant="ghost" onClick={() => change('free.cancel')}>Stop</Button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Local({ source, busy, change }: { source: LocalState; busy: boolean; change: Change }) {
   const about = LOCAL_SOURCES[source.id];
-  const small = source.models.some((m) => m.context !== null && m.context < GOOD_CONTEXT);
+  const copied = new Set(source.models.map((m) => roomOf(m.id)));
+  const small = source.models.some((m) => m.room || (m.context !== null && m.context < LEAST_CONTEXT && m.tools !== false && !copied.has(m.id)));
   return (
     <div className="free-source">
       <div className="free-source-head">
@@ -30,7 +78,8 @@ function Local({ source }: { source: LocalState }) {
           {source.models.map((m) => (
             <li key={m.id}>
               <span>{m.name}</span>
-              <small>{m.tools === false ? 'Cannot use tools, so agents skip it' : m.context === null ? 'Not loaded now' : m.context < LEAST_CONTEXT ? `Reads only ${thousands(m.context)} tokens at once: too little for an agent` : `Reads ${thousands(m.context)} tokens at once`}</small>
+              <small>{m.tools === false ? 'Cannot use tools, so agents skip it' : copied.has(m.id) ? 'Agents use its copy, which reads more' : m.context === null ? 'Not loaded now' : m.context < LEAST_CONTEXT ? `Reads only ${thousands(m.context)} tokens at once: too little for an agent` : `Reads ${thousands(m.context)} tokens at once`}</small>
+              {m.room && <Button disabled={busy} aria-label={`Set up ${m.name} for agents`} onClick={() => change('free.room', m.id)}>Set up for agents</Button>}
             </li>
           ))}
         </ul>
@@ -63,6 +112,21 @@ export function FreeModels() {
     }
   }, []);
   useEffect(() => void check(), [check]);
+  const [changing, setChanging] = useState(false);
+  const change: Change = (operation, model) => {
+    setError('');
+    setChanging(true);
+    void (operation === 'free.cancel' ? request(operation, {}) : request(operation, { model: model! }))
+      .then(setView)
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setChanging(false));
+  };
+  const loading = view?.download?.state === 'loading';
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setInterval(() => void request('free.view', {}).then(setView).catch(() => {}), 1000);
+    return () => clearInterval(timer);
+  }, [loading]);
   const ready = Boolean(workspace && state?.phase === 'ready');
   const connectOpenCode = () =>
     void run(async () => {
@@ -85,7 +149,7 @@ export function FreeModels() {
           <Button variant="ghost" aria-busy={checking} disabled={checking} onClick={() => void check()}><RefreshCw size={14} aria-hidden="true" /> Check again</Button>
         </div>
         <p className="muted">Private and without limits. How good and how fast they are depends on your graphics card.</p>
-        {view ? view.local.map((s) => <Local key={s.id} source={s} />) : !error && <p className="muted">Checking…</p>}
+        {view ? <>{view.local.map((s) => <Local key={s.id} source={s} busy={changing} change={change} />)}<Picks view={view} busy={changing} change={change} /></> : !error && <p className="muted">Checking…</p>}
       </div>
       <div className="free-part">
         <div className="free-part-head">
