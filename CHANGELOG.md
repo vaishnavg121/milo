@@ -4,6 +4,9 @@
 
 - Make Milo's home your own: the first screen of a new conversation takes widgets. Choose from your GitHub contributions, the projects you used last, what is used and left of your Codex and Claude Code plans, and the agents at work, with those that wait for you on top. Drag them into your order, make them wider or smaller, or remove them. Until you add one, the page stays as clean as before.
 - The first screen of a conversation stays where you scrolled it.
+- Find skills in Skills Directory too. Milo shows the security grade that each skill got there and leaves out the ones graded below B.
+- Use skills in Work mode. A button in the message box shows the skills of the conversation. When one of yours clearly fits what you write, Milo names it there. It also looks online with general words such as "react dashboard", and you read a skill before you use it.
+- Each agent gets the skills of a conversation once, also after you switch to another agent, so they cost little of your plan.
 
 ## 0.11.0-stage-a.20
 

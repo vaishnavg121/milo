@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { ChatSkills, suggestWords } from '../../src/main/chatSkills';
 import { SkillService } from '../../src/main/skillService';
 import { inspectSkill, isDisguised, readSkill } from '../../src/shared/skills';
 import { autoFixture, json, step, type Turn } from '../support/autoFixture';
@@ -50,7 +51,7 @@ test('a search offers known, used skills once, and proposes exactly what GitHub 
     const { offers, problem } = await s.skills.search(['dashboard design', 'charts'], ['mine']);
     assert.equal(problem, '');
     assert.deepEqual(offers.map((o) => [o.id, o.source, o.installs, o.parts]), [['dash', 'ann/skills', 5000, ['Layout', 'Colour']]]);
-    assert.ok(net.asked.every((u) => /^https:\/\/(skills\.sh\/api\/search\?|api\.github\.com\/repos\/|raw\.githubusercontent\.com\/)/.test(u)));
+    assert.ok(net.asked.every((u) => /^https:\/\/(skills\.sh\/api\/search\?|www\.skillsdirectory\.com\/(api\/registry\?|skills\/)|api\.github\.com\/repos\/|raw\.githubusercontent\.com\/)/.test(u)));
     const got = await s.skills.propose('chat-1', 'dash');
     assert.equal(got.code, 1);
     assert.match(got.notes[0], /2 of its files are left out/);
@@ -236,5 +237,79 @@ test('Quick uses the user’s own skills and never searches; a search that fails
     assert.deepEqual(offline.run().skills, []);
   } finally {
     await offline.close();
+  }
+});
+
+test('Skills Directory adds its stars and security grade, and what it grades badly is not offered', async () => {
+  const file = (n: string) => ({ [`skills/${n}/SKILL.md`]: skillFile(n, `About ${n}.`) });
+  const net = fakeSkills(
+    { charts: [{ name: 'both', source: 'ann/skills' }] },
+    { 'ann/skills': { ...file('both'), ...file('good') }, 'bob/skills': { ...file('bad'), ...file('odd'), ...file('small') } },
+    { charts: [{ name: 'Both', repository: 'ann/skills', grade: 'A' }, { name: 'Good', repository: 'ann/skills', grade: 'B', stars: 70 }, { name: 'Bad', repository: 'bob/skills', grade: 'D' }, { name: 'Small', repository: 'bob/skills', stars: 2 }, { name: 'Odd', repository: 'bob/skills', grade: null }] },
+  );
+  const s = await service(net);
+  try {
+    const { offers } = await s.skills.search(['charts'], []);
+    assert.deepEqual(offers.map((o) => [o.id, o.installs, o.stars, o.grade]).sort(), [['both', 5000, 900, 'A'], ['good', null, 70, 'B'], ['odd', null, 900, null]]);
+    assert.ok(!net.asked.some((u) => u.includes('/bad/') || u.includes('/small/')));
+    // One place that fails is no reason to have nothing.
+    const half = new SkillService(settings(), { root: s.base, home: null, fetch: (async (u: string) => (u.includes('skills.sh') ? new Response('', { status: 500 }) : net.fetch(u))) as never });
+    assert.deepEqual((await half.search(['charts'], [])).offers.map((o) => o.id).sort(), ['both', 'good', 'odd']);
+  } finally {
+    await s.end();
+  }
+});
+
+test('Work mode: a skill is read before it is used, each agent gets it once, and again after a summary', async () => {
+  const net = fakeSkills({}, { 'ann/skills': { 'skills/charts/SKILL.md': skillFile('charts', 'Draw charts that read well.', '# Axes\nCHART GUIDE'), 'skills/charts/run.js': 'x()' } }, { 'react data visualization': [{ name: 'Charts', repository: 'ann/skills' }] });
+  const s = await service(net);
+  try {
+    const kept = new Map<string, unknown>();
+    const repo = { setting: (k: string, d: unknown) => kept.get(k) ?? d, saveSetting: (k: string, v: unknown) => void kept.set(k, v) } as never;
+    await put(path.join(s.project, 'package.json'), JSON.stringify({ dependencies: { react: '19' } }));
+    await put(path.join(s.project, '.claude/skills/house-forms/SKILL.md'), skillFile('house-forms', 'How our forms check what people enter.'));
+    let mode = 'work';
+    const chat = new ChatSkills(repo, { skills: s.skills, place: () => (mode === 'work' ? { root: s.project } : { blocked: 'Only in Work mode.' }) });
+    // Nothing the user wrote is suggested for a search, only general words.
+    assert.equal(suggestWords(s.project, 'Draw charts of the salary of Dana'), 'react data visualization');
+    const view = chat.view('c', 'Check the forms before people send them');
+    assert.equal(view.fit, 'house-forms');
+    assert.equal(chat.view('c', 'Rename the variable').fit, null);
+    assert.equal(net.asked.length, 0);
+
+    assert.deepEqual((await chat.search('c', 'react data visualization')).skills.map((x) => [x.id, x.grade]), [['charts', 'A']]);
+    const got = await chat.fetch('c', 'charts');
+    assert.match(got.text.text, /CHART GUIDE/);
+    assert.equal(got.skill.code, 1);
+    // Reading alone gives it to nobody.
+    assert.equal(await chat.remind('c', undefined, 'codex', Promise.resolve(null)), null);
+    assert.throws(() => chat.use('c', 'charts', '0'.repeat(64), false), /changed after you saw/);
+    assert.deepEqual(chat.use('c', 'charts', got.hash, false).on.map((x) => [x.id, x.grade, x.origin]), [['charts', 'A', 'approved']]);
+
+    const first = await chat.remind('c', undefined, 'codex', Promise.resolve({ text: 'Notes', files: [], delivered: () => void kept.set('told', true) }));
+    assert.match(first!.text!, /^Notes\n\n\[Milo context: the user chose these skills[\s\S]*CHART GUIDE/);
+    assert.ok(existsSync(path.join(s.project, '.milo/skills/charts/SKILL.md')) && !existsSync(path.join(s.project, '.milo/skills/charts/run.js')));
+    // Not delivered: the next message brings it again.
+    assert.match((await chat.remind('c', undefined, 'codex', Promise.resolve(null)))!.text!, /CHART GUIDE/);
+    first!.delivered();
+    assert.equal(kept.get('told'), true);
+    assert.equal(await chat.remind('c', undefined, 'codex', Promise.resolve(null)), null);
+    assert.match((await chat.remind('c', undefined, 'claude-code', Promise.resolve(null)))!.text!, /CHART GUIDE/);
+    kept.set('chat.compacted/c/codex', 'now');
+    assert.match((await chat.remind('c', undefined, 'codex', Promise.resolve(null)))!.text!, /CHART GUIDE/);
+    kept.delete('chat.compacted/c/codex');
+    assert.match(await chat.again('c', undefined, 'codex'), /CHART GUIDE/);
+
+    mode = 'chat';
+    assert.equal(await chat.remind('c', undefined, 'claude-code', Promise.resolve(null)), null);
+    assert.equal(chat.view('c').blocked, 'Only in Work mode.');
+    mode = 'work';
+    chat.unuse('c', 'charts');
+    const gone = await chat.remind('c', undefined, 'codex', Promise.resolve(null));
+    assert.match(gone!.text!, /took the skill “charts” out/);
+    gone!.delivered();
+    assert.equal(await chat.remind('c', undefined, 'codex', Promise.resolve(null)), null);
+  } finally {
+    await s.end();
   }
 });

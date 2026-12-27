@@ -32,8 +32,8 @@ project folder. Every action still passes the same sandbox and `approvalPolicy` 
 user is refused, never approved, except npm packages by name when the user turned that on. Milo runs the
 checks itself, agents' questions are never answered for the user, and a used-up plan never moves work to
 another account of the same service by itself, nor to an API key or paid extra usage.
-Skills from the internet reach an agent only after the user approved them in the plan, without their scripts unless
-the user allows those (`skillService.ts`). Milo never runs anything of a skill itself.
+Skills from the internet reach an agent only after the user approved them, in Milo mode's plan or, once read, for one
+conversation in Work mode, and without their scripts unless the user allows those (`skillService.ts`, `chatSkills.ts`). Milo never runs anything of a skill itself.
 GitHub (stage a.20, `githubService.ts`, `githubGit.ts`) is for the user, not for agents: the sign-in comes from Git's own
 credential helper or a token in DPAPI storage, stays in main, reaches `git push` through the environment only, and never
 an agent. Making a repository or pushing needs the user's click, or their choice when they set up a Milo mode project;
