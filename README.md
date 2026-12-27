@@ -45,7 +45,7 @@ Install each agent's CLI separately. New versions work at once: Milo tries each 
 ## Known limits
 
 - **Milo mode is new.** It works with Codex, Claude Code and OpenCode, and Milo has to stay open. Its automated tests use stand-in agents, so expect rough edges with real projects. It never deletes files or pushes, so projects that need that stop and ask you.
-- **Jev is optional.** It picks the models in Milo mode, and it never runs anything. Without a Jev key, Milo picks them himself, by their test results, cost and what is left of your plans.
+- **Jev is optional.** It picks the models in Milo mode, and it never runs anything. Without a Jev key, Milo picks them himself, by their test results, cost and what is left of your plans. With a key you can choose between the two at any time.
 - Handoffs between real agents have been tested live only between Codex and Cursor. Other pairs are covered by automated tests with stand-in agents.
 - A command that runs, whether you approved it or your approval level allowed it, has your normal Windows permissions. Approvals are not a sandbox.
 - Installers are unsigned, so Windows may warn about them. Milo tells you when a newer version is on the downloads page and installs it after your click (from 0.11.0-stage-a.23 on; install that one by hand once).

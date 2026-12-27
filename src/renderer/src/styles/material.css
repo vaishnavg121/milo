@@ -3822,6 +3822,16 @@
   .start-rows select {
     background-color: var(--raised);
   }
+  /* The panel beside a project is narrow: the choice stands below its words. */
+  .auto-agents .start-rows > .start-row {
+    display: grid;
+    justify-content: stretch;
+    gap: 10px;
+  }
+  .auto-agents .start-row select {
+    width: 100%;
+    max-width: none;
+  }
   .start-more > .auto-quiet {
     margin: 12px 4px 0;
     font-size: 12.5px;

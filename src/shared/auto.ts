@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Picker } from './jev';
 import type { CliRoute } from './runtimes';
 import { SKILL_LIMITS, type PlanSkill } from './skills';
 
@@ -521,7 +522,10 @@ export type AutoView = {
   /** The project has a page that Milo's browser can show. */
   page: boolean;
   agents: AutoAgent[];
+  /** Jev can be chosen: he has a key. */
   jevKey: boolean;
+  /** Who picks the agents from now on. Without a key always Milo. */
+  picker: Picker;
   /** This is one agent's own conversation in that Auto project. */
   parent: string | null;
 };
@@ -544,7 +548,7 @@ export interface AutoOperations {
   'auto.looks': { input: { chatId: string }; output: { name: string; image: string }[] };
   'auto.pause': { input: { chatId: string }; output: AutoView };
   'auto.resume': { input: { chatId: string }; output: AutoView };
-  /** Use only this account of an agent (null: Jev picks). Only the user changes this, never a limit. */
+  /** Use only this account of an agent (null: Jev or Milo picks). Only the user changes this, never a limit. */
   'auto.account': { input: { chatId: string; runtime: AutoRuntime; route: CliRoute | null }; output: AutoView };
   /** What happened in any project since then, for popups wherever the user is in Milo. */
   'auto.news': { input: { after: string }; output: { chatId: string; title: string; /** From several agents in an ordinary conversation, not from an Auto project. */ team?: boolean; items: AutoNews[] }[] };
@@ -559,6 +563,8 @@ export interface AutoOperations {
   'auto.login': { input: { chatId: string; loginId: string; action: 'open' | 'done' | 'skip'; values?: Record<string, string> }; output: AutoView };
   /** More of the plan for this project, or on with free models only. */
   'auto.budget': { input: { chatId: string; budget: number | 'free' }; output: AutoView };
+  /** Who picks the agents, in every project, from the next choice on. */
+  'auto.picker': { input: { chatId: string; picker: Picker }; output: AutoView };
   'auto.stop': { input: { chatId: string }; output: AutoView };
 }
 

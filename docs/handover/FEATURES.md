@@ -302,6 +302,8 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
 ## 23. Jev
 
 An optional service (TypeSafe, directly or through Vercel) that scores choices. It never writes or runs anything. In Milo mode it picks models from the list that
-Milo gives it. It gets no account names and no secrets. Without it Milo's own rules decide (`ruleScore`). Its key lies in DPAPI storage. Settings has a playground
+Milo gives it. It gets no account names and no secrets. Without it Milo's own rules decide (`ruleScore`). The user chooses between the two (`jev.picker`, one choice
+for all projects) in the project setup, in a running project, on the phone and in Settings. Without a key it is always Milo; with one it is Jev until the user
+chooses Milo, and the key stays saved. Its key lies in DPAPI storage. Settings has a playground
 and a journal. Files: `jevService.ts`, `src/shared/jev.ts`, `JevSettings.tsx`. The old simulator (`autoLab.ts`, `AutoModeLab.tsx`) and preview (`autoMode.ts`) still
 exist and never start an agent.

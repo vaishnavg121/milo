@@ -9,6 +9,8 @@ import { useActor, readTyping, type Short } from '../mascot/reactions';
 import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
 import { GitHubStart, type GitHubChoice } from './GitHubStart';
 import { Button, Dialog } from './ui';
+import type { AutoView } from '../../../shared/auto';
+import type { Picker } from '../../../shared/jev';
 
 export type { Short };
 export { readTyping };
@@ -97,8 +99,23 @@ function useFolder(chatId: string) {
   return project && ((project.kind === 'folder' && project.available) || (project.kind === 'none' && project.source === 'default' && Boolean(project.toolsPath)));
 }
 
+/** Jev or Milo: a choice for every project, which can change at any time. */
+export function PickerChoice({ view, busy, choose }: { view: AutoView; busy: boolean; choose: (picker: Picker) => void }) {
+  // A phone with an older Milo on the computer: there is no choice yet.
+  if (!view.picker) return null;
+  return (
+    <label className="start-row">
+      <span>Who picks the agents<small>{view.picker === 'jev' ? 'Jev weighs the options that I list. Each choice is billed by your Jev provider.' : `I pick by test results, cost and what is left of your plans.${view.jevKey ? '' : ' Jev is optional and needs a key, in Settings under AI & Agents.'}`}</small></span>
+      <select aria-label="Who picks the agents" value={view.picker} disabled={busy} onChange={(e) => choose(e.target.value as Picker)}>
+        <option value="milo">Milo</option>
+        <option value="jev" disabled={!view.jevKey}>{view.jevKey ? 'Jev' : 'Jev (needs a key)'}</option>
+      </select>
+    </label>
+  );
+}
+
 /** Everything Milo has to know before a project, in one place and filled in as last time. */
-export function SetupDialog({ chatId, a, set, hasOpenCode, close, done }: { chatId: string; a: Answers; set: (next: Partial<Answers>) => void; hasOpenCode: boolean; close: () => void; done: () => void }) {
+export function SetupDialog({ chatId, a, set, hasOpenCode, picker, close, done }: { chatId: string; a: Answers; set: (next: Partial<Answers>) => void; hasOpenCode: boolean; /** The choice between Jev and Milo. */ picker: ReactNode; close: () => void; done: () => void }) {
   const free = a.free && hasOpenCode;
   const folder = useFolder(chatId);
   const [error, setError] = useState('');
@@ -136,6 +153,7 @@ export function SetupDialog({ chatId, a, set, hasOpenCode, close, done }: { chat
           <details className="start-more">
             <summary>More settings</summary>
             <div className="start-rows">
+              {picker}
               {!free && (
                 <label className="start-row">
                   <span>How much of your plan it may use<small>Of each service. I ask before I go over.</small></span>

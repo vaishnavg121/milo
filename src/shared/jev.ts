@@ -70,10 +70,13 @@ export type JevResult = {
   templateVersion: number | null;
 };
 
+export type Picker = 'jev' | 'milo';
 export type JevStatus = {
   provider: JevProvider;
   model: string;
   keyPresent: boolean;
+  /** Who picks the agents in Milo mode: the user's choice, or Jev as soon as there is a key. Without a key always Milo. */
+  picker: Picker;
   verifiedAt: string | null;
   verifiedModel: string | null;
   lastError: string;
@@ -106,6 +109,7 @@ export interface JevOperations {
   'jev.configure': { input: { provider: JevProvider; model: string }; output: JevStatus };
   'jev.saveKey': { input: { key: string }; output: JevStatus };
   'jev.removeKey': { input: undefined; output: JevStatus };
+  'jev.picker': { input: { picker: Picker }; output: JevStatus };
   'jev.test': { input: undefined; output: { status: JevStatus; result: JevResult | null; models: string[] } };
   'jev.evaluate': {
     input: { requestId: string; state: string; questions: JevQuestions; decisionType?: string; templateId?: string; templateVersion?: number; saveState?: boolean };

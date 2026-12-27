@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0-stage-a.27
+
+- Choose who picks the agents in Milo mode: Milo or Jev. You find it when you set up a project, in a running project, and in Settings under Jev. Without a Jev key it is Milo. With a key it is Jev until you choose Milo, and your key stays saved. A switch counts from the next choice on, in every project.
+
 ## 0.11.0-stage-a.26
 
 - The phone app has a sidebar like other chat apps: your conversations, search and settings slide in with the menu button or a swipe. The app opens with a new chat, ready to type, with the agent you used last.

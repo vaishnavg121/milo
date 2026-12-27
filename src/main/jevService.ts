@@ -13,6 +13,7 @@ import {
   type JevQuestions,
   type JevResult,
   type JevStatus,
+  type Picker,
 } from '../shared/jev';
 
 const QUESTION_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -142,6 +143,7 @@ export class JevService {
       provider,
       model,
       keyPresent: this.keyPresent,
+      picker: this.keyPresent ? this.repo.setting<Picker>('jev.picker', 'jev') : 'milo',
       verifiedAt: verified?.provider === provider ? verified.at : null,
       verifiedModel: verified?.provider === provider ? verified.model : null,
       lastError: this.repo.setting<string>('jev.lastError', ''),
@@ -160,6 +162,13 @@ export class JevService {
       this.repo.saveSetting('jev.verified', null);
       void this.removeKey();
     }
+    return this.status();
+  }
+
+  /** The choice outlives the key: whoever chose Milo keeps him when a key is saved again. */
+  choose(picker: Picker) {
+    if (picker === 'jev' && !this.keyPresent) throw Error('Jev needs a key first. Add it in Settings > AI & Agents > Jev.');
+    this.repo.saveSetting('jev.picker', picker);
     return this.status();
   }
 

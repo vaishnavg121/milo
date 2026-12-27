@@ -118,7 +118,7 @@ What still gets lost: something only an agent mentioned, when the message uses o
 
 ## Who decides what
 
-- **Jev** (`autoRouter.ts`) chooses among options that Milo lists and says whether a question truly needs the user. It gets no account names, only "Account 1". Without a key, an answer or a clear preference, `ruleScore` chooses from the same shortlist: points from the small test and real steps, results in this project, cost, how far the plan is used, turns this project already used of the service, and whether the model knows the work. Jev is optional: nothing else depends on him, and nothing in Milo mode asks for a key.
+- **Jev** (`autoRouter.ts`) chooses among options that Milo lists and says whether a question truly needs the user. It gets no account names, only "Account 1". Without a key, an answer or a clear preference, `ruleScore` chooses from the same shortlist: points from the small test and real steps, results in this project, cost, how far the plan is used, turns this project already used of the service, and whether the model knows the work. The user chooses between Jev and Milo (`jev.picker`, for all projects): with a key Jev is the usual one, without a key it is always Milo. The router asks before each choice, so a switch counts from the next one. Jev is optional: nothing else depends on him, and nothing in Milo mode asks for a key.
 - **The lead** writes prompts and judges. It cannot edit.
 - **Milo** owns permissions, checks, limits and stopping.
 

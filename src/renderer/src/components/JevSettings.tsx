@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { JEV_PROVIDERS, JEV_TEMPLATES, type JevAnswer, type JevJournalEntry, type JevProvider, type JevQuestion, type JevQuestions, type JevResult, type JevStatus } from '../../../shared/jev';
+import { JEV_PROVIDERS, JEV_TEMPLATES, type JevAnswer, type JevJournalEntry, type JevProvider, type JevQuestion, type JevQuestions, type JevResult, type JevStatus, type Picker } from '../../../shared/jev';
 import { request } from '../state';
 import { Button } from './ui';
 import { Scale } from 'lucide-react';
@@ -265,8 +265,18 @@ export function JevSettings() {
   const info = JEV_PROVIDERS[provider];
   const options = [...new Set([...info.models, ...models.map((m) => (provider === 'vercel-gateway' && !m.includes('/') ? `typesafe-ai/${m}` : m))])];
   return (
-    <SettingsGroup icon={<Scale size={20} />} title="Jev" id="jev-management" description="Optional. Milo mode works without it: Milo then picks the agents himself, by their test results, cost and what is left of your plans. With a key, TypeSafe’s Jev weighs these choices. It is not a coding model.">
+    <SettingsGroup icon={<Scale size={20} />} title="Jev" id="jev-management" description="Optional. Milo mode works without it: Milo then picks the agents himself, by their test results, cost and what is left of your plans. With a key, TypeSafe’s Jev can weigh these choices instead. It is not a coding model.">
       <div className="antigravity-settings jev-settings">
+        <div className="jev-connection">
+          <label>
+            Who picks the agents in Milo mode
+            <select value={status?.picker || 'milo'} disabled={busy || !status} onChange={(e) => void act(async () => setStatus(await request('jev.picker', { picker: e.target.value as Picker })))}>
+              <option value="milo">Milo</option>
+              <option value="jev" disabled={!status?.keyPresent}>{status?.keyPresent ? 'Jev' : 'Jev (needs a key)'}</option>
+            </select>
+          </label>
+        </div>
+        <p className="muted">{status?.picker === 'jev' ? 'Jev’s choices are billed by your Jev provider. If he does not answer, Milo picks.' : `Milo’s own choice costs nothing.${status?.keyPresent ? ' Your Jev key stays saved.' : ''}`}</p>
         <h3>Connection</h3>
         <p role="status">
           {!status

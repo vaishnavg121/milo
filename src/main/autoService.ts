@@ -1,3 +1,4 @@
+import type { Picker } from '../shared/jev';
 import { cp, lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -77,8 +78,10 @@ const FAULT_TRIES = 3;
 type Deps = {
   cli: AutoAgents;
   projects: Pick<ConversationProjects, 'get' | 'set'>;
-  /** Null without a Jev key. */
+  /** Null without a Jev key, and when the user chose that Milo picks. */
   jev: () => Evaluate | null;
+  /** The user's choice between Jev and Milo. */
+  picker?: { hasKey: () => boolean; choose: (picker: Picker) => unknown };
   /** A run started or ended: the computer is kept awake meanwhile. */
   active?: (running: boolean) => void;
   /** Opens a finished web page and says what happened; null when the project has none. */
@@ -388,9 +391,15 @@ export class AutoService {
       checking: [...this.checking.values()].filter((c) => c.chatId === chatId).map(({ chatId: _c, ...c }) => c),
       page: Boolean(run && this.page(chatId)),
       agents: this.agentsRead?.value || [],
-      jevKey: Boolean(this.deps.jev()),
+      jevKey: this.deps.picker?.hasKey() ?? Boolean(this.deps.jev()),
+      picker: this.deps.jev() ? 'jev' : 'milo',
       parent: this.repo.setting<string | null>(`auto.parent/${chatId}`, null),
     };
+  }
+  /** Who picks the agents from the next choice on. Agents at work stay. */
+  picker(chatId: string, picker: Picker) {
+    this.deps.picker?.choose(picker);
+    return this.view(chatId);
   }
   /** What the working agent does, and what it did just before, as this screen has seen it. */
   private doing(kept: Working): AutoLive {

@@ -92,6 +92,7 @@ edit it without need.
 1. Everything for it is merged into the working branch. Raise the version in `package.json`, and write the changelog and handover.
 2. On Windows: type check, `pnpm --dir phone build`, build, the full unit tests, the desktop tests of what changed, then
    `pnpm.cmd package` and `pnpm.cmd test:packaged` with `MILO_PACKAGED_EXE` set to `release\win-unpacked\Milo.exe`.
+   If the running Milo keeps `release\win-unpacked` open, build into another folder with `--config.directories.output=<folder>` and copy the installer.
 3. The installer is `release\Milo-Setup-<version>-x64.exe`. Note its SHA-256. It is not signed.
 4. Merge the working branch into `main` with a normal merge commit.
 5. Tell the owner once: where the installer is, what is new, what to try, what is untested.

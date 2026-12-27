@@ -20,7 +20,7 @@ import { AutoTextarea } from './AutoTextarea';
 import { VoiceButton } from './VoiceButton';
 import { ConversationMessage } from './ConversationMessage';
 import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
-import { ChooseWay, SetupDialog, SetupMilo, keepAnswers, keptAnswers, useSetUp, wayName, type Answers } from './MiloSetup';
+import { ChooseWay, PickerChoice, SetupDialog, SetupMilo, keepAnswers, keptAnswers, useSetUp, wayName, type Answers } from './MiloSetup';
 import { Button, Dialog, IconButton } from './ui';
 import { PlanSkills, StepSkills } from './Skills';
 import { Milo } from '../mascot/Milo';
@@ -296,7 +296,8 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       </div>
     </form>
   );
-  const agents = <Agents view={view} run={run} busy={busy} choose={(runtime, route) => void act(() => request('auto.account', { chatId, runtime, route }))} />;
+  const picker = <PickerChoice view={view} busy={busy} choose={(who) => void act(() => request('auto.picker', { chatId, picker: who }))} />;
+  const agents = <Agents picker={picker} view={view} run={run} busy={busy} choose={(runtime, route) => void act(() => request('auto.account', { chatId, runtime, route }))} />;
   if (!run)
     return (
       <div className="auto-panel auto-setup" {...taking}>
@@ -307,7 +308,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           {setUp ? composer : <ChooseWay choose={(discuss) => { choose({ discuss }); setAsking(true); }} />}
           {error && <p className="inline-error" role="alert">{error}</p>}
         </div>
-        {asking && <SetupDialog chatId={chatId} a={answers} set={choose} hasOpenCode={hasOpenCode} close={() => setAsking(false)} done={() => { setAsking(false); setSetUp(true); }} />}
+        {asking && <SetupDialog chatId={chatId} a={answers} set={choose} hasOpenCode={hasOpenCode} picker={picker} close={() => setAsking(false)} done={() => { setAsking(false); setSetUp(true); }} />}
       </div>
     );
   const stepOf = (id: string | null) => run.steps.find((s) => s.id === id);
@@ -566,7 +567,7 @@ function Team({ view, run, openChat }: { view: AutoView; run: AutoRun; openChat:
             <small>{run.lead.why}</small>
           </>
         ) : (
-          <div><strong>{run.tried ? (view.jevKey ? 'Jev is choosing…' : 'Milo is choosing…') : 'Milo looks at the models…'}</strong></div>
+          <div><strong>{run.tried ? (view.picker === 'jev' ? 'Jev is choosing…' : 'Milo is choosing…') : 'Milo looks at the models…'}</strong></div>
         )}
       </article>
       {helped.size > 0 && (
@@ -658,7 +659,7 @@ function Step({ step, group, skills, current, openChat }: { step: AutoStep; /** 
   );
 }
 
-function Agents({ view, run, busy, choose }: { view: AutoView; run: AutoRun | null; busy: boolean; choose: (runtime: AutoAgent['runtime'], route: CliRoute | null) => void }) {
+function Agents({ view, run, busy, choose, picker }: { picker: React.ReactNode; view: AutoView; run: AutoRun | null; busy: boolean; choose: (runtime: AutoAgent['runtime'], route: CliRoute | null) => void }) {
   return (
     <section className="auto-agents" aria-label="Agents">
       <h3>Agents</h3>
@@ -673,7 +674,7 @@ function Agents({ view, run, busy, choose }: { view: AutoView; run: AutoRun | nu
             <span>{a.until ? `Limit reached until ${day(a.until)}` : a.reason || [accounts.length > 1 ? `${accounts.length} accounts` : 'Ready', used.length ? `${Math.round(Math.max(...used))}% used` : '', a.runtime === 'opencode' ? 'free models only' : ''].filter(Boolean).join(' · ')}</span>
             {run && accounts.length > 1 && !onPhone && (
               <select aria-label={`${autoLabel[a.runtime]} account`} disabled={busy} value={run.accounts[a.runtime] || ''} onChange={(e) => choose(a.runtime, (e.target.value || null) as CliRoute | null)}>
-                <option value="">{view.jevKey ? 'Jev' : 'Milo'} picks the account</option>
+                <option value="">{view.picker === 'jev' ? 'Jev' : 'Milo'} picks the account</option>
                 {accounts.map((x) => (
                   <option key={x.route} value={x.route}>
                     {x.name}
@@ -685,7 +686,7 @@ function Agents({ view, run, busy, choose }: { view: AutoView; run: AutoRun | nu
           </div>
         );
       })}
-      <p className="auto-quiet auto-jev">{view.jevKey ? 'Jev picks the primary agent and the model for each step.' : 'Milo picks the primary agent and the model for each step, by their test results, cost and what is left of your plans.'}</p>
+      <div className="start-rows">{picker}</div>
     </section>
   );
 }
