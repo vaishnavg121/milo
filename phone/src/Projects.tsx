@@ -4,14 +4,15 @@ import { ChatKindIcon } from '../../src/renderer/src/components/ChatKind';
 import { Button } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { request, useMilo } from '../../src/renderer/src/state';
+import { ConnectButton } from './Away';
 import { MenuButton } from './Bar';
 import { usePlace, useWatch } from './bridge';
 import { unsent, WorkCard } from './Start';
 
 /** Milo mode: what runs, with its most needed control, and everything he built before. */
-export function Projects({ menu, open }: { menu: () => void; open: (id: string) => void }) {
+export function Projects({ menu, open, connect }: { menu: () => void; open: (id: string) => void; connect: () => void }) {
   const { data, attempt, refresh } = useMilo();
-  const { link } = usePlace();
+  const { host, link } = usePlace();
   const { value } = useWatch('phone.working', undefined);
   const [busy, setBusy] = useState(false);
   const ready = link.at === 'ready';
@@ -43,7 +44,7 @@ export function Projects({ menu, open }: { menu: () => void; open: (id: string) 
           <Milo size={6} move={running.some((r) => r.state === 'asks') ? 'ask' : running.some((r) => r.state === 'working') ? 'build' : 'idle'} />
           <h2>What shall we build?</h2>
           <p>Describe a project. Milo plans it, and his agents build and test it on your computer.</p>
-          <Button variant="primary" disabled={!ready || busy} onClick={begin}><ChatKindIcon kind="milo" size={18} /> Start a project</Button>
+          {!host ? <ConnectButton connect={connect} /> : <Button variant="primary" disabled={!ready || busy} onClick={begin}><ChatKindIcon kind="milo" size={18} /> Start a project</Button>}
         </section>
         {running.length > 0 && (
           <section className="phone-working" aria-label="Running projects">

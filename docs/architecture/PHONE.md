@@ -50,6 +50,12 @@ Refused: sign-ins and keys, settings, using an agent version that failed Milo's 
 
 `phone/src/pages.ts` keeps the open page in the browser history, so the phone's "back" works. `Sidebar.tsx` holds the conversations and slides over every page. `Bar.tsx` has the sections Chat, Milo and Files, and gives way to the keyboard. Chat is an empty conversation, kept until something is sent (`Start.tsx`).
 
+## Without the computer
+
+The app always opens into its normal screens. `Connect.tsx` comes only when the user taps "Connect your computer". While the computer is away, `Away.tsx` shows one line, and its "Why?" the reasons.
+
+`phone/src/seen.ts` keeps what the computer showed last: the list of conversations, those opened on this phone, their Milo mode and the lists of files, at most 60 entries, in the app's own storage (IndexedDB). It is not encrypted beyond what Android does, and backups are off. A deleted conversation goes when the phone hears of it. Everything goes when the phone is disconnected, or connects and learns that it was removed on the computer. Kept conversations show no running agent and no approvals, because nothing can be answered then.
+
 ## The same network, and Windows
 
 Windows keeps other devices away from a program in a public network, or when its firewall has no rule that lets the program in. `src/main/phone/network.ts` **only reads** the kind of network and the rules for Milo's own program, while Settings > Phone is open. It never changes either; the settings explain what the user can do and open the right page of Windows.

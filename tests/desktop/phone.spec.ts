@@ -85,6 +85,10 @@ async function pairUp(page: Page, phone: Page, url: string, shot: (p: Page, name
   await shot(page, 'desktop-code');
   const link = await page.evaluate(async () => (await (window as any).milo.invoke('phone.view', undefined)).value.invite.link as string);
   await phone.goto(url);
+  // The app is open, also before there is a computer.
+  await expect(phone.getByRole('navigation', { name: 'Sections' })).toBeVisible();
+  await shot(phone, 'phone-alone');
+  await phone.getByRole('button', { name: 'Connect your computer' }).click();
   await expect(phone.getByRole('heading', { name: 'Milo on your phone' })).toBeVisible();
   await shot(phone, 'phone-welcome');
   await phone.getByRole('button', { name: 'Paste the code instead' }).click();
@@ -113,6 +117,7 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     // The code works for one phone only.
     const other = await (await s.browser.newContext()).newPage();
     await other.goto(web.url);
+    await other.getByRole('button', { name: 'Connect your computer' }).click();
     await other.getByRole('button', { name: 'Paste the code instead' }).click();
     await other.getByLabel('Code from your computer').fill(link);
     await other.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -181,7 +186,23 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await phone.getByRole('button', { name: 'Open menu' }).click();
     await expect(phone.getByRole('region', { name: 'Conversations' })).toContainText('Say hello');
     await page.getByRole('switch', { name: 'Phone access' }).click();
-    await expect(phone.getByText(/Looking for|not reachable|switched off/)).toBeVisible({ timeout: 15_000 });
+    await expect(phone.getByRole('status').filter({ hasText: 'is not connected' })).toBeVisible({ timeout: 15_000 });
+    // Opened again without the computer: the conversations are there, and what is written is kept.
+    await phone.reload();
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await phone.waitForTimeout(400);
+    await shot(phone, 'phone-away-menu');
+    await phone.getByRole('button', { name: /^Say hello.*Work$/ }).click();
+    await expect(phone.locator('.own-message').first()).toContainText('Say hello from my phone');
+    await phone.getByLabel('Message to Codex').fill('For later');
+    await expect(phone.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
+    await expect(phone.getByRole('status').filter({ hasText: 'is not connected' }).first()).toBeVisible();
+    await expect(phone.getByRole('alert')).toHaveCount(0);
+    await shot(phone, 'phone-away-chat');
+    await phone.goBack();
+    await expect(phone.getByRole('heading', { name: 'Build with Milo' })).toBeVisible();
+    await expect(phone.getByLabel('Message to Codex')).toBeVisible();
+    await shot(phone, 'phone-away-home');
 
     // Removed on the computer: the phone is out.
     await phone.close();
@@ -194,6 +215,12 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await shot(page, 'desktop-phones');
     await page.getByRole('button', { name: /^Remove / }).click();
     await expect(again.getByText('no longer on your computer’s list')).toBeVisible({ timeout: 15_000 });
+    // Nothing of the computer stays behind.
+    await expect(again.getByRole('region', { name: 'Conversations' })).not.toContainText('Say hello');
+    expect(await again.evaluate(() => new Promise((done) => {
+      const asked = indexedDB.open('milo.seen');
+      asked.onsuccess = () => (asked.result.transaction('seen').objectStore('seen').count().onsuccess = (e) => done((e.target as IDBRequest).result));
+    }))).toBe(0);
     expect(faults).toEqual([]);
   } finally {
     await end(s);
@@ -333,7 +360,12 @@ test('The sidebar, the files of a project and the settings', async () => {
     await phone.getByRole('dialog', { name: 'Delete chat?' }).getByRole('button', { name: 'Delete chat' }).click();
     await expect(phone.getByRole('heading', { name: 'Build with Milo' })).toBeVisible();
     const titles = () => page.evaluate(async () => (await (window as any).milo.invoke('snapshot')).value.chats.map((c: any) => c.title));
-    expect(await titles()).toEqual(['Split the bill']);
+    await expect.poll(titles).toEqual(['Split the bill']);
+    // The phone's own copy of it goes too.
+    await expect.poll(() => phone.evaluate(() => new Promise((done) => {
+      const asked = indexedDB.open('milo.seen');
+      asked.onsuccess = () => (asked.result.transaction('seen').objectStore('seen').getAll().onsuccess = (e) => done(JSON.stringify((e.target as IDBRequest).result).includes('Holiday budget')));
+    }))).toBe(false);
 
     // The newest files, a picture, and a download in several parts.
     await sections.getByRole('button', { name: 'Files' }).click();
@@ -446,7 +478,9 @@ test('A phone that cannot reach the computer says why', async () => {
   try {
     await pairUp(page, phone, web.url, async () => {});
     await page.getByRole('switch', { name: 'Phone access' }).click();
-    const status = phone.locator('.phone-away');
+    const line = phone.locator('.phone-away');
+    await line.getByRole('button', { name: 'Why?' }).click();
+    const status = phone.getByRole('dialog', { name: /^Looking for/ });
     await expect(status).toContainText('does not answer on this network');
     await expect(status).toContainText('Windows keeps other devices out');
     await shot('phone-silent');
@@ -454,6 +488,7 @@ test('A phone that cannot reach the computer says why', async () => {
     await status.getByRole('button', { name: 'Scan the code again' }).click();
     await expect(phone.getByRole('heading', { name: 'Scan the code' })).toBeVisible();
     await phone.getByRole('button', { name: 'Back' }).click();
+    await line.getByRole('button', { name: 'Why?' }).click({ timeout: 15_000 });
     await expect(status).toContainText('does not answer on this network', { timeout: 15_000 });
     await network({ allowed: false });
     await expect(status).toContainText('Android does not let Milo reach your Wi-Fi', { timeout: 15_000 });
@@ -470,6 +505,7 @@ test('A phone that cannot reach the computer says why', async () => {
     const fresh = await (await s.browser.newContext({ viewport: { width: 412, height: 915 } })).newPage();
     await fresh.goto(web.url);
     await fresh.evaluate(() => localStorage.setItem('milo.network', JSON.stringify({ vpn: true })));
+    await fresh.getByRole('button', { name: 'Connect your computer' }).click();
     await fresh.getByRole('button', { name: 'Paste the code instead' }).click();
     await fresh.getByLabel('Code from your computer').fill(link);
     await fresh.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -549,6 +585,7 @@ test('Scanning the code again brings the new address, without adding the phone a
       Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: camera } });
     }, dots);
     await phone.reload();
+    await phone.getByRole('button', { name: 'Why?' }).click({ timeout: 20_000 });
     await phone.getByRole('button', { name: 'Scan the code again' }).click({ timeout: 20_000 });
     await expect(phone.getByLabel(/: connected$/)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('alertdialog')).toHaveCount(0);

@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { normalizeToolEvent } from '../../src/shared/agentEvents';
 import type { Message } from '../../src/shared/contracts';
 import type { PhoneAgent, PhoneChat } from '../../src/shared/phone';
+import { pluginRuntimeLabel } from '../../src/shared/plugins';
 import type { CliActivity, CliApproval } from '../../src/shared/runtimes';
 import { ChatScope } from '../../src/renderer/src/chatScope';
 import { AgentEventView } from '../../src/renderer/src/components/AgentEventView';
@@ -27,12 +28,20 @@ import { MenuButton } from './Bar';
 import { ask, tell, usePlace, useWatch } from './bridge';
 import { HOME, type Page } from './pages';
 import { confirmOwner } from './Settings';
-import { Host, LAST_AGENT, RightNow, UpdateButton } from './Start';
+import { draftOf, Host, LAST_AGENT, RightNow, UpdateButton } from './Start';
 
 const Markdown = lazy(() => import('../../src/renderer/src/components/Markdown').then((m) => ({ default: m.Markdown })));
 const NO_MESSAGES: Message[] = [];
 const MORE = 60;
 
+/** The first page is there at once; what the computer says about it follows. */
+function empty(id: string): PhoneChat {
+  const runtime = (localStorage.getItem(LAST_AGENT) || 'opencode') as PhoneAgent['runtime'];
+  return {
+    chat: { id, title: '', pinned: false, projectId: null }, kind: 'chat', mode: 'chat', messages: [], earlier: 0, project: null, next: '[]', parent: null,
+    agent: { runtime, name: pluginRuntimeLabel[runtime], ready: false, reason: '', live: false, stopping: false, startedAt: null, model: null, modelName: '', effort: null, models: [], text: '', activity: [], approvals: [], questions: [], contextPercent: null, error: '' },
+  };
+}
 type Props = {
   id: string;
   /** The empty conversation of the first page. */
@@ -53,10 +62,11 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
   // Asking for older messages starts over; what is on the screen stays until they are there.
   const last = useRef<PhoneChat | null>(null);
   if (value) last.current = value;
-  const chat = value || last.current;
+  const chat = value || last.current || (start ? empty(id) : null);
   const [title, setTitle] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const milo = auto.open && !start;
+  const away = usePlace().link.at !== 'ready';
   const switchTo = (to: 'chat' | 'work' | 'milo') =>
     void attempt(async () => {
       if (to === 'milo') return auto.show(true);
@@ -95,7 +105,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
           </div>
           {start && <Host go={go} />}
           {!start && <IconButton label="New chat" onClick={() => go(HOME)}><SquarePen size={19} aria-hidden="true" /></IconButton>}
-          {chat && !start && (
+          {chat && !start && !away && (
             <MoreMenu
               label="Chat actions"
               items={[
@@ -108,12 +118,12 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
           )}
         </header>
         <div className="interface-mode" role="group" aria-label="Mode">
-          <Button aria-pressed={!milo && mode === 'chat'} onClick={() => switchTo('chat')}>Chat</Button>
-          <Button aria-pressed={!milo && mode === 'work'} onClick={() => switchTo('work')}>Work</Button>
-          {!start && <Button aria-pressed={milo} onClick={() => (chat?.parent ? open(chat.parent) : switchTo('milo'))}>Milo</Button>}
+          <Button disabled={away} aria-pressed={!milo && mode === 'chat'} onClick={() => switchTo('chat')}>Chat</Button>
+          <Button disabled={away} aria-pressed={!milo && mode === 'work'} onClick={() => switchTo('work')}>Work</Button>
+          {!start && <Button disabled={away} aria-pressed={milo} onClick={() => (chat?.parent ? open(chat.parent) : switchTo('milo'))}>Milo</Button>}
         </div>
         {!chat ? (
-          <p className="view-loading">{error || 'Opening conversation…'}</p>
+          <p className="view-loading">{error || (away ? 'This conversation opens once your computer answers.' : 'Opening conversation…')}</p>
         ) : milo ? (
           <AutoPanel chatId={id} auto={auto} messages={chat.messages || NO_MESSAGES} openChat={open} reload={async () => {}} />
         ) : (
@@ -148,12 +158,14 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
   );
 }
 
-const draftOf = (id: string) => `milo.draft/${id}`;
-
 function Talk({ id, chat, more, begun, welcome }: { id: string; chat: PhoneChat; more: (() => void) | null; begun: () => void; /** Under the greeting. */ welcome: ReactNode }) {
   const { agent, mode } = chat;
   const { link } = usePlace();
   const away = link.at !== 'ready';
+  // The files of this message are on the computer.
+  useEffect(() => {
+    if (!away) attachmentsChanged();
+  }, [away]);
   const [text, setText] = useState(() => localStorage.getItem(draftOf(id)) || '');
   const [files, setFiles] = useState<string[]>([]);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
