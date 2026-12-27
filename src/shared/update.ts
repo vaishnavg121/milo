@@ -14,11 +14,13 @@ export type UpdateView = {
   /** Only the installed Windows app can replace itself. */
   installs: boolean;
   error: string | null;
+  /** Whether the popup is due: until the user says Later, and once more when the download is ready. */
+  asks: boolean;
 };
 
 export interface UpdateOperations {
   'update.view': { input: undefined; output: UpdateView };
-  /** `install` closes Milo, after asking about work that would be stopped. `page` opens the downloads page in the browser. */
-  'update.act': { input: { action: 'look' | 'download' | 'pause' | 'install' | 'page' }; output: UpdateView };
+  /** `install` closes Milo, after asking about work that would be stopped. `page` opens the downloads page in the browser. `later` puts the popup away. */
+  'update.act': { input: { action: 'look' | 'download' | 'pause' | 'install' | 'page' | 'later' }; output: UpdateView };
   'update.automatic': { input: { on: boolean }; output: UpdateView };
 }

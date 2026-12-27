@@ -7,8 +7,10 @@ import type { UpdateView } from '../shared/update';
 import { VoiceModel } from './voice/model';
 
 export const RELEASES_PAGE = 'https://github.com/vaishnavg121/milo/releases';
-const API = 'https://api.github.com/repos/vaishnavg121/milo/releases?per_page=30';
+const API = 'https://api.github.com/repos/vaishnavg121/milo/releases?per_page=100';
 const EVERY = 6 * 60 * 60_000;
+/** Coming back to Milo looks again when the last answer is older than this. */
+const FRESH = 60 * 60_000;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 /** Order of two versions as semver has it: 1.0.0-stage-a.9 < 1.0.0-stage-a.10 < 1.0.0. */
@@ -55,7 +57,7 @@ type Deps = {
   version: string;
   folder: string;
   fetch: (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>;
-  /** What survives a restart: the switch, and the version that Milo last closed for. */
+  /** What survives a restart: the switch, the version that Milo last closed for, and the popup that was put away. */
   setting: { get: <T>(key: string, or: T) => T; save: (key: string, value: unknown) => void };
   /** Whether this copy of Milo can be replaced by an installer. */
   installs: boolean;
@@ -92,7 +94,17 @@ export class Updater {
       state, version: this.release?.version ?? '', done: f?.done ?? 0, total: f?.total ?? 0,
       lookedAt: this.lookedAt, looking: Boolean(this.looking), automatic: this.automatic, installs: this.deps.installs,
       error: f?.error ?? this.error,
+      asks: (state === 'found' || state === 'ready') && this.deps.setting.get<string | null>('update.later', null) !== this.popup(state),
     };
+  }
+  private popup = (state: string) => `${this.release?.version} ${state}`;
+  /** The user put the popup away. The button in the sidebar stays. */
+  later() {
+    this.deps.setting.save('update.later', this.popup(this.view().state));
+  }
+  /** The user came back to Milo. */
+  back() {
+    if (this.automatic && this.lookedAt && Date.now() - Date.parse(this.lookedAt) > FRESH) void this.look(true);
   }
   /** Looks soon after the start, when Milo is not busy with it any more, and then every few hours. */
   begin(soon = 15_000) {

@@ -154,7 +154,12 @@ export function DockWorkspace({
   ]);
   // A tab that was just opened or chosen is never left outside the row.
   useEffect(() => {
-    canvas.current?.querySelectorAll('.dock-tab.active').forEach((tab) => tab.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    const show = () => canvas.current?.querySelectorAll('.dock-tab.active').forEach((tab) => tab.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    show();
+    // Also not when the tools get narrower.
+    const watch = new ResizeObserver(show);
+    watch.observe(canvas.current!);
+    return () => watch.disconnect();
   }, [layout.panes.map((p) => p.active).join('|'), layout.tabs.length]);
   const visitedEditors = useRef(new Set<string>());
   const resetRevision = useRef(data.preferences.layoutResetRevision || 0);
@@ -605,6 +610,10 @@ export function DockWorkspace({
                     role="tab"
                     aria-selected={pane.active === id}
                     title={tab.path || tabName(tab)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setActions(id);
+                    }}
                     onClick={() => {
                       if (suppressClick.current) return;
                       setActivePane(i);

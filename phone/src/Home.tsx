@@ -1,4 +1,4 @@
-import { Briefcase, Laptop as LaptopIcon, MessageCircle, Search } from 'lucide-react';
+import { Briefcase, CircleArrowUp, Laptop as LaptopIcon, MessageCircle, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ChatKind, ListedChat } from '../../src/shared/contracts';
 import type { PhoneWork } from '../../src/shared/phone';
@@ -9,6 +9,7 @@ import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { request, useMilo } from '../../src/renderer/src/state';
 import type { Page } from './App';
 import { usePlace, useWatch } from './bridge';
+import { useUpdate } from './update';
 
 const STATE: Record<PhoneWork['state'], string> = { working: 'Working', asks: 'Needs you', waiting: 'Waiting', paused: 'Paused' };
 /** Shown at once; the rest comes with a tap, so that a long history opens as fast as a short one. */
@@ -23,6 +24,7 @@ function dayOf(value: string) {
 export function Home({ go }: { go: (page: Page) => void }) {
   const { data, attempt, refresh } = useMilo();
   const { host, link } = usePlace();
+  const newer = useUpdate();
   const { value: working } = useWatch('phone.working', undefined);
   const [filter, setFilter] = useState<ChatFilter>('all');
   const [query, setQuery] = useState('');
@@ -70,6 +72,9 @@ export function Home({ go }: { go: (page: Page) => void }) {
         <section className="phone-hello">
           <Milo size={6} move={people.some((p) => p.state === 'asks') ? 'ask' : people.some((p) => p.state === 'working') ? 'build' : 'idle'} />
           <h1>Build with Milo</h1>
+          {newer.state !== 'none' && (
+            <Button className="phone-newer" onClick={() => go({ page: 'laptop' })}><CircleArrowUp size={18} aria-hidden="true" /> {newer.state === 'downloading' ? 'Updating Milo' : 'Update Milo'}</Button>
+          )}
           <div className="phone-new" role="group" aria-label="Start something new">
             <Button disabled={!ready || busy} onClick={() => begin('chat')}><MessageCircle size={18} aria-hidden="true" /> Chat</Button>
             <Button disabled={!ready || busy} onClick={() => begin('work')}><Briefcase size={18} aria-hidden="true" /> Work</Button>

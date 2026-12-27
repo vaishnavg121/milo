@@ -419,5 +419,17 @@
 }
 .update-progress {
   width: 100%;
-  accent-color: var(--accent);
+  height: 5px;
+  appearance: none;
+  border: 0;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--raised);
+}
+.update-progress::-webkit-progress-bar {
+  background: var(--raised);
+}
+.update-progress::-webkit-progress-value {
+  background: var(--accent-text);
+  border-radius: 99px;
 }

@@ -43,6 +43,13 @@ export function Hints() {
       const under = at.bottom + 8 + height < innerHeight;
       // Web pages in Tools lie above everything, so labels there go upwards.
       const above = at.top - 8 - height > 0 && (!under || Boolean(el.closest('.dock-tabs, .browser-toolbar')));
+      // In the sidebar a label under its row would cover the next one, so it goes beside the sidebar.
+      const side = el.closest('.sidebar')?.getBoundingClientRect();
+      if (side && side.right + 8 + width < innerWidth) {
+        label.style.left = `${side.right + 8}px`;
+        label.style.top = `${Math.max(8, Math.min(at.top + (at.height - height) / 2, innerHeight - height - 8))}px`;
+        return;
+      }
       label.style.left = `${Math.max(8, Math.min(at.left + at.width / 2 - width / 2, innerWidth - width - 8))}px`;
       label.style.top = `${above ? at.top - 8 - height : Math.min(at.bottom + 8, innerHeight - height - 8)}px`;
     };

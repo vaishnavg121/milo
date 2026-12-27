@@ -61,7 +61,7 @@ export function OtherAgent({ runtime, chatId, disabled, use }: { runtime: Coding
         .filter((m) => m.enabled && m.inProject && chatCapable(m) && m.auth !== 'required')
         .map((m) => ({ id: m.id, providerId: m.providerId, name: m.name, free: m.free, detail: agent!.catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId }))
     : state?.account.signedIn
-      ? state.models.map((m) => ({ id: m.id, name: m.name, detail: [name, m.isDefault ? 'default' : ''].filter(Boolean).join(' · ') }))
+      ? state.models.map((m) => ({ id: m.id, name: m.name, detail: m.isDefault ? 'default' : '' }))
       : [];
   const needle = query.trim().toLowerCase();
   const shown = rows.filter((m) => `${m.name} ${m.id} ${m.detail}`.toLowerCase().includes(needle)).slice(0, 200);
@@ -103,7 +103,7 @@ export function OtherAgent({ runtime, chatId, disabled, use }: { runtime: Coding
             <button type="button" role="option" aria-selected={false} disabled={disabled} onClick={() => use({ id: m.id, providerId: m.providerId })}>
               <span>
                 <strong>{m.name}</strong>
-                <small>{m.detail}</small>
+                {m.detail && <small>{m.detail}</small>}
               </span>
               <FreeMark kind={m.free} />
             </button>

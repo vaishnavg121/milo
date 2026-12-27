@@ -1451,6 +1451,7 @@ async function dispatch(operation: Operation, input: any) {
       if (input.action === 'look') await updater.look();
       else if (input.action === 'download') updater.download();
       else if (input.action === 'pause') updater.pause();
+      else if (input.action === 'later') updater.later();
       else if (input.action === 'page') await shell.openExternal(RELEASES_PAGE);
       else {
         installer = await updater.installer();
@@ -1458,6 +1459,8 @@ async function dispatch(operation: Operation, input: any) {
         // Not awaited: the window gets its answer before it closes.
         setImmediate(() => void quitMilo(true));
       }
+      // The popup and the settings show the same.
+      push({ type: 'update' });
       return updater.view();
     case 'voice.view': return voice.model.view();
     case 'voice.download':
@@ -1779,6 +1782,7 @@ function createWindow() {
     if (saved.maximized) window.maximize();
     window.show();
   });
+  window.on('focus', () => updater?.back());
   window.on('close', saveWindow);
   window.on('close', (event) => {
     if (approvedClose) return;
@@ -2295,12 +2299,20 @@ if (ownInstance)
         setting: { get: (key, or) => repository.setting(key, or), save: (key, value) => repository.saveSetting(key, value) },
         installs: testUpdates ? true : app.isPackaged && process.platform === 'win32' && !process.env.MILO_TEST_DATA,
         ...(testUpdates ? { api: `${testUpdates}/releases`, downloads: `${testUpdates}/download` } : {}),
-        changed: () => push({ type: 'update' }),
+        changed: () => {
+          push({ type: 'update' });
+          const { asks, version } = updater.view();
+          if (asks) notify('A new Milo is available', `Milo ${version} is ready to download. Click to open Milo.`);
+        },
       });
       // Tests and copies run from the source never look by themselves, unless a test brings its own page.
       if (testUpdates) updater.begin(0);
       else if (app.isPackaged && !process.env.MILO_TEST_DATA) updater.begin();
-      background = new Background({ icon: miloIcon(), open: openMilo, quit: () => void quitMilo(), atWork });
+      background = new Background({ icon: miloIcon(), open: openMilo, updates: () => {
+        openMilo();
+        push({ type: 'updates' });
+        void updater.look();
+      }, quit: () => void quitMilo(), atWork });
       agentNews.on(agentsNews);
       background.show(repository.preferences().keepRunning !== false);
       memory.adopt(repository.snapshot().chats.map((c) => c.id), repository.setting<string[]>('auto.runs', []).flatMap((id) => auto.run(id) || []));

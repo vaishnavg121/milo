@@ -112,7 +112,8 @@ export async function dailyJourney(
     await page
       .getByRole('tab', { name: /a.py/ })
       .locator('..')
-      .dragTo(page.getByRole('tab', { name: /b.ts/ }).locator('..'));
+      // On its left half: that is in front of it.
+      .dragTo(page.getByRole('tab', { name: /b.ts/ }).locator('..'), { targetPosition: { x: 14, y: 16 } });
     await expect
       .poll(() =>
         page
@@ -449,7 +450,12 @@ export async function dailyJourney(
   }
 }
 async function tabAction(page: Page, name: string, action: string) {
-  await page.getByRole('button', { name: `Actions for ${name}`, exact: true }).click();
+  // Only the open tab shows its "…"; a right click opens the actions of every tab.
+  await page
+    .locator('.dock-tab')
+    .filter({ has: page.locator(`[aria-label="Actions for ${name}"]`) })
+    .getByRole('tab')
+    .click({ button: 'right' });
   const dialog = page.getByRole('dialog', { name: `Tab actions: ${name}`, exact: true });
   await dialog.getByRole('button', { name: action, exact: true }).click();
 }

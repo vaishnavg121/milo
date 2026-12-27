@@ -25,6 +25,7 @@ import './styles/phone.css';
 import './styles/github.css';
 import './styles/widgets.css';
 import './styles/moonlight.css';
+import './styles/fit.css';
 import { App } from './App';
 import { Hints } from './components/Hints';
 createRoot(document.getElementById('root')!).render(

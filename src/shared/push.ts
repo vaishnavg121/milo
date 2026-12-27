@@ -6,5 +6,7 @@ export type Push =
   | { type: 'next'; chatId: string; sent: boolean }
   /** A newer Milo was found, or whether it is there changed. */
   | { type: 'update' }
+  /** The user chose to check for updates in the menu by the clock. */
+  | { type: 'updates' }
   /** The window was closed and Milo goes on without it. */
   | { type: 'hidden' };

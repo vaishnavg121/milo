@@ -56,10 +56,16 @@ test('nothing is downloaded before the click, and the installer is handed over o
   assert.equal(updater.view().state, 'found');
   assert.equal(news(), 1);
   assert.equal(urls.length, 1);
+  assert.equal(updater.view().asks, true);
+  updater.later();
+  assert.equal(updater.view().asks, false, 'put away for this version');
   await assert.rejects(updater.installer(), /not downloaded yet/);
   updater.download();
   await until(() => updater.view().state === 'ready');
   assert.equal(urls[1], `https://github.com/vaishnavg121/milo/releases/download/v${NEXT}/Milo-Setup-${NEXT}-x64.exe`);
+  assert.equal(updater.view().asks, true, 'once more when it is ready');
+  updater.back();
+  assert.equal(urls.length, 2, 'the last answer is still fresh');
   const file = await updater.installer();
   assert.deepEqual(await readFile(file), body);
   updater.leaving(true);

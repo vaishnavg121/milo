@@ -238,8 +238,12 @@
   }
   .sidebar-scroll {
     margin-top: 0;
-    padding: 0 0 24px;
-    mask: linear-gradient(#000 calc(100% - 24px), transparent);
+    padding: 4px 0 24px;
+    /* The list fades out at both ends; at the top only once something has moved behind it. */
+    mask: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - 24px), transparent);
+    animation: list-top linear both;
+    animation-timeline: scroll(self);
+    animation-range: 0 36px;
   }
   .sidebar .recent-item {
     min-height: 38px;
@@ -261,7 +265,8 @@
   }
   /* Which conversations the list shows: the words stand where the list begins. */
   .sidebar-filter {
-    padding: 10px 0 0;
+    flex: none;
+    padding: 12px 0 2px;
   }
   .chat-kind-select .choice-select {
     min-height: 34px;
@@ -1921,7 +1926,7 @@
     font-weight: 400;
     line-height: 1;
   }
-  .has-history-frame .composer-bottom > .button.composer-action,
+  .has-history-frame .composer-bottom .button.composer-action,
   .button.composer-action {
     width: 104px;
     min-height: 42px;
@@ -1931,7 +1936,7 @@
     background: var(--accent);
     color: var(--on-accent);
   }
-  .has-history-frame .composer-bottom > .button.composer-action[type='button'] {
+  .has-history-frame .composer-bottom .button.composer-action[type='button'] {
     background: var(--tertiary-container);
     color: var(--on-tertiary-container);
   }
@@ -2294,7 +2299,7 @@
   }
   .settings-content > div > .control-group:not(.is-page) {
     margin: 22px 0 0;
-    padding: 0 6px;
+    padding: 0;
   }
   .settings-content > div > .control-group:not(.is-page) > h2 {
     margin: 0 0 4px;
@@ -2304,7 +2309,7 @@
   }
   .page-list-title {
     margin: 26px 0 10px;
-    padding-left: 6px;
+    padding-left: 0;
     font-size: 13px;
     font-weight: 600;
     color: var(--muted);
@@ -2322,7 +2327,7 @@
   .control-group > h2 {
     font-size: 17px;
     font-weight: 600;
-    margin: 0 0 6px 4px;
+    margin: 0 0 6px;
   }
   /* The catalogue shows the same message in its own place. */
   :has(> #model-catalog.is-open) > .page-message {
@@ -2684,7 +2689,6 @@
     background: var(--border-control);
     translate: 0 -50%;
     scale: 0.66;
-    transform: none;
     transition: translate 220ms var(--bounce), scale 220ms var(--bounce);
   }
   input[role='switch']:checked {
@@ -3726,7 +3730,7 @@
     text-overflow: ellipsis;
   }
   @container side-chat (max-width: 559px) {
-    .right-dock .has-history-frame .composer-bottom > .button.composer-action {
+    .right-dock .has-history-frame .composer-bottom .button.composer-action {
       width: 46px;
       min-width: 46px;
       padding: 0;
@@ -3749,7 +3753,7 @@
     display: flex;
     align-items: center;
   }
-  .composer-toolbar > .button-primary {
+  .composer-toolbar .button-primary {
     margin-left: auto;
     min-height: 42px;
     min-width: 92px;
@@ -4020,5 +4024,16 @@
   /* As wide as the conversation below them. */
   .memory-cards {
     width: min(820px, calc(100% - 56px));
+  }
+}
+
+@property --fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes list-top {
+  to {
+    --fade-top: 18px;
   }
 }

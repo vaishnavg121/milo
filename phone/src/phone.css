@@ -51,6 +51,31 @@ html,
   text-align: center;
 }
 
+/* Why the computer does not answer. */
+.phone-trouble {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  max-width: 420px;
+  margin-top: 8px;
+  text-align: left;
+  line-height: 1.45;
+}
+.phone-trouble :is(p, ul) {
+  margin: 0;
+}
+.phone-trouble ul {
+  display: grid;
+  gap: 6px;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+/* A newer Milo, under the greeting. */
+.phone-newer {
+  margin: 0 auto;
+}
+
 /* ---------- The bar at the top ---------- */
 .phone-top {
   display: flex;
@@ -353,8 +378,21 @@ html,
   display: flex;
   flex-direction: column;
 }
-.phone-page > .phone-scroll {
-  padding: 8px 14px 24px;
+.phone-page > .phone-scroll.settings-content {
+  /* Over the desktop's own rules for narrow windows. */
+  padding: 8px 14px 24px !important;
+}
+.phone-page .control-group {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+.phone-page .control-card {
+  width: 100%;
+}
+.phone-page .group-description {
+  margin: 0;
+  padding: 0 6px;
 }
 
 /* ---------- Adding this phone ---------- */

@@ -97,7 +97,7 @@ test('Milo goes on without its window, tells what the user needs to know, and se
     await page.evaluate(() => window.milo.invoke('window.control', { action: 'close' }));
     await expect.poll(() => visible(app)).toBe(false);
     expect((await notes(app)).at(-1)).toMatch(/^Milo keeps running\|/);
-    expect(await menu(app)).toEqual(['Open Milo', '1 agent waits for you', 'Claude Code: Semester planner', 'Quit Milo']);
+    expect(await menu(app)).toEqual(['Open Milo', '1 agent waits for you', 'Claude Code: Semester planner', 'Check for updates', 'Quit Milo']);
 
     // Answered from elsewhere, as the phone will do it. Both messages finish with the window closed.
     await page.evaluate(async (chatId) => {
@@ -108,7 +108,7 @@ test('Milo goes on without its window, tells what the user needs to know, and se
     await expect.poll(() => notes(app), { timeout: 20000 }).toContain('Claude Code is done|Semester planner\nClaude stub reply.');
     // One notification for both: after the first answer the work was not over.
     expect((await notes(app)).filter((n) => n.startsWith('Claude Code is done'))).toHaveLength(1);
-    await expect.poll(() => menu(app)).toEqual(['Open Milo', 'Nothing is running', 'Quit Milo']);
+    await expect.poll(() => menu(app)).toEqual(['Open Milo', 'Nothing is running', 'Check for updates', 'Quit Milo']);
 
     // Somewhere else in Milo, a click on the notification opens the conversation.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'general' } })));

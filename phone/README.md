@@ -12,6 +12,10 @@ GitHub builds it with every change here: open the newest run of **Phone app** un
 
 Without the secret, every build is signed with a new key. The change from such a file to the first one with the real key needs the old app removed once.
 
+## Publish a version
+
+On GitHub, open Actions > **Phone app** > Run workflow, leave the branch on `main`, tick **Publish**, and run it. A few minutes later the phone app offers the new version. This needs the secret from above.
+
 ## Work on it
 
 ```

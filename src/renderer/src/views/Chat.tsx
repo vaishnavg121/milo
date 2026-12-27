@@ -539,14 +539,12 @@ export function ChatView({
                   <AttachmentTray slot={fileSlot} chatId={id} onChange={setAttachmentIds} disabled={busy} />
 
                   <small>Local note · Markdown supported</small>
-                  <VoiceButton />
-                  <Button
-                    variant="primary"
-                    aria-label="Save local note"
-                    disabled={busy || !text.trim()}
-                  >
-                    Save
-                  </Button>
+                  <div className="composer-end">
+                    <VoiceButton />
+                    <Button variant="primary" aria-label="Save local note" disabled={busy || !text.trim()}>
+                      Save
+                    </Button>
+                  </div>
                 </div>
               </form>
             </div>
