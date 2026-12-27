@@ -20,7 +20,7 @@ import {
 import { Milo } from '../mascot/Milo';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from './ChatKind';
 import { IconButton, Button, Dialog } from './ui';
-import { UpdateButton } from './MiloUpdate';
+import { UpdateNews } from './MiloUpdate';
 import { request, useMilo, type Route } from '../state';
 
 type Props = {
@@ -439,7 +439,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
       </div>
       {news}
       <div className="sidebar-bottom">
-        <UpdateButton />
+        <UpdateNews collapsed={collapsed} />
         <button
           className="nav-item"
           title="Agents: accounts, models and how each one works"

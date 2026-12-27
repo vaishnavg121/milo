@@ -675,7 +675,7 @@ export const schemas = {
   'auto.next': z.strictObject({ chatId: id }),
   'auto.skill': z.strictObject({ chatId: id, id: skill, on: z.boolean().optional(), scripts: z.boolean().optional() }),
   'update.view': empty,
-  'update.act': z.strictObject({ action: z.enum(['look', 'download', 'pause', 'install', 'page']) }),
+  'update.act': z.strictObject({ action: z.enum(['look', 'download', 'pause', 'install', 'page', 'later']) }),
   'update.automatic': z.strictObject({ on: z.boolean() }),
   'voice.view': empty,
   'voice.download': z.strictObject({ action: z.enum(['start', 'cancel']) }),

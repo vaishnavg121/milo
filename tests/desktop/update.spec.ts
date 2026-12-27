@@ -29,20 +29,27 @@ test('Milo offers its newer version, downloads it after a click and hands over t
   const app = await electron.launch({ args: ['.'], env: { ...environment(data), MILO_TEST_UPDATES: `http://127.0.0.1:${(server.address() as AddressInfo).port}` } });
   try {
     const page = await app.firstWindow();
-    const button = page.getByRole('button', { name: 'Update Milo', exact: true });
-    await expect(button).toBeVisible();
-    await page.screenshot({ path: `${out}/1-sidebar.png` });
-    await button.click();
+    const popup = page.getByRole('region', { name: 'Update of Milo' });
+    await expect(popup).toContainText('New version');
+    await expect(popup).toContainText(NEXT);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${out}/1-popup.png` });
+
+    // Put away, a button stays, which opens the page with everything about updates.
+    await popup.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(popup).toBeHidden();
+    await page.getByRole('button', { name: 'Update Milo', exact: true }).click();
     const settings = page.locator('#milo-update');
     await expect(settings).toContainText(`Milo ${NEXT} is available.`);
     await expect(settings).toBeInViewport();
     expect(downloads).toBe(0);
-    await page.screenshot({ path: `${out}/2-found.png` });
+    await page.screenshot({ path: `${out}/2-settings.png` });
     await settings.getByRole('button', { name: 'Update (3 MB)' }).click();
-    const restart = settings.getByRole('button', { name: 'Restart and update' });
-    await expect(restart).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Restart to update' })).toBeVisible();
+    // The popup comes back once, when the download is ready.
+    await expect(popup).toContainText('Update ready');
+    await expect(settings.getByRole('button', { name: 'Restart and update' })).toBeVisible();
     await page.screenshot({ path: `${out}/3-ready.png` });
+    const restart = popup.getByRole('button', { name: 'Restart now' });
 
     // An unsaved file: Milo asks, and going on with the work installs nothing.
     await app.evaluate(({ dialog }) => {
@@ -63,6 +70,52 @@ test('Milo offers its newer version, downloads it after a click and hands over t
     expect(started.slice(1)).toEqual(['/S', '--updated', '--force-run']);
     expect(path.basename(started[0])).toBe(`Milo-Setup-${NEXT}-x64.exe`);
     expect(existsSync(started[0])).toBe(true);
+  } finally {
+    await closeMilo(app);
+    server.close();
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+test('one click in the popup downloads the update, and the menu by the clock checks for one', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-update-'));
+  let released = false;
+  let asked = 0;
+  const server = createServer((req, res) => {
+    if (req.url === '/releases') {
+      asked++;
+      return void res.end(JSON.stringify(released ? [{ tag_name: `v${NEXT}`, draft: false, assets: [{ name: `Milo-Setup-${NEXT}-x64.exe`, size: file.length, digest: `sha256:${createHash('sha256').update(file).digest('hex')}` }] }] : []));
+    }
+    // The first half comes at once, so the progress can be seen.
+    res.write(file.subarray(0, file.length / 2));
+    setTimeout(() => res.end(file.subarray(file.length / 2)), 2500);
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const data = path.join(root, 'data');
+  await mkdir(data);
+  const app = await electron.launch({ args: ['.'], env: { ...environment(data), MILO_TEST_UPDATES: `http://127.0.0.1:${(server.address() as AddressInfo).port}` } });
+  try {
+    const page = await app.firstWindow();
+    await expect.poll(() => asked).toBe(1);
+    const popup = page.getByRole('region', { name: 'Update of Milo' });
+    await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
+    await expect(popup).toBeHidden();
+
+    released = true;
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('milo:push', { type: 'updates' }));
+    const settings = page.locator('#milo-update');
+    await expect(settings).toContainText('This is the newest version.');
+    await settings.getByRole('button', { name: 'Check for updates' }).click();
+    await expect(popup).toContainText('New version');
+    await popup.getByRole('button', { name: 'Update', exact: true }).click();
+    await expect(popup.getByRole('progressbar')).toBeVisible();
+    await expect(popup).toContainText('of 3 MB');
+    await expect(settings.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await page.screenshot({ path: `${out}/4-downloading.png` });
+    await expect(popup).toContainText('Update ready');
+    await popup.getByRole('button', { name: 'Later' }).click();
+    await expect(popup).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Restart to update' })).toBeVisible();
   } finally {
     await closeMilo(app);
     server.close();

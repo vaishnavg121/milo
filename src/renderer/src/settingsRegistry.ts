@@ -163,9 +163,9 @@ export const settingsRegistry = [
     selector: '#data-location',
   },
   {
-    section: 'advanced',
+    section: 'general',
     label: 'Updates of Milo',
-    keywords: 'update new version download install newer release automatic',
+    keywords: 'update check refresh new version download install newer release automatic',
     selector: '#milo-update',
   },
   {

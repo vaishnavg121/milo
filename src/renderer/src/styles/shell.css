@@ -415,3 +415,44 @@
 .update-button small {
   border: 0;
 }
+.update-popup {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: var(--space-3) var(--space-2);
+  align-items: start;
+  margin-bottom: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--accent-text) 40%, var(--border));
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  animation: auto-pop 420ms var(--spring), fade-in 120ms var(--ease-out);
+}
+.update-popup > svg {
+  margin-top: 2px;
+  color: var(--accent-text);
+}
+.update-popup > div {
+  display: grid;
+  gap: 2px;
+}
+.update-popup small {
+  color: var(--secondary);
+  font-size: var(--text-sm);
+}
+.update-popup > :is(progress, p, footer) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.update-popup footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+/* The sidebar is too narrow for two buttons beside each other. */
+.update-popup footer button {
+  flex: 1 0 100%;
+  justify-content: center;
+}
+.update-popup footer:empty {
+  display: none;
+}

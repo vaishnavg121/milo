@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.11.0-stage-a.24
 
+- A popup tells you when a new Milo is out. It stands in the sidebar, downloads the update after one click, shows how far it is, and then offers "Restart now". Put it away with "Later" or the cross and a small button stays. When Milo is in the background, Windows shows a notification instead.
+- Check for updates yourself: in the menu of Milo's icon by the clock, or under Settings > General > Updates, where all of it is now. Milo also looks again when you come back to it after an hour.
 - The phone app updates itself: when a newer one is on GitHub, "Update Milo" appears on its first page. One tap downloads and checks it, and Android asks before it installs. Your phone stays connected. The phone files up to a.23 have to be replaced by hand once.
 
 ## 0.11.0-stage-a.23

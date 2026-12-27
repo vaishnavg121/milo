@@ -1,6 +1,6 @@
 import { zoomSteps } from '../../../shared/zoom';
 import { useState, useEffect, useRef } from 'react';
-import { Code2, Globe, MessagesSquare, Monitor, Mountain, PanelsTopLeft, Power, ShieldCheck, SquareTerminal } from 'lucide-react';
+import { CircleArrowUp, Code2, Globe, MessagesSquare, Monitor, Mountain, PanelsTopLeft, Power, ShieldCheck, SquareTerminal } from 'lucide-react';
 import { ModelDiagnostics } from '../components/ModelDiagnostics';
 import { AntigravitySettings } from '../components/AntigravitySettings';
 import { CliRuntimeSettings } from '../components/CliRuntimeSettings';
@@ -31,6 +31,7 @@ import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
 import { defaultLayout } from '../../../shared/appearance';
 import { resetDockLayout } from '../../../shared/dock';
 import { NumberSetting } from '../components/NumberSetting';
+import { UpdateSettings } from '../components/MiloUpdate';
 import { AdvancedSettings, DataPrivacySettings } from '../components/DataSettings';
 import { AgentLogo } from '../components/AgentLogo';
 import { settingsSections, findSettings, type SettingsSection } from '../settingsRegistry';
@@ -571,6 +572,9 @@ export function SettingsView({
                   <option value="external">System browser</option>
                 </select>
               </SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup icon={<CircleArrowUp size={20} />} title="Updates" description="See whether a newer Milo is out, and install it.">
+              <UpdateSettings />
             </SettingsGroup>
             <SettingsGroup icon={<Monitor size={20} />} title="Interface" description="Font, zoom and sidebar.">
               <SettingsRow
