@@ -101,6 +101,11 @@ test('several agents at once in a conversation: named in the message box, live c
     expect(existsSync(path.join(project, 'week.js'))).toBe(false);
     await expect(page.getByText('I wrote week.js and its test.')).toBeVisible();
     await expect(page.getByText('I wrote marks.js and its test.')).toBeVisible();
+    // Everything stands in this conversation, so no news of it comes up beside it. News is read every 1.5 seconds.
+    await page.waitForTimeout(2000);
+    await expect(page.locator('.auto-popup')).toHaveCount(0);
+    const told = await page.evaluate(async () => (await (window as any).milo.invoke('auto.news', { after: '2020-01-01T00:00:00.000Z' })).value.map((n: any) => n.items[0].text));
+    expect(told).toEqual(['2 changed files to look at', '2 changed files to look at']);
     await shot('team-done');
     await done.first().getByRole('button', { name: 'Changes' }).click();
     await expect(page.locator('.team-diff')).toContainText('+exports.');

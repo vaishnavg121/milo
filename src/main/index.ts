@@ -206,6 +206,8 @@ const keepsRunning = () => repository.preferences().keepRunning !== false && bac
 function mainConversation(chatId: string) {
   const parent = repository.setting<string | null>(`sidechat.parent/${chatId}`, null);
   if (parent) return parent;
+  // One of several agents in a conversation: the team reports for it.
+  if (repository.setting<string | null>(`team.parent/${chatId}`, null)) return null;
   return repository.setting<string[]>('auto.all', []).includes(chatId) ? null : chatId;
 }
 const titleOf = (chatId: string) => {

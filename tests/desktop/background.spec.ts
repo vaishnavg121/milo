@@ -21,7 +21,7 @@ async function start(root: string, setUp: (repo: Repository) => string) {
   repo.close();
   const app = await electron.launch({ args: ['.'], env: { ...fakeCliEnvironment(environment(data), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1' } });
   const page = await app.firstWindow();
-  await app.evaluate(({ dialog, Menu, Notification, BrowserWindow }, folder) => {
+  await app.evaluate(({ dialog, Menu, Notification, BrowserWindow, Tray }, folder) => {
     const g = globalThis as any;
     g.notes = [];
     g.asked = [];
@@ -33,6 +33,13 @@ async function start(root: string, setUp: (repo: Repository) => string) {
     Notification.prototype.show = function (this: any) {
       g.notes.push(this);
     };
+    const tip = Tray.prototype.setToolTip;
+    Tray.prototype.setToolTip = function (this: any, text) {
+      g.tray = this;
+      return tip.call(this, text);
+    };
+    // The menu is read, not opened: an open one waits for a click.
+    Tray.prototype.popUpContextMenu = () => {};
     const build = Menu.buildFromTemplate.bind(Menu);
     Menu.buildFromTemplate = (t: any) => {
       if (t.some((i: any) => i.label === 'Quit Milo')) g.menu = t;
@@ -53,7 +60,13 @@ const chatWithClaude = (title: string, mode: 'chat' | 'work') => (repo: Reposito
 };
 const notes = (app: ElectronApplication) => app.evaluate(() => (globalThis as any).notes.map((n: any) => `${n.title}|${n.body}`) as string[]);
 const visible = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible());
-const menu = (app: ElectronApplication) => app.evaluate(() => (globalThis as any).menu.map((i: any) => i.label).filter(Boolean) as string[]);
+/** Windows makes the menu when the icon is clicked with the right button; Linux has it before. */
+const menu = (app: ElectronApplication) =>
+  app.evaluate(() => {
+    const g = globalThis as any;
+    if (process.platform !== 'linux') g.tray.emit('right-click');
+    return g.menu.map((i: any) => i.label).filter(Boolean) as string[];
+  });
 const answers = (page: Page) => page.locator('.message', { hasText: 'Claude stub reply.' });
 const box = (page: Page) => page.getByLabel('Claude Code draft message');
 
