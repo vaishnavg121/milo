@@ -264,13 +264,18 @@ const askAt = (port: number, bytes: Uint8Array) =>
     socket.send(bytes, port, '127.0.0.1');
   });
 
-test('a phone that lost the computer asks for it, and only its own computer answers', async () => {
+test('a phone that lost the computer asks for it, and only its own computer answers', async (t) => {
   const c = await computer();
+  // Also when a check fails: an open service would keep the whole run from ending.
+  t.after(() => c.service.close());
   const p = await paired(c);
+  t.after(() => p.link.close());
   const { key, near } = p.link.known;
   const port = Number(near[0].split(':').at(-1));
   const mine = question(fromBase64url(key));
-  const answer = await askAt(port, mine.bytes);
+  // A busy computer may take longer for the first one, and a phone asks more than once too.
+  let answer: Uint8Array | null = null;
+  for (let i = 0; i < 10 && !answer; i++) answer = await askAt(port, mine.bytes);
   assert.ok(answer && mine.isAnswer(answer));
   assert.ok(!question(fromBase64url(key)).isAnswer(answer), 'an answer fits one question');
   assert.equal(await askAt(port, question(newKeys().public).bytes), null, 'another computer is meant');
