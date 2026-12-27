@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0-stage-a.23
 
 - Settings > Phone tells you when Windows keeps your phone out of Milo on the same Wi-Fi, for example because the network is set to public. It explains what to do and opens the right page of Windows. Milo itself changes nothing there.
 
