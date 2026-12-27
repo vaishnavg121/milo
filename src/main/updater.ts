@@ -7,7 +7,7 @@ import type { UpdateView } from '../shared/update';
 import { VoiceModel } from './voice/model';
 
 export const RELEASES_PAGE = 'https://github.com/vaishnavg121/milo/releases';
-const API = 'https://api.github.com/repos/vaishnavg121/milo/releases?per_page=30';
+const API = 'https://api.github.com/repos/vaishnavg121/milo/releases?per_page=100';
 const EVERY = 6 * 60 * 60_000;
 /** Coming back to Milo looks again when the last answer is older than this. */
 const FRESH = 60 * 60_000;

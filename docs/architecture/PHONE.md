@@ -52,7 +52,7 @@ The phone follows a state (`watch`), and the computer sends only what changed (`
 
 `MiloUpdate.java` downloads only from that place, compares the checksum after the download and again before it hands the file to Android. Android asks the user every time, and replaces the app only with one of the same key. If the key differs, Milo says so before downloading anything.
 
-No workflow publishes such releases yet.
+The workflow **Phone app** publishes such a release only when it is run by hand on `main` with "Publish" ticked, and only when the file is signed with Milo's own key.
 
 ## Limits
 
