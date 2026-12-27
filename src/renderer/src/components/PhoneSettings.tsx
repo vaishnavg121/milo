@@ -85,7 +85,7 @@ export function PhoneSettings() {
             <SettingsRow title="Same network" description={view.near.error || (view.near.addresses.length ? `Straight to this computer: ${view.near.addresses.join(', ')}.` : 'This computer has no network right now.')}>
               <span className={`phone-way${near === 'open' ? ' is-on' : shut ? ' is-shut' : ''}`}><Wifi size={16} aria-hidden="true" /> {!near ? 'Off' : shut ? 'Not let in by Windows' : { open: 'Ready', checking: 'Checking', unknown: 'Not used yet' }[near as 'open']}</span>
             </SettingsRow>
-            {shut && <LetIn reach={shut} network={view.near.network} open={(page) => void attempt(async () => void (await request('phone.windows', { page })))} />}
+            {shut && <LetIn reach={shut} network={view.near.network} kind={view.near.kind} open={(page) => void attempt(async () => void (await request('phone.windows', { page })))} />}
             <SettingsRow title="Anywhere else" description="A relay passes the messages on when your phone is on another network. They are encrypted between your phone and this computer, so the relay cannot read them.">
               <span className={`phone-way${far === 'ready' ? ' is-on' : ''}`}><Globe size={16} aria-hidden="true" /> {{ none: 'No relay set', connecting: 'Connecting', ready: 'Ready', away: 'Not reachable' }[far]}</span>
             </SettingsRow>
@@ -99,7 +99,7 @@ export function PhoneSettings() {
 }
 
 /** Windows keeps phones out: why, and what the user can do there. Milo does not change it by itself. */
-function LetIn({ reach, network, open }: { reach: 'public' | 'blocked' | 'unasked'; network: string; open: (page: 'network' | 'firewall') => void }) {
+function LetIn({ reach, network, kind, open }: { reach: 'public' | 'blocked' | 'unasked'; network: string; kind: 'private' | 'public'; open: (page: 'network' | 'firewall') => void }) {
   const name = network ? `“${network}”` : 'this network';
   return (
     <div className="phone-let-in" role="note">
@@ -115,10 +115,10 @@ function LetIn({ reach, network, open }: { reach: 'public' | 'blocked' | 'unaske
         </>
       ) : (
         <>
-          <p><strong>{reach === 'blocked' ? 'The Windows firewall blocks Milo' : 'The Windows firewall has not let Milo in yet'}</strong> in {name}. {reach === 'unasked' && 'If Windows asks, allow private networks. If it does not:'}</p>
+          <p><strong>{reach === 'blocked' ? 'The Windows firewall blocks Milo' : 'The Windows firewall has not let Milo in yet'}</strong> in {name}. {reach === 'unasked' && `If Windows asks, allow ${kind} networks. If it does not:`}</p>
           <ol>
             <li>Open the firewall page of Windows and choose “Allow an app through firewall”.</li>
-            <li>Choose “Change settings”, find Milo, and tick it together with “Private”. If Milo is not there, add it with “Allow another app”.</li>
+            <li>Choose “Change settings”, find Milo, and tick it together with “{kind === 'public' ? 'Public' : 'Private'}”. If Milo is not there, add it with “Allow another app”.</li>
           </ol>
           <Button onClick={() => open('firewall')}>Open Windows firewall</Button>
         </>
@@ -130,7 +130,7 @@ function LetIn({ reach, network, open }: { reach: 'public' | 'blocked' | 'unaske
 function Relay({ url, busy, save }: { url: string; busy: boolean; save: (url: string) => void }) {
   const [text, setText] = useState<string | null>(null);
   return (
-    <SettingsRow title="Relay address" description="Phones learn a new address the next time they connect on the same network.">
+    <SettingsRow title="Relay address" description="Your phone learns a new address as soon as it is on the same network as this computer.">
       <form
         className="phone-relay"
         onSubmit={(e) => {

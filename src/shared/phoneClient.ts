@@ -1,5 +1,6 @@
 import { callHost, type Keys, type Secure } from './phoneChannel';
 import { fromBase64url, PHONE_VERSION, type FromHost, type FromPhone } from './phone';
+import { addressBook } from './phoneFind';
 import { patched } from './phonePatch';
 
 /** The computer a phone was added to. */
@@ -82,6 +83,15 @@ export class PhoneLink {
     }
     this.tries = 0;
     this.connect();
+  }
+  /** The computer answered from another address: that one goes first from now on. */
+  found(address: string) {
+    if (this.closed || this.state.at === 'ready' || this.state.at === 'confirm' || this.state.at === 'refused' || this.host.near[0] === address) return;
+    this.host = { ...this.host, near: addressBook([address], this.host.near) };
+    this.retry();
+  }
+  get known() {
+    return this.host;
   }
   close() {
     this.closed = true;
@@ -209,7 +219,7 @@ export class PhoneLink {
         clearTimeout(this.limit);
         this.tries = 0;
         this.options.code = undefined;
-        this.host = { ...this.host, name: message.host, relay: message.relay || this.host.relay, near: message.near.length ? message.near : this.host.near };
+        this.host = { ...this.host, name: message.host, relay: message.relay || this.host.relay, near: addressBook(message.near, this.host.near) };
         this.options.learned?.(this.host);
         this.alive();
         this.set({ at: 'ready', way });

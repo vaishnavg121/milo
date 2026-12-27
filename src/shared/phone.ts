@@ -149,6 +149,8 @@ export type PhoneView = {
     reach: 'open' | 'public' | 'blocked' | 'unasked' | 'checking' | 'unknown';
     /** The network that this is about. */
     network: string;
+    /** The box in Windows' firewall page that counts for it. */
+    kind: 'private' | 'public';
   };
   invite: { link: string; until: number } | null;
   asking: { id: string; name: string; check: string }[];
