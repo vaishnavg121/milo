@@ -158,7 +158,7 @@ export function SearchDialog({
             <kbd>↑</kbd>
             <kbd>↓</kbd> navigate <kbd>↵</kbd> open
           </span>
-          <span>SQLite search · on this device</span>
+          <span>Searches this computer only</span>
         </footer>
       </div>
     </Dialog>

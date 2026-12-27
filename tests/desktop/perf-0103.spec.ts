@@ -9,6 +9,7 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { openPage } from '../support/ui';
+import { pickAgent } from '../support/choices';
 
 const out = 'artifacts/v0.10.3-verification';
 
@@ -43,7 +44,7 @@ test('measurements: startup, picker, conversation reload, new panels, memory', a
       await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
       await picker.waitFor();
     });
-    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(picker, 'Codex');
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
     const option = picker.getByRole('option', { name: /Stub Model/ }).first();
     // Choosing a runtime may close the picker (with an exit animation): reopen it once it has settled.

@@ -31,7 +31,7 @@ test('Milo reacts, the working agent is a pill that opens, settings open as page
           .filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.offsetWidth - e.clientWidth > 3 && e.scrollHeight > e.clientHeight)
           .map((e) => e.className),
       );
-    await expect(page.locator('.conversation-welcome canvas, .milo-host canvas').first()).toBeVisible();
+    await expect(page.locator('.conversation-welcome canvas, .auto-setup-body canvas').first()).toBeVisible();
     expect(await bars()).toEqual([]);
 
     // Settings: a list of rows; a row opens its page alone, one level deeper where there is more, and Back returns.
@@ -53,19 +53,20 @@ test('Milo reacts, the working agent is a pill that opens, settings open as page
     await expect(page.getByLabel('Application zoom', { exact: true })).toBeVisible();
     await expect(page.locator('.page-head h2:visible')).toHaveText('Interface');
 
-    // A project without a folder can get one inside the start questions.
+    // A project without a folder can get one while it is set up.
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     }, project);
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
     await page.getByRole('button', { name: 'Milo', exact: true }).click();
-    await page.getByLabel('Project statement').fill('A planner for my semester');
-    await page.getByRole('button', { name: 'Start', exact: true }).click();
-    const ask = page.getByRole('dialog', { name: 'Shall we talk it through first?' });
-    await ask.getByRole('button', { name: 'Decide for me', exact: true }).click();
+    await page.getByRole('group', { name: 'How Milo starts' }).getByRole('button', { name: 'Discuss first' }).click();
+    const ask = page.getByRole('dialog', { name: 'Set up your project' });
+    const go = ask.getByRole('button', { name: 'Continue', exact: true });
+    await expect(go).toBeDisabled();
     await ask.getByRole('button', { name: 'Choose a folder', exact: true }).click();
     await expect(ask.getByRole('alert')).toHaveCount(0);
-    await ask.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await go.click();
+    await expect(page.locator('.way-chip')).toHaveText('Discuss first');
     await expect(page.getByRole('button', { name: /^Project: planner/ }).first()).toBeVisible();
 
     // The message box glides to its new place when a panel opens beside it, and ends exactly where the layout puts it.
@@ -100,7 +101,7 @@ test('Milo reacts, the working agent is a pill that opens, settings open as page
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
     await page.getByRole('button', { name: 'New chat', exact: false }).first().click();
-    await expect(page.locator('.conversation-welcome canvas, .milo-host canvas').first()).toBeVisible();
+    await expect(page.locator('.conversation-welcome canvas, .auto-setup-body canvas').first()).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     await closeMilo(app).catch(() => {});

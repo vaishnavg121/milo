@@ -56,7 +56,7 @@ test('Settings → AI & Agents → Jev: key, test connection, Playground and a n
     await openPage(page, 'Jev');
     const jev = page.locator('#jev-management');
     await jev.scrollIntoViewIfNeeded();
-    await expect(jev).toContainText('No key saved for TypeSafe (direct).');
+    await expect(jev).toContainText('No key saved. Milo works without one.');
     await expect(jev.getByRole('button', { name: 'Run evaluation', exact: true })).toBeDisabled();
 
     // Save a key (masked field), then test the connection.
@@ -130,7 +130,7 @@ test('Settings → AI & Agents → Jev: key, test connection, Playground and a n
     // Remove the key: back to manual-only, and nothing more is sent.
     page.once('dialog', (d) => void d.accept());
     await jev.getByRole('button', { name: 'Remove key', exact: true }).click();
-    await expect(jev).toContainText('No key saved for TypeSafe (direct).');
+    await expect(jev).toContainText('No key saved. Milo works without one.');
   } finally {
     await app.close();
   }

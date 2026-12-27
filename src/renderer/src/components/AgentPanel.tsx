@@ -4,6 +4,8 @@ import type { CodingRuntime } from '../../../shared/antigravity';
 import { AntigravityPanel } from './AntigravityPanel';
 import { CliRuntimePanel } from './CliRuntimePanel';
 import type { RuntimeControl } from './SessionToolbar';
+import { contextView } from '../../../shared/contextView';
+import { draftChoices } from '../openCodeDraft';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ArrowUp, ExternalLink, Square, RefreshCw } from 'lucide-react';
 import { useAgent } from '../agentState';
@@ -18,14 +20,10 @@ import { NO_EVENT_NOTICE_MS, formatSeconds } from '../../../shared/turnLifecycle
 import { AutoTextarea } from './AutoTextarea';
 import { SessionToolbar } from './ModelPicker';
 import { ContextIndicator } from './ContextIndicator';
-import { PROJECT_CHANGED, type ProjectView } from './ProjectPicker';
+import { PROJECT_CHANGED, ProjectInComposer, type ProjectView } from './ProjectPicker';
 import { PluginControl } from './PluginControl';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { ConversationMessage } from './ConversationMessage';
-const draftChoices = new Map<
-  string,
-  { providerId: string; modelId: string; agentId: string; variantId: string | null }
->();
 function OpenCodePanel({
   chatId,
   initialChoice,
@@ -424,6 +422,7 @@ function OpenCodePanel({
               variantId: session?.variantId || null,
             }
       }
+      context={matches ? contextView(session, selectedModel, ready, false).usage : null}
       disabled={busy || Boolean(running)}
       openSettings={openSettings ? () => openSettings('opencode', false) : undefined}
       change={(v) => {
@@ -526,20 +525,24 @@ function OpenCodePanel({
               ? `This conversation’s OpenCode session belongs to ${elsewhere.name}, which is not the folder open in Tools.`
               : "Open the original workspace and resume this chat's original OpenCode session. A new session will not be substituted."}
           </p>
-          {elsewhere ? (
-            <Button disabled={busy} onClick={openProject}>
-              Open {elsewhere.name} and resume
-            </Button>
-          ) : (
-            <Button
-              disabled={!workspace || busy}
-              onClick={() =>
-                void run(() => request('agent.resume', { workspaceId: workspace!.id, id: mapped }))
-              }
-            >
-              Resume this session
-            </Button>
-          )}
+          <div className="agent-resume-actions">
+            {elsewhere ? (
+              <Button disabled={busy} onClick={openProject}>
+                Open {elsewhere.name} and resume
+              </Button>
+            ) : (
+              <Button
+                disabled={!workspace || busy}
+                onClick={() =>
+                  void run(() => request('agent.resume', { workspaceId: workspace!.id, id: mapped }))
+                }
+              >
+                Resume this session
+              </Button>
+            )}
+            {/* There is no message box yet to hold the project. */}
+            <ProjectInComposer />
+          </div>
         </div>
       )}
       {chatId && ((mapped && !matches) || showSetup) && (
@@ -549,7 +552,7 @@ function OpenCodePanel({
             ))}
           {showSetup && !history.length && (
             <div className="conversation-welcome">
-              <Sitter chatId={chatId} size={7} className="milo-host" />
+              <Sitter chatId={chatId} home className="milo-host" />
               <h2>What are we building?</h2>
               <p>Ask a question, shape an idea, or make something work.</p>
               {!ready && <span>Choose a workspace below, or keep a local note.</span>}
@@ -628,6 +631,7 @@ function OpenCodePanel({
             </label>
           )}
           <div className="composer-bottom">
+            <ProjectInComposer />
             {chatId && (
               <AttachmentTray slot={fileSlot} chatId={chatId} onChange={setAttachmentIds} disabled={busy} />
             )}
@@ -719,7 +723,7 @@ function OpenCodePanel({
                   .map((message) => <ConversationMessage key={message.id} message={message} />)
               ) : (
                 <div className="agent-empty">
-                  <Sitter chatId={chatId} size={6} className="milo-host" />
+                  <Sitter chatId={chatId} home className="milo-host" />
                   <p>Ready when you are.</p>
                   <small>Your next idea starts here.</small>
                 </div>
@@ -764,6 +768,7 @@ function OpenCodePanel({
                 />
               </label>
               <div className="composer-bottom">
+                <ProjectInComposer />
                 <AttachmentTray slot={fileSlot} chatId={session.chatId} onChange={setAttachmentIds} disabled={busy || Boolean(running)} />
                 {controls}
                 <ContextIndicator session={matches ? session : null} model={selectedModel} connected={ready} draft={Boolean(prompt.trim())} />
@@ -796,6 +801,7 @@ function OpenCodePanel({
               onChange={(e) => setPrompt(e.target.value)}
             />
             <div className="composer-bottom">
+              <ProjectInComposer />
               <AttachmentTray
                 slot={fileSlot}
                 chatId={session.chatId}

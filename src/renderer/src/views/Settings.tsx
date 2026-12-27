@@ -1,6 +1,6 @@
 import { zoomSteps } from '../../../shared/zoom';
 import { useState, useEffect, useRef } from 'react';
-import { Code2, Globe, MessagesSquare, Monitor, PanelsTopLeft, Power, ShieldCheck, SquareTerminal } from 'lucide-react';
+import { Code2, Globe, MessagesSquare, Monitor, Mountain, PanelsTopLeft, Power, ShieldCheck, SquareTerminal } from 'lucide-react';
 import { ModelDiagnostics } from '../components/ModelDiagnostics';
 import { AntigravitySettings } from '../components/AntigravitySettings';
 import { CliRuntimeSettings } from '../components/CliRuntimeSettings';
@@ -470,6 +470,15 @@ export function SettingsView({
           </div>
           <div hidden={section !== 'appearance'}>
             <ThemeStudioView />
+            <SettingsGroup icon={<Mountain size={20} />} title="Milo mode" description="What is behind Milo while he works.">
+              <SettingsRow title="Landscape" description="It follows the project: day, night, rain and a house that grows with every step.">
+                <select aria-label="Milo landscape" value={preferences.miloScene || 'subtle'} onChange={(e) => save({ miloScene: e.target.value as 'off' | 'subtle' | 'full' })}>
+                  <option value="off">Off</option>
+                  <option value="subtle">Subtle</option>
+                  <option value="full">Full</option>
+                </select>
+              </SettingsRow>
+            </SettingsGroup>
             {section === 'appearance' && <TypographySettings />}
           </div>
           <div hidden={section !== 'general'}>

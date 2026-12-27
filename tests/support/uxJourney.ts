@@ -1,4 +1,4 @@
-import { choose, openConfiguration } from './choices';
+import { choose, closePicker, openCliModelPicker, openConfiguration } from './choices';
 import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -125,7 +125,7 @@ export async function uxJourney(
     await expect(picker.getByLabel('Search models')).toBeVisible();
     await page.screenshot({ path: `${evidence}/quick-model-picker.png` });
     await picker.getByRole('option', { name: 'fixture/balanced', exact: true }).click();
-    await expect(picker).toHaveCount(0);
+    await closePicker(picker);
     const conversation = page.locator('.conversation-agent');
     await choose(conversation, 'OpenCode thinking effort', 'thinking');
     await openConfiguration(conversation, 'effort');
@@ -136,8 +136,8 @@ export async function uxJourney(
     await chip.click();
     await picker.getByRole('option', {name:'fixture/simple',exact:true}).click();
     await expect(chip).toHaveAttribute('data-variant','');
-    await chip.click();
-    await expect(picker.getByRole('button', {name:/^Thinking ·/})).toHaveCount(0);
+    await openCliModelPicker(chip);
+    await expect(picker.getByRole('listbox', {name:'Thinking level'})).toHaveCount(0);
     await page.keyboard.press('Escape');
     await chatAction(page, 'Local notes');
     await page.getByLabel('Write a local note').fill('UX context note');

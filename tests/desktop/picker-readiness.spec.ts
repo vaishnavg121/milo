@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
-import { openCliModelPicker } from '../support/choices';
+import { openCliModelPicker, pickAgent } from '../support/choices';
 
 const out = 'evidence/local/0100/picker-readiness';
 
@@ -36,7 +36,7 @@ test('picker readiness: per-model dots from the account registry, ready vs answe
     // The runtime row carries the same indicator, computed from the account registry.
     await expect(codexTab.locator('.ready-dot')).toHaveAttribute('data-level', /ready|connecting|pending/, { timeout: 20000 });
     await expect(picker.getByRole('button', { name: 'Antigravity', exact: true }).locator('.ready-dot')).toHaveAttribute('data-level', 'restricted');
-    await codexTab.click();
+    await pickAgent(picker, 'Codex');
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
     await openCliModelPicker(chip);
     const option = picker.getByRole('option', { name: /Stub Model/ }).first();
@@ -59,7 +59,9 @@ test('picker readiness: per-model dots from the account registry, ready vs answe
     await page.screenshot({ path: `${out}/after-answer.png` });
 
     // OpenCode providers connect from the picker (OpenCode's own sign-in window; Milo never sees keys).
-    await picker.getByRole('button', { name: 'OpenCode', exact: true }).click();
+    await pickAgent(picker, 'OpenCode', true);
+    await picker.getByRole('button', { name: 'Continue', exact: true }).click();
+    await openCliModelPicker(page.getByRole('button', { name: 'Choose OpenCode model', exact: true }));
     const footer = picker.getByRole('button', { name: 'Connect a provider', exact: true });
     if (await footer.isVisible().catch(() => false)) {
       await footer.click();
@@ -75,9 +77,11 @@ test('picker readiness: per-model dots from the account registry, ready vs answe
   ({ app, page } = await setup());
   try {
     await page.getByRole('button', { name: /Say hello/ }).first().click();
-    const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
-    await chip.click();
-    const picker = page.getByRole('dialog', { name: 'Choose model' });
+    // The conversation is with OpenCode now: back to Codex.
+    const picker = await openCliModelPicker(page.getByRole('button', { name: 'Choose OpenCode model', exact: true }));
+    await pickAgent(picker, 'Codex', true);
+    await picker.getByRole('button', { name: 'Continue', exact: true }).click();
+    await openCliModelPicker(page.getByRole('button', { name: 'Choose Codex model', exact: true }));
     await expect(picker.getByRole('option', { name: /Stub Model/ }).first().locator('.ready-dot')).toHaveAttribute('data-level', 'verified', { timeout: 30000 });
     await expect(picker).not.toContainText('Connect Codex');
   } finally {
@@ -102,7 +106,7 @@ test('picker → Settings → back: the conversation, its draft and the picker c
     await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
     await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(picker, 'Codex');
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
     await page.keyboard.press('Escape');
     const draft = page.getByLabel('Codex draft message');
