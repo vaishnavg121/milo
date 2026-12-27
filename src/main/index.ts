@@ -682,6 +682,7 @@ function createPhone() {
       const projects = repository.setting<string[]>('auto.runs', []).flatMap((id) => (listed.has(id) ? autoWork(id, listed.get(id)!.title, auto.view(id)) || [] : []));
       return [...projects, ...own].sort((a, b) => Number(b.state === 'asks') - Number(a.state === 'asks'));
     },
+    forget: (id) => removeChat(id, false),
     changed: () => {
       clearTimeout(telling);
       telling = setTimeout(() => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send('milo:changed'), 150);
@@ -701,6 +702,34 @@ function createPhone() {
     asked: (name) => notify('Add this phone to Milo?', `${name} wants to connect. Compare the number in Settings, Phone.`),
     moved: stayAwake,
   });
+}
+/** Deletes a conversation and everything that belongs to it. `learnedToo`: also what the memory took from it. */
+async function removeChat(id: string, learnedToo: boolean) {
+  // Its side conversations go with it; a side conversation is unlinked from its parent.
+  for (const child of [...sideChats.childrenOf(id), ...(await auto.forget(id)), ...(await team.forget(id))]) {
+    await cliRuntimes.stop(child).catch(() => {});
+    sideChats.forget(child);
+    try {
+      nextMessages.forget(child);
+      repository.removeChat(child);
+      await records.remove(child);
+    } catch {}
+  }
+  sideChats.forget(id);
+  chatSkills.forget(id);
+  await agents.forgetChat(id);
+  antigravity.forget(id);
+  nextMessages.forget(id);
+  await records.remove(id).catch(() => {});
+  notebook.forget(id);
+  // Other conversations' copies of the notes hold those of this one.
+  await records.dropAll('notebook', repository);
+  const removed = repository.removeChat(id);
+  if (learnedToo) {
+    memory.forgetFrom(id);
+    await memory.revoke();
+  }
+  return removed;
 }
 /** A message that waited goes the same way as one that the user sends now. */
 async function sendWaiting(chatId: string, message: { text: string; workspaceId?: string; attachments: string[] }) {
@@ -1264,31 +1293,7 @@ async function dispatch(operation: Operation, input: any) {
         noLink: true,
       });
       if (result.response !== 1) return false;
-      // Its side conversations go with it; a side conversation is unlinked from its parent.
-      for (const child of [...sideChats.childrenOf(input.id), ...(await auto.forget(input.id)), ...(await team.forget(input.id))]) {
-        await cliRuntimes.stop(child).catch(() => {});
-        sideChats.forget(child);
-        try {
-          nextMessages.forget(child);
-          repository.removeChat(child);
-          await records.remove(child);
-        } catch {}
-      }
-      sideChats.forget(input.id);
-      chatSkills.forget(input.id);
-      await agents.forgetChat(input.id);
-      antigravity.forget(input.id);
-      nextMessages.forget(input.id);
-      await records.remove(input.id).catch(() => {});
-      notebook.forget(input.id);
-      // Other conversations' copies of the notes hold those of this one.
-      await records.dropAll('notebook', repository);
-      const removed = repository.removeChat(input.id);
-      if (learned && result.checkboxChecked) {
-        memory.forgetFrom(input.id);
-        await memory.revoke();
-      }
-      return removed;
+      return removeChat(input.id, Boolean(learned && result.checkboxChecked));
     }
     case 'chat.get':
       return repository.chat(input.id);

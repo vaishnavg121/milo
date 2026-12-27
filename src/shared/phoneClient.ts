@@ -222,8 +222,10 @@ export class PhoneLink {
         this.host = { ...this.host, name: message.host, relay: message.relay || this.host.relay, near: addressBook(message.near, this.host.near) };
         this.options.learned?.(this.host);
         this.alive();
+        // Whoever hears of it and starts to follow something says so itself. Told twice, the computer would refuse it.
+        const before = [...this.watches];
         this.set({ at: 'ready', way });
-        for (const [id, w] of this.watches) this.say({ t: 'watch', id, op: w.op, input: w.input });
+        for (const [id, w] of before) if (this.watches.has(id)) this.say({ t: 'watch', id, op: w.op, input: w.input });
         return;
       }
       case 'answer': {

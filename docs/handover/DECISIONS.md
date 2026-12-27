@@ -100,6 +100,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - The phone works only through the computer. Same look as the desktop app. It must also connect on different networks.
 - It must be easy to connect and find the computer again after a change of network, and update itself from GitHub.
 - Publishing a phone version is a button the owner presses.
+- It works like the ChatGPT and Claude apps, in Milo's own look: conversations in a sidebar and not on the first page, a bar at the bottom with a section for
+  Milo, a settings page with the updates, and what was made on the computer to see and download on the phone (2026-12-27).
 
 ## Chosen by agents, not confirmed by the owner
 
@@ -117,3 +119,5 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Conversation list | starts on "All" each time; pinned chats follow the filter |
 | New projects | a `Milo Projects` folder in Documents, or the last place used |
 | Phone | Capacitor instead of React Native, because it reuses the desktop's own screens |
+| Phone | It opens normally without the computer (the owner's wish). For that it keeps up to 60 entries it has shown, such as conversations, in the app's own storage, until the phone is disconnected or removed |
+| Phone | Sections Chat, Milo and Files; the bar is hidden inside a conversation. A conversation can be deleted from the phone; the approval level, sign-ins, npm installs and new folders stay on the computer |

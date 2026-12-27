@@ -80,7 +80,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,
   `pictures.ts`, `sheets.ts`, `words.ts`, `untyped.d.ts`
 - `voice/`: `model.ts` download, `process.ts` recognizer, `service.ts`, `talk.ts` cutting speech into parts
-- `phone/`: `desk.ts` what a phone may do, `phoneService.ts` pairing and sessions, `pipes.ts` server and relay line, `network.ts` Windows' network
+- `phone/`: `desk.ts` what a phone may do, `files.ts` the files of known projects for a phone, `phoneService.ts` pairing and sessions, `pipes.ts` server and relay line, `network.ts` Windows' network
 
 ## src/preload
 
@@ -90,7 +90,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 
 - Contracts: `contracts.ts`, `validation.ts`, `push.ts`, `workspace.ts`, `tools.ts`, `browser.ts`, `attachments.ts`, `connections.ts`, `accounts.ts`,
   `recovery.ts`, `diagnostics.ts`, `update.ts`, `voice.ts`, `github.ts`, `home.ts`, `hub.ts`, `skills.ts`, `nextMessages.ts`, `notebook.ts`, `projectMemory.ts`,
-  `projectIntel.ts`, `telemetry.ts`, `executionEvents.ts`, `agentVersions.ts`, `antigravity.ts`, `plugins.ts`, `sideChat.ts`, `handoff.ts`, `jev.ts`, `team.ts`
+  `projectIntel.ts`, `telemetry.ts`, `executionEvents.ts`, `agentVersions.ts`, `antigravity.ts`, `plugins.ts`, `sideChat.ts`, `handoff.ts`, `jev.ts`, `team.ts`, `sentText.ts` (what stays in the message box after sending)
 - Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps,
   `turnLifecycle.ts`, `questions.ts`, `approvalLevels.ts`, `readiness.ts`, `modelOrder.ts`, `notices.ts`, `doing.ts` commands in plain words
 - Milo mode: `auto.ts` types, limits and schemas, `autoProgress.ts` steps, times and reasons, `autoFacts.ts` where a project stands, `autoRecap.ts` summary,
@@ -136,9 +136,11 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 
 ## phone and relay
 
-- `phone/src`: `main.tsx`, `App.tsx`, `Connect.tsx` adding the phone, `Home.tsx`, `Conversation.tsx`, `AgentSheet.tsx`, `Laptop.tsx`, `Trouble.tsx`, `bridge.ts`
+- `phone/src`: `main.tsx`, `App.tsx`, `pages.ts` where the user is, `Connect.tsx` adding the phone, `Start.tsx`, `Sidebar.tsx`, `Bar.tsx`,
+  `Projects.tsx` Milo's section, `Files.tsx`, `saveFiles.ts`, `filesStandIn.ts`, `Settings.tsx`, `Conversation.tsx`, `AgentSheet.tsx`, `Trouble.tsx`, `Away.tsx` the line while the computer is away,
+  `seen.ts` what was seen last, `bridge.ts`
   (`window.milo` answered by the computer), `native.ts`, `network.ts`, `networkStandIn.ts`, `release.ts`, `update.ts`, `updateStandIn.ts`, `phone.css`, `vite.d.ts`
-- `phone/android/app/src/main/java/app/milo/phone`: `MainActivity.java`, `MiloNetwork.java`, `MiloUpdate.java`
+- `phone/android/app/src/main/java/app/milo/phone`: `MainActivity.java`, `MiloNetwork.java`, `MiloUpdate.java`, `MiloFiles.java`
 - `relay/src`: `worker.ts`, `protocol.ts`
 
 ## scripts and settings of the project

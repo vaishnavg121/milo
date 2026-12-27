@@ -1,36 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
+import type { PhoneFile } from '../../src/shared/phone';
+import { request, useMilo } from '../../src/renderer/src/state';
+import { Away } from './Away';
+import { Bar, useKeyboard } from './Bar';
 import { fromLink, retry, scanAgain, usePlace } from './bridge';
 import { Connect, Scan } from './Connect';
 import { Conversation } from './Conversation';
-import { Home } from './Home';
-import { Laptop } from './Laptop';
-import { useTrouble } from './network';
-import { TroubleHelp } from './Trouble';
-import { look } from './update';
+import { FilePage, Files } from './Files';
 import { barsFor, leaveApp, onPhoneEvents } from './native';
-
-export type Page = { page: 'home' } | { page: 'chat'; id: string } | { page: 'laptop' };
-const HOME: Page = { page: 'home' };
+import { usePages } from './pages';
+import { Projects } from './Projects';
+import { Settings } from './Settings';
+import { Sidebar } from './Sidebar';
+import { Start, useUnsent } from './Start';
+import { look } from './update';
 
 export function App() {
   const { host, adding, link } = usePlace();
-  const trouble = useTrouble();
+  const { attempt } = useMilo();
+  const { page, go, back, first } = usePages();
   const [scanning, setScanning] = useState(false);
   const [wrong, setWrong] = useState('');
-  const [page, setPage] = useState<Page>(() => (history.state?.page ? (history.state as Page) : HOME));
-  const go = (next: Page) => {
-    // An open conversation is replaced by the next one, so "back" always leads home.
-    if (history.state?.page && history.state.page !== 'home') history.replaceState(next, '');
-    else history.pushState(next, '');
-    setPage(next);
-  };
-  const back = () => (history.state?.page && history.state.page !== 'home' ? history.back() : setPage(HOME));
-  const latest = useRef(back);
-  latest.current = back;
+  const [connecting, setConnecting] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const keyboard = useKeyboard();
+  const at = page.page;
+  const ready = link.at === 'ready';
+  const start = useUnsent('milo.start', false, Boolean(host), ready && at === 'home');
+  const latest = useRef({ back, first, go, menu, connecting });
+  latest.current = { back, first, go, menu, connecting };
   useEffect(() => {
-    if (!history.state?.page) history.replaceState(HOME, '');
-    const popped = (e: PopStateEvent) => setPage((e.state as Page) || HOME);
-    window.addEventListener('popstate', popped);
+    const file = (e: Event) => latest.current.go({ page: 'file', file: (e as CustomEvent<PhoneFile>).detail });
+    // The name above a block of code in an answer.
+    const named = (e: Event) => void attempt(async () => void (await request('link.open', { url: (e as CustomEvent<{ path: string }>).detail.path })));
+    window.addEventListener('milo:phone-file', file);
+    window.addEventListener('milo:open-file', named);
     void look();
     onPhoneEvents({
       front: () => {
@@ -43,12 +47,20 @@ export function App() {
         const open = document.querySelector<HTMLDialogElement>('dialog[open]');
         if (open) return void open.dispatchEvent(new Event('cancel', { cancelable: true }));
         if (document.querySelector('.anchored-popover, .composer-popover')) return void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-        if (history.state?.page && history.state.page !== 'home') latest.current();
-        else leaveApp();
+        if (latest.current.connecting) return setConnecting(false);
+        if (latest.current.menu) return setMenu(false);
+        if (latest.current.first()) leaveApp();
+        else latest.current.back();
       },
     });
-    return () => window.removeEventListener('popstate', popped);
+    return () => {
+      window.removeEventListener('milo:phone-file', file);
+      window.removeEventListener('milo:open-file', named);
+    };
   }, []);
+  useEffect(() => setMenu(false), [page]);
+  // Done, or the code was wrong: the next time starts from the beginning.
+  useEffect(() => void (ready && setConnecting(false)), [ready]);
   useEffect(() => {
     const root = document.documentElement;
     const follow = () => barsFor(root.dataset.theme === 'light');
@@ -58,7 +70,7 @@ export function App() {
     return () => watch.disconnect();
   }, []);
   if (link.at === 'starting') return null;
-  if (!host || adding || link.at === 'none' || link.at === 'confirm' || link.at === 'refused') return <Connect />;
+  if (adding || link.at === 'confirm' || (connecting && !ready)) return <Connect back={() => setConnecting(false)} />;
   if (scanning) {
     const read = (code: string) => {
       const right = scanAgain(code);
@@ -68,19 +80,44 @@ export function App() {
     };
     return <Scan read={read} error={wrong} back={() => setScanning(false)} />;
   }
+  const connect = () => setConnecting(true);
+  const openMenu = () => setMenu(true);
+  const openChat = (id: string) => go({ page: 'chat', id });
+  // The empty conversation of the first page stays the same one when its first message makes it a real one.
+  const chat = page.page === 'chat' ? page.id : at === 'home' ? start.id : null;
+  const begun = () => {
+    if (at !== 'home' || !start.id) return;
+    openChat(start.id);
+    start.used();
+  };
+  const filesOf = (id: string) =>
+    void attempt(async () => {
+      const project = await request('project.forChat', { chatId: id });
+      if (project.kind !== 'folder') throw new Error('This conversation has no project.');
+      go({ page: 'files', project: { path: project.path, name: project.name }, path: '' });
+    });
+  const sections = at === 'home' || at === 'milo' || at === 'files';
   return (
-    <div className="phone-shell">
-      {/* Milo's landscape is drawn here, behind everything. */}
-      <div className="milo-scene" aria-hidden="true" />
-      {link.at !== 'ready' && (
-        <div className="phone-away" role="status">
-          {link.at === 'connecting' || (link.at === 'away' && link.computer)
-            ? `Looking for ${host.name}…`
-            : `${host.name} is not reachable. It has to be on, with Milo open.`}
-          {trouble && page.page !== 'chat' && <TroubleHelp trouble={trouble} name={host.name} scan={() => (setWrong(''), setScanning(true))} />}
-        </div>
-      )}
-      {page.page === 'chat' ? <Conversation key={page.id} id={page.id} open={(id) => go({ page: 'chat', id })} back={back} /> : page.page === 'laptop' ? <Laptop back={back} /> : <Home go={go} />}
-    </div>
+    <Sidebar open={menu} setOpen={setMenu} go={go} at={page}>
+      <div className="phone-shell">
+        {/* Milo's landscape is drawn here, behind everything. */}
+        <div className="milo-scene" aria-hidden="true" />
+        <Away scan={() => (setWrong(''), setScanning(true))} />
+        {chat ? (
+          <Conversation key={chat} id={chat} start={at === 'home'} open={openChat} menu={openMenu} go={go} begun={begun} files={() => filesOf(chat)} />
+        ) : page.page === 'milo' ? (
+          <Projects menu={openMenu} open={openChat} connect={connect} />
+        ) : page.page === 'files' ? (
+          <Files connect={connect} at={page} menu={openMenu} go={go} back={back} />
+        ) : page.page === 'file' ? (
+          <FilePage key={page.file.project + page.file.path} file={page.file} back={back} />
+        ) : page.page === 'settings' ? (
+          <Settings back={back} connect={connect} />
+        ) : (
+          <Start menu={openMenu} go={go} error={start.error} connect={connect} />
+        )}
+        {sections && !keyboard && <Bar at={at} go={go} />}
+      </div>
+    </Sidebar>
   );
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0-stage-a.26
+
+- The phone app has a sidebar like other chat apps: your conversations, search and settings slide in with the menu button or a swipe. The app opens with a new chat, ready to type, with the agent you used last.
+- A bar at the bottom of the phone app: Chat, Milo and Files. Milo shows his running projects with Pause and Continue, starts new ones and lists the earlier ones.
+- Files on the phone: see the newest files your agents made in all your projects, or go through a project folder by folder. Look at pictures and texts, download any file, open it in another app or share it. Keys, passwords and hidden files stay on your computer.
+- The phone app has a settings page: check for updates and install them, your computer, the lock before approvals, and how much of your plans is used.
+- Delete a conversation from the phone.
+- The phone's list of conversations no longer stays old after connecting.
+- The phone app opens normally without your computer: before you add one, and while it is off or away. Your conversations can still be read, what you write is kept, and one small line says that the computer is not connected, with the reasons behind "Why?".
+- When you write on while a message is being sent, the sent words leave the message box and only the new ones stay.
+
 ## 0.11.0-stage-a.25
 
 - Call agents right in the message box: type @, choose Codex, Claude Code, OpenCode or (in Chat) Cursor, then its account, model and thinking level in a small popup, and write its task. Call up to four in one message. The window "Several agents at once" is gone.

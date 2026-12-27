@@ -1,3 +1,4 @@
+import { withoutSent } from '../../../shared/sentText';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 // Streaming replies render as Markdown too (incomplete fences simply stay open until closed).
 const LiveMarkdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
@@ -555,7 +556,7 @@ export function CliRuntimePanel({
       await control.beforeSend?.();
       const next = await request('cliRuntime.send', { ...input, text: message, ...(attachmentIds.length ? { attachments: attachmentIds } : {}) });
       // Clear only what was sent: you may have typed something new while the request was on its way.
-      setText((now) => (now === message ? '' : now));
+      setText(withoutSent(message));
       if (attachmentIds.length) attachmentsChanged();
       void refresh();
       return next;
@@ -568,7 +569,7 @@ export function CliRuntimePanel({
   });
   /** The agent is at work: this waits for it. */
   async function sendNext(message: string) {
-    if (await next.add(message, workspace?.id, attachmentIds)) setText((now) => (now === message ? '' : now));
+    if (await next.add(message, workspace?.id, attachmentIds)) setText(withoutSent(message));
   }
   const canRun = Boolean(gate?.executionEnabled) && !(state?.mode === 'work' && !gate?.workEnabled) && !signedOut;
   const stop = () => act(() => request('cliRuntime.stop', input));

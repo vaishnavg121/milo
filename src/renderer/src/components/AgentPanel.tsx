@@ -1,3 +1,4 @@
+import { withoutSent } from '../../../shared/sentText';
 import { chatCapable } from '../../../shared/modelOrder';
 import type { ComponentProps } from 'react';
 import type { CodingRuntime } from '../../../shared/antigravity';
@@ -302,7 +303,7 @@ function OpenCodePanel({
           }),
         );
         if (sent) {
-          setPrompt((now) => (now === prompt ? '' : now));
+          setPrompt(withoutSent(prompt));
           attachmentsChanged();
         }
       }
@@ -314,7 +315,7 @@ function OpenCodePanel({
   async function send(text = prompt) {
     // OpenCode is at work: this waits for it.
     if (running && session && matches && text === prompt && text.trim() && !busy) {
-      if (await next.add(text, workspace?.id, attachmentIds)) setPrompt((now) => (now === text ? '' : now));
+      if (await next.add(text, workspace?.id, attachmentIds)) setPrompt(withoutSent(text));
       return;
     }
     if (
@@ -345,7 +346,7 @@ function OpenCodePanel({
     lastPrompt.current = text;
     if (result && text === prompt) {
       // Keep anything typed while the message was being sent.
-      setPrompt((now) => (now === text ? '' : now));
+      setPrompt(withoutSent(text));
       attachmentsChanged();
     }
   }

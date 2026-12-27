@@ -1,8 +1,10 @@
-import { ArrowLeft, PenLine, Pin, PinOff } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { withoutSent } from '../../src/shared/sentText';
+import { FolderOpen, PenLine, Pin, PinOff, SquarePen, Trash2 } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { normalizeToolEvent } from '../../src/shared/agentEvents';
 import type { Message } from '../../src/shared/contracts';
 import type { PhoneAgent, PhoneChat } from '../../src/shared/phone';
+import { pluginRuntimeLabel } from '../../src/shared/plugins';
 import type { CliActivity, CliApproval } from '../../src/shared/runtimes';
 import { ChatScope } from '../../src/renderer/src/chatScope';
 import { AgentEventView } from '../../src/renderer/src/components/AgentEventView';
@@ -22,14 +24,37 @@ import { Sitter } from '../../src/renderer/src/mascot/Sitter';
 import { request, useMilo } from '../../src/renderer/src/state';
 import { useReportWork, type Work } from '../../src/renderer/src/work';
 import { AgentSheet, agentLabel } from './AgentSheet';
+import { MenuButton } from './Bar';
 import { ask, tell, usePlace, useWatch } from './bridge';
-import { confirmOwner } from './Laptop';
+import { HOME, type Page } from './pages';
+import { confirmOwner } from './Settings';
+import { draftOf, Host, LAST_AGENT, RightNow, UpdateButton } from './Start';
 
 const Markdown = lazy(() => import('../../src/renderer/src/components/Markdown').then((m) => ({ default: m.Markdown })));
 const NO_MESSAGES: Message[] = [];
 const MORE = 60;
 
-export function Conversation({ id, open, back }: { id: string; open: (id: string) => void; back: () => void }) {
+/** The first page is there at once; what the computer says about it follows. */
+function empty(id: string): PhoneChat {
+  const runtime = (localStorage.getItem(LAST_AGENT) || 'opencode') as PhoneAgent['runtime'];
+  return {
+    chat: { id, title: '', pinned: false, projectId: null }, kind: 'chat', mode: 'chat', messages: [], earlier: 0, project: null, next: '[]', parent: null,
+    agent: { runtime, name: pluginRuntimeLabel[runtime], ready: false, reason: '', live: false, stopping: false, startedAt: null, model: null, modelName: '', effort: null, models: [], text: '', activity: [], approvals: [], questions: [], contextPercent: null, error: '' },
+  };
+}
+type Props = {
+  id: string;
+  /** The empty conversation of the first page. */
+  start: boolean;
+  open: (id: string) => void;
+  menu: () => void;
+  go: (page: Page) => void;
+  /** Its first message is on the way. */
+  begun: () => void;
+  /** Shows the files of its project. */
+  files: () => void;
+};
+export function Conversation({ id, start, open, menu, go, begun, files }: Props) {
   const { attempt, refresh } = useMilo();
   const auto = useAuto(id);
   const [most, setMost] = useState(MORE);
@@ -37,9 +62,11 @@ export function Conversation({ id, open, back }: { id: string; open: (id: string
   // Asking for older messages starts over; what is on the screen stays until they are there.
   const last = useRef<PhoneChat | null>(null);
   if (value) last.current = value;
-  const chat = value || last.current;
+  const chat = value || last.current || (start ? empty(id) : null);
   const [title, setTitle] = useState<string | null>(null);
-  const milo = auto.open;
+  const [deleting, setDeleting] = useState(false);
+  const milo = auto.open && !start;
+  const away = usePlace().link.at !== 'ready';
   const switchTo = (to: 'chat' | 'work' | 'milo') =>
     void attempt(async () => {
       if (to === 'milo') return auto.show(true);
@@ -53,43 +80,65 @@ export function Conversation({ id, open, back }: { id: string; open: (id: string
       setTitle(null);
       await refresh();
     });
-  const name = chat ? (chat.chat.title === 'Untitled chat' ? 'New chat' : chat.chat.title) : '';
+  const forget = () =>
+    attempt(async () => {
+      setDeleting(false);
+      await confirmOwner('Delete this conversation');
+      await ask('phone.forget', { chatId: id });
+      localStorage.removeItem(draftOf(id));
+      go(HOME);
+      await refresh();
+    });
+  const name = start ? 'Milo' : chat ? (chat.chat.title === 'Untitled chat' ? 'New chat' : chat.chat.title) : '';
   const mode = chat?.mode || 'chat';
   return (
     <ChatScope.Provider value={id}>
     <div className="chat-layout clean-conversation phone-chat">
       <div className="chat-view">
         <header className="phone-top">
-          <IconButton label="Back" onClick={back}><ArrowLeft size={20} aria-hidden="true" /></IconButton>
+          <MenuButton open={menu} />
           <div>
             <h1>{name}</h1>
             <div className="chat-context-line">
               <ProjectChip chatId={id} mode={milo ? 'work' : mode} locked={chat?.parent ? 'This conversation works in its Milo project’s folder.' : undefined} />
             </div>
           </div>
-          {chat && (
+          {start && <Host go={go} />}
+          {!start && <IconButton label="New chat" onClick={() => go(HOME)}><SquarePen size={19} aria-hidden="true" /></IconButton>}
+          {chat && !start && !away && (
             <MoreMenu
               label="Chat actions"
               items={[
                 { label: chat.chat.pinned ? 'Unpin chat' : 'Pin chat', icon: chat.chat.pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />, action: () => void update({ pinned: !chat.chat.pinned }) },
                 { label: 'Rename chat', icon: <PenLine size={16} aria-hidden="true" />, action: () => setTitle(name) },
+                ...(chat.project?.available ? [{ label: 'Files of this project', icon: <FolderOpen size={16} aria-hidden="true" />, action: files }] : []),
+                { label: 'Delete chat', icon: <Trash2 size={16} aria-hidden="true" />, action: () => setDeleting(true) },
               ]}
             />
           )}
         </header>
         <div className="interface-mode" role="group" aria-label="Mode">
-          <Button aria-pressed={!milo && mode === 'chat'} onClick={() => switchTo('chat')}>Chat</Button>
-          <Button aria-pressed={!milo && mode === 'work'} onClick={() => switchTo('work')}>Work</Button>
-          <Button aria-pressed={milo} onClick={() => (chat?.parent ? open(chat.parent) : switchTo('milo'))}>Milo</Button>
+          <Button disabled={away} aria-pressed={!milo && mode === 'chat'} onClick={() => switchTo('chat')}>Chat</Button>
+          <Button disabled={away} aria-pressed={!milo && mode === 'work'} onClick={() => switchTo('work')}>Work</Button>
+          {!start && <Button disabled={away} aria-pressed={milo} onClick={() => (chat?.parent ? open(chat.parent) : switchTo('milo'))}>Milo</Button>}
         </div>
         {!chat ? (
-          <p className="view-loading">{error || 'Opening conversation…'}</p>
+          <p className="view-loading">{error || (away ? 'This conversation opens once your computer answers.' : 'Opening conversation…')}</p>
         ) : milo ? (
           <AutoPanel chatId={id} auto={auto} messages={chat.messages || NO_MESSAGES} openChat={open} reload={async () => {}} />
         ) : (
-          <Talk id={id} chat={chat} more={chat.earlier ? () => setMost(most + MORE) : null} />
+          <Talk id={id} chat={chat} more={chat.earlier ? () => setMost(most + MORE) : null} begun={begun} welcome={start && <><UpdateButton go={go} /><RightNow open={open} /></>} />
         )}
       </div>
+      {deleting && (
+        <Dialog title="Delete chat?" close={() => setDeleting(false)}>
+          <p>“{name}” and its messages are deleted from your computer for good. The files in your project stay, and so does what Milo’s memory learned from it.</p>
+          <div className="dialog-actions">
+            <Button onClick={() => setDeleting(false)}>Keep chat</Button>
+            <Button data-tone="destructive" onClick={() => void forget()}>Delete chat</Button>
+          </div>
+        </Dialog>
+      )}
       {title !== null && (
         <Dialog title="Rename conversation" close={() => setTitle(null)}>
           <form className="dialog-form" onSubmit={(e) => { e.preventDefault(); void update({ title }); }}>
@@ -109,12 +158,14 @@ export function Conversation({ id, open, back }: { id: string; open: (id: string
   );
 }
 
-const draftOf = (id: string) => `milo.draft/${id}`;
-
-function Talk({ id, chat, more }: { id: string; chat: PhoneChat; more: (() => void) | null }) {
+function Talk({ id, chat, more, begun, welcome }: { id: string; chat: PhoneChat; more: (() => void) | null; begun: () => void; /** Under the greeting. */ welcome: ReactNode }) {
   const { agent, mode } = chat;
   const { link } = usePlace();
   const away = link.at !== 'ready';
+  // The files of this message are on the computer.
+  useEffect(() => {
+    if (!away) attachmentsChanged();
+  }, [away]);
   const [text, setText] = useState(() => localStorage.getItem(draftOf(id)) || '');
   const [files, setFiles] = useState<string[]>([]);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -152,11 +203,13 @@ function Talk({ id, chat, more }: { id: string; chat: PhoneChat; more: (() => vo
     if (!value) return;
     if (agent.live) {
       // It waits on the computer, and goes when the agent is done.
-      if (await next.add(value, undefined, files)) setText((now) => (now.trim() === value ? '' : now));
+      if (await next.add(value, undefined, files)) setText(withoutSent(value));
       return;
     }
     setSent({ text: value, after: own });
     setText('');
+    localStorage.setItem(LAST_AGENT, agent.runtime);
+    begun();
     const ok = await act(() => ask('phone.send', { chatId: id, text: value, attachments: files }));
     attachmentsChanged();
     if (ok) return;
@@ -199,6 +252,7 @@ function Talk({ id, chat, more }: { id: string; chat: PhoneChat; more: (() => vo
             <h2>Build with Milo</h2>
             <span className="welcome-runtime">{agent.name} · {mode === 'work' ? 'Work mode' : 'Chat mode'}</span>
             <p>{mode === 'work' ? 'It can change files and run commands in your project, and asks for your approval first.' : 'It reads and answers. Switch to Work to let it change files.'}</p>
+            {welcome}
           </div>
         )}
         {agent.live && <Live agent={agent} />}

@@ -61,33 +61,42 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.25** (code and installer ready; its Windows window tests are not finished).
+Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.26** (installer ready and checked on Windows; the owner has not tested it yet).
 
 | | State |
 | --- | --- |
-| `main` | 0.11.0-stage-a.25, merged on the owner's wish to have everything ready before an account switch, before all window tests had run on Windows. a.24 is merge `ff9668f`. |
+| `main` | 0.11.0-stage-a.26. |
 | Working branch | `claude/project-thread-s4hyun`. New work starts from there, and each finished version is merged into `main`. |
 | a.24 | Done. Installer built and on the owner's PC, not published. Windows: 644 unit tests passed; 46 of 47 desktop tests passed, and the one failure was an outdated test, corrected in `4b2d2b1` and not run again there; packaged tests passed. |
-| a.25 | Complete: agents called with @ and the side-by-side cards (PR 28), this handover (PR 29), the seven fixes from an outside review (PR 30), and a fix for finding the computer again when Windows refuses a UDP port (`7b4875f`). **Installer:** built from `7b4875f`, in `release` on the owner's PC (SHA-256 starts `60BA45C6`), never run by an agent, not published. **Linux, stand-in agents:** type check, all unit tests except the 19 known Windows-only ones, and 61 desktop spec files with only the known Linux-only failures; after `7b4875f` only the phone tests were repeated there. **Windows, `7b4875f`:** type check, builds, 665 of 666 unit tests (1 skipped). **Windows, `bf97d76`:** packaged tests 7 passed, 1 skipped; layout-pass 7 passed; team 2 passed, 1 failed (see below). The other window tests have not run. |
+| a.25 | Complete, replaced by a.26, not published: agents called with @ and the side-by-side cards (PR 28), this handover (PR 29), the seven fixes from an outside review (PR 30), and a fix for finding the computer again when Windows refuses a UDP port (`7b4875f`). Its installer (from `7b4875f`, SHA-256 starts `60BA45C6`) is in `release` on the owner's PC. |
+| a.26 | Complete: the phone app's second round (PR 31, 32), and words written while a message is sent no longer keep the sent text in the box. **Installer:** built from `bef9445`, in `release` on the owner's PC (SHA-256 starts `BA0D63E7`), never run by an agent, not published. Later commits change only the phone app, tests and documents. **Windows, `bef9445`, stand-in agents:** type checks, builds, 673 of 675 unit tests (1 skipped; 1 waited too short a time and is corrected), the file rules for phones, and 26 window spec files: 55 passed, 1 skipped, 1 failed. That one (`phone.spec.ts`) looked for a deleted chat too early; the corrected test passed on Linux only. **Linux:** the phone tests with PR 32. **Not tested:** real agents, a real phone, the installer, an update from an earlier version. |
 | Public download | a.19 is the newest published release, and the README points to it. |
 | Phone app | Built by GitHub Actions. Never published as a release, because the signing key is not set up yet. |
 
+### In progress
+
+Phone app, second round (branch `claude/project-thread-7fp3re`, into the working branch, for a.26). The owner wants it to work like
+the ChatGPT and Claude apps, in Milo's own look: conversations in a slide-out sidebar, a bar at the bottom (Chat, Milo, Files), a
+settings page with the updates, and the files made on the computer to look at and download.
+
+- Built, and tested on Linux with stand-in agents: all of it (FEATURES.md, section 20). Also fixed: right after connecting, the
+  phone asked for the same state twice, was refused, and its list of conversations stayed old (`phoneClient.ts`).
+- Then the owner asked that the app does not look logged out before it is connected. Built and tested on Linux: it opens into its normal
+  screens without the computer and keeps the last conversations to read (`Away.tsx`, `seen.ts`). Phone only; the computer needs nothing new.
+- Open: the new APK on a real phone, with a.26 on the computer. `MiloFiles.java`
+  (saving into Downloads, opening, sharing) has never run on a phone.
+- The owner's Android file is build 36 of the Phone app workflow (from `e27da94`, with PR 31 and 32), signed with a throwaway key: the old app
+  must be removed before it installs. Given to the owner together with the a.26 installer.
+- The owner tests it then and says what else the app needs.
+
 ### What is next
 
-1. **Finish the Windows check of a.25.**
-   - Open failure: "three and four agents side by side" (`tests/desktop/team.spec.ts:277`) expected `"@"` in the message box and
-     found `"Thank you @"`. "Thank you" had been sent, but was in the box again when "Call an agent" was clicked. It passes on
-     Linux. Not known yet whether Milo (a sent draft that comes back) or the test is at fault. Run it again first.
-   - Not run on a.25: project-memory, handoff, sidechat-0105, work-tools, files, daily, chat-layout, composer-stability,
-     send-key, settings-audit, projects-0106, lifecycle, phone, runtime-accounts, picker-accounts, browser-tabs, docking,
-     workspace, cli-runtimes, auto-mode. Run them when nobody uses the PC: they open and close Milo windows.
-   - Fix what fails, and build a new installer only then.
-2. **The owner tests a.25 by hand.** They want to test everything at once. Fix what they find.
-3. **Publish** a.25, or the version that replaces it, only after the owner says it works.
+1. **The owner tests a.26 by hand**, with the phone app. They want to test everything at once. Fix what they find.
+2. **Publish** a.26, or the version that replaces it, only after the owner says it works.
 
 ### Waiting for the owner
 
-- Test a.25 with real agents, both Codex accounts, a real microphone, a real phone and a real GitHub sign-in.
+- Test a.26 with real agents, both Codex accounts, a real microphone, a real phone and a real GitHub sign-in.
 - Add the phone app's signing key as the secret `MILO_PHONE_KEY` ([phone/README.md](phone/README.md)). Without it the
   phone app cannot update itself.
 - Set up the relay on Cloudflare ([relay/README.md](relay/README.md)). Without it the phone works in the same network only.

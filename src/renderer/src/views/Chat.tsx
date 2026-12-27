@@ -1,3 +1,4 @@
+import { withoutSent } from '../../../shared/sentText';
 import { useEffect, useState, useRef } from 'react';
 import { ArrowLeft, AtSign, BookMarked, Copy, Download, Folder, Globe, LayoutDashboard, ListChecks, MessagesSquare, MoreHorizontal, NotebookPen, PenLine, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useWork } from '../work';
@@ -210,7 +211,7 @@ export function ChatView({
     try {
       await request('message.save', { chatId: id, content: text, attachments: attachmentIds });
       setDetail(await request('chat.get', { id }));
-      setText((now) => (now === text ? '' : now));
+      setText(withoutSent(text));
       attachmentsChanged();
       await refresh();
     } catch (e) {
@@ -239,7 +240,7 @@ export function ChatView({
       calls.sent();
       // Everyone who works now stands beside the others, also after the user had gone back to the conversation.
       setSplit(tasks.length > 1 || together ? true : null);
-      setText((now) => (now === message ? '' : now));
+      setText(withoutSent(message));
       attachmentsChanged();
     }
     setStarting(false);

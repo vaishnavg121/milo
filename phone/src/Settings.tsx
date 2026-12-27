@@ -1,8 +1,10 @@
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { PlanUsage } from '../../src/renderer/src/components/HomeWidgets';
 import { SettingsRow } from '../../src/renderer/src/components/SettingsControls';
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
 import { useMilo } from '../../src/renderer/src/state';
+import { ConnectButton } from './Away';
 import { leave, retry, usePlace } from './bridge';
 import { RELEASES } from './release';
 import { install, look, update, useUpdate, type PhoneUpdate } from './update';
@@ -14,10 +16,10 @@ export async function confirmOwner(reason: string) {
   if (localStorage.getItem(LOCK) === 'on') await itsYou(reason);
 }
 
-/** The computer this phone belongs to, and how it is reached. */
-export function Laptop({ back }: { back: () => void }) {
+/** The app itself, the computer it belongs to, and how both are used. */
+export function Settings({ back, connect }: { back: () => void; connect: () => void }) {
   const { host, link } = usePlace();
-  const { attempt } = useMilo();
+  const { attempt, info } = useMilo();
   const [lock, setLock] = useState(() => localStorage.getItem(LOCK) === 'on');
   const [can, setCan] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -27,17 +29,25 @@ export function Laptop({ back }: { back: () => void }) {
     <div className="phone-page">
       <header className="phone-top">
         <IconButton label="Back" onClick={back}><ArrowLeft size={20} aria-hidden="true" /></IconButton>
-        <h1>Your computer</h1>
+        <h1>Settings</h1>
       </header>
       <main className="phone-scroll settings-content">
+        <Updates />
         <section className="control-group">
-          <div className="control-card">
-            <SettingsRow title={host?.name || ''} description={ready ? (link.way === 'near' ? 'Connected over your own network' : 'Connected over the internet') : 'Not reachable right now'}>
+          <h2>Your computer</h2>
+          {!host && <ConnectButton connect={connect} />}
+          {host && <div className="control-card">
+            <SettingsRow title={host?.name || ''} description={ready ? `${link.way === 'near' ? 'Connected over your own network' : 'Connected over the internet'}${info?.version ? `, with Milo ${info.version}` : ''}` : 'Not reachable right now'}>
               {!ready && <Button onClick={retry}>Try again</Button>}
             </SettingsRow>
             <SettingsRow title="Away from home" description={host?.relay ? 'Works over the internet, through a relay that cannot read your messages.' : 'Works on the same network only, until a relay is set in Settings > Phone on your computer.'}>{null}</SettingsRow>
-            {can && (
-              <SettingsRow title="Ask before I approve" description="Your fingerprint, face or PIN before an agent may do what it asks for.">
+          </div>}
+        </section>
+        {can && (
+          <section className="control-group">
+            <h2>Safety</h2>
+            <div className="control-card">
+              <SettingsRow title="Ask before I approve" description="Your fingerprint, face or PIN before an agent may do what it asks for, and before a chat is deleted.">
                 <input
                   type="checkbox" role="switch" aria-label="Ask before I approve" checked={lock}
                   onChange={(e) => {
@@ -51,16 +61,23 @@ export function Laptop({ back }: { back: () => void }) {
                   }}
                 />
               </SettingsRow>
-            )}
-          </div>
-          <Updates />
-          <p className="group-description">Milo here has the colours and fonts of your computer. Sign-ins, keys, settings and new folders stay there.</p>
+            </div>
+          </section>
+        )}
+        {ready && (
+          <section className="control-group">
+            <h2>Plan usage</h2>
+            <div className="control-card phone-usage"><PlanUsage /></div>
+          </section>
+        )}
+        {host && <section className="control-group">
+          <p className="group-description">Milo here has the colours and fonts of your computer. Sign-ins, keys, agents’ permissions and new folders are set there.</p>
           <Button data-tone="destructive" onClick={() => setLeaving(true)}>Disconnect this phone</Button>
-        </section>
+        </section>}
       </main>
       {leaving && (
         <Dialog title="Disconnect this phone?" close={() => setLeaving(false)}>
-          <p>Your conversations stay on your computer. To come back, scan a new code there. You can also remove this phone from the list in Settings &gt; Phone.</p>
+          <p>Your conversations stay on your computer, and nothing of them stays on this phone. To come back, scan a new code there. You can also remove this phone from the list in Settings &gt; Phone.</p>
           <div className="dialog-actions">
             <Button onClick={() => setLeaving(false)}>Cancel</Button>
             <Button data-tone="destructive" onClick={() => void leave()}>Disconnect</Button>
@@ -86,14 +103,17 @@ function Updates() {
   // Not the installed app.
   if (!u.build) return null;
   return (
-    <div className="control-card">
+    <section className="control-group">
+      <h2>Updates</h2>
+      <div className="control-card">
       <SettingsRow title="Milo on this phone" description={words(u)}>
-        {u.state === 'none' && <Button disabled={u.looking} onClick={() => void look(true)}>Look for updates</Button>}
+        {u.state === 'none' && <Button disabled={u.looking} onClick={() => void look(true)}>Check for updates</Button>}
         {u.state === 'found' && <Button variant="primary" onClick={() => void update()}>Update ({mb(u.release!.bytes)} MB)</Button>}
         {u.state === 'ready' && <Button variant="primary" onClick={() => void install()}>Install</Button>}
         {u.state === 'other' && <Button onClick={() => void window.open(`${RELEASES}/tag/phone-v${u.release!.version}`, '_blank')}>Open downloads page</Button>}
       </SettingsRow>
       {u.error && <p className="inline-error" role="alert">{u.error}</p>}
-    </div>
+      </div>
+    </section>
   );
 }

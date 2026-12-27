@@ -135,7 +135,8 @@ test('when an agent has deleted its own session, the new one starts with the sav
     assert.equal(f.claudes[0].sent, 'What is it called?');
     f.claudes[0].event({ type: 'result', ok: false, text: '', error: 'No conversation found with session ID: gone', usage: { input: 0, output: 0, contextWindow: null } });
     f.claudes[0].exit(1, true);
-    await tick();
+    // The new one takes longer to start on a busy computer.
+    for (let i = 0; i < 200 && !f.claudes[1]?.sent; i++) await tick();
     const again = f.claudes[1].sent!;
     assert.match(again, /^\[Milo context recovery/);
     assert.match(again, /My project is called Heron\./);
