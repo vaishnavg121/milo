@@ -834,6 +834,7 @@ async function dispatch(operation: Operation, input: any) {
       case 'jev.configure': return jev.configure(input.provider, input.model);
       case 'jev.saveKey': return jev.saveKey(input.key);
       case 'jev.removeKey': return jev.removeKey();
+      case 'jev.picker': return jev.choose(input.picker);
       case 'jev.test': return jev.test();
       case 'jev.evaluate': return jev.evaluate(input);
       case 'jev.cancel': return jev.cancel(input.requestId);
@@ -1543,6 +1544,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.models': return auto.models(input.chatId, input.stepId);
     case 'auto.model': return auto.model(input.chatId, input.stepId, { ...input, route: input.route as CliRoute });
     case 'auto.login': return auto.login(input.chatId, input.loginId, input.action, input.values);
+    case 'auto.picker': return auto.picker(input.chatId, input.picker);
     case 'auto.budget': return auto.budget(input.chatId, input.budget);
     case 'auto.stop': return auto.stop(input.chatId);
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
@@ -2183,7 +2185,8 @@ if (ownInstance)
         skills,
         cli: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
-        jev: () => (jev.status().keyPresent ? (input) => jev.evaluate(input) : null),
+        jev: () => (jev.status().picker === 'jev' ? (input) => jev.evaluate(input) : null),
+        picker: { hasKey: () => jev.status().keyPresent, choose: (picker) => jev.choose(picker) },
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
         look: lookAtPage,
         learned: (run) => memory.learnAuto(run),

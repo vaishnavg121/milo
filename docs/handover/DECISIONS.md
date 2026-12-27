@@ -35,7 +35,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - An account is never switched automatically. The user may choose another one at any time. No paid use without a yes. API
   keys are never asked for in a chat.
 - Milo must work with **every new version** of an agent, without waiting for a new Milo.
-- People without Jev must be able to use everything.
+- People without Jev must be able to use everything. The user chooses who picks the agents, Jev or Milo, and without a saved key
+  it is Milo (2026-12-27).
 
 ## Usage
 
@@ -108,6 +109,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Topic | Choice |
 | --- | --- |
 | Milo mode | 15% of a week per service, two last-resort turns, one polish round, 3 agents at once; npm installs off |
+| Milo mode | With a saved Jev key, Jev picks the agents until the user chooses Milo. One choice for all projects, not one for each |
 | Chat and Work | up to 4 agents called with @; "@Codex-2" for a second one; no freely overlapping windows |
 | Skills | a yes for each new skill, at least 100 installs or 50 stars, grade B or better, 2 per step, 3 per conversation, online scripts off, no search in Quick or Chat |
 | Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user; pinned lines at most 8,000 characters for a project and 4,000 in the main notebook; deleting a conversation keeps its memory lines unless the box is ticked |

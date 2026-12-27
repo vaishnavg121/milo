@@ -274,6 +274,7 @@ export const schemas = {
   'jev.configure': z.strictObject({ provider: z.enum(['typesafe', 'vercel-gateway']), model: z.string().regex(/^[\w./-]{1,80}$/) }),
   'jev.saveKey': z.strictObject({ key: z.string().trim().min(16).max(512) }),
   'jev.removeKey': z.undefined(),
+  'jev.picker': z.strictObject({ picker: z.enum(['jev', 'milo']) }),
   'jev.test': z.undefined(),
   'jev.evaluate': z.strictObject({
     requestId: id,
@@ -795,6 +796,7 @@ export const schemas = {
   'auto.models': z.strictObject({ chatId: id, stepId: id.nullable() }),
   'auto.model': z.strictObject({ chatId: id, stepId: id.nullable(), runtime: z.enum(['codex', 'claude-code', 'opencode']), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.'), model: z.string().min(1).max(200), effort: z.string().max(40).nullable() }),
   'auto.login': z.strictObject({ chatId: id, loginId: id, action: z.enum(['open', 'done', 'skip']), values: z.record(z.string().regex(/^[A-Z][A-Z0-9_]{1,60}$/), z.string().max(4000)).optional() }),
+  'auto.picker': z.strictObject({ chatId: id, picker: z.enum(['jev', 'milo']) }),
   'auto.budget': z.strictObject({ chatId: id, budget: z.union([z.number().int().min(0).max(100), z.literal('free')]) }),
   'auto.stop': z.strictObject({ chatId: id }),
   'auto.account': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code']), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').nullable() }),

@@ -226,7 +226,8 @@ test('Auto Mode: a statement becomes a tested prototype, with pause, feedback an
     await expect(side).toBeVisible();
     await expect.poll(offCentre).toBeLessThan(3);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
-    await expect(side.getByText(/Milo picks the primary agent/)).toBeVisible();
+    await expect(side.getByLabel('Who picks the agents')).toHaveValue('milo');
+    if (shots) await side.locator('.auto-agents').screenshot({ path: path.join(shots, 'auto-agents.png') });
     await expect(side.locator('.auto-steps').getByText('Tip calculation', { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(side.getByText(/Failed:/).first()).toBeVisible({ timeout: 20_000 });
     await shot(page, 'auto-working');

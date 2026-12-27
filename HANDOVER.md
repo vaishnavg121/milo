@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.26** (installer ready and checked on Windows; the owner has not tested it yet).
+Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.27** (started, no installer yet). The newest installer is a.26: checked on Windows, not tested by the owner yet.
 
 | | State |
 | --- | --- |
@@ -70,6 +70,7 @@ Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.26** (inst
 | a.24 | Done. Installer built and on the owner's PC, not published. Windows: 644 unit tests passed; 46 of 47 desktop tests passed, and the one failure was an outdated test, corrected in `4b2d2b1` and not run again there; packaged tests passed. |
 | a.25 | Complete, replaced by a.26, not published: agents called with @ and the side-by-side cards (PR 28), this handover (PR 29), the seven fixes from an outside review (PR 30), and a fix for finding the computer again when Windows refuses a UDP port (`7b4875f`). Its installer (from `7b4875f`, SHA-256 starts `60BA45C6`) is in `release` on the owner's PC. |
 | a.26 | Complete: the phone app's second round (PR 31, 32), and words written while a message is sent no longer keep the sent text in the box. **Installer:** built from `bef9445`, in `release` on the owner's PC (SHA-256 starts `BA0D63E7`), never run by an agent, not published. Later commits change only the phone app, tests and documents. **Windows, `bef9445`, stand-in agents:** type checks, builds, 673 of 675 unit tests (1 skipped; 1 waited too short a time and is corrected), the file rules for phones, and 26 window spec files: 55 passed, 1 skipped, 1 failed. That one (`phone.spec.ts`) looked for a deleted chat too early; the corrected test passed on Linux only. **Linux:** the phone tests with PR 32. **Not tested:** real agents, a real phone, the installer, an update from an earlier version. |
+| a.27 | Started: the user chooses who picks the agents in Milo mode, Jev or Milo (branch `claude/project-thread-44tji8`). Tested on Linux with stand-in agents and a key that cannot be used; not tested on Windows, with a real Jev key or on a phone. |
 | Public download | a.19 is the newest published release, and the README points to it. |
 | Phone app | Built by GitHub Actions. Never published as a release, because the signing key is not set up yet. |
 

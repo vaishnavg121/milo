@@ -205,7 +205,7 @@ const CHOOSE: Record<AutoTask['role'], string> = {
 export type Evaluate = (input: { requestId: string; state: string; questions: JevQuestions; decisionType: string }) => Promise<JevResult>;
 
 export class AutoRouter {
-  /** `evaluate` is null when there is no Jev key. */
+  /** `evaluate` is null without a Jev key, and when the user chose that Milo picks. Asked before each choice. */
   constructor(private evaluate: () => Evaluate | null) {}
 
   async pick(task: AutoTask, offered: AutoCandidate[]): Promise<AutoPick> {
