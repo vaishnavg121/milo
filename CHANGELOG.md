@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0-stage-a.24
+
+- A popup tells you when a new Milo is out. It stands in the sidebar, downloads the update after one click, shows how far it is, and then offers "Restart now". Put it away with "Later" or the cross and a small button stays. When Milo is in the background, Windows shows a notification instead.
+- Check for updates yourself: in the menu of Milo's icon by the clock, or under Settings > General > Updates, where all of it is now. Milo also looks again when you come back to it after an hour.
+
 ## 0.11.0-stage-a.23
 
 - Milo updates itself. When a newer version is on the downloads page, "Update Milo" appears at the bottom of the sidebar. Milo downloads it while you work, compares it with its checksum, and after "Restart and update" it closes, installs and opens again. It asks first when agents are working or files are not saved. Nothing is downloaded or installed without your click, and you can switch the looking off under Settings > Advanced.

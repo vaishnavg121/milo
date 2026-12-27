@@ -8,6 +8,7 @@ export class Background {
     private deps: {
       icon: string;
       open: (chatId?: string, auto?: boolean) => void;
+      updates: () => void;
       quit: () => void;
       atWork: () => AtWork[];
     },
@@ -51,6 +52,7 @@ export class Background {
       { label: workLine(all), enabled: false },
       ...all.slice(0, 8).map((a) => ({ label: `${a.who}: ${a.title.slice(0, 60)}`.replaceAll('&', '&&'), click: () => this.deps.open(a.chatId, a.auto) })),
       { type: 'separator' },
+      { label: 'Check for updates', click: () => this.deps.updates() },
       { label: 'Quit Milo', click: () => this.deps.quit() },
     ];
   }

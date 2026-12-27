@@ -7,6 +7,7 @@ import { ErrorBoundary, Brand, Button } from './components/ui';
 import { Shell, TitleBar } from './components/Shell';
 import { ProjectDialog, type ProjectDraft } from './components/ProjectDialog';
 import { AutoPopups } from './components/AutoPopups';
+import { UPDATE_SETTINGS } from './components/MiloUpdate';
 import { SearchDialog } from './components/SearchDialog';
 import { ChatView } from './views/Chat';
 import { Library } from './views/Library';
@@ -44,6 +45,7 @@ function Desktop() {
   useEffect(
     () =>
       window.milo?.onPush((p) => {
+        if (p.type === 'updates') window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: UPDATE_SETTINGS }));
         if (p.type !== 'open') return;
         if (p.auto) void request('auto.open', { chatId: p.chatId, open: true }).catch(() => {});
         setRoute({ page: 'chat', id: p.chatId });
