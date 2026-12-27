@@ -1,6 +1,6 @@
 # Changelog
 
-## After 0.11.0-stage-a.24
+## 0.11.0-stage-a.25
 
 - Call agents right in the message box: type @, choose Codex, Claude Code, OpenCode or (in Chat) Cursor, then its account, model and thinking level in a small popup, and write its task. Call up to four in one message. The window "Several agents at once" is gone.
 - Agents called together stand side by side, each in a card with its live output, its changed files, "Add to project" and a line to answer it. "Conversation" brings the chat back.
