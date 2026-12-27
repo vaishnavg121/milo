@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from '../desktop/helpers';
 import { fakeCliEnvironment, installFakeClis } from './fakeCli';
-import { pickAgent } from './choices';
+import { closePicker, pickAgent } from './choices';
 
 /**
  * Codex and Claude Code through Milo's real main process, IPC, approval server, PTY terminals
@@ -71,6 +71,7 @@ export async function cliRuntimeJourney(
   await cliPicker.getByRole('option', { name: /Stub Model/ }).click();
   await cliPicker.getByRole('option', { name: 'High', exact: true }).click();
   await expect(chip).toHaveText('Codex · Stub Model · High');
+  await closePicker(cliPicker);
   await page.getByRole('button', { name: 'Work', exact: true }).click();
   const draft = page.getByLabel('Codex draft message');
   await draft.fill('Please edit calc.py to add an add function.');

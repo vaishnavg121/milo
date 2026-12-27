@@ -533,20 +533,24 @@ function OpenCodePanel({
               ? `This conversation’s OpenCode session belongs to ${elsewhere.name}, which is not the folder open in Tools.`
               : "Open the original workspace and resume this chat's original OpenCode session. A new session will not be substituted."}
           </p>
-          {elsewhere ? (
-            <Button disabled={busy} onClick={openProject}>
-              Open {elsewhere.name} and resume
-            </Button>
-          ) : (
-            <Button
-              disabled={!workspace || busy}
-              onClick={() =>
-                void run(() => request('agent.resume', { workspaceId: workspace!.id, id: mapped }))
-              }
-            >
-              Resume this session
-            </Button>
-          )}
+          <div className="agent-resume-actions">
+            {elsewhere ? (
+              <Button disabled={busy} onClick={openProject}>
+                Open {elsewhere.name} and resume
+              </Button>
+            ) : (
+              <Button
+                disabled={!workspace || busy}
+                onClick={() =>
+                  void run(() => request('agent.resume', { workspaceId: workspace!.id, id: mapped }))
+                }
+              >
+                Resume this session
+              </Button>
+            )}
+            {/* There is no message box yet to hold the project. */}
+            <ProjectInComposer />
+          </div>
         </div>
       )}
       {chatId && ((mapped && !matches) || showSetup) && (

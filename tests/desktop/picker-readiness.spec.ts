@@ -59,7 +59,9 @@ test('picker readiness: per-model dots from the account registry, ready vs answe
     await page.screenshot({ path: `${out}/after-answer.png` });
 
     // OpenCode providers connect from the picker (OpenCode's own sign-in window; Milo never sees keys).
-    await pickAgent(picker, 'OpenCode');
+    await pickAgent(picker, 'OpenCode', true);
+    await picker.getByRole('button', { name: 'Continue', exact: true }).click();
+    await openCliModelPicker(page.getByRole('button', { name: 'Choose OpenCode model', exact: true }));
     const footer = picker.getByRole('button', { name: 'Connect a provider', exact: true });
     if (await footer.isVisible().catch(() => false)) {
       await footer.click();
@@ -75,9 +77,11 @@ test('picker readiness: per-model dots from the account registry, ready vs answe
   ({ app, page } = await setup());
   try {
     await page.getByRole('button', { name: /Say hello/ }).first().click();
-    const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
-    await chip.click();
-    const picker = page.getByRole('dialog', { name: 'Choose model' });
+    // The conversation is with OpenCode now: back to Codex.
+    const picker = await openCliModelPicker(page.getByRole('button', { name: 'Choose OpenCode model', exact: true }));
+    await pickAgent(picker, 'Codex', true);
+    await picker.getByRole('button', { name: 'Continue', exact: true }).click();
+    await openCliModelPicker(page.getByRole('button', { name: 'Choose Codex model', exact: true }));
     await expect(picker.getByRole('option', { name: /Stub Model/ }).first().locator('.ready-dot')).toHaveAttribute('data-level', 'verified', { timeout: 30000 });
     await expect(picker).not.toContainText('Connect Codex');
   } finally {
