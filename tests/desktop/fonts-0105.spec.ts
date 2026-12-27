@@ -12,6 +12,7 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { openPage } from '../support/ui';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { pickAgent } from '../support/choices';
 
 const out = 'artifacts/v0.10.5-verification/fonts';
 const comicInstalled = existsSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'Fonts', 'comic.ttf'));
@@ -189,7 +190,7 @@ test('fonts render for real: Comic Sans MS, bundled and downloaded fonts, six in
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: /New chat/ }).click();
     await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(picker, 'Codex');
     const option = picker.getByRole('option', { name: /Stub Model/ }).first();
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true }).first();
     for (let i = 0; i < 60 && !(await option.isVisible().catch(() => false)); i++) {

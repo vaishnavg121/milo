@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
-import { openCliModelPicker } from '../support/choices';
+import { openCliModelPicker, pickAgent } from '../support/choices';
 import { openPage } from '../support/ui';
 
 const out = 'evidence/local/082/picker-accounts';
@@ -51,7 +51,7 @@ async function toCodex(page: Page) {
   await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().waitFor({ timeout: 20000 });
   if (await codex.isVisible().catch(() => false)) return codex;
   await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Choose model', exact: true }).getByRole('button', { name: 'Codex', exact: true }).click();
+  await pickAgent(page.getByRole('dialog', { name: 'Choose model', exact: true }), 'Codex');
   return codex;
 }
 
@@ -90,7 +90,7 @@ test('model picker: loading, error and Retry, favorites, recents, search across 
     await chip.click();
     await picker.getByRole('button', { name: 'Favorite Stub Model', exact: true }).click();
     await picker.getByRole('button', { name: 'Favorites', exact: true }).click();
-    await expect(picker.getByRole('option')).toHaveCount(1);
+    await expect(picker.locator('.quick-model-list').getByRole('option')).toHaveCount(1);
     await picker.getByRole('button', { name: 'Recent', exact: true }).click();
     await expect(picker.getByRole('option', { name: /Stub Fast/ })).toBeVisible();
     await picker.getByRole('button', { name: 'Available', exact: true }).click();

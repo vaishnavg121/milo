@@ -99,6 +99,8 @@ import { NextMessages } from './nextMessages';
 import { Background } from './background';
 import type { Push } from '../shared/push';
 import { HubService } from './hubService';
+import { GitHubService } from './githubService';
+import type { GitHubTarget } from '../shared/github';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
@@ -270,6 +272,7 @@ async function quitMilo() {
   app.quit();
 }
 let hub: HubService;
+let github: GitHubService;
 let fontLibrary: FontLibrary;
 let plugins: PluginService;
 let conversationProjects: ConversationProjects;
@@ -611,6 +614,20 @@ async function sendWaiting(chatId: string, message: { text: string; workspaceId?
   const workspaceId = open.recent.some((w) => w.id === message.workspaceId) ? message.workspaceId : open.activeId || undefined;
   if (SideChatService.isSide(repository, chatId)) await sideChats.prepare(chatId, sideWorkspace(chatId));
   await dispatch('cliRuntime.send', { runtime, chatId, workspaceId, text: message.text, attachments: message.attachments });
+}
+/** The folder a request about Git is for: a conversation's own project, or the folder open in the tools. */
+function githubFolder(target: GitHubTarget, writes = false) {
+  const project = target.chatId ? conversationProjects.get(target.chatId) : null;
+  if (project && project.kind !== 'folder') throw Error('This conversation has no project. Choose one first.');
+  if (project && !project.available) throw Error(project.error);
+  const root = project ? project.path : workspace.root(target.workspaceId || '');
+  // A half-finished change of an agent is not what the user wants to save.
+  const milo = writes && repository.setting<string[]>('auto.runs', []).some((id) => {
+    const p = auto.run(id)?.status === 'working' ? conversationProjects.get(id) : null;
+    return p?.kind === 'folder' && p.path.toLowerCase() === root.toLowerCase();
+  });
+  if (milo || (writes && leases.holder(ProjectIntelService.key(root)))) throw Error('An agent is working in this project. Wait until it is done, or stop it first.');
+  return root;
 }
 async function dispatch(operation: Operation, input: any) {
   if (['agent.prompt', 'cliRuntime.send', 'message.save', 'auto.start', 'auto.say', 'team.start', 'next.add'].includes(operation)) attachments.ready();
@@ -1291,6 +1308,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'voice.remove':
       await voice.remove();
       return voice.model.view();
+    case 'voice.warm': return voice.warm();
     case 'voice.start': return voice.start();
     case 'voice.audio': return voice.audio(input.id, input.pcm, input.cut);
     case 'voice.stop': return voice.stop(input.id);
@@ -1416,6 +1434,17 @@ async function dispatch(operation: Operation, input: any) {
       terminals.closeAll();
       return true;
     }
+    case 'github.account': return github.account();
+    case 'github.signIn': return github.signIn(input.token);
+    case 'github.signOut': return github.signOut();
+    case 'github.repos': return github.repos(input.page);
+    case 'github.repo': return github.repository(input.repo);
+    case 'github.list': return github.list(input.repo, input.part, input.page, input);
+    case 'github.item': return github.item(input.repo, input.part, input.id);
+    case 'github.project': return github.project(githubFolder(input));
+    case 'github.save': return github.save(githubFolder(input, true), input.message);
+    case 'github.publish': return github.publish(githubFolder(input, true), input);
+    case 'github.push': return github.push(githubFolder(input), input.anyway);
     case 'hub.switchBranch': {
       // The conversation's own project (v0.10.6); without a conversation, the folder open in the tools.
       const scope = input.chatId ? hub.scope(input.chatId) : null;
@@ -1888,6 +1917,7 @@ if (ownInstance)
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
         look: lookAtPage,
         learned: (run) => memory.learnAuto(run),
+        github: (root, visibility) => github.finished(root, visibility),
         aboutUser: (chatId, by, lines) => memory.user.propose(chatId, by, lines),
         tryouts: join(app.getPath('userData'), 'model-tests'),
         places: join(app.getPath('userData'), 'auto-work'),
@@ -1949,6 +1979,12 @@ if (ownInstance)
         bundledRoot: app.isPackaged ? join(process.resourcesPath, 'fonts') : join(app.getAppPath(), 'build', 'fonts'),
         fetch: (url, init) => net.fetch(url, init),
         system: async () => (await installedFonts()).fonts,
+      });
+      github = new GitHubService(repository, {
+        fetch: (url, init) => net.fetch(url, init),
+        secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'github')),
+        // Tests bring a stand-in for GitHub and never reach the real one.
+        ...(process.env.MILO_TEST_DATA ? { api: process.env.MILO_TEST_GITHUB || 'http://127.0.0.1:9', web: process.env.MILO_TEST_GITHUB_FILES || 'file:///nowhere' } : {}),
       });
       hub = new HubService(repository, {
         workspace: () => {

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { openPage } from '../support/ui';
+import { pickAgent } from '../support/choices';
 
 const out = 'artifacts/v0.10.3-verification';
 
@@ -50,7 +51,7 @@ async function setup(name: string) {
 async function codexWork(page: Page) {
   await page.getByRole('button', { name: /^Choose (OpenCode|Codex|Claude Code) model$/ }).first().click();
   const picker = page.getByRole('dialog', { name: 'Choose model' });
-  await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+  await pickAgent(picker, 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
   const option = picker.getByRole('option', { name: /Stub Model/ }).first();
   // Choosing a runtime may close the picker (with an exit animation): reopen it once it has settled.
@@ -151,7 +152,7 @@ test('telemetry and handoff: a verified Codex turn and a delivered handoff with 
     // Handoff to Claude Code: the review shows the project profile (facts, marked as data).
     await page.getByRole('button', { name: 'Choose Codex model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Claude Code', exact: true }).click();
+    await pickAgent(picker, 'Claude Code', true);
     const handoff = picker.getByRole('region', { name: 'Continue with Claude Code' });
     await handoff.getByRole('button', { name: 'Review context', exact: true }).click({ timeout: 20000 });
     const context = handoff.getByLabel('Context for Claude Code');

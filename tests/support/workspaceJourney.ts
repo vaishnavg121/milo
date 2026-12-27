@@ -29,6 +29,11 @@ export async function workspaceJourney(app: ElectronApplication, root: string, e
   await page.keyboard.press('Control+End');
   await page.keyboard.type('\n// Local buffer retained');
   await expect(page.getByRole('tab', { name: /first.ts/ })).toContainText('●');
+  // Closing usually only hides Milo (background.spec.ts). Without that, it asks first.
+  await page.evaluate(async () => {
+    const r = await (window as any).milo.invoke('preferences.update', { keepRunning: false });
+    if (!r.ok) throw Error(r.error);
+  });
   await page.getByRole('button', { name: 'Close window', exact: true }).click();
   expect(await app.evaluate(() => (globalThis as any).lastWorkspaceDialog)).toBe(
     'Close workspace?',

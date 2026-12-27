@@ -71,6 +71,8 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
       'evidence/local/072/packaged-identity.json',
       JSON.stringify(identity, null, 2) + '\n',
     );
+    // Closing usually only hides Milo (background.spec.ts); here it has to end.
+    await page.evaluate(() => (window as any).milo.invoke('preferences.update', { keepRunning: false }));
     const closing = app.waitForEvent('close');
     await page.getByRole('button', { name: 'Close window', exact: true }).click();
     await closing;

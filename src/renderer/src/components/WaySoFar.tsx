@@ -21,7 +21,7 @@ export function Trail({ run }: { run: AutoRun }) {
     <ol className="trail" aria-label="Steps of the project">
       {trailOf(run).map(({ part, state }) => (
         <li key={part} title={NOW[part]} className={`is-${state}`} aria-current={state === 'now' ? 'step' : undefined}>
-          {state === 'done' && <Check size={13} aria-hidden="true" />}
+          <i className="trail-dot" aria-hidden="true" />
           <span className="trail-word">{NOW[part]}{state === 'done' && <span className="sr-only">, done</span>}</span>
         </li>
       ))}

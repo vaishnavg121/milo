@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 export function ComposerPopover({
   anchor,
@@ -44,18 +44,34 @@ export function ComposerPopover({
       if (document.querySelector('dialog[open]')) return;
       if (!panel.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) close();
     };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && e.target === document.body && !document.querySelector('dialog[open]')) close();
+    };
     document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
     panel.current?.focus();
     return () => {
       resize.disconnect();
       document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', escape);
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
       if (anchor.isConnected) anchor.focus({ preventScroll: true });
     };
   }, [anchor]);
+  // A choice can disable or remove the button that had the focus. The keys stay here: on the levels of the model that
+  // was just chosen, or on the window itself.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement !== document.body || document.querySelector('dialog[open]')) return;
+      const level = panel.current?.querySelector<HTMLButtonElement>('.thinking-levels [aria-selected="true"]');
+      // Disabled while the choice is saved: the next drawing comes back here.
+      if (!level?.disabled) (level || panel.current)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  });
   return createPortal(
     <div
       ref={panel}

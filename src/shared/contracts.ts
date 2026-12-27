@@ -16,6 +16,7 @@ import type { VoiceOperations } from './voice';
 import type { HubOperations } from './hub';
 import type { NextOperations } from './nextMessages';
 import type { Push } from './push';
+import type { GitHubOperations } from './github';
 import type { FontLibraryOperations } from './fontLibrary';
 import type { PluginOperations } from './plugins';
 import type { ConversationProjectOperations } from './conversationProject';
@@ -93,6 +94,8 @@ export type Preferences = {
   /** v0.11.0: how often every agent stops for approval in Work mode. */
   approvalLevel?: import('./approvalLevels').ApprovalLevel;
   chatHistoryCollapsed?: boolean;
+  /** The pixel landscape behind Milo mode; without a choice it is `subtle`. */
+  miloScene?: 'off' | 'subtle' | 'full';
   themeStudio?: ThemeStudio;
   workspaceLayout?: WorkspaceLayout;
   workspaceTools?: { editorFontSize: number; terminalFontSize: number; wordWrap: boolean };
@@ -153,7 +156,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, FreeOperations, SkillOperations, VoiceOperations, NextOperations, HubOperations, PluginOperations, ConversationProjectOperations {
+  extends RecoveryOperations, NextOperations, GitHubOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, FreeOperations, SkillOperations, VoiceOperations, HubOperations, PluginOperations, ConversationProjectOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };
