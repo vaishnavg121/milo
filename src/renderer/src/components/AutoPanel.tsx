@@ -286,10 +286,12 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         )}
         {!run && <IconButton label="Project settings" onClick={() => setAsking(true)}><SlidersHorizontal size={16} aria-hidden="true" /></IconButton>}
         {run && !run.awaiting && <small className="auto-hint">{active && early ? 'Milo hears it with his next answer.' : active ? 'The primary agent answers. The team keeps working.' : run.status === 'paused' ? 'The primary agent answers. Changes wait until you continue.' : needs ? 'Sending starts the work again.' : 'The primary agent answers. Work starts only when you ask for a change.'}</small>}
-        <VoiceButton />
-        <Button variant="primary" disabled={busy || !text.trim()}>
-          {run ? 'Send' : 'Start'}
-        </Button>
+        <div className="composer-end">
+          <VoiceButton />
+          <Button variant="primary" disabled={busy || !text.trim()}>
+            {run ? 'Send' : 'Start'}
+          </Button>
+        </div>
       </div>
     </form>
   );

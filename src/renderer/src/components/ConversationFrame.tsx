@@ -157,7 +157,8 @@ export function ComposerAction({
   /** While the agent works: whether what is written can wait for it. */
   next?: boolean;
 }) {
-  return <><VoiceButton />{live && next !== undefined && (
+  // One group, so that a second row never holds Send without its microphone.
+  return <div className="composer-end"><VoiceButton />{live && next !== undefined && (
     <Button type="submit" className="composer-next" disabled={!next} aria-label="Send when the agent is done" title="Send when the agent is done">
       <ListPlus size={18} aria-hidden="true" />
     </Button>
@@ -171,7 +172,7 @@ export function ComposerAction({
       <ArrowUp size={12} aria-hidden="true" />
       <span>{label}</span>
     </Button>
-  )}</>;
+  )}</div>;
 }
 
 /**

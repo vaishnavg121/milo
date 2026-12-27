@@ -171,7 +171,7 @@
 }
 
 /* Send and Stop: one footprint. */
-.composer-bottom > .button.composer-action,
+.composer-bottom .button.composer-action,
 .button.composer-action {
   flex: 0 0 auto;
   width: 7.25em;
@@ -470,7 +470,7 @@ input[type='checkbox']:not([role='switch']):disabled {
   animation: none;
 }
 /* While a message can wait, there is one button more: the usage text gives way, so Stop stays where Send was. */
-.has-history-frame .composer-bottom:has(> .composer-next) > .cli-usage {
+.has-history-frame .composer-bottom:has(.composer-next) > .cli-usage {
   flex: 0 6 auto;
   min-width: 0;
   overflow: hidden;

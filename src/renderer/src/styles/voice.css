@@ -7,7 +7,6 @@
   gap: 8px;
   min-width: 40px;
   height: 40px;
-  margin-left: auto;
   padding: 0;
   border: 0;
   border-radius: 20px;
@@ -72,10 +71,6 @@ form[data-voice='on']::after {
   opacity: calc(0.35 + var(--voice) * 0.65);
   pointer-events: none;
   transition: opacity 0.12s linear;
-}
-/* The microphone takes the free space, so Send stands right beside it. */
-#root :is(.composer-bottom, .composer-toolbar) > :is(.voice-button, .composer-next) + .button {
-  margin-left: 0;
 }
 .voice-offer,
 .voice-download {

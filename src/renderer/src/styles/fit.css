@@ -1,0 +1,512 @@
+/*
+ * How things give way when room is short: beside wide tools, in a small window, with large text or a wide font. The
+ * order is the same everywhere: names shorten, then a row becomes two rows. Nothing shrinks below what can be read or
+ * pressed, and nothing leaves its box. tests/desktop/layout-pass.spec.ts looks at every screen for that.
+ */
+:is(#root, body) {
+  /* ---------- Beside the tools ---------- */
+  @media (min-width: 1201px) {
+    .main-content.has-dock:not(.dock-maximized) {
+      grid-template-columns: minmax(370px, var(--chat-share, 50%)) 7px minmax(340px, 1fr);
+    }
+  }
+
+  /* Above the tools: room for its top, a line of text and the buttons of the message box. */
+  @media (max-width: 1200px) and (min-height: 560px) {
+    .main-content.has-dock:not(.dock-maximized) {
+      grid-template-rows: minmax(300px, var(--chat-share, 50%)) 7px minmax(200px, 1fr);
+    }
+  }
+
+  /* The pill of the waiting side chat needs a row as well. */
+  @media (max-width: 1200px) and (min-height: 590px) {
+    .main-content.has-dock:not(.dock-maximized):has(> .is-folded) {
+      grid-template-rows: minmax(350px, var(--chat-share, 50%)) 7px minmax(180px, 1fr);
+    }
+  }
+  .chat-layout.has-right-dock {
+    display: flex;
+  }
+  /* Tools in full size: the side chat waits as well. */
+  .dock-maximized > .chat-layout.clean-conversation {
+    display: none;
+  }
+
+  /* ---------- The top of a conversation ---------- */
+  .clean-conversation .chat-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+  }
+  .clean-conversation .chat-header > div:first-child {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .chat-header > .interface-mode {
+    flex: none;
+  }
+  .clean-conversation .chat-header > .chat-header-actions {
+    flex: 1 0 0;
+    min-width: max-content;
+  }
+  .interface-mode .button {
+    white-space: nowrap;
+  }
+  /* Chat, Work and Milo get a row of their own, as wide as the conversation. */
+  @container (max-width: 660px) {
+    .clean-conversation .chat-header > .chat-header-actions {
+      flex: 0 0 auto;
+    }
+    .chat-header > .interface-mode {
+      order: 1;
+      flex: 1 0 100%;
+      min-width: 0;
+    }
+    .interface-mode .button {
+      flex: 1 1 0;
+      min-width: 0;
+      min-height: 36px;
+      padding: 6px 8px;
+    }
+  }
+
+  /* A low window has no room to spare for a second row. */
+  @media (max-height: 520px) {
+    @container (min-width: 460px) {
+      .clean-conversation .chat-header {
+        flex-wrap: nowrap;
+      }
+      .chat-header > .interface-mode {
+        order: 0;
+        flex: none;
+      }
+      .interface-mode .button {
+        flex: none;
+      }
+      .clean-conversation .chat-header > .chat-header-actions {
+        min-width: 0;
+        flex: none;
+      }
+    }
+    /* Milo's own page scrolls as a whole instead of laying its parts over each other. */
+    .milo-mode {
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .milo-mode > .auto-body {
+      flex: none;
+      min-height: 470px;
+    }
+  }
+
+  /* ---------- Milo mode ---------- */
+  /* With little width the panel takes the place of the conversation, and of its message box too. */
+  @container (max-width: 860px) {
+    .auto-body.shows-progress:has(> .auto-side) .composer-area {
+      visibility: hidden;
+    }
+  }
+  /* A plan or a question scrolls behind its answer, not below it. */
+  .auto-plan > footer {
+    bottom: -128px;
+  }
+
+  /* ---------- The message box ---------- */
+  /* The project and the model give way first; what then still finds no room starts a second row. */
+  .has-history-frame .composer-bottom,
+  .composer-toolbar {
+    flex-wrap: wrap;
+  }
+  .has-history-frame .composer-bottom > *,
+  .composer-toolbar > * {
+    flex-shrink: 0;
+  }
+  .has-history-frame .composer-bottom > .session-toolbar {
+    flex: 1 1 96px;
+    min-width: 96px;
+    max-width: max-content;
+  }
+  :is(.composer-toolbar, .composer-bottom) > .project-chip {
+    flex: 1 1 122px;
+    min-width: 122px;
+    max-width: max-content;
+  }
+  :is(.composer-toolbar, .composer-bottom) .project-chip > svg {
+    flex: none;
+  }
+  :is(.composer-toolbar, .composer-bottom) .project-chip > span {
+    min-width: 0;
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* The microphone and Send stay together at the end. */
+  .composer-end {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .composer-end > .button {
+    margin-left: 0;
+  }
+  /* In a low window the text scrolls sooner, so that something of the conversation stays in view. */
+  .clean-conversation :is(.setup-draft, .agent-composer, .chat-composer) textarea {
+    max-height: clamp(42px, 100vh - 380px, 160px);
+  }
+  @media (max-width: 1200px) {
+    .has-dock .conversation-agent :is(.setup-draft, .agent-composer) textarea {
+      min-height: 36px;
+      max-height: clamp(42px, 50vh - 260px, 100px);
+    }
+  }
+  /* What does not fit between the top and the message box stays away as a whole. */
+  @container home (max-height: 330px) {
+    .side-chat .welcome-suggestions {
+      display: none;
+    }
+  }
+  .history-frame {
+    container: talk / size;
+  }
+  @container talk (max-height: 90px) {
+    .jump-latest {
+      display: none;
+    }
+  }
+  .composer-plugin-button {
+    justify-content: center;
+    min-width: 32px;
+    min-height: 32px;
+  }
+
+  /* ---------- What is used, at the message box ---------- */
+  .usage-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--secondary);
+    font: inherit;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .usage-chip:is(:hover, [aria-expanded='true']) {
+    background: var(--highest);
+    color: var(--text);
+  }
+  .usage-chip .context-ring {
+    flex: none;
+    width: 17px;
+    height: 17px;
+  }
+  /* The side chat is narrow, and the same account stands at the main message box. */
+  .right-dock .plan-usage {
+    display: none;
+  }
+
+  /* ---------- Choosing a model ---------- */
+  /* The list scrolls; in a window too low for the rest, all of it does. Nothing ends at an edge. */
+  .composer-popover:has(> .quick-picker) {
+    overflow: hidden;
+    padding: 18px 0 0;
+    gap: 12px;
+  }
+  .composer-popover:has(> .quick-picker) > header {
+    padding: 0 18px;
+  }
+  .composer-popover header button {
+    display: grid;
+    place-items: center;
+  }
+  .composer-popover > .quick-picker {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden auto;
+    padding: 2px 18px 18px;
+    scrollbar-width: none;
+  }
+  .composer-popover > .quick-picker > * {
+    flex: none;
+  }
+  .composer-popover > .quick-picker > .quick-model-list {
+    --fade-top: 0px;
+    --fade-end: 0px;
+    flex: 1 1 auto;
+    min-height: 168px;
+    max-height: 300px;
+    padding: 2px 0;
+    scrollbar-gutter: auto;
+    scrollbar-width: none;
+    mask: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-end)), transparent);
+    animation: list-ends linear both;
+    animation-timeline: scroll(self);
+  }
+  /* The agents: one even row. */
+  .quick-picker .runtime-switch {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+    gap: 8px;
+  }
+  .quick-picker .runtime-switch > button {
+    position: relative;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 74px;
+    padding: 10px 4px 8px;
+    border-radius: 18px;
+    font-size: 12.5px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .quick-picker .runtime-switch > button > .ready-dot {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+  }
+  .quick-picker > .runtime-notes {
+    order: 1;
+  }
+  .quick-picker > .picker-search-input {
+    min-height: 42px;
+  }
+  .model-fact {
+    grid-template-columns: minmax(64px, max-content) minmax(0, 1fr);
+  }
+  /* Which account answers. */
+  .account-box {
+    display: grid;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 18px;
+    background: var(--highest);
+    font-size: 12.5px;
+    color: var(--secondary);
+  }
+  .account-box .account-footer {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 13px;
+    color: var(--secondary);
+  }
+  .account-box .account-footer button {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .account-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .quick-picker .account-pills > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 100%;
+    min-height: 34px;
+    padding: 5px 14px;
+    border: 0;
+    border-radius: 17px;
+    background: var(--raised);
+    box-shadow: var(--raised-part);
+    color: var(--secondary);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .quick-picker .account-pills > [aria-checked='true'] {
+    background: var(--secondary-container);
+    box-shadow: var(--hollow-part);
+    color: var(--on-secondary-container);
+    font-weight: 600;
+  }
+  .account-pills > button > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ---------- The panel at the side ---------- */
+  .right-dock-head .right-dock-tabs {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .right-dock-tabs > button {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .right-dock-head > .icon-button {
+    flex: none;
+  }
+  .side-chat {
+    container: side-chat / size;
+  }
+  @container side-chat (max-width: 330px) {
+    .side-chat-foot > .muted {
+      display: none;
+    }
+    .side-chat-foot {
+      justify-content: flex-end;
+    }
+  }
+  /* Beside a low conversation: first the message box, then what surrounds it. */
+  @container side-chat (max-height: 340px) {
+    .side-context,
+    .side-chat-foot {
+      display: none;
+    }
+  }
+
+  /* ---------- Tools ---------- */
+  .dock-pane-content .terminal-toolbar > label {
+    flex: 1 1 200px;
+    min-width: min(200px, 100%);
+  }
+
+  /* ---------- Tabs of the tools ---------- */
+  .dock-tab-list {
+    --fade-left: 0px;
+    --fade-right: 0px;
+    mask: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+    animation: tabs-ends linear both;
+    animation-timeline: scroll(self inline);
+  }
+  .dock-tab {
+    flex: 0 1 auto;
+    min-width: 92px;
+  }
+  .dock-tab.active {
+    flex-shrink: 0;
+  }
+  .dock-tab [role='tab'] {
+    flex: 1 1 auto;
+  }
+  /* A tab that rests shows its name; its buttons come over the end of it under the pointer. */
+  .dock-tab:not(.active) > button:not([role]) {
+    position: absolute;
+    top: 7px;
+    right: 5px;
+    background: var(--raised);
+  }
+  .dock-tab:not(.active) > button:not([role]):not(:last-child) {
+    right: 27px;
+  }
+  .dock-add {
+    margin-left: -4px;
+  }
+
+  /* ---------- Pages ---------- */
+  .plugins-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  /* ---------- The sidebar ---------- */
+  .sidebar .primary-nav {
+    container-type: inline-size;
+  }
+  .sidebar-brand > .icon-button {
+    flex: none;
+    width: 36px;
+    height: 36px;
+  }
+  .brand-home {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .collapsed .brand-home {
+    flex: none;
+  }
+  .sidebar .nav-item > :is(svg, kbd) {
+    flex: none;
+  }
+  .sidebar .nav-item > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sidebar .settings-nav > span {
+    flex: none;
+  }
+  .sidebar .settings-nav small {
+    flex: 0 1 auto;
+  }
+  .sidebar:not(.collapsed) .sidebar-brand {
+    container-type: inline-size;
+  }
+  @container (max-width: 190px) {
+    .sidebar .brand-home {
+      gap: 8px;
+    }
+    .sidebar-brand > .icon-button {
+      width: 30px;
+      height: 32px;
+    }
+    .sidebar .nav-item kbd {
+      display: none;
+    }
+  }
+}
+
+@property --fade-left {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-right {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes list-ends {
+  from {
+    --fade-top: 0px;
+    --fade-end: 22px;
+  }
+  8% {
+    --fade-top: 22px;
+  }
+  92% {
+    --fade-end: 22px;
+  }
+  to {
+    --fade-top: 22px;
+    --fade-end: 0px;
+  }
+}
+@keyframes tabs-ends {
+  from {
+    --fade-left: 0px;
+    --fade-right: 28px;
+  }
+  8% {
+    --fade-left: 28px;
+  }
+  92% {
+    --fade-right: 28px;
+  }
+  to {
+    --fade-left: 28px;
+    --fade-right: 0px;
+  }
+}
