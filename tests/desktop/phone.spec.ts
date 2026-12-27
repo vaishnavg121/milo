@@ -193,27 +193,31 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     // The computer's own address cannot be reached from here; only the relay can.
     let near = 0;
     await context.routeWebSocket(/\/milo$/, (socket) => (near++, socket.close()));
+    phone.setDefaultTimeout(10_000);
     delay(700);
     await pairUp(page, phone, web.url, async () => {});
     expect(near).toBeGreaterThan(0);
     await expect(page.locator('#phone-access')).toContainText('over the internet');
 
     await phone.getByRole('group', { name: 'Start something new' }).getByRole('button', { name: 'Milo' }).click();
-    await expect(phone.getByRole('heading', { name: 'What are we building?' })).toBeVisible();
+    await expect(phone.getByRole('heading', { name: 'How shall we start?' })).toBeVisible();
     await shot(phone, 'phone-milo-start');
-    await phone.getByLabel('Project statement').fill('A tip calculator for a table of friends.');
-    await phone.getByRole('button', { name: /^Project: / }).last().click();
+    await phone.getByRole('button', { name: /^Discuss first/ }).click();
+    const ask = phone.getByRole('dialog', { name: 'Set up your project' });
+    await ask.getByRole('button', { name: /^Project: / }).click();
     await phone.getByRole('option', { name: /tip calculator/ }).click();
-    await phone.getByRole('button', { name: 'Start', exact: true }).click();
-    const ask = phone.getByRole('dialog');
+    const plans = ask.getByRole('radio', { name: 'Only Codex and Claude' });
+    if (await plans.isVisible()) await plans.check();
     await shot(phone, 'phone-milo-ask');
-    await ask.getByRole('button', { name: 'Next' }).click();
-    const openCode = ask.getByRole('checkbox', { name: /OpenCode’s free models may help/ });
-    if (await openCode.isVisible()) await openCode.uncheck();
-    await ask.getByRole('button', { name: 'Next' }).click();
-    // Installing packages is decided on the computer.
-    await expect(ask.getByText('Agents may install npm packages')).toHaveCount(0);
-    await ask.getByRole('button', { name: 'Start the talk' }).click();
+    await ask.getByText('More settings').click();
+    // Installing packages, new folders and GitHub are decided on the computer.
+    await expect(ask.getByText('Save each step in Git')).toBeVisible();
+    await expect(ask.getByText(/npm packages|GitHub repository|Choose a folder/)).toHaveCount(0);
+    await shot(phone, 'phone-milo-more');
+    await ask.getByRole('button', { name: 'Continue' }).click();
+    await phone.getByLabel('Project statement').fill('A tip calculator for a table of friends.');
+    await shot(phone, 'phone-milo-idea');
+    await phone.getByRole('button', { name: 'Start', exact: true }).click();
     const status = phone.locator('.auto-status');
     await expect(status).toContainText('Your turn', { timeout: 25_000 });
     // Bringing a message into view moves the conversation, never the page.

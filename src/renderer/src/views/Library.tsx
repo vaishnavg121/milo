@@ -149,7 +149,7 @@ export function Library({
               <h2>{p.name}</h2>
               <p>{p.description || 'An open space for your next idea.'}</p>
               <footer>
-                <span>{data.chats.filter((c) => c.projectId === p.id).length} conversations</span>
+                <span>{((n) => `${n} conversation${n === 1 ? '' : 's'}`)(data.chats.filter((c) => c.projectId === p.id).length)}</span>
                 <span title={p.directory || 'No linked directory'}>
                   {p.directory ? (
                     <>

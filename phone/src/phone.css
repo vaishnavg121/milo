@@ -492,8 +492,9 @@ html,
 #root .auto-actions .button {
   flex: 1 0 auto;
   min-height: 42px;
-  padding: 0 13px;
-  font-size: 13.5px;
+  gap: 6px;
+  padding: 0 9px;
+  font-size: 13px;
 }
 #root .milo-mode .auto-side {
   inset: 8px 4px 10px;
@@ -523,4 +524,25 @@ html,
 /* The open sheet stands alone; the message box does not look out from under it. */
 .phone-chat .auto-body:has(.auto-side) .composer-area {
   visibility: hidden;
+}
+/* The project's name already stands at the top of the page. */
+#root .auto-panel .chat-composer .project-chip,
+#root .start-questions > .milo-sprite {
+  display: none;
+}
+#root .auto-panel .chat-composer textarea {
+  min-height: 62px;
+}
+#root .milo-stage .status-card {
+  padding: 12px 16px;
+}
+/* Many agents: the row slides sideways, and every one keeps room for its name. */
+#root .phone-chat .agent-dock {
+  overflow: auto clip;
+  justify-content: flex-start;
+  scrollbar-width: none;
+}
+#root .phone-chat .agent-slot {
+  flex: 0 0 auto;
+  min-width: 148px;
 }

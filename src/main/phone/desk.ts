@@ -88,8 +88,11 @@ export class PhoneDesk implements Desk {
       // A phone picks from the folders Milo already knows. New ones are chosen on the computer.
       if (![...known.projects, ...known.folders].some((f) => f.path === input.target.path)) throw new Error('Choose this folder on your computer first.');
     }
-    // Installing packages is allowed on the computer only.
-    if (op === 'auto.start') input = { ...input, options: { ...input.options, installs: false } };
+    // Installing packages and putting the project on GitHub are allowed on the computer only.
+    if (op === 'auto.start') {
+      const { github: _, ...options } = input.options || {};
+      input = { ...input, options: { ...options, installs: false } };
+    }
     const value = await this.deps.desktop(op, input);
     if (op === 'snapshot') {
       const { chats, projects, preferences } = value as Snapshot;

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { pickAgent } from '../support/choices';
 
 /** Audit only (Phase 1): records the composer box through a turn. Uses STUB CLIs. */
 test('audit: composer geometry through a Codex turn at 100% and 200% zoom (STUB CLI)', async () => {
@@ -23,7 +24,7 @@ test('audit: composer geometry through a Codex turn at 100% and 200% zoom (STUB 
   }, project);
   await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
   await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Choose model', exact: true }).getByRole('button', { name: 'Codex', exact: true }).click();
+  await pickAgent(page.getByRole('dialog', { name: 'Choose model', exact: true }), 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
   await chip.click();
   await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: 'Connect Codex', exact: true }).click();

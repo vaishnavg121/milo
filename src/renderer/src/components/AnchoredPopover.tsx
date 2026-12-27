@@ -60,11 +60,13 @@ export function AnchoredPopover({
       const target = e.target as Node;
       if (panel.current?.contains(target) || anchor.contains(target)) return;
       // A dialog opened from inside the popover (a confirmation) is part of it.
-      if ((target as Element).closest?.('dialog[open], .dialog-backdrop')) return;
+      const dialog = (target as Element).closest?.('dialog[open], .dialog-backdrop');
+      if (dialog && dialog !== anchor.closest('dialog')) return;
       close('outside');
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      const inside = anchor.closest('dialog');
+      if (e.key !== 'Escape' || e.defaultPrevented || [...document.querySelectorAll('dialog[open]')].some((d) => d !== inside)) return;
       e.preventDefault();
       close('escape');
     };
@@ -94,6 +96,7 @@ export function AnchoredPopover({
     >
       {children}
     </div>,
-    document.body,
+    // While a dialog is open, everything outside it is out of reach, so its popovers open inside it.
+    anchor.closest('dialog') || document.body,
   );
 }

@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { pickAgent } from '../support/choices';
 
 const out = 'artifacts/v0.10.6-verification/projects';
 
@@ -55,7 +56,7 @@ async function newCodexChat(page: Page) {
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: /New chat/ }).click();
   await page.getByRole('button', { name: /^Choose (OpenCode|Codex|Claude Code) model$/ }).first().click();
   const picker = page.getByRole('dialog', { name: 'Choose model' });
-  await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+  await pickAgent(picker, 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true }).first();
   const option = picker.getByRole('option', { name: /Stub Model/ }).first();
   for (let i = 0; i < 60 && !(await option.isVisible().catch(() => false)); i++) {

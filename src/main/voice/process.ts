@@ -9,7 +9,7 @@ export type VoiceJob =
   | { kind: 'start'; id: string }
   | { kind: 'audio'; id: string; pcm: Uint8Array; cut: number }
   | { kind: 'stop'; id: string };
-export type VoiceAnswer = { kind: 'text'; id: string; text: string; cut: number; last: boolean } | { kind: 'failed'; error: string };
+export type VoiceAnswer = { kind: 'text'; id: string; text: string; cut: number; last: boolean } | { kind: 'ready' } | { kind: 'failed'; error: string };
 
 const say = (answer: VoiceAnswer) => process.parentPort.postMessage(answer);
 let recognize: ((samples: Float32Array) => string) | null = null;
@@ -60,7 +60,10 @@ const quiet = () => {
 };
 process.parentPort.on('message', ({ data: job }: { data: VoiceJob }) => {
   try {
-    if (job.kind === 'open') return open(job);
+    if (job.kind === 'open') {
+      open(job);
+      return say({ kind: 'ready' });
+    }
     if (job.kind === 'start') {
       quiet();
       id = job.id;

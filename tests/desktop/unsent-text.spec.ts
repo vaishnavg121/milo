@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { closeMilo, environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { pickAgent } from '../support/choices';
 
 test('text typed while a message is being sent stays, and a second save during a save is written', async () => {
   test.setTimeout(120000);
@@ -35,7 +36,7 @@ test('text typed while a message is being sent stays, and a second save during a
 
     await page.getByRole('button', { name: /^Choose .+ model$/ }).first().click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Claude Code', exact: true }).click();
+    await pickAgent(picker, 'Claude Code');
     const draft = page.getByLabel('Claude Code draft message');
     await expect(draft).toBeVisible({ timeout: 30000 });
     await page.keyboard.press('Escape');

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Work } from '../work';
 import { useWork } from '../work';
-import { Milo } from './Milo';
+import { Milo, useHomeSize } from './Milo';
 import { readTyping, useActor, type Lasting } from './reactions';
 
 const REST_MS = 3 * 60_000;
@@ -17,7 +17,8 @@ export function partFor(work: Work | null): Lasting {
 }
 
 /** Milo in a conversation: he watches you write, sees your message off, waits with you, and is glad or sad with you. */
-export function Sitter({ chatId, size = 4, className = 'milo-sitter' }: { chatId: string; size?: number; className?: string }) {
+export function Sitter({ chatId, size = 4, home = false, className = 'milo-sitter' }: { chatId: string; size?: number; /** On an empty page, where he is the star. */ home?: boolean; className?: string }) {
+  const homeSize = useHomeSize();
   const work = useWork(chatId);
   const [asleep, setAsleep] = useState(false);
   const [act, react] = useActor(work ? partFor(work) : asleep ? 'sleeping' : 'idle');
@@ -102,7 +103,7 @@ export function Sitter({ chatId, size = 4, className = 'milo-sitter' }: { chatId
   }, []);
   return (
     <div className={className} ref={spot}>
-      <Milo size={size} {...act} />
+      <Milo size={home ? homeSize : size} {...act} />
     </div>
   );
 }

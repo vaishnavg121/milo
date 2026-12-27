@@ -423,6 +423,13 @@ html[data-theme='light'] textarea {
 .conversation-agent .agent-resume {
   font-size: 13px;
 }
+.agent-resume-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
 .conversation-welcome p {
   font-size: 15px;
 }
