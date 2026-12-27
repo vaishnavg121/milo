@@ -3,6 +3,7 @@ import { BookOpen, Check, Circle, CircleAlert, ClipboardCheck, Gauge, GitCommitH
 import { AUTO_AGENTS, AUTO_BUDGET, autoLabel, type AutoAgent, type AutoPick, type AutoPart, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
 import type { Message } from '../../../shared/contracts';
 import type { CliRoute } from '../../../shared/runtimes';
+import { onPhone } from '../device';
 import { request, useMilo } from '../state';
 import { AttachmentTray, takesFiles } from './AttachmentTray';
 import { LiveBoard, Logins, Usage } from './AutoLive';
@@ -195,7 +196,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     if (!view || !run) return void (hadPage.current = null);
     const appeared = view.page && hadPage.current === false && run?.status === 'working';
     hadPage.current = view.page;
-    if (appeared) void request('auto.preview', { chatId }).catch(() => {});
+    if (appeared && !onPhone) void request('auto.preview', { chatId }).catch(() => {});
   }, [view?.page, run?.status, chatId]);
 
   async function act(work: () => Promise<AutoView>) {
@@ -214,7 +215,8 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     }
   }
   const taking = takesFiles(chatId);
-  const openPage = () => void request('auto.preview', { chatId }).catch((e: Error) => setError(e.message));
+  // A phone cannot reach a page that runs on the computer; it shows Milo's pictures of it.
+  const openPage = () => (onPhone ? setSide('progress') : void request('auto.preview', { chatId }).catch((e: Error) => setError(e.message)));
   // Offered only where OpenCode is there to use.
   const hasOpenCode = Boolean(view?.agents.some((a) => a.runtime === 'opencode' && a.ready));
   /** From the start questions, so a project without a folder can go on right there. */
@@ -346,7 +348,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         {run.awaiting === 'budget' && run.status === 'needs-you' && <><Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: (run.options.budget || 0) + 10 }))}>Allow 10% more</Button>{hasOpenCode && <Button disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: 'free' }))}>Go on with free models</Button>}</>}
         {(['paused', 'stopped'].includes(run.status) || (run.status === 'needs-you' && !run.awaiting)) && <Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}><Play size={15} aria-hidden="true" /> Continue</Button>}
         {run.status === 'waiting' && <Button disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}>Try now</Button>}
-        {view.page && <Button aria-label="Open in browser" title="Open the page in Milo’s browser" variant={run.status === 'finished' ? 'primary' : 'secondary'} onClick={openPage}><Globe size={15} aria-hidden="true" /> {run.status === 'finished' ? 'Try it' : 'Look'}</Button>}
+        {(onPhone ? run.looked : view.page) && <Button aria-label={onPhone ? 'How it looks' : 'Open in browser'} title={onPhone ? 'Pictures of the page' : 'Open the page in Milo’s browser'} variant={run.status === 'finished' ? 'primary' : 'secondary'} onClick={openPage}><Globe size={15} aria-hidden="true" /> {run.status === 'finished' && !onPhone ? 'Try it' : 'Look'}</Button>}
         <Button aria-pressed={side === 'controls'} title="Models, limits, and a word to each agent" onClick={() => setSide(side === 'controls' ? null : 'controls')}><SlidersHorizontal size={15} aria-hidden="true" /> Controls</Button>
         <Button aria-pressed={side === 'progress'} onClick={() => setSide(side === 'progress' ? null : 'progress')}><ListChecks size={15} aria-hidden="true" /> Progress</Button>
         {ended && <Button aria-pressed={side === 'recap'} onClick={() => setSide(side === 'recap' ? null : 'recap')}><ClipboardCheck size={15} aria-hidden="true" /> Summary</Button>}
@@ -356,7 +358,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       </div>
     </div>
   );
-  const tryIt = view.page && <Button variant="primary" onClick={openPage}><Globe size={15} aria-hidden="true" /> Try it now</Button>;
+  const tryIt = (onPhone ? run.looked : view.page) && <Button variant="primary" onClick={openPage}><Globe size={15} aria-hidden="true" /> {onPhone ? 'See how it looks' : 'Try it now'}</Button>;
   return (
     <div className="auto-panel milo-mode" {...taking}>
       {error && <p className="inline-error" role="alert">{error}</p>}
@@ -464,7 +466,7 @@ function StartOptions({ a, set, hasOpenCode }: { a: Answers; set: (next: Partial
       {!free && option({ icon: <Gauge size={15} aria-hidden="true" />, label: 'Plan this project may use, of each service', value: String(a.budget), choices: [...[5, 10, 15, 25, 40, 60].map((n): [string, string] => [String(n), `${n}% of a week`]), ['0', 'No limit']], pick: (v) => set({ budget: Number(v) }) })}
       {option({ icon: <Layers size={15} aria-hidden="true" />, label: 'Agents at the same time', value: String(a.together), choices: [1, 2, 3, 4].map((n): [string, string] => [String(n), n === 1 ? 'One at a time' : `Up to ${n} at once`]), pick: (v) => set({ together: Number(v) }) })}
       {option({ icon: <GitCommitHorizontal size={15} aria-hidden="true" />, label: 'Save each step in Git', value: a.git ? 'on' : 'off', choices: [['on', 'Saves steps in Git'], ['off', 'No Git steps']], pick: (v) => set({ git: v === 'on' }) })}
-      {option({ icon: <Package size={15} aria-hidden="true" />, label: 'Agents may install npm packages', value: a.installs ? 'on' : 'off', choices: [['off', 'No installs'], ['on', 'May install packages']], pick: (v) => set({ installs: v === 'on' }) })}
+      {!onPhone && option({ icon: <Package size={15} aria-hidden="true" />, label: 'Agents may install npm packages', value: a.installs ? 'on' : 'off', choices: [['off', 'No installs'], ['on', 'May install packages']], pick: (v) => set({ installs: v === 'on' }) })}
     </div>
   );
 }
@@ -518,7 +520,7 @@ function StartQuestions({ a, set, hasOpenCode, busy, error, chooseFolder, close,
       body: (
         <div className="start-rows">
           <Switch checked={a.git} set={(on) => set({ git: on })} title="Save each step in Git">On this computer only. Nothing is ever pushed.</Switch>
-          <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on this computer.</Switch>
+          {!onPhone && <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on this computer.</Switch>}
           {a.discuss && <Switch checked={a.findSkills} set={(on) => set({ findSkills: on })} title="Look online for skills that fit">I search with a few general words and show you what I found in the plan. Agents get it only after your yes.</Switch>}
           <p className="auto-quiet">Agents stay inside the project folder. They never delete files, push to Git or use paid extras.</p>
         </div>
@@ -532,7 +534,7 @@ function StartQuestions({ a, set, hasOpenCode, busy, error, chooseFolder, close,
         <Milo size={3} move="talk" />
         <div key={page} className="start-page">{pages[page].body}</div>
         {error && <p className="inline-error" role="alert">{error}</p>}
-        {error.startsWith('Choose a project folder') && <Button type="button" onClick={chooseFolder}>Choose a folder</Button>}
+        {error.startsWith('Choose a project folder') && !onPhone && <Button type="button" onClick={chooseFolder}>Choose a folder</Button>}
         <footer>
           <span className="pips" role="img" aria-label={`Question ${page + 1} of ${pages.length}`}>{pages.map((p, i) => <i key={p.title} className={i === page ? 'is-on' : ''} />)}</span>
           {page > 0 ? <Button type="button" onClick={() => setPage(page - 1)}>Back</Button> : <Button type="button" disabled={busy} onClick={() => go(a)}>{usual ? 'Use my usual answers' : 'Decide for me'}</Button>}
@@ -725,7 +727,7 @@ function Looks({ chatId, at, open }: { chatId: string; at: string; open: () => v
           </button>
         ))}
       </div>
-      <Button onClick={open}><Globe size={14} aria-hidden="true" /> Try it in Milo’s browser</Button>
+      {!onPhone && <Button onClick={open}><Globe size={14} aria-hidden="true" /> Try it in Milo’s browser</Button>}
       {large && (
         <Dialog title={large.name === 'phone' ? 'On a phone' : 'On a desktop'} close={() => setLarge(null)}>
           <img className="attachment-preview" src={large.image} alt={`The page on a ${large.name}`} />
@@ -793,7 +795,7 @@ function Agents({ view, run, busy, choose }: { view: AutoView; run: AutoRun | nu
             <AgentLogo runtime={a.runtime} size={30} />
             <strong>{autoLabel[a.runtime]}</strong>
             <span>{a.until ? `Limit reached until ${day(a.until)}` : a.reason || [accounts.length > 1 ? `${accounts.length} accounts` : 'Ready', used.length ? `${Math.round(Math.max(...used))}% used` : '', a.runtime === 'opencode' ? 'free models only' : ''].filter(Boolean).join(' · ')}</span>
-            {run && accounts.length > 1 && (
+            {run && accounts.length > 1 && !onPhone && (
               <select aria-label={`${autoLabel[a.runtime]} account`} disabled={busy} value={run.accounts[a.runtime] || ''} onChange={(e) => choose(a.runtime, (e.target.value || null) as CliRoute | null)}>
                 <option value="">Jev picks the account</option>
                 {accounts.map((x) => (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { File as FileOther, FileArchive, FileImage, FileText, X } from 'lucide-react';
 import type { Attachment } from '../../../shared/attachments';
+import { onPhone } from '../device';
 import { request } from '../state';
 import { Button, Dialog } from './ui';
 import { useMenu } from './useMenu';
@@ -215,14 +216,16 @@ export function AttachmentTray({
         {menu && (
           <div className="attachment-menu" role="menu">
             <button type="button" role="menuitem" onClick={() => void pick('files')}>
-              Files, images or documents
+              {onPhone ? 'Photo or picture' : 'Files, images or documents'}
             </button>
-            <button type="button" role="menuitem" onClick={() => void pick('folder')}>
-              Folder reference (names only)
-            </button>
+            {!onPhone && (
+              <button type="button" role="menuitem" onClick={() => void pick('folder')}>
+                Folder reference (names only)
+              </button>
+            )}
           </div>
         )}
-        <small>Attachments stay local until you send.</small>
+        {!onPhone && <small>Attachments stay local until you send.</small>}
       </div>
       {preview &&
         createPortal(

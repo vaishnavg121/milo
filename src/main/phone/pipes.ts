@@ -24,13 +24,15 @@ const LIFE_MS = 30_000;
 
 /** Where this computer can be reached without the relay: the home network, and a private network such as Tailscale. */
 export function ownAddresses() {
-  return Object.values(networkInterfaces())
+  const found = Object.values(networkInterfaces())
     .flatMap((list) => list || [])
     .filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))
     .map((a) => a.address)
     // A phone's usual home network first; virtual adapters of this computer are often 172.x.
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, 6);
+  // Tests bring their phone along on the same computer.
+  return !found.length && process.env.MILO_TEST_DATA ? ['127.0.0.1'] : found;
 }
 const rank = (a: string) => (a.startsWith('192.168.') ? 0 : a.startsWith('10.') ? 1 : a.startsWith('100.') ? 2 : 3);
 

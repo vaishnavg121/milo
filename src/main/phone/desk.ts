@@ -35,14 +35,14 @@ const chatId = z.strictObject({ chatId: id });
 /** Desktop operations a phone may use as they are, and how often a watched one is looked at. */
 const SAME = {
   'app.info': null, 'chat.create': null, 'chat.update': null, 'chat.mode': null, 'chat.draft': null,
-  'project.choices': null, 'project.setForChat': null, 'project.image': null,
+  'project.choices': null, 'project.forChat': null, 'project.setForChat': null, 'project.image': null,
   'attachment.list': 1500, 'attachment.paste': null, 'attachment.remove': null, 'attachment.preview': null,
   snapshot: 2000,
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
   'auto.stop': null, 'auto.budget': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.agents']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.agents']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 

@@ -202,6 +202,8 @@ export interface Operations
 export type Operation = keyof Operations;
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 export interface MiloBridge {
+  /** Set in the phone app, which reaches Milo on the computer through the same operations. */
+  phone?: true;
   invoke<K extends Operation>(
     operation: K,
     input: Operations[K]['input'],

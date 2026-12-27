@@ -1,0 +1,267 @@
+import { ArrowLeft, PenLine, Pin, PinOff } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { normalizeToolEvent } from '../../src/shared/agentEvents';
+import type { Message } from '../../src/shared/contracts';
+import type { PhoneAgent, PhoneChat } from '../../src/shared/phone';
+import type { CliActivity, CliApproval } from '../../src/shared/runtimes';
+import { AgentEventView } from '../../src/renderer/src/components/AgentEventView';
+import { AgentLogo } from '../../src/renderer/src/components/AgentLogo';
+import { AgentSteps } from '../../src/renderer/src/components/AgentSteps';
+import { AttachmentTray, attachmentsChanged } from '../../src/renderer/src/components/AttachmentTray';
+import { AutoPanel, useAuto } from '../../src/renderer/src/components/AutoPanel';
+import { AutoTextarea } from '../../src/renderer/src/components/AutoTextarea';
+import { ComposerAction, ComposerStatus, HistoryFrame } from '../../src/renderer/src/components/ConversationFrame';
+import { ConversationMessage } from '../../src/renderer/src/components/ConversationMessage';
+import { MoreMenu } from '../../src/renderer/src/components/MoreMenu';
+import { ProjectChip, PROJECT_CHANGED } from '../../src/renderer/src/components/ProjectPicker';
+import { QuestionCard } from '../../src/renderer/src/components/QuestionCard';
+import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
+import { Sitter } from '../../src/renderer/src/mascot/Sitter';
+import { request, useMilo } from '../../src/renderer/src/state';
+import { useReportWork, type Work } from '../../src/renderer/src/work';
+import { AgentSheet, agentLabel } from './AgentSheet';
+import { ask, usePlace, useWatch } from './bridge';
+import { confirmOwner } from './Laptop';
+
+const Markdown = lazy(() => import('../../src/renderer/src/components/Markdown').then((m) => ({ default: m.Markdown })));
+const NO_MESSAGES: Message[] = [];
+const MORE = 60;
+
+export function Conversation({ id, open, back }: { id: string; open: (id: string) => void; back: () => void }) {
+  const { attempt, refresh } = useMilo();
+  const auto = useAuto(id);
+  const [most, setMost] = useState(MORE);
+  const { value, error } = useWatch('phone.chat', { chatId: id, most });
+  // Asking for older messages starts over; what is on the screen stays until they are there.
+  const last = useRef<PhoneChat | null>(null);
+  if (value) last.current = value;
+  const chat = value || last.current;
+  const [title, setTitle] = useState<string | null>(null);
+  const milo = auto.open;
+  const switchTo = (to: 'chat' | 'work' | 'milo') =>
+    void attempt(async () => {
+      if (to === 'milo') return auto.show(true);
+      if (milo) await auto.show(false);
+      await request('chat.mode', { id, mode: to });
+      window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId: id } }));
+    });
+  const update = (input: { title?: string; pinned?: boolean }) =>
+    attempt(async () => {
+      await request('chat.update', { id, ...input });
+      setTitle(null);
+      await refresh();
+    });
+  const name = chat ? (chat.chat.title === 'Untitled chat' ? 'New chat' : chat.chat.title) : '';
+  const mode = chat?.mode || 'chat';
+  return (
+    <div className="chat-layout clean-conversation phone-chat">
+      <div className="chat-view">
+        <header className="phone-top">
+          <IconButton label="Back" onClick={back}><ArrowLeft size={20} aria-hidden="true" /></IconButton>
+          <div>
+            <h1>{name}</h1>
+            <div className="chat-context-line">
+              <ProjectChip chatId={id} mode={milo ? 'work' : mode} locked={chat?.parent ? 'This conversation works in its Milo project’s folder.' : undefined} />
+            </div>
+          </div>
+          {chat && (
+            <MoreMenu
+              label="Chat actions"
+              items={[
+                { label: chat.chat.pinned ? 'Unpin chat' : 'Pin chat', icon: chat.chat.pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />, action: () => void update({ pinned: !chat.chat.pinned }) },
+                { label: 'Rename chat', icon: <PenLine size={16} aria-hidden="true" />, action: () => setTitle(name) },
+              ]}
+            />
+          )}
+        </header>
+        <div className="interface-mode" role="group" aria-label="Mode">
+          <Button aria-pressed={!milo && mode === 'chat'} onClick={() => switchTo('chat')}>Chat</Button>
+          <Button aria-pressed={!milo && mode === 'work'} onClick={() => switchTo('work')}>Work</Button>
+          <Button aria-pressed={milo} onClick={() => (chat?.parent ? open(chat.parent) : switchTo('milo'))}>Milo</Button>
+        </div>
+        {!chat ? (
+          <p className="view-loading">{error || 'Opening conversation…'}</p>
+        ) : milo ? (
+          <AutoPanel chatId={id} auto={auto} messages={chat.messages || NO_MESSAGES} openChat={open} reload={async () => {}} />
+        ) : (
+          <Talk id={id} chat={chat} more={chat.earlier ? () => setMost(most + MORE) : null} />
+        )}
+      </div>
+      {title !== null && (
+        <Dialog title="Rename conversation" close={() => setTitle(null)}>
+          <form className="dialog-form" onSubmit={(e) => { e.preventDefault(); void update({ title }); }}>
+            <label>
+              Chat title
+              <input autoFocus value={title} maxLength={100} required onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <div className="dialog-actions">
+              <Button type="button" onClick={() => setTitle(null)}>Cancel</Button>
+              <Button variant="primary">Save title</Button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+const draftOf = (id: string) => `milo.draft/${id}`;
+
+function Talk({ id, chat, more }: { id: string; chat: PhoneChat; more: (() => void) | null }) {
+  const { agent, mode } = chat;
+  const { link } = usePlace();
+  const away = link.at !== 'ready';
+  const [text, setText] = useState(() => localStorage.getItem(draftOf(id)) || '');
+  const [files, setFiles] = useState<string[]>([]);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [choosing, setChoosing] = useState(false);
+  /** Sent, and not yet back from the computer. */
+  const [sent, setSent] = useState<{ text: string; after: number } | null>(null);
+  useEffect(() => {
+    if (text) localStorage.setItem(draftOf(id), text);
+    else localStorage.removeItem(draftOf(id));
+  }, [id, text]);
+  const own = chat.messages.filter((m) => m.role === 'user').length + chat.earlier;
+  useEffect(() => {
+    if (sent && own > sent.after) setSent(null);
+  }, [own, sent]);
+  async function act(work: () => Promise<unknown>) {
+    if (busy) return false;
+    setBusy(true);
+    setError('');
+    try {
+      await work();
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function send() {
+    const value = text.trim();
+    if (!value || agent.live) return;
+    setSent({ text: value, after: own });
+    setText('');
+    const ok = await act(() => ask('phone.send', { chatId: id, text: value, attachments: files }));
+    attachmentsChanged();
+    if (ok) return;
+    setSent(null);
+    // Nothing the user wrote gets lost.
+    setText((now) => now || value);
+  }
+  const stop = () => void act(() => ask('phone.stop', { chatId: id }));
+  const asks = agent.approvals.length > 0 || agent.questions.length > 0;
+  const doing = agent.activity.at(-1);
+  const work: Work | null = agent.live
+    ? {
+        runtime: agent.runtime, who: agent.modelName || agent.name, mode, stop, before: [], files: [], contextPercent: agent.contextPercent,
+        state: agent.stopping ? 'stopping' : asks ? 'asks' : agent.text ? 'answering' : doing && doing.kind !== 'reasoning' ? 'working' : 'thinking',
+        doing: doing?.command || doing?.title || 'Thinking',
+        ...(agent.startedAt ? { startedAt: new Date(agent.startedAt).toISOString() } : {}),
+      }
+    : null;
+  useReportWork(id, work);
+  const status = away
+    ? { text: 'Your computer is not connected. Your draft is kept.', tone: 'warning' as const }
+    : error
+      ? { text: error, tone: 'error' as const }
+      : agent.reason
+        ? { text: agent.reason, tone: 'muted' as const }
+        : { text: agent.contextPercent ? `${agent.contextPercent}% of its memory used` : mode === 'work' ? 'Agents may change files, with your approval' : 'Chat mode reads only', tone: 'muted' as const };
+  return (
+    <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${agent.name} conversation`}>
+      <HistoryFrame label="Conversation" attention={agent.questions.length ? 'Answer needed' : agent.approvals.length ? 'Approval needed' : undefined}>
+        {more && <Button className="phone-earlier" onClick={more}>Show earlier messages ({chat.earlier})</Button>}
+        {chat.messages.map((m) => <ConversationMessage key={m.id} message={m} />)}
+        {sent && (
+          <article className="message own-message is-sending">
+            <div className="message-body"><div className="message-text">{sent.text}</div></div>
+          </article>
+        )}
+        {!chat.messages.length && !agent.live && !sent && (
+          <div className="conversation-welcome">
+            <Sitter chatId={id} size={7} className="milo-host" />
+            <h2>Build with Milo</h2>
+            <span className="welcome-runtime">{agent.name} · {mode === 'work' ? 'Work mode' : 'Chat mode'}</span>
+            <p>{mode === 'work' ? 'It can change files and run commands in your project, and asks for your approval first.' : 'It reads and answers. Switch to Work to let it change files.'}</p>
+          </div>
+        )}
+        {agent.live && <Live agent={agent} />}
+        {agent.questions.map((q) => (
+          <QuestionCard key={q.id} question={q} agent={agent.name} onAnswer={async (answers) => void (await ask('phone.answer', { chatId: id, questionId: q.id, answers }))} />
+        ))}
+        {agent.approvals.map((a) => (
+          <Approval key={a.id} approval={a} agent={agent.name} busy={busy || away} decide={(decision) => void act(async () => {
+            if (decision !== 'decline') await confirmOwner(a.title);
+            await ask('phone.approve', { chatId: id, approvalId: a.id, decision });
+          })} />
+        ))}
+        {agent.error && !chat.messages.at(-1)?.content.includes(agent.error) && <p className="history-error" role="alert">{agent.error}</p>}
+      </HistoryFrame>
+      <form
+        className="agent-configuration"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        <Sitter chatId={id} />
+        <div className="attachment-slot" ref={setSlot} />
+        <label className="setup-draft">
+          Message
+          <AutoTextarea aria-label={`Message to ${agent.name}`} value={text} onChange={(e) => setText(e.target.value)} placeholder={`Message ${agent.name}…`} />
+        </label>
+        <div className="composer-bottom">
+          <AttachmentTray slot={slot} chatId={id} onChange={setFiles} disabled={busy || agent.live || away} />
+          <div className="session-toolbar">
+            <button type="button" className="model-chip" aria-label="Choose agent and model" aria-haspopup="dialog" disabled={busy || away} onClick={() => setChoosing(true)}>
+              <span className="model-choice-label">{agentLabel(agent)}</span>
+            </button>
+          </div>
+          <ComposerAction live={agent.live} stopping={agent.stopping} stopDisabled={busy || away} onStop={stop} disabled={busy || away || !text.trim() || !agent.ready} />
+        </div>
+        <ComposerStatus text={status.text} tone={status.tone} />
+      </form>
+      {choosing && <AgentSheet chatId={id} agent={agent} talked={chat.messages.length > 0} close={() => setChoosing(false)} />}
+    </div>
+  );
+}
+
+/** The agent at work: what it did, and its answer as it is written. */
+function Live({ agent }: { agent: PhoneAgent }) {
+  const step = (item: CliActivity) => <AgentEventView event={normalizeToolEvent({ ...item, name: item.title, target: '', detail: item.diff || item.text, status: item.status || '' }, agent.runtime)} />;
+  return (
+    <article className="message agent-message cli-live" aria-label={`${agent.name} is working`}>
+      <div className="note-avatar"><AgentLogo runtime={agent.runtime} model={agent.modelName} size={34} busy /></div>
+      <div className="message-body">
+        <AgentSteps steps={agent.activity} current={(item) => item.command || item.title} render={step} />
+        {agent.text ? (
+          <Suspense fallback={<p className="cli-stream">{agent.text}</p>}><div className="cli-stream"><Markdown content={agent.text} /></div></Suspense>
+        ) : (
+          <p className="muted">{agent.questions.length ? `${agent.name} is waiting for your answer.` : agent.approvals.length ? `${agent.name} is waiting for your approval.` : `${agent.name} is working…`}</p>
+        )}
+      </div>
+    </article>
+  );
+}
+
+/** What the agent wants to do, word for word. An answer counts only for this one request. */
+function Approval({ approval: a, agent, busy, decide }: { approval: CliApproval; agent: string; busy: boolean; decide: (decision: 'accept' | 'acceptForSession' | 'decline') => void }) {
+  return (
+    <section className="permission-content cli-approval" aria-label={`${agent} approval request`}>
+      <h3>{a.title}</h3>
+      {a.detail && <p>{a.detail}</p>}
+      {a.why && <p className="approval-why">{a.why}</p>}
+      {a.paths.length > 0 && <pre>{a.paths.join('\n')}</pre>}
+      <div className="settings-actions">
+        {a.choices.includes('accept') && <Button variant="primary" disabled={busy} onClick={() => decide('accept')}>Approve once</Button>}
+        {a.choices.includes('acceptForSession') && <Button disabled={busy} onClick={() => decide('acceptForSession')}>Approve for this session</Button>}
+        <Button disabled={busy} onClick={() => decide('decline')}>Deny</Button>
+      </div>
+    </section>
+  );
+}

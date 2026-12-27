@@ -9,8 +9,9 @@
 .phone-settings .control-card + .page-list-title {
   margin-top: 10px;
 }
-.phone-none {
-  padding: 14px 18px;
+.phone-settings .phone-none {
+  margin: 0;
+  padding: 18px 20px;
   color: var(--muted);
 }
 .phone-way {
@@ -22,6 +23,11 @@
 }
 .phone-way.is-on {
   color: var(--success);
+}
+/* These hold no row of their own kind, so the card draws its surface itself. */
+.phone-settings .control-card:has(> :is(.phone-invite, .phone-none)) {
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 .phone-relay {
   display: flex;
@@ -80,6 +86,7 @@
 .phone-invite ol {
   margin: 12px 0;
   padding-left: 20px;
+  list-style: decimal;
   line-height: 1.8;
 }
 .phone-invite p {

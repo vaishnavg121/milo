@@ -1,0 +1,235 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { MiloBridge, Preferences, Result, Snapshot } from '../../src/shared/contracts';
+import { base64url, fromBase64url, readInvite, type PairingInvite, type PhoneOperations } from '../../src/shared/phone';
+import { newKeys, type Keys } from '../../src/shared/phoneChannel';
+import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
+import { phoneName, vault } from './native';
+
+/**
+ * Milo's screens ask `window.milo`, as they do on the computer. Here that is the encrypted connection to the computer,
+ * which answers a short list of operations (src/main/phone/desk.ts) and refuses everything else.
+ */
+export type Place = { host: KnownHost | null; /** Not on the computer's list yet. */ adding: boolean; link: LinkState | { at: 'none' } | { at: 'starting' } };
+const KEY = 'milo.key';
+const HOST = 'milo.computer';
+const LOOK = 'milo.look';
+/** After something was changed, the computer is asked directly: the watched state may still be the one from before. */
+const FRESH_MS = 2500;
+
+let keys: Keys | null = null;
+let link: PhoneLink | null = null;
+let calls = 0;
+let place: Place = { host: null, adding: false, link: { at: 'starting' } };
+const listeners = new Set<() => void>();
+const changed = new Set<() => void>();
+function set(next: Partial<Place>) {
+  place = { ...place, ...next };
+  for (const l of listeners) l();
+}
+export const usePlace = () => useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), () => place);
+
+async function call(host: KnownHost, code?: string) {
+  link?.close();
+  forget();
+  if (!keys) {
+    const kept = await vault.get(KEY);
+    keys = kept ? newKeys(fromBase64url(kept)) : newKeys();
+    if (!kept) await vault.set(KEY, base64url(keys.secret));
+  }
+  set({ host, adding: Boolean(code), link: { at: 'connecting' } });
+  const turn = ++calls;
+  link = new PhoneLink(keys, host, {
+    name: phoneName(),
+    code,
+    changed: (state) => {
+      // An earlier connection has nothing to say any more.
+      if (turn !== calls) return;
+      set({ link: state });
+      if (state.at === 'ready') for (const l of changed) l();
+    },
+    learned: (known) => {
+      set({ host: known, adding: false });
+      void vault.set(HOST, JSON.stringify(known));
+    },
+  });
+}
+export async function start() {
+  const kept = await vault.get(HOST).catch(() => null);
+  if (!kept) return set({ link: { at: 'none' } });
+  await call(JSON.parse(kept) as KnownHost);
+}
+/** null when the text is not a code from Milo. */
+export function pair(text: string): PairingInvite | null {
+  const invite = readInvite(text);
+  if (invite) void call({ name: invite.host, key: invite.key, room: invite.room, relay: invite.relay, near: invite.near }, invite.code);
+  return invite;
+}
+export async function leave() {
+  calls++;
+  link?.close();
+  link = null;
+  forget();
+  keys = null;
+  await Promise.all([vault.remove(HOST), vault.remove(KEY)]);
+  set({ host: null, adding: false, link: { at: 'none' } });
+}
+export const retry = () => link?.retry();
+
+export async function ask<K extends keyof PhoneOperations>(op: K, input: PhoneOperations[K]['input']): Promise<PhoneOperations[K]['output']> {
+  if (!link) throw new Error('Connect to your computer first.');
+  touched = Date.now();
+  return link.ask(op, input);
+}
+/** The state of something on the computer, kept up to date. The last one stays while the connection is away. */
+export function useWatch<K extends keyof PhoneOperations>(op: K, input: PhoneOperations[K]['input']): { value: PhoneOperations[K]['output'] | null; error: string } {
+  const key = JSON.stringify([op, input]);
+  const [state, setState] = useState<{ key: string; value: PhoneOperations[K]['output'] | null; error: string }>({ key, value: null, error: '' });
+  const { host } = usePlace();
+  const latest = useRef(input);
+  latest.current = input;
+  useEffect(() => {
+    if (!link) return;
+    return link.watch(
+      op, latest.current,
+      (value) => setState({ key, value, error: '' }),
+      (e) => setState((now) => ({ key, value: now.key === key ? now.value : null, error: e.message })),
+    );
+  }, [key, host?.key]);
+  return state.key === key ? state : { value: null, error: '' };
+}
+
+/** States Milo's screens read again and again. One subscription each replaces that, and only changes travel. */
+type Kept = { value: unknown; wanted: number; end: () => void; first: Promise<unknown> };
+const kept = new Map<string, Kept>();
+const WATCHED = new Set(['snapshot', 'auto.state']);
+let touched = 0;
+function forget() {
+  for (const k of kept.values()) k.end();
+  kept.clear();
+}
+function watched(op: string, input: unknown): Promise<unknown> {
+  const key = JSON.stringify([op, input]);
+  const now = kept.get(key);
+  if (now) {
+    now.wanted = Date.now();
+    return now.value === undefined ? now.first : Promise.resolve(now.value);
+  }
+  let come: (value: unknown) => void, fail: (e: Error) => void;
+  const first = new Promise<unknown>((a, b) => ([come, fail] = [a, b]));
+  first.catch(() => {});
+  const mine: Kept = { value: undefined, wanted: Date.now(), first, end: () => {} };
+  kept.set(key, mine);
+  mine.end = link!.watch(
+    op, input,
+    (value) => {
+      mine.value = value;
+      come(value);
+      if (op === 'snapshot') {
+        remember((value as Snapshot).preferences);
+        for (const l of changed) l();
+      }
+    },
+    (e) => (kept.delete(key), fail(e)),
+  );
+  return first;
+}
+setInterval(() => {
+  for (const [key, k] of kept)
+    if (!key.startsWith('["snapshot"') && Date.now() - k.wanted > 8000) {
+      k.end();
+      kept.delete(key);
+    }
+}, 4000);
+
+/** The colours and fonts of the computer, so that Milo looks the same here before it answers. */
+function remember(preferences: Preferences) {
+  localStorage.setItem(LOOK, JSON.stringify(preferences));
+}
+function lastLook(): Snapshot {
+  let preferences: Preferences = { theme: 'obsidian', motion: 'system', sidebarCollapsed: false, sendWithEnter: false };
+  try {
+    preferences = { ...preferences, ...JSON.parse(localStorage.getItem(LOOK) || '{}') };
+  } catch {
+    /* Milo's own look. */
+  }
+  return { chats: [], projects: [], activity: [], preferences };
+}
+
+/** A picture from the camera or the gallery, small enough to send, as the PNG that the computer takes. */
+function picture(): Promise<string | null> {
+  return new Promise((done, failed) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.addEventListener('cancel', () => done(null));
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (!file) return done(null);
+      void createImageBitmap(file)
+        .then((image) => {
+          const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(image.width * scale);
+          canvas.height = Math.round(image.height * scale);
+          canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+          done(canvas.toDataURL('image/png').split(',')[1]);
+        })
+        .catch(() => failed(new Error('This picture could not be read.')));
+    });
+    input.click();
+  });
+}
+
+async function answer(op: string, input: any): Promise<unknown> {
+  switch (op) {
+    case 'window.state': return { maximized: true, minimized: false, visible: document.visibilityState === 'visible' };
+    case 'fonts.library': return { local: [] };
+    case 'clipboard.write': return navigator.clipboard.writeText(input.text).then(() => true);
+    case 'link.open': {
+      if (!/^https?:/i.test(input.url)) throw new Error('This link opens on your computer only.');
+      window.open(input.url, '_blank', 'noopener');
+      return true;
+    }
+    case 'attachment.pick': {
+      const base64 = await picture();
+      if (base64) await answer('attachment.paste', { chatId: input.chatId, mime: 'image/png', base64 });
+      return [];
+    }
+  }
+  if (!link) {
+    if (op === 'snapshot') return lastLook();
+    if (op === 'app.info') return { version: '' };
+    throw new Error('Connect to your computer first.');
+  }
+  if (op === 'app.info' && link.state.at !== 'ready') return { version: '' };
+  if (!WATCHED.has(op)) {
+    if (!/\.(list|state|preview|choices|forChat|image|looks|models)$/.test(op)) touched = Date.now();
+    return link.ask(op, input);
+  }
+  if (link.state.at === 'ready' && Date.now() - touched < FRESH_MS) {
+    void watched(op, input).catch(() => {});
+    return link.ask(op, input);
+  }
+  if (op === 'snapshot' && !kept.get(JSON.stringify([op, input]))?.value) {
+    // Milo opens with what it knows; the rest follows as soon as the computer answers.
+    void watched(op, input).catch(() => {});
+    return lastLook();
+  }
+  return watched(op, input);
+}
+/** An on-screen keyboard has no Shift+Enter: Enter starts a new line, and the button sends. */
+const forPhone = (op: string, value: unknown) => (op === 'snapshot' ? { ...(value as Snapshot), preferences: { ...(value as Snapshot).preferences, sendWithEnter: false } } : value);
+
+const bridge: MiloBridge = {
+  phone: true,
+  invoke: (op, input) =>
+    answer(op, input).then(
+      (value) => ({ ok: true, value: forPhone(op, value) }) as Result<any>,
+      (e: Error) => ({ ok: false, error: e.message }) as Result<any>,
+    ),
+  dropAttachments: async () => ({ ok: false, error: 'Use the + button to add a picture.' }) as Result<any>,
+  onShortcut: () => () => {},
+  onAccounts: () => () => {},
+  onChanged: (l) => (changed.add(l), () => void changed.delete(l)),
+};
+window.milo = bridge;
