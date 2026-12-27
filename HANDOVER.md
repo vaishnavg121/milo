@@ -78,9 +78,11 @@ Phone app, second round (branch `claude/project-thread-7fp3re`, into the working
 the ChatGPT and Claude apps, in Milo's own look: conversations in a slide-out sidebar, a bar at the bottom (Chat, Milo, Files), a
 settings page with the updates, and the files made on the computer to look at and download.
 
-- Done: the computer's side. `src/main/phone/files.ts` (newest files, folders, a file in parts; known projects only, no keys),
-  deleting a conversation, plan usage. Unit tests: `phoneFiles`, `phoneDesk`.
-- Open: the phone's screens (`phone/src`), saving into Android's Downloads (a Java plugin), desktop tests, a new APK.
+- Built, and tested on Linux with stand-in agents: all of it (FEATURES.md, section 20). Also fixed: right after connecting, the
+  phone asked for the same state twice, was refused, and its list of conversations stayed old (`phoneClient.ts`).
+- Open: Windows check and installer for a.26 (files on the phone need it on the computer), the new APK on a real phone. `MiloFiles.java`
+  (saving into Downloads, opening, sharing) has never run on a phone.
+- The owner tests it then and says what else the app needs.
 
 ### What is next
 

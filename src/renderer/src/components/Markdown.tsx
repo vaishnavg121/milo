@@ -1,11 +1,12 @@
 import { Children, isValidElement, memo, useEffect, useId, useState, type ReactNode } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, FileCode, Hash } from 'lucide-react';
+import { onPhone } from '../device';
 import { request, useMilo } from '../state';
 import { protectDollars } from '../../../shared/markdownText';
 import { requestOpenFile } from '../openFile';
@@ -185,6 +186,9 @@ function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
 
 const plugins = { remark: [remarkGfm, remarkMath], rehype: [[rehypeKatex, { throwOnError: false, strict: 'ignore', trust: false, maxSize: 50, maxExpand: 200 }], rehypeHighlight] as any };
 
+/** The phone opens files that an agent names, also with a Windows path, which is otherwise taken for an unknown kind of address. */
+const withFiles = (url: string, key: string) => (onPhone && key === 'href' && /^([a-z]:([\\/]|%5C)|file:)/i.test(url) ? url : defaultUrlTransform(url));
+
 function MarkdownView({ content }: { content: string }) {
   const { attempt } = useMilo();
   return (
@@ -192,6 +196,7 @@ function MarkdownView({ content }: { content: string }) {
       <ReactMarkdown
         remarkPlugins={plugins.remark}
         rehypePlugins={plugins.rehype}
+        urlTransform={withFiles}
         components={{
           pre: CodeBlock as never,
           table: ({ children }) => (
