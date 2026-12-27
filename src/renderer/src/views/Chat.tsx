@@ -17,7 +17,8 @@ import { VoiceButton } from '../components/VoiceButton';
 import { MemoryCard } from '../components/MemoryCard';
 import { ChatRecordDialog, UnfinishedCard } from '../components/ChatRecord';
 import { ComposerMentions, nameOf, useMentions } from '../components/Mentions';
-import { TeamBoard, TeamSplit, TeamSwitch, matters, sideBySide, useTeam } from '../components/TeamStrip';
+import { TeamSplit, TeamSwitch, useDesk } from '../components/TeamDesk';
+import { TeamBoard, matters, sideBySide, useTeam } from '../components/TeamStrip';
 import { Milo, useHomeSize } from '../mascot/Milo';
 import { AutoPanel, useAuto } from '../components/AutoPanel';
 import { AgentPanel } from '../components/AgentPanel';
@@ -222,6 +223,7 @@ export function ChatView({
   /** "@Codex …" and "@Claude …" in the message box: each agent gets its part, and the main agent is not asked. */
   const calls = useMentions({ chatId: id, mode, text, setText, scope: composer, off: Boolean(auto.view?.parent) || auto.open });
   const pane = sideBySide(team.view);
+  const desk = useDesk(id, pane);
   const together = pane.filter((h) => h.status === 'working').length > 1;
   useEffect(() => {
     if (together) setSplit((now) => now ?? true);
@@ -489,8 +491,8 @@ export function ChatView({
                 {calls.tasks && <Button type="button" variant="primary" disabled={starting} onClick={() => void startTeam()}>{calls.tasks.length > 1 ? `Start ${calls.tasks.length} agents` : `Start ${nameOf(calls.mentions[0])}`}</Button>}
               </div>
             ) : null}>
-            {pane.length > 1 && (isSplit || pane.some(matters) || messages.findLast((m) => m.role === 'user')?.agentId === 'milo:team') && <TeamSwitch team={pane} split={isSplit} set={setSplit} main={mainWork ? { who: mainWork.who, asks: mainWork.state === 'asks' } : null} />}
-            {isSplit ? <TeamSplit chatId={id} team={team} helpers={pane} openChat={opened} /> : <TeamBoard chatId={id} team={team} openChat={opened} />}
+            {pane.length > 1 && (isSplit || pane.some(matters) || messages.findLast((m) => m.role === 'user')?.agentId === 'milo:team') && <TeamSwitch team={pane} desk={desk} split={isSplit} set={setSplit} main={mainWork ? { who: mainWork.who, asks: mainWork.state === 'asks' } : null} />}
+            {isSplit ? <TeamSplit chatId={id} team={team} helpers={pane} desk={desk} openChat={opened} /> : <TeamBoard chatId={id} team={team} openChat={opened} />}
             <MemoryCard chatId={id} turn={messages.at(-1)?.id || ''} />
             {!auto.view?.parent && <UnfinishedCard chatId={id} turn={messages.at(-1)?.id || ''} goOn={(go) => setText((now) => (now.trim() ? `${now}\n\n${go}` : go))} showAll={() => setRecord(true)} />}
             <div

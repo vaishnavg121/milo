@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FolderOpen, FileCode2, GitBranch, Github, Globe, Plus, Settings2, SquareTerminal } from 'lucide-react';
 import type { ToolKind } from '../../../shared/dock';
 import { request } from '../state';
 import { Button } from './ui';
-import { useMenu } from './useMenu';
+import { useMenu, useTopLayer } from './useMenu';
 
 export type AgentTerminal = 'codex' | 'claude-code' | 'cursor' | 'antigravity';
 const AGENTS: [AgentTerminal, string][] = [
@@ -39,32 +39,8 @@ export function WorkToolMenu({
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useMenu(root, shown, () => setShown(false));
-  // In the top layer, below its button and always inside the window: the row of tabs scrolls and would cut it off.
-  useLayoutEffect(() => {
-    const menu = list.current;
-    if (!shown || !menu) return;
-    menu.showPopover();
-    const put = () => {
-      const button = root.current!.getBoundingClientRect();
-      if (!button.width) return setShown(false);
-      menu.style.left = `${Math.max(8, Math.min(button.left, innerWidth - menu.offsetWidth - 8))}px`;
-      const below = innerHeight - button.bottom - 18;
-      const above = button.top - 18;
-      // `scrollHeight` leaves the border out. A menu that doesn't fit below opens where there is more room.
-      const up = menu.scrollHeight + 2 > below && above > below;
-      menu.style.maxHeight = `${Math.max(160, up ? above : below)}px`;
-      menu.style.top = `${up ? Math.max(8, button.top - 6 - menu.offsetHeight) : button.bottom + 6}px`;
-      menu.style.transformOrigin = up ? 'bottom left' : 'top left';
-    };
-    put();
-    const watch = new ResizeObserver(put);
-    watch.observe(root.current!.closest('.dock-canvas') || document.body);
-    addEventListener('resize', put);
-    return () => {
-      watch.disconnect();
-      removeEventListener('resize', put);
-    };
-  }, [shown]);
+  // The row of tabs scrolls and would cut it off.
+  useTopLayer(root, list, shown, () => setShown(false));
   useEffect(() => {
     if (!shown) return;
     let live = true;

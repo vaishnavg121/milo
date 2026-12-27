@@ -244,6 +244,16 @@ test('layout: several agents at once', async () => {
     await start.click();
     await expect(page.locator('.team-pane')).toHaveCount(2, { timeout: 15_000 });
     await look('agents side by side');
+    await showLayout(app, page, wide);
+    const more = page.locator('.team-pane').first().getByRole('button', { name: /^More for/ });
+    await more.click();
+    await look('the menu of an agent', []);
+    await page.getByRole('menuitem', { name: 'Put aside' }).click();
+    await look('an agent put aside');
+    await showLayout(app, page, wide);
+    await page.getByRole('group', { name: 'Put aside' }).getByRole('button').click();
+    await page.locator('.team-pane').first().getByRole('button', { name: /^Zoom in/ }).click();
+    await look('an agent that fills the desk');
   });
 });
 

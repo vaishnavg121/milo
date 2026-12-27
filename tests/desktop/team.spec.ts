@@ -1,6 +1,6 @@
 // Auto Mode through Milo's real main process, IPC, approvals, checks and database. Only the CLIs are
 // stand-ins (tests/fixtures/fake-cli); nothing reaches a provider.
-import { expect, test, _electron as electron } from '@playwright/test';
+import { expect, test, _electron as electron, type ElectronApplication } from '@playwright/test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -206,6 +206,28 @@ test('several agents at once in a conversation: called with @ in the message box
   }
 });
 
+/** Three agents called together: one is done, two are at work. */
+const threeAtWork = (app: ElectronApplication) =>
+  app.evaluate(({ ipcMain }) => {
+    const original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
+    const at = (s: number) => new Date(Date.now() - s * 1000).toISOString();
+    const one = (id: string, runtime: string, who: string, task: string, more: object) => ({ id, runtime, who, cost: 2, task, mode: 'work', round: 'r', status: 'working', startedAt: at(74), endedAt: null, text: '', problem: '', refused: [], files: [], removed: [], addedAt: null, conflicts: [], ...more });
+    const g = globalThis as any;
+    g.team = {
+      helpers: [
+        one('a', 'codex', 'Codex GPT-6.1 Terra (high)', 'Make the header stay in place while the page scrolls', { status: 'done', endedAt: at(12), files: ['src/header.css', 'src/Header.tsx'], text: 'The header now stays at the top.\n\n- `header.css`: sticky position with a soft shadow\n- `Header.tsx`: the menu closes when you scroll\n\nI checked it at three widths, and all tests pass.' }),
+        one('b', 'claude-code', 'Claude Code Sonnet 5.6', 'Write tests for the marks page', {}),
+        one('c', 'opencode', 'OpenCode Nemotron 3 Ultra', 'Read the project and list what is missing for a phone', {}),
+      ],
+      live: [
+        { id: 'b', doing: 'npm test', text: '', before: ['Edit tests/marks.test.ts', 'Read src/marks.ts'], contextPercent: 21 },
+        { id: 'c', doing: 'Writing its answer', text: `${'The table on the marks page is wider than a phone, so its last column is cut off. '.repeat(3)}\n\n\`\`\`css\n.marks-table-with-a-long-name { grid-template-columns: repeat(12, minmax(120px, 1fr)); }\n\`\`\`\n\n${'One more paragraph about the navigation. '.repeat(40)}`, before: [], contextPercent: 34 },
+      ],
+    };
+    ipcMain.removeHandler('milo:invoke');
+    ipcMain.handle('milo:invoke', async (e, op, input) => (op === 'team.view' ? { ok: true, value: g.team } : original(e, op, input)));
+  });
+
 test('three and four agents side by side: long answers stay in their panes, and a message without a name brings the conversation back', async () => {
   test.setTimeout(90_000);
   const { root, app, page } = await setup('milo-panes-');
@@ -215,25 +237,7 @@ test('three and four agents side by side: long answers stay in their panes, and 
   try {
     await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
     await pickAgent(await openCliModelPicker(page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).first()), 'Codex');
-    await app.evaluate(({ ipcMain }) => {
-      const original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
-      const at = (s: number) => new Date(Date.now() - s * 1000).toISOString();
-      const one = (id: string, runtime: string, who: string, task: string, more: object) => ({ id, runtime, who, cost: 2, task, mode: 'work', round: 'r', status: 'working', startedAt: at(74), endedAt: null, text: '', problem: '', refused: [], files: [], removed: [], addedAt: null, conflicts: [], ...more });
-      const g = globalThis as any;
-      g.team = {
-        helpers: [
-          one('a', 'codex', 'Codex GPT-6.1 Terra (high)', 'Make the header stay in place while the page scrolls', { status: 'done', endedAt: at(12), files: ['src/header.css', 'src/Header.tsx'], text: 'The header now stays at the top.\n\n- `header.css`: sticky position with a soft shadow\n- `Header.tsx`: the menu closes when you scroll\n\nI checked it at three widths, and all tests pass.' }),
-          one('b', 'claude-code', 'Claude Code Sonnet 5.6', 'Write tests for the marks page', {}),
-          one('c', 'opencode', 'OpenCode Nemotron 3 Ultra', 'Read the project and list what is missing for a phone', {}),
-        ],
-        live: [
-          { id: 'b', doing: 'npm test', text: '', before: ['Edit tests/marks.test.ts', 'Read src/marks.ts'], contextPercent: 21 },
-          { id: 'c', doing: 'Writing its answer', text: `${'The table on the marks page is wider than a phone, so its last column is cut off. '.repeat(3)}\n\n\`\`\`css\n.marks-table-with-a-long-name { grid-template-columns: repeat(12, minmax(120px, 1fr)); }\n\`\`\`\n\n${'One more paragraph about the navigation. '.repeat(40)}`, before: [], contextPercent: 34 },
-        ],
-      };
-      ipcMain.removeHandler('milo:invoke');
-      ipcMain.handle('milo:invoke', async (e, op, input) => (op === 'team.view' ? { ok: true, value: g.team } : original(e, op, input)));
-    });
+    await threeAtWork(app);
     const panes = page.getByRole('region', { name: 'Agents side by side' });
     const all = panes.getByRole('article');
     await expect(all).toHaveCount(3, { timeout: 15_000 });
@@ -272,6 +276,124 @@ test('three and four agents side by side: long answers stay in their panes, and 
     await expect(page.getByRole('listbox', { name: 'Agents' })).toBeVisible();
     await expect(box).toHaveValue('@');
     await expect(box).toBeFocused();
+  } finally {
+    await closeMilo(app).catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});
+
+test('the agents on their desk: one fills it, they swap places, share the room, stand aside, and stay so', async () => {
+  test.setTimeout(90_000);
+  const { root, app, page } = await setup('milo-desk-');
+  const shot = async (name: string) => {
+    await page.waitForTimeout(shots ? 600 : 0);
+    if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
+  };
+  try {
+    await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
+    await threeAtWork(app);
+    const panes = page.getByRole('region', { name: 'Agents side by side' });
+    const all = panes.getByRole('article');
+    const pane = (who: string) => panes.getByRole('article', { name: new RegExp(who) });
+    const names = () => all.evaluateAll((e) => e.map((x) => x.querySelector('strong')!.textContent!.split(' ')[0]));
+    const box = async (who: string) => (await pane(who).boundingBox())!;
+    const settled = () => page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity));
+    await expect(all).toHaveCount(3, { timeout: 15_000 });
+    await expect.poll(names).toEqual(['Codex', 'Claude', 'OpenCode']);
+
+    // Dragged by its top onto another one, the two swap. Escape on the way leaves all as it was.
+    const drag = async (who: string, onto: string, drop = true) => {
+      await settled();
+      const [a, b] = [await box(who), await box(onto)];
+      await page.mouse.move(a.x + 120, a.y + 30);
+      await page.mouse.down();
+      await page.mouse.move(b.x + 100, b.y + 90, { steps: 8 });
+      await expect(pane(onto)).toHaveClass(/is-target/);
+      if (drop) await shot('desk-drag');
+      else await page.keyboard.press('Escape');
+      await page.mouse.up();
+    };
+    await drag('Codex', 'OpenCode', false);
+    await expect(panes.locator('.is-dragged, .is-target')).toHaveCount(0);
+    expect(await names()).toEqual(['Codex', 'Claude', 'OpenCode']);
+    await drag('Codex', 'OpenCode');
+    await expect.poll(names).toEqual(['OpenCode', 'Claude', 'Codex']);
+    // The same from the menu, for the keyboard.
+    await pane('Claude').getByRole('button', { name: /^More for/ }).click();
+    await shot('desk-menu');
+    await page.getByRole('menuitem', { name: /^Swap with OpenCode/ }).click();
+    await expect.poll(names).toEqual(['Claude', 'OpenCode', 'Codex']);
+
+    // The divider moves with the pointer and with the arrow keys, and stops before a pane gets too small.
+    await settled();
+    const first = await box('Claude');
+    const divider = panes.getByRole('separator', { name: 'Share the width' }).first();
+    const line = (await divider.boundingBox())!;
+    await page.mouse.move(line.x + 7, line.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(line.x + 47, line.y + 200, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => Math.abs((await box('Claude')).width - first.width - 40)).toBeLessThan(3);
+    await page.mouse.move(line.x + 47, line.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(5, line.y + 200, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => Math.round((await box('Claude')).width)).toBe(270);
+    await divider.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => Math.round((await box('Claude')).width)).toBeGreaterThan(275);
+
+    // One large, the others beside it.
+    const shapes = page.getByRole('group', { name: 'Arrange the agents' });
+    await shapes.getByRole('button', { name: /^One large/ }).click();
+    await settled();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1500, 800));
+    await settled();
+    const [large, second, third] = [await box('Claude'), await box('OpenCode'), await box('Codex')];
+    expect(large.width).toBeGreaterThan(second.width);
+    expect(second.x).toBe(third.x);
+    expect(third.y).toBeGreaterThan(second.y + second.height);
+    // Also the low ones hold all that belongs to them.
+    await expect.poll(() => all.evaluateAll((e) => e.map((p) => Math.max(0, p.querySelector('form')!.getBoundingClientRect().bottom - p.getBoundingClientRect().bottom + 13)))).toEqual([0, 0, 0]);
+    expect(await pane('Codex').getByRole('log').evaluate((e) => e.clientHeight)).toBeGreaterThan(50);
+    await shot('desk-main');
+    await shapes.getByRole('button', { name: 'In a grid' }).click();
+    await settled();
+    expect((await box('Codex')).width).toBeGreaterThan((await box('Claude')).width);
+
+    // One fills the desk; the others are tabs. What was being written to it is still there.
+    await pane('Codex').getByLabel(/^Tell/).fill('Also on a phone');
+    await pane('Codex').getByRole('button', { name: /^Zoom in/ }).click();
+    await expect(all).toHaveCount(1);
+    await expect(pane('Codex').getByLabel(/^Tell/)).toHaveValue('Also on a phone');
+    const tabs = page.getByRole('group', { name: 'Agents', exact: true });
+    await expect(tabs.getByRole('button', { name: /^Codex/ })).toHaveAttribute('aria-pressed', 'true');
+    await shot('desk-zoom');
+    await tabs.getByRole('button', { name: /^OpenCode/ }).click();
+    await expect(pane('OpenCode')).toBeVisible();
+    await expect.poll(() => pane('OpenCode').getByRole('log').evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop < 4), 'the newest is in view').toBe(true);
+    // It is so after a look elsewhere.
+    await page.reload();
+    await expect(pane('OpenCode')).toBeVisible({ timeout: 20_000 });
+    await expect(all).toHaveCount(1);
+    await pane('OpenCode').getByRole('log').focus();
+    await page.keyboard.press('Escape');
+    await expect(all).toHaveCount(3);
+    await settled();
+    await pane('OpenCode').locator('header strong').dblclick();
+    await expect(all).toHaveCount(1);
+    await tabs.getByRole('button', { name: 'Show all' }).click();
+
+    // Put aside and brought back.
+    await pane('Codex').getByRole('button', { name: /^More for/ }).click();
+    await page.getByRole('menuitem', { name: 'Put aside' }).click();
+    await expect.poll(names).toEqual(['Claude', 'OpenCode']);
+    const away = page.getByRole('group', { name: 'Put aside' });
+    await expect(away.getByRole('button', { name: /^Codex.*Finished$/ })).toBeVisible();
+    await shot('desk-aside');
+    await away.getByRole('button', { name: /^Codex/ }).click();
+    await expect(away).toHaveCount(0);
+    await expect.poll(names).toEqual(['Claude', 'OpenCode', 'Codex']);
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
