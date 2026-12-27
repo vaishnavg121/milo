@@ -86,4 +86,4 @@ pnpm.cmd test:packaged  # needs a packaged build
 | `src/shared` | Typed contracts and validation rules |
 | `tests` | Unit, desktop, packaged and opt-in live tests |
 
-More reading: [architecture](ARCHITECTURE.md), [user guide](docs/USER_GUIDE_0.10.6.md), [Auto Mode design](docs/architecture/AUTO_MODE_V0.11_DESIGN.md), [changelog](CHANGELOG.md) and [development reports](docs/reports/README.md).
+To continue the development of Milo, start with the [handover](HANDOVER.md). More reading: [architecture](ARCHITECTURE.md), [user guide](docs/USER_GUIDE_0.10.6.md), [Auto Mode design](docs/architecture/AUTO_MODE_V0.11_DESIGN.md), [changelog](CHANGELOG.md) and [development reports](docs/reports/README.md).

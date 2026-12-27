@@ -1,0 +1,148 @@
+# Where things are in the code
+
+Every source file in one line. Largest first where it matters: `src/main/index.ts` (start, window, all operations),
+`autoService.ts` (Milo mode), `cliRuntimeService.ts` (Codex, Claude Code, Cursor), `agentService.ts` (OpenCode),
+`handoffService.ts`, and `styles/material.css`.
+
+## How a click becomes work
+
+`src/renderer/src/state.tsx` (`request`) → `src/preload/index.ts` (list of allowed operations) → `src/main/index.ts` (checks the
+sender and the schema in `src/shared/validation.ts`, then calls a service) → the service → SQLite or an agent.
+Main tells the window about changes through `Push` (`src/shared/push.ts`); other views ask again from time to time.
+
+**A new operation** needs: its type in the matching file of `src/shared` and in `contracts.ts`, a schema in `validation.ts`, its name in
+`src/preload/index.ts`, its case in `src/main/index.ts`, and, if a phone may use it, an entry in `src/main/phone/desk.ts`.
+**A new setting** needs an entry in `settingsRegistry.ts`. **A new screen** goes into `tests/desktop/layout-pass.spec.ts`.
+
+## Where data lies
+
+In Windows' folder for app data, `%APPDATA%\Milo` (kept when Milo is uninstalled):
+
+| Place | What |
+| --- | --- |
+| `milo.sqlite3` | Everything Milo knows. Tables: projects, chats, messages, settings, activity, agent_sessions, agent_events, agent_submissions, runtime_sessions, executions, execution_events, execution_leases, handoff_metrics, project_profiles, jev_journal, notebook_chats, notebook_seen, notebook_notes, notebook_parts, notebook_text, notebook_points, memory_past, recipes. Not encrypted. |
+| `credentials` | Keys, encrypted for the Windows user: agents, Jev, plugins, GitHub, phone |
+| `codex-accounts`, `claude-code-accounts` | One folder for each added account; the CLI keeps its sign-in there |
+| `conversation-records` | Files that agents may read: full conversations, memory, notebook |
+| `attachments`, `fonts`, `voice`, `skills`, `updates`, `logs` | What the names say |
+| `auto-work`, `team-work`, `model-tests` | Copies of projects for steps and helpers, and the small model tests |
+
+Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`, `chat.runtime/<chat>`, `chat.mode/<chat>`,
+`cliRuntime.choice/<chat>/<agent>`, `chat.readableFiles/<chat>`, `chat.pendingContext/<chat>/<agent>`, `handoff.history/<chat>`,
+`project.memory.*`, `agents.versionCheck/<agent>`, `cliRuntime.accounts/<agent>`.
+
+## src/main
+
+**Start and basics**
+- `index.ts` app start, window, tray, dispatch of every operation, wiring of the services
+- `database.ts` SQLite, migrations, settings, search · `policy.ts` trusted window, addresses, window bounds
+- `windowsSecrets.ts` DPAPI · `secretRedaction.ts` removes credentials from text · `applicationLogs.ts` logs without content
+- `urlRouting.ts` where a link opens · `toolLaunches.ts` requests to open a tool tab · `fonts.ts`, `fontLibrary.ts` fonts
+
+**OpenCode**
+- `opencodeConnection.ts` finds and runs its server · `agentService.ts` sessions, turns, models · `agentRepository.ts` saves them
+- `agentPolicy.ts` permission rules · `modelCatalogue.ts` models and providers · `nativeAuth.ts` its own sign-in window · `contextUsage.ts` context fill
+
+**Codex, Claude Code, Cursor**
+- `cliRuntimeService.ts` turns, sessions, accounts, sending · `codexAppServer.ts`, `claudeCodeRunner.ts`, `cursorAcp.ts` the three protocols
+- `jsonLineRpc.ts` JSON-RPC over stdio · `cliDiscovery.ts` finds the programs · `cliRuntimeEnv.ts` clean environment, refused arguments
+- `cliRuntimeSecrets.ts` API keys · `signInLink.ts` copied sign-in links · `accountHub.ts` one account status for all screens
+- `approvalMcp.ts` Claude Code's approval tool · `approvalPolicy.ts` approval levels · `connectionErrors.ts` errors in plain words
+- `agentVersions.ts`, `agentCheck.ts`, `standInModel.ts` new versions of agents
+
+**Antigravity** (setup only)
+- `antigravityService.ts`, `antigravityAdapter.ts`, `antigravityAccount.ts`, `antigravityCli.ts`, `antigravityCredentials.ts`,
+  `antigravityDiscovery.ts`, `antigravityInstaller.ts`, `antigravityProfile.ts`, `antigravitySetup.ts`, `antigravityTerminal.ts`,
+  `connectionProfiles.ts`
+
+**Context and memory**
+- `handoffService.ts` handoffs · `contextArchive.ts` record files · `recoveryService.ts` going on after a provider failed
+- `projectMemory.ts`, `userMemory.ts`, `mainMemory.ts`, `memoryMatch.ts` memory · `notebook.ts` notes and search
+- `chatRecord.ts` decisions and open work · `recipes.ts` recipes · `projectIntelService.ts` facts about a folder
+
+**Several agents and work ownership**
+- `teamService.ts` helpers called with @ · `teamCopy.ts` their copies · `sideChatService.ts` Side Chat
+- `executionLeases.ts` one writer for each folder · `worktrees.ts` prepared, not used by any screen · `nextMessages.ts` waiting messages
+- `conversationProjects.ts` the project of each conversation
+
+**Milo mode**
+- `autoService.ts` the state machine · `autoPrompts.ts` what agents are told · `autoRouter.ts` choosing models · `autoScores.ts` tests and points
+- `autoBudget.ts` plan usage · `autoChecks.ts` checks · `autoPlaces.ts` worktrees for steps · `autoGit.ts` saving steps · `autoMap.ts` project map
+- `autoOpenCode.ts` free models · `autoSources.ts` documents against product · `autoSettings.ts` values for `.env` · `autoPreview.ts` server for the page
+- `pageLook.ts`, `pageCss.ts`, `pageTry.ts` looking at a page and using it
+
+**The rest**
+- `skillService.ts`, `chatSkills.ts` skills · `localModels.ts`, `localSetup.ts` local models · `jevService.ts` Jev
+- `githubService.ts`, `githubGit.ts` GitHub · `homeService.ts` widgets · `hubService.ts` Workspace Hub · `telemetryService.ts` local numbers
+- `pluginService.ts`, `pluginRegistry.ts`, `pluginOAuth.ts`, `pluginSecrets.ts`, `pluginImport.ts` plugins
+- `workspace.ts` files · `terminal.ts` terminals · `browserPreview.ts` browser tabs · `attachments.ts` attached files
+- `background.ts` icon by the clock · `agentNews.ts` notifications · `updater.ts` Milo's updates
+- `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,
+  `pictures.ts`, `sheets.ts`, `words.ts`, `untyped.d.ts`
+- `voice/`: `model.ts` download, `process.ts` recognizer, `service.ts`, `talk.ts` cutting speech into parts
+- `phone/`: `desk.ts` what a phone may do, `phoneService.ts` pairing and sessions, `pipes.ts` server and relay line, `network.ts` Windows' network
+
+## src/preload
+
+- `index.ts` the list of operations, dropped files, events for the window
+
+## src/shared
+
+- Contracts: `contracts.ts`, `validation.ts`, `push.ts`, `workspace.ts`, `tools.ts`, `browser.ts`, `attachments.ts`, `connections.ts`, `accounts.ts`,
+  `recovery.ts`, `diagnostics.ts`, `update.ts`, `voice.ts`, `github.ts`, `home.ts`, `hub.ts`, `skills.ts`, `nextMessages.ts`, `notebook.ts`, `projectMemory.ts`,
+  `projectIntel.ts`, `telemetry.ts`, `executionEvents.ts`, `agentVersions.ts`, `antigravity.ts`, `plugins.ts`, `sideChat.ts`, `handoff.ts`, `jev.ts`, `team.ts`
+- Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps,
+  `turnLifecycle.ts`, `questions.ts`, `approvalLevels.ts`, `readiness.ts`, `modelOrder.ts`, `notices.ts`, `doing.ts` commands in plain words
+- Milo mode: `auto.ts` types, limits and schemas, `autoProgress.ts` steps, times and reasons, `autoFacts.ts` where a project stands, `autoRecap.ts` summary,
+  `autoMode.ts`, `autoLab.ts`, `autoLabScenarios.ts` (old preview and simulator)
+- Other logic: `freeSources.ts` what is free, `pluginCatalog.ts`, `contextView.ts`, `conversationProject.ts`, `conversationTitle.ts`, `dock.ts` tool layout,
+  `markdownText.ts` dollar signs, `appearance.ts` and `tones.ts` colours, `typography.ts`, `fontLibrary.ts`, `zoom.ts`
+- Phone: `phone.ts`, `phoneChannel.ts` encryption, `phoneClient.ts` the phone's side, `phoneFind.ts` finding the computer, `phonePatch.ts` only what changed
+
+## src/renderer/src
+
+**Frame**
+- `main.tsx`, `App.tsx`, `state.tsx` data and requests, `agentState.tsx` OpenCode's state, `workspaceState.ts` open files, `theme.ts`, `fontFaces.ts`,
+  `settingsRegistry.ts`, `device.ts` (`onPhone`), `work.ts` who works now, `chatScope.ts`, `openFile.ts`, `openRepo.ts`, `openCodeDraft.ts`,
+  `composerGlide.ts`, `desk.ts` places of agent cards, `voiceCapture.ts`
+- `views/`: `Chat.tsx`, `Home.tsx`, `Library.tsx` (conversations and projects), `Project.tsx`, `Plugins.tsx`, `Settings.tsx`, `WorkingMode.tsx` (the tools)
+- `mascot/`: `Milo.tsx`, `sprite.ts`, `reactions.ts`, `Sitter.tsx` on the message box, `Landscape.tsx`, `Robot.tsx`, `PixelIcon.tsx`, `story.ts` scenes from the log
+
+**components/**
+- Frame: `Shell.tsx`, `SidebarMenu.tsx`, `SearchDialog.tsx`, `ui.tsx`, `useMenu.ts`, `MoreMenu.tsx`, `AnchoredPopover.tsx`, `ComposerPopover.tsx`, `ChoiceSelect.tsx`,
+  `NumberSetting.tsx`, `Hints.tsx`, `ResizeHandle.tsx`, `RightDock.tsx`, `KeyboardShortcuts.tsx`, `ReadyDot.tsx`
+- Conversation: `ConversationFrame.tsx`, `ConversationMessage.tsx`, `CliRuntimePanel.tsx`, `AgentPanel.tsx`, `AutoTextarea.tsx`, `AttachmentTray.tsx`, `Markdown.tsx`,
+  `AgentEventView.tsx`, `AgentSteps.tsx`, `QuestionCard.tsx`, `ChatNotice.tsx`, `ChatKind.tsx`, `ChatRecord.tsx`, `NextMessages.tsx`, `MemoryCard.tsx`,
+  `VoiceButton.tsx`, `VoiceDownload.tsx`
+- Choosing agents: `ModelPicker.tsx`, `SessionToolbar.tsx`, `OtherAgent.tsx`, `ModelFacts.tsx` (thinking, context, plan), `ContextIndicator.tsx`, `FreeMark.tsx`,
+  `RuntimeSwitch.tsx`, `HandoffPanel.tsx`, `AgentLogo.tsx`, `ProviderSetup.tsx`, `CliConnect.tsx`, `AccountPanel.tsx`, `RuntimeAccounts.tsx`, `AgentVersion.tsx`
+- Several agents: `Mentions.tsx`, `TeamDesk.tsx`, `TeamStrip.tsx`, `AgentCard.tsx`, `SideChatPanel.tsx`, `AskSideSelection.tsx`
+- Milo mode: `AutoPanel.tsx`, `MiloSetup.tsx`, `MiloStage.tsx`, `AutoLive.tsx`, `AutoControls.tsx`, `AutoPopups.tsx`, `AutoRecap.tsx`, `WaySoFar.tsx`, `ProjectClock.tsx`,
+  `AutoModeLab.tsx`, `AutoModePreview.tsx`
+- Tools: `DockWorkspace.tsx`, `WorkToolMenu.tsx`, `FileExplorer.tsx`, `CodeEditor.tsx`, `WorkspaceTerminal.tsx`, `BrowserPreview.tsx`, `WorkspaceHub.tsx`,
+  `GitHubBar.tsx`, `GitHubSignIn.tsx`, `GitHubStart.tsx`, `GitHubView.tsx`
+- Projects and home: `ProjectPicker.tsx`, `ProjectDialog.tsx`, `HomeWidgets.tsx`
+- Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `Skills.tsx`, `ApprovalSettings.tsx`,
+  `CliRuntimeSettings.tsx`, `RuntimeSettings.tsx`, `ModelDiagnostics.tsx`, `JevSettings.tsx`, `PerformanceSettings.tsx`, `PluginControl.tsx`, `PluginSettings.tsx`,
+  `ProjectIntelSettings.tsx`, `PhoneSettings.tsx`, `VoiceSettings.tsx`, `DataSettings.tsx`, `MiloUpdate.tsx`, `ThemeStudio.tsx`, `TypographySettings.tsx`,
+  `ConnectionManager.tsx`, `ConnectionRecovery.tsx`, `AntigravityAccountCard.tsx`, `AntigravityConnect.tsx`, `AntigravityPanel.tsx`, `AntigravitySettings.tsx`
+
+**styles/** (imported in order; later files settle what earlier ones say)
+- Present look: `material.css`, `moonlight.css` one light, `fit.css` last, for short room, `tokens.css` sizes and colours, `fonts.css`
+- One feature each: `mentions.css`, `github.css`, `widgets.css`, `skills.css`, `voice.css`, `phone.css`, `plugins.css`, `projects.css`, `panels.css`, `auto.css`,
+  `accounts.css`, `agent.css`, `studio.css`, `typography.css`
+- Grown over the versions: `app.css`, `shell.css`, `home.css`, `chat.css`, `conversation.css`, `components.css`, `workspace.css`, `development.css`, `library.css`,
+  `preferences.css`, `settings.css`, `settings-system.css`, `interaction.css`, `stability.css`, `daily.css`, `simplified.css`, `refinement.css`, `polish.css`
+
+## phone and relay
+
+- `phone/src`: `main.tsx`, `App.tsx`, `Connect.tsx` adding the phone, `Home.tsx`, `Conversation.tsx`, `AgentSheet.tsx`, `Laptop.tsx`, `Trouble.tsx`, `bridge.ts`
+  (`window.milo` answered by the computer), `native.ts`, `network.ts`, `networkStandIn.ts`, `release.ts`, `update.ts`, `updateStandIn.ts`, `phone.css`, `vite.d.ts`
+- `phone/android/app/src/main/java/app/milo/phone`: `MainActivity.java`, `MiloNetwork.java`, `MiloUpdate.java`
+- `relay/src`: `worker.ts`, `protocol.ts`
+
+## scripts and settings of the project
+
+- `scripts/`: `brand.mjs` pictures of the logo, `bundle-fonts.mjs`, `verify-native.cjs` terminal module, `installer-smoke.ps1`
+- `electron-builder.yml` package and installer, `resources/installer.nsh` installer pages, `electron.vite.config.ts`, `playwright*.config.ts`,
+  `.github/workflows/phone-app.yml`
