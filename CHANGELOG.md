@@ -14,6 +14,7 @@
 - With many projects, messages start faster: Milo no longer reads all conversations to look up project names.
 - When you switch agents, "Review context" also shows what Milo's memory adds and which notes the agent may look into.
 - Export a conversation as Markdown or JSON, whichever you pick in the save dialog.
+- When Milo has to take another port for phones, it takes one on which a phone that lost the computer can also find it again. Windows keeps some ports to itself.
 
 ## 0.11.0-stage-a.24
 
