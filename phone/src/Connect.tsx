@@ -6,7 +6,7 @@ import { leave, pair, usePlace } from './bridge';
 import { useTrouble } from './network';
 import { TroubleHelp } from './Trouble';
 
-const WHY = {
+export const WHY = {
   code: 'This code was already used, or its five minutes are over. Show a new one on your computer.',
   declined: 'Your computer did not add this phone.',
   unknown: 'This phone is no longer on your computer’s list. Add it again.',
@@ -15,8 +15,8 @@ const WHY = {
 };
 
 /** Before there is a computer: how to add this phone to one. */
-export function Connect() {
-  const { host, adding, link } = usePlace();
+export function Connect({ back }: { back: () => void }) {
+  const { host, removed, adding, link } = usePlace();
   const trouble = useTrouble();
   const [way, setWay] = useState<'start' | 'scan' | 'paste'>('start');
   const [text, setText] = useState('');
@@ -46,7 +46,7 @@ export function Connect() {
       </Welcome>
     );
   if (way === 'scan') return <Scan read={read} error={error} back={() => { setError(''); setWay('start'); }} />;
-  const refused = link.at === 'refused' ? link.why : null;
+  const refused = link.at === 'refused' ? link.why : removed ? 'unknown' : null;
   return (
     <Welcome move={refused ? 'puzzled' : 'wave'} title={refused === 'off' ? 'Phone access is off' : 'Milo on your phone'}>
       <p>{refused ? WHY[refused] : 'Talk to your agents and steer your projects from here. Everything runs on your computer.'}</p>
@@ -75,6 +75,7 @@ export function Connect() {
           {refused === 'off' && <Button variant="primary" onClick={() => void location.reload()}>Try again</Button>}
           <Button variant={refused === 'off' ? 'secondary' : 'primary'} onClick={() => setWay('scan')}><QrCode size={18} aria-hidden="true" /> Scan the code</Button>
           <Button onClick={() => setWay('paste')}><ClipboardPaste size={16} aria-hidden="true" /> Paste the code instead</Button>
+          <Button onClick={() => (adding ? void leave() : back())}>Not now</Button>
         </div>
       )}
     </Welcome>

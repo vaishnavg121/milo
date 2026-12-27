@@ -4,10 +4,12 @@ import type { PhoneFile, PhoneFileKind, PhoneFiles, PhoneFolder } from '../../sr
 import { fileSize } from '../../src/renderer/src/components/AttachmentTray';
 import { Button, IconButton } from '../../src/renderer/src/components/ui';
 import { useMilo } from '../../src/renderer/src/state';
+import { ConnectButton } from './Away';
 import { MenuButton } from './Bar';
 import { ask, usePlace } from './bridge';
 import { bytesOf, fetchToPhone, phoneFiles, readFile } from './saveFiles';
 import type { Page } from './pages';
+import { keep, lastSeen } from './seen';
 
 const Markdown = lazy(() => import('../../src/renderer/src/components/Markdown').then((m) => ({ default: m.Markdown })));
 const ICON: Record<PhoneFileKind, typeof Plain> = { page: Globe, picture: Picture, document: FileText, code: FileCode, other: Plain };
@@ -35,12 +37,16 @@ function useAsked<T>(key: string, load: () => Promise<T>) {
     const mine = ++turn.current;
     setBusy(true);
     void latest.current()
-      .then((value) => mine === turn.current && setState({ key, value, error: '' }), (e: Error) => mine === turn.current && setState((s) => ({ key, value: s.key === key ? s.value : null, error: e.message })))
+      .then((value) => mine === turn.current && (keep(`asked/${key}`, value), setState({ key, value, error: '' })), (e: Error) => mine === turn.current && setState((s) => ({ key, value: s.key === key ? s.value : null, error: e.message })))
       .finally(() => mine === turn.current && setBusy(false));
   };
   const ready = link.at === 'ready';
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      let on = true;
+      void lastSeen<T>(`asked/${key}`).then((value) => on && value && setState((s) => (s.key === key && s.value ? s : { key, value, error: '' })));
+      return () => void (on = false);
+    }
     again();
     const timer = setInterval(() => document.visibilityState === 'visible' && again(), AGAIN_MS);
     return () => (clearInterval(timer), void turn.current++);
@@ -63,14 +69,15 @@ function FileRow({ file, open, where }: { file: PhoneFile; open: () => void; whe
 }
 
 /** What was made on the computer: the newest of all projects, or a project's folders. */
-export function Files({ at, menu, go, back }: { at: Extract<Page, { page: 'files' }>; menu: () => void; go: (page: Page) => void; back: () => void }) {
-  return at.project ? <FolderPage key={at.project.path + at.path} project={at.project} path={at.path || ''} go={go} back={back} /> : <Newest menu={menu} go={go} />;
+export function Files({ at, menu, go, back, connect }: { connect: () => void; at: Extract<Page, { page: 'files' }>; menu: () => void; go: (page: Page) => void; back: () => void }) {
+  return at.project ? <FolderPage key={at.project.path + at.path} project={at.project} path={at.path || ''} go={go} back={back} /> : <Newest menu={menu} go={go} connect={connect} />;
 }
 const VIEW = 'milo.files';
-function Newest({ menu, go }: { menu: () => void; go: (page: Page) => void }) {
+function Newest({ menu, go, connect }: { connect: () => void; menu: () => void; go: (page: Page) => void }) {
   const [view, setView] = useState<'newest' | 'projects'>(() => (sessionStorage.getItem(VIEW) === 'projects' ? 'projects' : 'newest'));
   const [kind, setKind] = useState<PhoneFileKind | 'all'>('all');
   const { value, error, busy, again, ready } = useAsked<PhoneFiles>('files', () => ask('phone.files', {}));
+  const { host } = usePlace();
   const show = (next: typeof view) => (sessionStorage.setItem(VIEW, next), setView(next));
   const files = (value?.files || []).filter((f) => kind === 'all' || f.kind === kind);
   const kinds = (Object.keys(NAMES) as (keyof typeof NAMES)[]).filter((k) => k === 'all' || k === kind || value?.files.some((f) => f.kind === k));
@@ -87,7 +94,12 @@ function Newest({ menu, go }: { menu: () => void; go: (page: Page) => void }) {
       </div>
       <main className="phone-scroll phone-list">
         {error && <p className="inline-error" role="alert">{error}</p>}
-        {!value ? (
+        {!host ? (
+          <section className="phone-hello">
+            <p>What your agents make on your computer appears here.</p>
+            <ConnectButton connect={connect} />
+          </section>
+        ) : !value ? (
           <p className="sidebar-hint">{ready ? 'Looking at your projects…' : 'Your files appear here once your computer answers.'}</p>
         ) : view === 'projects' ? (
           <section aria-label="Projects">

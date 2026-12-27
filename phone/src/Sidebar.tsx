@@ -141,14 +141,14 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
           </div>
         ))}
         {recent.length > shown.length && <Button onClick={() => setAll(true)}>Show {recent.length - shown.length} more</Button>}
-        {!found.length && <p className="sidebar-hint">{!ready ? 'Your conversations appear here once your computer answers.' : needle ? `Nothing matches “${query.trim()}”.` : filter === 'all' ? 'Your conversations appear here.' : KIND[filter].none}</p>}
+        {!found.length && <p className="sidebar-hint">{!ready && !data.chats.length ? 'Your conversations appear here once your computer is connected.' : needle ? `Nothing matches “${query.trim()}”.` : filter === 'all' ? 'Your conversations appear here.' : KIND[filter].none}</p>}
       </section>
       <footer>
         <button type="button" className="phone-me" onClick={() => to({ page: 'settings' })}>
           <Gear size={20} aria-hidden="true" />
           <span>
             <strong>Settings</strong>
-            <small className={ready ? 'is-on' : undefined}>{host?.name}: {ready ? 'connected' : 'not connected'}</small>
+            <small className={ready ? 'is-on' : undefined}>{host ? `${host.name}: ${ready ? 'connected' : 'not connected'}` : 'No computer connected'}</small>
           </span>
           {newer.state !== 'none' && <em>Update</em>}
         </button>

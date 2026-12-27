@@ -119,4 +119,5 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Conversation list | starts on "All" each time; pinned chats follow the filter |
 | New projects | a `Milo Projects` folder in Documents, or the last place used |
 | Phone | Capacitor instead of React Native, because it reuses the desktop's own screens |
+| Phone | It opens normally without the computer (the owner's wish). For that it keeps up to 60 entries it has shown, such as conversations, in the app's own storage, until the phone is disconnected or removed |
 | Phone | Sections Chat, Milo and Files; the bar is hidden inside a conversation. A conversation can be deleted from the phone; the approval level, sign-ins, npm installs and new folders stay on the computer |

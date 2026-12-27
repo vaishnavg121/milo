@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { MiloBridge, Preferences, Result, Snapshot } from '../../src/shared/contracts';
-import { base64url, fromBase64url, readInvite, type PairingInvite, type PhoneOperations } from '../../src/shared/phone';
+import { base64url, fromBase64url, readInvite, type PairingInvite, type PhoneChat, type PhoneOperations } from '../../src/shared/phone';
 import { newKeys, type Keys } from '../../src/shared/phoneChannel';
 import { addressBook } from '../../src/shared/phoneFind';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
 import { phoneName, vault } from './native';
 import { askForNetwork, findComputer } from './network';
+import { forgetSeen, keep, lastSeen } from './seen';
 
 /**
  * Milo's screens ask `window.milo`, as they do on the computer. Here that is the encrypted connection to the computer,
  * which answers a short list of operations (src/main/phone/desk.ts) and refuses everything else.
  */
-export type Place = { host: KnownHost | null; /** Not on the computer's list yet. */ adding: boolean; link: LinkState | { at: 'none' } | { at: 'starting' } };
+export type Place = { host: KnownHost | null; /** The computer took this phone off its list. */ removed: boolean; /** Not on the computer's list yet. */ adding: boolean; link: LinkState | { at: 'none' } | { at: 'starting' } };
 const KEY = 'milo.key';
 const HOST = 'milo.computer';
 const LOOK = 'milo.look';
@@ -21,7 +22,7 @@ const FRESH_MS = 2500;
 let keys: Keys | null = null;
 let link: PhoneLink | null = null;
 let calls = 0;
-let place: Place = { host: null, adding: false, link: { at: 'starting' } };
+let place: Place = { host: null, removed: false, adding: false, link: { at: 'starting' } };
 const listeners = new Set<() => void>();
 const changed = new Set<() => void>();
 function set(next: Partial<Place>) {
@@ -51,7 +52,7 @@ async function call(host: KnownHost, code?: string) {
     keys = kept ? newKeys(fromBase64url(kept)) : newKeys();
     if (!kept) await vault.set(KEY, base64url(keys.secret));
   }
-  set({ host, adding: Boolean(code), link: { at: 'connecting' } });
+  set({ host, removed: false, adding: Boolean(code), link: { at: 'connecting' } });
   const turn = ++calls;
   link = new PhoneLink(keys, host, {
     name: phoneName(),
@@ -59,6 +60,8 @@ async function call(host: KnownHost, code?: string) {
     changed: (state) => {
       // An earlier connection has nothing to say any more.
       if (turn !== calls) return;
+      // Removed there: nothing of the computer stays here.
+      if (state.at === 'refused' && state.why === 'unknown' && !place.adding) return void leave(true);
       set({ link: state });
       if (state.at === 'ready') for (const l of changed) l();
     },
@@ -74,12 +77,15 @@ export function start() {
   return (started = (async () => {
     const kept = await vault.get(HOST).catch(() => null);
     if (!kept) return set({ link: { at: 'none' } });
+    seen = await lastSeen<Snapshot>('snapshot');
     await call(JSON.parse(kept) as KnownHost);
+    for (const l of changed) l();
   })());
 }
 /** null when the text is not a code from Milo. */
 export function pair(text: string): PairingInvite | null {
   const invite = readInvite(text);
+  if (invite && invite.key !== place.host?.key) forgetAll();
   if (invite) void call({ name: invite.host, key: invite.key, room: invite.room, relay: invite.relay, near: invite.near }, invite.code);
   return invite;
 }
@@ -99,14 +105,22 @@ export async function fromLink(url: string) {
   await started;
   if (!place.host || place.adding) pair(url);
 }
-export async function leave() {
+/** The user's conversations as they were when the computer was last here. */
+let seen: Snapshot | null = null;
+function forgetAll() {
+  seen = null;
+  forgetSeen();
+}
+export async function leave(removed = false) {
   calls++;
   link?.close();
   link = null;
   forget();
+  forgetAll();
   keys = null;
   await Promise.all([vault.remove(HOST), vault.remove(KEY)]);
-  set({ host: null, adding: false, link: { at: 'none' } });
+  set({ host: null, removed, adding: false, link: { at: 'none' } });
+  for (const l of changed) l();
 }
 export const retry = () => link?.retry();
 
@@ -119,6 +133,11 @@ export async function ask<K extends keyof PhoneOperations>(op: K, input: PhoneOp
 function older(e: Error): never {
   throw /only be done on your computer/.test(e.message) ? new Error('This needs a newer Milo on your computer. Update it there.') : e;
 }
+/** Kept from another day: what the agent did then is over, and nothing can be answered now. */
+const resting = <T,>(value: T): T => {
+  const chat = value as PhoneChat;
+  return { ...chat, agent: { ...chat.agent, live: false, stopping: false, text: '', activity: [], approvals: [], questions: [] } } as T;
+};
 /** The state of something on the computer, kept up to date. The last one stays while the connection is away. */
 export function useWatch<K extends keyof PhoneOperations>(op: K, input: PhoneOperations[K]['input']): { value: PhoneOperations[K]['output'] | null; error: string } {
   const key = JSON.stringify([op, input]);
@@ -128,13 +147,24 @@ export function useWatch<K extends keyof PhoneOperations>(op: K, input: PhoneOpe
   latest.current = input;
   useEffect(() => {
     if (!link) return;
-    return link.watch(
+    // The conversation as it was last, until the computer answers.
+    const chat = op === 'phone.chat' ? `chat/${(latest.current as { chatId: string }).chatId}` : null;
+    let on = true;
+    if (chat && link.state.at !== 'ready') void lastSeen<PhoneOperations[K]['output']>(chat).then((value) => on && value && setState((now) => (now.key === key && now.value ? now : { key, value: resting(value), error: '' })));
+    const end = link.watch(
       op, latest.current,
-      (value) => setState({ key, value, error: '' }),
+      (value) => {
+        if (chat) keep(chat, value);
+        setState({ key, value, error: '' });
+      },
       (e) => setState((now) => ({ key, value: now.key === key ? now.value : null, error: e.message })),
     );
+    return () => {
+      on = false;
+      end();
+    };
   }, [key, host?.key]);
-  return state.key === key ? state : { value: null, error: '' };
+  return host && state.key === key ? state : { value: null, error: '' };
 }
 
 /** States Milo's screens read again and again. One subscription each replaces that, and only changes travel. */
@@ -163,7 +193,13 @@ function watched(op: string, input: unknown): Promise<unknown> {
     (value) => {
       mine.value = value;
       come(value);
+      if (op === 'auto.state') keep(`auto/${(input as { chatId: string }).chatId}`, value);
       if (op === 'snapshot') {
+        const now = new Set((value as Snapshot).chats.map((c) => c.id));
+        // Deleted conversations do not stay here either.
+        forgetSeen((seen?.chats || []).filter((c) => !now.has(c.id)).flatMap((c) => [`chat/${c.id}`, `auto/${c.id}`]));
+        seen = value as Snapshot;
+        keep('snapshot', value);
         remember((value as Snapshot).preferences);
         for (const l of changed) l();
       }
@@ -191,7 +227,7 @@ function lastLook(): Snapshot {
   } catch {
     /* Milo's own look. */
   }
-  return { chats: [], projects: [], activity: [], preferences };
+  return { chats: seen?.chats || [], projects: seen?.projects || [], activity: [], preferences };
 }
 
 /** A picture from the camera or the gallery, small enough to send, as the PNG that the computer takes. */
@@ -247,6 +283,7 @@ async function answer(op: string, input: any): Promise<unknown> {
     throw new Error('Connect to your computer first.');
   }
   if (op === 'app.info' && link.state.at !== 'ready') return { version: '' };
+  if (op === 'attachment.list' && link.state.at !== 'ready') return [];
   if (!WATCHED.has(op)) {
     if (!/\.(list|state|preview|choices|forChat|image|looks|models|usage)$/.test(op)) touched = Date.now();
     return op === 'home.usage' ? link.ask(op, input).catch(older) : link.ask(op, input);
@@ -259,6 +296,11 @@ async function answer(op: string, input: any): Promise<unknown> {
     // Milo opens with what it knows; the rest follows as soon as the computer answers.
     void watched(op, input).catch(() => {});
     return lastLook();
+  }
+  if (op === 'auto.state' && link.state.at !== 'ready') {
+    const live = watched(op, input);
+    const kept = await lastSeen(`auto/${input.chatId}`);
+    return kept || live;
   }
   return watched(op, input);
 }

@@ -81,6 +81,8 @@ settings page with the updates, and the files made on the computer to look at an
 
 - Built, and tested on Linux with stand-in agents: all of it (FEATURES.md, section 20). Also fixed: right after connecting, the
   phone asked for the same state twice, was refused, and its list of conversations stayed old (`phoneClient.ts`).
+- Then the owner asked that the app does not look logged out before it is connected. Built and tested on Linux: it opens into its normal
+  screens without the computer and keeps the last conversations to read (`Away.tsx`, `seen.ts`). Phone only; the computer needs nothing new.
 - Open: Windows check and installer for a.26 (files on the phone need it on the computer), the new APK on a real phone. `MiloFiles.java`
   (saving into Downloads, opening, sharing) has never run on a phone.
 - The owner tests it then and says what else the app needs.

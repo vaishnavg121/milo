@@ -279,6 +279,9 @@ bottom has Chat, Milo (running projects with Pause and Continue, new and earlier
 a preview for pictures, text and Markdown, and Download, Open and Share. A file that an agent names in an answer opens too. Settings hold the updates, the
 connection, the lock before approvals and plan usage. Files need a computer with a.26 or newer.
 
+The app opens into these screens also before a computer was added (with "Connect your computer") and while it is away. Then the conversations seen last can be read,
+a draft is kept, nothing can be sent, and one line says that the computer is not connected; "Why?" opens the reasons. `phone/src/seen.ts` keeps that copy.
+
 ## 21. Look and Milo the dinosaur
 
 - Colours come from one seed colour in tones (`src/shared/tones.ts`, `appearance.ts`, `resolveTheme`), with readable contrast enforced by tests. Style files load in

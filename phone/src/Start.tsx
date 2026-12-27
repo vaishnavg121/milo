@@ -6,11 +6,14 @@ import { AgentLogo } from '../../src/renderer/src/components/AgentLogo';
 import { Button } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { request, useMilo } from '../../src/renderer/src/state';
+import { ConnectButton } from './Away';
 import { MenuButton } from './Bar';
 import { ask, usePlace, useWatch } from './bridge';
+import { WHY } from './Connect';
 import type { Page } from './pages';
 import { useUpdate } from './update';
 
+export const draftOf = (id: string) => `milo.draft/${id}`;
 export const LAST_AGENT = 'milo.agent';
 /**
  * A conversation without a message, which the computer keeps out of every list. This phone goes on with the same one
@@ -24,31 +27,40 @@ export async function unsent(key: string, milo: boolean, listed: { id: string }[
   }
   const { id } = await request('chat.create', { draft: true, fresh: true });
   localStorage.setItem(key, id);
+  // What was written while the computer was away moves along.
+  const draft = kept && kept !== id && localStorage.getItem(draftOf(kept));
+  if (draft && !listed.some((c) => c.id === kept)) {
+    localStorage.setItem(draftOf(id), draft);
+    localStorage.removeItem(draftOf(kept));
+  }
   // Goes on with the agent that this phone used last. If that one is gone, the computer's own choice stays.
   const last = localStorage.getItem(LAST_AGENT) as CodingRuntime | null;
   if (last && !milo) await ask('phone.switch', { chatId: id, runtime: last }).catch(() => {});
   return id;
 }
-export function useUnsent(key: string, milo: boolean, wanted: boolean) {
+export function useUnsent(key: string, milo: boolean, computer: boolean, wanted: boolean) {
   const { data } = useMilo();
-  const [id, setId] = useState<string | null>(null);
+  // The one from last time is there at once. Whether it is still empty turns out when the computer answers.
+  const [id, setId] = useState(() => localStorage.getItem(key));
+  const [sure, setSure] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (!wanted || id) return;
+    if (!wanted || sure) return;
     let on = true;
     setError('');
-    void unsent(key, milo, data.chats).then((made) => on && setId(made), (e: Error) => on && setError(e.message));
+    void unsent(key, milo, data.chats).then((made) => on && (setId(made), setSure(true)), (e: Error) => on && setError(e.message));
     return () => void (on = false);
-  }, [wanted, id]);
+  }, [wanted, sure]);
   // It became something else in the meantime: a message was sent on the computer, or it turned into a Milo project.
   useEffect(() => {
-    if (wanted && id && data.chats.some((c) => c.id === id)) setId(null);
+    if (wanted && id && data.chats.some((c) => c.id === id)) setSure(false);
   }, [wanted]);
   return {
-    id, error,
+    id: computer ? id : null, error,
     used: () => {
       localStorage.removeItem(key);
       setId(null);
+      setSure(false);
     },
   };
 }
@@ -58,8 +70,8 @@ export function Host({ go }: { go: (page: Page) => void }) {
   const { host, link } = usePlace();
   const ready = link.at === 'ready';
   return (
-    <button type="button" className={`phone-host${ready ? ' is-on' : ''}`} aria-label={`${host?.name}: ${ready ? 'connected' : 'not connected'}`} onClick={() => go({ page: 'settings' })}>
-      <i aria-hidden="true" /> <span>{host?.name}</span>
+    <button type="button" className={`phone-host${ready ? ' is-on' : ''}`} aria-label={host ? `${host.name}: ${ready ? 'connected' : 'not connected'}` : 'No computer connected'} onClick={() => go({ page: 'settings' })}>
+      <i aria-hidden="true" /> <span>{host?.name || 'Not connected'}</span>
     </button>
   );
 }
@@ -93,8 +105,9 @@ export function RightNow({ open }: { open: (id: string) => void }) {
   );
 }
 
-/** The first page until the computer has answered. */
-export function Start({ menu, go, error }: { menu: () => void; go: (page: Page) => void; error: string }) {
+/** The first page while there is no conversation to show: before a computer is connected, or before it answered the first time. */
+export function Start({ menu, go, error, connect }: { menu: () => void; go: (page: Page) => void; error: string; connect: () => void }) {
+  const { host, removed } = usePlace();
   return (
     <div className="phone-page">
       <header className="phone-top">
@@ -105,6 +118,8 @@ export function Start({ menu, go, error }: { menu: () => void; go: (page: Page) 
       <main className="phone-scroll phone-hello">
         <Milo size={7} />
         <h2>Build with Milo</h2>
+        {!host && <p>{removed ? WHY.unknown : 'Talk to your agents and steer your projects from here. Everything runs on your computer.'}</p>}
+        {!host && <ConnectButton connect={connect} />}
         <UpdateButton go={go} />
         {error && <p className="inline-error" role="alert">{error}</p>}
       </main>
