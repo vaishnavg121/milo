@@ -33,7 +33,7 @@ Noise IK (Curve25519, ChaCha20-Poly1305, SHA-256), also at home. The phone knows
 
 Allowed: conversations, sending, waiting messages, remembering a line for the project, keeping a finished project as a recipe, stop, agent and model, approvals (with the exact command or files), questions, pictures, known projects, and Milo mode from the first talk to the summary.
 
-Refused: sign-ins and keys, settings, using an agent version that failed Milo's check, the approval level, new folders, terminal, editor, Git tool, GitHub, plugins, deleting, and npm packages (`installs` is always off for a project started on the phone). A phone gets no folder paths of projects in its lists; an approval names the paths it is about.
+Refused: sign-ins and keys, settings, using an agent version that failed Milo's check, the approval level, new folders, terminal, editor, Git tool, GitHub, plugins, deleting, and npm packages (`installs` is always off for a project started on the phone). A phone does see folder paths of the computer: the project picker shows them and chooses by them, and an approval names the files it is about. The list of conversations leaves them out. A phone cannot open or list a folder.
 
 ## Staying up to date
 

@@ -10,7 +10,8 @@ android {
     defaultConfig {
         applicationId "app.milo.phone"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
+        // Android installs a file only over an older one, so every build on GitHub counts up.
+        versionCode((System.getenv('MILO_BUILD') ?: '1').toInteger())
         versionName "0.1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -19,11 +20,24 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Milo's own key comes from outside, never from this repository. phone/README.md says how to make one.
+    def key = System.getenv('MILO_KEY_FILE')
+    signingConfigs {
+        if (key) {
+            milo {
+                storeFile file(key)
+                storeType 'pkcs12'
+                storePassword System.getenv('MILO_KEY_PASSWORD')
+                keyAlias System.getenv('MILO_KEY_ALIAS')
+                keyPassword System.getenv('MILO_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
-            // The key of the machine that builds it, until Milo has one of its own. Never put a key in this repository.
-            signingConfig signingConfigs.debug
+            // Without one, the key of the machine that builds it.
+            signingConfig key ? signingConfigs.milo : signingConfigs.debug
         }
     }
 }
