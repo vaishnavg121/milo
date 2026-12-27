@@ -126,6 +126,7 @@ export async function connectionsJourney(
     });
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     await page.getByRole('button', { name: 'Antigravity', exact: true }).click();
+    await page.getByRole('button', { name: 'Set up Antigravity', exact: true }).click();
     let recovery = page.getByRole('dialog', { name: 'Provider quota reached', exact: true });
     await expect(recovery).toBeVisible();
     await expect(recovery).toContainText('Provider retry time unknown');

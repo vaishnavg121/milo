@@ -8,9 +8,10 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { closeMilo, launch } from './helpers';
 import { chatAction } from '../support/ui';
+import { setUpMilo } from '../support/choices';
 
 const shots = process.env.MILO_SHOTS;
-const chip = (page: Page, name: string | RegExp) => page.locator('.chat-header').getByRole('button', { name: typeof name === 'string' ? `Project: ${name}. Change project` : name });
+const chip = (page: Page, name: string | RegExp) => page.locator('.chat-header, .composer-bottom, .composer-toolbar, .agent-resume').locator('visible=true').getByRole('button', { name: typeof name === 'string' ? `Project: ${name}. Change project` : name });
 const any = /^Project: /;
 const menu = (page: Page) => page.getByRole('dialog', { name: 'Choose project' });
 const newChat = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: /New chat/ }).click();
@@ -60,11 +61,13 @@ test('create and choose a project in Chat, Work, Auto, notes and OpenCode conver
     await menu(page).getByRole('option', { name: /Recipe book/ }).click();
     await expect(chip(page, 'Recipe book')).toBeVisible();
 
-    // Auto: the same picker on its start screen.
+    // Milo mode: the same picker while a project is set up, then in the message bar.
     await page.getByRole('button', { name: 'Milo', exact: true }).click();
-    await page.locator('.auto-setup').getByRole('button', { name: any }).click();
-    await create(page, 'Tip calculator');
-    await expect(page.locator('.auto-setup').getByRole('button', { name: /Tip calculator/ })).toBeVisible();
+    await setUpMilo(page, 'Quick', async (dialog) => {
+      await dialog.getByRole('button', { name: any }).click();
+      await create(page, 'Tip calculator');
+      await expect(dialog.getByRole('button', { name: /Tip calculator/ })).toBeVisible();
+    });
     await expect(chip(page, 'Tip calculator')).toBeVisible();
     await shot('auto-start');
 

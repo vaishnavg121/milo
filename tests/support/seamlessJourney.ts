@@ -259,6 +259,8 @@ export async function seamlessJourney(
     await pop.locator('[role=option][data-value="custom-deep"]').click();
     await expect(chip).toContainText('Nemotron 3.5 Lightning · custom-deep');
     await openCliModelPicker(chip);
+    // The window stayed open, and so did the search in it.
+    await pop.getByLabel('Search models').fill('');
     await option('m001').click();
     await expect(chip).toHaveAttribute('data-variant','custom-deep');
     await expect(chip).toHaveAttribute('data-model','m001');
