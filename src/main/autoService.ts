@@ -352,6 +352,19 @@ export class AutoService {
     });
   }
 
+  /** Agents at work in all projects, and projects that wait for the user. Asks nobody for anything. */
+  atWork() {
+    const busy = [...this.live.values()].map((l) => {
+      const { runtime, who, doing } = this.doing(l);
+      return { chatId: l.parent, key: l.chatId, runtime: runtime as AutoRuntime | 'milo', who, doing, asks: false };
+    });
+    const waits = this.repo.setting<string[]>('auto.runs', []).flatMap((chatId) => {
+      const run = this.read(chatId);
+      return run?.status === 'needs-you' ? [{ chatId, key: chatId, runtime: 'milo' as const, who: 'Milo', doing: run.note.split('\n')[0].slice(0, 200), asks: true }] : [];
+    });
+    return [...waits, ...busy];
+  }
+
   view(chatId: string): AutoView {
     const run = this.read(chatId);
     const open = this.repo.setting(`auto.open/${chatId}`, false);

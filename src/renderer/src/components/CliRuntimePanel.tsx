@@ -31,6 +31,7 @@ import { AgentSteps } from './AgentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
 import { ProjectInComposer } from './ProjectPicker';
 import { Sitter } from '../mascot/Sitter';
+import { HomeWidgets } from './HomeWidgets';
 import { useReportWork } from '../work';
 import { AgentLogo } from './AgentLogo';
 import { Button } from './ui';
@@ -687,6 +688,7 @@ export function CliRuntimePanel({
                     : `Choose the model picker below and select Connect ${name}.`}
             </p>
             {gate && !gate.executionEnabled && <span>{gate.reason}</span>}
+            {!control.welcome && <HomeWidgets />}
           </div>
         )}
         {live && (

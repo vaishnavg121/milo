@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0-stage-a.21
+
+- Make Milo's home your own: the first screen of a new conversation takes widgets. Choose from your GitHub contributions, the projects you used last, what is used and left of your Codex and Claude Code plans, and the agents at work, with those that wait for you on top. Drag them into your order, make them wider or smaller, or remove them. Until you add one, the page stays as clean as before.
+- The first screen of a conversation stays where you scrolled it.
+
 ## 0.11.0-stage-a.20
 
 - Milo mode talks before anyone builds. You choose Discuss first or Quick, set the project up in one popup that is filled in as last time, and then tell Milo about it. In Discuss first he asks right away and goes on until the idea is clear; agents start only after you say yes to the plan.

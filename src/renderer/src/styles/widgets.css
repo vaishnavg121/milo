@@ -1,0 +1,289 @@
+/* Widgets on Milo's home. One colour, the theme's own; a stronger shade means more. */
+:is(#root, body) {
+  .home-widgets {
+    container-type: inline-size;
+    display: grid;
+    gap: 12px;
+    width: min(820px, 100%);
+    margin-top: 14px;
+    text-align: left;
+    color: var(--text);
+  }
+  /* With widgets there, Milo and his greeting make room for them. */
+  .conversation-welcome:has(.home-widget) {
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  .conversation-welcome:has(.home-widget) > .milo-host {
+    zoom: 0.57;
+  }
+  .conversation-welcome:has(.home-widget) > h2 {
+    font-size: 26px;
+    margin-top: 2px;
+  }
+  .conversation-welcome:has(.home-widget) > :is(p, span) {
+    display: none;
+  }
+  .home-widget-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .home-widget {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 16px 18px;
+    border-radius: 22px;
+    background: var(--raised);
+    box-shadow: var(--raised-part);
+  }
+  .home-widget.is-wide {
+    grid-column: 1 / -1;
+  }
+  .home-widget > header {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 24px;
+    color: var(--secondary);
+  }
+  .home-widget h3 {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .home-widget-tools {
+    display: flex;
+    gap: 2px;
+    margin: -4px -8px -4px auto;
+  }
+  .home-widget-tools .icon-button {
+    width: 32px;
+    height: 32px;
+  }
+  .home-widget-body {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 10px;
+    min-width: 0;
+  }
+  .home-widget-body > * {
+    max-width: 100%;
+  }
+  .is-arranging .home-widget {
+    cursor: grab;
+  }
+  .home-widget.is-dragged {
+    opacity: 0.45;
+  }
+  .home-widgets .home-quiet {
+    margin: 0;
+    max-width: none;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .home-widget-actions {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+  }
+  .home-widget-actions .button {
+    gap: 7px;
+  }
+
+  .home-widget-choices {
+    display: grid;
+    gap: 2px;
+    padding: 8px;
+  }
+  .home-widget-choices > button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    text-align: left;
+  }
+  .home-widget-choices > button:hover {
+    background: var(--hover);
+  }
+  .home-widget-choices > button > span {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+  }
+  .home-widget-choices strong {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .home-widget-choices small {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .home-widget-choices [aria-pressed='true'] > svg:last-child {
+    color: var(--accent-text);
+  }
+
+  /* ---------- GitHub ---------- */
+  .home-graph {
+    width: 100%;
+    overflow: hidden;
+  }
+  .home-graph svg {
+    display: block;
+    /* A day under the pointer has an outline, also at the edge. */
+    overflow: visible;
+  }
+  .home-graph text {
+    font-size: 11px;
+    fill: var(--muted);
+  }
+  .home-graph .is-0 { fill: color-mix(in srgb, var(--text) 9%, var(--raised)); }
+  .home-graph .is-1 { fill: color-mix(in srgb, var(--accent) 34%, var(--raised)); }
+  .home-graph .is-2 { fill: color-mix(in srgb, var(--accent) 56%, var(--raised)); }
+  .home-graph .is-3 { fill: color-mix(in srgb, var(--accent) 78%, var(--raised)); }
+  .home-graph .is-4 { fill: var(--accent); }
+  .home-graph .is-over {
+    stroke: var(--text);
+    stroke-width: 1.5;
+  }
+  .home-widget-body > footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 14px;
+    width: 100%;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .home-link {
+    font-weight: 600;
+    color: var(--secondary);
+  }
+  .home-link:hover {
+    color: var(--accent-text);
+  }
+
+  /* ---------- Rows: projects and agents ---------- */
+  .home-rows,
+  .home-plans {
+    display: grid;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .home-rows {
+    gap: 2px;
+  }
+  .home-rows button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: calc(100% + 20px);
+    margin-inline: -10px;
+    padding: 8px 10px;
+    border-radius: 14px;
+    text-align: left;
+  }
+  .home-rows button:hover {
+    background: var(--hover);
+  }
+  .home-rows button > span:not(.agent-logo) {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+  .home-rows :is(strong, small) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .home-rows strong,
+  .home-plan strong {
+    font-size: 14px;
+    font-weight: 550;
+  }
+  .home-rows :is(small, time),
+  .home-widget-body small {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .home-rows time {
+    flex: none;
+  }
+  .home-rows em {
+    flex: none;
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 600;
+    color: var(--accent-text);
+  }
+
+  /* ---------- Plan usage ---------- */
+  .home-plans {
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: 18px 28px;
+  }
+  .home-plans > li {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    min-width: 0;
+  }
+  .home-plan {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .home-limit {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 5px 12px;
+    font-size: 13px;
+    color: var(--secondary);
+  }
+  .home-limit > :is(.home-meter, small) {
+    grid-column: 1 / -1;
+  }
+  .home-meter {
+    height: 8px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--text) 10%, var(--raised));
+    overflow: hidden;
+  }
+  .home-meter > i {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--accent);
+    transition: width 300ms ease;
+  }
+  .home-meter.is-low > i {
+    background: var(--danger);
+  }
+
+  @container (max-width: 560px) {
+    .home-widget-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .right-dock .home-widgets {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .home-widget {
+    border: 1px solid;
+  }
+  .home-graph rect:not([fill]) {
+    forced-color-adjust: none;
+  }
+  .home-meter {
+    border: 1px solid;
+    forced-color-adjust: none;
+  }
+}
