@@ -6,6 +6,9 @@
 - Get a Windows notification when an agent in Chat or Work is done, failed or needs your answer, as Milo mode already did. A click opens the conversation. None appear while Milo is in front of you, and Settings > General > Notifications turns them off.
 - Write your next message while an agent is still working. It waits above the message box, with its files, and goes by itself when the agent is done. You can edit or remove it, and up to ten can wait. After Stop, an error or a restart it stays until you choose Send now.
 - The computer stays awake while an agent works in Chat or Work too, but not while one waits for you.
+- Use Milo from your phone. The new Android app looks like Milo on your computer and works through it: talk to each agent, choose its model, send pictures, answer questions, and approve or refuse what an agent wants to do. In Milo mode, start a project, talk it through, approve the plan, watch the team, pause, stop and change the limits.
+- Add a phone under Settings > Phone: scan the code, compare the number on both screens, and confirm it on the computer. Phone access is off until you turn it on, and you can remove a phone at any time.
+- Everything between the phone and the computer is encrypted by Milo itself. Sign-ins, keys, new folders, the terminal, settings, npm packages and GitHub stay on the computer. Away from home, the two meet through a relay that only passes on what it cannot read; it has to be set up once.
 
 ## 0.11.0-stage-a.20
 
