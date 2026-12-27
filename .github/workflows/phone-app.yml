@@ -1,0 +1,48 @@
+# Builds the Android install file of the phone app. It needs no secrets, and nothing is published: the file is kept with
+# the run, under "Artifacts", for people who are signed in to GitHub.
+name: Phone app
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'phone/**'
+      - '.github/workflows/phone-app.yml'
+permissions:
+  contents: read
+concurrency:
+  group: phone-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install what Milo's screens need
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Install what the phone app needs
+        run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: phone
+      - name: Build the app's pages
+        run: ../node_modules/.bin/vite build && node_modules/.bin/cap sync android
+        working-directory: phone
+      - name: Build the install file
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" > /dev/null || true
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+        working-directory: phone/android
+      - run: cp phone/android/app/build/outputs/apk/release/app-release.apk Milo-phone.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Milo-phone
+          path: Milo-phone.apk
+          if-no-files-found: error
