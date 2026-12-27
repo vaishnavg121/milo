@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Settings > Phone tells you when Windows keeps your phone out of Milo on the same Wi-Fi, for example because the network is set to public. It explains what to do and opens the right page of Windows. Milo itself changes nothing there.
+
 ## 0.11.0-stage-a.22
 
 - Use Milo from your phone. The new Android app looks like Milo on your computer and works through it: talk to each agent, choose its model, send pictures, answer questions, and approve or refuse what an agent wants to do. In Milo mode, start a project, talk it through, approve the plan, watch the team, pause, stop and change the limits.

@@ -61,7 +61,7 @@ import { validCodexLoginUrl } from './codexAppServer';
 import { claudeSignInLink, waitForLink } from './signInLink';
 import { runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
 import type { TerminalInfo } from '../shared/workspace';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
 import { AccountHub } from './accountHub';
 import { HandoffService } from './handoffService';
@@ -94,6 +94,7 @@ import type { PhoneWork } from '../shared/phone';
 import { plainly } from '../shared/doing';
 import { decryptWindowsSecret, encryptWindowsSecret } from './windowsSecrets';
 import { PhoneDesk, autoWork } from './phone/desk';
+import { lookAtWindows } from './phone/network';
 import { MILO_RELAY, PhoneService } from './phone/phoneService';
 import { autoAgents, AutoOpenCode } from './autoOpenCode';
 import { AgentVersions, agentName } from './agentVersions';
@@ -682,6 +683,7 @@ function createPhone() {
     version: app.getVersion(),
     relay: (test && process.env.MILO_TEST_RELAY) || MILO_RELAY,
     ...(test ? { port: 0 } : {}),
+    ...(process.env.MILO_TEST_DATA ? (process.env.MILO_TEST_NETWORK ? { windows: async () => JSON.parse(process.env.MILO_TEST_NETWORK!) } : {}) : process.platform === 'win32' ? { windows: lookAtWindows } : {}),
     asked: (name) => notify('Add this phone to Milo?', `${name} wants to connect. Compare the number in Settings, Phone.`),
     moved: stayAwake,
   });
@@ -753,6 +755,12 @@ async function dispatch(operation: Operation, input: any) {
       case 'phone.invite': return phone.invite(input?.cancel);
       case 'phone.confirm': return phone.confirm(input.id, input.yes);
       case 'phone.remove': return phone.remove(input.id);
+      case 'phone.windows': {
+        if (process.platform !== 'win32') throw new Error('This page is part of Windows.');
+        if (input.page === 'network') await shell.openExternal('ms-settings:network');
+        else spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'control.exe'), ['/name', 'Microsoft.WindowsFirewall'], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+        return true;
+      }
     }
   }
   if (operation.startsWith('telemetry.')) {

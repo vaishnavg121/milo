@@ -6,6 +6,8 @@ import path from 'node:path';
 import { newKeys, type Keys } from '../../src/shared/phoneChannel';
 import { inviteLink, readInvite, relayAddress, FORGET_MS, PAIR_MS } from '../../src/shared/phone';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
+import { reachOf, type WindowsNetwork } from '../../src/main/phone/network';
+import { ownAddresses } from '../../src/main/phone/pipes';
 import { PhoneService } from '../../src/main/phone/phoneService';
 
 let folder = '';
@@ -183,4 +185,54 @@ test('codes and relay addresses that are not Milo’s are refused', () => {
   assert.equal(relayAddress('https://relay.example/x'), 'wss://relay.example');
   assert.equal(relayAddress('ws://localhost:8787'), 'ws://localhost:8787');
   for (const bad of ['http://relay.example', 'wss://a:b@relay.example', 'file:///x', 'relay']) assert.equal(relayAddress(bad), null);
+});
+
+const wifi = (category: number, rules: WindowsNetwork['rules'] = [], more: Partial<WindowsNetwork> = {}): WindowsNetwork => ({
+  networks: [
+    { name: 'Virtual switch', category: 0, internet: false, ip: ['172.20.0.1'] },
+    { name: 'Home', category, internet: true, ip: ['192.168.1.5'] },
+  ],
+  firewall: [1, 2, 4].map((bit) => ({ bit, on: true, shut: false, open: false })),
+  rules, ...more,
+});
+const rule = (allow: boolean, profiles: number, protocol = 6, ports = '*') => ({ allow, profiles, protocol, ports });
+
+test('what Windows says decides whether a phone in the same network gets in', () => {
+  const at = (w: WindowsNetwork) => reachOf(w, ['192.168.1.5', '172.20.0.1'], 47821);
+  assert.deepEqual(at(wifi(1, [rule(true, 2)])), { reach: 'open', network: 'Home' });
+  assert.equal(at(wifi(1))!.reach, 'unasked');
+  assert.equal(at(wifi(1, [rule(true, 4)]))!.reach, 'unasked', 'allowed for public networks only');
+  assert.equal(at(wifi(1, [rule(true, 2, 17)]))!.reach, 'unasked', 'UDP only');
+  assert.equal(at(wifi(1, [rule(true, 2, 6, '80,47000-48000')]))!.reach, 'open');
+  assert.equal(at(wifi(1, [rule(true, 2), rule(false, 2)]))!.reach, 'blocked', 'a refusal wins');
+  assert.equal(at(wifi(0, [rule(true, 2)]))!.reach, 'public');
+  assert.equal(at(wifi(0, [rule(true, 2 ** 31 - 1, 256)]))!.reach, 'open', 'allowed everywhere');
+  assert.equal(at(wifi(0, [], { firewall: [{ bit: 4, on: false, shut: false, open: false }] }))!.reach, 'open', 'no firewall');
+  assert.equal(at(wifi(1, [rule(true, 2)], { firewall: [{ bit: 2, on: true, shut: true, open: false }] }))!.reach, 'blocked');
+  assert.equal(reachOf(wifi(1), ['10.0.0.9'], 47821), null);
+});
+
+test('the settings say ready only when Windows lets phones in or one came', async () => {
+  let says: WindowsNetwork | null = null;
+  const ip = ownAddresses();
+  const network = (category: number) => ({ ...wifi(category), networks: [{ name: 'Home', category, internet: true, ip }] });
+  const c = await computer({ windows: async () => says });
+  says = network(0);
+  await c.service.configure({ on: true });
+  assert.equal(c.service.view().near.reach, 'checking');
+  await until(() => c.service.view().near.reach === 'public');
+  assert.equal(c.service.view().near.network, 'Home');
+  const p = await paired(c);
+  assert.equal(c.service.view().near.reach, 'open');
+  p.link.close();
+  await until(() => !c.service.view().phones[0].connected);
+  assert.equal(c.service.view().near.reach, 'open', 'it came in, whatever the rules look like');
+  says = { ...network(1), rules: [rule(false, 2)] };
+  c.clock.now += 60_000;
+  await until(() => c.service.view().near.reach === 'blocked');
+  c.service.close();
+  const silent = await computer({ windows: async () => null });
+  await silent.service.configure({ on: true });
+  await until(() => silent.service.view().near.reach === 'unknown');
+  silent.service.close();
 });

@@ -838,6 +838,7 @@ export const schemas = {
   'phone.configure': z.strictObject({ on: z.boolean().optional(), relay: z.string().trim().max(200).optional() }),
   'phone.invite': z.strictObject({ cancel: z.boolean().optional() }).optional(),
   'phone.confirm': z.strictObject({ id: z.string().regex(/^[0-9a-f]{64}$/), yes: z.boolean() }),
+  'phone.windows': z.strictObject({ page: z.enum(['network', 'firewall']) }),
   'phone.remove': z.strictObject({ id: z.string().regex(/^[0-9a-f]{64}$/) }),
   'app.info': empty,
   'app.openFolder': z.strictObject({ target: z.enum(['data', 'logs']) }),
