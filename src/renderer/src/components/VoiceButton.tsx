@@ -1,6 +1,7 @@
 import { Mic } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { VoiceView } from '../../../shared/voice';
+import { onPhone } from '../device';
 import { request, useMilo } from '../state';
 import { capture, microphoneProblem, type Capture } from '../voiceCapture';
 import { isStill } from '../mascot/Milo';
@@ -311,6 +312,8 @@ export function VoiceButton() {
     };
   }, []);
 
+  // The phone's own keyboard has a microphone.
+  if (onPhone) return null;
   const on = state === 'on';
   const seconds = Math.max(0, Math.floor((Date.now() - since) / 1000));
   const label = on ? 'Stop voice typing' : state === 'ending' ? 'Writing the last words' : 'Speak your message';

@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState } from 'react';
+import { fromLink, retry, usePlace } from './bridge';
+import { Connect } from './Connect';
+import { Conversation } from './Conversation';
+import { Home } from './Home';
+import { Laptop } from './Laptop';
+import { barsFor, leaveApp, onPhoneEvents } from './native';
+
+export type Page = { page: 'home' } | { page: 'chat'; id: string } | { page: 'laptop' };
+const HOME: Page = { page: 'home' };
+
+export function App() {
+  const { host, adding, link } = usePlace();
+  const [page, setPage] = useState<Page>(() => (history.state?.page ? (history.state as Page) : HOME));
+  const go = (next: Page) => {
+    // An open conversation is replaced by the next one, so "back" always leads home.
+    if (history.state?.page && history.state.page !== 'home') history.replaceState(next, '');
+    else history.pushState(next, '');
+    setPage(next);
+  };
+  const back = () => (history.state?.page && history.state.page !== 'home' ? history.back() : setPage(HOME));
+  const latest = useRef(back);
+  latest.current = back;
+  useEffect(() => {
+    if (!history.state?.page) history.replaceState(HOME, '');
+    const popped = (e: PopStateEvent) => setPage((e.state as Page) || HOME);
+    window.addEventListener('popstate', popped);
+    onPhoneEvents({
+      front: retry,
+      link: (url) => void fromLink(url),
+      back: () => {
+        // An open window or menu goes first, as everywhere on a phone.
+        const open = document.querySelector<HTMLDialogElement>('dialog[open]');
+        if (open) return void open.dispatchEvent(new Event('cancel', { cancelable: true }));
+        if (document.querySelector('.anchored-popover, .composer-popover')) return void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        if (history.state?.page && history.state.page !== 'home') latest.current();
+        else leaveApp();
+      },
+    });
+    return () => window.removeEventListener('popstate', popped);
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    const follow = () => barsFor(root.dataset.theme === 'light');
+    follow();
+    const watch = new MutationObserver(follow);
+    watch.observe(root, { attributeFilter: ['data-theme'] });
+    return () => watch.disconnect();
+  }, []);
+  if (link.at === 'starting') return null;
+  if (!host || adding || link.at === 'none' || link.at === 'confirm' || link.at === 'refused') return <Connect />;
+  return (
+    <div className="phone-shell">
+      {/* Milo's landscape is drawn here, behind everything. */}
+      <div className="milo-scene" aria-hidden="true" />
+      {link.at !== 'ready' && (
+        <p className="phone-away" role="status">
+          {link.at === 'connecting' || (link.at === 'away' && link.computer)
+            ? `Looking for ${host.name}…`
+            : `${host.name} is not reachable. It has to be on, with Milo open.`}
+        </p>
+      )}
+      {page.page === 'chat' ? <Conversation key={page.id} id={page.id} open={(id) => go({ page: 'chat', id })} back={back} /> : page.page === 'laptop' ? <Laptop back={back} /> : <Home go={go} />}
+    </div>
+  );
+}

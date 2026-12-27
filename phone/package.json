@@ -1,0 +1,24 @@
+{
+  "name": "milo-phone",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Milo on the phone: talks to your agents and steers Milo mode through Milo on your computer",
+  "type": "module",
+  "scripts": {
+    "dev": "node ../node_modules/vite/bin/vite.js",
+    "build": "node ../node_modules/vite/bin/vite.js build",
+    "typecheck": "node ../node_modules/typescript/bin/tsc --noEmit",
+    "sync": "node ../node_modules/vite/bin/vite.js build && cap sync android"
+  },
+  "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "11.0.0",
+    "@aparajita/capacitor-secure-storage": "9.0.0",
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "^9.0.0",
+    "@capacitor/core": "9.2.1",
+    "jsqr": "1.4.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}

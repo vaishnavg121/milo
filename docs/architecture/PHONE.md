@@ -1,0 +1,52 @@
+# Milo on the phone
+
+The phone app talks to the agents and steers Milo mode **through Milo on the computer**. Nothing runs on the phone or in a cloud: the computer must be on, and Milo must run there (its window may be closed).
+
+## Parts
+
+| Where | What |
+|---|---|
+| `phone/` | The Android app (Capacitor). It shows the desktop's own React components with the desktop's own style files; `phone/src/phone.css` only fits them to a small screen. |
+| `phone/src/bridge.ts` | `window.milo` on the phone: the same interface as the preload bridge, answered by the computer. |
+| `src/main/phone/desk.ts` | **Everything a phone may see and do.** What is not listed here is refused by the computer. |
+| `src/main/phone/phoneService.ts` | Pairing, the list of phones, sessions, following changes. |
+| `src/main/phone/pipes.ts` | The two ways in: a WebSocket server on the own network, and the line to the relay. |
+| `src/shared/phoneChannel.ts` | The encryption. |
+| `relay/` | A Cloudflare Worker for phones on other networks. |
+
+`src/renderer/src/device.ts` has `onPhone`. Desktop components use it to leave out what only the computer can do. That is for clarity; the refusal itself is in `desk.ts`.
+
+## Pairing
+
+1. Phone access is off until the user turns it on in Settings > Phone.
+2. The computer shows a QR code: its public key, a one-time code, its addresses and its relay room. The code works once and for five minutes.
+3. The phone connects and proves the code. Both screens show the same six digits, taken from the finished key exchange.
+4. The user confirms on the computer. Only then is the phone's public key kept.
+
+A phone that was not used for 30 days has to be added again. Removing a phone ends its connection at once. A `milo://` link never replaces a computer the phone already belongs to.
+
+## Encryption
+
+Noise IK (Curve25519, ChaCha20-Poly1305, SHA-256), also at home. The phone knows the computer's key from the QR code, the computer knows the phone's key from pairing. The computer's key lies encrypted for the Windows user; the phone's in Android's secure storage, which is left out of backups. The relay sees a room name, sizes and times.
+
+## Allowed and refused
+
+Allowed: conversations, sending, waiting messages, remembering a line for the project, keeping a finished project as a recipe, stop, agent and model, approvals (with the exact command or files), questions, pictures, known projects, and Milo mode from the first talk to the summary.
+
+Refused: sign-ins and keys, settings, using an agent version that failed Milo's check, the approval level, new folders, terminal, editor, Git tool, GitHub, plugins, deleting, and npm packages (`installs` is always off for a project started on the phone). A phone does see folder paths of the computer: the project picker shows them and chooses by them, and an approval names the files it is about. The list of conversations leaves them out. A phone cannot open or list a folder.
+
+## Staying up to date
+
+The phone follows a state (`watch`), and the computer sends only what changed (`phonePatch.ts`). The connection comes back by itself, first at home, then through the relay. While a phone is connected, the computer does not go to sleep by itself.
+
+## Limits
+
+- No message reaches a closed app: that needs Firebase, which is not set up. Then a push would say only "Something needs you".
+- OpenCode answers a phone only for the project that is open in Milo's tools.
+- Antigravity works on the computer only.
+- Voice typing uses the phone keyboard's own microphone.
+- Enter starts a new line on the phone, because its keyboard has no Shift+Enter.
+
+## Tests
+
+`tests/unit/phone*.test.ts` (encryption, pairing, what is refused), `relay/test`, and `tests/desktop/phone.spec.ts`: the built phone app against the real desktop app, directly and through the relay, with stand-in agents. Build the app first with `pnpm --dir phone build`.

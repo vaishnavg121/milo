@@ -23,6 +23,7 @@ import type { HomeOperations, HomeWidget } from './home';
 import type { FontLibraryOperations } from './fontLibrary';
 import type { PluginOperations } from './plugins';
 import type { ConversationProjectOperations } from './conversationProject';
+import type { PhoneSettingsOperations } from './phone';
 import type { ConnectionOperations } from './connections';
 import type { AntigravityOperations } from './antigravity';
 import type { ToolOperations } from './tools';
@@ -73,7 +74,7 @@ export type Preferences = {
   browserZoom?: number;
   sidebarMode?: 'expanded' | 'collapsed' | 'hover';
   layoutResetRevision?: number;
-  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'memory' | 'workspace' | 'privacy' | 'advanced' | 'about';
+  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'memory' | 'workspace' | 'privacy' | 'advanced' | 'phone' | 'about';
   antigravityFavorites?: string[];
   antigravityRecent?: { id: string; at: string }[];
   startup?: 'restore' | 'new-chat';
@@ -161,7 +162,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends RecoveryOperations, NextOperations, GitHubOperations, HomeOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AgentVersionOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, NotebookOperations, RecordOperations, RecipeOperations, FreeOperations, SkillOperations, VoiceOperations, HubOperations, PluginOperations, ConversationProjectOperations {
+  extends RecoveryOperations, NextOperations, GitHubOperations, HomeOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AgentVersionOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, NotebookOperations, RecordOperations, RecipeOperations, FreeOperations, SkillOperations, VoiceOperations, HubOperations, PluginOperations, ConversationProjectOperations, PhoneSettingsOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };
@@ -215,6 +216,8 @@ export interface Operations
 export type Operation = keyof Operations;
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 export interface MiloBridge {
+  /** Set in the phone app, which reaches Milo on the computer through the same operations. */
+  phone?: true;
   invoke<K extends Operation>(
     operation: K,
     input: Operations[K]['input'],
@@ -225,6 +228,8 @@ export interface MiloBridge {
   ): () => void;
   /** Account status pushed by main whenever it changes. */
   onAccounts(listener: (snapshot: AccountSnapshot) => void): () => void;
+  /** Conversations changed from a phone, not from this window. */
+  onChanged(listener: () => void): () => void;
   /** Everything else main tells the window by itself. */
   onPush(listener: (push: Push) => void): () => void;
 }

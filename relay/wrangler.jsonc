@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "milo-relay",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  // The free plan has Durable Objects with this kind of storage only. The relay itself stores nothing.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "ratelimits": [{ "name": "CALLS", "namespace_id": "7201", "simple": { "limit": 60, "period": 60 } }],
+  "observability": { "enabled": false }
+}

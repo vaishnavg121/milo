@@ -109,3 +109,9 @@ A person can add more of their own ChatGPT accounts for Codex and Claude account
 A new Codex folder has no Windows sandbox. For the folders Milo owns (added accounts and API keys), Milo turns on Codex's `unelevated` sandbox and sends nothing until Codex reports it as ready. In Chat mode a command can change no files. In Work mode it can change the open folder and, as Codex allows by default, the Windows temporary folder. The network isolation is weaker than that of the `elevated` sandbox. Milo does not set up `elevated` there, because that setup changes the passwords of two Windows accounts shared by every Codex folder and would break the sandbox of the person's main Codex. The main account keeps the sandbox chosen in Codex itself.
 
 The account is chosen by hand for each conversation. Milo never changes it by itself, for example when a limit is reached: a conversation whose account is signed out or removed stops and says so. Removing an account asks first, signs it out through the CLI and deletes its folder.
+
+## Milo on the phone / 0.11.0
+
+Phone access is off until the user turns it on. A phone is added with a code that works once and for five minutes, and only after the user compared a number and confirmed it on the computer. Everything is encrypted end to end between the phone and the computer (Noise IK), also in the own network; the optional relay passes on bytes it cannot read. A phone reaches a short list of operations in `src/main/phone/desk.ts`, checked again by the computer: no terminal, editor, settings, approval level, sign-ins, keys, new folders, GitHub, plugins or npm packages.
+
+Who holds an unlocked phone that was added can write to the agents and approve their requests. The user can require the phone's own lock before each approval, and can remove a phone at any time. A project a phone starts stays inside a folder Milo already knows. `docs/architecture/PHONE.md` has the details.

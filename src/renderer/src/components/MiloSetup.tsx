@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { MessagesSquare, Zap } from 'lucide-react';
 import { AUTO_AGENTS, AUTO_BUDGET } from '../../../shared/auto';
 import type { ConversationProjectView } from '../../../shared/conversationProject';
+import { onPhone } from '../device';
 import { request } from '../state';
 import { Milo, useHomeSize } from '../mascot/Milo';
 import { useActor, readTyping, type Short } from '../mascot/reactions';
@@ -118,7 +119,7 @@ export function SetupDialog({ chatId, a, set, hasOpenCode, close, done }: { chat
           <div className="start-rows">
             <div className="start-row">
               <span>Project folder<small>Agents work only inside it.</small></span>
-              {folder === false ? <Button type="button" variant="primary" onClick={() => void chooseFolder()}>Choose a folder</Button> : <ProjectChip chatId={chatId} mode="work" />}
+              {folder === false && !onPhone ? <Button type="button" variant="primary" onClick={() => void chooseFolder()}>Choose a folder</Button> : <ProjectChip chatId={chatId} mode="work" />}
             </div>
           </div>
           {error && <p className="inline-error" role="alert">{error}</p>}
@@ -150,16 +151,16 @@ export function SetupDialog({ chatId, a, set, hasOpenCode, close, done }: { chat
                   {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? 'One' : `Up to ${n}`}</option>)}
                 </select>
               </label>
-              <Switch checked={a.git} set={(on) => set({ git: on })} title="Save each step in Git">On this computer.</Switch>
-              <GitHubStart value={a.github} git={a.git} set={(github) => set({ github })} />
-              <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on this computer.</Switch>
+              <Switch checked={a.git} set={(on) => set({ git: on })} title="Save each step in Git">{onPhone ? 'On your computer.' : 'On this computer.'}</Switch>
+              {!onPhone && <GitHubStart value={a.github} git={a.git} set={(github) => set({ github })} />}
+              {!onPhone && <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on this computer.</Switch>}
               {a.discuss && <Switch checked={a.findSkills} set={(on) => set({ findSkills: on })} title="Look online for skills that fit">I search with a few general words and show you what I found in the plan. Agents get it only after your yes.</Switch>}
             </div>
             <p className="auto-quiet">Agents never delete files, push to GitHub or use paid extras.</p>
           </details>
         </div>
         <footer>
-          <small>{folder === false ? 'Choose a folder to go on.' : `${wayName(a.discuss).name}. Next, you tell me about the project.`}</small>
+          <small>{folder === false ? onPhone ? 'Choose a project to go on.' : 'Choose a folder to go on.' : `${wayName(a.discuss).name}. Next, you tell me about the project.`}</small>
           <Button type="button" onClick={close}>Back</Button>
           <Button type="button" variant="primary" disabled={!folder} onClick={done}>Continue</Button>
         </footer>

@@ -11,6 +11,7 @@ import {
   Menu,
   net,
   Notification,
+  powerMonitor,
   powerSaveBlocker,
   protocol,
   screen,
@@ -23,6 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
 import { Repository } from './database';
 import {
   externalURL,
@@ -88,6 +90,11 @@ import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './con
 import type { CodingRuntime } from '../shared/antigravity';
 import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
+import type { PhoneWork } from '../shared/phone';
+import { plainly } from '../shared/doing';
+import { decryptWindowsSecret, encryptWindowsSecret } from './windowsSecrets';
+import { PhoneDesk, autoWork } from './phone/desk';
+import { MILO_RELAY, PhoneService } from './phone/phoneService';
 import { autoAgents, AutoOpenCode } from './autoOpenCode';
 import { AgentVersions, agentName } from './agentVersions';
 import { OpenCodeConnection } from './opencodeConnection';
@@ -231,7 +238,7 @@ function atWork(): AtWork[] {
 /** The screen may turn off, but the computer does not go to sleep while an agent works. One that waits for the user does not keep it awake. */
 let autoRuns = false;
 function stayAwake() {
-  const needed = autoRuns || atWork().some((a) => !a.asks);
+  const needed = autoRuns || atWork().some((a) => !a.asks) || phone?.inUse;
   if (needed && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');
   if (!needed && awake !== null) {
     powerSaveBlocker.stop(awake);
@@ -302,6 +309,7 @@ async function quitMilo() {
   app.quit();
 }
 let hub: HubService;
+let phone: PhoneService;
 let home: HomeService;
 let github: GitHubService;
 let fontLibrary: FontLibrary;
@@ -629,6 +637,55 @@ function takeDirectory(token?: string): string | undefined {
   directoryGrants.delete(token);
   return selectedDirectory(grant.path);
 }
+/** Milo on the phone: what it may see and do is listed in phone/desk.ts. */
+function createPhone() {
+  const store = { get: <T,>(key: string, fallback: T) => repository.setting<T>(key, fallback), set: (key: string, value: unknown) => repository.saveSetting(key, value) };
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  const desk = new PhoneDesk({
+    desktop: dispatch as ConstructorParameters<typeof PhoneDesk>[0]['desktop'],
+    chat: (id) => repository.chat(id),
+    accounts: () => accountHub.snapshot().accounts,
+    setting: store,
+    openCode: (chatId) => {
+      const p = conversationProjects.get(chatId);
+      const open = workspace.snapshot();
+      const workspaceId = open.activeId && open.recent.some((w) => w.id === open.activeId && (p.kind !== 'folder' || sameDirectory(w.path, p.path))) ? open.activeId : null;
+      return workspaceId ? { workspaceId, snapshot: agents.snapshot(workspaceId, chatId) } : null;
+    },
+    working: () => {
+      const { chats } = repository.snapshot();
+      const listed = new Map(chats.map((c) => [c.id, c]));
+      const own: PhoneWork[] = cliRuntimes.activeRuns().flatMap((r) => {
+        const chat = listed.get(r.chatId);
+        if (!chat || !(r.running || r.approvals || r.questions)) return [];
+        const asks = r.approvals ? 'Waits for your approval' : r.questions ? 'Waits for your answer' : '';
+        return [{ chatId: r.chatId, title: chat.title, kind: chat.kind, runtime: r.runtime, who: runtimeLabel[r.runtime], doing: asks || (r.current ? plainly(r.current).words : 'Thinking'), state: asks ? 'asks' as const : 'working' as const, startedAt: r.startedAt }];
+      });
+      const oc = agents.activeTurn();
+      const chat = oc && listed.get(oc.chatId);
+      if (oc && chat) own.push({ chatId: chat.id, title: chat.title, kind: chat.kind, runtime: 'opencode', who: 'OpenCode', doing: oc.state === 'permission' ? 'Waits for your approval' : 'Working', state: oc.state === 'permission' ? 'asks' : 'working', startedAt: null });
+      const projects = repository.setting<string[]>('auto.runs', []).flatMap((id) => (listed.has(id) ? autoWork(id, listed.get(id)!.title, auto.view(id)) || [] : []));
+      return [...projects, ...own].sort((a, b) => Number(b.state === 'asks') - Number(a.state === 'asks'));
+    },
+    changed: () => {
+      clearTimeout(telling);
+      telling = setTimeout(() => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send('milo:changed'), 150);
+    },
+  });
+  const test = process.env.MILO_TEST_DATA;
+  return new PhoneService({
+    desk, store,
+    file: join(app.getPath('userData'), 'credentials', 'phone.key'),
+    // Tests also run where Windows' own protection does not exist.
+    protect: test && process.platform !== 'win32' ? { seal: async (t) => Buffer.from(t), open: async (b) => b.toString('utf8') } : { seal: encryptWindowsSecret, open: decryptWindowsSecret },
+    host: test ? 'Test computer' : hostname(),
+    version: app.getVersion(),
+    relay: (test && process.env.MILO_TEST_RELAY) || MILO_RELAY,
+    ...(test ? { port: 0 } : {}),
+    asked: (name) => notify('Add this phone to Milo?', `${name} wants to connect. Compare the number in Settings, Phone.`),
+    moved: stayAwake,
+  });
+}
 /** A message that waited goes the same way as one that the user sends now. */
 async function sendWaiting(chatId: string, message: { text: string; workspaceId?: string; attachments: string[] }) {
   const runtime = antigravity.runtime(chatId);
@@ -687,6 +744,15 @@ async function dispatch(operation: Operation, input: any) {
         if(answer.response!==1)return false;
         antigravity.disconnectProfile(input.id);closeProfileTerminals(input.id);await antigravityCredentials.remove(input.id);return connectionProfiles.remove(input.id);
       }
+    }
+  }
+  if (operation.startsWith('phone.')) {
+    switch (operation) {
+      case 'phone.view': return phone.view();
+      case 'phone.configure': return phone.configure(input);
+      case 'phone.invite': return phone.invite(input?.cancel);
+      case 'phone.confirm': return phone.confirm(input.id, input.yes);
+      case 'phone.remove': return phone.remove(input.id);
     }
   }
   if (operation.startsWith('telemetry.')) {
@@ -2186,6 +2252,9 @@ if (ownInstance)
       agentNews.on(agentsNews);
       background.show(repository.preferences().keepRunning !== false);
       memory.adopt(repository.snapshot().chats.map((c) => c.id), repository.setting<string[]>('auto.runs', []).flatMap((id) => auto.run(id) || []));
+      phone = createPhone();
+      void phone.start();
+      powerMonitor.on('resume', () => phone.awake());
       protocol.handle('milo', async (request) => {
         try {
           // Fonts Milo serves to its own window: bundled, downloaded/imported, and catalog previews.
@@ -2334,6 +2403,7 @@ app.on('will-quit', () => {
   antigravity?.close();
   voice?.model.cancel();
   voice?.close();
+  phone?.close();
   auto?.close();
   cliRuntimes?.close();
   // Plugin connections Milo opened itself (tests, direct calls) end with the app.
