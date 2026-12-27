@@ -89,6 +89,9 @@ import type { CodingRuntime } from '../shared/antigravity';
 import { projectKey } from '../shared/conversationProject';
 import { PluginSecrets } from './pluginSecrets';
 import { autoAgents, AutoOpenCode } from './autoOpenCode';
+import { AgentVersions, agentName } from './agentVersions';
+import { OpenCodeConnection } from './opencodeConnection';
+import type { VersionedAgent } from '../shared/agentVersions';
 import { localModels } from './localModels';
 import { LocalSetup } from './localSetup';
 import { FREE_PLANS, LOCAL_SOURCES, ONLINE_SOURCES, type LocalSource } from '../shared/freeSources';
@@ -133,6 +136,15 @@ let workspace: WorkspaceService;
 let agents: AgentService;
 let antigravity: AntigravityService;
 let cliRuntimes: CliRuntimeService;
+/** Which versions of the agents may work; new ones are tried once. */
+let versions: AgentVersions;
+const openCodeConnection = () =>
+  new OpenCodeConnection(undefined, {
+    blocked: async ({ executable, version }) => {
+      await versions.ensure('opencode', executable, version);
+      return versions.limits('opencode', version).chat;
+    },
+  });
 const approvalServer = new ApprovalMcpServer();
 /** Running interactive CLI tabs per runtime and workspace, so repeated requests focus them. */
 /** Claude Code's own sign-out, for the account whose folder the credential names. */
@@ -715,6 +727,25 @@ async function dispatch(operation: Operation, input: any) {
       case 'handoff.approve': return handoffs.approve(input.id, input.text);
       case 'handoff.cancel': return handoffs.cancel(input.id);
     }
+  }
+  if (operation === 'agents.version') {
+    const agent = input.agent as VersionedAgent;
+    const installed = async () => (agent === 'opencode' ? await agents.connection.inspect() : await cliRuntimes.detect(agent));
+    const { version, installed: there } = await installed();
+    if (there && input.action === 'again') {
+      if (agent === 'opencode') await versions.ensure(agent, agents.connection.installation.executable, version, true);
+      else await cliRuntimes.tryAgain(agent);
+    }
+    if (there && input.action === 'allow' && versions.view(agent, version).state === 'unfinished') {
+      const name = `${agentName[agent]} ${version}`;
+      const answer = await dialog.showMessageBox(mainWindow!, {
+        type: 'warning', title: `Use ${name} anyway?`, message: `Use ${name} anyway?`,
+        detail: 'Milo could not find out whether this version stays in the open folder and asks before it changes something. Milo still sends all its limits, but it cannot promise that this version keeps to them. This counts for this version only.',
+        buttons: ['Cancel', 'Use it anyway'], defaultId: 0, cancelId: 0,
+      });
+      if (answer.response === 1) versions.allow(agent, version);
+    }
+    return versions.view(agent, there ? version : '');
   }
   if (operation.startsWith('cliRuntime.') || operation === 'accounts.status') {
     switch (operation) {
@@ -1847,7 +1878,9 @@ if (ownInstance)
       /** Everything an agent has to hear besides the user's message, whichever agent it is. */
       const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string) =>
         team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued), asked)));
+      versions = new AgentVersions(repository, { changed: (agent) => agent !== 'opencode' && cliRuntimes.versionChanged(agent) });
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
+        versions,
         approvals: approvalServer,
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
         openUrl: async (url) => {
@@ -1967,7 +2000,7 @@ if (ownInstance)
           void records.dropAll('notebook');
         },
       });
-      autoOpenCode = new AutoOpenCode(repository, { projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked) => remind(chatId, undefined, 'opencode', queued, asked) });
+      autoOpenCode = new AutoOpenCode(repository, { connection: openCodeConnection, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked) => remind(chatId, undefined, 'opencode', queued, asked) });
       team = new TeamService(repository, {
         agents: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
@@ -2118,7 +2151,7 @@ if (ownInstance)
       agents = new AgentService(
         repository,
         workspace,
-        undefined,
+        openCodeConnection(),
         loadModelSeed(
           app.isPackaged
             ? join(process.resourcesPath, 'opencode-catalog.json')

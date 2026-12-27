@@ -350,3 +350,30 @@ test('Cursor sign-out: its own logout command, verified by a fresh status read',
     await f.close();
   }
 });
+
+test('a newer Cursor version works in Chat mode, and is stopped and switched off if it changes a file', async () => {
+  const f = await cursorFixture();
+  const detection = { installed: true, path: 'C:\\stub\\cursor-agent.cmd', version: '2027.1.9-abcdef0', error: '', source: 'default' as const, configuredPath: null, launch: { file: 'C:\\stub\\node.exe', args: ['C:\\stub\\index.js'] } };
+  f.service.detect = async () => {
+    (f.service as any).detections.set('cursor', detection);
+    return detection;
+  };
+  try {
+    f.stub.promptReply = null;
+    const id = f.chat();
+    await f.service.send('cursor', id, undefined, 'Look around');
+    const run = (f.service as any).runs.get(`${id}:cursor`);
+    for (let i = 0; i < 200 && !run.cursorTurn; i++) await new Promise((r) => setTimeout(r, 5));
+    const see = (u: object) => (f.service as any).cursorUpdate(run, u);
+    see({ sessionUpdate: 'tool_call', toolCallId: 'a', kind: 'read', title: 'Read', status: 'completed' });
+    see({ sessionUpdate: 'tool_call', toolCallId: 'b', kind: 'edit', title: 'Edit', status: 'failed' });
+    assert.equal(f.service.gate('cursor').executionEnabled, true);
+    see({ sessionUpdate: 'tool_call', toolCallId: 'c', kind: 'edit', title: 'Edit', status: 'in_progress' });
+    see({ sessionUpdate: 'tool_call_update', toolCallId: 'c', status: 'completed' });
+    assert.equal((await f.settle(id)).turn, 'stopped');
+    assert.match(f.service.gate('cursor').reason, /^Cursor 2027\.1\.9-abcdef0 is switched off in Milo because it changed a file in Chat mode/);
+    await assert.rejects(f.service.send('cursor', f.chat(), undefined, 'Again'), /switched off in Milo/);
+  } finally {
+    await f.close();
+  }
+});

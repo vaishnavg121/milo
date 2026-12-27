@@ -11,6 +11,7 @@ import { request, useMilo } from '../state';
 import { SettingsGroup, SettingsRow } from './SettingsControls';
 import { safeDetail } from '../../../shared/diagnostics';
 import { Button, Dialog } from './ui';
+import { AgentVersion } from './AgentVersion';
 import { ModelPicker } from './ModelPicker';
 export function ModelDiagnostics({ startConnecting = false }: { startConnecting?: boolean }) {
   const { data, refresh } = useMilo();
@@ -154,6 +155,7 @@ export function ModelDiagnostics({ startConnecting = false }: { startConnecting?
                 : 'Not connected'}
           </span>
         </SettingsRow>
+        <AgentVersion agent="opencode" version={`${state?.version} ${state?.phase}`} />
         <SettingsRow
           title="Workspace"
           description={

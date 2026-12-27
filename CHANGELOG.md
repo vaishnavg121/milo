@@ -26,6 +26,9 @@
 - Get a Windows notification when an agent in Chat or Work is done, failed or needs your answer, as Milo mode already did. A click opens the conversation. None appear while Milo is in front of you, and Settings > General > Notifications turns them off.
 - Write your next message while an agent is still working. It waits above the message box, with its files, and goes by itself when the agent is done. You can edit or remove it, and up to ten can wait. After Stop, an error or a restart it stays until you choose Send now.
 - The computer stays awake while an agent works in Chat or Work too, but not while one waits for you.
+- Update Codex, Claude Code, OpenCode and Cursor whenever you like: new versions work in Milo at once. Milo tries each new version once by itself, in a few seconds and without using anything of your plan, to see that it still stays in the open folder and asks before it changes something. Before, Milo refused every version it did not know.
+- If a new version breaks one of these promises, Milo says which one, and switches off only Work mode where Chat mode is still safe. If Milo cannot finish the check, you can repeat it or decide yourself, in Settings > AI & Agents.
+- OpenCode works in every version from 2 on, not only 2.0.
 
 ## 0.11.0-stage-a.20
 

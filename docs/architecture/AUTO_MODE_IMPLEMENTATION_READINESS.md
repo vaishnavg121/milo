@@ -39,7 +39,7 @@ Purpose: the facts for the next discussion, before any Auto Mode logic is writte
 | OpenCode | Chat and Work |
 | Antigravity | Blocked |
 
-Per-runtime details are in `docs/NATIVE_CAPABILITY_MATRIX.md`. Gates: `VERIFIED_EXECUTION` per CLI version, and `WORK_BLOCKED` for Cursor.
+Per-runtime details are in `docs/NATIVE_CAPABILITY_MATRIX.md`. Gates: `AgentVersions` per CLI version, and `WORK_BLOCKED` for Cursor.
 
 ## 3. Normalized event architecture (implemented)
 

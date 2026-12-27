@@ -359,7 +359,7 @@ function OpenCodePanel({
           : state?.phase === 'missing'
             ? 'OpenCode not installed'
             : state?.phase === 'incompatible'
-              ? 'CLI version incompatible'
+              ? 'Needs an update'
               : state?.phase === 'error'
                 ? 'Connection error'
                 : 'OpenCode disconnected';
@@ -476,7 +476,7 @@ function OpenCodePanel({
                 const d = await request('agent.detect', undefined);
                 setDetection(
                   d.installed
-                    ? `Detected v${d.version}${d.compatible ? '' : ' · this adapter requires v2.0.x'}`
+                    ? `Detected v${d.version}${d.compatible ? '' : ' · Milo needs version 2 or newer'}`
                     : 'OpenCode was not found on PATH.',
                 );
               })

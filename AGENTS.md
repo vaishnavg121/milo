@@ -19,9 +19,12 @@ credential (API keys come from DPAPI storage, to that child only). Never use Cod
 with its sandbox, `untrusted` approvals, app connectors, plugins and user MCP servers off; Claude Code
 runs with no setting sources, Milo's approval MCP tool and a workspace path check. The user's approval
 level (`approvalPolicy.ts`, default: ask every time) may answer a request without a card; it fails
-closed, so anything it cannot fully parse asks, and questions are never answered for the user. Each runtime's
-execution stays blocked per CLI version until its live restriction checks pass (see
-`VERIFIED_EXECUTION`). v0.9 additionally permits the official Cursor CLI over ACP under the same rules,
+closed, so anything it cannot fully parse asks, and questions are never answered for the user. New CLI
+versions work without a new Milo: `agentVersions.ts` has each unknown version of Codex, Claude Code and OpenCode
+tried once (`agentCheck.ts`), the way Milo really starts it, against a stand-in AI service on 127.0.0.1
+(`standInModel.ts`) that asks for what must not happen. No account, no inference. A limit that did not hold blocks
+Work mode or the whole version; only a check that could not finish may be allowed by the user. When Milo's limits or
+the way it starts an agent change, change the check with them (`tests/live/agentVersions.test.ts`). v0.9 additionally permits the official Cursor CLI over ACP under the same rules,
 in Chat mode only: its Work mode stays blocked (`WORK_BLOCKED`) because its edit tool can write
 outside the open folder without asking. v0.10 additionally permits Jev as an optional evaluator that
 never executes anything (its key stays in DPAPI storage, and its requests carry no secrets), and
