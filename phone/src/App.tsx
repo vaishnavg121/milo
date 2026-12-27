@@ -43,6 +43,8 @@ export function App() {
   if (!host || adding || link.at === 'none' || link.at === 'confirm' || link.at === 'refused') return <Connect />;
   return (
     <div className="phone-shell">
+      {/* Milo's landscape is drawn here, behind everything. */}
+      <div className="milo-scene" aria-hidden="true" />
       {link.at !== 'ready' && (
         <p className="phone-away" role="status">
           {link.at === 'connecting' || (link.at === 'away' && link.computer)

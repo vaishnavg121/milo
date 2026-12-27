@@ -22,6 +22,8 @@ html,
   touch-action: manipulation;
 }
 .phone-shell {
+  position: relative;
+  isolation: isolate;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -329,7 +331,7 @@ html,
   width: calc(100vw - 16px);
   max-width: none;
   max-height: 86dvh;
-  margin: auto 8px calc(8px + var(--edge-bottom));
+  margin: auto auto calc(8px + var(--edge-bottom));
 }
 .phone-picker .quick-model-list {
   max-height: 46dvh;
@@ -454,4 +456,71 @@ html,
   max-width: none;
   transform: none;
   translate: none;
+}
+
+/* ---------- Milo mode ---------- */
+/* Milo brings what is new into view. Only the conversation may move for that, never the page around it. */
+.on-phone,
+.on-phone :is(#root, .phone-shell, .chat-layout, .chat-view, .auto-panel, .auto-body, .milo-main, .milo-stage, .auto-talk) {
+  overflow: clip;
+}
+#root .auto-panel.auto-setup {
+  overflow-y: auto;
+}
+#root .milo-mode .auto-body {
+  padding: 0 10px;
+}
+#root .milo-stage .auto-status {
+  inset: 8px 4px auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+#root .milo-stage .auto-status > div:first-child {
+  flex: none;
+  padding-inline: 8px;
+}
+#root .auto-actions {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 7px;
+  margin: 0 -10px;
+  padding: 2px 10px 12px;
+  overflow: auto clip;
+  scrollbar-width: none;
+}
+#root .auto-actions .button {
+  flex: 1 0 auto;
+  min-height: 42px;
+  padding: 0 13px;
+  font-size: 13.5px;
+}
+#root .milo-mode .auto-side {
+  inset: 8px 4px 10px;
+}
+#root .auto-talk .message-scroll {
+  padding: 12px 4px 72px;
+  scroll-padding-bottom: 72px;
+}
+#root .auto-replies {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+#root .auto-replies .auto-reply {
+  min-height: 44px;
+}
+#root .auto-plan {
+  padding: 20px 18px;
+}
+.phone-chat .auto-hint {
+  display: none;
+}
+#root .phone-chat .agent-dock {
+  padding-inline: 12px;
+}
+/* The open sheet stands alone; the message box does not look out from under it. */
+.phone-chat .auto-body:has(.auto-side) .composer-area {
+  visibility: hidden;
 }

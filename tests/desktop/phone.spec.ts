@@ -216,6 +216,9 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await ask.getByRole('button', { name: 'Start the talk' }).click();
     const status = phone.locator('.auto-status');
     await expect(status).toContainText('Your turn', { timeout: 25_000 });
+    // Bringing a message into view moves the conversation, never the page.
+    await expect(phone.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => phone.getByLabel('Message to Milo').evaluate((e) => innerHeight - e.closest('form')!.getBoundingClientRect().bottom)).toBeLessThan(40);
     await shot(phone, 'phone-milo-talk');
     await phone.getByRole('button', { name: 'Friends at dinner' }).click();
     await phone.getByRole('button', { name: 'Send', exact: true }).click();
@@ -228,15 +231,17 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await plan.getByRole('button', { name: 'Approve and build' }).click();
     await expect(phone.locator('.agent-dock .agent-card').first()).toBeVisible({ timeout: 20_000 });
     await shot(phone, 'phone-milo-work');
+    phone.setDefaultTimeout(10_000);
     await phone.getByRole('button', { name: 'Controls' }).click();
     await shot(phone, 'phone-milo-controls');
     await phone.getByRole('button', { name: 'Pause everything' }).click();
     await expect(status).toContainText('Paused');
-    await phone.getByRole('button', { name: 'Continue', exact: true }).first().click();
-    await expect(status).not.toContainText('Paused');
     await phone.getByRole('button', { name: 'Close controls' }).click();
+    await phone.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(status).not.toContainText('Paused');
     delay(0);
     await expect(status).toHaveClass(/is-finished/, { timeout: 60_000 });
+    await expect(phone.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 });
     await shot(phone, 'phone-milo-done');
     expect(faults).toEqual([]);
   } finally {

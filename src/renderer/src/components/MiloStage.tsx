@@ -118,7 +118,8 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
   const [walking, setWalking] = useState(false);
   const stroll = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(stroll.current), []);
-  const art = size && size.h < 520 ? 4 : ART;
+  // On a phone he is smaller while the user reads and answers, so that he covers none of it.
+  const art = size && size.w < 480 && talking ? 3 : size && size.h < 520 ? 4 : ART;
   const [bodyW, bodyH] = [WIDTH * art, HEIGHT * art];
 
   useLayoutEffect(() => {
