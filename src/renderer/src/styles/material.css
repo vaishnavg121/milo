@@ -1015,11 +1015,9 @@
   .dock-pane-content .terminal-idle {
     padding: 14px 18px;
   }
-  /* In a small window the model's name needs this room more. */
-  @media (max-width: 1100px) {
-    .cli-usage[data-unknown] {
-      display: none;
-    }
+  /* Nothing to say before the first answer; the model window tells the same in words. */
+  .cli-usage[data-unknown] {
+    display: none;
   }
   .right-dock .cli-usage[data-unknown] {
     display: none;

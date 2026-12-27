@@ -62,8 +62,11 @@ test('Milo goes on without its window, tells what the user needs to know, and se
   const root = await mkdtemp(path.join(tmpdir(), 'milo-background-'));
   const { app, page, chat } = await start(root, chatWithClaude('Semester planner', 'work'));
   try {
-    await box(page).fill('Please edit the notes.');
-    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled({ timeout: 20000 });
+    // In the first moments the box can still be replaced while the conversation opens.
+    await expect(async () => {
+      await box(page).fill('Please edit the notes.');
+      await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
     await box(page).press('Enter');
     await expect(page.getByRole('button', { name: 'Approve once' })).toBeVisible({ timeout: 20000 });
 
@@ -119,8 +122,11 @@ test('after Stop the next message stays, can be edited, and goes when the user s
   const { app, page } = await start(root, chatWithClaude('Essay', 'work'));
   try {
     const waiting = page.getByRole('group', { name: 'Next messages' });
-    await box(page).fill('Please edit the notes.');
-    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled({ timeout: 20000 });
+    // In the first moments the box can still be replaced while the conversation opens.
+    await expect(async () => {
+      await box(page).fill('Please edit the notes.');
+      await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
     await box(page).press('Enter');
     await expect(page.getByRole('button', { name: 'Approve once' })).toBeVisible({ timeout: 20000 });
     for (const text of ['Shorten the first part.', 'And check the spelling.']) {
