@@ -6,6 +6,9 @@ on:
   push:
     paths:
       - 'phone/**'
+      # The phone shows the desktop's own screens.
+      - 'src/renderer/src/**'
+      - 'src/shared/**'
       - '.github/workflows/phone-app.yml'
 permissions:
   contents: read
