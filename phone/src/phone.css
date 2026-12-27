@@ -1024,3 +1024,30 @@ html,
   flex: 0 0 auto;
   min-width: 148px;
 }
+
+/* Phone Home shares the desktop widget surfaces, with one column and touch targets. */
+.phone-widgets, .phone-arrange {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding-block: 14px;
+}
+.phone-widgets > .button { justify-self: end; }
+.phone-widgets .home-widget { overflow-wrap: anywhere; }
+.phone-widgets .home-rows button { min-height: 48px; }
+.phone-widgets .home-widget-body { min-width: 0; }
+.phone-widgets + .home-empty { padding: 12px; }
+.phone-list:has(.home-widget) .home-empty { display: none; }
+.phone-arrange > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.phone-arrange strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.phone-arrange :is(.icon-button, .button) { min-height: 44px; }
+.phone-arrange .icon-button { min-width: 42px; }

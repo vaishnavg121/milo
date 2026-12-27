@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, Folder, Gauge, Github, LayoutGrid, Maximize2, Minimize2, Move, Plus, Users, X } from 'lucide-react';
 import type { Operation, Operations } from '../../../shared/contracts';
-import { moved, streak, WIDGETS, type GitHubDay, type HomeWidget, type WidgetKind } from '../../../shared/home';
+import { moved, streak, WIDGETS, type GitHubDay, type GitHubGraph, type HomeWidget, type WidgetKind } from '../../../shared/home';
 import { runtimeLabel, type CliRateLimit } from '../../../shared/runtimes';
 import { date, request, useMilo, type Route } from '../state';
+import { onPhone } from '../device';
 import { AgentLogo } from './AgentLogo';
 import { AnchoredPopover } from './AnchoredPopover';
 import { ChatKindIcon } from './ChatKind';
 import { GitHubSignIn, useGitHubAccount } from './GitHubSignIn';
 import { Button, Dialog, IconButton } from './ui';
 
-const ABOUT: Record<WidgetKind, { name: string; about: string; icon: ReactNode; body: () => ReactNode }> = {
+export const ABOUT: Record<WidgetKind, { name: string; about: string; icon: ReactNode; body: () => ReactNode }> = {
   github: { name: 'GitHub', about: 'Your contributions, day by day', icon: <Github size={17} aria-hidden="true" />, body: () => <Contributions /> },
   projects: { name: 'Projects', about: 'The ones you used last', icon: <Folder size={17} aria-hidden="true" />, body: () => <Projects /> },
   usage: { name: 'Plan usage', about: 'What is used and left of your plans', icon: <Gauge size={17} aria-hidden="true" />, body: () => <PlanUsage /> },
@@ -206,14 +207,6 @@ function Contributions() {
   const account = useGitHubAccount();
   const [signing, setSigning] = useState(false);
   const { value, error } = useFresh('github.graph', 10 * 60_000, Boolean(account?.signedIn));
-  const [width, setWidth] = useState(0);
-  const [over, setOver] = useState<GitHubDay | null>(null);
-  const watch = useCallback((box: HTMLDivElement | null) => {
-    if (!box) return;
-    const size = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    size.observe(box);
-    return () => size.disconnect();
-  }, []);
   if (!account) return <p className="home-quiet">Looking for your sign-in…</p>;
   if (!account.signedIn)
     return (
@@ -225,6 +218,23 @@ function Contributions() {
     );
   const graph = value?.login === account.login ? value : null;
   if (!graph) return error ? <p className="home-quiet" role="alert">{error}</p> : <p className="home-quiet">Asking GitHub…</p>;
+  return (
+    <>
+      <Calendar graph={graph} account={<button type="button" className="home-link" onClick={() => window.dispatchEvent(new CustomEvent('milo:open-plugins', { detail: { tab: 'github' } }))}>{graph.login}</button>} />
+      {error && <p className="home-quiet" role="alert">{error}</p>}
+    </>
+  );
+}
+
+export function Calendar({ graph, account }: { graph: Pick<GitHubGraph, 'weeks' | 'total'>; account?: ReactNode }) {
+  const [width, setWidth] = useState(0);
+  const [over, setOver] = useState<GitHubDay | null>(null);
+  const watch = useCallback((box: HTMLDivElement | null) => {
+    if (!box) return;
+    const size = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    size.observe(box);
+    return () => size.disconnect();
+  }, []);
   // As many weeks as fit, up to today.
   const weeks = graph.weeks.slice(-Math.max(1, Math.min(graph.weeks.length, Math.floor((width + GAP) / 13))));
   const step = Math.min(17, (width + GAP) / weeks.length);
@@ -251,10 +261,9 @@ function Contributions() {
         )}
       </div>
       <footer>
-        <button type="button" className="home-link" onClick={() => window.dispatchEvent(new CustomEvent('milo:open-plugins', { detail: { tab: 'github' } }))}>{graph.login}</button>
+        {account}
         <span>{over ? said(over) : `${total}${row > 1 ? ` · ${row} days in a row` : ''}`}</span>
       </footer>
-      {error && <p className="home-quiet" role="alert">{error}</p>}
     </>
   );
 }
@@ -306,7 +315,7 @@ function Limit({ limit }: { limit: CliRateLimit }) {
 export function PlanUsage() {
   const { value, error } = useFresh('home.usage', 60_000);
   if (!value) return <p className="home-quiet" role={error ? 'alert' : undefined}>{error || 'Asking your agents…'}</p>;
-  if (!value.length) return <p className="home-quiet">Sign in to Codex or Claude Code in the model picker to see your plan here.</p>;
+  if (!value.length) return <p className="home-quiet">Sign in to Codex or Claude Code {onPhone ? 'on your computer' : 'in the model picker'} to see your plan here.</p>;
   return (
     <ul className="home-plans">
       {value.map((a) => (
@@ -325,7 +334,7 @@ export function PlanUsage() {
 
 // ---------- Agents at work ----------
 
-function Agents() {
+export function Agents({ open = (id) => go({ page: 'chat', id }) }: { open?: (id: string) => void } = {}) {
   const { value, error } = useFresh('home.agents', 2000);
   if (!value) return <p className="home-quiet" role={error ? 'alert' : undefined}>{error || 'Looking…'}</p>;
   if (!value.length) return <p className="home-quiet">Nobody is at work right now.</p>;
@@ -333,7 +342,7 @@ function Agents() {
     <ul className="home-rows">
       {value.map((a) => (
         <li key={a.key}>
-          <button type="button" className={a.asks ? 'is-asking' : undefined} onClick={() => go({ page: 'chat', id: a.chatId })}>
+          <button type="button" className={a.asks ? 'is-asking' : undefined} onClick={() => open(a.chatId)}>
             {a.runtime === 'milo' ? <ChatKindIcon kind="milo" size={24} /> : <AgentLogo runtime={a.runtime} model={a.who} size={26} busy={!a.asks} />}
             <span><strong>{a.title}</strong><small>{[a.who, a.doing || (a.asks ? '' : 'Working')].filter(Boolean).join(' · ')}</small></span>
             {a.asks && <em>Waits for you</em>}

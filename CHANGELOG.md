@@ -5,6 +5,7 @@
 - Milo mode on Windows keeps the status, conversation and message box together when a panel opens. Project actions appear once and agent guidance fits the field.
 - Home shows requests and ongoing work. Chat starts an empty Chat or Work conversation. Open projects from Milo. Long project names wrap and running projects show the last update.
 - Choose the agent, then the model and its thinking level on separate phone screens. The message box shows the model icon, name, short level and reported context and plan balances.
+- Add and arrange GitHub, Projects, Plan usage and Agents at work on phone Home. Your phone keeps its own layout.
 
 ## 0.11.0-stage-a.27
 

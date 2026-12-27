@@ -272,6 +272,7 @@ file again before it starts it, and asks first when agents work or files are uns
 
 ## 20. Phone
 
+On phone Home you can add, move and remove the four widgets. Projects opens known folders in Files and Agents at work opens a conversation. Only the dates, counts, levels and total of GitHub activity cross the connection. The order is local to the phone.
 The phone previews models by agent and applies a choice at the last step. Limits belong to the active plan. Services that report no number leave a gap in the available data.
 An Android app (`phone/`, Capacitor) with the desktop's own components and styles. It works only through Milo on the computer. `phone/desk.ts` lists all that a
 phone may do; the rest is refused. Pairing by QR code with a six-digit comparison, then the Noise protocol for encryption, at home and through the relay. UDP finds

@@ -362,6 +362,29 @@ test('The sidebar, the files of a project and the settings', async () => {
     await shot('phone-keyboard');
     await phone.setViewportSize({ width: 412, height: 915 });
 
+    const home = sections.getByRole('button', { name: 'Home' });
+    await home.click();
+    await phone.getByRole('button', { name: 'Add widgets' }).click();
+    const cards = phone.getByRole('dialog', { name: 'Home widgets' });
+    for (const name of ['Projects', 'Agents at work', 'Plan usage', 'GitHub']) {
+      await cards.getByRole('button', { name: `Add ${name}` }).click();
+    }
+    await cards.getByRole('button', { name: 'Move Agents at work up' }).click();
+    await cards.getByRole('button', { name: 'Remove Plan usage' }).click();
+    await cards.getByRole('button', { name: 'Add Plan usage' }).click();
+    await shot('phone-arrange');
+    await cards.getByRole('button', { name: 'Done' }).click();
+    const widgets = phone.locator('.phone-widgets article h3');
+    await expect(widgets).toHaveText(['Agents at work', 'Projects', 'GitHub', 'Plan usage']);
+    await expect(phone.locator('.phone-widgets')).toContainText(/Open files|Folder unavailable/);
+    await phone.reload();
+    await expect(widgets.first()).toHaveText('Agents at work');
+    await expect(phone.locator('.phone-widgets')).toContainText('Open files');
+    await expect.poll(() => phone.locator('.phone-list').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
+    await shot('phone-home-widgets');
+    await sections.getByRole('button', { name: 'Chat' }).click();
+    await expect(widgets).toHaveCount(0);
+
     // Two conversations from the computer. A swipe brings them in, and a tap beside them puts them away.
     for (const title of ['Split the bill', 'Holiday budget']) await page.evaluate((title) => (window as any).milo.invoke('chat.create', { title }), title);
     const menu = phone.getByRole('complementary', { name: 'Menu' });

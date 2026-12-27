@@ -11,6 +11,7 @@ import { MenuButton } from './Bar';
 import { ask, usePlace, useWatch } from './bridge';
 import { WHY } from './Connect';
 import type { Page } from './pages';
+import { Widgets } from './Widgets';
 import { useUpdate } from './update';
 
 export const draftOf = (id: string) => `milo.draft/${id}`;
@@ -121,8 +122,9 @@ export function Home({ menu, open, go, connect }: { menu: () => void; open: (id:
         {!host && <ConnectButton connect={connect} />}
         {group('Needs you', needs)}
         {group('In progress', projects)}
-        {host && link.at === 'ready' && !needs.length && !projects.length && (
-          <section className="phone-hello">
+        {host && <Widgets open={open} go={go} connected={link.at === 'ready'} />}
+        {host && link.at === 'ready' && value && !needs.length && !projects.length && (
+          <section className="phone-hello home-empty">
             <Milo size={6} />
             <h2>All caught up</h2>
             <Button onClick={() => go({ page: 'milo' })}>See Milo projects</Button>

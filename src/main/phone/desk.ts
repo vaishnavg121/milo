@@ -41,19 +41,20 @@ const SAME = {
   'app.info': null, 'chat.create': null, 'chat.update': null, 'chat.mode': null, 'chat.draft': null,
   'project.choices': null, 'project.forChat': null, 'project.setForChat': null, 'project.image': null,
   'attachment.list': 1500, 'attachment.paste': null, 'attachment.remove': null, 'attachment.preview': null,
-  snapshot: 2000, 'home.usage': null,
+  snapshot: 2000, 'home.usage': null, 'home.agents': 2500,
   'next.view': null, 'next.add': null, 'next.take': null, 'next.send': null,
   'project.remember': null, 'recipe.make': null,
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
   'auto.stop': null, 'auto.budget': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
 const OWN = {
   'phone.chat': z.strictObject({ chatId: id, most: z.number().int().min(1).max(1000).optional() }),
+  'phone.contributions': z.undefined().or(z.null()),
   'phone.working': z.undefined().or(z.null()),
   'phone.catalog': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code', 'cursor', 'opencode']) }),
   'phone.agents': z.undefined().or(z.null()),
@@ -69,7 +70,7 @@ const OWN = {
   'phone.file': z.strictObject({ project: folder, path: relativePath.min(1), at: z.number().int().min(0), stamp: z.string().max(60).optional() }),
   'phone.find': z.strictObject({ chatId: id.nullable(), name: z.string().min(1).max(2000) }),
 } satisfies Record<keyof PhoneOperations, z.ZodType>;
-const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.catalog': 1200, 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
+const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.contributions': 600000, 'phone.catalog': 1200, 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
 
 /** What a phone can see and do. There is no way from here to the terminal, the editor, sign-ins, keys or settings. */
 export class PhoneDesk implements Desk {
@@ -120,6 +121,12 @@ export class PhoneDesk implements Desk {
 
   private async own(op: keyof PhoneOperations, input: any): Promise<unknown> {
     switch (op) {
+      case 'phone.contributions': {
+        // Only the calendar. The computer resolves its own sign-in and handles any provider errors.
+        const graph = await this.deps.desktop('github.graph', {}).catch(() => null);
+        if (!graph) throw new Error('Check the GitHub connection on your computer.');
+        return { total: graph.total, weeks: graph.weeks };
+      }
       case 'phone.working': return this.deps.working();
       case 'phone.agents': return this.agents();
       case 'phone.catalog': {

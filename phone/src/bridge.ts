@@ -285,8 +285,8 @@ async function answer(op: string, input: any): Promise<unknown> {
   if (op === 'app.info' && link.state.at !== 'ready') return { version: '' };
   if (op === 'attachment.list' && link.state.at !== 'ready') return [];
   if (!WATCHED.has(op)) {
-    if (!/\.(list|state|preview|choices|forChat|image|looks|models|usage)$/.test(op)) touched = Date.now();
-    return op === 'home.usage' ? link.ask(op, input).catch(older) : link.ask(op, input);
+    if (!/\.(list|state|preview|choices|forChat|image|looks|models|usage|agents)$/.test(op)) touched = Date.now();
+    return (op === 'home.usage' || op === 'home.agents') ? link.ask(op, input).catch(older) : link.ask(op, input);
   }
   if (link.state.at === 'ready' && Date.now() - touched < FRESH_MS) {
     void watched(op, input).catch(() => {});

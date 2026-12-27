@@ -52,6 +52,8 @@ The model sheet previews model names and thinking levels through `phone.catalog`
 
 `phone/src/pages.ts` keeps the open page in the browser history, so the phone's "back" works. `Sidebar.tsx` holds the conversations and slides over every page. `Bar.tsx` has Home, Chat, Milo and Files, and gives way to the keyboard. Chat is an empty conversation, kept until something is sent (`Start.tsx`).
 
+Home can show the GitHub calendar (only days and the annual count through `phone.contributions`), recent project folders, plan usage and agents at work (`home.agents`). Widgets are opt-in. Their order is saved only on the phone.
+
 ## Without the computer
 
 The app always opens into its normal screens. `Connect.tsx` comes only when the user taps "Connect your computer". While the computer is away, `Away.tsx` shows one line, and its "Why?" the reasons.

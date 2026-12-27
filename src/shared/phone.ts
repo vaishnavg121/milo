@@ -141,6 +141,7 @@ export const fileKind = (name: string): PhoneFileKind => KINDS.find(([, like]) =
 /** Only for phones, beside the few desktop operations they may use (src/main/phone/desk.ts). */
 export interface PhoneOperations {
   'phone.chat': { input: { chatId: string; most?: number }; output: PhoneChat };
+  'phone.contributions': { input: undefined; output: Pick<import('./home').GitHubGraph, 'total' | 'weeks'> };
   'phone.working': { input: undefined; output: PhoneWork[] };
   'phone.catalog': { input: { chatId: string; runtime: CodingRuntime }; output: Pick<PhoneAgent, 'models' | 'reason'> };
   'phone.agents': { input: undefined; output: PhoneAgentChoice[] };

@@ -107,3 +107,13 @@ test('model previews disclose only choices and never select or configure a runti
   assert.deepEqual((await read()).limits, []);
   assert.equal((await read()).contextPercent, null);
 });
+
+test('widgets read the contribution calendar, never the account, and cannot change the computer layout', async () => {
+  const { phone, calls, told } = desk({ 'github.graph': { login: 'private', total: 8, weeks: [] }, 'home.agents': [] });
+  await assert.rejects(phone.answer('phone.contributions', { login: 'someone' }), /Invalid input/);
+  await assert.rejects(phone.answer('preferences.update', { homeWidgets: [] }));
+  assert.deepEqual(await phone.answer('phone.contributions', undefined), { total: 8, weeks: [] });
+  assert.deepEqual(await phone.answer('home.agents', undefined), []);
+  assert.deepEqual(calls.map(([op]) => op), ['github.graph', 'home.agents']);
+  assert.equal(told.times, 0);
+});
