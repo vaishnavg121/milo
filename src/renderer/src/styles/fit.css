@@ -395,15 +395,16 @@
   .dock-tab [role='tab'] {
     flex: 1 1 auto;
   }
-  /* A tab that rests shows its name; its buttons come over the end of it under the pointer. */
+  /* A tab that rests shows its name, and only its cross under the pointer. A right click opens the rest. */
   .dock-tab:not(.active) > button:not([role]) {
+    display: none;
+  }
+  .dock-tab:not(.active) > button:not([role]):last-child {
+    display: grid;
     position: absolute;
     top: 7px;
     right: 5px;
     background: var(--raised);
-  }
-  .dock-tab:not(.active) > button:not([role]):not(:last-child) {
-    right: 27px;
   }
   .dock-add {
     margin-left: -4px;

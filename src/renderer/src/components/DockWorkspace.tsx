@@ -610,6 +610,10 @@ export function DockWorkspace({
                     role="tab"
                     aria-selected={pane.active === id}
                     title={tab.path || tabName(tab)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setActions(id);
+                    }}
                     onClick={() => {
                       if (suppressClick.current) return;
                       setActivePane(i);

@@ -112,7 +112,8 @@ export async function dailyJourney(
     await page
       .getByRole('tab', { name: /a.py/ })
       .locator('..')
-      .dragTo(page.getByRole('tab', { name: /b.ts/ }).locator('..'));
+      // On its left half: that is in front of it.
+      .dragTo(page.getByRole('tab', { name: /b.ts/ }).locator('..'), { targetPosition: { x: 14, y: 16 } });
     await expect
       .poll(() =>
         page
