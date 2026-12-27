@@ -1,6 +1,5 @@
 /* v0.10.4: the right-hand panel (Side Chat, Workspace Hub). Theme tokens only. */
 .chat-layout.has-right-dock {
-  display: flex !important;
   position: relative;
   min-width: 0;
 }

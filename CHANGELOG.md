@@ -10,7 +10,17 @@
 
 - A popup tells you when a new Milo is out. It stands in the sidebar, downloads the update after one click, shows how far it is, and then offers "Restart now". Put it away with "Later" or the cross and a small button stays. When Milo is in the background, Windows shows a notification instead.
 - Check for updates yourself: in the menu of Milo's icon by the clock, or under Settings > General > Updates, where all of it is now. Milo also looks again when you come back to it after an hour.
+- The phone app says why it cannot find your computer: for example another Wi-Fi, mobile data, Windows keeping it out, or Milo not running there. On Android 17 it asks for the permission to use your Wi-Fi, without which it found nothing.
+- The phone finds your computer again by itself after either of them moved to another Wi-Fi or a hotspot. Before, the phone had to be added again. On networks where it cannot, scanning the code once more is enough.
+- Settings > Phone names the box in the Windows firewall that counts for your network, and speaks of a private network only when that helps.
+- A phone that is connected learns a new relay address at once.
 - The phone app updates itself: when a newer one is on GitHub, "Update Milo" appears on its first page. One tap downloads and checks it, and Android asks before it installs. Your phone stays connected. The phone files up to a.23 have to be replaced by hand once.
+- Every screen was gone through in many window sizes, zoom levels and fonts, with panels opened, closed and dragged. Buttons, tabs and message boxes give way in the same order everywhere now: names shorten, then a row becomes two rows. Nothing lies on top of something else or is cut off. A new test looks at every screen for this.
+- Sidebar: New chat, Projects, Plugins and Search stand in a fixed part at the top, and only the list of chats scrolls.
+- Choosing a model: the agents stand in one even row, all signed-in accounts of an agent are there to pick from, and nothing is cut off at the bottom.
+- How much of your plan is used has its own ring at the message box, beside the one for the context. Models without a limit show none.
+- Switches in the settings are whole again.
+- With the side chat open, the tools can fill the window again.
 
 ## 0.11.0-stage-a.23
 

@@ -4,8 +4,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { newKeys, type Keys } from '../../src/shared/phoneChannel';
-import { inviteLink, readInvite, relayAddress, FORGET_MS, PAIR_MS } from '../../src/shared/phone';
+import { fromBase64url, inviteLink, readInvite, relayAddress, FORGET_MS, PAIR_MS } from '../../src/shared/phone';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
+import { createSocket } from 'node:dgram';
+import { addressBook, answerTo, question } from '../../src/shared/phoneFind';
 import { reachOf, type WindowsNetwork } from '../../src/main/phone/network';
 import { ownAddresses } from '../../src/main/phone/pipes';
 import { PhoneService } from '../../src/main/phone/phoneService';
@@ -199,13 +201,16 @@ const rule = (allow: boolean, profiles: number, protocol = 6, ports = '*') => ({
 
 test('what Windows says decides whether a phone in the same network gets in', () => {
   const at = (w: WindowsNetwork) => reachOf(w, ['192.168.1.5', '172.20.0.1'], 47821);
-  assert.deepEqual(at(wifi(1, [rule(true, 2)])), { reach: 'open', network: 'Home' });
+  assert.deepEqual(at(wifi(1, [rule(true, 2)])), { reach: 'open', network: 'Home', kind: 'private' });
   assert.equal(at(wifi(1))!.reach, 'unasked');
   assert.equal(at(wifi(1, [rule(true, 4)]))!.reach, 'unasked', 'allowed for public networks only');
   assert.equal(at(wifi(1, [rule(true, 2, 17)]))!.reach, 'unasked', 'UDP only');
   assert.equal(at(wifi(1, [rule(true, 2, 6, '80,47000-48000')]))!.reach, 'open');
   assert.equal(at(wifi(1, [rule(true, 2), rule(false, 2)]))!.reach, 'blocked', 'a refusal wins');
   assert.equal(at(wifi(0, [rule(true, 2)]))!.reach, 'public');
+  assert.deepEqual(at(wifi(0)), { reach: 'unasked', network: 'Home', kind: 'public' }, 'calling it private would not help');
+  assert.equal(at(wifi(0, [rule(true, 4)]))!.reach, 'open');
+  assert.equal(at(wifi(0, [rule(true, 4), rule(false, 4)]))!.reach, 'blocked');
   assert.equal(at(wifi(0, [rule(true, 2 ** 31 - 1, 256)]))!.reach, 'open', 'allowed everywhere');
   assert.equal(at(wifi(0, [], { firewall: [{ bit: 4, on: false, shut: false, open: false }] }))!.reach, 'open', 'no firewall');
   assert.equal(at(wifi(1, [rule(true, 2)], { firewall: [{ bit: 2, on: true, shut: true, open: false }] }))!.reach, 'blocked');
@@ -215,7 +220,7 @@ test('what Windows says decides whether a phone in the same network gets in', ()
 test('the settings say ready only when Windows lets phones in or one came', async () => {
   let says: WindowsNetwork | null = null;
   const ip = ownAddresses();
-  const network = (category: number) => ({ ...wifi(category), networks: [{ name: 'Home', category, internet: true, ip }] });
+  const network = (category: number) => ({ ...wifi(category, [rule(true, 2)]), networks: [{ name: 'Home', category, internet: true, ip }] });
   const c = await computer({ windows: async () => says });
   says = network(0);
   await c.service.configure({ on: true });
@@ -235,4 +240,51 @@ test('the settings say ready only when Windows lets phones in or one came', asyn
   await silent.service.configure({ on: true });
   await until(() => silent.service.view().near.reach === 'unknown');
   silent.service.close();
+});
+
+test('a phone that is connected learns a new relay address at once', async () => {
+  const c = await computer();
+  const p = await paired(c);
+  let known = '';
+  (p.link as any).options.learned = (host: KnownHost) => (known = host.relay);
+  await c.service.configure({ relay: 'https://relay.example' });
+  await until(() => known === 'wss://relay.example');
+  await until(() => p.link.state.at === 'ready');
+  p.link.close();
+  c.service.close();
+});
+
+/** What a phone does on the network, in plain UDP. */
+const askAt = (port: number, bytes: Uint8Array) =>
+  new Promise<Uint8Array | null>((done) => {
+    const socket = createSocket('udp4');
+    const end = (answer: Uint8Array | null) => (clearTimeout(timer), socket.close(), done(answer));
+    const timer = setTimeout(() => end(null), 300);
+    socket.on('message', (m) => end(new Uint8Array(m)));
+    socket.send(bytes, port, '127.0.0.1');
+  });
+
+test('a phone that lost the computer asks for it, and only its own computer answers', async () => {
+  const c = await computer();
+  const p = await paired(c);
+  const { key, near } = p.link.known;
+  const port = Number(near[0].split(':').at(-1));
+  const mine = question(fromBase64url(key));
+  const answer = await askAt(port, mine.bytes);
+  assert.ok(answer && mine.isAnswer(answer));
+  assert.ok(!question(fromBase64url(key)).isAnswer(answer), 'an answer fits one question');
+  assert.equal(await askAt(port, question(newKeys().public).bytes), null, 'another computer is meant');
+  assert.equal(await askAt(port, new Uint8Array(38)), null);
+  p.link.close();
+  // The computer has another address now.
+  const lost = phone({ ...p.host, near: [`127.0.0.1:1`] }, p.keys);
+  await until(() => lost.link.state.at === 'away');
+  lost.link.found(`127.0.0.1:${port}`);
+  await until(() => lost.link.state.at === 'ready');
+  assert.ok(lost.link.known.near.includes('127.0.0.1:1'), 'the earlier network is not forgotten');
+  lost.link.close();
+  await c.service.configure({ on: false });
+  assert.equal(await askAt(port, mine.bytes), null, 'off is silent');
+  assert.equal(answerTo(new Uint8Array(3), newKeys().public), null);
+  assert.deepEqual(addressBook(['b', 'c'], ['a', 'b']), ['b', 'c', 'a']);
 });

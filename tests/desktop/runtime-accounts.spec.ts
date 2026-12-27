@@ -91,7 +91,7 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     await expect(chip).toHaveText(/^Codex \(Main account\) · /, { timeout: 20000 });
     await chip.click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('combobox', { name: 'Codex account' }).selectOption({ label: 'College' });
+    await picker.getByRole('radio', { name: 'College' }).click();
     await expect(chip).toHaveText(/^Codex \(College\) · /, { timeout: 20000 });
     await page.screenshot({ path: `${out}/picker.png` });
     await page.keyboard.press('Escape');
@@ -117,7 +117,7 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     await expect(chip).toHaveText(/^Codex \(Removed account\)/, { timeout: 20000 });
     await chip.click();
     await expect(picker.getByText(/removed from Milo/)).toBeVisible();
-    await picker.getByRole('combobox', { name: 'Codex account' }).selectOption({ label: 'Main account' });
+    await picker.getByRole('radio', { name: 'Main account' }).click();
     await expect(chip).toHaveText(/^Codex · /, { timeout: 20000 });
     await page.keyboard.press('Escape');
 

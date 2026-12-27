@@ -58,7 +58,7 @@ const LOOK_MS = 10_000;
  */
 export class PhoneService {
   private keys: Keys | null = null;
-  private near = new NearDoor((pipe) => this.call(pipe));
+  private near = new NearDoor((pipe) => this.call(pipe), () => this.keys?.public);
   private relay: RelayLink | null = null;
   private relayUrl = '';
   private code: { bytes: Buffer; until: number; link: string } | null = null;
@@ -99,10 +99,10 @@ export class PhoneService {
       phones: this.phones.map((p) => ({ ...p, connected: connected(p.id) })),
     };
   }
-  private reach(): Pick<PhoneView['near'], 'reach' | 'network'> {
+  private reach(): Pick<PhoneView['near'], 'reach' | 'network' | 'kind'> {
     const { addresses, port } = this.near;
-    if (!addresses.length || !port) return { reach: 'unknown', network: '' };
-    if ([...this.sessions].some((s) => s.phone && s.pipe.way === 'near')) return { reach: 'open', network: '' };
+    if (!addresses.length || !port) return { reach: 'unknown', network: '', kind: 'private' };
+    if ([...this.sessions].some((s) => s.phone && s.pipe.way === 'near')) return { reach: 'open', network: '', kind: 'private' };
     if (this.deps.windows && !this.look.busy && this.now() - this.look.at > LOOK_MS) {
       this.look.busy = true;
       void this.deps.windows().catch(() => null).then((windows) => (this.look = { at: this.now(), busy: false, windows }));
@@ -110,13 +110,14 @@ export class PhoneService {
     const { windows } = this.look;
     if (this.came?.addresses === addresses.join()) {
       if (windows) this.came.windows ??= JSON.stringify(windows);
-      if (!windows || this.came.windows === JSON.stringify(windows)) return { reach: 'open', network: '' };
+      if (!windows || this.came.windows === JSON.stringify(windows)) return { reach: 'open', network: '', kind: 'private' };
     }
     const found = windows && reachOf(windows, addresses.map((a) => a.replace(/:\d+$/, '')), port);
     if (found) return found;
-    return { reach: this.deps.windows && windows === undefined ? 'checking' : 'unknown', network: '' };
+    return { reach: this.deps.windows && windows === undefined ? 'checking' : 'unknown', network: '', kind: 'private' };
   }
   async configure(input: { on?: boolean; relay?: string }) {
+    const before = this.relayUrl;
     if (input.relay !== undefined) {
       const url = input.relay.trim() ? relayAddress(input.relay) : '';
       if (url === null) throw new Error('That is not the address of a relay. It starts with https://.');
@@ -125,6 +126,8 @@ export class PhoneService {
     if (input.on !== undefined) this.deps.store.set('phone.on', input.on);
     if (!this.on) this.shut();
     else await this.open();
+    // Phones hear the relay's address as they come in, so those that are here come in again. That takes them a second.
+    if (this.relayUrl !== before) for (const s of [...this.sessions]) if (s.phone) s.end();
     return this.view();
   }
   /** A new QR code. The one before it stops working. */

@@ -91,7 +91,8 @@ function Desktop() {
     sizes = useRef({ dock: 50, sidebar: 230 });
   sizes.current = {
     dock: dockSize ?? data.preferences.dockSize ?? 50,
-    sidebar: sidebarSize ?? data.preferences.sidebarWidth ?? 230,
+    // Narrower than this, its names and shortcuts have no room (older versions allowed 170).
+    sidebar: Math.max(200, sidebarSize ?? data.preferences.sidebarWidth ?? 230),
   };
   useEffect(() => {
     setDockSize(null);
@@ -337,7 +338,7 @@ function Desktop() {
           label="Resize sidebar"
           axis="x"
           value={sizes.current.sidebar}
-          min={170}
+          min={200}
           max={320}
           className="sidebar-resizer"
           measure={(v) => v}

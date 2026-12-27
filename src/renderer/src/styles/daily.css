@@ -270,8 +270,8 @@ html[data-theme='light'] textarea {
 .attachment-menu-container > small {
   display: none;
 }
-.composer-bottom > .button:last-child,
-.composer-toolbar > .button:last-child {
+.composer-bottom .composer-end > .button:last-child,
+.composer-toolbar .composer-end > .button:last-child {
   margin-left: auto;
   position: static !important;
   font-size: 13px;
@@ -906,7 +906,7 @@ html[data-theme='light'] textarea {
     padding: 4px;
     max-width: 110px;
   }
-  .composer-bottom > .button:last-child {
+  .composer-bottom .composer-end > .button:last-child {
     font-size: 12px;
     padding: 5px 8px;
   }

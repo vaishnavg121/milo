@@ -113,6 +113,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
     recent = shown
       .filter((c) => !c.pinned)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const hasPinned = pinned.length > 0 || data.projects.some((p) => p.pinned);
   const group = (value: string) => {
     const now = new Date(),
       day = new Date(value);
@@ -357,37 +358,40 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           <span>New chat</span>
           <kbd>Ctrl N</kbd>
         </button>
-        <button
-          className={`nav-item ${route.page === 'projects' ? 'active' : ''}`}
-          aria-label="Projects"
-          title="Projects"
-          onClick={() => navigate({ page: 'projects' })}
-        >
-          <Folder size={18} />
-          <span>Projects</span>
-        </button>
-        <button
-          className={`nav-item ${route.page === 'plugins' ? 'active' : ''}`}
-          aria-label="Plugins"
-          title="Plugins: tools for your coding agents"
-          onClick={() => navigate({ page: 'plugins' })}
-        >
-          <Puzzle size={18} />
-          <span>Plugins</span>
-        </button>
-        <button className="nav-item" aria-label="Search" title="Search · Ctrl+K" onClick={search}>
-          <Search size={18} />
-          <span>Search</span>
-          <kbd>Ctrl K</kbd>
-        </button>
+        <div className="nav-group">
+          <button
+            className={`nav-item ${route.page === 'projects' ? 'active' : ''}`}
+            aria-label="Projects"
+            title="Projects"
+            onClick={() => navigate({ page: 'projects' })}
+          >
+            <Folder size={18} />
+            <span>Projects</span>
+          </button>
+          <button
+            className={`nav-item ${route.page === 'plugins' ? 'active' : ''}`}
+            aria-label="Plugins"
+            title="Plugins: tools for your coding agents"
+            onClick={() => navigate({ page: 'plugins' })}
+          >
+            <Puzzle size={18} />
+            <span>Plugins</span>
+          </button>
+          <button className="nav-item" aria-label="Search" title="Search · Ctrl+K" onClick={search}>
+            <Search size={18} />
+            <span>Search</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+        </div>
       </nav>
+      {/* Outside the list, so that only conversations scroll. */}
+      {!collapsed && data.chats.length > 0 && (
+        <div className="sidebar-filter">
+          <ChatKindSelect chats={data.chats} value={filter} change={setFilter} />
+        </div>
+      )}
       <div className="sidebar-scroll">
-        {!collapsed && data.chats.length > 0 && (
-          <div className="sidebar-filter">
-            <ChatKindSelect chats={data.chats} value={filter} change={setFilter} />
-          </div>
-        )}
-        {(pinned.length > 0 || data.projects.some((p) => p.pinned)) && <details className="pinned-section" open>
+        {hasPinned && <details className="pinned-section" open>
           <summary className="sidebar-label">Pinned</summary>
           {pinned.map(row)}
           {data.projects
@@ -426,7 +430,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
               </div>
             ))}
         </details>}
-        <div className="sidebar-label">Recent</div>
+        {hasPinned && <div className="sidebar-label">Recent</div>}
         {recent.map((chat, index) => (
           <div key={chat.id}>
             {(!index || group(recent[index - 1].updatedAt) !== group(chat.updatedAt)) && (
@@ -440,25 +444,27 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
       {news}
       <div className="sidebar-bottom">
         <UpdateNews collapsed={collapsed} />
-        <button
-          className="nav-item"
-          title="Agents: accounts, models and how each one works"
-          aria-label="Agents"
-          onClick={() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models' } }))}
-        >
-          <Bot size={18} />
-          <span>Agents</span>
-        </button>
-        <button
-          className={`nav-item settings-nav ${route.page === 'settings' ? 'active' : ''}`}
-          title="Settings"
-          aria-label="Settings"
-          onClick={() => navigate({ page: 'settings' })}
-        >
-          <Settings2 size={18} />
-          <span>Settings</span>
-          <small>v{info?.version || '0.5.0'}</small>
-        </button>
+        <div className="nav-group">
+          <button
+            className="nav-item"
+            title="Agents: accounts, models and how each one works"
+            aria-label="Agents"
+            onClick={() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models' } }))}
+          >
+            <Bot size={18} />
+            <span>Agents</span>
+          </button>
+          <button
+            className={`nav-item settings-nav ${route.page === 'settings' ? 'active' : ''}`}
+            title="Settings"
+            aria-label="Settings"
+            onClick={() => navigate({ page: 'settings' })}
+          >
+            <Settings2 size={18} />
+            <span>Settings</span>
+            <small>v{info?.version || '0.5.0'}</small>
+          </button>
+        </div>
       </div>
       {rename && (
         <Dialog title="Rename conversation" close={() => setRename(null)}>

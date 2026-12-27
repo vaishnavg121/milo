@@ -1,3 +1,4 @@
+import { createSocket, type Socket as UdpSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import type { AddressInfo } from 'node:net';
@@ -5,6 +6,7 @@ import WebSocket, { WebSocketServer } from 'ws';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { concatBytes } from '@noble/hashes/utils.js';
 import { roomOf } from '../../shared/phoneChannel';
+import { answerTo } from '../../shared/phoneFind';
 import { claim, FRAME, LARGEST_FRAME } from '../../../relay/src/protocol';
 
 /** A way to one phone, whichever road the bytes take. */
@@ -41,8 +43,10 @@ export class NearDoor {
   private server: Server | null = null;
   private sockets: WebSocketServer | null = null;
   private beat: ReturnType<typeof setInterval> | undefined;
+  private finder: UdpSocket | null = null;
   error = '';
-  constructor(private call: (pipe: Pipe) => void) {}
+  /** `key`: this computer's public key, by which its phones ask for it. */
+  constructor(private call: (pipe: Pipe) => void, private key: () => Uint8Array | undefined = () => undefined) {}
   get addresses() {
     const at = this.server?.address() as AddressInfo | null | undefined;
     return at ? ownAddresses().map((a) => `${a}:${at.port}`) : [];
@@ -97,8 +101,21 @@ export class NearDoor {
       }
     }, LIFE_MS);
     this.beat.unref();
+    // On the same port, so that a phone knows where to ask. Without it phones still come by the addresses they have.
+    const finder = createSocket('udp4');
+    this.finder = finder;
+    finder.on('error', () => finder.close());
+    finder.on('close', () => this.finder === finder && (this.finder = null));
+    finder.on('message', (question, from) => {
+      const key = this.key();
+      const answer = key && answerTo(new Uint8Array(question), key);
+      if (answer) finder.send(answer, from.port, from.address, nothing);
+    });
+    finder.bind(this.port!);
+    finder.unref();
   }
   close() {
+    this.finder?.close();
     clearInterval(this.beat);
     for (const ws of this.sockets?.clients || []) ws.terminate();
     this.sockets?.close();

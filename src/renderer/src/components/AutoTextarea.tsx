@@ -4,12 +4,24 @@ import { useMilo } from '../state';
 export function AutoTextarea({ onKeyDown, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const { data } = useMilo();
-  useLayoutEffect(() => {
+  const fit = () => {
     const node = ref.current;
     if (!node) return;
     node.style.height = 'auto';
     node.style.height = `${Math.min(160, Math.max(42, node.scrollHeight))}px`;
-  }, [props.value]);
+  };
+  useLayoutEffect(fit, [props.value]);
+  // The same text takes more or fewer lines when the box gets another width.
+  useLayoutEffect(() => {
+    let width = ref.current!.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (!ref.current || ref.current.clientWidth === width) return;
+      width = ref.current.clientWidth;
+      fit();
+    });
+    watch.observe(ref.current!);
+    return () => watch.disconnect();
+  }, []);
   return (
     <textarea
       {...props}

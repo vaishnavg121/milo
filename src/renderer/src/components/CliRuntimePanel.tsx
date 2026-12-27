@@ -20,7 +20,7 @@ import { SkillControl } from './Skills';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { suggestPlugins } from '../../../shared/pluginCatalog';
 import { modelKeys, type RuntimeControl } from './SessionToolbar';
-import { ContextMeter, PlanLimits, ThinkingLevels, contextOf } from './ModelFacts';
+import { ContextChip, ContextMeter, PlanChip, ThinkingLevels, contextOf } from './ModelFacts';
 import { OtherAgent, applyChoice, type OtherChoice } from './OtherAgent';
 import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
 import { AccountFooter, useAccounts } from './AccountPanel';
@@ -248,7 +248,9 @@ function CliPicker({
           />
           <span>
             <strong>{m.name}</strong>
-            <small>{[m.verified ? name : `${name} · confirmed after its first reply`, m.isDefault ? 'default' : '', m.fixedEffort ? `effort ${m.fixedEffort}, fixed by ${name}` : ''].filter(Boolean).join(' · ')}</small>
+            {(!m.verified || m.isDefault || m.fixedEffort) && (
+              <small>{[m.verified ? '' : 'confirmed after its first reply', m.isDefault ? 'default' : '', m.fixedEffort ? `effort ${m.fixedEffort}, fixed by ${name}` : ''].filter(Boolean).join(' · ')}</small>
+            )}
           </span>
           {m.id === state?.model && <Check size={15} aria-label="Current model" />}
         </button>
@@ -296,24 +298,31 @@ function CliPicker({
           <div className="quick-picker" ref={picker}>
                 <RuntimeSwitch current={peek || runtime} disabled={live} unavailable={control.unavailable} onSelect={(id) => { setHandoff(null); setNotice(''); setPeek(id === runtime ? null : id); }} />
                 {peek && !handoff && <OtherAgent runtime={peek} chatId={control.chatId} disabled={live || working} use={(model) => void switchTo(peek, model)} />}
-                {!handoff && !peek && state?.accountName && isPlanRoute(state.route) && (
-                  <label className="account-choice">
-                    <span>Account</span>
-                    <select
-                      aria-label={`${name} account`}
-                      value={state.route}
-                      disabled={working || live}
-                      onChange={(e) => void choose({ route: e.target.value as CliRoute })}
-                    >
-                      {!planAccounts.some((a) => a.route === state.route) && <option value={state.route} disabled>{state.accountName}</option>}
-                      {planAccounts.map((a) => (
-                        <option key={a.route} value={a.route}>
-                          {a.name}{a.state === 'signed-out' ? ' (signed out)' : ''}
-                        </option>
-                      ))}
-                    </select>
-                    {state.nativeId && <small>Another account continues with this conversation’s saved history.</small>}
-                  </label>
+                {!handoff && !peek && (
+                  <div className="account-box">
+                    <AccountFooter runtime={runtime} route={state?.route || 'subscription'} manage={() => { setOpen(false); onConnect(); }} />
+                    {state && isPlanRoute(state.route) && state.accountName && planAccounts.length > 0 && (
+                      <>
+                        <div className="account-pills" role="radiogroup" aria-label="Accounts">
+                          {planAccounts.map((a) => (
+                            <button
+                              key={a.route}
+                              type="button"
+                              role="radio"
+                              aria-checked={a.route === state.route}
+                              disabled={working || live}
+                              onClick={() => a.route !== state.route && void choose({ route: a.route })}
+                            >
+                              {a.route === state.route && <Check size={14} aria-hidden="true" />}
+                              <span>{a.name}</span>
+                              {a.state === 'signed-out' && <small>signed out</small>}
+                            </button>
+                          ))}
+                        </div>
+                        {state.nativeId && <small>Another account continues with this conversation’s saved history.</small>}
+                      </>
+                    )}
+                  </div>
                 )}
                 {handoff || peek ? null : !ready ? (
                   <div className="quick-empty">
@@ -421,11 +430,9 @@ function CliPicker({
                         choose={(effort) => void choose({ effort: effort || undefined })}
                       />
                       <ContextMeter {...contextOf(state?.usage)} />
-                      {state && <PlanLimits runtime={runtime} route={state.route} />}
                     </div>
                   </>
                 )}
-                {!handoff && !peek && <AccountFooter runtime={runtime} route={state?.route || 'subscription'} manage={() => { setOpen(false); onConnect(); }} />}
             {notice && <p className="selection-notice" role="status">{notice}</p>}
             {handoff && (
               <HandoffPanel
@@ -795,11 +802,8 @@ export function CliRuntimePanel({
           <PluginControl chatId={control.chatId} runtime={runtime} disabled={busy} />
           <SkillControl chatId={control.chatId} draft={text} work={(interfaceMode || state?.mode) === 'work'} disabled={busy} />
           <AttachmentTray slot={fileSlot} chatId={control.chatId} onChange={setAttachmentIds} disabled={busy} />
-          <span className="cli-usage" data-unknown={!usage?.contextWindow || undefined} title="Reported by the runtime for the last turn">
-            {usage?.contextWindow && (usage.contextTokens ?? usage.inputTokens) !== null
-              ? `${Math.round(((usage.contextTokens ?? usage.inputTokens)! / usage.contextWindow) * 100)}% context`
-              : 'Context unknown'}
-          </span>
+          <ContextChip usage={usage} />
+          {state?.account.signedIn && <PlanChip runtime={runtime} route={state.route} account={state.accountName} working={live} />}
           <ComposerAction
             live={live}
             stopping={state?.turn === 'stopping'}

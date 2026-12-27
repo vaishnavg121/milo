@@ -81,8 +81,16 @@
     box-shadow: var(--hollow-part);
   }
 
-  /* The sidebar: its pages stand up a little, and a conversation only under the pointer, so that a long list stays calm. */
-  .sidebar .nav-item:not(.new-chat-action, .active, :active) {
+  /*
+   * The sidebar: its pages lie together on one raised part, set apart from the conversations. A conversation stands up
+   * only under the pointer, so that a long list stays calm.
+   */
+  .sidebar .nav-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 5px;
+    border-radius: 26px;
     background: color-mix(in srgb, var(--raised) 60%, var(--sidebar));
     box-shadow: var(--raised-part);
   }
@@ -94,7 +102,7 @@
   }
   @media (hover: hover) {
     .sidebar .nav-item:not(.new-chat-action, .active):hover {
-      background: var(--raised);
+      background: var(--highest);
     }
     .sidebar .recent-item:not(.selected, :active):hover {
       box-shadow: var(--raised-part);
