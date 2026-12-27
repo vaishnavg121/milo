@@ -1,0 +1,8 @@
+/** What the main process tells the window by itself. */
+export type Push =
+  /** The user clicked a notification, or a conversation in the menu by the clock. */
+  | { type: 'open'; chatId: string; auto: boolean }
+  /** Waiting messages of this conversation changed; `sent`: one of them went to the agent. */
+  | { type: 'next'; chatId: string; sent: boolean }
+  /** The window was closed and Milo goes on without it. */
+  | { type: 'hidden' };

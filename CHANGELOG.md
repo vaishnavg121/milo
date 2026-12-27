@@ -22,6 +22,10 @@
 - Every conversation keeps a record of what you corrected, what was decided, what you turned down and what is still open. The next agent gets it, so it does not suggest again what you refused. Open it with "Decisions and open work" in the "…" menu, tick things off, mark a line as no longer true or add your own. Milo writes most of it from its own records, without an agent.
 - Come back to unfinished work: after a while away, a conversation shows what was still open, and "Go on with it" writes the message for you.
 - Keep a recipe of something you liked, with "Keep as a recipe" in the "…" menu or in the summary of Milo mode: the goal, what you corrected, the steps, files and commands. When you ask for something similar, also in another project, the agent gets it. You can read, change and delete recipes under Settings > Memory.
+- Close Milo's window and the agents go on. Milo's icon by the clock shows who is working or waiting for you, opens the conversation, and quits Milo; it asks first when that would stop an agent. Settings > General > Keep running when closed turns this off.
+- Get a Windows notification when an agent in Chat or Work is done, failed or needs your answer, as Milo mode already did. A click opens the conversation. None appear while Milo is in front of you, and Settings > General > Notifications turns them off.
+- Write your next message while an agent is still working. It waits above the message box, with its files, and goes by itself when the agent is done. You can edit or remove it, and up to ten can wait. After Stop, an error or a restart it stays until you choose Send now.
+- The computer stays awake while an agent works in Chat or Work too, but not while one waits for you.
 
 ## 0.11.0-stage-a.20
 

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { MiloBridge, Operation } from '../shared/contracts';
 import { MAX_ATTACHMENT_BYTES, type DroppedFile } from '../shared/attachments';
 import type { AccountSnapshot } from '../shared/accounts';
+import type { Push } from '../shared/push';
 const operations: Operation[] = [
   'recovery.prepare', 'recovery.accept', 'antigravity.install', 'antigravity.cliAccount',
   'connections.list', 'connections.add', 'connections.update', 'connections.remove', 'connections.bind', 'connections.current',
@@ -34,6 +35,7 @@ const operations: Operation[] = [
   'notebook.page', 'notebook.notes', 'notebook.change', 'notebook.keep',
   'recipe.make', 'recipe.list', 'recipe.change',
   'record.points', 'record.change', 'record.unfinished', 'record.close',
+  'next.view', 'next.add', 'next.take', 'next.send',
   'team.view', 'team.agents', 'team.start', 'team.tell', 'team.stop', 'team.add', 'team.diff', 'team.dismiss',
   'runtime.get', 'runtime.select', 'antigravity.detect', 'antigravity.state',
   'antigravity.executable',
@@ -149,6 +151,11 @@ const bridge: MiloBridge = {
     const handler = (_event: Electron.IpcRendererEvent, snapshot: AccountSnapshot) => listener(snapshot);
     ipcRenderer.on('milo:accounts', handler);
     return () => ipcRenderer.removeListener('milo:accounts', handler);
+  },
+  onPush(listener) {
+    const handler = (_event: Electron.IpcRendererEvent, push: Push) => listener(push);
+    ipcRenderer.on('milo:push', handler);
+    return () => ipcRenderer.removeListener('milo:push', handler);
   },
 };
 contextBridge.exposeInMainWorld('milo', Object.freeze(bridge));

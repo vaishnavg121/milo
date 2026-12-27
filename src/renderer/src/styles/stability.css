@@ -359,3 +359,120 @@ input[type='checkbox']:not([role='switch']):disabled {
 .handoff-line strong {
   font-weight: 600;
 }
+
+/* Messages that wait behind the agent, above the message box, and the button that lets one wait. */
+.next-messages {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 0 8px;
+  font-size: 13px;
+}
+.next-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  padding: 0 4px;
+  color: var(--muted);
+}
+.next-messages ul {
+  display: grid;
+  gap: 4px;
+  max-height: 152px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.next-messages li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px 6px 4px 12px;
+  border-radius: var(--radius-md);
+  background: var(--highest, var(--raised));
+  animation: next-in 180ms ease-out;
+}
+.next-messages li > svg {
+  flex: none;
+  color: var(--muted);
+}
+.next-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.next-files {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  color: var(--muted);
+}
+.next-messages button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.next-messages button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.next-messages button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.next-messages .next-send {
+  padding: 0 12px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.next-messages .next-send:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--on-accent);
+  filter: brightness(1.06);
+}
+.next-messages .inline-error {
+  margin: 0;
+  padding: 0 4px;
+}
+@keyframes next-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .next-messages li {
+    animation: none;
+  }
+}
+:root[data-reduced-motion='true'] .next-messages li {
+  animation: none;
+}
+/* While a message can wait, there is one button more: the usage text gives way, so Stop stays where Send was. */
+.has-history-frame .composer-bottom:has(> .composer-next) > .cli-usage {
+  flex: 0 6 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

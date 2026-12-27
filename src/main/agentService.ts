@@ -31,6 +31,7 @@ import { launchNativeAuth } from './nativeAuth';
 import { relativePath } from '../shared/validation';
 import { PROJECT_HOME } from './conversationProjects';
 import type { WorkspaceService } from './workspace';
+import type { AgentNewsKind } from './agentNews';
 import type { Repository } from './database';
 import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
 import { HandoffService } from './handoffService';
@@ -143,6 +144,8 @@ export function normalizeMessages(
       };
     });
 }
+/** An ended turn is told after this long, when it has not turned out to go on. */
+const TURN_ENDED_MS = 700;
 export class AgentService {
   /** Why a waiting request still asks, by request id. */
   private approvalWhy = new Map<string, string>();
@@ -197,6 +200,8 @@ export class AgentService {
     private background?: { unattended: (chatId: string) => Unattended | null },
     /** An answer ended: what it reports for the project's memory, and the files it changed. */
     private learn?: (chatId: string, report: MemoryReport | null, files: string[]) => void,
+    /** A turn started, waits for the user, goes on after the answer, or ended. */
+    private turn?: (n: { chatId: string; runtime: 'opencode'; kind: AgentNewsKind; title: string; text: string }) => void,
   ) {
     this.store = new AgentRepository(repo);
     this.modelCatalogue = new ModelCatalogue(repo, seed);
@@ -314,6 +319,47 @@ export class AgentService {
   }
   private bump() {
     this.revision++;
+    if (this.turn) this.tellTurn();
+  }
+  /** What was told about the turn at work. */
+  private told: { id: string; chatId: string; asks: string; stopping: boolean } | null = null;
+  private ending: ReturnType<typeof setTimeout> | null = null;
+  private tellTurn() {
+    const s = this.selected;
+    const working = s && ['running', 'permission', 'stopping'].includes(s.state);
+    const tell = (chatId: string, kind: AgentNewsKind, title: string, text = '') => this.turn!({ chatId, runtime: 'opencode', kind, title, text });
+    if (working) {
+      if (this.told?.id === s.id && this.ending) clearTimeout(this.ending);
+      if (this.told?.id === s.id) this.ending = null;
+      else {
+        this.told = { id: s.id, chatId: s.chatId, asks: '', stopping: false };
+        tell(s.chatId, 'started', 'OpenCode started');
+      }
+      const told = this.told!;
+      told.stopping = s.state === 'stopping';
+      const asks = s.state === 'permission' ? this.permissions[0] : undefined;
+      if (asks && told.asks !== asks.id) tell(s.chatId, 'asks', 'OpenCode needs your approval', [asks.action, ...asks.resources].join(' '));
+      if (!asks && told.asks && s.state === 'running') tell(s.chatId, 'answered', 'OpenCode goes on');
+      told.asks = asks?.id || '';
+      return;
+    }
+    if (!this.told || this.ending) return;
+    const told = this.told;
+    // Right after a prompt OpenCode may not list the run yet. Only a turn that stays ended has ended.
+    this.ending = setTimeout(() => {
+      this.ending = null;
+      this.told = null;
+      const now = this.selected?.id === told.id ? this.selected : null;
+      const answer = this.messages.filter((m) => m.chatId === told.chatId && m.role === 'assistant').at(-1)?.content || '';
+      if (now?.state === 'idle' && !told.stopping) tell(told.chatId, 'finished', 'OpenCode is done', answer);
+      else if (now && !told.stopping && (now.state === 'error' || now.state === 'missing' || (now.state === 'disconnected' && this.wanted))) tell(told.chatId, 'failed', 'OpenCode stopped with a problem', now.error);
+      else tell(told.chatId, 'stopped', 'OpenCode stopped');
+    }, TURN_ENDED_MS);
+    this.ending.unref?.();
+  }
+  /** The session this conversation can be sent to right now, for a message that waited. */
+  sessionFor(chatId: string) {
+    return this.selected?.chatId === chatId && this.workspaceId ? this.selected : null;
   }
   /** One connection at a time: Milo also reads the models again, or reconnects, by itself in the background. */
   connect(workspaceId: string, requiredModel?: Pick<AgentSession, 'providerId' | 'modelId'>) {

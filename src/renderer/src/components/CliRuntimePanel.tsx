@@ -37,6 +37,7 @@ import { useReportWork } from '../work';
 import { AgentLogo } from './AgentLogo';
 import { Button } from './ui';
 import { ChatNotice, OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
+import { NextMessages, useNextMessages } from './NextMessages';
 import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
 import { isLive, noticeText } from '../../../shared/turnLifecycle';
 
@@ -551,6 +552,17 @@ export function CliRuntimePanel({
       void refresh();
       return next;
     });
+  const gate = state?.gate;
+  const signedOut = Boolean(state?.account.checked && !state.account.signedIn);
+  const next = useNextMessages(control.chatId, () => {
+    void refresh();
+    pollNow.current();
+  });
+  /** The agent is at work: this waits for it. */
+  async function sendNext(message: string) {
+    if (await next.add(message, workspace?.id, attachmentIds)) setText((now) => (now === message ? '' : now));
+  }
+  const canRun = Boolean(gate?.executionEnabled) && !(state?.mode === 'work' && !gate?.workEnabled) && !signedOut;
   const stop = () => act(() => request('cliRuntime.stop', input));
   /** Retry: stop the quiet turn, then send the same prompt again once it has ended. */
   const retry = () => {
@@ -585,10 +597,8 @@ export function CliRuntimePanel({
       : null,
   );
 
-  const gate = state?.gate;
   const usage = state?.usage;
   const notice = state?.notice || { kind: 'none' as const };
-  const signedOut = Boolean(state?.account.checked && !state.account.signedIn);
   const offline = useOffline();
   const status: { text: string; tone: 'muted' | 'error' | 'warning'; actions?: ReactNode } =
     offline && state?.turn !== 'stopping' && !state?.questions.length && !state?.approvals.length
@@ -756,10 +766,13 @@ export function CliRuntimePanel({
         className="agent-configuration"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!live && !busy && text.trim()) void sendText(text);
+          if (busy || !text.trim()) return;
+          if (live) void sendNext(text);
+          else void sendText(text);
         }}
       >
         <Sitter chatId={control.chatId} />
+        <NextMessages next={next} live={live} edit={(message) => setText((now) => (now.trim() ? `${message}\n\n${now}` : message))} />
         <div className="attachment-slot" ref={setFileSlot} />
         <label className="setup-draft">
           Message
@@ -779,7 +792,7 @@ export function CliRuntimePanel({
           />
           <PluginControl chatId={control.chatId} runtime={runtime} disabled={busy} />
           <SkillControl chatId={control.chatId} draft={text} work={(interfaceMode || state?.mode) === 'work'} disabled={busy} />
-          <AttachmentTray slot={fileSlot} chatId={control.chatId} onChange={setAttachmentIds} disabled={busy || live} />
+          <AttachmentTray slot={fileSlot} chatId={control.chatId} onChange={setAttachmentIds} disabled={busy} />
           <span className="cli-usage" data-unknown={!usage?.contextWindow || undefined} title="Reported by the runtime for the last turn">
             {usage?.contextWindow && (usage.contextTokens ?? usage.inputTokens) !== null
               ? `${Math.round(((usage.contextTokens ?? usage.inputTokens)! / usage.contextWindow) * 100)}% context`
@@ -790,7 +803,8 @@ export function CliRuntimePanel({
             stopping={state?.turn === 'stopping'}
             stopDisabled={busy}
             onStop={() => void stop()}
-            disabled={busy || !text.trim() || !gate?.executionEnabled || (state?.mode === 'work' && !gate.workEnabled) || signedOut}
+            disabled={busy || !text.trim() || !canRun}
+            next={!busy && Boolean(text.trim())}
           />
         </div>
         {installedPlugins &&
