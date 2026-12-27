@@ -8,5 +8,7 @@ const config: CapacitorConfig = {
   // from the QR code, protects everything that passes there; https pages may not open such connections.
   server: { androidScheme: 'http', cleartext: true },
   android: { allowMixedContent: false },
+  // Milo's page reaches to the edges of the screen and keeps clear of the bars itself (phone.css).
+  plugins: { SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover', style: 'DARK' } },
 };
 export default config;

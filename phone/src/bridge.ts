@@ -53,16 +53,24 @@ async function call(host: KnownHost, code?: string) {
     },
   });
 }
-export async function start() {
-  const kept = await vault.get(HOST).catch(() => null);
-  if (!kept) return set({ link: { at: 'none' } });
-  await call(JSON.parse(kept) as KnownHost);
+let started: Promise<void> = Promise.resolve();
+export function start() {
+  return (started = (async () => {
+    const kept = await vault.get(HOST).catch(() => null);
+    if (!kept) return set({ link: { at: 'none' } });
+    await call(JSON.parse(kept) as KnownHost);
+  })());
 }
 /** null when the text is not a code from Milo. */
 export function pair(text: string): PairingInvite | null {
   const invite = readInvite(text);
   if (invite) void call({ name: invite.host, key: invite.key, room: invite.room, relay: invite.relay, near: invite.near }, invite.code);
   return invite;
+}
+/** A link can come from any web page: it never replaces the computer this phone already belongs to. */
+export async function fromLink(url: string) {
+  await started;
+  if (!place.host || place.adding) pair(url);
 }
 export async function leave() {
   calls++;

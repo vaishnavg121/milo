@@ -1,5 +1,5 @@
 import { App } from '@capacitor/app';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 
 /** What only the installed app has. In a browser, where Milo is developed and tested, plain stand-ins take its place. */
 export const isApp = Capacitor.isNativePlatform();
@@ -46,6 +46,8 @@ export function onPhoneEvents(events: { front(): void; link(url: string): void; 
   void App.getLaunchUrl().then((launch) => launch?.url && events.link(launch.url));
   void App.addListener('backButton', () => events.back());
 }
+/** Clock and battery in the colour that can be read on Milo's background. */
+export const barsFor = (light: boolean) => void (isApp && SystemBars.setStyle({ style: light ? SystemBarsStyle.Light : SystemBarsStyle.Dark }));
 export const leaveApp = () => void (isApp && App.minimizeApp());
 
 /** The name the computer lists: the phone's model, as its browser part tells it. */

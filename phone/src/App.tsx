@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { pair, retry, usePlace } from './bridge';
+import { fromLink, retry, usePlace } from './bridge';
 import { Connect } from './Connect';
 import { Conversation } from './Conversation';
 import { Home } from './Home';
 import { Laptop } from './Laptop';
-import { leaveApp, onPhoneEvents } from './native';
+import { barsFor, leaveApp, onPhoneEvents } from './native';
 
 export type Page = { page: 'home' } | { page: 'chat'; id: string } | { page: 'laptop' };
 const HOME: Page = { page: 'home' };
@@ -27,7 +27,7 @@ export function App() {
     window.addEventListener('popstate', popped);
     onPhoneEvents({
       front: retry,
-      link: (url) => void pair(url),
+      link: (url) => void fromLink(url),
       back: () => {
         // An open window or menu goes first, as everywhere on a phone.
         const open = document.querySelector<HTMLDialogElement>('dialog[open]');
@@ -38,6 +38,14 @@ export function App() {
       },
     });
     return () => window.removeEventListener('popstate', popped);
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    const follow = () => barsFor(root.dataset.theme === 'light');
+    follow();
+    const watch = new MutationObserver(follow);
+    watch.observe(root, { attributeFilter: ['data-theme'] });
+    return () => watch.disconnect();
   }, []);
   if (link.at === 'starting') return null;
   if (!host || adding || link.at === 'none' || link.at === 'confirm' || link.at === 'refused') return <Connect />;

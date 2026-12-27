@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/milo_background" />
+    <foreground android:drawable="@drawable/milo" />
+    <monochrome android:drawable="@drawable/milo_one_colour" />
+</adaptive-icon>
