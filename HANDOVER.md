@@ -85,6 +85,8 @@ settings page with the updates, and the files made on the computer to look at an
   screens without the computer and keeps the last conversations to read (`Away.tsx`, `seen.ts`). Phone only; the computer needs nothing new.
 - Open: Windows check and installer for a.26 (files on the phone need it on the computer), the new APK on a real phone. `MiloFiles.java`
   (saving into Downloads, opening, sharing) has never run on a phone.
+- The owner's Android file is build 33 of the Phone app workflow (from `ed4fef6`). It works with a.26, but lacks one line of `bef9445`: words
+  written while a message is sent still keep the sent text in the box. The next file has it.
 - The owner tests it then and says what else the app needs.
 
 ### What is next
