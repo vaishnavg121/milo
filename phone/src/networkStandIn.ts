@@ -15,6 +15,10 @@ export class NetworkStandIn extends WebPlugin implements NetworkPlugin {
   async settings() {
     localStorage.setItem('milo.network', JSON.stringify({ ...this.test, allowed: true }));
   }
+  /** Tests may bring something that can speak UDP. */
+  async find(ask: { port: number; question: string }) {
+    return { answers: (await (window as { miloFind?: (a: typeof ask) => Promise<{ address: string; bytes: string }[]> }).miloFind?.(ask)) || [] };
+  }
   async probe() {
     return this.test;
   }

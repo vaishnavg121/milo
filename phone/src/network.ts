@@ -1,5 +1,7 @@
 import { registerPlugin } from '@capacitor/core';
 import { useEffect, useState } from 'react';
+import { fromBase64url } from '../../src/shared/phone';
+import { question } from '../../src/shared/phoneFind';
 import { retry, usePlace } from './bridge';
 
 type Now = { /** May reach the own network. Android asks for that since version 17. */ allowed: boolean; mobile: boolean; vpn: boolean };
@@ -8,6 +10,8 @@ export interface NetworkPlugin {
   check(): Promise<Now>;
   allow(): Promise<Now>;
   settings(): Promise<void>;
+  /** Asks everyone on this phone's networks, and gives what came back within two seconds. Bytes are base64. */
+  find(ask: { port: number; question: string }): Promise<{ answers: { address: string; bytes: string }[] }>;
   probe(at: { addresses: string[] }): Promise<{ reach: 'open' | 'closed' | 'silent' }>;
 }
 const native = registerPlugin<NetworkPlugin>('MiloNetwork', { web: () => import('./networkStandIn').then((m) => new m.NetworkStandIn()) });
@@ -25,6 +29,18 @@ export async function askForNetwork() {
 export async function allowNetwork() {
   if ((await native.allow()).allowed) retry();
   else await native.settings();
+}
+
+const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+/** Where the computer is now, when it is on this network but not where it was. */
+export async function findComputer(key: string, near: string[]): Promise<string | null> {
+  for (const port of new Set(near.map((a) => Number(a.slice(a.lastIndexOf(':') + 1))))) {
+    const { bytes, isAnswer } = question(fromBase64url(key));
+    const { answers } = await native.find({ port, question: base64(bytes) });
+    const right = answers.find((a) => isAnswer(Uint8Array.from(atob(a.bytes), (c) => c.charCodeAt(0))));
+    if (right) return `${right.address}:${port}`;
+  }
+  return null;
 }
 
 async function look(addresses: string[]): Promise<Trouble> {

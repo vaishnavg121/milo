@@ -4,8 +4,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { newKeys, type Keys } from '../../src/shared/phoneChannel';
-import { inviteLink, readInvite, relayAddress, FORGET_MS, PAIR_MS } from '../../src/shared/phone';
+import { fromBase64url, inviteLink, readInvite, relayAddress, FORGET_MS, PAIR_MS } from '../../src/shared/phone';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
+import { createSocket } from 'node:dgram';
+import { addressBook, answerTo, question } from '../../src/shared/phoneFind';
 import { reachOf, type WindowsNetwork } from '../../src/main/phone/network';
 import { ownAddresses } from '../../src/main/phone/pipes';
 import { PhoneService } from '../../src/main/phone/phoneService';
@@ -247,4 +249,39 @@ test('a phone that is connected learns a new relay address at once', async () =>
   await until(() => p.link.state.at === 'ready');
   p.link.close();
   c.service.close();
+});
+
+/** What a phone does on the network, in plain UDP. */
+const askAt = (port: number, bytes: Uint8Array) =>
+  new Promise<Uint8Array | null>((done) => {
+    const socket = createSocket('udp4');
+    const end = (answer: Uint8Array | null) => (clearTimeout(timer), socket.close(), done(answer));
+    const timer = setTimeout(() => end(null), 300);
+    socket.on('message', (m) => end(new Uint8Array(m)));
+    socket.send(bytes, port, '127.0.0.1');
+  });
+
+test('a phone that lost the computer asks for it, and only its own computer answers', async () => {
+  const c = await computer();
+  const p = await paired(c);
+  const { key, near } = p.link.known;
+  const port = Number(near[0].split(':').at(-1));
+  const mine = question(fromBase64url(key));
+  const answer = await askAt(port, mine.bytes);
+  assert.ok(answer && mine.isAnswer(answer));
+  assert.ok(!question(fromBase64url(key)).isAnswer(answer), 'an answer fits one question');
+  assert.equal(await askAt(port, question(newKeys().public).bytes), null, 'another computer is meant');
+  assert.equal(await askAt(port, new Uint8Array(38)), null);
+  p.link.close();
+  // The computer has another address now.
+  const lost = phone({ ...p.host, near: [`127.0.0.1:1`] }, p.keys);
+  await until(() => lost.link.state.at === 'away');
+  lost.link.found(`127.0.0.1:${port}`);
+  await until(() => lost.link.state.at === 'ready');
+  assert.ok(lost.link.known.near.includes('127.0.0.1:1'), 'the earlier network is not forgotten');
+  lost.link.close();
+  await c.service.configure({ on: false });
+  assert.equal(await askAt(port, mine.bytes), null, 'off is silent');
+  assert.equal(answerTo(new Uint8Array(3), newKeys().public), null);
+  assert.deepEqual(addressBook(['b', 'c'], ['a', 'b']), ['b', 'c', 'a']);
 });

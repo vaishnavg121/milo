@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.util.Base64;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -17,10 +18,18 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.io.IOException;
 import java.net.ConnectException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
 import java.net.Socket;
+import java.net.SocketException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -36,6 +45,7 @@ public class MiloNetwork extends Plugin {
     static final String LOCAL = "local";
     private static final int ASKS_SINCE = 37;
     private static final int WAIT_MS = 3000;
+    private static final int FIND_MS = 2000;
     private final ExecutorService work = Executors.newCachedThreadPool();
 
     @PluginMethod
@@ -82,6 +92,55 @@ public class MiloNetwork extends Plugin {
                 call.reject("The network could not be checked.", e);
             }
         });
+    }
+
+    /** One question to everyone on this phone's networks, its own hotspot included, and who answered. */
+    @PluginMethod
+    public void find(PluginCall call) {
+        int port = call.getInt("port", 0);
+        byte[] question = Base64.decode(call.getString("question", ""), Base64.DEFAULT);
+        if (port < 1 || port > 65535 || question.length == 0 || question.length > 64) {
+            call.reject("Not a question.");
+            return;
+        }
+        work.execute(() -> {
+            JSArray answers = new JSArray();
+            try (DatagramSocket socket = new DatagramSocket()) {
+                socket.setBroadcast(true);
+                for (InetAddress everyone : broadcasts()) {
+                    try {
+                        socket.send(new DatagramPacket(question, question.length, everyone, port));
+                    } catch (IOException e) {
+                        // One of the networks does not take it. The others may.
+                    }
+                }
+                long end = System.nanoTime() + FIND_MS * 1_000_000L;
+                byte[] room = new byte[64];
+                for (long left; answers.length() < 16 && (left = (end - System.nanoTime()) / 1_000_000L) > 0; ) {
+                    socket.setSoTimeout((int) left);
+                    DatagramPacket packet = new DatagramPacket(room, room.length);
+                    socket.receive(packet);
+                    JSObject answer = new JSObject();
+                    answer.put("address", packet.getAddress().getHostAddress());
+                    answer.put("bytes", Base64.encodeToString(room, 0, packet.getLength(), Base64.NO_WRAP));
+                    answers.put(answer);
+                }
+            } catch (IOException e) {
+                // The time is over, or there is no network.
+            }
+            JSObject found = new JSObject();
+            found.put("answers", answers);
+            call.resolve(found);
+        });
+    }
+
+    private static List<InetAddress> broadcasts() throws SocketException {
+        List<InetAddress> all = new ArrayList<>();
+        for (NetworkInterface network : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+            if (!network.isUp() || network.isLoopback()) continue;
+            for (InterfaceAddress address : network.getInterfaceAddresses()) if (address.getBroadcast() != null) all.add(address.getBroadcast());
+        }
+        return all;
     }
 
     @Override

@@ -58,7 +58,7 @@ const LOOK_MS = 10_000;
  */
 export class PhoneService {
   private keys: Keys | null = null;
-  private near = new NearDoor((pipe) => this.call(pipe));
+  private near = new NearDoor((pipe) => this.call(pipe), () => this.keys?.public);
   private relay: RelayLink | null = null;
   private relayUrl = '';
   private code: { bytes: Buffer; until: number; link: string } | null = null;

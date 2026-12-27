@@ -4,6 +4,7 @@ import { chromium, expect, test, _electron as electron, type Browser, type Page 
 import { spawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
@@ -358,6 +359,35 @@ test('A phone that cannot reach the computer says why', async () => {
     await fresh.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(fresh.getByText('A VPN is on')).toBeVisible({ timeout: 15_000 });
     if (shots) await fresh.screenshot({ path: path.join(shots, 'phone-silent-adding.png') });
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
+test('The phone finds the computer again after a change of network', async () => {
+  test.setTimeout(60_000);
+  const s = await setup('milo-phone-');
+  const { page, phone, web, context, faults } = s;
+  try {
+    // A browser cannot speak UDP, so this is what MiloNetwork.java does.
+    await context.exposeFunction('miloFind', ({ port, question }: { port: number; question: string }) =>
+      new Promise((done) => {
+        const answers: { address: string; bytes: string }[] = [];
+        const socket = createSocket('udp4');
+        socket.on('message', (m, from) => answers.push({ address: from.address, bytes: m.toString('base64') }));
+        socket.send(Buffer.from(question, 'base64'), port, '127.0.0.1');
+        setTimeout(() => (socket.close(), done(answers)), 300);
+      }),
+    );
+    await pairUp(page, phone, web.url, async () => {});
+    // The address from the network before, where nobody is now.
+    await phone.evaluate(() => {
+      const known = JSON.parse(localStorage.getItem('milo.computer')!);
+      localStorage.setItem('milo.computer', JSON.stringify({ ...known, near: [`10.255.255.1:${known.near[0].split(':').pop()}`] }));
+    });
+    await phone.reload();
+    await expect(phone.getByRole('button', { name: 'Test computer: connected' }).or(phone.getByLabel(/: connected$/))).toBeVisible({ timeout: 8000 });
     expect(faults).toEqual([]);
   } finally {
     await end(s);
