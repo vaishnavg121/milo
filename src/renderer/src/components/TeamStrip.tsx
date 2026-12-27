@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, FileDiff, MessageSquare, Plus, Square, Users, X } from 'lucide-react';
-import { autoLabel } from '../../../shared/auto';
-import { TEAM_MOST, readMentions, type TeamAgent, type TeamHelper, type TeamTask, type TeamView } from '../../../shared/team';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { ArrowUp, Check, Columns2, FileDiff, FileText, MessageSquare, MessagesSquare, Square, X } from 'lucide-react';
+import type { TeamHelper, TeamLive, TeamView } from '../../../shared/team';
+import { plainly } from '../../../shared/doing';
 import { request, useMilo } from '../state';
 import { useWork } from '../work';
-import { AgentCard } from './AgentCard';
-import { Button, Dialog } from './ui';
+import { AgentCard, since } from './AgentCard';
+import { AgentLogo } from './AgentLogo';
+import { useBottomAnchor } from './ConversationFrame';
+import { Button, Dialog, IconButton } from './ui';
+const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
 
 export type Team = { view: TeamView; act: (work: () => Promise<TeamView>) => Promise<boolean>; error: string };
-
-/** A row whose agent is OpenCode, while that is still finding out which free models answer. */
-const WAITS = 'opencode…';
 
 /** Several agents of one conversation: what they do, kept fresh while anyone works. */
 export function useTeam(chatId: string): Team {
@@ -51,23 +51,60 @@ export function useTeam(chatId: string): Team {
 }
 
 /** Whoever works, and whoever has something for the user to decide. */
-const matters = (h: TeamHelper) => h.status === 'working' || h.status === 'failed' || h.conflicts.length > 0 || (h.files.length > 0 && !h.addedAt) || (h.status === 'stopped' && !h.addedAt);
+export const matters = (h: TeamHelper) => h.status === 'working' || h.status === 'failed' || h.conflicts.length > 0 || (h.files.length > 0 && !h.addedAt) || (h.status === 'stopped' && !h.addedAt);
 const COST = ['Free', 'Low cost', 'Moderate cost', 'High cost', 'Very high cost'];
 
-export function TeamBoard({ chatId, team, openChat }: { chatId: string; team: Team; openChat: (id: string) => void }) {
+/** What the user does about the work of these agents, the same in cards and side by side. */
+function useTeamActions(chatId: string, team: Team) {
   const { notify } = useMilo();
-  const { view, act, error } = team;
+  const { act } = team;
   const [shown, setShown] = useState<{ who: string; text: string } | null>(null);
-  const shownHelpers = view.helpers.filter(matters);
   const [problem, setProblem] = useState('');
+  return {
+    problem,
+    add: (h: TeamHelper, sort = false) =>
+      void act(() => request('team.add', { chatId, helper: h.id, ...(sort ? { sort } : {}) }).then((v) => {
+        const now = v.helpers.find((x) => x.id === h.id);
+        if (now?.addedAt) notify(`${h.files.length} file${h.files.length === 1 ? '' : 's'} of ${h.who} added to the project.`);
+        return v;
+      })),
+    changes: (h: TeamHelper) => {
+      setProblem('');
+      void request('team.diff', { chatId, helper: h.id }).then((text) => setShown({ who: h.who, text })).catch((e: Error) => setProblem(e.message));
+    },
+    stop: (h: TeamHelper) => void act(() => request('team.stop', { chatId, helper: h.id })),
+    dismiss: (h: TeamHelper) => void act(() => request('team.dismiss', { chatId, helper: h.id })),
+    tell: (h: TeamHelper, text: string) => act(() => request('team.tell', { chatId, helper: h.id, text })),
+    dialog: shown && (
+      <Dialog title={`Changes by ${shown.who}`} close={() => setShown(null)}>
+        <pre className="team-diff">
+          {shown.text.split('\n').map((line, i) => <span key={i} className={/^\+(?!\+\+)/.test(line) ? 'is-added' : /^-(?!--)/.test(line) ? 'is-removed' : /^(diff|@@)/.test(line) ? 'is-place' : undefined}>{line}{'\n'}</span>)}
+        </pre>
+      </Dialog>
+    ),
+  };
+}
+const roleOf = (h: TeamHelper) => (h.status === 'working' ? (h.mode === 'work' ? 'Working' : 'Answering') : h.status === 'done' ? 'Finished' : h.status === 'failed' ? 'Did not finish' : 'Stopped');
+/** What stands between its changes and the project, or why there is nothing. Empty when all is well. */
+const matterOf = (h: TeamHelper) =>
+  h.conflicts.length ? `Nothing was added yet. The project changed on the same lines in ${h.conflicts.join(', ')}.`
+  : h.status === 'failed' ? h.problem
+  : h.status === 'stopped' ? h.problem || 'Stopped. Its work so far is kept.'
+  : h.removed.length && !h.addedAt ? `It also removed ${h.removed.join(', ')}; Milo leaves that to you.` : '';
+
+/** Those of the latest message, and whoever still has something to decide. Empty when nobody would stand beside another. */
+export function sideBySide(view: TeamView): TeamHelper[] {
+  const newest = view.helpers.filter((h) => h.round && h.round === view.helpers.at(-1)?.round);
+  const all = view.helpers.filter((h) => newest.includes(h) || matters(h));
+  return all.length > 1 ? all : [];
+}
+
+export function TeamBoard({ chatId, team, openChat }: { chatId: string; team: Team; openChat: (id: string) => void }) {
+  const { view, error } = team;
+  const { problem, add, changes, stop, dismiss, tell, dialog } = useTeamActions(chatId, team);
+  const shownHelpers = view.helpers.filter(matters);
   const work = useWork(chatId);
   if (!shownHelpers.length && !work && !error && !problem) return null;
-  const add = (h: TeamHelper, sort = false) =>
-    void act(() => request('team.add', { chatId, helper: h.id, ...(sort ? { sort } : {}) }).then((v) => {
-      const now = v.helpers.find((x) => x.id === h.id);
-      if (now?.addedAt) notify(`${h.files.length} file${h.files.length === 1 ? '' : 's'} of ${h.who} added to the project.`);
-      return v;
-    }));
   return (
     <>
       {(error || problem) && <p className="inline-error" role="alert">{error || problem}</p>}
@@ -84,153 +121,122 @@ export function TeamBoard({ chatId, team, openChat }: { chatId: string; team: Te
           {[...shownHelpers].sort((a, b) => Number(b.status === 'working') - Number(a.status === 'working')).map((h) => {
             const live = view.live.find((l) => l.id === h.id);
             const busy = h.status === 'working';
-            const doing = busy ? live?.doing || 'Thinking'
-              : h.conflicts.length ? `Nothing was added yet. The project changed on the same lines in ${h.conflicts.join(', ')}.`
-              : h.status === 'failed' ? h.problem
-              : h.status === 'stopped' ? h.problem || 'Stopped. Its work so far is kept.'
-              : `Done. Look at its changes, then add them to the project.${h.removed.length ? ` It also removed ${h.removed.join(', ')}; Milo leaves that to you.` : ''}`;
+            const doing = busy ? live?.doing || 'Thinking' : (h.status === 'done' && !h.conflicts.length ? 'Done. Look at its changes, then add them to the project. ' : '') + matterOf(h);
             return (
               <AgentCard
-                key={h.id} pill={busy} runtime={h.runtime} role={busy ? (h.mode === 'work' ? 'Working' : 'Answering') : h.status === 'done' ? 'Finished' : h.status === 'failed' ? 'Did not finish' : 'Stopped'}
+                key={h.id} pill={busy} runtime={h.runtime} role={roleOf(h)}
                 who={h.who} task={h.task} busy={busy} startedAt={h.startedAt} doing={doing} before={live?.before} files={h.files} contextPercent={live?.contextPercent}
-                tags={[COST[h.cost], h.mode === 'work' ? 'Own copy' : 'Reads only', h.refused.length ? `${h.refused.length} action${h.refused.length === 1 ? '' : 's'} not allowed` : ''].filter(Boolean)}
+                tags={[h.cost === null ? '' : COST[h.cost], h.mode === 'work' ? 'Own copy' : 'Reads only', h.refused.length ? `${h.refused.length} action${h.refused.length === 1 ? '' : 's'} not allowed` : ''].filter(Boolean)}
                 guideLabel={busy ? 'Guide' : 'Next task'}
-                guide={(text) => act(() => request('team.tell', { chatId, helper: h.id, text }))}
+                guide={(text) => tell(h, text)}
               >
-                {busy && <Button type="button" onClick={() => void act(() => request('team.stop', { chatId, helper: h.id }))}><Square size={12} aria-hidden="true" /> Stop</Button>}
+                {busy && <Button type="button" onClick={() => stop(h)}><Square size={12} aria-hidden="true" /> Stop</Button>}
                 {!busy && h.files.length > 0 && !h.addedAt && (h.conflicts.length
                   ? <Button type="button" variant="primary" onClick={() => add(h, true)}>Let it bring both together</Button>
                   : <Button type="button" variant="primary" onClick={() => add(h)}><Check size={13} aria-hidden="true" /> Add to project</Button>)}
-                {!busy && h.files.length > 0 && <Button type="button" onClick={() => { setProblem(''); void request('team.diff', { chatId, helper: h.id }).then((text) => setShown({ who: h.who, text })).catch((e: Error) => setProblem(e.message)); }}><FileDiff size={13} aria-hidden="true" /> Changes</Button>}
+                {!busy && h.files.length > 0 && <Button type="button" onClick={() => changes(h)}><FileDiff size={13} aria-hidden="true" /> Changes</Button>}
                 {busy && <Button type="button" aria-label={`Open the conversation of ${h.who}`} title="Open its conversation" onClick={() => openChat(h.id)}><MessageSquare size={13} aria-hidden="true" /></Button>}
-                {!busy && <Button type="button" variant="ghost" onClick={() => void act(() => request('team.dismiss', { chatId, helper: h.id }))}>{h.files.length && !h.addedAt ? 'Discard' : 'Close'}</Button>}
+                {!busy && <Button type="button" variant="ghost" onClick={() => dismiss(h)}>{h.files.length && !h.addedAt ? 'Discard' : 'Close'}</Button>}
               </AgentCard>
             );
           })}
         </section>
       )}
-      {shown && (
-        <Dialog title={`Changes by ${shown.who}`} close={() => setShown(null)}>
-          <pre className="team-diff">
-            {shown.text.split('\n').map((line, i) => <span key={i} className={/^\+(?!\+\+)/.test(line) ? 'is-added' : /^-(?!--)/.test(line) ? 'is-removed' : /^(diff|@@)/.test(line) ? 'is-place' : undefined}>{line}{'\n'}</span>)}
-          </pre>
-        </Dialog>
-      )}
+      {dialog}
     </>
   );
 }
 
-/** Names in the message box: says what will happen before anything is sent. */
-export function MentionHint({ tasks, mode, busy, start, choose }: { tasks: TeamTask[]; mode: 'chat' | 'work'; busy: boolean; start: () => void; choose: () => void }) {
-  const names = [...new Set(tasks.map((t) => autoLabel[t.runtime]))];
+/** Between the agents side by side and the conversation. */
+export function TeamSwitch({ team, split, set, main }: { team: TeamHelper[]; split: boolean; set: (split: boolean) => void; main: { who: string; asks: boolean } | null }) {
+  const busy = team.filter((h) => h.status === 'working').length;
   return (
-    <div className="team-hint" role="status">
-      <Users size={15} aria-hidden="true" />
-      <span>{names.join(' and ')} {tasks.length > 1 ? 'work at the same time' : 'works beside the main agent'}{mode === 'work' ? ', each in its own copy of the project.' : ' and read only.'}</span>
-      <Button type="button" onClick={choose}>Choose models</Button>
-      <Button type="button" variant="primary" disabled={busy} onClick={start}>Start {tasks.length === 1 ? names[0] : `${tasks.length} agents`}</Button>
+    <div className="team-switch">
+      <div role="group" aria-label="What you see">
+        <button type="button" aria-pressed={split} onClick={() => set(true)}><Columns2 size={15} aria-hidden="true" /> Side by side</button>
+        <button type="button" aria-pressed={!split} onClick={() => set(false)}><MessagesSquare size={15} aria-hidden="true" /> Conversation</button>
+      </div>
+      <span role="status">{busy ? `${busy} of ${team.length} agents at work` : team.every((h) => h.status === 'done') ? `${team.length === 2 ? 'Both' : `All ${team.length}`} agents are done` : 'No agent is working'}</span>
+      {split && main && <button type="button" className={main.asks ? 'is-asking' : undefined} onClick={() => set(false)}>{main.who} {main.asks ? 'waits for you' : 'works'} in the conversation</button>}
     </div>
   );
 }
 
-type Row = { agent: string; model: string; effort: string; text: string };
-const key = (a: TeamAgent) => `${a.runtime}/${a.route}`;
-/** Who does what, chosen by hand. */
-export function TeamDialog({ chatId, mode, first, team, close, started }: { chatId: string; mode: 'chat' | 'work'; first: string; team: Team; close: () => void; started: () => void }) {
-  const [agents, setAgents] = useState<TeamAgent[] | null>(null);
-  const [rows, setRows] = useState<Row[]>([]);
-  const [asking, setAsking] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let live = true;
-    const row = (a: TeamAgent | undefined, text: string): Row => ({ agent: a ? key(a) : '', model: a?.usual || '', effort: '', text });
-    const asked = readMentions(first);
-    const read = async () => {
-      // OpenCode tries its free models first, which can take a minute. The others are there meanwhile.
-      const free = request('team.agents', { chatId, runtimes: ['opencode'] });
-      free.catch(() => {});
-      const plans = await request('team.agents', { chatId, runtimes: ['codex', 'claude-code'] });
-      if (!live) return;
-      const ready = plans.filter((a) => a.ready);
-      setAgents(plans);
-      setRows(asked
-        ? asked.map((t) => (t.runtime === 'opencode' ? { ...row(undefined, t.text), agent: WAITS } : row(ready.find((a) => a.runtime === t.runtime) || ready[0], t.text)))
-        : [row(ready[0], first), row(ready.find((a) => a.runtime !== ready[0]?.runtime) || ready[0], '')]);
-      const all = [...plans, ...(await free)];
-      if (!live) return;
-      const now = all.filter((a) => a.ready);
-      setAgents(all);
-      setAsking(false);
-      // Rows that waited for it, or had nobody, get an agent. What the user chose meanwhile stays.
-      setRows((rows) => rows.map((r) => (r.agent && r.agent !== WAITS ? r : { ...row((r.agent === WAITS && now.find((a) => a.runtime === 'opencode')) || now[0], r.text) })));
-    };
-    void read().catch((e: Error) => {
-      if (!live) return;
-      setAsking(false);
-      setError(e.message);
-    });
-    return () => void (live = false);
-  }, [chatId]);
-  const ready = agents?.filter((a) => a.ready) || [];
-  const away = agents?.filter((a) => !a.ready) || [];
-  const set = (i: number, change: Partial<Row>) => setRows(rows.map((r, n) => (n === i ? { ...r, ...change } : r)));
-  async function start() {
-    setBusy(true);
-    setError('');
-    const tasks: TeamTask[] = rows.map((r) => {
-      const a = ready.find((x) => key(x) === r.agent)!;
-      return { runtime: a.runtime, route: a.route, model: r.model, effort: r.effort || null, text: r.text.trim() };
-    });
-    try {
-      const view = await request('team.start', { chatId, tasks });
-      await team.act(async () => view);
-      started();
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
+/** Every agent in a pane of its own: what it writes, what it changed, and a line to answer it. */
+export function TeamSplit({ chatId, team, helpers, openChat }: { chatId: string; team: Team; helpers: TeamHelper[]; openChat: (id: string) => void }) {
+  const actions = useTeamActions(chatId, team);
+  return (
+    <>
+      {(team.error || actions.problem) && <p className="inline-error" role="alert">{team.error || actions.problem}</p>}
+      <section className="team-split" aria-label="Agents side by side" data-count={helpers.length}>
+        {helpers.map((h) => <TeamPane key={h.id} h={h} live={team.view.live.find((l) => l.id === h.id)} actions={actions} openChat={openChat} />)}
+      </section>
+      {actions.dialog}
+    </>
+  );
+}
+
+/** What is being written is followed to its end; a finished answer is read from its beginning. */
+function PaneBody({ busy, who, children }: { busy: boolean; who: string; children: ReactNode }) {
+  const label = { className: 'team-pane-body', role: 'log', 'aria-label': `Output of ${who}`, tabIndex: 0 };
+  return busy ? <Followed {...label}>{children}</Followed> : <div {...label}>{children}</div>;
+}
+function Followed(props: HTMLAttributes<HTMLDivElement>) {
+  const { ref } = useBottomAnchor<HTMLDivElement>();
+  return <div ref={ref} {...props} />;
+}
+
+function TeamPane({ h, live, actions, openChat }: { h: TeamHelper; live?: TeamLive; actions: ReturnType<typeof useTeamActions>; openChat: (id: string) => void }) {
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const busy = h.status === 'working';
+  const words = busy ? live?.text || '' : h.text;
+  const matter = busy ? '' : matterOf(h);
+  const undecided = !busy && h.files.length > 0 && !h.addedAt;
+  // One after another of the same kind is said once.
+  const steps = busy ? [...(live?.before || [])].reverse().map((b) => plainly(b).words).filter((w, i, all) => w !== all[i - 1]) : [];
+  async function send() {
+    if (!text.trim() || sending) return;
+    setSending(true);
+    const sent = await actions.tell(h, text.trim());
+    setSending(false);
+    if (sent) setText('');
   }
   return (
-    <Dialog title="Several agents at once" close={close}>
-      <form className="team-form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
-        <p className="auto-quiet">{mode === 'work' ? 'Each works in its own copy of the project. You look at the changes and add them.' : 'Each reads the project and answers here. In Work mode they can change files.'}</p>
-        {!agents && !error && <p className="auto-quiet">Asking the agents for their models…</p>}
-        {agents && !asking && !ready.length && <p className="inline-error" role="alert">No agent is ready. {away.map((a) => `${a.name}: ${a.reason}`).join(' ')}</p>}
-        {agents && (ready.length > 0 || asking) && rows.map((r, i) => {
-          const a = ready.find((x) => key(x) === r.agent);
-          const m = a?.models.find((x) => x.id === r.model);
-          return (
-            <fieldset key={i}>
-              <legend>Agent {i + 1}</legend>
-              <div>
-                <select aria-label={`Agent ${i + 1}`} value={a ? key(a) : WAITS} onChange={(e) => { const next = ready.find((x) => key(x) === e.target.value); set(i, { agent: next ? key(next) : WAITS, model: next?.usual || '', effort: '' }); }}>
-                  {ready.map((x) => <option key={key(x)} value={key(x)}>{x.name}</option>)}
-                  {(asking || !a) && <option value={WAITS}>OpenCode, finding free models…</option>}
-                </select>
-                {a && <select aria-label={`Model of agent ${i + 1}`} value={r.model} onChange={(e) => set(i, { model: e.target.value, effort: '' })}>
-                  {[...a.models].sort((x, y) => x.cost - y.cost).map((x) => <option key={x.id} value={x.id}>{x.name} · {COST[x.cost].toLowerCase()}</option>)}
-                </select>}
-                {m && m.efforts.length > 0 && (
-                  <select aria-label={`Thinking of agent ${i + 1}`} value={r.effort} onChange={(e) => set(i, { effort: e.target.value })}>
-                    <option value="">Usual thinking</option>
-                    {m.efforts.map((x) => <option key={x} value={x}>{x}</option>)}
-                  </select>
-                )}
-                {rows.length > 1 && <Button type="button" variant="ghost" aria-label={`Remove agent ${i + 1}`} onClick={() => setRows(rows.filter((_, n) => n !== i))}><X size={14} aria-hidden="true" /></Button>}
-              </div>
-              <textarea aria-label={`Task of agent ${i + 1}`} rows={3} value={r.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="Its own task…" />
-            </fieldset>
-          );
-        })}
-        {asking && agents && <p className="auto-quiet" role="status">OpenCode is trying its free models, which can take a minute. You can start the others now.</p>}
-        {away.length > 0 && ready.length > 0 && <p className="auto-quiet">Not available: {away.map((a) => `${a.name} (${a.reason.replace(/\.$/, '')})`).join(', ')}.</p>}
-        {error && <p className="inline-error" role="alert">{error}</p>}
-        <div className="dialog-actions">
-          {rows.length < TEAM_MOST && ready.length > 0 && <Button type="button" onClick={() => setRows([...rows, { agent: key(ready[0]), model: ready[0].usual, effort: '', text: '' }])}><Plus size={14} aria-hidden="true" /> Add agent</Button>}
-          <Button variant="primary" disabled={busy || !ready.length || rows.some((r) => !r.text.trim() || !ready.some((x) => key(x) === r.agent))}>{rows.length === 1 ? 'Start' : `Start ${rows.length} agents`}</Button>
+    <article className={`team-pane${busy ? ' is-busy' : ''}`} aria-label={`${roleOf(h)}: ${h.who}`}>
+      <header>
+        <AgentLogo runtime={h.runtime} model={h.who} size={34} busy={busy} />
+        <div>
+          <strong title={h.who}>{h.who}</strong>
+          <small>{roleOf(h)} · {since(h.startedAt, h.endedAt)}</small>
         </div>
+        <IconButton label={`Open the conversation of ${h.who}`} title="Everything it did, step by step" onClick={() => openChat(h.id)}><MessageSquare size={15} /></IconButton>
+        {busy && <IconButton label={`Stop ${h.who}`} title="Stop" onClick={() => actions.stop(h)}><Square size={13} /></IconButton>}
+      </header>
+      <p className="team-pane-task" title={h.task}>{h.task}</p>
+      <PaneBody busy={busy} who={h.who}>
+        {words && <Suspense fallback={<p className="cli-stream">{words}</p>}><Markdown content={words} /></Suspense>}
+        {busy && (
+          <ol className="team-pane-steps">
+            {!words && steps.map((w, i) => <li key={`${w}${i}`}>{w}</li>)}
+            <li className="is-now">{plainly(live?.doing || 'Thinking').words}</li>
+          </ol>
+        )}
+        {matter && <p className="team-pane-matter">{matter}</p>}
+        {h.refused.length > 0 && <details><summary>{h.refused.length} action{h.refused.length === 1 ? '' : 's'} not allowed</summary><ul>{h.refused.map((r, i) => <li key={i}>{r}</li>)}</ul></details>}
+      </PaneBody>
+      {!busy && h.files.length > 0 && (
+        <footer>
+          <span title={h.files.join('\n')}><FileText size={13} aria-hidden="true" /> {h.files.length === 1 ? h.files[0].split('/').at(-1) : `${h.files.length} files changed`}{h.addedAt ? ', in the project' : ''}</span>
+          {undecided && <IconButton label={`Discard the changes of ${h.who}`} title="Discard" onClick={() => actions.dismiss(h)}><X size={14} /></IconButton>}
+          <Button type="button" onClick={() => actions.changes(h)}><FileDiff size={13} aria-hidden="true" /> Changes</Button>
+          {undecided && <Button type="button" variant="primary" onClick={() => actions.add(h, h.conflicts.length > 0)}>{h.conflicts.length ? 'Let it bring both together' : <><Check size={13} aria-hidden="true" /> Add to project</>}</Button>}
+        </footer>
+      )}
+      <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
+        <input aria-label={`Tell ${h.who}`} value={text} onChange={(e) => setText(e.target.value)} placeholder={busy ? 'It stops, reads this and goes on…' : 'Its next task…'} />
+        <button aria-label={`Send to ${h.who}`} title="Send" disabled={sending || !text.trim()}><ArrowUp size={15} aria-hidden="true" /></button>
       </form>
-    </Dialog>
+    </article>
   );
 }

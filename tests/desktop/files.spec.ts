@@ -115,7 +115,7 @@ test('documents and pictures are read by Milo, shown, and reach the agent; pasti
     await attach();
     await expect(chips).toHaveCount(1, { timeout: 20_000 });
     await page.locator('.agent-configuration textarea').first().fill('@Codex TEAMPART marks. @Claude TEAMPART week.');
-    await page.locator('.team-hint').getByRole('button', { name: 'Start 2 agents' }).click();
+    await page.locator('.mention-bar').getByRole('button', { name: 'Start 2 agents' }).click();
     await expect(chips).toHaveCount(0, { timeout: 30_000 });
     await expect.poll(() => (existsSync(path.join(fakes.claudeDir, 'last-input.txt')) ? readFileSync(path.join(fakes.claudeDir, 'last-input.txt'), 'utf8') : ''), { timeout: 20_000 }).toContain('2: Asha,18,41,59');
   } finally {

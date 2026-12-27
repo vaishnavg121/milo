@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { closeMilo, environment } from './helpers';
+import { openCliModelPicker, pickAgent } from '../support/choices';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 
 const shots = process.env.MILO_SHOTS;
@@ -31,7 +32,7 @@ async function setup(prefix: string) {
   return { root, project, delay, app, page, fakes };
 }
 
-test('several agents at once in a conversation: named in the message box, live cards, and their work added with one click', async () => {
+test('several agents at once in a conversation: called with @ in the message box, side by side, and their work added with one click', async () => {
   test.setTimeout(110_000);
   const root = await mkdtemp(path.join(tmpdir(), 'milo-team-'));
   const project = path.join(root, 'term planner');
@@ -56,68 +57,219 @@ test('several agents at once in a conversation: named in the message box, live c
       if (!r.ok) throw Error(r.error);
     });
     await page.getByRole('button', { name: 'Work', exact: true }).click();
-    const box = page.locator('.agent-configuration textarea, .agent-composer textarea').first();
-    await box.fill('@Codex TEAMPART week. @Claude TEAMPART marks.');
-    const hint = page.locator('.team-hint');
-    await expect(hint).toContainText('Codex and Claude Code work at the same time, each in its own copy of the project.');
-    await shot('team-hint');
-    // OpenCode's free models can take a minute to answer. Nobody waits for them.
+    // OpenCode's free models can take a minute to answer: nobody waits for them. A second Codex account is there too.
     await app.evaluate(({ ipcMain }) => {
       const g = globalThis as any;
       const original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
       ipcMain.removeHandler('milo:invoke');
       ipcMain.handle('milo:invoke', async (e, op, input) => {
+        if (op === 'team.agents') (g.askedFor ||= []).push(...input.runtimes);
         if (op !== 'team.agents' || !input.runtimes?.includes('opencode')) return original(e, op, input);
         await new Promise((r) => (g.answerOpenCode = r));
-        return { ok: true, value: [{ runtime: 'opencode', route: 'subscription', name: 'OpenCode', ready: true, reason: '', models: [{ id: 'nvidia/free', name: 'Free Model', efforts: [], cost: 0 }], usual: 'nvidia/free' }] };
+        const free = { runtime: 'opencode', route: 'subscription', name: 'OpenCode', account: '', ready: true, reason: '', models: [{ id: 'nvidia/free', name: 'Free Model', efforts: [], cost: 0 }], usual: 'nvidia/free' };
+        return { ok: true, value: [{ ...free, account: 'Main account' }, { ...free, route: 'account-two', account: 'Second account' }] };
       });
     });
-    await hint.getByRole('button', { name: 'Choose models' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Several agents at once' });
-    await expect(dialog.getByLabel('Task of agent 2')).toHaveValue('TEAMPART marks.', { timeout: 20_000 });
-    await expect(dialog.getByRole('status')).toContainText('OpenCode is trying its free models');
-    await expect(dialog.getByRole('button', { name: 'Start 2 agents' })).toBeEnabled();
-    const second = dialog.getByLabel('Agent 2', { exact: true });
-    await second.selectOption({ label: 'OpenCode, finding free models…' });
-    await expect(dialog.getByRole('button', { name: 'Start 2 agents' })).toBeDisabled();
-    await shot('team-dialog-waits');
-    await app.evaluate(() => (globalThis as any).answerOpenCode());
-    await expect(dialog.getByLabel('Model of agent 2')).toHaveValue('nvidia/free');
-    await expect(dialog.getByRole('status')).toHaveCount(0);
-    await expect(dialog.getByLabel('Task of agent 2')).toHaveValue('TEAMPART marks.');
-    await expect(dialog.getByRole('button', { name: 'Start 2 agents' })).toBeEnabled();
-    await shot('team-dialog');
+    const box = page.locator('.agent-configuration textarea, .agent-composer textarea').first();
+    await box.click();
+    await page.keyboard.type('@');
+    const list = page.getByRole('listbox', { name: 'Agents' });
+    await expect(list.getByRole('option')).toHaveCount(3);
+    await expect(list.getByRole('option', { name: /^Codex .+/ })).not.toContainText('Looking for', { timeout: 20_000 });
+    await shot('mention-list');
+    // The arrow keys go through the list while the cursor stays in the message box.
+    await page.keyboard.press('ArrowDown');
+    await expect(list.getByRole('option', { name: /^Claude Code/ })).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
-    await hint.getByRole('button', { name: 'Start 2 agents' }).click();
-    const board = page.getByRole('region', { name: 'Agents at work' });
-    const working = board.getByRole('article', { name: /^Working/ });
-    await expect(working).toHaveCount(2, { timeout: 15_000 });
+    await expect(list).toHaveCount(0);
+    await expect(box).toHaveValue('@');
+    await page.keyboard.type('co');
+    await expect(list).toHaveCount(0);
+    await box.fill('');
+    await page.keyboard.type('@co');
+    await expect(list.getByRole('option')).toHaveCount(1);
+    await page.keyboard.press('Enter');
+    await expect(box).toHaveValue('@Codex ');
+    // The model, its thinking, then the task.
+    const chooser = page.getByRole('dialog', { name: 'Model of Codex' });
+    const models = chooser.getByRole('listbox', { name: 'Model' });
+    await expect(models.getByRole('option', { selected: true })).toBeFocused();
+    const wanted = models.getByRole('option').last();
+    const model = (await wanted.locator('span').textContent())!;
+    await wanted.click();
+    await expect(wanted).toHaveAttribute('aria-selected', 'true');
+    const levels = chooser.getByRole('listbox', { name: 'Thinking level' }).getByRole('option');
+    const level = (await levels.last().textContent())!;
+    await levels.last().click();
+    await shot('mention-chooser');
+    await chooser.getByRole('button', { name: 'Write its task' }).click();
+    await expect(chooser).toHaveCount(0);
+    await expect(box).toBeFocused();
+    const chips = page.getByRole('group', { name: 'Agents called' });
+    await expect(chips.getByRole('button', { name: /^Codex:/ })).toContainText(`${model} · ${level}`);
+    await expect(page.locator('.mention-bar')).toContainText('Now write what Codex should do.');
+    // Nothing to do yet: Enter sends nothing, also not to the main agent.
+    await page.keyboard.press('Enter');
+    await expect(box).toHaveValue('@Codex ');
+    // Whoever writes the name by hand gets the same choice, and may simply go on writing.
+    await page.keyboard.type('TEAMPART week. @claude TEAMPART marks.');
+    await expect(box).toHaveValue('@Codex TEAMPART week. @claude TEAMPART marks.');
+    await expect(page.locator('.mention-chooser')).toHaveCount(0);
+    await expect(chips.locator('.mention-chip')).toHaveCount(2);
+    await expect(page.locator('.mention-bar')).toContainText('Each works in its own copy of the project.');
+    // One more, with an account of its own; then it is left out again. Only now OpenCode is asked.
+    expect(await app.evaluate(() => (globalThis as any).askedFor.includes('opencode'))).toBe(false);
+    await page.keyboard.type(' @op');
+    await page.keyboard.press('Tab');
+    const free = page.getByRole('dialog', { name: 'Model of OpenCode' });
+    await expect(free.getByRole('status')).toContainText('Trying its free models');
+    await app.evaluate(() => (globalThis as any).answerOpenCode());
+    await free.getByRole('button', { name: 'Second account' }).click();
+    await expect(chips.getByRole('button', { name: /^OpenCode:/ })).toContainText('Second account · Free Model');
+    await shot('mention-accounts');
+    await page.keyboard.press('Escape');
+    await chips.getByRole('button', { name: 'Leave OpenCode out' }).click();
+    await expect(box).toHaveValue('@Codex TEAMPART week. @claude TEAMPART marks. ');
+    await shot('mention-ready');
+    // The choice outlives a look at another page.
+    await page.reload();
+    await expect(chips.getByRole('button', { name: /^Codex:/ })).toContainText(`${model} · ${level}`, { timeout: 20_000 });
+    await box.focus();
+    await page.keyboard.press('Enter');
+    // Side by side, each with its own output.
+    const panes = page.getByRole('region', { name: 'Agents side by side' });
+    await expect(panes.getByRole('article', { name: /^Working/ })).toHaveCount(2, { timeout: 15_000 });
+    await expect(panes.getByRole('article', { name: new RegExp(`${model} \\(${level}\\)`, 'i') })).toBeVisible();
     await expect(box).toHaveValue('');
-    await page.waitForTimeout(2000);
-    await shot('team-working');
-    const done = board.getByRole('article', { name: /^Finished/ });
+    const [a, b] = await panes.getByRole('article').evaluateAll((all) => all.map((x) => x.getBoundingClientRect().toJSON()));
+    expect(a.top).toBe(b.top);
+    expect(a.right).toBeLessThan(b.left);
+    await page.waitForTimeout(1500);
+    await shot('team-split-working');
+    const done = panes.getByRole('article', { name: /^Finished/ });
     await expect(done).toHaveCount(2, { timeout: 30_000 });
+    await expect(panes.getByText('I wrote week.js and its test.')).toBeVisible();
+    await expect(panes.getByText('I wrote marks.js and its test.')).toBeVisible();
+    await shot('team-split-done');
+    for (const [width, height] of [[1500, 950], [900, 640], [560, 700]]) {
+      await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setBounds({ width: w, height: h }), [width, height]);
+      await page.waitForTimeout(300);
+      if (width < 1500) await shot(`team-split-${width}`);
+      const out = await page.evaluate(() => {
+        const area = document.querySelector('.team-split')!;
+        const at = area.getBoundingClientRect();
+        const form = document.querySelector('.agent-configuration')!.getBoundingClientRect();
+        return { wide: area.scrollWidth - area.clientWidth, under: Math.round(at.bottom - form.top), room: at.height, below: Math.round(form.bottom - innerHeight), panes: [...area.querySelectorAll('.team-pane')].map((p) => p.scrollWidth - p.clientWidth) };
+      });
+      expect(out.wide, `${width}`).toBeLessThanOrEqual(0);
+      expect(out.under, `${width}`).toBeLessThanOrEqual(1);
+      expect(out.below, `${width}`).toBeLessThanOrEqual(0);
+      expect(out.room, `${width}`).toBeGreaterThan(120);
+      expect(Math.max(...out.panes), `${width}`).toBeLessThanOrEqual(0);
+    }
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
+    // One of them gets a next task right in its pane.
+    await done.filter({ hasText: 'week.js' }).getByRole('textbox').fill('TEAMPART week.');
+    await page.keyboard.press('Enter');
+    await expect(panes.getByRole('article', { name: /^Working/ })).toHaveCount(1);
+    await expect(done).toHaveCount(2, { timeout: 30_000 });
+    // The same answers stand in the conversation, where the work can be added too.
+    await page.getByRole('group', { name: 'What you see' }).getByRole('button', { name: 'Conversation' }).click();
+    await expect(panes).toHaveCount(0);
     expect(existsSync(path.join(project, 'week.js'))).toBe(false);
-    await expect(page.getByText('I wrote week.js and its test.')).toBeVisible();
-    await expect(page.getByText('I wrote marks.js and its test.')).toBeVisible();
+    const history = page.locator('.history-frame');
+    await expect(history.getByText('I wrote week.js and its test.').first()).toBeVisible();
+    await expect(history.getByText('I wrote marks.js and its test.')).toBeVisible();
     // Everything stands in this conversation, so no news of it comes up beside it. News is read every 1.5 seconds.
     await page.waitForTimeout(2000);
     await expect(page.locator('.auto-popup')).toHaveCount(0);
     const told = await page.evaluate(async () => (await (window as any).milo.invoke('auto.news', { after: '2020-01-01T00:00:00.000Z' })).value.map((n: any) => n.items[0].text));
-    expect(told).toEqual(['2 changed files to look at', '2 changed files to look at']);
+    expect(told).toEqual(Array(3).fill('2 changed files to look at'));
     await shot('team-done');
-    await done.first().getByRole('button', { name: 'Changes' }).click();
+    const board = page.getByRole('region', { name: 'Agents at work' });
+    const cards = board.getByRole('article', { name: /^Finished/ });
+    await cards.first().getByRole('button', { name: 'Changes' }).click();
     await expect(page.locator('.team-diff')).toContainText('+exports.');
     await shot('team-diff');
     await page.keyboard.press('Escape');
-    await done.first().getByRole('button', { name: 'Add to project' }).click();
-    await expect(done).toHaveCount(1);
-    await done.first().getByRole('button', { name: 'Add to project' }).click();
-    await expect(board).toHaveCount(0);
+    await cards.first().getByRole('button', { name: 'Add to project' }).click();
+    await expect(cards).toHaveCount(1);
+    await page.getByRole('button', { name: 'Side by side' }).click();
+    await panes.getByRole('button', { name: 'Add to project' }).click();
+    await expect(panes.getByText('2 files changed, in the project')).toHaveCount(2);
     expect(readFileSync(path.join(project, 'week.js'), 'utf8') + readFileSync(path.join(project, 'marks.js'), 'utf8')).toContain('exports.week');
     // Their conversations stay out of the sidebar.
     await expect(page.getByText('Codex · TEAMPART')).toHaveCount(0);
+  } finally {
+    await closeMilo(app).catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});
+
+test('three and four agents side by side: long answers stay in their panes, and a message without a name brings the conversation back', async () => {
+  test.setTimeout(90_000);
+  const { root, app, page } = await setup('milo-panes-');
+  const shot = async (name: string) => {
+    if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
+  };
+  try {
+    await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
+    await pickAgent(await openCliModelPicker(page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).first()), 'Codex');
+    await app.evaluate(({ ipcMain }) => {
+      const original = (ipcMain as any)._invokeHandlers.get('milo:invoke');
+      const at = (s: number) => new Date(Date.now() - s * 1000).toISOString();
+      const one = (id: string, runtime: string, who: string, task: string, more: object) => ({ id, runtime, who, cost: 2, task, mode: 'work', round: 'r', status: 'working', startedAt: at(74), endedAt: null, text: '', problem: '', refused: [], files: [], removed: [], addedAt: null, conflicts: [], ...more });
+      const g = globalThis as any;
+      g.team = {
+        helpers: [
+          one('a', 'codex', 'Codex GPT-6.1 Terra (high)', 'Make the header stay in place while the page scrolls', { status: 'done', endedAt: at(12), files: ['src/header.css', 'src/Header.tsx'], text: 'The header now stays at the top.\n\n- `header.css`: sticky position with a soft shadow\n- `Header.tsx`: the menu closes when you scroll\n\nI checked it at three widths, and all tests pass.' }),
+          one('b', 'claude-code', 'Claude Code Sonnet 5.6', 'Write tests for the marks page', {}),
+          one('c', 'opencode', 'OpenCode Nemotron 3 Ultra', 'Read the project and list what is missing for a phone', {}),
+        ],
+        live: [
+          { id: 'b', doing: 'npm test', text: '', before: ['Edit tests/marks.test.ts', 'Read src/marks.ts'], contextPercent: 21 },
+          { id: 'c', doing: 'Writing its answer', text: `${'The table on the marks page is wider than a phone, so its last column is cut off. '.repeat(3)}\n\n\`\`\`css\n.marks-table-with-a-long-name { grid-template-columns: repeat(12, minmax(120px, 1fr)); }\n\`\`\`\n\n${'One more paragraph about the navigation. '.repeat(40)}`, before: [], contextPercent: 34 },
+        ],
+      };
+      ipcMain.removeHandler('milo:invoke');
+      ipcMain.handle('milo:invoke', async (e, op, input) => (op === 'team.view' ? { ok: true, value: g.team } : original(e, op, input)));
+    });
+    const panes = page.getByRole('region', { name: 'Agents side by side' });
+    const all = panes.getByRole('article');
+    await expect(all).toHaveCount(3, { timeout: 15_000 });
+    const inside = () => panes.evaluate((area) => ({
+      wide: area.scrollWidth - area.clientWidth,
+      panes: [...area.querySelectorAll('.team-pane')].map((p) => p.scrollWidth - p.clientWidth + Math.max(0, p.scrollHeight - p.clientHeight)),
+      rows: new Set([...area.querySelectorAll('.team-pane')].map((p) => Math.round(p.getBoundingClientRect().top))).size,
+    }));
+    await expect.poll(inside).toEqual({ wide: 0, panes: [0, 0, 0], rows: 1 });
+    // What is being written is followed to its end.
+    await expect.poll(() => panes.getByRole('log').last().evaluate((e) => e.scrollHeight > e.clientHeight && e.scrollHeight - e.clientHeight - e.scrollTop < 4)).toBe(true);
+    await shot('team-three');
+    await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
+    await shot('team-three-light');
+    await app.evaluate(() => {
+      const { team } = globalThis as any;
+      team.helpers.push({ ...team.helpers[1], id: 'd', who: 'Codex GPT-6.2-Sol (low)', runtime: 'codex', status: 'failed', endedAt: new Date().toISOString(), problem: 'The plan’s limit is reached.' });
+    });
+    await expect(all).toHaveCount(4, { timeout: 15_000 });
+    await expect.poll(inside).toEqual({ wide: 0, panes: [0, 0, 0, 0], rows: 2 });
+    await expect.poll(() => panes.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
+    expect(await panes.getByRole('log').first().evaluate((e) => e.scrollTop), 'a finished answer is read from its beginning').toBe(0);
+    await shot('team-four');
+    // A message without a name is for the main agent.
+    const box = page.locator('.agent-configuration textarea').first();
+    await box.fill('Thank you');
+    await page.keyboard.press('Enter');
+    await expect(panes).toHaveCount(0);
+    await expect(page.locator('.history-frame')).toBeVisible();
+    await page.getByRole('button', { name: 'Side by side' }).click();
+    await expect(all).toHaveCount(4);
+    // The button in the header writes the "@".
+    await page.getByRole('button', { name: 'Call an agent' }).click();
+    await expect(page.getByRole('listbox', { name: 'Agents' })).toBeVisible();
+    await expect(box).toHaveValue('@');
+    await expect(box).toBeFocused();
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

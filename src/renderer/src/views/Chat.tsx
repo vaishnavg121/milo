@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { ArrowLeft, BookMarked, Copy, Download, Folder, Globe, LayoutDashboard, ListChecks, MessagesSquare, MoreHorizontal, NotebookPen, PenLine, Pin, PinOff, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, AtSign, BookMarked, Copy, Download, Folder, Globe, LayoutDashboard, ListChecks, MessagesSquare, MoreHorizontal, NotebookPen, PenLine, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useWork } from '../work';
 import { RightDock, type DockTab } from '../components/RightDock';
 import { SideChatPanel, askSideChat } from '../components/SideChatPanel';
@@ -16,8 +16,8 @@ import { AutoTextarea } from '../components/AutoTextarea';
 import { VoiceButton } from '../components/VoiceButton';
 import { MemoryCard } from '../components/MemoryCard';
 import { ChatRecordDialog, UnfinishedCard } from '../components/ChatRecord';
-import { MentionHint, TeamBoard, TeamDialog, useTeam } from '../components/TeamStrip';
-import { readMentions } from '../../../shared/team';
+import { ComposerMentions, nameOf, useMentions } from '../components/Mentions';
+import { TeamBoard, TeamSplit, TeamSwitch, matters, sideBySide, useTeam } from '../components/TeamStrip';
 import { Milo, useHomeSize } from '../mascot/Milo';
 import { AutoPanel, useAuto } from '../components/AutoPanel';
 import { AgentPanel } from '../components/AgentPanel';
@@ -45,7 +45,10 @@ export function ChatView({
   const auto = useAuto(id);
   const team = useTeam(id);
   const homeSize = useHomeSize();
-  const [planning, setPlanning] = useState(false);
+  const mainWork = useWork(id);
+  /** Several agents side by side instead of the conversation. Null until there was a reason for either. */
+  const [split, setSplit] = useState<boolean | null>(null);
+  const composer = useRef<HTMLDivElement>(null);
   const [starting, setStarting] = useState(false);
   const [detail, setDetail] = useState<ChatDetail | null>(null),
     [text, setText] = useState(''),
@@ -217,13 +220,23 @@ export function ChatView({
     }
   }
   /** "@Codex …" and "@Claude …" in the message box: each agent gets its part, and the main agent is not asked. */
-  const mentioned = auto.view?.parent ? null : readMentions(text);
+  const calls = useMentions({ chatId: id, mode, text, setText, scope: composer, off: Boolean(auto.view?.parent) || auto.open });
+  const pane = sideBySide(team.view);
+  const together = pane.filter((h) => h.status === 'working').length > 1;
+  useEffect(() => {
+    if (together) setSplit((now) => now ?? true);
+  }, [together]);
+  const isSplit = Boolean(split) && pane.length > 1;
   async function startTeam() {
-    if (!mentioned || starting) return;
+    const { tasks } = calls;
+    if (!tasks || starting) return;
     setStarting(true);
     const message = text;
     const files = async () => (await request('attachment.list', { chatId: id })).map((a) => a.id);
-    if (await team.act(async () => request('team.start', { chatId: id, tasks: mentioned, message, attachments: await files() }))) {
+    if (await team.act(async () => request('team.start', { chatId: id, tasks, message, attachments: await files() }))) {
+      calls.sent();
+      // Everyone who works now stands beside the others, also after the user had gone back to the conversation.
+      setSplit(tasks.length > 1 || together ? true : null);
       setText((now) => (now === message ? '' : now));
       attachmentsChanged();
     }
@@ -326,8 +339,8 @@ export function ChatView({
               <MessagesSquare size={16} />
             </IconButton>
             {!auto.open && !auto.view?.parent && (chat.agentSessionId || useAI) && (
-              <IconButton label="Several agents at once" title="Several agents at once: give each its own task. You can also write @Codex … @Claude … in the message box." className="toolbar-panel-button" onClick={() => setPlanning(true)}>
-                <Users size={16} />
+              <IconButton label="Call an agent" title="Call one or more agents: write @ in the message box, choose who, then write its task" className="toolbar-panel-button" onClick={() => calls.call()}>
+                <AtSign size={16} />
               </IconButton>
             )}
             <IconButton
@@ -469,20 +482,37 @@ export function ChatView({
         ) : chat.agentSessionId || useAI ? (
           <ChatScope.Provider value={id}>
             <ComposerProject.Provider value={inBox ? projectChip : null}>
-            <TeamBoard chatId={id} team={team} openChat={opened} />
+            <ComposerMentions.Provider value={calls.mentions.length ? (
+              <div className="mention-bar">
+                {calls.chips}
+                <small role="status">{calls.tasks ? (mode === 'work' ? (calls.tasks.length > 1 ? 'Each works in its own copy of the project.' : 'It works in its own copy of the project.') : calls.tasks.length > 1 ? 'They read and answer here.' : 'It reads and answers here.') : `Now write what ${nameOf(calls.mentions.find((m) => !m.text)!)} should do.`}</small>
+                {calls.tasks && <Button type="button" variant="primary" disabled={starting} onClick={() => void startTeam()}>{calls.tasks.length > 1 ? `Start ${calls.tasks.length} agents` : `Start ${nameOf(calls.mentions[0])}`}</Button>}
+              </div>
+            ) : null}>
+            {pane.length > 1 && (isSplit || pane.some(matters) || messages.findLast((m) => m.role === 'user')?.agentId === 'milo:team') && <TeamSwitch team={pane} split={isSplit} set={setSplit} main={mainWork ? { who: mainWork.who, asks: mainWork.state === 'asks' } : null} />}
+            {isSplit ? <TeamSplit chatId={id} team={team} helpers={pane} openChat={opened} /> : <TeamBoard chatId={id} team={team} openChat={opened} />}
             <MemoryCard chatId={id} turn={messages.at(-1)?.id || ''} />
             {!auto.view?.parent && <UnfinishedCard chatId={id} turn={messages.at(-1)?.id || ''} goOn={(go) => setText((now) => (now.trim() ? `${now}\n\n${go}` : go))} showAll={() => setRecord(true)} />}
             <div
-              className="team-scope"
+              className={`team-scope${isSplit ? ' is-split' : ''}`}
+              ref={composer}
+              {...calls.handlers}
               onSubmitCapture={(e) => {
-                if (!mentioned || !(e.target as HTMLElement).matches('.agent-configuration, .agent-composer')) return;
+                if (!(e.target as HTMLElement).matches('.agent-configuration, .agent-composer')) return;
+                // Meant for the main agent: its answer comes in the conversation.
+                if (!calls.mentions.length) return void (isSplit && setSplit(false));
                 e.preventDefault();
                 e.stopPropagation();
                 void startTeam();
               }}
               onKeyDownCapture={(e) => {
+                if (calls.key(e)) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  return;
+                }
                 // The main agent may be at work, when its own box does not send.
-                if (!mentioned || e.key !== 'Enter' || e.nativeEvent.isComposing || !(e.target as HTMLElement).matches('textarea') || !(e.ctrlKey || (data.preferences.sendWithEnter && !e.shiftKey))) return;
+                if (!calls.mentions.length || e.key !== 'Enter' || e.nativeEvent.isComposing || !(e.target as HTMLElement).matches('textarea') || !(e.ctrlKey || (data.preferences.sendWithEnter && !e.shiftKey))) return;
                 e.preventDefault();
                 e.stopPropagation();
                 void startTeam();
@@ -500,8 +530,8 @@ export function ChatView({
               archivedMessages={messages}
             />
             </div>
-            {mentioned && <MentionHint tasks={mentioned} mode={mode} busy={starting} start={() => void startTeam()} choose={() => setPlanning(true)} />}
-            {planning && <TeamDialog chatId={id} mode={mode} first={text} team={team} close={() => setPlanning(false)} started={() => { setPlanning(false); setText(''); }} />}
+            {calls.popups}
+            </ComposerMentions.Provider>
             </ComposerProject.Provider>
           </ChatScope.Provider>
         ) : (

@@ -10,13 +10,24 @@ import { Repository } from '../../src/main/database';
 import { ConversationProjects } from '../../src/main/conversationProjects';
 import { TeamService } from '../../src/main/teamService';
 import { addCopy, changesIn, closeCopy, openCopy, renewCopy } from '../../src/main/teamCopy';
-import { readMentions } from '../../src/shared/team';
+import { freeToken, mentionAt, mentionsIn, readMentions } from '../../src/shared/team';
 
 test('mentions: each agent gets its part, words before are for all, names in a row share', () => {
   assert.deepEqual(readMentions('@Codex fix the header. @Claude write its tests'), [{ runtime: 'codex', text: 'fix the header.' }, { runtime: 'claude-code', text: 'write its tests' }]);
   assert.deepEqual(readMentions('Look at app.js. @codex and @claude, what is slow?'), [{ runtime: 'codex', text: 'Look at app.js.\n\nwhat is slow?' }, { runtime: 'claude-code', text: 'Look at app.js.\n\nwhat is slow?' }]);
   assert.deepEqual(readMentions('@claude: one\n@claude: two')?.map((t) => t.text), ['one', 'two']);
   for (const plain of ['npm i @claude/sdk', 'mail me@codex.dev', '@codexes are nice', 'no names', 'see @codex.json', '@codex']) assert.equal(readMentions(plain), null, plain);
+});
+
+test('mentions while they are written: names without a task yet, a second agent of a kind, and the word before the cursor', () => {
+  assert.deepEqual(mentionsIn('@Codex '), [{ token: '@Codex', runtime: 'codex', text: '' }]);
+  assert.deepEqual(mentionsIn('@Codex a @Codex-2 b @cursor c').map((m) => [m.token, m.runtime, m.text]), [['@Codex', 'codex', 'a'], ['@Codex-2', 'codex', 'b'], ['@cursor', 'cursor', 'c']]);
+  assert.equal(freeToken('', 'claude-code'), '@Claude');
+  assert.equal(freeToken('@claude look, @Claude-2 too', 'claude-code'), '@Claude-3');
+  assert.deepEqual(mentionAt('Hello @', 7), { start: 6, query: '' });
+  assert.deepEqual(mentionAt('@Co fix', 3), { start: 0, query: 'co' });
+  assert.deepEqual(mentionAt('@claude c', 9), { start: 0, query: 'claude c' });
+  for (const [text, at] of [['me@co', 5], ['@codex ', 7], ['@nobody', 7], ['@codex', 3], ['no', 2]] as const) assert.equal(mentionAt(text, at), null, text);
 });
 
 async function folders() {
@@ -219,6 +230,48 @@ test('a word to an agent interrupts it, a stop ends it, and later words are its 
     assert.deepEqual((await f.team.forget(f.chatId)).sort(), [a, b].sort());
   } finally {
     await f.close();
+  }
+});
+
+test('the chosen model decides who goes on: the same one keeps its conversation, another one is new', async () => {
+  const f = await fixture(async () => 'Done.', 'chat');
+  try {
+    const call = async (model: string, effort: string | null) => {
+      await f.team.start(f.chatId, [{ runtime: 'codex', text: 'look', route: 'subscription', model, effort }]);
+      await f.rest();
+      return f.team.view(f.chatId).helpers.map((h) => h.who);
+    };
+    assert.deepEqual(await call('gpt-sol', 'high'), ['Codex GPT Sol (high)']);
+    assert.deepEqual(await call('gpt-sol', 'high'), ['Codex GPT Sol (high)']);
+    assert.deepEqual(await call('gpt-sol', 'low'), ['Codex GPT Sol (high)', 'Codex GPT Sol (low)']);
+    assert.deepEqual(await call('gpt-terra', null), ['Codex GPT Sol (high)', 'Codex GPT Sol (low)', 'Codex GPT Terra']);
+    await f.team.start(f.chatId, [{ runtime: 'codex', text: 'a', route: 'subscription', model: 'gpt-terra', effort: null }, { runtime: 'claude-code', text: 'b' }]);
+    await f.rest();
+    const { helpers } = f.team.view(f.chatId);
+    assert.equal(helpers.length, 4);
+    assert.equal(helpers[2].round, helpers[3].round, 'called together, shown together');
+    assert.notEqual(helpers[1].round, helpers[2].round);
+  } finally {
+    await f.close();
+  }
+});
+
+test('Cursor reads and answers in Chat mode, and is not there in Work mode', async () => {
+  for (const mode of ['chat', 'work'] as const) {
+    const f = await fixture(async () => 'Read it.', mode);
+    try {
+      const [cursor] = await f.team.agents(f.chatId, ['cursor']);
+      assert.equal(cursor.ready, mode === 'chat', cursor.reason);
+      const start = f.team.start(f.chatId, [{ runtime: 'cursor', text: 'look' }]);
+      if (mode === 'work') await assert.rejects(start, /Cursor cannot start: .*Chat mode/);
+      else {
+        await start;
+        await f.rest();
+        assert.equal(f.team.view(f.chatId).helpers[0].text, 'Read it.');
+      }
+    } finally {
+      await f.close();
+    }
   }
 });
 
