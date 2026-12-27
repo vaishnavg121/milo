@@ -4,6 +4,7 @@ import { normalizeToolEvent } from '../../src/shared/agentEvents';
 import type { Message } from '../../src/shared/contracts';
 import type { PhoneAgent, PhoneChat } from '../../src/shared/phone';
 import type { CliActivity, CliApproval } from '../../src/shared/runtimes';
+import { ChatScope } from '../../src/renderer/src/chatScope';
 import { AgentEventView } from '../../src/renderer/src/components/AgentEventView';
 import { AgentLogo } from '../../src/renderer/src/components/AgentLogo';
 import { AgentSteps } from '../../src/renderer/src/components/AgentSteps';
@@ -54,6 +55,7 @@ export function Conversation({ id, open, back }: { id: string; open: (id: string
   const name = chat ? (chat.chat.title === 'Untitled chat' ? 'New chat' : chat.chat.title) : '';
   const mode = chat?.mode || 'chat';
   return (
+    <ChatScope.Provider value={id}>
     <div className="chat-layout clean-conversation phone-chat">
       <div className="chat-view">
         <header className="phone-top">
@@ -102,6 +104,7 @@ export function Conversation({ id, open, back }: { id: string; open: (id: string
         </Dialog>
       )}
     </div>
+    </ChatScope.Provider>
   );
 }
 

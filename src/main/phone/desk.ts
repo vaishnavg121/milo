@@ -137,17 +137,17 @@ export class PhoneDesk implements Desk {
   private runtime(chat: string): CodingRuntime {
     return this.deps.chat(chat).runtime || 'opencode';
   }
-  private agents(): PhoneAgentChoice[] {
+  private async agents(): Promise<PhoneAgentChoice[]> {
     const accounts = this.deps.accounts();
-    return [
-      ...CLI.map((runtime): PhoneAgentChoice => {
-        const own = accounts.filter((a) => a.runtime === runtime);
-        const ready = own.some((a) => a.state === 'signed-in' && !a.runtimeBlocked);
-        const reason = ready ? '' : !own.some((a) => a.installed) ? 'Not installed on your computer' : own.find((a) => a.runtimeBlocked)?.runtimeBlocked || (own.some((a) => a.state === 'checking') ? 'Checking the sign-in' : 'Sign in on your computer');
-        return { runtime, name: runtimeLabel[runtime], ready, reason };
-      }),
-      { runtime: 'opencode', name: 'OpenCode', ready: true, reason: '' },
-    ];
+    const cli = CLI.map(async (runtime): Promise<PhoneAgentChoice> => {
+      const name = runtimeLabel[runtime];
+      // Looked up once, as the computer's own picker does; a later sign-in there changes the kept answer.
+      const now = await this.deps.desktop('cliRuntime.status', { runtime }).catch(() => null);
+      const signedIn = now?.account.signedIn || accounts.some((a) => a.runtime === runtime && a.state === 'signed-in');
+      const reason = !now ? `${name} does not answer on your computer.` : !now.detection.installed ? `${name} is not installed on your computer.` : !signedIn ? `${name} is signed out. Sign in on your computer.` : now.gate.executionEnabled ? '' : now.gate.reason;
+      return { runtime, name, ready: !reason, reason };
+    });
+    return [...(await Promise.all(cli)), { runtime: 'opencode', name: 'OpenCode', ready: true, reason: '' }];
   }
 
   private async chat(chat: string, most = MOST_MESSAGES): Promise<PhoneChat> {

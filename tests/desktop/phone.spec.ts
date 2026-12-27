@@ -1,7 +1,8 @@
 // Milo on the phone against Milo's real main process: pairing with the code, chats, approvals and Milo mode through the
 // encrypted connection. The phone app runs in Chromium at the size of a phone; only the CLIs are stand-ins.
 import { chromium, expect, test, _electron as electron, type Browser, type Page } from '@playwright/test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -12,7 +13,7 @@ import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 
 const shots = process.env.MILO_SHOTS;
 const dist = path.resolve('phone/dist');
-const TYPE: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const TYPE: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 /** The built phone app, served as the installed app serves it: from its own files at http://localhost. */
 async function serve(): Promise<{ server: Server; url: string }> {
@@ -26,6 +27,16 @@ async function serve(): Promise<{ server: Server; url: string }> {
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return { server, url: `http://localhost:${(server.address() as AddressInfo).port}` };
+}
+
+/** The real relay, on this computer. */
+async function relay() {
+  const child = spawn(process.execPath, ['--import', 'tsx', 'test/serve.ts'], { cwd: path.resolve('relay'), stdio: ['ignore', 'pipe', 'inherit'] });
+  const url = await new Promise<string>((done, failed) => {
+    child.stdout.once('data', (line) => done(String(line).trim()));
+    child.once('exit', () => failed(Error('The relay did not start.')));
+  });
+  return { url: url.replace(/^http/, 'ws'), stop: () => child.kill() };
 }
 
 async function setup(prefix: string, extra: Record<string, string> = {}) {
@@ -51,8 +62,8 @@ async function setup(prefix: string, extra: Record<string, string> = {}) {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: shots ? 2 : 1, hasTouch: true, isMobile: true });
   const phone = await context.newPage();
   const faults: string[] = [];
-  phone.on('pageerror', (e) => faults.push(e.message));
-  phone.on('console', (m) => m.type() === 'error' && !/WebSocket/.test(m.text()) && faults.push(m.text()));
+  phone.on('pageerror', (e) => (console.log(e.stack), faults.push(e.message)));
+  phone.on('console', (m) => m.type() === 'error' && !/WebSocket/.test(m.text()) && (console.log(m.text()), faults.push(m.text())));
   return { root, project, delay, app, page, fakes, web, browser, context, phone, faults };
 }
 async function end({ app, web, browser, root }: { app: Awaited<ReturnType<typeof setup>>['app']; web: { server: Server }; browser: Browser; root: string }) {
@@ -168,5 +179,68 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     expect(faults).toEqual([]);
   } finally {
     await end(s);
+  }
+});
+
+test('From another network: Milo mode is started, discussed, approved, paused and finished on the phone', async () => {
+  test.skip(!existsSync(path.resolve('relay/node_modules')), 'Install the relay’s packages first: pnpm install --dir relay');
+  test.setTimeout(120_000);
+  const far = await relay();
+  const s = await setup('milo-phone-far-', { MILO_TEST_RELAY: far.url });
+  const { page, phone, web, context, delay, faults } = s;
+  const shot = async (p: Page, name: string) => void (shots && (await p.waitForTimeout(400), await p.screenshot({ path: path.join(shots, `${name}.png`) })));
+  try {
+    // The computer's own address cannot be reached from here; only the relay can.
+    let near = 0;
+    await context.routeWebSocket(/\/milo$/, (socket) => (near++, socket.close()));
+    delay(700);
+    await pairUp(page, phone, web.url, async () => {});
+    expect(near).toBeGreaterThan(0);
+    await expect(page.locator('#phone-access')).toContainText('over the internet');
+
+    await phone.getByRole('group', { name: 'Start something new' }).getByRole('button', { name: 'Milo' }).click();
+    await expect(phone.getByRole('heading', { name: 'What are we building?' })).toBeVisible();
+    await shot(phone, 'phone-milo-start');
+    await phone.getByLabel('Project statement').fill('A tip calculator for a table of friends.');
+    await phone.getByRole('button', { name: /^Project: / }).last().click();
+    await phone.getByRole('option', { name: /tip calculator/ }).click();
+    await phone.getByRole('button', { name: 'Start', exact: true }).click();
+    const ask = phone.getByRole('dialog');
+    await shot(phone, 'phone-milo-ask');
+    await ask.getByRole('button', { name: 'Next' }).click();
+    const openCode = ask.getByRole('checkbox', { name: /OpenCode’s free models may help/ });
+    if (await openCode.isVisible()) await openCode.uncheck();
+    await ask.getByRole('button', { name: 'Next' }).click();
+    // Installing packages is decided on the computer.
+    await expect(ask.getByText('Agents may install npm packages')).toHaveCount(0);
+    await ask.getByRole('button', { name: 'Start the talk' }).click();
+    const status = phone.locator('.auto-status');
+    await expect(status).toContainText('Your turn', { timeout: 25_000 });
+    await shot(phone, 'phone-milo-talk');
+    await phone.getByRole('button', { name: 'Friends at dinner' }).click();
+    await phone.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(status).not.toContainText('Your turn', { timeout: 10_000 });
+    await expect(status).toContainText('Your turn', { timeout: 25_000 });
+    await phone.getByRole('button', { name: 'Show me the plan' }).click();
+    const plan = phone.getByRole('region', { name: 'The plan', exact: true });
+    await expect(plan).toContainText('Tip calculation', { timeout: 25_000 });
+    await shot(phone, 'phone-milo-plan');
+    await plan.getByRole('button', { name: 'Approve and build' }).click();
+    await expect(phone.locator('.agent-dock .agent-card').first()).toBeVisible({ timeout: 20_000 });
+    await shot(phone, 'phone-milo-work');
+    await phone.getByRole('button', { name: 'Controls' }).click();
+    await shot(phone, 'phone-milo-controls');
+    await phone.getByRole('button', { name: 'Pause everything' }).click();
+    await expect(status).toContainText('Paused');
+    await phone.getByRole('button', { name: 'Continue', exact: true }).first().click();
+    await expect(status).not.toContainText('Paused');
+    await phone.getByRole('button', { name: 'Close controls' }).click();
+    delay(0);
+    await expect(status).toHaveClass(/is-finished/, { timeout: 60_000 });
+    await shot(phone, 'phone-milo-done');
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+    far.stop();
   }
 });

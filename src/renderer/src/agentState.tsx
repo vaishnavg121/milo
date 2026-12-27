@@ -22,6 +22,11 @@ type AgentContext = {
   refresh: () => Promise<void>;
 };
 const Context = createContext<AgentContext | null>(null);
+/** For the phone, where no folder is open in any tools: the shared views then show what the conversation itself holds. */
+export function NoTools({ children }: { children: ReactNode }) {
+  return <Context.Provider value={NO_TOOLS}>{children}</Context.Provider>;
+}
+const NO_TOOLS: AgentContext = { state: null, workspace: null, error: '', busy: false, run: async () => undefined, refresh: async () => {} };
 export function AgentProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AgentSnapshot | null>(null),
     [workspace, setWorkspace] = useState<Workspace | null>(null);

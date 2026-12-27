@@ -43,6 +43,7 @@ const LIMIT = { stranger: 4096, phone: 32 * 1024 * 1024 };
 /** While this much still waits to be sent, changes are not looked at: the next one then holds them all. */
 const BEHIND = 512 * 1024;
 const PHONES = 'phone.devices';
+const PORT_KEPT = 'phone.port';
 
 /**
  * Milo on the phone, seen from the computer. Off unless the user turns it on; then only phones the user confirmed here
@@ -150,7 +151,9 @@ export class PhoneService {
       return;
     }
     if (!this.on) return;
-    await this.near.open(this.deps.port);
+    // Phones keep this computer's address, so it stays on the port it had.
+    await this.near.open(this.deps.store.get<number | undefined>(PORT_KEPT, undefined) || this.deps.port);
+    if (this.near.port) this.deps.store.set(PORT_KEPT, this.near.port);
     // Turned off again meanwhile.
     if (!this.on) return this.shut();
     const url = this.deps.store.get('phone.relay', '') || this.deps.relay;

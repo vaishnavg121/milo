@@ -4,6 +4,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import 'virtual:milo-styles';
 import './phone.css';
+import { NoTools } from '../../src/renderer/src/agentState';
 import { ErrorBoundary } from '../../src/renderer/src/components/ui';
 import { MiloProvider } from '../../src/renderer/src/state';
 import { App } from './App';
@@ -14,7 +15,9 @@ createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
       <MiloProvider>
-        <App />
+        <NoTools>
+          <App />
+        </NoTools>
       </MiloProvider>
     </ErrorBoundary>
   </React.StrictMode>,
