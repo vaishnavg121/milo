@@ -13,7 +13,7 @@ import { Button, Dialog, IconButton } from './ui';
 const ABOUT: Record<WidgetKind, { name: string; about: string; icon: ReactNode; body: () => ReactNode }> = {
   github: { name: 'GitHub', about: 'Your contributions, day by day', icon: <Github size={17} aria-hidden="true" />, body: () => <Contributions /> },
   projects: { name: 'Projects', about: 'The ones you used last', icon: <Folder size={17} aria-hidden="true" />, body: () => <Projects /> },
-  usage: { name: 'Plan usage', about: 'What is used and left of your plans', icon: <Gauge size={17} aria-hidden="true" />, body: () => <Usage /> },
+  usage: { name: 'Plan usage', about: 'What is used and left of your plans', icon: <Gauge size={17} aria-hidden="true" />, body: () => <PlanUsage /> },
   agents: { name: 'Agents at work', about: 'Who works right now, and who waits for you', icon: <Users size={17} aria-hidden="true" />, body: () => <Agents /> },
 };
 const go = (route: Route) => window.dispatchEvent(new CustomEvent('milo:go', { detail: route }));
@@ -303,7 +303,7 @@ function Limit({ limit }: { limit: CliRateLimit }) {
     </div>
   );
 }
-function Usage() {
+export function PlanUsage() {
   const { value, error } = useFresh('home.usage', 60_000);
   if (!value) return <p className="home-quiet" role={error ? 'alert' : undefined}>{error || 'Asking your agents…'}</p>;
   if (!value.length) return <p className="home-quiet">Sign in to Codex or Claude Code in the model picker to see your plan here.</p>;

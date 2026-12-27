@@ -119,7 +119,6 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await expect(other.getByText('This code was already used')).toBeVisible();
     await other.close();
 
-    await phone.getByRole('group', { name: 'Start something new' }).getByRole('button', { name: 'Chat' }).click();
     await phone.getByRole('button', { name: 'Choose agent and model' }).click();
     const sheet = phone.getByRole('dialog', { name: 'Choose model' });
     await sheet.getByRole('button', { name: 'Codex' }).click();
@@ -175,9 +174,11 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     // Away and back: the app says so, and goes on by itself.
     await phone.goBack();
     await expect(phone.getByRole('heading', { name: 'Build with Milo' })).toBeVisible();
-    await expect(phone.getByRole('region', { name: 'Conversations' })).toContainText('Say hello');
+    // The next conversation goes on with the agent that was used last.
+    await expect(phone.getByLabel('Message to Codex')).toBeVisible();
     await shot(phone, 'phone-home');
     await phone.reload();
+    await phone.getByRole('button', { name: 'Open menu' }).click();
     await expect(phone.getByRole('region', { name: 'Conversations' })).toContainText('Say hello');
     await page.getByRole('switch', { name: 'Phone access' }).click();
     await expect(phone.getByText(/Looking for|not reachable|switched off/)).toBeVisible({ timeout: 15_000 });
@@ -187,6 +188,7 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await page.getByRole('switch', { name: 'Phone access' }).click();
     const again = await context.newPage();
     await again.goto(web.url);
+    await again.getByRole('button', { name: 'Open menu' }).click();
     await expect(again.getByRole('region', { name: 'Conversations' })).toContainText('Say hello', { timeout: 15_000 });
     await expect(page.locator('#phone-access')).toContainText('Connected now');
     await shot(page, 'desktop-phones');
@@ -215,7 +217,9 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     expect(near).toBeGreaterThan(0);
     await expect(page.locator('#phone-access')).toContainText('over the internet');
 
-    await phone.getByRole('group', { name: 'Start something new' }).getByRole('button', { name: 'Milo' }).click();
+    await phone.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Milo' }).click();
+    await shot(phone, 'phone-projects-start');
+    await phone.getByRole('button', { name: 'Start a project' }).click();
     await expect(phone.getByRole('heading', { name: 'How shall we start?' })).toBeVisible();
     await shot(phone, 'phone-milo-start');
     await phone.getByRole('button', { name: /^Discuss first/ }).click();
@@ -237,7 +241,7 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     const status = phone.locator('.auto-status');
     await expect(status).toContainText('Your turn', { timeout: 25_000 });
     // Bringing a message into view moves the conversation, never the page.
-    await expect(phone.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 });
+    await expect(phone.getByRole('button', { name: 'Open menu' })).toBeInViewport({ ratio: 1 });
     await expect.poll(() => phone.getByLabel('Message to Milo').evaluate((e) => innerHeight - e.closest('form')!.getBoundingClientRect().bottom)).toBeLessThan(40);
     await shot(phone, 'phone-milo-talk');
     await phone.getByRole('button', { name: 'Friends at dinner' }).click();
@@ -261,7 +265,7 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await expect(status).not.toContainText('Paused');
     delay(0);
     await expect(status).toHaveClass(/is-finished/, { timeout: 60_000 });
-    await expect(phone.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 });
+    await expect(phone.getByRole('button', { name: 'Open menu' })).toBeInViewport({ ratio: 1 });
     await shot(phone, 'phone-milo-done');
     await phone.getByRole('button', { name: 'Keep as a recipe' }).click();
     await expect(phone.getByText(/Kept as the recipe/)).toBeVisible();
@@ -269,6 +273,112 @@ test('From another network: Milo mode is started, discussed, approved, paused an
   } finally {
     await end(s);
     far.stop();
+  }
+});
+
+test('The sidebar, the files of a project and the settings', async () => {
+  test.setTimeout(90_000);
+  const s = await setup('milo-phone-');
+  const { page, phone, web, project, faults } = s;
+  const shot = async (name: string) => void (shots && (await phone.waitForTimeout(450), await phone.screenshot({ path: path.join(shots, `${name}.png`) })));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64');
+  const big = Buffer.alloc(1_300_000, 'Milo ');
+  try {
+    await mkdir(path.join(project, 'site', 'pictures'), { recursive: true });
+    await mkdir(path.join(project, 'keys'));
+    await writeFile(path.join(project, 'site', 'index.html'), '<h1>Tips</h1>\n');
+    await writeFile(path.join(project, 'site', 'pictures', 'logo.png'), png);
+    await writeFile(path.join(project, 'site', 'table of tips.csv'), big);
+    await writeFile(path.join(project, '.env'), 'SECRET=1');
+    await writeFile(path.join(project, 'keys', 'server.pem'), 'secret');
+    await pairUp(page, phone, web.url, async () => {});
+    phone.setDefaultTimeout(8000);
+    // The keyboard takes the place of the sections.
+    const sections = phone.getByRole('navigation', { name: 'Sections' });
+    await expect(phone.getByRole('button', { name: 'Choose agent and model' })).toBeVisible();
+    await shot('phone-start');
+    await phone.setViewportSize({ width: 412, height: 560 });
+    await expect(sections).toBeHidden();
+    await shot('phone-keyboard');
+    await phone.setViewportSize({ width: 412, height: 915 });
+
+    // Two conversations from the computer. A swipe brings them in, and a tap beside them puts them away.
+    for (const title of ['Split the bill', 'Holiday budget']) await page.evaluate((title) => (window as any).milo.invoke('chat.create', { title }), title);
+    const menu = phone.getByRole('complementary', { name: 'Menu' });
+    await expect(menu).toBeHidden();
+    const finger = await s.context.newCDPSession(phone);
+    const swipe = async (from: number, to: number) => {
+      const at = (x: number) => [{ x, y: 330 }];
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(from) });
+      for (let i = 1; i <= 6; i++) await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from + ((to - from) * i) / 6) });
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await swipe(60, 330);
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'Holiday budget, Chat' })).toBeVisible();
+    await shot('phone-sidebar');
+    await swipe(330, 60);
+    await expect(menu).toBeHidden();
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await phone.mouse.click(400, 500);
+    await expect(menu).toBeHidden();
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await menu.getByRole('button', { name: 'Holiday budget, Chat' }).click();
+    await expect(menu).toBeHidden();
+    await expect(phone.getByRole('heading', { name: 'Holiday budget' })).toBeVisible();
+    // Deleted here, gone there.
+    await phone.getByRole('button', { name: 'Chat actions' }).click();
+    await shot('phone-actions');
+    await phone.getByRole('menuitem', { name: 'Delete chat' }).click();
+    await phone.getByRole('dialog', { name: 'Delete chat?' }).getByRole('button', { name: 'Delete chat' }).click();
+    await expect(phone.getByRole('heading', { name: 'Build with Milo' })).toBeVisible();
+    const titles = () => page.evaluate(async () => (await (window as any).milo.invoke('snapshot')).value.chats.map((c: any) => c.title));
+    expect(await titles()).toEqual(['Split the bill']);
+
+    // The newest files, a picture, and a download in several parts.
+    await sections.getByRole('button', { name: 'Files' }).click();
+    const newest = phone.getByRole('region', { name: 'Newest files' });
+    await expect(newest.getByRole('button')).toHaveCount(4);
+    await expect(newest).not.toContainText(/server|\.env/);
+    await shot('phone-files');
+    await newest.getByRole('button', { name: /logo\.png/ }).click();
+    await expect(phone.getByRole('img', { name: 'logo.png' })).toBeVisible();
+    await shot('phone-file-picture');
+    await phone.getByRole('button', { name: 'Back' }).click();
+    await newest.getByRole('button', { name: /table of tips/ }).click();
+    await expect(phone.getByText('too large to show here')).toBeVisible();
+    const [saved] = await Promise.all([phone.waitForEvent('download'), phone.getByRole('button', { name: /^Download/ }).click()]);
+    expect(saved.suggestedFilename()).toBe('table of tips.csv');
+    expect((await readFile(await saved.path())).equals(big)).toBe(true);
+    await phone.getByRole('button', { name: 'Back' }).click();
+    await newest.getByRole('button', { name: /README/ }).click();
+    await expect(phone.getByRole('heading', { name: 'Tips' })).toBeVisible();
+    await phone.getByRole('button', { name: 'Back' }).click();
+    // Folder by folder, and back out the same way.
+    await phone.getByRole('button', { name: 'Projects', exact: true }).click();
+    await phone.getByRole('button', { name: /tip calculator/ }).click();
+    await phone.getByRole('button', { name: 'site', exact: true }).click();
+    await expect(phone.getByRole('button', { name: /index\.html/ })).toBeVisible();
+    await shot('phone-folder');
+    await phone.getByRole('button', { name: /index\.html/ }).click();
+    await expect(phone.getByText('<h1>Tips</h1>')).toBeVisible();
+    await shot('phone-file-page');
+    // A file that an agent names in its answer.
+    await phone.evaluate((url) => (window as any).milo.invoke('link.open', { url }), `${path.join(project, 'README.md')}:1`);
+    await expect(phone.getByRole('heading', { name: 'Tips' })).toBeVisible();
+    for (let i = 0; i < 3; i++) await phone.goBack();
+    await expect(phone.getByRole('heading', { name: 'Files', exact: true })).toBeVisible();
+    await sections.getByRole('button', { name: 'Chat' }).click();
+    await expect(phone.getByRole('heading', { name: 'Build with Milo' })).toBeVisible();
+
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await menu.getByRole('button', { name: /^Settings/ }).click();
+    await expect(phone.getByRole('heading', { name: 'Plan usage' })).toBeVisible();
+    await expect(phone.getByRole('main')).toContainText('Codex');
+    await shot('phone-settings');
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
   }
 });
 
@@ -336,7 +446,7 @@ test('A phone that cannot reach the computer says why', async () => {
   try {
     await pairUp(page, phone, web.url, async () => {});
     await page.getByRole('switch', { name: 'Phone access' }).click();
-    const status = phone.getByRole('status');
+    const status = phone.locator('.phone-away');
     await expect(status).toContainText('does not answer on this network');
     await expect(status).toContainText('Windows keeps other devices out');
     await shot('phone-silent');

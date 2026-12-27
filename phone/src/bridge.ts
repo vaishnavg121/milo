@@ -113,7 +113,11 @@ export const retry = () => link?.retry();
 export async function ask<K extends keyof PhoneOperations>(op: K, input: PhoneOperations[K]['input']): Promise<PhoneOperations[K]['output']> {
   if (!link) throw new Error('Connect to your computer first.');
   touched = Date.now();
-  return link.ask(op, input);
+  return link.ask(op, input).catch(older);
+}
+/** The computer refuses what it does not know. For what this app is made to ask, that means that Milo there is older. */
+function older(e: Error): never {
+  throw /only be done on your computer/.test(e.message) ? new Error('This needs a newer Milo on your computer. Update it there.') : e;
 }
 /** The state of something on the computer, kept up to date. The last one stays while the connection is away. */
 export function useWatch<K extends keyof PhoneOperations>(op: K, input: PhoneOperations[K]['input']): { value: PhoneOperations[K]['output'] | null; error: string } {
@@ -221,7 +225,13 @@ async function answer(op: string, input: any): Promise<unknown> {
     case 'fonts.library': return { local: [] };
     case 'clipboard.write': return navigator.clipboard.writeText(input.text).then(() => true);
     case 'link.open': {
-      if (!/^https?:/i.test(input.url)) throw new Error('This link opens on your computer only.');
+      if (!/^https?:/i.test(input.url)) {
+        // An agent named a file. It opens here, when it lies in a project that Milo knows.
+        const open = history.state?.page === 'chat' ? (history.state.id as string) : null;
+        const file = await ask('phone.find', { chatId: open, name: input.url });
+        window.dispatchEvent(new CustomEvent('milo:phone-file', { detail: file }));
+        return true;
+      }
       window.open(input.url, '_blank', 'noopener');
       return true;
     }
@@ -238,8 +248,8 @@ async function answer(op: string, input: any): Promise<unknown> {
   }
   if (op === 'app.info' && link.state.at !== 'ready') return { version: '' };
   if (!WATCHED.has(op)) {
-    if (!/\.(list|state|preview|choices|forChat|image|looks|models)$/.test(op)) touched = Date.now();
-    return link.ask(op, input);
+    if (!/\.(list|state|preview|choices|forChat|image|looks|models|usage)$/.test(op)) touched = Date.now();
+    return op === 'home.usage' ? link.ask(op, input).catch(older) : link.ask(op, input);
   }
   if (link.state.at === 'ready' && Date.now() - touched < FRESH_MS) {
     void watched(op, input).catch(() => {});

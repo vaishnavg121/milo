@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(MiloUpdate.class);
         registerPlugin(MiloNetwork.class);
+        registerPlugin(MiloFiles.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

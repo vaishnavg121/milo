@@ -168,6 +168,20 @@ test('watched states follow changes, survive a lost connection, and end when dro
   c.service.close();
 });
 
+test('a state that is followed from the moment the computer answers is asked for once', async () => {
+  const c = await computer();
+  const p = await paired(c);
+  p.link.close();
+  const seen: unknown[] = [];
+  const errors: string[] = [];
+  const link: PhoneLink = new PhoneLink(p.keys, p.link.known, { name: 'Test phone', changed: (s) => s.at === 'ready' && link.watch('state', {}, (v) => seen.push(v), (e) => errors.push(e.message)) });
+  await until(() => seen.length);
+  c.state.n = 7;
+  await until(() => seen.length > 1);
+  assert.deepEqual(errors, []);
+  link.close();
+  await c.service.configure({ on: false });
+});
 test('the identity stays between starts and is kept sealed', async () => {
   const c = await computer({ file: path.join(folder, 'same.key') });
   await c.service.configure({ on: true });

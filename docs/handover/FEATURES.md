@@ -272,7 +272,12 @@ An Android app (`phone/`, Capacitor) with the desktop's own components and style
 phone may do; the rest is refused. Pairing by QR code with a six-digit comparison, then the Noise protocol for encryption, at home and through the relay. UDP finds
 the computer again after a change of network. The app can update itself from releases tagged `phone-v0.1.<build>`. New operations are refused on the phone until they
 are listed in `desk.ts`, and desktop components need `onPhone` for what only a computer can do. *Tried for real:* pairing with a.23 on one network. *Untested for
-real:* finding the computer again (a.24), the relay in the cloud, the update.
+real:* finding the computer again (a.24), the relay in the cloud, the update, and everything of the next paragraph.
+
+The app opens with an empty conversation. All others are in a sidebar (menu button, or a swipe to the right) with search, filter and settings. The bar at the
+bottom has Chat, Milo (running projects with Pause and Continue, new and earlier ones) and Files: the newest files of all known projects, or folder by folder, with
+a preview for pictures, text and Markdown, and Download, Open and Share. A file that an agent names in an answer opens too. Settings hold the updates, the
+connection, the lock before approvals and plan usage. Files need a computer with a.26 or newer.
 
 ## 21. Look and Milo the dinosaur
 

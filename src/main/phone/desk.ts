@@ -8,8 +8,9 @@ import type { ChatDetail, Message, Operation, Operations, Preferences, Snapshot 
 import type { PhoneAgent, PhoneAgentChoice, PhoneChat, PhoneOperations, PhoneWork } from '../../shared/phone';
 import { runtimeLabel, type CliRuntimeId, type CliRuntimeState } from '../../shared/runtimes';
 import { isLive } from '../../shared/turnLifecycle';
-import { schemas } from '../../shared/validation';
+import { relativePath, schemas } from '../../shared/validation';
 import { z } from 'zod';
+import { PhoneFileDesk } from './files';
 import type { Desk } from './phoneService';
 
 type Desktop = <K extends Operation>(operation: K, input: Operations[K]['input']) => Promise<Operations[K]['output']>;
@@ -22,6 +23,8 @@ type Deps = {
   working(): PhoneWork[];
   openCode(chatId: string): { workspaceId: string; snapshot: AgentSnapshot } | null;
   setting: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
+  /** Deletes a conversation without the question that the computer's window asks. */
+  forget(chatId: string): Promise<boolean>;
   /** The phone changed something the computer's window shows. */
   changed(): void;
 };
@@ -31,20 +34,21 @@ const isCli = (r: CodingRuntime): r is CliRuntimeId => (CLI as readonly string[]
 const MOST_MESSAGES = 60;
 const id = z.uuid();
 const chatId = z.strictObject({ chatId: id });
+const folder = z.string().min(1).max(1000);
 
 /** Desktop operations a phone may use as they are, and how often a watched one is looked at. */
 const SAME = {
   'app.info': null, 'chat.create': null, 'chat.update': null, 'chat.mode': null, 'chat.draft': null,
   'project.choices': null, 'project.forChat': null, 'project.setForChat': null, 'project.image': null,
   'attachment.list': 1500, 'attachment.paste': null, 'attachment.remove': null, 'attachment.preview': null,
-  snapshot: 2000,
+  snapshot: 2000, 'home.usage': null,
   'next.view': null, 'next.add': null, 'next.take': null, 'next.send': null,
   'project.remember': null, 'recipe.make': null,
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
   'auto.stop': null, 'auto.budget': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.agents']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
@@ -58,11 +62,20 @@ const OWN = {
   'phone.answer': z.strictObject({ chatId: id, questionId: z.string().min(1).max(300), answers: z.record(z.string().max(300), z.array(z.string().max(4000)).max(50)).nullable() }),
   'phone.choose': z.strictObject({ chatId: id, model: z.string().min(1).max(300).nullable(), effort: z.string().min(1).max(100).nullable() }),
   'phone.switch': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code', 'cursor', 'opencode']) }),
+  'phone.forget': chatId,
+  'phone.files': z.strictObject({ project: folder.optional() }),
+  'phone.folder': z.strictObject({ project: folder, path: relativePath }),
+  'phone.file': z.strictObject({ project: folder, path: relativePath.min(1), at: z.number().int().min(0), stamp: z.string().max(60).optional() }),
+  'phone.find': z.strictObject({ chatId: id.nullable(), name: z.string().min(1).max(2000) }),
 } satisfies Record<keyof PhoneOperations, z.ZodType>;
 const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
 
 /** What a phone can see and do. There is no way from here to the terminal, the editor, sign-ins, keys or settings. */
 export class PhoneDesk implements Desk {
+  private files = new PhoneFileDesk(async () => {
+    const { projects, folders } = await this.deps.desktop('project.choices', undefined);
+    return [...projects, ...folders];
+  });
   constructor(private deps: Deps) {}
 
   every(op: string) {
@@ -136,6 +149,16 @@ export class PhoneDesk implements Desk {
       }
       case 'phone.choose': return this.choose(input.chatId, input.model, input.effort);
       case 'phone.switch': return this.change(input.chatId, input.runtime);
+      case 'phone.forget':
+        if (this.deps.working().some((w) => w.chatId === input.chatId && w.state !== 'paused')) throw new Error('An agent is working here. Stop it first.');
+        return this.deps.forget(input.chatId);
+      case 'phone.files': return this.files.newest(input.project);
+      case 'phone.folder': return this.files.folder(input.project, input.path);
+      case 'phone.file': return this.files.part(input.project, input.path, input.at, input.stamp);
+      case 'phone.find': {
+        const project = input.chatId ? await this.deps.desktop('project.forChat', { chatId: input.chatId }) : null;
+        return this.files.find(input.name, project?.kind === 'folder' ? project.path : null);
+      }
     }
   }
 

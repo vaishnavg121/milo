@@ -32,9 +32,23 @@ Noise IK (Curve25519, ChaCha20-Poly1305, SHA-256), also at home. The phone knows
 
 ## Allowed and refused
 
-Allowed: conversations, sending, waiting messages, remembering a line for the project, keeping a finished project as a recipe, stop, agent and model, approvals (with the exact command or files), questions, pictures, known projects, and Milo mode from the first talk to the summary.
+Allowed: conversations, sending, waiting messages, remembering a line for the project, keeping a finished project as a recipe, stop, agent and model, approvals (with the exact command or files), questions, pictures, known projects and their files (below), plan usage, deleting a conversation (asked on the phone, and refused while an agent works in it), and Milo mode from the first talk to the summary.
 
-Refused: sign-ins and keys, settings, using an agent version that failed Milo's check, the approval level, new folders, terminal, editor, Git tool, GitHub, plugins, deleting, and npm packages (`installs` is always off for a project started on the phone). A phone does see folder paths of the computer: the project picker shows them and chooses by them, and an approval names the files it is about. The list of conversations leaves them out. A phone cannot open or list a folder.
+Refused: sign-ins and keys, settings, using an agent version that failed Milo's check, the approval level, new folders, terminal, editor, Git tool, GitHub, plugins, changing or deleting files, and npm packages (`installs` is always off for a project started on the phone). A phone does see folder paths of the computer: the project picker shows them and chooses by them, and an approval names the files it is about. The list of conversations leaves them out.
+
+## Files
+
+`src/main/phone/files.ts` lets a phone look at and download the files of the projects that Milo knows. It only reads.
+
+- Only folders in `project.choices`. Every path is resolved first; what leads out of the project, also through a link, is refused.
+- Kept back: hidden files and folders, `node_modules` and the like, and names that look like keys or passwords (`PRIVATE` in `autoGit.ts`, the same list that keeps them out of Git). A key inside an ordinary file is not recognised.
+- "Newest" looks at most seven folders deep, at 6,000 entries and 2.5 seconds per project. A project that is the whole user folder or a disk is left out there.
+- A file travels in parts of 512 KB, up to 200 MB. Each part names the version it belongs to, so two versions never mix.
+- On the phone it lies in the app's cache, for a day at most. `MiloFiles.java` saves it into Downloads (Android 10 and newer; older ones share it), opens it in another app or shares it. Web pages are shown as text; "Open" shows them in the browser, without files that lie beside them.
+
+## Finding one's way
+
+`phone/src/pages.ts` keeps the open page in the browser history, so the phone's "back" works. `Sidebar.tsx` holds the conversations and slides over every page. `Bar.tsx` has the sections Chat, Milo and Files, and gives way to the keyboard. Chat is an empty conversation, kept until something is sent (`Start.tsx`).
 
 ## The same network, and Windows
 
