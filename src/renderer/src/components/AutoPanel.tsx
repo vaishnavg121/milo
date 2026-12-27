@@ -1,3 +1,4 @@
+import { withoutSent } from '../../../shared/sentText';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Check, Circle, CircleAlert, ClipboardCheck, Gauge, GitCommitHorizontal, Globe, Layers, ListChecks, LoaderCircle, MessagesSquare, Minus, Package, Pause, Play, SlidersHorizontal, Square, Users, X, Zap } from 'lucide-react';
 import { autoLabel, type AutoAgent, type AutoPick, type AutoPart, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
@@ -230,7 +231,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     // The message stays in view for a moment before the work comes back.
     linger.current = 3500;
     window.dispatchEvent(new Event('milo:attachments'));
-    setText((now) => (now.trim() === value ? '' : now));
+    setText(withoutSent(value));
   }
   if (!view) return <div className="view-loading">Opening Milo…</div>;
   const active = run && ['working', 'waiting'].includes(run.status);

@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.25** (code and installer ready; its Windows window tests are not finished).
+Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.26** (being put together).
 
 | | State |
 | --- | --- |
@@ -69,6 +69,7 @@ Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.25** (code
 | Working branch | `claude/project-thread-s4hyun`. New work starts from there, and each finished version is merged into `main`. |
 | a.24 | Done. Installer built and on the owner's PC, not published. Windows: 644 unit tests passed; 46 of 47 desktop tests passed, and the one failure was an outdated test, corrected in `4b2d2b1` and not run again there; packaged tests passed. |
 | a.25 | Complete: agents called with @ and the side-by-side cards (PR 28), this handover (PR 29), the seven fixes from an outside review (PR 30), and a fix for finding the computer again when Windows refuses a UDP port (`7b4875f`). **Installer:** built from `7b4875f`, in `release` on the owner's PC (SHA-256 starts `60BA45C6`), never run by an agent, not published. **Linux, stand-in agents:** type check, all unit tests except the 19 known Windows-only ones, and 61 desktop spec files with only the known Linux-only failures; after `7b4875f` only the phone tests were repeated there. **Windows, `7b4875f`:** type check, builds, 665 of 666 unit tests (1 skipped). **Windows, `bf97d76`:** packaged tests 7 passed, 1 skipped; layout-pass 7 passed; team 2 passed, 1 failed (see below). The other window tests have not run. |
+| a.26 | On the working branch: the phone app's second round (PR 31), and words written while a message is sent no longer keep the sent text in the box. Tested on Linux with stand-ins. Waits for the Windows check, the installer and the merge into `main`. |
 | Public download | a.19 is the newest published release, and the README points to it. |
 | Phone app | Built by GitHub Actions. Never published as a release, because the signing key is not set up yet. |
 
@@ -87,9 +88,8 @@ settings page with the updates, and the files made on the computer to look at an
 ### What is next
 
 1. **Finish the Windows check of a.25.**
-   - Open failure: "three and four agents side by side" (`tests/desktop/team.spec.ts:277`) expected `"@"` in the message box and
-     found `"Thank you @"`. "Thank you" had been sent, but was in the box again when "Call an agent" was clicked. It passes on
-     Linux. Not known yet whether Milo (a sent draft that comes back) or the test is at fault. Run it again first.
+   - The failure in "three and four agents side by side" (`team.spec.ts`, found `"Thank you @"`) was Milo's: text added while a
+     message was being sent kept the sent words in the box. Corrected for a.26 in `src/shared/sentText.ts`.
    - Not run on a.25: project-memory, handoff, sidechat-0105, work-tools, files, daily, chat-layout, composer-stability,
      send-key, settings-audit, projects-0106, lifecycle, phone, runtime-accounts, picker-accounts, browser-tabs, docking,
      workspace, cli-runtimes, auto-mode. Run them when nobody uses the PC: they open and close Milo windows.

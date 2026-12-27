@@ -1,3 +1,4 @@
+import { withoutSent } from '../../src/shared/sentText';
 import { FolderOpen, PenLine, Pin, PinOff, SquarePen, Trash2 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { normalizeToolEvent } from '../../src/shared/agentEvents';
@@ -190,7 +191,7 @@ function Talk({ id, chat, more, begun, welcome }: { id: string; chat: PhoneChat;
     if (!value) return;
     if (agent.live) {
       // It waits on the computer, and goes when the agent is done.
-      if (await next.add(value, undefined, files)) setText((now) => (now.trim() === value ? '' : now));
+      if (await next.add(value, undefined, files)) setText(withoutSent(value));
       return;
     }
     setSent({ text: value, after: own });

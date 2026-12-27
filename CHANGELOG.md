@@ -1,6 +1,6 @@
 # Changelog
 
-## Next version
+## 0.11.0-stage-a.26
 
 - The phone app has a sidebar like other chat apps: your conversations, search and settings slide in with the menu button or a swipe. The app opens with a new chat, ready to type, with the agent you used last.
 - A bar at the bottom of the phone app: Chat, Milo and Files. Milo shows his running projects with Pause and Continue, starts new ones and lists the earlier ones.
@@ -8,6 +8,7 @@
 - The phone app has a settings page: check for updates and install them, your computer, the lock before approvals, and how much of your plans is used.
 - Delete a conversation from the phone.
 - The phone's list of conversations no longer stays old after connecting.
+- When you write on while a message is being sent, the sent words leave the message box and only the new ones stay.
 
 ## 0.11.0-stage-a.25
 
