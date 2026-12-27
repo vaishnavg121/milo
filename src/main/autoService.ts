@@ -342,6 +342,14 @@ export class AutoService {
   /** Steps the lead accepted whose work is still being joined. */
   private readonly accepted = new Set<string>();
 
+  /** Projects that are at work, or wait for something. */
+  atWork() {
+    return this.repo.setting<string[]>('auto.runs', []).flatMap((chatId) => {
+      const run = this.read(chatId);
+      return run && ['working', 'waiting', 'needs-you'].includes(run.status) ? [{ chatId, asks: run.status !== 'working' }] : [];
+    });
+  }
+
   since(after: string) {
     return this.repo.setting<string[]>('auto.runs', []).flatMap((chatId) => {
       const items = (this.read(chatId)?.news || []).filter((n) => n.at > after);

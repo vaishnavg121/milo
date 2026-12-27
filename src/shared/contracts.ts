@@ -14,6 +14,8 @@ import type { FreeOperations } from './freeSources';
 import type { SkillOperations } from './skills';
 import type { VoiceOperations } from './voice';
 import type { HubOperations } from './hub';
+import type { NextOperations } from './nextMessages';
+import type { Push } from './push';
 import type { FontLibraryOperations } from './fontLibrary';
 import type { PluginOperations } from './plugins';
 import type { ConversationProjectOperations } from './conversationProject';
@@ -74,6 +76,10 @@ export type Preferences = {
   defaultProjectId?: string | null;
   defaultChatMode?: 'chat' | 'work';
   automaticChatNames?: boolean;
+  /** Closing the window leaves Milo running by the clock (on unless switched off). */
+  keepRunning?: boolean;
+  /** Windows tells the user when an agent finishes or needs them while Milo is not in front (on unless switched off). */
+  notifications?: boolean;
   openCodeDefaults?: { providerId: string; modelId: string; agentId: string; variantId: string | null } | null;
   zoomFactor?: number;
   fontFamily?: 'system' | 'segoe' | 'arial';
@@ -147,7 +153,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, FreeOperations, SkillOperations, VoiceOperations, HubOperations, PluginOperations, ConversationProjectOperations {
+  extends RecoveryOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, FreeOperations, SkillOperations, VoiceOperations, NextOperations, HubOperations, PluginOperations, ConversationProjectOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };
@@ -211,6 +217,8 @@ export interface MiloBridge {
   ): () => void;
   /** Account status pushed by main whenever it changes. */
   onAccounts(listener: (snapshot: AccountSnapshot) => void): () => void;
+  /** Everything else main tells the window by itself. */
+  onPush(listener: (push: Push) => void): () => void;
 }
 declare global {
   interface Window {

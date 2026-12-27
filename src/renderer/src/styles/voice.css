@@ -67,7 +67,7 @@
   height: calc(4px + var(--level) * 7px);
 }
 /* The microphone takes the free space, so Send stands right beside it. */
-#root :is(.composer-bottom, .composer-toolbar) > .voice-button + .button {
+#root :is(.composer-bottom, .composer-toolbar) > :is(.voice-button, .composer-next) + .button {
   margin-left: 0;
 }
 .voice-offer,

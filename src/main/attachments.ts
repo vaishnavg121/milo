@@ -268,6 +268,16 @@ export class AttachmentService {
     );
     return true;
   }
+  /** Files of a message that waits: out of the message box, but not gone. */
+  setAside(chatId: string, ids: string[]): Attachment[] {
+    const refs = this.selected(chatId, ids).map(publicly);
+    this.repo.saveSetting(`attachments.draft/${chatId}`, this.records(chatId).filter((a) => !ids.includes(a.id)));
+    return refs;
+  }
+  putBack(chatId: string, refs: Attachment[]) {
+    const there = this.records(chatId);
+    this.repo.saveSetting(`attachments.draft/${chatId}`, [...there, ...refs.filter((r) => !there.some((a) => a.id === r.id))]);
+  }
   async extract(chatId: string, id: string, names: string[]) {
     const row = this.record(chatId, id);
     if (row.kind !== 'archive' || !names.length || names.length > MAX_ATTACHMENTS)

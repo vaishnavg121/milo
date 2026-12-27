@@ -94,6 +94,10 @@ import type { AutoNews } from '../shared/auto';
 import { AutoPreview } from './autoPreview';
 import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
+import { AgentNews, brief, workLine, type AgentNewsItem, type AtWork } from './agentNews';
+import { NextMessages } from './nextMessages';
+import { Background } from './background';
+import type { Push } from '../shared/push';
 import { HubService } from './hubService';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
 import { ApplicationLogs } from './applicationLogs';
@@ -154,6 +158,117 @@ let autoTab: { id: string; chatId: string } | null = null;
 let autoOpenCode: AutoOpenCode;
 const freeView = async () => ({ local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []) });
 let awake: number | null = null;
+/** What every agent does, for notifications, the icon by the clock and whoever else wants to know. */
+const agentNews = new AgentNews();
+let nextMessages: NextMessages;
+let background: Background;
+/** The window was closed, and Milo goes on without it. */
+let windowHidden = false;
+/** Milo is about to end, so closing the window does not only hide it. */
+let quitting = false;
+/** Notifications on the screen: one that nothing refers to is thrown away, and a click on it does nothing. */
+const shownNotes = new Set<Notification>();
+const push = (p: Push) => {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('milo:push', p);
+};
+const keepsRunning = () => repository.preferences().keepRunning !== false && background.shown;
+/** The conversation in the sidebar that an agent's own conversation belongs to. Null for the agents of Milo mode and of a team, which have their own news. */
+function mainConversation(chatId: string) {
+  const parent = repository.setting<string | null>(`sidechat.parent/${chatId}`, null);
+  if (parent) return parent;
+  return repository.setting<string[]>('auto.all', []).includes(chatId) ? null : chatId;
+}
+const titleOf = (chatId: string) => {
+  try {
+    return repository.chat(chatId).chat.title;
+  } catch {
+    return 'Milo';
+  }
+};
+function atWork(): AtWork[] {
+  const all: AtWork[] = cliRuntimes.activeRuns().filter((r) => r.running).flatMap((r) => {
+    const chatId = mainConversation(r.chatId);
+    return chatId ? [{ chatId, title: titleOf(chatId), who: runtimeLabel[r.runtime], asks: r.approvals + r.questions > 0, auto: false }] : [];
+  });
+  const open = agents?.activeTurn();
+  if (open) all.push({ chatId: open.chatId, title: open.title, who: 'OpenCode', asks: open.state === 'permission', auto: false });
+  for (const a of auto?.atWork() || []) all.push({ chatId: a.chatId, title: titleOf(a.chatId), who: 'Milo', asks: a.asks, auto: true });
+  for (const chatId of team?.atWork() || []) all.push({ chatId, title: titleOf(chatId), who: 'Several agents', asks: false, auto: false });
+  return all;
+}
+/** The screen may turn off, but the computer does not go to sleep while an agent works. One that waits for the user does not keep it awake. */
+let autoRuns = false;
+function stayAwake() {
+  const needed = autoRuns || atWork().some((a) => !a.asks);
+  if (needed && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');
+  if (!needed && awake !== null) {
+    powerSaveBlocker.stop(awake);
+    awake = null;
+  }
+}
+function openMilo(chatId?: string, inAuto = false) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  windowHidden = false;
+  if (mainWindow.webContents.isCrashed()) mainWindow.webContents.reload();
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  if (chatId) push({ type: 'open', chatId, auto: inAuto });
+}
+/** A Windows notification, when the user does not have Milo in front of them. */
+function notify(title: string, text: string, chatId?: string, inAuto = false) {
+  if (repository.preferences().notifications === false || !Notification.isSupported()) return;
+  if (mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()) return;
+  const note = new Notification({ title, body: text, icon: miloIcon() });
+  shownNotes.add(note);
+  // Windows keeps old ones in its notification centre: enough stay clickable, without keeping all of them forever.
+  if (shownNotes.size > 30) shownNotes.delete(shownNotes.values().next().value!);
+  note.on('click', () => {
+    shownNotes.delete(note);
+    openMilo(chatId, inAuto);
+  });
+  note.show();
+}
+function agentsNews(n: AgentNewsItem) {
+  background.update();
+  stayAwake();
+  // Milo's own projects have their popups and notifications already.
+  if (n.runtime === 'milo') return;
+  if (n.runtime !== 'team' && (n.kind === 'finished' || n.kind === 'stopped' || n.kind === 'failed')) {
+    const goesOn = n.kind === 'finished' && nextMessages.waits(n.chatId);
+    void nextMessages.ended(n.chatId, n.kind);
+    // The next message goes at once: the work is not over yet.
+    if (goesOn) return;
+  }
+  if (n.kind !== 'finished' && n.kind !== 'asks' && n.kind !== 'failed') return;
+  const chatId = mainConversation(n.chatId);
+  if (!chatId) return;
+  const title = titleOf(chatId);
+  const text = brief(n.text);
+  teamNews = [...teamNews.slice(-30), { chatId, title, team: true, items: [{ id: n.id, at: n.at, kind: n.kind === 'finished' ? 'finished' : 'needs-you', title: n.title, text: text || title }] }];
+  notify(n.title, [title, text].filter(Boolean).join('\n'), chatId);
+}
+/** Quit was chosen: ask when that ends something, then close the window for good. */
+async function quitMilo() {
+  const running = atWork();
+  if (running.length) {
+    const answer = await dialog.showMessageBox({
+      type: 'warning',
+      title: 'Quit Milo?',
+      message: 'Quit Milo and stop the agents?',
+      detail: `${workLine(running)}. What they did so far is saved, and you can let them go on later.`,
+      buttons: ['Keep running', 'Quit Milo'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (answer.response !== 1) return;
+  }
+  // Unsaved files and open terminals are asked about in the window itself.
+  if (!dirtyFiles && !terminals.count) approvedClose = true;
+  else if (windowHidden) openMilo();
+  app.quit();
+}
 let hub: HubService;
 let fontLibrary: FontLibrary;
 let plugins: PluginService;
@@ -480,8 +595,25 @@ function takeDirectory(token?: string): string | undefined {
   directoryGrants.delete(token);
   return selectedDirectory(grant.path);
 }
+/** A message that waited goes the same way as one that the user sends now. */
+async function sendWaiting(chatId: string, message: { text: string; workspaceId?: string; attachments: string[] }) {
+  const runtime = antigravity.runtime(chatId);
+  if (runtime === 'opencode') {
+    const session = agents.sessionFor(chatId);
+    if (!session) throw Error('OpenCode is not connected to this conversation. Open it and send the message again.');
+    const { providerId, modelId, agentId, variantId } = session;
+    if (!(await dispatch('agent.prompt', { workspaceId: session.workspaceId, id: session.id, text: message.text, attachments: message.attachments, configuration: { providerId, modelId, agentId, variantId } })))
+      throw Error(agents.sessionFor(chatId)?.error || 'OpenCode did not take the message.');
+    return;
+  }
+  if (runtime === 'antigravity') throw Error('Antigravity cannot take messages from Milo.');
+  const open = workspace.snapshot();
+  const workspaceId = open.recent.some((w) => w.id === message.workspaceId) ? message.workspaceId : open.activeId || undefined;
+  if (SideChatService.isSide(repository, chatId)) await sideChats.prepare(chatId, sideWorkspace(chatId));
+  await dispatch('cliRuntime.send', { runtime, chatId, workspaceId, text: message.text, attachments: message.attachments });
+}
 async function dispatch(operation: Operation, input: any) {
-  if (['agent.prompt', 'cliRuntime.send', 'message.save', 'auto.start', 'auto.say', 'team.start'].includes(operation)) attachments.ready();
+  if (['agent.prompt', 'cliRuntime.send', 'message.save', 'auto.start', 'auto.say', 'team.start', 'next.add'].includes(operation)) attachments.ready();
   if(operation==='recovery.prepare')return recovery.prepare(input.workspaceId,input.chatId);
   if(operation==='recovery.accept')return recovery.accept(input.id,input.runtime,input.profileId,input.approved);
   if(operation==='antigravity.install') {
@@ -975,6 +1107,7 @@ async function dispatch(operation: Operation, input: any) {
         await cliRuntimes.stop(child).catch(() => {});
         sideChats.forget(child);
         try {
+          nextMessages.forget(child);
           repository.removeChat(child);
           await records.remove(child);
         } catch {}
@@ -982,6 +1115,7 @@ async function dispatch(operation: Operation, input: any) {
       sideChats.forget(input.id);
       await agents.forgetChat(input.id);
       antigravity.forget(input.id);
+      nextMessages.forget(input.id);
       await records.remove(input.id).catch(() => {});
       return repository.removeChat(input.id);
     }
@@ -1013,6 +1147,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'preferences.update': {
       const result = repository.updatePreferences(input as Partial<Preferences>);
       if (input.zoomFactor !== undefined) mainWindow?.webContents.setZoomFactor(result.zoomFactor!);
+      if (input.keepRunning !== undefined) background.show(input.keepRunning);
       return result;
     }
     case 'app.zoom':
@@ -1144,6 +1279,10 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.pause': return auto.pause(input.chatId);
     case 'auto.resume': return auto.resume(input.chatId);
     case 'auto.news': return [...auto.since(input.after), ...teamNews.filter((n) => n.items[0].at > input.after)];
+    case 'next.view': return nextMessages.view(input.chatId);
+    case 'next.add': return nextMessages.add(input.chatId, input.text, input.workspaceId, input.attachments);
+    case 'next.take': return nextMessages.take(input.chatId, input.id, input.edit);
+    case 'next.send': return nextMessages.send(input.chatId);
     case 'voice.view': return voice.model.view();
     case 'voice.download':
       if (input.action === 'start') voice.model.start();
@@ -1333,6 +1472,11 @@ async function dispatch(operation: Operation, input: any) {
   }
 }
 
+/** Linux and macOS, where Milo is only developed, cannot show an .ico by the clock. */
+const miloIcon = () => {
+  const file = process.platform === 'win32' ? 'milo.ico' : 'milo-32.png';
+  return app.isPackaged ? join(process.resourcesPath, 'milo.ico') : join(app.getAppPath(), 'resources/brand', file);
+};
 function createWindow() {
   const saved = restoreBounds(
     repository.setting<WindowState | null>('window', null),
@@ -1345,9 +1489,7 @@ function createWindow() {
     show: false,
     backgroundColor: '#141414',
     title: 'Milo',
-    icon: app.isPackaged
-      ? join(process.resourcesPath, 'milo.ico')
-      : join(app.getAppPath(), 'resources/brand/milo.ico'),
+    icon: miloIcon(),
     titleBarStyle: 'hidden',
     titleBarOverlay: false,
     autoHideMenuBar: true,
@@ -1388,7 +1530,8 @@ function createWindow() {
     terminals.closeAll();
     void agents.disconnect().catch(() => {});
     dirtyFiles = 0;
-    if (!window.isDestroyed())
+    // Opening the hidden window again loads it afresh.
+    if (!window.isDestroyed() && !windowHidden)
       dialog.showErrorBox(
         'Milo renderer stopped',
         'Please close and reopen Milo. Your saved data is preserved.',
@@ -1415,14 +1558,30 @@ function createWindow() {
   });
   window.on('close', saveWindow);
   window.on('close', (event) => {
-    if (approvedClose || (!dirtyFiles && !terminals.count && !agents.running)) return;
+    if (approvedClose) return;
+    // A second close while it is hidden comes from outside, such as an installer that wants Milo to end.
+    if (!quitting && !windowHidden && keepsRunning()) {
+      event.preventDefault();
+      windowHidden = true;
+      if (window.isFullScreen()) window.setFullScreen(false);
+      window.hide();
+      push({ type: 'hidden' });
+      if (!repository.setting('background.told', false)) {
+        repository.saveSetting('background.told', true);
+        notify('Milo keeps running', 'Your agents go on with their work. Click Milo’s icon by the clock to open it again or to quit.');
+      }
+      return;
+    }
+    const running = quitting ? [] : atWork();
+    if (!dirtyFiles && !terminals.count && !agents.running && !running.length) return;
     event.preventDefault();
+    if (windowHidden) openMilo();
     void dialog
       .showMessageBox(window, {
         type: 'warning',
         title: 'Close workspace?',
         message: 'Close Milo?',
-        detail: `${dirtyFiles} unsaved file(s), ${terminals.count} running terminal(s), ${agents.running ? 'one active OpenCode task' : 'no active OpenCode task'}. Closing discards unsaved edits and requests agent cancellation before stopping Milo-owned processes.`,
+        detail: `${dirtyFiles} unsaved file(s), ${terminals.count} running terminal(s). ${workLine(atWork())}. Closing discards unsaved edits, and stops the terminals and agents.`,
         buttons: ['Keep working', 'Close Milo'],
         defaultId: 0,
         cancelId: 0,
@@ -1432,8 +1591,13 @@ function createWindow() {
         if (result.response === 1) {
           approvedClose = true;
           window.close();
-        }
+        } else quitting = false;
       });
+  });
+  // Windows is shutting down or signing out: nobody is there to answer a question.
+  window.on('session-end', () => {
+    approvedClose = true;
+    app.quit();
   });
   let timer: ReturnType<typeof setTimeout>;
   const scheduleSave = () => {
@@ -1603,6 +1767,7 @@ if (ownInstance)
         unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
         remind,
         learn: (chatId, runtime, report, files) => memory.learn(chatId, runtimeLabel[runtime], report, files),
+        turn: (n) => agentNews.tell(n),
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
           ? { timing: { quietAfterMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[0]), stopConfirmMs: Number(process.env.MILO_TEST_TURN_TIMING.split(',')[1]) } }
           : {}),
@@ -1700,7 +1865,7 @@ if (ownInstance)
         attachments: { forAgent: (...a) => attachments.forAgent(...a), sentWith: (...a) => attachments.sentWith(...a) },
         places: join(app.getPath('userData'), 'team-work'),
         news: (chatId, title, text) => {
-          teamNews = [...teamNews.slice(-30), { chatId, title: repository.chat(chatId).chat.title, team: true, items: [{ id: randomUUID(), at: new Date().toISOString(), kind: 'finished', title, text }] }];
+          agentNews.tell({ chatId, runtime: 'team', kind: 'finished', title, text });
         },
       });
       skills = new SkillService(repository, {
@@ -1732,12 +1897,10 @@ if (ownInstance)
           preview.navigate(tab.id, url);
           toolLaunches.add({ id: tab.id, request: randomUUID(), kind: 'browser', title: 'Sign in' });
         },
-        news: (_chatId, n) => {
-          const window = BrowserWindow.getAllWindows()[0];
-          if (!['login', 'needs-you', 'finished'].includes(n.kind) || !window || window.isFocused() || !Notification.isSupported()) return;
-          const note = new Notification({ title: n.title, body: n.text });
-          note.on('click', () => { window.show(); window.focus(); });
-          note.show();
+        news: (chatId, n) => {
+          if (!['login', 'needs-you', 'finished'].includes(n.kind)) return;
+          agentNews.tell({ chatId, runtime: 'milo', kind: n.kind === 'finished' ? 'finished' : 'asks', title: n.title, text: n.text });
+          notify(n.title, n.text, chatId, true);
         },
         // Made later than this service, so it is looked up when it is used.
         attachments: { copyInto: (...a) => attachments.copyInto(...a), read: (...a) => attachments.read(...a), sentWith: (...a) => attachments.sentWith(...a) },
@@ -1755,11 +1918,9 @@ if (ownInstance)
         },
         active: (running) => {
           if (!running) void autoOpenCode.close();
-          if (running && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');
-          if (!running && awake !== null) {
-            powerSaveBlocker.stop(awake);
-            awake = null;
-          }
+          autoRuns = running;
+          stayAwake();
+          background?.update();
         },
       });
       plugins = new PluginService(repository, {
@@ -1824,7 +1985,21 @@ if (ownInstance)
         (chatId, workspaceId, queued, asked) => remind(chatId, workspaceId, 'opencode', queued, asked),
         undefined,
         (chatId, report, files) => memory.learn(chatId, 'OpenCode', report, files),
+        (n) => agentNews.tell(n),
       );
+      nextMessages = new NextMessages(repository, {
+        busy: (chatId) => cliRuntimes.busy(chatId) !== null || agents.busyFor(chatId),
+        send: sendWaiting,
+        attachments,
+        changed: (chatId, sent) => push({ type: 'next', chatId, sent }),
+        failed: (chatId, why) => {
+          const main = mainConversation(chatId);
+          if (main) notify('Your next message is still waiting', [titleOf(main), brief(why)].join('\n'), main);
+        },
+      });
+      background = new Background({ icon: miloIcon(), open: openMilo, quit: () => void quitMilo(), atWork });
+      agentNews.on(agentsNews);
+      background.show(repository.preferences().keepRunning !== false);
       memory.adopt(repository.snapshot().chats.map((c) => c.id), repository.setting<string[]>('auto.runs', []).flatMap((id) => auto.run(id) || []));
       protocol.handle('milo', async (request) => {
         try {
@@ -1948,16 +2123,12 @@ if (ownInstance)
       );
       app.quit();
     });
-app.on('second-instance', () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  }
-});
+app.on('second-instance', () => openMilo());
 app.on('window-all-closed', () => app.quit());
 const SHUTDOWN_LIMIT_MS = 20_000;
 app.on('before-quit', (event) => {
   if (shutdownFinished) return;
+  quitting = true;
   if (mainWindow && !approvedClose && (dirtyFiles || terminals.count || agents?.running)) return;
   event.preventDefault();
   if (shutdownStarted) return;
@@ -1974,6 +2145,7 @@ app.on('before-quit', (event) => {
     });
 });
 app.on('will-quit', () => {
+  background?.show(false);
   antigravity?.close();
   voice?.model.cancel();
   voice?.close();

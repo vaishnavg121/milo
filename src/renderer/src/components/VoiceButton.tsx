@@ -130,6 +130,8 @@ class Dictation {
 }
 
 let current: { stop: () => void } | null = null;
+/** Closing the window ends listening: Milo goes on working, but not hearing. */
+if (typeof window !== 'undefined') window.milo?.onPush?.((p) => p.type === 'hidden' && current?.stop());
 // Ctrl+Shift+M speaks into the message box that has the cursor, or the first one in view.
 window.addEventListener('keydown', (e) => {
   if (!e.ctrlKey || !e.shiftKey || e.altKey || e.repeat || e.key.toLowerCase() !== 'm' || document.querySelector('dialog[open]')) return;

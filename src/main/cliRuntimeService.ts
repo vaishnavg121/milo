@@ -2,6 +2,7 @@ import path from 'node:path';
 import { mkdir, rm } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import type { AgentNewsKind } from './agentNews';
 import type { Repository } from './database';
 import type { WorkspaceService } from './workspace';
 import type { ConnectionIssue } from '../shared/connections';
@@ -271,6 +272,8 @@ export class CliRuntimeService {
       remind?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, queued: string | null, /** The user's message. */ asked: string) => ReturnType<HandoffService['remind']>;
       /** An answer ended: what it reports for the project's memory, and the files it changed. */
       learn?: (chatId: string, runtime: CliRuntimeId, report: MemoryReport | null, files: string[]) => void;
+      /** A turn started, waits for the user, goes on after the answer, or ended. */
+      turn?: (n: { chatId: string; runtime: CliRuntimeId; kind: AgentNewsKind; title: string; text: string }) => void;
     },
   ) {}
 
@@ -1198,6 +1201,7 @@ export class CliRuntimeService {
     const queued = this.repo.setting<{ handoffId?: string } | null>(`chat.pendingContext/${chatId}/${runtime}`, null);
     run.metrics = { startedAt, usageAtStart: s.usage, firstEventAt: null, waiting: { permissionMs: 0, inputMs: 0 }, approvals: { asked: 0, approved: 0, declined: 0 }, questions: 0, handoffId: queued?.handoffId || null, workspaceId: usedWorkspace };
     this.signal(run, { type: 'start', at: startedAt });
+    this.tell(run, 'started', `${runtimeLabel[runtime]} started`, text);
     this.deps.telemetry?.event({ executionId: null, chatId, workspaceId: usedWorkspace, actor: runtime, type: 'execution.started', detail: { mode, model: s.model || 'default' } });
     run.streamed.clear();
     run.newParagraph = false;
@@ -1844,6 +1848,14 @@ export class CliRuntimeService {
       : 'The user declined this in Milo.';
   }
 
+  private tell(run: ChatRun, kind: AgentNewsKind, title: string, text = '') {
+    this.deps.turn?.({ chatId: run.state.chatId, runtime: run.state.runtime, kind, title, text });
+  }
+  /** The user answered: the agent goes on, unless it asks something else too, or the turn is over. */
+  private goesOn(run: ChatRun) {
+    if (run.state.turn === 'running' && !run.pending.size && !run.questions.size) this.tell(run, 'answered', `${runtimeLabel[run.state.runtime]} goes on`);
+  }
+
   /** The approval level in Settings, read each time so a change applies at once. */
   private async review(run: ChatRun, root: string, action: AgentAction, unsandboxed = false) {
     // Starting Auto Mode is the user's word that ordinary work in this project may run without them.
@@ -1889,8 +1901,10 @@ export class CliRuntimeService {
         if (metrics && run.pending.has(approval.id)) metrics.waiting.permissionMs += Date.now() - asked;
         run.pending.delete(approval.id);
         resolve(decision);
+        this.goesOn(run);
       };
       run.pending.set(approval.id, { ...approval, resolve: finish });
+      this.tell(run, 'asks', `${runtimeLabel[run.state.runtime]} needs your approval`, approval.title);
     });
   }
 
@@ -1924,8 +1938,10 @@ export class CliRuntimeService {
           status: answers ? 'answered' : 'dismissed',
         });
         resolve(answers);
+        this.goesOn(run);
       };
       run.questions.set(question.id, { ...question, resolve: finish });
+      this.tell(run, 'asks', `${runtimeLabel[run.state.runtime]} has a question`, question.items.map((i) => i.question).join(' '));
     });
   }
 
@@ -2138,6 +2154,14 @@ export class CliRuntimeService {
       run.dispatch = undefined;
       this.releaseLease(run);
     }
+    const name = runtimeLabel[s.runtime];
+    // After everything of this turn is saved and its folder is free, so a waiting message can go at once.
+    setImmediate(() => {
+      if (this.closed) return;
+      if (outcome === 'complete') this.tell(run, 'finished', `${name} is done`, s.text);
+      else if (outcome === 'error' || outcome === 'refused') this.tell(run, 'failed', `${name} stopped with a problem`, s.issue?.message || s.error);
+      else this.tell(run, 'stopped', `${name} stopped`);
+    });
     if (!m || !this.deps.telemetry) return;
     try {
       this.deps.telemetry.record({
