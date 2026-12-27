@@ -12,6 +12,7 @@ The phone app talks to the agents and steers Milo mode **through Milo on the com
 | `src/main/phone/phoneService.ts` | Pairing, the list of phones, sessions, following changes. |
 | `src/main/phone/pipes.ts` | The two ways in: a WebSocket server on the own network, and the line to the relay. |
 | `src/shared/phoneChannel.ts` | The encryption. |
+| `src/main/phone/network.ts` | Reads whether Windows lets phones in. |
 | `relay/` | A Cloudflare Worker for phones on other networks. |
 
 `src/renderer/src/device.ts` has `onPhone`. Desktop components use it to leave out what only the computer can do. That is for clarity; the refusal itself is in `desk.ts`.
@@ -34,6 +35,12 @@ Noise IK (Curve25519, ChaCha20-Poly1305, SHA-256), also at home. The phone knows
 Allowed: conversations, sending, waiting messages, remembering a line for the project, keeping a finished project as a recipe, stop, agent and model, approvals (with the exact command or files), questions, pictures, known projects, and Milo mode from the first talk to the summary.
 
 Refused: sign-ins and keys, settings, using an agent version that failed Milo's check, the approval level, new folders, terminal, editor, Git tool, GitHub, plugins, deleting, and npm packages (`installs` is always off for a project started on the phone). A phone does see folder paths of the computer: the project picker shows them and chooses by them, and an approval names the files it is about. The list of conversations leaves them out. A phone cannot open or list a folder.
+
+## The same network, and Windows
+
+Windows keeps other devices away from a program in a public network, or when its firewall has no rule that lets the program in. `src/main/phone/network.ts` **only reads** the kind of network and the rules for Milo's own program, while Settings > Phone is open. It never changes either; the settings explain what the user can do and open the right page of Windows.
+
+"Ready" is shown when nothing stands against it, or once a phone came in this way. If Windows gives no answer, the settings say "Not used yet". Virtual adapters without internet do not count. Not seen: firewalls of other makers, rules that let in only some addresses, and routers that keep devices apart.
 
 ## Staying up to date
 

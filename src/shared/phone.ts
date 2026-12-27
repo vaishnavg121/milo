@@ -142,7 +142,14 @@ export type PhoneView = {
   /** Set while phone access is being prepared or could not start. */
   error: string;
   relay: { url: string; state: 'none' | 'connecting' | 'ready' | 'away'; error: string };
-  near: { addresses: string[]; error: string };
+  near: {
+    addresses: string[];
+    error: string;
+    /** `open`: nothing stands against it, or a phone came in this way. `unknown`: Windows did not say, and no phone came yet. */
+    reach: 'open' | 'public' | 'blocked' | 'unasked' | 'checking' | 'unknown';
+    /** The network that this is about. */
+    network: string;
+  };
   invite: { link: string; until: number } | null;
   asking: { id: string; name: string; check: string }[];
   phones: { id: string; name: string; addedAt: string; seenAt: string; connected: 'near' | 'relay' | null }[];
@@ -153,5 +160,7 @@ export interface PhoneSettingsOperations {
   'phone.invite': { input: { cancel?: boolean } | undefined; output: PhoneView };
   'phone.confirm': { input: { id: string; yes: boolean }; output: PhoneView };
   'phone.remove': { input: { id: string }; output: PhoneView };
+  /** Opens the page of Windows where the user can let phones in. Milo changes nothing there. */
+  'phone.windows': { input: { page: 'network' | 'firewall' }; output: boolean };
 }
 export type PhoneRun = AutoRun;

@@ -153,7 +153,7 @@ export class ChatRecord {
   /** What to remind the user of when they come back. Null while they are at it, and once they closed the note. */
   unfinished(chatId: string): Unfinished {
     const last = this.all<{ id: string; at: string }>("SELECT id, createdAt AS at FROM messages WHERE chatId=? AND role IN ('user','assistant') ORDER BY createdAt DESC, rowid DESC LIMIT 1", chatId)[0];
-    if (!last || (Date.now() - Date.parse(last.at) < AWAY && last.at > this.started) || this.repo.setting(`notebook.closed/${chatId}`, '') === last.id) return null;
+    if (!last || (Date.now() - Date.parse(last.at) < AWAY && last.at >= this.started) || this.repo.setting(`notebook.closed/${chatId}`, '') === last.id) return null;
     const points = this.points(chatId).filter((p) => p.kind === 'open' && p.state === 'holds').slice(0, 8);
     return points.length ? { points, last: last.id, at: last.at } : null;
   }

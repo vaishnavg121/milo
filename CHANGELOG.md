@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0-stage-a.23
+
+- Milo updates itself. When a newer version is on the downloads page, "Update Milo" appears at the bottom of the sidebar. Milo downloads it while you work, compares it with its checksum, and after "Restart and update" it closes, installs and opens again. It asks first when agents are working or files are not saved. Nothing is downloaded or installed without your click, and you can switch the looking off under Settings > Advanced.
+- Settings > Phone tells you when Windows keeps your phone out of Milo on the same Wi-Fi, for example because the network is set to public. It explains what to do and opens the right page of Windows. Milo itself changes nothing there.
+
 ## 0.11.0-stage-a.22
 
 - Use Milo from your phone. The new Android app looks like Milo on your computer and works through it: talk to each agent, choose its model, send pictures, answer questions, and approve or refuse what an agent wants to do. In Milo mode, start a project, talk it through, approve the plan, watch the team, pause, stop and change the limits.

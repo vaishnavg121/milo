@@ -6,7 +6,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
 import { closeMilo, environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
@@ -267,5 +267,26 @@ test('From another network: Milo mode is started, discussed, approved, paused an
   } finally {
     await end(s);
     far.stop();
+  }
+});
+
+test('Settings say when Windows keeps phones out, and what to do', async () => {
+  const ip = Object.values(networkInterfaces()).flatMap((list) => list || []).filter((a) => a.family === 'IPv4').map((a) => a.address);
+  const s = await setup('milo-phone-', {
+    MILO_TEST_NETWORK: JSON.stringify({ networks: [{ name: 'Home', category: 0, internet: true, ip }], firewall: [{ bit: 4, on: true, shut: false, open: false }], rules: [] }),
+  });
+  const { page } = s;
+  try {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Phone', exact: true }).click();
+    await page.getByRole('switch', { name: 'Phone access' }).click();
+    const help = page.getByRole('note').filter({ hasText: 'public network' });
+    await expect(help).toContainText('Windows treats “Home” as a public network');
+    await expect(page.getByText('Not let in by Windows')).toBeVisible();
+    await expect(help.getByRole('button', { name: 'Open network settings' })).toBeVisible();
+    await help.scrollIntoViewIfNeeded();
+    if (shots) await page.screenshot({ path: path.join(shots, 'desktop-public.png') });
+  } finally {
+    await end(s);
   }
 });

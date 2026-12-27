@@ -15,6 +15,7 @@ import type { NotebookOperations, RecipeOperations, RecordOperations } from './n
 import type { FreeOperations } from './freeSources';
 import type { SkillOperations } from './skills';
 import type { VoiceOperations } from './voice';
+import type { UpdateOperations } from './update';
 import type { HubOperations } from './hub';
 import type { NextOperations } from './nextMessages';
 import type { Push } from './push';
@@ -162,7 +163,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends RecoveryOperations, NextOperations, GitHubOperations, HomeOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AgentVersionOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, NotebookOperations, RecordOperations, RecipeOperations, FreeOperations, SkillOperations, VoiceOperations, HubOperations, PluginOperations, ConversationProjectOperations, PhoneSettingsOperations {
+  extends RecoveryOperations, NextOperations, GitHubOperations, HomeOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AgentVersionOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, NotebookOperations, RecordOperations, RecipeOperations, FreeOperations, SkillOperations, VoiceOperations, UpdateOperations, HubOperations, PluginOperations, ConversationProjectOperations, PhoneSettingsOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };

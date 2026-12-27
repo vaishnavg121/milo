@@ -48,7 +48,7 @@ Install each agent's CLI separately. New versions work at once: Milo tries each 
 - **Jev is optional.** It picks the models in Milo mode, and it never runs anything. Without a Jev key, Milo picks them himself, by their test results, cost and what is left of your plans.
 - Handoffs between real agents have been tested live only between Codex and Cursor. Other pairs are covered by automated tests with stand-in agents.
 - A command that runs, whether you approved it or your approval level allowed it, has your normal Windows permissions. Approvals are not a sandbox.
-- Installers are unsigned, and there is no automatic update. Download the next version here when it is out.
+- Installers are unsigned, so Windows may warn about them. Milo tells you when a newer version is on the downloads page and installs it after your click (from 0.11.0-stage-a.23 on; install that one by hand once).
 
 See [known runtime limitations](docs/testing/KNOWN_RUNTIME_LIMITATIONS.md) for details.
 

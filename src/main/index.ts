@@ -61,7 +61,7 @@ import { validCodexLoginUrl } from './codexAppServer';
 import { claudeSignInLink, waitForLink } from './signInLink';
 import { runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
 import type { TerminalInfo } from '../shared/workspace';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
 import { AccountHub } from './accountHub';
 import { HandoffService } from './handoffService';
@@ -94,6 +94,7 @@ import type { PhoneWork } from '../shared/phone';
 import { plainly } from '../shared/doing';
 import { decryptWindowsSecret, encryptWindowsSecret } from './windowsSecrets';
 import { PhoneDesk, autoWork } from './phone/desk';
+import { lookAtWindows } from './phone/network';
 import { MILO_RELAY, PhoneService } from './phone/phoneService';
 import { autoAgents, AutoOpenCode } from './autoOpenCode';
 import { AgentVersions, agentName } from './agentVersions';
@@ -120,6 +121,7 @@ import type { GitHubTarget } from '../shared/github';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
+import { INSTALLER_ARGS, RELEASES_PAGE, Updater } from './updater';
 
 const here = dirname(fileURLToPath(import.meta.url));
 app.setName('Milo');
@@ -130,6 +132,8 @@ if (process.env.MILO_TEST_DATA) app.setPath('userData', process.env.MILO_TEST_DA
 protocol.registerSchemesAsPrivileged([
   { scheme: 'milo', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
+/** A test's own downloads page. The installer is then only noted down, never started. */
+const testUpdates = process.env.MILO_TEST_DATA ? process.env.MILO_TEST_UPDATES : undefined;
 const ownInstance = app.requestSingleInstanceLock();
 if (!ownInstance) app.quit();
 let mainWindow: BrowserWindow | null = null;
@@ -287,21 +291,32 @@ function agentsNews(n: AgentNewsItem) {
   teamNews = [...teamNews.slice(-30), { chatId, title, team: true, items: [{ id: n.id, at: n.at, kind: n.kind === 'finished' ? 'finished' : 'needs-you', title: n.title, text: text || title }] }];
   notify(n.title, [title, text].filter(Boolean).join('\n'), chatId);
 }
+/** The installer that starts when Milo has ended, because the user chose to update. */
+let installer: string | null = null;
+let updater: Updater;
+/** The user went on working instead of closing: then nothing is installed either. */
+function stayOpen() {
+  quitting = false;
+  if (!installer) return;
+  installer = null;
+  updater.leaving(false);
+  push({ type: 'update' });
+}
 /** Quit was chosen: ask when that ends something, then close the window for good. */
-async function quitMilo() {
+async function quitMilo(update = false) {
   const running = atWork();
   if (running.length) {
     const answer = await dialog.showMessageBox({
       type: 'warning',
-      title: 'Quit Milo?',
-      message: 'Quit Milo and stop the agents?',
+      title: update ? 'Update Milo?' : 'Quit Milo?',
+      message: update ? 'Update Milo now and stop the agents?' : 'Quit Milo and stop the agents?',
       detail: `${workLine(running)}. What they did so far is saved, and you can let them go on later.`,
-      buttons: ['Keep running', 'Quit Milo'],
+      buttons: ['Keep running', update ? 'Update now' : 'Quit Milo'],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
     });
-    if (answer.response !== 1) return;
+    if (answer.response !== 1) return stayOpen();
   }
   // Unsaved files and open terminals are asked about in the window itself.
   if (!dirtyFiles && !terminals.count) approvedClose = true;
@@ -682,6 +697,7 @@ function createPhone() {
     version: app.getVersion(),
     relay: (test && process.env.MILO_TEST_RELAY) || MILO_RELAY,
     ...(test ? { port: 0 } : {}),
+    ...(process.env.MILO_TEST_DATA ? (process.env.MILO_TEST_NETWORK ? { windows: async () => JSON.parse(process.env.MILO_TEST_NETWORK!) } : {}) : process.platform === 'win32' ? { windows: lookAtWindows } : {}),
     asked: (name) => notify('Add this phone to Milo?', `${name} wants to connect. Compare the number in Settings, Phone.`),
     moved: stayAwake,
   });
@@ -753,6 +769,12 @@ async function dispatch(operation: Operation, input: any) {
       case 'phone.invite': return phone.invite(input?.cancel);
       case 'phone.confirm': return phone.confirm(input.id, input.yes);
       case 'phone.remove': return phone.remove(input.id);
+      case 'phone.windows': {
+        if (process.platform !== 'win32') throw new Error('This page is part of Windows.');
+        if (input.page === 'network') await shell.openExternal('ms-settings:network');
+        else spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'control.exe'), ['/name', 'Microsoft.WindowsFirewall'], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+        return true;
+      }
     }
   }
   if (operation.startsWith('telemetry.')) {
@@ -1420,6 +1442,23 @@ async function dispatch(operation: Operation, input: any) {
     case 'next.add': return nextMessages.add(input.chatId, input.text, input.workspaceId, input.attachments);
     case 'next.take': return nextMessages.take(input.chatId, input.id, input.edit);
     case 'next.send': return nextMessages.send(input.chatId);
+    case 'update.view': return updater.view();
+    case 'update.automatic':
+      updater.setAutomatic(input.on);
+      if (input.on) void updater.look(true);
+      return updater.view();
+    case 'update.act':
+      if (input.action === 'look') await updater.look();
+      else if (input.action === 'download') updater.download();
+      else if (input.action === 'pause') updater.pause();
+      else if (input.action === 'page') await shell.openExternal(RELEASES_PAGE);
+      else {
+        installer = await updater.installer();
+        updater.leaving(true);
+        // Not awaited: the window gets its answer before it closes.
+        setImmediate(() => void quitMilo(true));
+      }
+      return updater.view();
     case 'voice.view': return voice.model.view();
     case 'voice.download':
       if (input.action === 'start') voice.model.start();
@@ -1775,11 +1814,12 @@ function createWindow() {
         if (result.response === 1) {
           approvedClose = true;
           window.close();
-        } else quitting = false;
+        } else stayOpen();
       });
   });
   // Windows is shutting down or signing out: nobody is there to answer a question.
   window.on('session-end', () => {
+    installer = null;
     approvedClose = true;
     app.quit();
   });
@@ -2248,6 +2288,18 @@ if (ownInstance)
           if (main) notify('Your next message is still waiting', [titleOf(main), brief(why)].join('\n'), main);
         },
       });
+      updater = new Updater({
+        version: app.getVersion(),
+        folder: join(app.getPath('userData'), 'updates'),
+        fetch: (url, init) => net.fetch(url, init),
+        setting: { get: (key, or) => repository.setting(key, or), save: (key, value) => repository.saveSetting(key, value) },
+        installs: testUpdates ? true : app.isPackaged && process.platform === 'win32' && !process.env.MILO_TEST_DATA,
+        ...(testUpdates ? { api: `${testUpdates}/releases`, downloads: `${testUpdates}/download` } : {}),
+        changed: () => push({ type: 'update' }),
+      });
+      // Tests and copies run from the source never look by themselves, unless a test brings its own page.
+      if (testUpdates) updater.begin(0);
+      else if (app.isPackaged && !process.env.MILO_TEST_DATA) updater.begin();
       background = new Background({ icon: miloIcon(), open: openMilo, quit: () => void quitMilo(), atWork });
       agentNews.on(agentsNews);
       background.show(repository.preferences().keepRunning !== false);
@@ -2402,6 +2454,7 @@ app.on('will-quit', () => {
   background?.show(false);
   antigravity?.close();
   voice?.model.cancel();
+  updater?.close();
   voice?.close();
   phone?.close();
   auto?.close();
@@ -2420,5 +2473,10 @@ app.on('will-quit', () => {
 app.on('quit', () => {
   // Everything is saved and closed by now. Electron's own teardown after this point sometimes crashes
   // or hangs on Windows, which left Milo running unseen, so end the process without it.
+  if (shutdownFinished && installer) {
+    if (testUpdates) writeFileSync(join(app.getPath('userData'), 'installer-started.json'), JSON.stringify([installer, ...INSTALLER_ARGS]));
+    // When it cannot start, the next start of Milo says that the update was not installed.
+    else spawn(installer, INSTALLER_ARGS, { detached: true, stdio: 'ignore', cwd: dirname(installer) }).on('error', () => {}).unref();
+  }
   if (shutdownFinished) process.kill(process.pid, 'SIGKILL');
 });

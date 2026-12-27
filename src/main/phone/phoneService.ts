@@ -7,6 +7,7 @@ import { answerPhone, newKeys, roomOf, signingSecret, type Keys, type Secure } f
 import { base64url, FORGET_MS, fromPhone, inviteLink, PAIR_MS, PHONE_VERSION, relayAddress, type FromHost, type PhoneView } from '../../shared/phone';
 import { diff } from '../../shared/phonePatch';
 import { NearDoor, RelayLink, type Pipe } from './pipes';
+import { reachOf, type WindowsNetwork } from './network';
 
 /** What a phone may ask for. Anything else does not exist for it. */
 export type Desk = {
@@ -29,6 +30,8 @@ type Deps = {
   now?: () => number;
   /** Someone wants to add a phone: the user should see it. */
   asked?: (name: string) => void;
+  /** What Windows says about the networks and its firewall. */
+  windows?: () => Promise<WindowsNetwork | null>;
   /** A phone came or went. */
   moved?: () => void;
 };
@@ -46,6 +49,8 @@ const LIMIT = { stranger: 4096, phone: 32 * 1024 * 1024 };
 const BEHIND = 512 * 1024;
 const PHONES = 'phone.devices';
 const PORT_KEPT = 'phone.port';
+/** Windows is asked again this often while the user looks at the settings, who may be changing it there. */
+const LOOK_MS = 10_000;
 
 /**
  * Milo on the phone, seen from the computer. Off unless the user turns it on; then only phones the user confirmed here
@@ -60,6 +65,10 @@ export class PhoneService {
   private asking = new Map<string, { name: string; check: string; decide: (yes: boolean) => void }>();
   private sessions = new Set<Session>();
   private error = '';
+  /** The last look at Windows. `busy` while a new one is under way. */
+  private look = { at: 0, busy: false, windows: undefined as WindowsNetwork | null | undefined };
+  /** A phone came in this way. That holds until the network or what Windows says about it changes. */
+  private came: { addresses: string; windows?: string } | null = null;
   private starting: Promise<void> | null = null;
   readonly now: () => number;
   constructor(readonly deps: Deps) {
@@ -84,11 +93,28 @@ export class PhoneService {
       on: this.on,
       error: this.error,
       relay: { url: this.relayUrl, state: this.relay?.state || 'none', error: this.relay?.error || '' },
-      near: { addresses: this.near.addresses, error: this.near.error },
+      near: { addresses: this.near.addresses, error: this.near.error, ...this.reach() },
       invite: this.code && { link: this.code.link, until: this.code.until },
       asking: [...this.asking].map(([id, { name, check }]) => ({ id, name, check })),
       phones: this.phones.map((p) => ({ ...p, connected: connected(p.id) })),
     };
+  }
+  private reach(): Pick<PhoneView['near'], 'reach' | 'network'> {
+    const { addresses, port } = this.near;
+    if (!addresses.length || !port) return { reach: 'unknown', network: '' };
+    if ([...this.sessions].some((s) => s.phone && s.pipe.way === 'near')) return { reach: 'open', network: '' };
+    if (this.deps.windows && !this.look.busy && this.now() - this.look.at > LOOK_MS) {
+      this.look.busy = true;
+      void this.deps.windows().catch(() => null).then((windows) => (this.look = { at: this.now(), busy: false, windows }));
+    }
+    const { windows } = this.look;
+    if (this.came?.addresses === addresses.join()) {
+      if (windows) this.came.windows ??= JSON.stringify(windows);
+      if (!windows || this.came.windows === JSON.stringify(windows)) return { reach: 'open', network: '' };
+    }
+    const found = windows && reachOf(windows, addresses.map((a) => a.replace(/:\d+$/, '')), port);
+    if (found) return found;
+    return { reach: this.deps.windows && windows === undefined ? 'checking' : 'unknown', network: '' };
   }
   async configure(input: { on?: boolean; relay?: string }) {
     if (input.relay !== undefined) {
@@ -192,6 +218,11 @@ export class PhoneService {
   /** Whether a phone uses this computer right now. */
   get inUse() {
     return [...this.sessions].some((s) => s.phone);
+  }
+  /** @internal */
+  entered(way: Pipe['way']) {
+    if (way === 'near') this.came = { addresses: this.near.addresses.join() };
+    this.deps.moved?.();
   }
   /** @internal */
   left(session: Session) {
@@ -310,7 +341,7 @@ class Session {
       if (this.over.signal.aborted) return;
       if (answer.t === 'welcome') {
         this.phone = this.caller;
-        this.service.deps.moved?.();
+        this.service.entered(this.pipe.way);
       }
       this.say(answer);
       if (this.phone) return;

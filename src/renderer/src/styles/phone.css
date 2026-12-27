@@ -24,6 +24,27 @@
 .phone-way.is-on {
   color: var(--success);
 }
+.phone-way.is-shut {
+  color: var(--warning);
+}
+.phone-let-in {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 4px 20px 20px;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+.phone-let-in strong {
+  color: var(--text);
+}
+.phone-let-in ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  list-style: decimal;
+}
 /* These hold no row of their own kind, so the card draws its surface itself. */
 .phone-settings .control-card:has(> :is(.phone-invite, .phone-none)) {
   border-radius: var(--radius-lg);

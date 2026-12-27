@@ -34,6 +34,8 @@ export function PhoneSettings() {
     });
   if (!view) return null;
   const far = view.relay.state;
+  const near = view.near.addresses.length ? view.near.reach : null;
+  const shut = near === 'public' || near === 'blocked' || near === 'unasked' ? near : null;
   return (
     <section className="control-group phone-settings" id="phone-access" tabIndex={-1}>
       <h2>Milo on your phone</h2>
@@ -80,9 +82,10 @@ export function PhoneSettings() {
           </div>
           <h3 className="page-list-title">How your phone gets here</h3>
           <div className="control-card">
-            <SettingsRow title="Same network" description={view.near.error || (view.near.addresses.length ? `Straight to this computer: ${view.near.addresses.join(', ')}. Windows may ask once whether Milo may use the network.` : 'This computer has no network right now.')}>
-              <span className={`phone-way${view.near.addresses.length ? ' is-on' : ''}`}><Wifi size={16} aria-hidden="true" /> {view.near.addresses.length ? 'Ready' : 'Off'}</span>
+            <SettingsRow title="Same network" description={view.near.error || (view.near.addresses.length ? `Straight to this computer: ${view.near.addresses.join(', ')}.` : 'This computer has no network right now.')}>
+              <span className={`phone-way${near === 'open' ? ' is-on' : shut ? ' is-shut' : ''}`}><Wifi size={16} aria-hidden="true" /> {!near ? 'Off' : shut ? 'Not let in by Windows' : { open: 'Ready', checking: 'Checking', unknown: 'Not used yet' }[near as 'open']}</span>
             </SettingsRow>
+            {shut && <LetIn reach={shut} network={view.near.network} open={(page) => void attempt(async () => void (await request('phone.windows', { page })))} />}
             <SettingsRow title="Anywhere else" description="A relay passes the messages on when your phone is on another network. They are encrypted between your phone and this computer, so the relay cannot read them.">
               <span className={`phone-way${far === 'ready' ? ' is-on' : ''}`}><Globe size={16} aria-hidden="true" /> {{ none: 'No relay set', connecting: 'Connecting', ready: 'Ready', away: 'Not reachable' }[far]}</span>
             </SettingsRow>
@@ -92,6 +95,35 @@ export function PhoneSettings() {
         </>
       )}
     </section>
+  );
+}
+
+/** Windows keeps phones out: why, and what the user can do there. Milo does not change it by itself. */
+function LetIn({ reach, network, open }: { reach: 'public' | 'blocked' | 'unasked'; network: string; open: (page: 'network' | 'firewall') => void }) {
+  const name = network ? `“${network}”` : 'this network';
+  return (
+    <div className="phone-let-in" role="note">
+      {reach === 'public' ? (
+        <>
+          <p><strong>Windows treats {name} as a public network</strong> and keeps other devices away from Milo. Is it your own network at home?</p>
+          <ol>
+            <li>Open the network settings of Windows and choose your Wi-Fi or Ethernet, then its properties.</li>
+            <li>Under “Network profile type”, choose “Private network”.</li>
+          </ol>
+          <p>In a café, at college or anywhere else that you share, leave it public and use the relay below.</p>
+          <Button onClick={() => open('network')}>Open network settings</Button>
+        </>
+      ) : (
+        <>
+          <p><strong>{reach === 'blocked' ? 'The Windows firewall blocks Milo' : 'The Windows firewall has not let Milo in yet'}</strong> in {name}. {reach === 'unasked' && 'If Windows asks, allow private networks. If it does not:'}</p>
+          <ol>
+            <li>Open the firewall page of Windows and choose “Allow an app through firewall”.</li>
+            <li>Choose “Change settings”, find Milo, and tick it together with “Private”. If Milo is not there, add it with “Allow another app”.</li>
+          </ol>
+          <Button onClick={() => open('firewall')}>Open Windows firewall</Button>
+        </>
+      )}
+    </div>
   );
 }
 
