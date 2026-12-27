@@ -1,4 +1,4 @@
-import { FolderOpen, Menu, MessageCircle } from 'lucide-react';
+import { House, FolderOpen, Menu, MessageCircle } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChatKindIcon } from '../../src/renderer/src/components/ChatKind';
 import { IconButton } from '../../src/renderer/src/components/ui';
@@ -9,7 +9,7 @@ import type { Page } from './pages';
 export function Bar({ at, go }: { at: Page['page']; go: (page: Page) => void }) {
   const { value: working } = useWatch('phone.working', undefined);
   const asks = (working || []).filter((w) => w.state === 'asks' && w.kind === 'milo').length;
-  const tab = (page: 'home' | 'milo' | 'files', name: string, icon: ReactNode, note = '') => (
+  const tab = (page: 'home' | 'start' | 'milo' | 'files', name: string, icon: ReactNode, note = '') => (
     <button type="button" aria-current={at === page ? 'page' : undefined} aria-label={note ? `${name}, ${note}` : undefined} onClick={() => go({ page })}>
       <i aria-hidden="true">{icon}{note && <b />}</i>
       <span>{name}</span>
@@ -17,7 +17,8 @@ export function Bar({ at, go }: { at: Page['page']; go: (page: Page) => void }) 
   );
   return (
     <nav className="phone-bar" aria-label="Sections">
-      {tab('home', 'Chat', <MessageCircle size={21} />)}
+      {tab('home', 'Home', <House size={21} />)}
+      {tab('start', 'Chat', <MessageCircle size={21} />)}
       {tab('milo', 'Milo', <ChatKindIcon kind="milo" size={21} />, asks ? 'needs you' : '')}
       {tab('files', 'Files', <FolderOpen size={21} />)}
     </nav>

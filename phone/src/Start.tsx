@@ -83,25 +83,53 @@ export function UpdateButton({ go }: { go: (page: Page) => void }) {
 
 const STATE: Record<PhoneWork['state'], string> = { working: 'Working', asks: 'Needs you', waiting: 'Waiting', paused: 'Paused' };
 export function WorkCard({ work: p, open }: { work: PhoneWork; open: (id: string) => void }) {
+  const { data } = useMilo();
+  const updated = data.chats.find((c) => c.id === p.chatId)?.updatedAt;
   return (
-    <button type="button" className={`agent-card phone-work is-${p.state}`} onClick={() => open(p.chatId)}>
+    <button type="button" className={`phone-work is-${p.state}`} onClick={() => open(p.chatId)}>
       {p.runtime === 'milo' ? <span className="agent-logo"><Milo face size={2} /></span> : <AgentLogo runtime={p.runtime} model={p.who} size={36} busy={p.state === 'working'} />}
       <span>
         <strong>{p.title}</strong>
+        {updated && <time dateTime={updated}>{new Date(updated).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</time>}
         <small>{p.runtime === 'milo' ? '' : `${p.who}: `}{p.doing}</small>
       </span>
       <b>{STATE[p.state]}</b>
     </button>
   );
 }
-/** Who works right now, or waits for the user, under the greeting of a new conversation. */
-export function RightNow({ open }: { open: (id: string) => void }) {
+export function Home({ menu, open, go, connect }: { menu: () => void; open: (id: string) => void; go: (page: Page) => void; connect: () => void }) {
+  const { host, link } = usePlace();
   const { value } = useWatch('phone.working', undefined);
-  if (!value?.length) return null;
-  return (
-    <section className="phone-working" aria-label="Working now">
-      {value.slice(0, 3).map((w) => <WorkCard key={w.chatId} work={w} open={open} />)}
+  const work = link.at === 'ready' ? value || [] : [];
+  const needs = work.filter((w) => w.state === 'asks');
+  const projects = work.filter((w) => w.state !== 'asks' && (w.kind === 'milo' || w.state === 'working'));
+  const group = (title: string, cards: PhoneWork[]) => cards.length > 0 && (
+    <section className="phone-working" aria-label={title}>
+      <h2 className="sidebar-label">{title}</h2>
+      {cards.map((w) => <WorkCard key={w.chatId} work={w} open={open} />)}
     </section>
+  );
+  return (
+    <div className="phone-page">
+      <header className="phone-top">
+        <MenuButton open={menu} />
+        <h1>Home</h1>
+        <Host go={go} />
+      </header>
+      <main className="phone-scroll phone-list">
+        <UpdateButton go={go} />
+        {!host && <ConnectButton connect={connect} />}
+        {group('Needs you', needs)}
+        {group('In progress', projects)}
+        {host && link.at === 'ready' && !needs.length && !projects.length && (
+          <section className="phone-hello">
+            <Milo size={6} />
+            <h2>All caught up</h2>
+            <Button onClick={() => go({ page: 'milo' })}>See Milo projects</Button>
+          </section>
+        )}
+      </main>
+    </div>
   );
 }
 

@@ -279,7 +279,7 @@ are listed in `desk.ts`, and desktop components need `onPhone` for what only a c
 real:* finding the computer again (a.24), the relay in the cloud, the update, and everything of the next paragraph.
 
 The app opens with an empty conversation. All others are in a sidebar (menu button, or a swipe to the right) with search, filter and settings. The bar at the
-bottom has Chat, Milo (running projects with Pause and Continue, new and earlier ones) and Files: the newest files of all known projects, or folder by folder, with
+bottom has Home (what needs an answer and running projects), Chat (only Chat and Work), Milo (start, pause or continue a project and reopen earlier ones) and Files: the newest files of all known projects, or folder by folder, with
 a preview for pictures, text and Markdown, and Download, Open and Share. A file that an agent names in an answer opens too. Settings hold the updates, the
 connection, the lock before approvals and plan usage. Files need a computer with a.26 or newer.
 

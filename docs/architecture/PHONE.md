@@ -48,7 +48,7 @@ Refused: sign-ins and keys, settings, using an agent version that failed Milo's 
 
 ## Finding one's way
 
-`phone/src/pages.ts` keeps the open page in the browser history, so the phone's "back" works. `Sidebar.tsx` holds the conversations and slides over every page. `Bar.tsx` has the sections Chat, Milo and Files, and gives way to the keyboard. Chat is an empty conversation, kept until something is sent (`Start.tsx`).
+`phone/src/pages.ts` keeps the open page in the browser history, so the phone's "back" works. `Sidebar.tsx` holds the conversations and slides over every page. `Bar.tsx` has Home, Chat, Milo and Files, and gives way to the keyboard. Chat is an empty conversation, kept until something is sent (`Start.tsx`).
 
 ## Without the computer
 

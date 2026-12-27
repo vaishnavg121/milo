@@ -271,6 +271,21 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await expect(phone.getByRole('button', { name: 'Open menu' })).toBeInViewport({ ratio: 1 });
     await expect.poll(() => phone.getByLabel('Message to Milo').evaluate((e) => innerHeight - e.closest('form')!.getBoundingClientRect().bottom)).toBeLessThan(40);
     await shot(phone, 'phone-milo-talk');
+    await phone.getByRole('button', { name: 'New chat', exact: true }).click();
+    await expect(phone.locator('.phone-working')).toHaveCount(0);
+    await expect(phone.getByRole('group', { name: 'Mode', exact: true }).getByRole('button')).toHaveCount(2);
+    const bar = phone.locator('.phone-bar');
+    await expect(bar.getByRole('button')).toHaveCount(4);
+    await bar.getByRole('button', { name: 'Home' }).click();
+    const projectCard = phone.locator('.phone-work').first();
+    await expect(projectCard).toContainText('calculator');
+    await phone.setViewportSize({ width: 320, height: 660 });
+    await expect.poll(() => projectCard.locator('strong').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
+    await shot(phone, 'phone-home-project');
+    await projectCard.click();
+    await expect(phone.locator('.interface-mode')).toHaveCount(0);
+    await phone.setViewportSize({ width: 412, height: 915 });
+
     await phone.getByRole('button', { name: 'Friends at dinner' }).click();
     await phone.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(status).not.toContainText('Your turn', { timeout: 10_000 });

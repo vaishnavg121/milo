@@ -258,7 +258,7 @@ html,
 .phone-bar {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin: 4px 14px 10px;
   padding: 6px;
@@ -361,10 +361,6 @@ html,
   display: grid;
   gap: 8px;
 }
-.conversation-welcome > .phone-working {
-  width: 100%;
-  margin-top: 10px;
-}
 .phone-list {
   padding: 0 14px 20px;
 }
@@ -379,11 +375,13 @@ html,
 :is(.phone-drawer, .phone-list) .sidebar-label {
   padding: 12px 6px 4px;
 }
-.agent-card.phone-work {
+.phone-list .phone-work {
   display: grid;
+  font: inherit;
+  cursor: pointer;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   min-height: 64px;
   padding: 10px 14px;
@@ -394,26 +392,33 @@ html,
   text-align: left;
   box-shadow: var(--raised-part);
 }
-.agent-card.phone-work:active {
+.phone-list .phone-work:active {
   box-shadow: var(--hollow-part);
 }
 .phone-work > span:nth-child(2) {
   display: grid;
   min-width: 0;
 }
-.phone-work :is(strong, small) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.phone-work :is(strong, small),
+#root .phone-chats .project-name span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+#root .phone-chats .project-name {
+  height: auto;
+  padding-block: 12px;
 }
 .phone-work strong {
   font-size: 15px;
 }
-.phone-work small {
+.phone-work :is(time, small) {
   font-size: 13px;
   color: var(--muted);
 }
 .phone-work b {
+  max-width: 7em;
+  white-space: normal;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);
