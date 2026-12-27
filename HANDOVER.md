@@ -84,8 +84,8 @@ Last updated: 2026-12-27, version in `package.json`: **0.11.0-stage-a.25** (bein
    6. Memory must stay fast with many projects (names are looked up through whole snapshots: 243 times per message with
       80 projects, about half a second).
    7. Smaller things: the handoff preview leaves out the memory that goes along; two different token estimates; wrong
-      privacy and help texts; SECURITY.md is outdated; `autoMode.test.ts` fails with the Indian number format; a plugin
-      test waits a fixed 1.5 seconds.
+      privacy and help texts; SECURITY.md is outdated; `autoMode.test.ts` fails with the Indian number format. (The plugin
+      test that waited a fixed 1.5 seconds is corrected in `6133c06`.)
 2. **Finish a.25**: Windows check (team, files, layout-pass, work-tools, composer, side chat, daily and the full unit
    suite), one installer in `release`, merge into `main`, then tell the owner once.
 3. **The owner tests a.25 by hand.** They want to test everything at once. Fix what they find.
