@@ -1,6 +1,7 @@
-import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, truncate, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Message } from '../shared/contracts';
+import type { Repository } from './database';
 import { normalizeToolEvent, type SavedToolEvent } from '../shared/agentEvents';
 
 /** Longer lines are split: Claude Code's search leaves out matching lines over 500 characters. */
@@ -103,9 +104,21 @@ export class ContextArchive {
     });
   }
 
-  /** Deletes the files of this name in every conversation: they hold something that must not be read any more. */
-  async dropAll(name: string) {
-    for (const folder of await readdir(this.root).catch(() => [])) await rm(path.join(this.root, folder, `${name}.md`), { force: true }).catch(() => {});
+  /**
+   * Takes the files of this name back from every conversation: they hold something that must not be read any more.
+   * Agents lose the leave to read them first. A file that cannot be deleted is emptied. Returns how many are left.
+   */
+  async dropAll(name: string, repo: Pick<Repository, 'settingsOf' | 'saveSetting'>) {
+    const root = path.resolve(this.root) + path.sep;
+    const mine = (file: string) => path.basename(file) === `${name}.md` && path.resolve(file).startsWith(root);
+    for (const [chatId, files] of repo.settingsOf<string[]>('chat.readableFiles'))
+      if (files.some(mine)) repo.saveSetting(`chat.readableFiles/${chatId}`, files.filter((f) => !mine(f)));
+    let left = 0;
+    for (const folder of await readdir(this.root).catch(() => [])) {
+      const file = path.join(this.root, folder, `${name}.md`);
+      await rm(file, { force: true, maxRetries: 3, retryDelay: 100 }).catch(() => truncate(file)).catch(() => left++);
+    }
+    return left;
   }
 
   async remove(chatId: string) {

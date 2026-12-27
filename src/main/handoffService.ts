@@ -21,6 +21,7 @@ import { executionSummary, normalizeToolEvent, type SavedToolEvent } from '../sh
 import { profileSummary, type ProjectProfile, type ProjectUserKnowledge } from '../shared/projectIntel';
 import { renderArchive, type ContextArchive } from './contextArchive';
 import type { HandoffMetric } from '../shared/telemetry';
+import type { MemoryPreview } from '../shared/projectMemory';
 
 const LABEL: Record<CodingRuntime, string> = { opencode: 'OpenCode', antigravity: 'Antigravity', codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor' };
 const CLI = new Set<CodingRuntime>(['codex', 'claude-code', 'cursor']);
@@ -91,6 +92,8 @@ export type HandoffDeps = {
   projectProfile?: (workspaceId: string) => Promise<{ profile: ProjectProfile; stale: boolean; user?: ProjectUserKnowledge } | null>;
   /** The user's own notes for this conversation's project; null when it has no project folder. */
   projectNotes?: (chatId: string, workspaceId: string | undefined) => string[] | null;
+  /** What Milo's memory adds to the next message of this agent, for the user to see before they switch. */
+  memory?: (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime) => MemoryPreview | null;
   /** Where whole-conversation records are written for the destination to read. */
   archive?: Pick<ContextArchive, 'file' | 'write'>;
   /** Documents attached in the conversation: their text, and read-only copies of PDFs and images. */
@@ -288,8 +291,8 @@ export class HandoffService {
     if (this.destinationSession(chatId, destination).since) return 'incremental';
     const chosen = this.repo.setting<HandoffStrategy | null>('handoff.strategy', null);
     if (chosen || !this.deps.archive) return chosen || 'maximum';
-    const length = this.repo.chat(chatId).messages.reduce((sum, m) => sum + m.content.length, 0);
-    return length / 4 > this.repo.setting<number>('handoff.budgetTokens', DEFAULT_HANDOFF_BUDGET) ? (this.deps.notebook ? 'notebook' : 'smart') : 'maximum';
+    const tokens = this.repo.chat(chatId).messages.reduce((sum, m) => sum + estimateTokens(m.content), 0);
+    return tokens > this.repo.setting<number>('handoff.budgetTokens', DEFAULT_HANDOFF_BUDGET) ? (this.deps.notebook ? 'notebook' : 'smart') : 'maximum';
   }
 
   private async capture(
@@ -794,6 +797,7 @@ export class HandoffService {
       strategy,
       suggested: this.suggestedStrategy(chatId, destination),
       omitted,
+      memory: this.deps.memory?.(chatId, workspaceId, destination) || null,
       incremental: Boolean(checkpoint.destination.since),
       blocked,
       busy: busy && !info.blocked && destination !== source ? busy : null,
@@ -854,7 +858,7 @@ export class HandoffService {
       incremental: p.incremental,
       resumed: Boolean(p.checkpoint.destination.resumeNativeSessionId),
       strategy: p.strategy,
-      estimateTokens: Math.ceil(text.length / 4),
+      estimateTokens: estimateTokens(text),
       status: 'pending',
     };
     const details = {

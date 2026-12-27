@@ -9,7 +9,7 @@ import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phon
 import { createSocket } from 'node:dgram';
 import { addressBook, answerTo, question } from '../../src/shared/phoneFind';
 import { reachOf, type WindowsNetwork } from '../../src/main/phone/network';
-import { ownAddresses } from '../../src/main/phone/pipes';
+import { NearDoor, ownAddresses } from '../../src/main/phone/pipes';
 import { PhoneService } from '../../src/main/phone/phoneService';
 
 let folder = '';
@@ -264,13 +264,18 @@ const askAt = (port: number, bytes: Uint8Array) =>
     socket.send(bytes, port, '127.0.0.1');
   });
 
-test('a phone that lost the computer asks for it, and only its own computer answers', async () => {
+test('a phone that lost the computer asks for it, and only its own computer answers', async (t) => {
   const c = await computer();
+  // Also when a check fails: an open service would keep the whole run from ending.
+  t.after(() => c.service.close());
   const p = await paired(c);
+  t.after(() => p.link.close());
   const { key, near } = p.link.known;
   const port = Number(near[0].split(':').at(-1));
   const mine = question(fromBase64url(key));
-  const answer = await askAt(port, mine.bytes);
+  // A busy computer may take longer for the first one, and a phone asks more than once too.
+  let answer: Uint8Array | null = null;
+  for (let i = 0; i < 10 && !answer; i++) answer = await askAt(port, mine.bytes);
   assert.ok(answer && mine.isAnswer(answer));
   assert.ok(!question(fromBase64url(key)).isAnswer(answer), 'an answer fits one question');
   assert.equal(await askAt(port, question(newKeys().public).bytes), null, 'another computer is meant');
@@ -287,4 +292,21 @@ test('a phone that lost the computer asks for it, and only its own computer answ
   assert.equal(await askAt(port, mine.bytes), null, 'off is silent');
   assert.equal(answerTo(new Uint8Array(3), newKeys().public), null);
   assert.deepEqual(addressBook(['b', 'c'], ['a', 'b']), ['b', 'c', 'a']);
+});
+
+test('where searching phones cannot be heard, Milo keeps a port that phones know and passes over any other', async (t) => {
+  const taken = createSocket('udp4');
+  t.after(() => taken.close());
+  await new Promise<void>((r) => taken.bind(0, r));
+  const { port } = taken.address();
+  const door = new NearDoor(() => {});
+  t.after(() => door.close());
+  await door.open(port);
+  assert.equal(door.port, port, 'phones have this address');
+  const other = new NearDoor(() => {}, () => newKeys().public);
+  t.after(() => other.close());
+  // The port is in use, so it takes one that is free for both.
+  await other.open(port);
+  assert.notEqual(other.port, port);
+  assert.ok((other as unknown as { finder: unknown }).finder);
 });

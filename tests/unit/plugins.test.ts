@@ -150,8 +150,13 @@ test('stdio fixture: discovery, read-only calls, confirmation for others, tool e
 
     // Cancellation reaches the server and is recorded.
     const slow = s.service.call(p.id, 'slow', { ms: 20000 });
-    await new Promise((r) => setTimeout(r, 1500));
-    assert.equal(s.service.cancel(p.id), true);
+    // As soon as the call has really started, however busy the computer is.
+    let cancelled = false;
+    for (let i = 0; i < 100 && !cancelled; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      cancelled = s.service.cancel(p.id);
+    }
+    assert.equal(cancelled, true);
     await assert.rejects(slow, /cancelled/);
     const calls = s.service.calls({ pluginId: p.id });
     assert.equal(calls[0].status, 'cancelled');

@@ -1,0 +1,119 @@
+# Decisions and wishes
+
+What the owner decided, in the order of topics. A newer decision replaces an older one. "Chosen by an agent" means that
+nobody asked the owner or they did not answer: keep it easy to change, and do not present it as their wish.
+
+## How the owner wants to work
+
+- They give short, informal messages, often dictated, with several wishes in one, and screenshots. Read the likely meaning,
+  start, and say which reading you chose. Ask only when the answer changes the result.
+- Work goes on without being asked: through the night, and again as soon as a usage limit resets.
+- They test by hand, on their own PC. They want **one installer with everything in it**, and to hear of it **once**, not of
+  each finished part. When you hand over an installer, say where it is, how to open Milo, and what to try.
+- When they are stuck, look at it on their PC, if you have access, instead of sending a list of steps.
+- Tell them plainly what is done, what is not, and what was only tested with stand-ins. "Installer built" is not "installed".
+- They want status in simple words, without internal names.
+- Discuss large new ideas first, unless they say to build. "Go ahead" covers the whole request.
+
+## Git and GitHub
+
+- **Commits are in the owner's name only.** No AI co-author, no "Generated with", no session links, in commits or pull
+  requests. This is permanent. See AGENTS.md.
+- Commit and push each meaningful, tested step, so that progress shows on GitHub. Normal merge commits only, **never
+  squash**, because every commit should count. No force-push and no rewritten history without an explicit yes.
+- A finished version goes into `main` after its Windows check, without asking again and without waiting for their own test.
+- The repository is public with its full history, by the owner's choice. Treat every branch and pull request as public.
+- Installers are published as GitHub releases only when the owner says so. a.8 and a.19 are published.
+- Work only in the one main project folder on the PC. Never make another copy of it there.
+
+## What Milo is and stays
+
+- An installed Windows desktop app. It stays on Electron and TypeScript. A move to Rust was considered and not done:
+  most of the memory is the browser engine, which would stay.
+- Native ability first: use the agents' own official programs and sign-ins, unmodified, and show what they can really do.
+- No false "connected" or "ready". No placeholder controls. No made-up progress or percentages.
+- An account is never switched automatically. The user may choose another one at any time. No paid use without a yes. API
+  keys are never asked for in a chat.
+- Milo must work with **every new version** of an agent, without waiting for a new Milo.
+- People without Jev must be able to use everything.
+
+## Usage
+
+- **The best possible result for the least usage.** Not the best quality at any cost, and not a poor product either.
+- Costly models and very high thinking levels are allowed, but judiciously: where a little extra clearly shows in the final
+  result. High-level ordinary models are the normal choice for hard work.
+- Free models are to be put to good use. All of OpenCode's free models stay available. More free and local sources are welcome.
+- Models get a small test, scores, and are chosen from the scores.
+- Handoffs should cost little: a notebook that the next agent reads, instead of the whole old chat.
+
+## Milo mode
+
+- Order: choose **Discuss first** or **Quick**, then set the project up in one popup, then describe the project.
+- In Discuss first Milo must really talk first: questions, answers, changes, until the idea is concrete. Then the plan, with
+  the skills it wants to use. Nothing is built before the user approves it.
+- After that, as few interruptions as possible. The user is needed at the finished prototype, unless something truly needs them.
+- The primary agent is chosen dynamically (by Jev, or by Milo's rules) and can be asked about status and changes at any time.
+- Every signed-in account is in the list to choose from. A used-up account does not make Milo take a second account of the
+  same service by itself.
+- Several agents at once on independent parts. Milo's own tools (browser, Git, terminal) are used by default. Sign-ins a
+  project needs are asked for in Milo's browser while the rest goes on.
+- The user sees at every moment who works on what and why, with times, in plain words, at the side. They can guide, pause,
+  take over and change the model.
+- A finished project ends with a summary: what is done, what is open, what could come next as things to tick, and how to try it.
+- Work after a failed test is called **repairing**. Building, repairing and polishing are kept apart. No row of stages at the bottom.
+- "Finished" may be said only when nothing is known to be missing. Documents the user gave must be read as a whole.
+
+## Several agents in a conversation
+
+- Called with **@** in the normal message box, then a popup for account, model and thinking level, then the task. No separate
+  window for it.
+- They stand side by side as cards and behave like windows on a desktop: zoom in, swap, resize, arrange, put aside.
+
+## Look
+
+- Google's Material You as the direction: round, calm, lively buttons, short movements. Approved: the pixel landscape
+  ("Landscape" of the four mockups), pixel Milo, and one soft moonlight over the whole app ("don't overdo it").
+- **No rainbow or many-coloured effects.** One calm palette from the theme's colour. Only the agents' logos keep their colours.
+- Calm shapes behind agent logos, never spiky ones.
+- Flat, quiet background by default. The landscape is subtle by default and can be off or full.
+- No visible scroll bars. No clutter: a click opens a page or popup with the details.
+- Nothing may overlap, be cut off or stick out, at **any** window size, zoom, font or arrangement of panels. The owner reports
+  such faults often and dislikes them most. Every new screen goes into the layout check.
+- Milo the dinosaur reacts in many ways, never the same each time. He is smaller on the home page, but still its star.
+- Popups never cover controls. Tooltips are Milo's own.
+- In the sidebar the top buttons stay, and only the list of chats scrolls.
+- Enter sends, Shift+Enter makes a new line, in every message box.
+- Comic Sans MS is used from the user's Windows and never shipped. Comic Relief takes its place where it is missing.
+- Choosing an agent in the model window must not pick a model. Accounts are easy to see there. Plan usage has its own ring
+  beside the one for the context.
+
+## Memory
+
+- Milo keeps general memory about the user, memory for each project, context across projects, and one main notebook above
+  them, updated after each run, with the unimportant tidied out.
+- Sharing between projects is **on by default** (the owner's wish, kept after a reviewer suggested off). "Off" and "clear" must
+  really work.
+- Lines about the user, and lasting rules, need the user's yes.
+
+## Phone
+
+- The phone works only through the computer. Same look as the desktop app. It must also connect on different networks.
+- It must be easy to connect and find the computer again after a change of network, and update itself from GitHub.
+- Publishing a phone version is a button the owner presses.
+
+## Chosen by agents, not confirmed by the owner
+
+| Topic | Choice |
+| --- | --- |
+| Milo mode | 15% of a week per service, two last-resort turns, one polish round, 3 agents at once; npm installs off |
+| Chat and Work | up to 4 agents called with @; "@Codex-2" for a second one; no freely overlapping windows |
+| Skills | a yes for each new skill, at least 100 installs or 50 stars, grade B or better, 2 per step, 3 per conversation, online scripts off, no search in Quick or Chat |
+| Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user; pinned lines at most 8,000 characters for a project and 4,000 in the main notebook; deleting a conversation keeps its memory lines unless the box is ticked |
+| GitHub | uses Git's own sign-in or a token; new repositories private; files that look private stop a push |
+| Home widgets | none until added; they stand on the first screen of a conversation |
+| Voice | on the PC, English, one download of 661 MB |
+| Free services | added Z.ai and Kilo; left out Mistral, Cerebras, Hugging Face, Together, DeepSeek, SambaNova, Cohere, AMD and OVHcloud, because no lasting or clear free use was found |
+| Background | closing the window keeps Milo running; notifications on; up to 10 waiting messages |
+| Conversation list | starts on "All" each time; pinned chats follow the filter |
+| New projects | a `Milo Projects` folder in Documents, or the last place used |
+| Phone | Capacitor instead of React Native, because it reuses the desktop's own screens |

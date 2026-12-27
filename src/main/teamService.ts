@@ -7,11 +7,10 @@ import type { AttachmentService } from './attachments';
 import { HandoffService } from './handoffService';
 import { costOf, newest } from './autoRouter';
 import { addCopy, changesIn, closeCopy, diffOf, openCopy, renewCopy } from './teamCopy';
-import { AUTO_RUNTIMES, autoLabel, type AutoRuntime } from '../shared/auto';
 import type { CliRoute } from '../shared/runtimes';
-import { TEAM_MOST, type TeamAgent, type TeamHelper, type TeamTask, type TeamView } from '../shared/team';
+import { TEAM_MOST, TEAM_RUNTIMES, teamLabel, type TeamAgent, type TeamHelper, type TeamRuntime, type TeamTask, type TeamView } from '../shared/team';
 
-type Stored = TeamHelper & { route: CliRoute; model: string; /** Its copy of the project. */ place: string | null; /** The main agent does not know its latest answer yet. */ untold: boolean };
+type Stored = TeamHelper & { route: CliRoute; model: string; effort?: string | null; /** Its copy of the project. */ place: string | null; /** The main agent does not know its latest answer yet. */ untold: boolean };
 type Working = { parent: string; doing: string; before: string[]; guide: string; stopped: boolean };
 type Given = Awaited<ReturnType<AttachmentService['forAgent']>>;
 type Remind = ReturnType<HandoffService['remind']>;
@@ -19,6 +18,8 @@ type Remind = ReturnType<HandoffService['remind']>;
 const KEPT = 20;
 /** So much of an answer goes to the main agent; the whole of it stands in the conversation. */
 const TOLD = 8000;
+/** So much of an unfinished answer is shown while it is written. */
+const SHOWN = 30_000;
 
 /**
  * Several agents at once in one conversation. Each has a conversation of its own, linked to the main one and kept out
@@ -36,7 +37,7 @@ export class TeamService {
       projects: Pick<ConversationProjects, 'get' | 'set'>;
       modeOf: (chatId: string) => 'chat' | 'work';
       /** What was said in the conversation so far, short. Null for a new one. */
-      context: (chatId: string, helper: string, runtime: AutoRuntime, mode: 'chat' | 'work') => Promise<string | null>;
+      context: (chatId: string, helper: string, runtime: TeamRuntime, mode: 'chat' | 'work') => Promise<string | null>;
       /** Where the copies of projects live. */
       places: string;
       /** Files of the user's message, described for one agent. */
@@ -94,26 +95,28 @@ export class TeamService {
   view(chatId: string): TeamView {
     const helpers = this.read(chatId);
     return {
-      helpers: helpers.map(({ route: _route, model: _model, place: _place, untold: _untold, ...h }) => h),
+      helpers: helpers.map(({ route: _route, model: _model, effort: _effort, place: _place, untold: _untold, ...h }) => h),
       live: helpers.flatMap((h) => {
         const working = this.live.get(h.id);
         if (!working) return [];
         const at = this.deps.projects.get(h.id);
-        const doing = nowDoing(this.deps.agents.live(h.id)?.doing, at.kind === 'folder' ? at.path : null);
+        const now = this.deps.agents.live(h.id);
+        const doing = nowDoing(now?.doing, at.kind === 'folder' ? at.path : null);
         if (doing && doing !== working.doing) {
           if (working.doing) working.before = [working.doing, ...working.before].slice(0, 4);
           working.doing = doing;
         }
-        return [{ id: h.id, doing: working.doing, before: working.before, contextPercent: this.repo.setting<number | null>(`auto.context/${h.id}`, null) }];
+        return [{ id: h.id, doing: working.doing, text: (now?.text || '').slice(-SHOWN), before: working.before, contextPercent: this.repo.setting<number | null>(`auto.context/${h.id}`, null) }];
       }),
     };
   }
 
-  async agents(chatId: string, runtimes: readonly AutoRuntime[] = AUTO_RUNTIMES): Promise<TeamAgent[]> {
+  async agents(chatId: string, runtimes: readonly TeamRuntime[] = TEAM_RUNTIMES): Promise<TeamAgent[]> {
     const { agents } = this.deps;
-    const found = AUTO_RUNTIMES.filter((r) => runtimes.includes(r)).flatMap((runtime) => agents.namedAccounts(runtime).map((a) => ({ runtime, ...a })));
+    const found = TEAM_RUNTIMES.filter((r) => runtimes.includes(r)).flatMap((runtime) => agents.namedAccounts(runtime).map((a) => ({ runtime, ...a })));
     return Promise.all(found.map(async ({ runtime, route, name }): Promise<TeamAgent> => {
-      const out = { runtime, route, name: name && name !== autoLabel[runtime] && route !== 'subscription' ? `${autoLabel[runtime]} (${name})` : autoLabel[runtime], models: [], usual: '' };
+      const out = { runtime, route, account: name, name: name && name !== teamLabel[runtime] && route !== 'subscription' ? `${teamLabel[runtime]} (${name})` : teamLabel[runtime], models: [], usual: '' };
+      if (runtime === 'cursor' && this.deps.modeOf(chatId) === 'work') return { ...out, ready: false, reason: 'It only reads and answers, so it is there in Chat mode.' };
       try {
         const status = await agents.status(runtime, false, route);
         if (!status.account.signedIn || status.account.expired) return { ...out, ready: false, reason: 'Not signed in.' };
@@ -121,11 +124,11 @@ export class TeamService {
         if (runtime === 'opencode' && this.deps.projects.get(chatId).kind !== 'folder') return { ...out, ready: false, reason: 'OpenCode needs a project folder.' };
         const list = await agents.models(runtime, route, chatId);
         const offered = runtime === 'codex' ? newest(list) : list;
-        const models = offered.map((m) => ({ id: m.id, name: m.name, efforts: m.efforts, cost: costOf(runtime, m) }));
+        const models = offered.map((m) => ({ id: m.id, name: m.name, efforts: m.efforts, cost: runtime === 'cursor' ? null : costOf(runtime, m) }));
         if (!models.length) return { ...out, ready: false, reason: 'It offers no models right now.' };
         // What the user works with here; otherwise a sensible one at a moderate price.
         const own = this.repo.setting<{ model?: string } | null>(`cliRuntime.choice/${chatId}/${runtime}`, null)?.model;
-        const usual = models.find((m) => m.id === own) || models.find((m) => m.cost === 2) || [...models].sort((a, b) => a.cost - b.cost)[0];
+        const usual = models.find((m) => m.id === own) || models.find((m) => m.cost === 2) || (runtime === 'cursor' && models[0]) || [...models].sort((a, b) => (a.cost ?? 2) - (b.cost ?? 2))[0];
         return { ...out, ready: true, reason: '', models, usual: usual.id };
       } catch (e) {
         return { ...out, ready: false, reason: (e as Error).message.split('\n')[0].slice(0, 200) };
@@ -148,15 +151,15 @@ export class TeamService {
     // Everything is checked before the first one starts.
     const chosen = tasks.map((t) => {
       const agent = offered.find((a) => a.runtime === t.runtime && (t.route ? a.route === t.route : a.ready)) || offered.find((a) => a.runtime === t.runtime);
-      if (!agent?.ready) throw Error(`${autoLabel[t.runtime]} cannot start: ${agent?.reason || 'it is not set up.'}`);
+      if (!agent?.ready) throw Error(`${teamLabel[t.runtime]} cannot start: ${agent?.reason || 'it is not set up.'}`);
       const model = agent.models.find((m) => m.id === (t.model || agent.usual));
       if (!model) throw Error(`${agent.name} does not offer this model right now.`);
-      return { ...t, agent, model, effort: t.effort && model.efforts.includes(t.effort) ? t.effort : null };
+      return { ...t, t, agent, model, effort: t.effort && model.efforts.includes(t.effort) ? t.effort : null };
     });
     // Before anything is saved: a file that cannot be used stops the message, not half of the agents.
-    const given = new Map<AutoRuntime, Given>();
+    const given = new Map<TeamRuntime, Given>();
     if (attachments.length && this.deps.attachments)
-      for (const runtime of new Set(chosen.map((c) => c.runtime))) given.set(runtime, await this.deps.attachments.forAgent(chatId, attachments, { reads: true, sees: runtime !== 'opencode' }));
+      for (const runtime of new Set(chosen.map((c) => c.runtime))) given.set(runtime, await this.deps.attachments.forAgent(chatId, attachments, { reads: runtime !== 'cursor', sees: runtime !== 'opencode' && runtime !== 'cursor' }));
     const said = message.trim() || chosen.map((c) => `**${c.agent.name}:** ${c.text}`).join('\n\n');
     const sent = this.repo.addRuntimeMessage(chatId, 'user', said, { runtime: 'milo:team' });
     const [any] = given.values();
@@ -165,7 +168,9 @@ export class TeamService {
     // "@Codex now also …": the one that is known here goes on, with everything it knows.
     const again: { h: Stored; text: string }[] = [];
     const fresh = chosen.filter((c) => {
-      const h = c.route || c.model.id !== c.agent.usual || c.effort ? null : before.findLast((x) => x.runtime === c.runtime && x.mode === mode && ['done', 'stopped'].includes(x.status) && !again.some((a) => a.h.id === x.id));
+      // Another account, model or thinking level than it had is somebody new.
+      const same = (x: Stored) => (c.route || c.t.model || c.effort ? x.route === c.agent.route && x.model === c.model.id && (x.effort || null) === c.effort : c.model.id === c.agent.usual);
+      const h = before.findLast((x) => x.runtime === c.runtime && x.mode === mode && same(x) && ['done', 'stopped'].includes(x.status) && !again.some((a) => a.h.id === x.id));
       if (h) again.push({ h, text: c.text });
       return !h;
     });
@@ -180,8 +185,8 @@ export class TeamService {
       this.repo.saveSetting(`chat.mode/${id}`, mode);
       this.repo.saveSetting(`cliRuntime.choice/${id}/${c.runtime}`, { model: c.model.id, ...(c.effort ? { effort: c.effort } : {}), route: c.agent.route });
       return {
-        id, runtime: c.runtime, route: c.agent.route, model: c.model.id, cost: c.model.cost,
-        who: `${c.agent.name} ${c.model.name}${c.effort ? ` (${c.effort})` : ''}`, task: c.text, mode, status: 'working', startedAt: new Date().toISOString(), endedAt: null,
+        id, runtime: c.runtime, route: c.agent.route, model: c.model.id, effort: c.effort, cost: c.model.cost,
+        who: `${c.agent.name} ${c.model.name}${c.effort ? ` (${c.effort})` : ''}`, task: c.text, mode, round: sent.id, status: 'working', startedAt: new Date().toISOString(), endedAt: null,
         text: '', problem: '', refused: [], files: [], removed: [], addedAt: null, conflicts: [], untold: false,
         // OpenCode keeps one program per folder, so it never sits in the user's own.
         place: mode === 'work' || c.runtime === 'opencode' ? path.join(this.deps.places, id) : null,
@@ -192,6 +197,7 @@ export class TeamService {
     this.save(chatId, [...before.filter((h) => !spare.includes(h)), ...added]);
     for (const h of spare) void this.clear(h).catch(() => {});
     for (const h of added) void this.first(chatId, h, added, given.get(h.runtime));
+    for (const { h } of again) this.change(chatId, h.id, { round: sent.id });
     for (const { h, text } of again) await this.next(chatId, h, text, given.get(h.runtime));
     return this.view(chatId);
   }
@@ -266,7 +272,7 @@ export class TeamService {
     this.change(parent, id, { ...change, endedAt: new Date().toISOString(), untold: Boolean(change.text) });
     const h = this.need(parent, id);
     // Its answer stands in the main conversation, where everyone reads it.
-    if (h.text) this.repo.addRuntimeMessage(parent, 'assistant', h.text, { runtime: h.runtime, modelId: h.who.replace(`${autoLabel[h.runtime]} `, '') });
+    if (h.text) this.repo.addRuntimeMessage(parent, 'assistant', h.text, { runtime: h.runtime, modelId: h.who.replace(`${teamLabel[h.runtime]} `, '') });
     if (h.status === 'done') this.deps.news?.(parent, `${h.who} is done`, h.files.length ? `${h.files.length} changed file${h.files.length === 1 ? '' : 's'} to look at` : h.task);
     if (h.status === 'failed') this.deps.news?.(parent, `${h.who} did not finish`, h.problem);
   }

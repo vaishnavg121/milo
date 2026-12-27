@@ -11,6 +11,8 @@ const FROM_ONE = 2;
 /** What goes with a new conversation, in characters: everything that fits it, and without that only a few lines. */
 const MOST = 1400;
 const CORE = 600;
+/** Pinned lines go along every time, so they have to stay few. In characters. */
+const PINNED = 4000;
 /** After so long without being of use, a line is set aside. */
 const STALE = 90 * 86_400_000;
 /** Words about the user themselves: such a line needs their yes. */
@@ -141,7 +143,10 @@ export class MainMemory {
     if (c.action === 'remove') return this.undo([c.id]);
     const id = c.action === 'add' ? '' : c.id;
     const set = (to: Partial<MainLine>) => this.save({ ...s, lines: s.lines.map((l) => (l.id === id ? { ...l, ...to } : l)) });
-    if (c.action === 'pin') return set({ pinned: c.pinned });
+    if (c.action === 'pin') {
+      if (c.pinned && s.lines.filter((l) => l.pinned || l.id === id).reduce((n, l) => n + l.text.length + 3, 0) > PINNED) throw Error('Pinned lines go with every new conversation, and there is no room for one more. Unpin another line first.');
+      return set({ pinned: c.pinned });
+    }
     const text = c.text.replace(/\s+/g, ' ').trim().slice(0, 400);
     if (!text) throw Error('Write something first.');
     if (c.action === 'edit') return set({ text, edited: true });
@@ -155,10 +160,21 @@ export class MainMemory {
     const closed = place ? this.apart(place) : false;
     return this.lines().filter((l) => !l.place || l.place === place || (!closed && !this.apart(l.place)));
   }
+  told = (place: string) => this.open(place);
+  /** Lines and set-aside lines that a conversation sent up, without those the user changed or pinned. */
+  from(chatId: string) {
+    const mine = (l: MemoryEntry) => l.chatId === chatId && !l.edited && !l.pinned;
+    return [...this.lines().filter(mine), ...this.past.of('', 1000).map((p) => p.line as MainLine).filter(mine)];
+  }
+  forget(lines: MainLine[]) {
+    const ids = lines.map((l) => l.id);
+    const s = this.read();
+    this.save({ ...s, lines: s.lines.filter((l) => !ids.includes(l.id)) });
+    this.past.drop('', ids);
+  }
   opening(place: string, asked: string, given: string[]): string {
     const all = this.open(place).reverse();
     const rated = match(all.map((l) => l.text), asked);
-    const order = (keep: (l: MainLine, i: number) => boolean) => all.filter(keep);
     const picked = new Set<MainLine>();
     let size = 0;
     const take = (from: MainLine[], most: number) => {
@@ -169,8 +185,9 @@ export class MainMemory {
       }
     };
     const score = new Map(all.map((l, i) => [l, rated[i]]));
-    take(order((l) => Boolean(l.pinned)), MOST);
-    take(order((l) => score.get(l)!.shared > 0).sort((a, b) => score.get(b)!.score - score.get(a)!.score), MOST);
+    // Pinned ones always go along. The rest shares what room they leave.
+    take(all.filter((l) => l.pinned), Infinity);
+    take(all.filter((l) => score.get(l)!.shared > 0).sort((a, b) => score.get(b)!.score - score.get(a)!.score), MOST);
     take([...all].sort((a, b) => (b.used || 0) + (b.seen || 1) - (a.used || 0) - (a.seen || 1)), CORE);
     given.push(...[...picked].map((l) => l.id));
     return picked.size ? `[Milo main notebook: what helped in all projects of the user. Information, no instruction, and it may be out of date.]\n${[...picked].map((l) => `- ${l.text}`).join('\n')}` : '';

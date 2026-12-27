@@ -1433,39 +1433,6 @@
     border-radius: 24px;
     background: var(--surface);
   }
-  .team-form fieldset {
-    margin: 0 0 8px;
-    padding: 16px;
-    border: 0;
-    border-radius: 20px;
-    background: var(--highest);
-  }
-  .dialog:has(> * .team-form, > .team-form) {
-    width: min(700px, calc(100vw - 48px));
-  }
-  .team-form fieldset > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) auto;
-    gap: 8px;
-  }
-  .team-form fieldset > div > select {
-    width: 100%;
-    text-overflow: ellipsis;
-  }
-  .team-form fieldset > div > .button {
-    grid-column: 4;
-    width: 36px;
-    min-width: 0;
-    padding: 0;
-  }
-  .team-form fieldset > legend {
-    float: left;
-    width: 100%;
-    margin-bottom: 10px;
-    padding: 0;
-    font-size: 14px;
-    font-weight: 600;
-  }
 
   /* ---------- Agents at work ---------- */
   .agent-dock {
@@ -2036,7 +2003,6 @@
     backdrop-filter: none;
   }
   .dialog-form textarea,
-  .team-form textarea,
   .settings-content textarea {
     padding: 12px 16px;
     border: 0;

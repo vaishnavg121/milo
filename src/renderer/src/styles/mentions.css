@@ -1,0 +1,597 @@
+/* Calling agents with "@" in the message box, and several of them side by side. */
+:is(#root, body) {
+  /* ---------- The list and the choice of a model ---------- */
+  .mention-list,
+  .mention-chooser {
+    overflow: auto;
+    animation: rise 180ms var(--out);
+  }
+  .mention-list [role='option'] {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    color: var(--text);
+    text-align: left;
+  }
+  .mention-list [role='option'] > span:last-child {
+    display: grid;
+    min-width: 0;
+  }
+  .mention-list :is(strong, small) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mention-list strong {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .mention-list small {
+    color: var(--secondary);
+    font-size: 12.5px;
+  }
+  .mention-list [aria-selected='true'] {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+  }
+  .mention-list [aria-selected='true'] small {
+    color: inherit;
+  }
+
+  .mention-chooser {
+    padding: 14px;
+  }
+  .mention-chooser > .quick-picker {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    background: none;
+    box-shadow: none;
+  }
+  .mention-chooser header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0;
+    font-size: 15px;
+  }
+  /* The list scrolls, so it would cut a ring drawn around its rows. */
+  .mention-chooser [role='option']:focus-visible {
+    outline-offset: -3px;
+  }
+  .mention-chooser p {
+    margin: 0;
+    color: var(--secondary);
+    font-size: 13px;
+  }
+  .mention-accounts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .mention-accounts > button {
+    min-height: 32px;
+    max-width: 100%;
+    padding: 4px 14px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 16px;
+    background: var(--highest);
+    color: var(--secondary);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mention-accounts > [aria-pressed='true'] {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    font-weight: 600;
+  }
+  .mention-models {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    max-height: min(230px, 32vh);
+    overflow: auto;
+  }
+  .mention-models > button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 38px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+    color: var(--text);
+    font-size: 13.5px;
+    text-align: left;
+  }
+  .mention-models > button > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .mention-models small {
+    flex: none;
+    color: var(--secondary);
+    font-size: 12px;
+  }
+  .mention-models > button:hover {
+    background: color-mix(in srgb, var(--highest) 55%, transparent);
+  }
+  .mention-models > [aria-selected='true'] {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    font-weight: 600;
+  }
+  .mention-models > [aria-selected='true'] small {
+    color: inherit;
+  }
+  .mention-chooser footer {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  /* ---------- In the message box ---------- */
+  .mention-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    min-width: 0;
+    padding: 4px 4px 8px;
+  }
+  .mention-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+  }
+  .mention-chip {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    border-radius: 18px;
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    animation: pop 260ms var(--bounce);
+  }
+  .mention-chip > button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    min-height: 34px;
+    padding: 4px 6px 4px 5px;
+    border: 0;
+    border-radius: 18px;
+    background: none;
+    color: inherit;
+    font-size: 13px;
+  }
+  .mention-chip > button:last-child {
+    flex: none;
+    padding: 4px 10px 4px 4px;
+  }
+  .mention-chip svg {
+    flex: none;
+  }
+  .mention-chip strong {
+    flex: none;
+    font-weight: 600;
+  }
+  .mention-chip small {
+    overflow: hidden;
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mention-chip.is-away {
+    background: var(--highest);
+    color: var(--danger);
+  }
+  .mention-bar > small {
+    flex: 1 1 150px;
+    min-width: 0;
+    color: var(--secondary);
+    font-size: 12.5px;
+  }
+  .mention-bar > .button {
+    flex: none;
+    min-height: 34px;
+    padding: 6px 16px;
+    font-size: 13px;
+  }
+
+  /* ---------- Side by side ---------- */
+  .team-switch {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 4px 24px 10px;
+    color: var(--secondary);
+    font-size: 12.5px;
+  }
+  .team-switch > div {
+    display: flex;
+    padding: 3px;
+    border-radius: 19px;
+    background: var(--hollow);
+    box-shadow: var(--hollow-part);
+  }
+  .team-switch button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 32px;
+    padding: 4px 14px;
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    color: var(--secondary);
+    font-size: 13px;
+  }
+  .team-switch [aria-pressed='true'] {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    font-weight: 600;
+  }
+  .team-switch > button {
+    background: var(--highest);
+  }
+  .team-switch > .is-asking {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    font-weight: 600;
+  }
+  .team-scope.is-split .history-frame {
+    display: none;
+  }
+  .team-scope.is-split .conversation-agent {
+    flex: none;
+    height: auto;
+    min-height: 0;
+    /* Room for the ring around the message box. */
+    padding-top: 4px;
+  }
+  .team-split {
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(230px, 1fr);
+    gap: 14px;
+    min-width: 0;
+    min-height: 0;
+    padding: 4px 24px 14px;
+    overflow: auto;
+  }
+  .team-shapes {
+    margin-left: auto;
+  }
+  .team-shapes > button {
+    padding: 4px 11px;
+  }
+  .team-shapes > button:disabled {
+    opacity: 0.4;
+  }
+  /* ---------- Those put aside, and all of them while one fills the desk ---------- */
+  .team-tabs {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 24px 10px;
+    overflow: auto hidden;
+  }
+  .team-tabs > span {
+    flex: none;
+    color: var(--secondary);
+    font-size: 12.5px;
+  }
+  .team-tabs > button {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 190px;
+    min-height: 38px;
+    padding: 4px 14px 4px 8px;
+    border: 0;
+    border-radius: 19px;
+    background: var(--surface);
+    box-shadow: var(--raised-part);
+    color: var(--secondary);
+    font-size: 13px;
+  }
+  .team-tabs > button > strong {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .team-tabs > button > small {
+    flex: none;
+    font-size: 12px;
+  }
+  .team-tabs > button:hover {
+    color: var(--text);
+  }
+  .team-tabs > [aria-pressed='true'] {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+  }
+  .team-tabs > .is-asking:not([aria-pressed='true']) {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+  }
+  .team-tabs > .button {
+    flex: none;
+    min-width: 0;
+    margin-left: auto;
+    padding: 4px 14px;
+    background: none;
+    box-shadow: none;
+  }
+  /* ---------- Between two panes ---------- */
+  .team-divider {
+    display: grid;
+    z-index: 1;
+  }
+  .team-divider.is-columns {
+    justify-self: end;
+    width: 14px;
+    margin-right: -14px;
+  }
+  .team-divider.is-rows {
+    align-self: end;
+    height: 14px;
+    margin-bottom: -14px;
+  }
+  .team-divider > .resize-handle,
+  .team-divider > .resize-handle:is(:hover, :focus-visible) {
+    display: grid;
+    place-items: center;
+    background: none;
+  }
+  .team-divider > .resize-handle::after {
+    width: 4px;
+    height: 44px;
+    max-height: 60%;
+    border-radius: 2px;
+    background: var(--border-strong);
+    content: '';
+    transition: background 160ms var(--out);
+  }
+  .team-divider.is-rows > .resize-handle::after {
+    width: 44px;
+    height: 4px;
+  }
+  .team-divider > .resize-handle:is(:hover, :focus-visible)::after {
+    background: var(--accent);
+  }
+  .team-pane {
+    container: team-pane / size;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 14px;
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--raised-part);
+    animation: pop 320ms var(--bounce);
+  }
+  .team-pane[hidden] {
+    display: none;
+  }
+  .team-pane.is-dragged {
+    z-index: 3;
+    box-shadow: 0 18px 44px color-mix(in srgb, var(--shadow-color) 45%, transparent);
+    pointer-events: none;
+  }
+  .team-pane.is-target {
+    outline: 2px dashed var(--accent);
+    outline-offset: 3px;
+  }
+  .team-split.is-moving {
+    cursor: grabbing;
+    user-select: none;
+  }
+  .team-pane > header.is-movable {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  .team-split.is-free {
+    position: relative;
+    z-index: 5;
+    overflow: visible;
+  }
+  .team-split.is-moving header {
+    cursor: grabbing;
+  }
+  /* One line of text stays readable, however wide the window is. */
+  .is-zoomed .team-pane-body {
+    padding: 20px max(24px, calc(50% - 400px));
+    font-size: 14.5px;
+  }
+  .team-pane > header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .team-pane > header > .work-tool-menu {
+    flex: none;
+  }
+  .team-pane > header > div:not(.work-tool-menu) {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+  .team-pane > header :is(strong, small),
+  .team-pane-task {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .team-pane > header strong {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .team-pane > header small {
+    color: var(--secondary);
+    font-size: 12px;
+  }
+  .team-pane > header .icon-button,
+  .team-pane .work-tool-menu > .button {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+  }
+  .team-pane .work-tool-menu > .button:not(:hover, [aria-expanded='true']) {
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .team-pane .work-tool-list {
+    width: max-content;
+    max-width: min(330px, calc(100vw - 16px));
+  }
+  .team-pane-task {
+    flex: none;
+    margin: 10px 2px 8px;
+    color: var(--secondary);
+    font-size: 13px;
+  }
+  .team-pane-body {
+    flex: 1;
+    min-height: 0;
+    padding: 12px 14px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    border-radius: 18px;
+    background: var(--hollow);
+    font-size: 13.5px;
+    user-select: text;
+  }
+  .team-pane-body > .markdown {
+    max-width: none;
+    font-size: inherit;
+  }
+  .team-pane-steps {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    color: var(--secondary);
+    font-size: 12.5px;
+    list-style: none;
+  }
+  .team-pane-steps > .is-now {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .markdown + .team-pane-steps {
+    margin-top: 12px;
+  }
+  .team-pane-matter {
+    margin: 10px 0 0;
+    color: var(--secondary);
+  }
+  .team-pane-matter:first-child {
+    margin-top: 0;
+  }
+  .team-pane-body details {
+    margin-top: 10px;
+    color: var(--secondary);
+    font-size: 12.5px;
+  }
+  .team-pane > footer {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .team-pane > footer > span {
+    display: inline-flex;
+    flex: 1000 1 110px;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--secondary);
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+  }
+  .team-pane > footer .button {
+    min-height: 34px;
+    padding: 6px 14px;
+    font-size: 13px;
+  }
+  .team-pane > footer .button-primary {
+    flex: 1 0 auto;
+  }
+  .team-pane > form {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .team-pane > form > input {
+    flex: 1;
+    min-width: 0;
+    min-height: 38px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 19px;
+    background: var(--hollow);
+    box-shadow: var(--hollow-part);
+    font-size: 13px;
+  }
+  .team-pane > form > button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .team-pane > form > button:disabled {
+    background: var(--highest);
+    color: var(--muted);
+  }
+  /* A low pane keeps its room for the answer. */
+  @container team-pane (max-height: 330px) {
+    .team-pane-task,
+    .team-pane > footer > span {
+      display: none;
+    }
+    .team-pane-body {
+      margin-top: 10px;
+      padding: 8px 12px;
+    }
+  }
+}

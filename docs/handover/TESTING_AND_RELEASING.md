@@ -1,0 +1,125 @@
+# Testing and releasing
+
+## Set up on Windows (the real target)
+
+You need Windows 11, Node 24.9 or newer and the pnpm version from `package.json`.
+
+```powershell
+pnpm.cmd install --frozen-lockfile
+pnpm.cmd exec install-electron --no
+pnpm.cmd dev          # run from source
+pnpm.cmd typecheck
+pnpm.cmd test         # unit tests (node:test, not vitest)
+pnpm.cmd build        # needed before desktop tests
+pnpm.cmd test:desktop # Playwright drives the real Electron app with throwaway profiles
+pnpm.cmd package      # installer and unpacked app in release\
+```
+
+One desktop file: `pnpm.cmd exec playwright test tests/desktop/team.spec.ts --trace off`. Name the file with `.spec`: a filter
+like `voice` also matches folder names and starts everything.
+
+## Rules on the owner's PC
+
+- Never close, replace or change the installed or running Milo. Never run an installer there without a yes.
+- Stop only programs that you started. Do not touch their agents, Ollama, network or firewall settings.
+- Desktop tests open windows and need the mouse and keyboard focus. Run them while the PC is not being used. Clipboard tests need
+  it unlocked.
+- Tests leave folders named `milo-…` in the temp folder. A full run needs a few GB. Delete only what your run made.
+- Use stand-in agents. Real accounts, plans and Jev need a yes for that run.
+- Leave the untracked files in the folder alone.
+
+## Set up in a Linux container
+
+Useful for most work, but it is not proof for Windows.
+
+- `pnpm install`, then build the terminal module once: `npx node-gyp rebuild` in `node_modules/node-pty`. If its headers cannot be
+  downloaded, add `--nodedir=<node install folder>`.
+- `pnpm build` always fails here (it checks the Windows terminal files). Use `npx electron-vite build`, or desktop tests run on an
+  old build.
+- Fonts: run `node scripts/bundle-fonts.mjs` and link `node_modules/electron/dist/resources/fonts` to `build/fonts`.
+- Tray icon: `node_modules/electron/dist/resources/milo.ico` must exist and really be a PNG here. Copy
+  `resources/brand/milo-32.png` to that name, or closing the window ends Milo.
+- Desktop tests: `ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a -s "-screen 0 1600x1100x24" npx playwright test <file> --trace off`. Runs
+  with `MILO_SHOTS` need `-screen 0 3200x2000x24`. If the window never opens, start Electron with `--no-sandbox` through a small
+  wrapper named `electron`, in a folder given as `ELECTRON_OVERRIDE_DIST_PATH`.
+- Phone tests: `pnpm --dir phone build` first, and `MILO_CHROMIUM=<path of chromium>`.
+- Known to fail on Linux without any change: about 19 unit tests (`antigravityTerminal`, `edgeCases0100`, `jev`, `plugins`,
+  `windowsSecrets`: they need PowerShell or Windows encryption), and desktop specs that need a real terminal, key storage or window
+  focus: agent, ambient, antigravity, browser-tabs, cli-runtimes, connections, daily, docking, fonts-0105, handoff, jev,
+  journeys:159, models:260, opencode-connect, picker-accounts, plugins-oauth, settings:23, setup, theme, typography, ux, workspace.
+  `agent-ui.spec.ts` fails about half the time. When unsure, compare with the untouched branch in a second worktree.
+
+## What the tests are
+
+| Folder | What |
+| --- | --- |
+| `tests/unit` | Services and rules, with real SQLite and stand-in agents |
+| `tests/desktop` | The built app, driven like a user |
+| `tests/packaged` | The packaged app; `playwright.packaged.config.ts` also runs files, skills and voice there |
+| `tests/development` | Older journeys against the dev server |
+| `tests/live` | Opt-in, with real programs or accounts; each needs its own `MILO_LIVE_…` variable |
+| `tests/support` | Stand-ins and helpers |
+| `relay/test` | The relay in Cloudflare's own runtime |
+
+- **Layout check.** `tests/desktop/layout-pass.spec.ts` with `tests/support/layoutCheck.ts` opens the screens in many sizes and lists
+  overlaps, cut-off and squeezed parts. **Every new screen or panel goes in there.** `MILO_LAYOUT_SHOTS=<folder>` keeps pictures.
+- **Clicks that many tests share:** `pickAgent`, `closePicker`, `setUpMilo` in `tests/support/choices.ts`; `openPage`, `chatAction` in
+  `tests/support/ui.ts`. Use them, because the screens move.
+- **Tests that end Milo** through the Close button must first set the preference `keepRunning` to false.
+- In Milo mode the line of steps always contains "Planning" and "Testing". Wait for `.auto-status.is-working` instead.
+- Never export `GIT_AUTHOR_*` in the shell that runs unit tests: two Git tests then fail.
+- Real programs without accounts: install the CLIs with npm and set `MILO_CODEX_BIN`, `MILO_CLAUDE_BIN`, `MILO_OPENCODE_BIN`. Then
+  `contextWire`, `openCodeTools`, `autoWire`, `autoOpenCode`, `autoTryout` and `agentVersions` in `tests/live` run them against a
+  stand-in AI service on this computer and cost nothing.
+- Real Milo mode run (owner's yes needed): `tests/live/autoMode.test.ts` with `MILO_LIVE_AUTO=1`, `MILO_LIVE_AUTO_CASES`
+  (`tools-free`, `tools-plans`, `semester`, `semester-free`), `MILO_LIVE_AUTO_MINUTES` and `MILO_LIVE_AUTO_BUDGET`.
+- Voice with the real model: `MILO_VOICE_MODEL` (its folder) and `MILO_VOICE_SOUND` (a 48 kHz WAV file).
+
+## Before every commit
+
+1. Type check, the unit tests that matter, and the desktop tests of the screens you changed.
+2. Update the handover (`tests/unit/handover.test.ts` checks the version and the code map).
+3. Look at the staged changes for keys, email addresses, folder paths and account names.
+4. Commit in the owner's name. Containers often commit under another name, so set author and committer in the same command, and
+   check with `git log -3 --format='%an | %cn | %b'` before you push. No AI trailers.
+5. After the push, check that the remote has the commit.
+
+GitHub sometimes adds a footer to pull request texts that are edited through a connected AI account. Send the text once and do not
+edit it without need.
+
+## Finish a version
+
+1. Everything for it is merged into the working branch. Raise the version in `package.json`, and write the changelog and handover.
+2. On Windows: type check, `pnpm --dir phone build`, build, the full unit tests, the desktop tests of what changed, then
+   `pnpm.cmd package` and `pnpm.cmd test:packaged` with `MILO_PACKAGED_EXE` set to `release\win-unpacked\Milo.exe`.
+3. The installer is `release\Milo-Setup-<version>-x64.exe`. Note its SHA-256. It is not signed.
+4. Merge the working branch into `main` with a normal merge commit.
+5. Tell the owner once: where the installer is, what is new, what to try, what is untested.
+
+Rerun only tests that failed. If `main` ever looks almost empty, stop: an outside sync tool wiped it once. Compare the number of
+files before you push.
+
+Faults that show only in the package: words in pictures (tesseract's `tesseract-core*.js` files without `-lstm` must stay in), PDF
+reading (pdfjs folder paths must end with `/`, also on Windows) and voice (the DLLs of `sherpa-onnx-win-x64`).
+
+## Publish Milo for Windows (only after the owner's yes)
+
+- Make a pre-release with the tag `v<version>` on the merge commit, and the asset with exactly the name
+  `Milo-Setup-<version>-x64.exe`. Milo's own update button looks for that name and for GitHub's checksum.
+- Upload it with `gh` on the owner's PC, where the installer is. Cloud containers were refused (403).
+- Download it again from the public page, compare the SHA-256, and check the text for personal details.
+- Change the version and the download link in `README.md`.
+- The update button exists since a.23. The first real update is from an installed a.23 or later to a newer published version. The
+  silent installer (`/S --updated --force-run`) has never run for real, so watch that one with the owner.
+
+## The phone app
+
+- The workflow **Phone app** builds `Milo-phone.apk` with each change to `phone/`, `src/renderer/src/` or `src/shared/`. The file hangs
+  on the run as an artifact and needs a GitHub sign-in to download.
+- Without the secret `MILO_PHONE_KEY` each build has a throwaway key, and the old app has to be removed before a new one goes on.
+- Publishing: run the workflow by hand on `main` with **Publish** ticked. The owner presses that. It makes a release
+  `phone-v0.1.<build>`.
+- Containers usually cannot build it (Google's Android downloads are blocked) and may not reach GitHub's artifact storage.
+- The relay is `relay/`, a Cloudflare Worker. Its address goes into Settings > Phone. `MILO_RELAY` in `phoneService.ts` is the built-in
+  one and is empty.
+- From 2027 Google checks developers of apps outside its store in all countries. A student option covers up to 50 devices.

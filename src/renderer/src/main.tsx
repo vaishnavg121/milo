@@ -24,6 +24,7 @@ import './styles/voice.css';
 import './styles/phone.css';
 import './styles/github.css';
 import './styles/widgets.css';
+import './styles/mentions.css';
 import './styles/moonlight.css';
 import './styles/fit.css';
 import { App } from './App';

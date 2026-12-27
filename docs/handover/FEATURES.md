@@ -1,0 +1,299 @@
+# Milo's features and how they work
+
+For each feature: what it does, the logic behind it, its limits, its main files, and what was never tried for real. Paths
+without a folder are in `src/main`. Milo mode, memory, notebook, skills and free models are described in more depth in
+[AUTO_MODE.md](../architecture/AUTO_MODE.md), the phone in [PHONE.md](../architecture/PHONE.md) and the look in
+[UI_REDESIGN.md](../architecture/UI_REDESIGN.md).
+
+Contents: [1 Foundation](#1-foundation) · [2 Agents](#2-agents-and-accounts) · [3 Conversations](#3-conversations) ·
+[4 Approvals](#4-approvals-and-safety-in-work-mode) · [5 Handoffs](#5-switching-agents-handoffs) ·
+[6 Side Chat](#6-side-chat) · [7 Several agents](#7-several-agents-with-) · [8 Milo mode](#8-milo-mode) ·
+[9 Memory](#9-memory-notebook-record-recipes) · [10 Skills](#10-skills) · [11 Free models](#11-free-and-local-models) ·
+[12 Files](#12-attached-files) · [13 Voice](#13-voice-typing) · [14 Projects](#14-projects) ·
+[15 Tools](#15-work-tools) · [16 Git and GitHub](#16-git-and-github) · [17 Plugins](#17-plugins-mcp) ·
+[18 Background](#18-running-in-the-background) · [19 Updates](#19-updates) · [20 Phone](#20-phone) ·
+[21 Look](#21-look-and-milo-the-dinosaur) · [22 Settings](#22-settings-home-and-the-rest) · [23 Jev](#23-jev)
+
+## 1. Foundation
+
+- **Three parts.** The main process holds everything privileged. The preload script offers one function, `invoke(operation,
+  input)`, with a fixed list of operations. The React window has no access to Node, files or the database.
+- **Every request** is checked in main: the right window and address, a known operation, and a strict Zod schema
+  (`src/shared/validation.ts`). Answers are a result or an error in plain words, never a raw exception.
+- **Data** is one SQLite file (`node:sqlite`, schema version 9), changed only by forward migrations. Newer features (notebook, main
+  memory, recipes) make their own tables when missing, so an older Milo can still open the file. Much is kept as JSON in the
+  table `settings`, by key. A newer unknown schema is refused, never downgraded.
+- **Secrets** are encrypted with Windows DPAPI for the current user, one file each, and never reach the window, logs or agents
+  that do not need them.
+- **One instance** of Milo runs. Its window is restored where it was, on a screen that exists.
+- Files: `index.ts` (start, window, dispatch), `database.ts`, `policy.ts`, `windowsSecrets.ts`, `src/preload/index.ts`,
+  `src/shared/contracts.ts`.
+
+## 2. Agents and accounts
+
+| Agent | How Milo talks to it | Chat | Work |
+| --- | --- | --- | --- |
+| OpenCode 2 or newer | Its own local server, started and owned by Milo (`opencodeConnection.ts`, `agentService.ts`) | yes | yes |
+| Codex | `codex app-server`, JSON-RPC over stdio (`codexAppServer.ts`) | yes | yes |
+| Claude Code | `claude -p` with stream-json, one process for each turn (`claudeCodeRunner.ts`) | yes | yes |
+| Cursor | Its official ACP server (`cursorAcp.ts`) | yes, read-only | no (`WORK_BLOCKED`) |
+| Antigravity | Setup, sign-in and model list only (`antigravity*.ts`) | no | no |
+
+- **Unmodified programs.** Milo finds them in the PATH, the registry or their default folders, or uses a path the user gives. It can
+  start their official installer. It never bundles or changes them.
+- **Clean start.** A child process gets an environment built from an allowlist (`cliRuntimeEnv.ts`), so a key in the user's
+  environment can never change the account or the billing. Dangerous modes are refused where arguments are built.
+- **New versions** (`agentVersions.ts`, `agentCheck.ts`, `standInModel.ts`). An unknown version of Codex, Claude Code or OpenCode is tried
+  once, the way Milo really starts it, in an empty folder, against a stand-in AI service on this computer that asks for forbidden
+  things. Passed: it works at once and is remembered. A limit did not hold: Work mode, or the whole version, is off, and the user cannot
+  allow it. Could not finish: the user may try again or use it anyway. Cursor cannot be tried without an account, so its new versions
+  run read-only and are stopped if a file changes.
+- **Several accounts** for Codex and Claude Code (up to 8). The main one is the CLI's own. Each further one is a route `account-<8 hex>`
+  with its own folder, given as `CODEX_HOME` or `CLAUDE_CONFIG_DIR`. One is chosen for each conversation. Continuing on another account
+  sends the saved conversation. Milo never switches by itself. Sign-in goes through the CLI's own page in the user's normal browser, or by
+  a copied link. API-key routes exist too, with keys in DPAPI storage.
+- **Account status** has one source (`accountHub.ts`) that all screens read. "Signed in" comes only from the CLI's own answer.
+- **Models, thinking levels and limits** come from the agents. Choices are kept for each conversation and agent, with favorites and recent
+  ones. Usage and context are shown only when the agent reports them; Claude Code reports its limits only after an answer.
+- **Turns** (`src/shared/turnLifecycle.ts`) always end in exactly one way: complete, stopped or error. After a quiet time Milo says that
+  no answer came. Stop counts only when confirmed, or after a time limit that is said openly.
+- **Rich answers.** Tables, formulas, diagrams (Mermaid), pictures, diffs, plans, steps folded into one list, and questions with choices.
+  A question's answer goes back to the same request, once. Nothing from an agent is run as a page inside Milo.
+- *Untested:* a real Cursor on a new version, very long conversations with real agents, live Claude Code questions and plugins.
+
+## 3. Conversations
+
+- **Modes.** Chat mode is read-only by the agent's own means, not only by instruction. Work mode may edit and run, with approvals. A
+  conversation has a sign: speech bubble, briefcase, or Milo for a project in Milo mode. The list can show all or one kind.
+- **Messages** are kept by Milo itself, apart from the agents' own sessions, so a conversation survives a lost session or a change of agent.
+  Notes from Milo (switches, interruptions) are kept apart from what agents wrote (`src/shared/notices.ts`).
+- **Drafts**, choices and scroll position stay for each conversation. Text typed while a message is being sent is kept.
+- **Next message** (`nextMessages.ts`): up to ten can wait while an agent works, with their files. They go by themselves after a finished
+  answer. After Stop, an error or a restart they wait for "Send now". OpenCode and the CLI agents use the same queue.
+- **Titles** are made on this computer from the first message. Export to Markdown or JSON, pin, search and delete exist.
+- **Restart:** a turn that was running when Milo closed is marked as interrupted, and the conversation says so.
+- Files: `cliRuntimeService.ts`, `agentService.ts`; screens `views/Chat.tsx`, `CliRuntimePanel.tsx`, `AgentPanel.tsx`,
+  `ConversationFrame.tsx`, `ConversationMessage.tsx`.
+
+## 4. Approvals and safety in Work mode
+
+- **Three levels**, one choice for all agents: ask every time (default), ask for commands, only ask for serious things.
+- `approvalPolicy.ts` decides whether an action may run without a card. It reads Bash and PowerShell commands and paths, and **fails closed**:
+  what it does not fully understand asks. Deleting, installing, the internet, pushing, anything outside the project, startup files and key
+  files always ask. Plugin tools always ask. It is not a sandbox: a script that was allowed can do what the user's account can.
+- Codex runs with its sandbox and `untrusted` approvals, and with the user's own MCP servers and plugins off. Claude Code runs without the
+  user's setting sources and asks through Milo's own approval tool (`approvalMcp.ts`). OpenCode has rules for each session (`agentPolicy.ts`).
+- **One writer for each folder** (`executionLeases.ts`): a second conversation that wants to work there is refused with the reason.
+- `secretRedaction.ts` removes credentials from what leaves Milo in handoffs, previews and logs. It works by patterns, so it is a net and not a proof.
+
+## 5. Switching agents (handoffs)
+
+- Choosing another agent in the middle of a conversation shows what will be passed on. The user can read and edit it. It goes **once, with the
+  next message**. It counts as delivered only after the new agent accepted the turn. Going back to an earlier agent resumes its own session
+  with only what is new.
+- **Built from records, not from an AI summary** (`handoffService.ts`): the user's instructions word for word (standing rules first),
+  corrections, history, tool activity, results that agents reported, project and Git state, attachments, and a marker of what the agent has
+  already seen.
+- **Strategies:** Maximum (all that fits), Smart (about 16,000 tokens), Notebook (about 3,500 tokens, see section 9), Incremental (only what is
+  new), Custom (choose messages, layers and size). Short conversations suggest Maximum, those above 16,000 tokens Notebook. 35% of the
+  window stays free. At most 900,000 characters.
+- **The full record** is written as a file that the new agent may search (`contextArchive.ts`, folder `conversation-records`), unless the
+  user turns it off.
+- **Reminders:** after an agent summarised its own long session, the rules, decisions and plan go along again with the next message.
+- `recoveryService.ts` offers a way on when a provider fails in the middle of a task.
+- *Untested:* live handoffs of the present code between all pairs. Codex to Claude Code and back was tried in a.8.
+- **Memory in the preview** (a.25): `ProjectMemory.preview` gives what `remind` would add, without writing or counting anything, and names the notes the
+  agent may look into. Lines that fit the message itself come on top, so it is not word for word what is sent.
+
+## 6. Side Chat
+
+A second conversation beside the main one (Ctrl+Shift+J), with its own agent, model, session and history. Read-only. It follows the main
+conversation, uses a snapshot, uses chosen messages, or is independent. Text can be sent between the two as an attachment, never sent by
+itself. OpenCode cannot be used there, because Milo keeps one OpenCode session for each folder. It folds to a pill when the tools need the
+room. Files: `sideChatService.ts`, `SideChatPanel.tsx`, `AskSideSelection.tsx`.
+
+## 7. Several agents with @
+
+- Type `@` in the message box, choose Codex, Claude Code, OpenCode (free models) or, in Chat mode, Cursor, then account, model and thinking
+  level in a popup, then write the task. Up to four in one message. `@Codex-2` is a second Codex. Words before the first name are for all.
+- The same account, model and level goes on with what that helper knows. Any other choice starts a new one.
+- **Side by side** (`TeamDesk.tsx`, `desk.ts`): cards with live output, changed files and a line to answer. Zoom one with tabs, drag to swap,
+  drag the edges, four arrangements, put aside. Kept for each conversation in the window's local storage. "Conversation" brings the chat back.
+- In Work mode each works in its own full copy of the project (`teamCopy.ts`), uncommitted work included. **Add to project** brings its
+  changes in as uncommitted ones, all or none. Files it deleted are only named.
+- The main agent hears the others' answers with its next turn.
+- Files: `teamService.ts`, `teamCopy.ts`, `Mentions.tsx`, `TeamDesk.tsx`, `TeamStrip.tsx`, `AgentCard.tsx`, `styles/mentions.css`.
+- *Untested:* its window tests on Windows (see HANDOVER.md), real agents, Cursor beside others. *Left out:* freely overlapping windows, and the main conversation
+  as a card.
+
+## 8. Milo mode
+
+Called Auto Mode in the code. `autoService.ts` is a state machine that is saved after each step. One run for each conversation, one active run
+in Milo. Read [AUTO_MODE.md](../architecture/AUTO_MODE.md) before you change it. In short:
+
+1. **Start.** Discuss first or Quick, then one setup popup (folder, who builds, budget, how many at once, skills, npm packages, GitHub), filled in as
+   last time, then the project's description with files.
+2. **Discuss** (Discuss first only). A primary agent asks up to six questions at a time, reads the files, and plans when the idea is clear.
+3. **Plan.** Steps with files, needs and a check each; the design in exact values; what must be true at the end; shared names (the contract); the
+   skills. In Discuss first the user approves or changes it.
+4. **Work.** Up to three steps at once, each in its own Git worktree (`autoPlaces.ts`), joined one after another. A model is chosen for each step.
+5. **Check and review.** Milo runs the checks itself (`autoChecks.ts`). An agent's word is never enough. The lead accepts, asks for a fix or plans
+   differently. Two fixes, one new plan, then the user.
+6. **Polish**, once, then the **final test** by a model that did not build it. For a web page Milo looks at it and uses it by itself
+   (`pageLook.ts`, `pageCss.ts`, `pageTry.ts`): pictures at two widths, ignored styles, overlaps, script errors, buttons and forms.
+   `autoSources.ts` compares the user's documents with the product, page by page.
+7. **Finish.** A summary with what is done and open, ideas to tick, and how to try it. Feedback starts the next round.
+
+- **Choosing models** (`autoRouter.ts`, `autoScores.ts`): each model does a tiny test and gets points; real steps change them. Jev, or Milo's own
+  rules, choose from a short list by points, cost (0 free to 4 last resort), plan usage, what the model already knows, and the turns already used of that service.
+- **Budget** (`autoBudget.ts`): 15% of a week for each service unless changed. At the limit the run asks, or goes on with free models.
+- **Steering:** talk to the primary agent at any time without stopping the work, guide or pause one step, take it over, change its model, change
+  the budget, stop.
+- **Without the user** nothing that would need a card is approved: it is refused, and the agent is told. Files are never deleted and nothing is
+  pushed by an agent. npm packages only by name and only when switched on.
+- **Limits** are in `AUTO_LIMITS` (`src/shared/auto.ts`): 16 steps, 80 turns, 45 minutes for a turn, 5 minutes for a check, 2 final rounds.
+- **Git:** each finished step is committed on a local branch `milo/auto-…` under the user's name.
+- **The stage** (`MiloStage.tsx`, `mascot/`) shows only what really happens. Its scenes come from the run's log texts.
+- *Tried for real:* nine short runs, a nine-hour one, several with free models only, and the owner's own timetable project. *Untested:* a.20 and later
+  with real agents.
+
+## 9. Memory, notebook, record, recipes
+
+All on this computer, all visible and changeable under Settings > Memory. Finding things works by shared words (`memoryMatch.ts`), so it costs
+nothing, and misses things that are said in other words.
+
+- **About the user** (`userMemory.ts`): written by them, or suggested by an agent and accepted. Goes along in every project.
+- **Rules of a project:** the user's notes. Every agent there follows them. An agent can only suggest one.
+- **Project memory** (`projectMemory.ts`): facts, state, what worked, what failed. Agents add lines through a hidden `milo-memory` block at the end of
+  an answer; Milo mode writes them from its own records. At most 80 facts, 30 states, 100 and 100. A message gets pinned lines, the main facts and what fits
+  it, at most 4,000 characters, later up to three more lines. Agents that can open files also get a file with everything.
+- **Other projects:** up to three lines come along when they clearly fit or the project is named. Each project can keep to itself.
+- **Main notebook** (`mainMemory.ts`): 60 lines above all projects, for what helps everywhere.
+- **Tidying** moves outdated, replaced or unused lines out of use (`memory_past`). They stay searchable and can be brought back.
+- **Notebook** (`notebook.ts`): a short note for each answer and a full-text index of all conversations, made from Milo's records without an agent.
+  It feeds the Notebook handoff and adds fitting older passages to messages.
+- **Record of a conversation** (`chatRecord.ts`): corrected, decided, turned down, still open. The next agent gets it. After a while away the
+  conversation shows what was open.
+- **Recipes** (`recipes.ts`): how something the user liked was made, offered to the agent when a similar wish comes.
+- **Taking something back** (a.25): `ProjectMemory.revoke` runs after sharing is switched off, a line is changed, forgotten or restored, a project is
+  cleared, the memory is switched off, or an undo. `ContextArchive.dropAll` takes `memory.md` and the leave to read it from every conversation; each gets
+  a new file with its next message. A native session keeps what it already read: Milo can only tell it.
+- **Corrections** (a.25): `chat.memorySent/<chat>/<runtime>` keeps a hash of each line an agent got (`told`). When a line was changed, or a newer fact
+  replaced it, the next message carries the new one; when it is gone, a short note says so. Lines about where work stands are not followed.
+- **Pins** (a.25): all pinned lines go along, and the others share the room that is left. Pinning is refused above 8,000 characters for a project and 4,000 in
+  the main notebook. A new value of a pinned fact stays pinned, and agents cannot report a pinned line as outdated.
+- **Deleting a conversation** (a.25) says how many lines of the memory came from it and has a box to delete them too. Pinned and changed lines stay.
+- *Untested:* whether real agents report useful lines; how much usage the
+  notebook really saves (made-up conversations: 3,800 instead of 14,000 tokens).
+
+## 10. Skills
+
+Guides (`SKILL.md`) for one kind of work. Sources: the project, folders the user adds, their home folder, earlier approved ones, and online
+skills.sh and Skills Directory (with its security grade). In Discuss first the plan proposes at most two for a step and the user approves them. In
+Work mode a button in the message box shows and adds them, at most three for a conversation. Files are compared by hash and never change by themselves.
+Scripts of online skills are left out unless allowed. Milo runs nothing of a skill itself. Quick and Chat mode do not search. Files: `skillService.ts`,
+`chatSkills.ts`, `Skills.tsx`. *Untested:* downloading a real skill inside Milo.
+
+## 11. Free and local models
+
+- Settings > AI & Agents > Free models lists all sources with their limits (`src/shared/freeSources.ts`). They run through OpenCode.
+- A price of 0 counts as free only for services where that is true, or when the model's name says so. Google AI Studio, Groq and Cloudflare count only after
+  the user confirms that the key is on the free plan. Ollama and LM Studio count when they run on this computer.
+- `localSetup.ts` looks at the graphics card, offers fitting Ollama models, downloads only after a click, and makes a copy with a larger context
+  (`…-32k`), which takes no extra space. Below 16,000 tokens a local model is not used in Milo mode, and Chat and Work say so.
+- In Milo mode `autoOpenCode.ts` runs a second OpenCode of its own, asks all free models for a sign of life first, and handles silent, circling and
+  cut-off answers.
+- *Untested:* a real Ollama, real Z.ai and Kilo keys, finding the graphics card on Windows.
+
+## 12. Attached files
+
+Chat, Work, Milo mode, Side Chat and agents called with @ take files by button, drop or paste: up to 50 files of 100 MiB. `src/main/files` reads PDF, Word,
+PowerPoint, Excel, LibreOffice, e-books, notebooks, old Office formats, RTF, text and pictures (also HEIC, AVIF, TIFF, SVG) in a process of its own. Each
+agent gets text, and pictures if it can see them. Words in pictures are read in English. A message carries only the beginning of a long file; the agent
+searches the rest in Milo's copy. *Not supported:* audio, video, RAR, 7z, TAR, protected files, pictures in old .doc and .ppt. Files: `attachments.ts`, `files/`,
+`AttachmentTray.tsx`.
+
+## 13. Voice typing
+
+A microphone in every message box, or Ctrl+Shift+M. Speech becomes text on this computer with NVIDIA Parakeet TDT 0.6B v2 through sherpa-onnx, in a process of
+its own (`voice/`). English only. One download of 661 MB from a fixed revision, compared by checksum, can be paused. Words appear while speaking and are sent
+only when the user sends. The sound is neither saved nor sent. A sherpa stream takes `acceptWaveform` only once; a second call ends the process.
+*Untested:* a real microphone and the owner's voice.
+
+## 14. Projects
+
+A project is a folder with a name. Every conversation has its own project or none (`conversationProjects.ts`); without one it works in a private folder. One
+picker (`ProjectPicker.tsx`) creates and chooses them in every mode. An OpenCode conversation stays in its folder, so choosing another project opens a
+new conversation. Removing a project never removes files. `projectIntelService.ts` reads languages, commands and structure from fixed files, without an agent.
+
+## 15. Work tools
+
+A dock beside the conversation with tabs that split and move (`src/shared/dock.ts`, `DockWorkspace.tsx`), and a "+" for new ones:
+
+- **Files and editor** (`workspace.ts`, Monaco): bounded reads, safe writes with a check for changes from outside, compare view. Unsaved text is not
+  kept after a crash.
+- **Terminals** (`terminal.ts`, node-pty): PowerShell or an agent's own terminal. They have the user's normal rights.
+- **Browser** (`browserPreview.ts`): sandboxed tabs, sign-ins kept encrypted in `persist:milo-browser`, sign-in windows inside the tab, Google allowed. Pages
+  that agents build use another session, `persist:milo-project`, and never see the user's sign-ins.
+- **Git, GitHub, project overview** and the **Workspace Hub** (Ctrl+Shift+B, `hubService.ts`): Git, agents, terminals, plugins and what waits, always for the
+  conversation's own project.
+
+## 16. Git and GitHub
+
+- Git tool: status, diffs, saving (commit) and pushing with one button (`githubGit.ts`, `GitHubBar.tsx`).
+- GitHub (`githubService.ts`): see repositories, commits, branches, pull requests and issues; put a project there; push. The sign-in comes from Git's own
+  helper or a token in DPAPI storage and never reaches an agent.
+- New repositories are private unless public is picked. Never a forced push. Files that look like keys stop a push until confirmed. A project in Milo mode is
+  pushed at the end only when that was chosen in the setup.
+- *Untested:* a real sign-in and a real push from inside Milo.
+
+## 17. Plugins (MCP)
+
+Install an MCP server once and allow it for each agent; every plugin is off for all agents at first. A checked catalog, search in the official MCP Registry,
+own servers, OAuth, and import from the agents' own files (read-only). Secrets lie in DPAPI storage. Every plugin tool asks, and Chat mode gets only tools that
+the user confirmed as reading only. Details: [PLUGIN_AND_MCP_ARCHITECTURE.md](../architecture/PLUGIN_AND_MCP_ARCHITECTURE.md). Files: `plugin*.ts`,
+`views/Plugins.tsx`.
+
+## 18. Running in the background
+
+Closing the window hides it; agents go on (`background.ts`). The icon by the clock shows who works or waits, opens conversations, looks for updates and quits
+Milo, after a question when that stops an agent. Windows notifications come when an agent is done, failed or needs an answer, and only while Milo is not in front
+(`agentNews.ts`). The computer stays awake while an agent works. All can be turned off in Settings > General.
+
+## 19. Updates
+
+`updater.ts` looks at this repository's releases: tag `v<version>`, asset `Milo-Setup-<version>-x64.exe`, with GitHub's checksum. A popup in the sidebar, a
+notification in the background, or a check by hand (icon by the clock, Settings > General > Updates). It downloads and installs only after clicks, compares the
+file again before it starts it, and asks first when agents work or files are unsaved. *Untested:* a real update.
+
+## 20. Phone
+
+An Android app (`phone/`, Capacitor) with the desktop's own components and styles. It works only through Milo on the computer. `phone/desk.ts` lists all that a
+phone may do; the rest is refused. Pairing by QR code with a six-digit comparison, then the Noise protocol for encryption, at home and through the relay. UDP finds
+the computer again after a change of network. The app can update itself from releases tagged `phone-v0.1.<build>`. New operations are refused on the phone until they
+are listed in `desk.ts`, and desktop components need `onPhone` for what only a computer can do. *Tried for real:* pairing with a.23 on one network. *Untested for
+real:* finding the computer again (a.24), the relay in the cloud, the update.
+
+## 21. Look and Milo the dinosaur
+
+- Colours come from one seed colour in tones (`src/shared/tones.ts`, `appearance.ts`, `resolveTheme`), with readable contrast enforced by tests. Style files load in
+  a fixed order. `material.css` is the present look, `moonlight.css` the one light, `fit.css` comes last and says how things give way when room is short.
+- Rules in `material.css` sit inside `:is(#root, body)`, so rules for narrow layouts must be repeated there, and container queries must come after what they change.
+- Milo is pixel art made of parts (`mascot/sprite.ts`) with 29 moves and 16 outfits, picked from a shuffled bag (`reactions.ts`), and only for real events.
+- `composerGlide.ts` lets the message box glide to its new place. `Hints.tsx` replaces system tooltips.
+- Themes, fonts (installed, bundled, downloaded, imported), zoom, light, dark and reduced motion can be chosen.
+
+## 22. Settings, home and the rest
+
+- Settings: General, Appearance, AI & Agents, Memory, Account Management, Usage & Limits, Workspace, Phone, Data & Privacy, Advanced, About & Legal. A row opens a
+  page of its own. Every setting has an entry in `settingsRegistry.ts`, so search finds it.
+- Home is the first screen of a new conversation. Widgets (`HomeWidgets.tsx`, `homeService.ts`): GitHub contributions, recent projects, plan usage, agents at work.
+  None until added.
+- Performance numbers (`telemetryService.ts`) stay on this computer and hold no text. Milo has no analytics.
+
+## 23. Jev
+
+An optional service (TypeSafe, directly or through Vercel) that scores choices. It never writes or runs anything. In Milo mode it picks models from the list that
+Milo gives it. It gets no account names and no secrets. Without it Milo's own rules decide (`ruleScore`). Its key lies in DPAPI storage. Settings has a playground
+and a journal. Files: `jevService.ts`, `src/shared/jev.ts`, `JevSettings.tsx`. The old simulator (`autoLab.ts`, `AutoModeLab.tsx`) and preview (`autoMode.ts`) still
+exist and never start an agent.

@@ -14,6 +14,7 @@ export function AnchoredPopover({
   width = 420,
   className = '',
   align = 'end',
+  takesFocus = true,
 }: {
   anchor: HTMLElement;
   close: (reason: 'escape' | 'outside') => void;
@@ -24,6 +25,8 @@ export function AnchoredPopover({
   className?: string;
   /** Which edge of the button the popover lines up with. */
   align?: 'start' | 'end';
+  /** Off while the user goes on writing beside it. */
+  takesFocus?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number; width: number; maxHeight: number; sheet: boolean; origin: string } | null>(null);
@@ -81,8 +84,8 @@ export function AnchoredPopover({
     };
   }, [anchor, width, align]);
   useLayoutEffect(() => {
-    // Focus moves into the popover without scrolling anything behind it.
-    if (place) panel.current?.focus({ preventScroll: true });
+    // Focus moves into the popover (to the part marked data-first, if there is one) without scrolling anything behind it.
+    if (place && takesFocus && !panel.current?.contains(document.activeElement)) (panel.current?.querySelector<HTMLElement>('[data-first]') || panel.current)?.focus({ preventScroll: true });
   }, [Boolean(place)]);
   return createPortal(
     <div

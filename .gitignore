@@ -37,3 +37,6 @@ artifacts/v0.10.6-verification/
 
 # The phone app's Android project keeps its own ignore rules; what it builds stays local.
 /phone/dist/
+
+# The private part of the handover stays on the owner's PC.
+/private-handover/

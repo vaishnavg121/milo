@@ -8,6 +8,7 @@ import { APPROVAL_LEVELS } from './approvalLevels';
 import { MAX_ATTACHMENTS, type DroppedFile } from './attachments';
 import { MAX_HANDOFF_CHARS } from './handoff';
 import { ABOUT_MOST } from './projectMemory';
+import { TEAM_RUNTIMES } from './team';
 const id = z.uuid();
 const githubRepo = z.string().regex(REPO);
 const githubPage = z.number().int().min(1).max(1000);
@@ -772,10 +773,10 @@ export const schemas = {
   'notebook.keep': z.strictObject({ chatId: id, out: z.boolean() }),
   'memory.saved': z.strictObject({ chatId: id, action: z.enum(['undo', 'close']) }),
   'team.view': z.strictObject({ chatId: id }),
-  'team.agents': z.strictObject({ chatId: id, runtimes: z.array(z.enum(['codex', 'claude-code', 'opencode'])).max(3).optional() }),
+  'team.agents': z.strictObject({ chatId: id, runtimes: z.array(z.enum(TEAM_RUNTIMES)).max(TEAM_RUNTIMES.length).optional() }),
   'team.start': z.strictObject({
     chatId: id,
-    tasks: z.array(z.strictObject({ runtime: z.enum(['codex', 'claude-code', 'opencode']), text: z.string().trim().min(1).max(100_000), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').optional(), model: z.string().min(1).max(200).optional(), effort: z.string().max(40).nullable().optional() })).min(1).max(4),
+    tasks: z.array(z.strictObject({ runtime: z.enum(TEAM_RUNTIMES), text: z.string().trim().min(1).max(100_000), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').optional(), model: z.string().min(1).max(200).optional(), effort: z.string().max(40).nullable().optional() })).min(1).max(4),
     message: z.string().max(100_000).optional(),
     attachments: z.array(id).max(MAX_ATTACHMENTS).optional(),
   }),

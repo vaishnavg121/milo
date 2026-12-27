@@ -48,6 +48,8 @@ The computer gets another address in another network. The phone keeps the last e
 
 ## When the computer does not answer
 
+The computer listens for searching phones by UDP on the same port number as its TCP door (47821, or the one it kept). Windows reserves blocks of UDP ports, so on a random port `NearDoor.open` tries others until both work. A known port is kept even without UDP, because phones have it in their addresses.
+
 Android 17 lets an app reach the own network only after the user allows it (`ACCESS_LOCAL_NETWORK`). `MiloNetwork.java` asks for that before the first connection. While there is no answer and no relay, the phone looks for the reason every few seconds (`phone/src/network.ts`): the permission, mobile data, a computer on which Milo does not listen, or no answer at all. It says what to do. It only knocks at the addresses of the computer it belongs to.
 
 ## Staying up to date

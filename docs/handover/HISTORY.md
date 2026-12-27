@@ -1,0 +1,98 @@
+# How Milo got here
+
+What each version gave its users is in [CHANGELOG.md](../../CHANGELOG.md). This file has the order of events, the pull
+requests and the lessons.
+
+## Timeline
+
+| When | What |
+| --- | --- |
+| Until 2026-11 | 0.1 to 0.7: app shell, themes, workspace with editor and terminals, OpenCode, browser, dockable tools, Antigravity setup. |
+| 2026-11 and 12 | 0.8 to 0.10: Codex, Claude Code, Cursor, switching agents with handoffs, Jev, plugins, Side Chat, Workspace Hub, a project for each conversation. |
+| 2026-12, 0.11 a.1 to a.4 | Auto Mode as a simulator only, and an adversarial test pass. |
+| 2026-12-22 | `main` was wiped by an outside sync tool (`d5edb6f`) and restored in `8ff2832`. Repository made public. a.5: stabilization. |
+| 2026-12-23 | The owner's 52-step manual test. a.6 to a.8 fix what it found. a.8 published. |
+| 2026-12-24 | a.9: several accounts, fonts, long handoffs. a.10: first real Auto Mode. a.11.1: Google sign-in in Milo's browser. |
+| 2026-12-25 | a.12: Discuss first, model scores, budget, parallel agents, free models, project memory. |
+| 2026-12-26 | a.13 to a.19: the redesign, files, skills, voice typing, summary, the moonlit look. a.19 published. |
+| 2026-12-27 | a.20: setup order, GitHub, memory about the user, Milo mode without Jev. a.21: notebook, widgets, skills in Work, local models, background running, new agent versions. a.22: phone app. a.23: Milo updates itself. a.24: layout pass, phone finds the computer again. a.25: agents with @ side by side, memory fixes from a review, this handover. |
+
+## Pull requests
+
+| PR | What | State |
+| --- | --- | --- |
+| 1 | a.6 to a.8 | merged |
+| 2 | a.9 | closed, replaced by 3 |
+| 3 | a.10, Auto Mode | merged |
+| 4 | Google sign-in in Milo's browser | merged |
+| 5 | Auto Mode a.12 | merged |
+| 6, 7 | Project picker; project memory | merged into 5 |
+| 8 | The redesign and everything up to a.18 | merged |
+| 9, 10 | File support; skills | merged into 8 |
+| 11 | Voice typing | shows as an open draft; its code is in `main` since a.18 |
+| 12, 13, 14, 15 | Dropped files; moonlit look; chat signs and filter; memory about the user | merged |
+| 16, 17, 18, 19 | GitHub; home widgets; notebook; new agent versions | merged |
+| 20, 21, 22 | Phone app; its key and relay; what Windows blocks | merged |
+| 23, 24 | Milo updates itself; popup and check by hand | merged |
+| 25, 26, 27 | Phone app updates itself; Publish step; finding the computer again | merged |
+| 28 | Agents with @ and side by side | merged |
+| 29, 30 | Handover; memory fixes from an outside review | merged |
+
+Voice typing's branch was once force-pushed with the owner's yes. Never bring back `e55a4b0` or `9d225b1`.
+
+## What real runs of Milo mode taught
+
+- **Builders cost, reviews do not.** In the first long run (a semester planner page, almost 9 hours, 5 of them waiting for a
+  limit) building took about 94% of the Claude and 85% of the Codex usage. Eleven reviews were cheap and caught real faults.
+  Contexts grew from 27,000 to 206,000 tokens and went along with every request. So: cheaper builders, short contexts, a map
+  of the project, and keep the reviews.
+- **Free models were thrown out by Milo's own faults**, not by theirs: Milo refused clear answers over their format, and it
+  restarted OpenCode every 3 seconds while they wrote. With that fixed they finished a small project in 43 minutes. The same
+  models score very differently from day to day. Some go silent, some hit a limit per minute, some have long answers cut off.
+- **A nearly straight plan means one agent at a time.** The plan needs a contract (shared names and data) so that parts can be
+  built side by side.
+- **An agent's "done" is not proof.** A real timetable of 75 pages and 405 courses looked incomplete, although all of it was
+  there: the page started empty and the tester had been refused the tool to count. Now Milo compares documents with the product
+  by itself. The first version of that check accepted invented data and refused the real file, so such checks must be tested on
+  real files with parts removed.
+- **Two small tests that crashed** made Milo leave Claude out of a whole project. Now a crash gets one more try.
+- The lead judges looks too kindly. Pictures of every section and measured faults help more than its opinion.
+
+## Lessons about the app
+
+- The log lines of `autoService.ts` drive the scenes on Milo's stage (`mascot/story.ts`). Changing their wording breaks the
+  scenes silently. `tests/unit/mascot.test.ts` holds the formats. `whyWaits()` in `src/shared/autoProgress.ts` must match the
+  scheduler.
+- Web pages are drawn by Windows above all of Milo's own interface. Menus over them need the page hidden, with a still picture
+  (`preview.picture`) in its place. An unseen page must be off-screen, not hidden, or it draws no frames.
+- Milo ends its own process in the `quit` event, because Electron's own teardown crashed on Windows. A normal close therefore
+  ends with exit code 1.
+- Animated colours, shadows and icons made clicking use more than a whole processor core. Only movement and opacity are
+  animated, springs last 220 ms. Measure such changes on Windows, not on Linux. The moving background was cut from 71% of a
+  core to about 10%.
+- Never change the browser's user agent and never copy cookies. Google's sign-in works with Milo's honest one, and refuses a
+  browser with an open debugging port.
+- For an added Codex account Milo passes `windows.sandbox="unelevated"`. **Never run Codex's `elevated` sandbox setup for a
+  second home:** it changes the passwords of Windows users that the main Codex shares.
+- Codex refuses input above 1,048,576 characters, so a handoff stays below 900,000. Claude Code's search drops long lines, so
+  records are wrapped at 400 characters. Codex reports the tokens of the whole conversation each time, so count only the rise.
+- OpenCode: MCP tools need a session rule and `codemode: false`. `permission.list` fails while a search without a folder waits,
+  so requests are also kept from the event stream. A price of 0 in its list does not always mean free.
+- Ollama gives a model only 4,096 tokens on most graphics cards, far too few for an agent.
+- React: changing state in a capture-phase input event resets a controlled text box (a typed "@" vanished). `Mentions.tsx` uses
+  the bubbling event and a microtask.
+- The CSS minifier drops `translate` and `scale` when `transform` follows in the same rule. `tests/unit/stylesheets.test.ts`
+  guards it.
+- A dialog inside a closed settings page stays invisible.
+
+## Old faults that were never explained
+
+- Windows logs a crash of the test copy (`0xc0000005`) during `journeys.spec.ts` since 12 December. The tests still pass.
+- The model window once closed by itself in a Windows run. Never seen again.
+- Once the owner's open Milo was closed while packaged tests ran. No cause found.
+
+## Ideas from other apps
+
+Two apps were read for ideas; no code was taken. One friend's app showed a memory that fills itself, small handoffs with a way
+to look up the rest, a record of corrections and refused ideas, and recipes. All four are built. T3 Code (MIT) showed how a phone
+can steer agents on a computer, running with the window closed, and a queue for the next message. Those are built too.

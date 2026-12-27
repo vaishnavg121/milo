@@ -38,6 +38,29 @@ export function ownAddresses() {
 }
 const rank = (a: string) => (a.startsWith('192.168.') ? 0 : a.startsWith('10.') ? 1 : a.startsWith('100.') ? 2 : 3);
 
+const listen = (port: number) =>
+  new Promise<Server>((resolve, reject) => {
+    const server = createServer((_request, response) => void response.writeHead(404).end());
+    server.once('error', reject);
+    server.listen(port, '0.0.0.0', () => {
+      server.off('error', reject);
+      resolve(server);
+    });
+  });
+/** Hears phones that look for this computer, on the port they know. null when Windows does not give that port. */
+const listenForSearch = (port: number) =>
+  new Promise<UdpSocket | null>((resolve) => {
+    const socket = createSocket('udp4');
+    socket.on('error', () => {
+      resolve(null);
+      try {
+        socket.close();
+      } catch {} // It never opened.
+    });
+    socket.bind(port, () => resolve(socket));
+    socket.unref();
+  });
+
 /** Listens on the home network. */
 export class NearDoor {
   private server: Server | null = null;
@@ -56,17 +79,18 @@ export class NearDoor {
   }
   async open(port = PORT) {
     if (this.server) return;
-    const server = createServer((_request, response) => void response.writeHead(404).end());
-    const listen = (at: number) =>
-      new Promise<void>((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(at, '0.0.0.0', () => {
-          server.off('error', reject);
-          resolve();
-        });
-      });
+    let server: Server;
+    let finder: UdpSocket | null;
     try {
-      await listen(port).catch(() => listen(0));
+      server = await listen(port).catch(() => listen(0));
+      finder = await listenForSearch((server.address() as AddressInfo).port);
+      // Windows keeps some ports for itself, for UDP only. Any other port does as well, unless phones know this one.
+      for (let i = 0; i < 10 && !finder && (server.address() as AddressInfo).port !== port; i++) {
+        const next = await listen(0);
+        server.close();
+        server = next;
+        finder = await listenForSearch((server.address() as AddressInfo).port);
+      }
     } catch (e) {
       this.error = (e as Error).message;
       return;
@@ -101,18 +125,16 @@ export class NearDoor {
       }
     }, LIFE_MS);
     this.beat.unref();
-    // On the same port, so that a phone knows where to ask. Without it phones still come by the addresses they have.
-    const finder = createSocket('udp4');
-    this.finder = finder;
-    finder.on('error', () => finder.close());
-    finder.on('close', () => this.finder === finder && (this.finder = null));
-    finder.on('message', (question, from) => {
+    // Without it phones still come by the addresses they have.
+    const search = finder;
+    if (!search) return;
+    this.finder = search;
+    search.on('close', () => this.finder === search && (this.finder = null));
+    search.on('message', (question, from) => {
       const key = this.key();
       const answer = key && answerTo(new Uint8Array(question), key);
-      if (answer) finder.send(answer, from.port, from.address, nothing);
+      if (answer) search.send(answer, from.port, from.address, nothing);
     });
-    finder.bind(this.port!);
-    finder.unref();
   }
   close() {
     this.finder?.close();
