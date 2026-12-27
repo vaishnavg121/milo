@@ -1,5 +1,12 @@
 # Milo
 
+New here, or taking over from another agent? Start with `HANDOVER.md`: it holds your prompt, the state of the work, what
+is next, and links to every feature, file and decision.
+
+Standing order from the owner: whoever changes Milo updates the handover in the same commit, after every feature, change,
+fix, merge, push, installer and release. The table "Keep this up to date" in `HANDOVER.md` says which file. Private details
+go only into `private-handover/` on the owner's PC, which Git ignores.
+
 Milo is an Electron desktop app. Keep privileged code in `src/main`, expose only validated
 operations through `src/preload`, and keep React in `src/renderer`. v0.3 explicitly permits
 filesystem editing and user-controlled PowerShell only inside an explicitly opened workspace.
