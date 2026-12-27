@@ -19,7 +19,7 @@ export function TroubleHelp({ trouble, name }: { trouble: Trouble; name: string 
       <p><strong>{name} does not answer on this network.</strong> One of these is usually the reason:</p>
       <ul>
         <li>The computer is asleep, or on another Wi-Fi than this phone.</li>
-        <li>Windows keeps other devices out. On your own Wi-Fi, set it to “Private network” in the network settings of Windows.</li>
+        <li>Windows keeps other devices out. Milo on the computer says so in Settings &gt; Phone, and what to do.</li>
         <li>College, office and guest networks often keep devices apart. There you need a relay, or this phone’s hotspot.</li>
         {vpn && <li>A VPN is on, on this phone. Turn it off for a moment.</li>}
       </ul>

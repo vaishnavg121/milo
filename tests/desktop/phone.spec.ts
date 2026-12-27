@@ -337,7 +337,7 @@ test('A phone that cannot reach the computer says why', async () => {
     await page.getByRole('switch', { name: 'Phone access' }).click();
     const status = phone.getByRole('status');
     await expect(status).toContainText('does not answer on this network');
-    await expect(status).toContainText('Private network');
+    await expect(status).toContainText('Windows keeps other devices out');
     await shot('phone-silent');
     await network({ allowed: false });
     await expect(status).toContainText('Android does not let Milo reach your Wi-Fi', { timeout: 15_000 });
