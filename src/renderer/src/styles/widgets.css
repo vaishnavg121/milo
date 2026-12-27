@@ -15,7 +15,7 @@
     gap: 4px;
   }
   .conversation-welcome:has(.home-widget) > .milo-host {
-    zoom: 0.57;
+    zoom: 0.6;
   }
   .conversation-welcome:has(.home-widget) > h2 {
     font-size: 26px;
@@ -23,6 +23,11 @@
   }
   .conversation-welcome:has(.home-widget) > :is(p, span) {
     display: none;
+  }
+  /* The widgets fade out above the message box instead of being cut there. */
+  .clean-conversation .history-scroll:has(> .conversation-welcome .home-widget) {
+    padding-bottom: 28px;
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
   }
   .home-widget-grid {
     display: grid;

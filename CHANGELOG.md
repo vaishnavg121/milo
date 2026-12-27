@@ -11,6 +11,7 @@
 - Set up the Ollama models you already have for agents. Ollama often lets them read too little at once for files and commands; one click makes a copy that reads enough and takes no extra space.
 - Learn in Chat and Work when a local model reads too little for files and commands, instead of only getting poor answers.
 - Two more online services with free models: Z.ai and Kilo Gateway. The limits of all services were checked again; Groq's free plan has become much smaller.
+- See in the model window which models are free and which run on this PC, and list only those with the new Free filter.
 - Milo mode no longer takes models for free that only belong to a subscription, or that pass your request on to a paid model.
 
 ## 0.11.0-stage-a.20

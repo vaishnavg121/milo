@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import type { CliRuntimeState, CliRuntimeId } from '../../../shared/runtimes';
+import type { FreeKind } from '../../../shared/freeSources';
 import { chatCapable } from '../../../shared/modelOrder';
 import { useAgent } from '../agentState';
 import { draftChoices } from '../openCodeDraft';
 import { request } from '../state';
 import { modelKeys } from './SessionToolbar';
+import { FreeMark } from './FreeMark';
 import { RUNTIME_NAMES } from './RuntimeSwitch';
 
 export const isCli = (runtime: CodingRuntime): runtime is CliRuntimeId => runtime === 'codex' || runtime === 'claude-code' || runtime === 'cursor';
@@ -54,10 +56,10 @@ export function OtherAgent({ runtime, chatId, disabled, use }: { runtime: Coding
 
   const openCode = runtime === 'opencode' && agent?.phase === 'ready';
   const waiting = isCli(runtime) && !error && (!state || (state.detection.installed && (!state.account.checked || (state.account.signedIn && state.modelsStatus === 'loading' && !state.models.length))));
-  const rows: { id: string; providerId?: string; name: string; detail: string }[] = openCode
+  const rows: { id: string; providerId?: string; name: string; detail: string; free?: FreeKind | null }[] = openCode
     ? agent!.catalogue.models
         .filter((m) => m.enabled && m.inProject && chatCapable(m) && m.auth !== 'required')
-        .map((m) => ({ id: m.id, providerId: m.providerId, name: m.name, detail: agent!.catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId }))
+        .map((m) => ({ id: m.id, providerId: m.providerId, name: m.name, free: m.free, detail: agent!.catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId }))
     : state?.account.signedIn
       ? state.models.map((m) => ({ id: m.id, name: m.name, detail: [name, m.isDefault ? 'default' : ''].filter(Boolean).join(' · ') }))
       : [];
@@ -103,6 +105,7 @@ export function OtherAgent({ runtime, chatId, disabled, use }: { runtime: Coding
                 <strong>{m.name}</strong>
                 <small>{m.detail}</small>
               </span>
+              <FreeMark kind={m.free} />
             </button>
           </div>
         ))}
