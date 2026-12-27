@@ -80,7 +80,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,
   `pictures.ts`, `sheets.ts`, `words.ts`, `untyped.d.ts`
 - `voice/`: `model.ts` download, `process.ts` recognizer, `service.ts`, `talk.ts` cutting speech into parts
-- `phone/`: `desk.ts` what a phone may do, `phoneService.ts` pairing and sessions, `pipes.ts` server and relay line, `network.ts` Windows' network
+- `phone/`: `desk.ts` what a phone may do, `files.ts` the files of known projects for a phone, `phoneService.ts` pairing and sessions, `pipes.ts` server and relay line, `network.ts` Windows' network
 
 ## src/preload
 

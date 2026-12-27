@@ -122,6 +122,20 @@ export type PhoneChat = {
 export type PhoneWork = { chatId: string; title: string; kind: ChatKind; runtime: CodingRuntime | 'milo'; who: string; doing: string; state: 'working' | 'asks' | 'waiting' | 'paused'; startedAt: number | null };
 export type PhoneAgentChoice = { runtime: CodingRuntime; name: string; ready: boolean; reason: string };
 
+/** A file of a project on the computer. */
+export type PhoneFileKind = 'page' | 'picture' | 'document' | 'code' | 'other';
+export type PhoneFile = { /** The project's folder, as `project.choices` names it. */ project: string; projectName: string; path: string; name: string; kind: PhoneFileKind; bytes: number; changedAt: number };
+export type PhoneFiles = { projects: { path: string; name: string; available: boolean }[]; /** Newest first. */ files: PhoneFile[] };
+export type PhoneFolder = { folders: { name: string; path: string }[]; files: PhoneFile[]; /** There are more than are listed. */ more: boolean };
+export type PhoneFilePart = { /** base64 */ data: string; /** Where the next part starts; null after the last one. */ next: number | null; bytes: number; changedAt: number; stamp: string };
+const KINDS: [PhoneFileKind, RegExp][] = [
+  ['page', /\.html?$/i],
+  ['picture', /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i],
+  ['document', /\.(pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|md|markdown|txt|csv|tsv|epub)$/i],
+  ['code', /\.([cm]?[jt]sx?|json[c5l]?|css|s[ac]ss|less|vue|svelte|astro|py|ipynb|rb|php|java|kts?|swift|go|rs|c|h|cc|cpp|hpp|cs|fs|dart|lua|r|sql|sh|bash|ps1|bat|cmd|ya?ml|toml|ini|xml|gradle|graphql|proto|tex)$|^(dockerfile|makefile)$/i],
+];
+export const fileKind = (name: string): PhoneFileKind => KINDS.find(([, like]) => like.test(name))?.[0] || 'other';
+
 /** Only for phones, beside the few desktop operations they may use (src/main/phone/desk.ts). */
 export interface PhoneOperations {
   'phone.chat': { input: { chatId: string; most?: number }; output: PhoneChat };
@@ -134,6 +148,14 @@ export interface PhoneOperations {
   'phone.choose': { input: { chatId: string; model: string | null; effort: string | null }; output: boolean };
   /** Another agent goes on with this conversation. With history, `sent` says how much of it goes along. */
   'phone.switch': { input: { chatId: string; runtime: CodingRuntime }; output: { tokens: number | null } };
+  /** Deletes a conversation. The phone has asked the user. */
+  'phone.forget': { input: { chatId: string }; output: boolean };
+  /** The newest files of one project, or of all that Milo knows. */
+  'phone.files': { input: { project?: string }; output: PhoneFiles };
+  'phone.folder': { input: { project: string; path: string }; output: PhoneFolder };
+  'phone.file': { input: { project: string; path: string; at: number; stamp?: string }; output: PhoneFilePart };
+  /** The file that a message names. */
+  'phone.find': { input: { chatId: string | null; name: string }; output: PhoneFile };
 }
 
 /** Settings > Phone. */

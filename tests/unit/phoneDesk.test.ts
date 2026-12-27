@@ -19,13 +19,14 @@ function desk(answers: Record<string, unknown> = {}, chat: Record<string, unknow
     working: () => [],
     openCode: () => null,
     setting: { get: <T,>(k: string, f: T) => (kept.has(k) ? (kept.get(k) as T) : f), set: (k, v) => void kept.set(k, v) },
+    forget: async (id) => (calls.push(['forget', id]), true),
     changed: () => void told.times++,
   });
   return { phone, calls, told };
 }
 
 test('a phone cannot reach the terminal, settings, sign-ins or GitHub', async () => {
-  for (const op of ['terminal.create', 'preferences.save', 'project.chooseFolder', 'cliRuntime.login', 'project.remove', 'github.push', 'auto.preview', 'phone.remove', 'constructor', '__proto__', '']) {
+  for (const op of ['terminal.create', 'preferences.save', 'project.chooseFolder', 'cliRuntime.login', 'project.remove', 'github.push', 'auto.preview', 'phone.remove', 'chat.remove', 'workspace.read', 'workspace.write', 'constructor', '__proto__', '']) {
     const { phone, calls } = desk();
     await assert.rejects(phone.answer(op, undefined), /only be done on your computer/, op);
     assert.equal(calls.length, 0);
@@ -70,4 +71,13 @@ test('a message goes to the conversation’s own agent, and the window is told',
   assert.equal(told.times, 1);
   await assert.rejects(desk({}, { runtime: 'antigravity' }).phone.answer('phone.send', { chatId: CHAT, text: 'hi' }), /on your computer only/);
   await assert.rejects(desk({}, { runtime: 'opencode' }).phone.answer('phone.send', { chatId: CHAT, text: 'hi' }), /Open this conversation’s project/);
+});
+
+test('a conversation is deleted from the phone only while nobody works in it', async () => {
+  const { phone, calls } = desk();
+  assert.equal(await phone.answer('phone.forget', { chatId: CHAT }), true);
+  assert.deepEqual(calls, [['forget', CHAT]]);
+  (phone as any).deps.working = () => [{ chatId: CHAT, state: 'asks' }];
+  await assert.rejects(phone.answer('phone.forget', { chatId: CHAT }), /Stop it first/);
+  assert.equal(calls.length, 1);
 });
