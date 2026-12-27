@@ -245,6 +245,8 @@ test('three and four agents side by side: long answers stay in their panes, and 
     await expect.poll(inside).toEqual({ wide: 0, panes: [0, 0, 0], rows: 1 });
     // What is being written is followed to its end.
     await expect.poll(() => panes.getByRole('log').last().evaluate((e) => e.scrollHeight > e.clientHeight && e.scrollHeight - e.clientHeight - e.scrollTop < 4)).toBe(true);
+    // Answers are shown with their lists and code, not as raw text.
+    await expect(page.locator('.team-pane-body li code').first()).toBeVisible();
     await shot('team-three');
     await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
     await shot('team-three-light');
