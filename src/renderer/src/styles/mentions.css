@@ -67,6 +67,10 @@
     padding: 0;
     font-size: 15px;
   }
+  /* The list scrolls, so it would cut a ring drawn around its rows. */
+  .mention-chooser [role='option']:focus-visible {
+    outline-offset: -3px;
+  }
   .mention-chooser p {
     margin: 0;
     color: var(--secondary);
