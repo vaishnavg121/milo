@@ -8,6 +8,7 @@ import { useActor, type Lasting, type Short } from '../mascot/reactions';
 import { HEIGHT, WIDTH } from '../mascot/sprite';
 import { newsOf, sceneOf, scoresOf, visit, type Scene } from '../mascot/story';
 import { ROBOT, Robot, type RobotRole } from '../mascot/Robot';
+import { useMilo } from '../state';
 import { WaySoFar } from './WaySoFar';
 
 export type Job = { id: string; runtime: string; who: string; title: string; doing: string; role: RobotRole; chatId: string };
@@ -110,6 +111,7 @@ function hops(from: number, to: number, y: number): Keyframe[] {
  * and he sits on the message box meanwhile. docs/architecture/UI_REDESIGN.md has the rules and the edge cases.
  */
 export function MiloStage({ run, view, jobs, talking, typing, busy, composer, onRoom, open, team, head, ready, children }: { run: AutoRun; view: AutoView; jobs: Job[]; talking: boolean; typing: { n: number; what: Short }; busy: boolean; composer: RefObject<HTMLElement | null>; onRoom: (enough: boolean, wide: boolean) => void; /** Everyone at work, for the column at the side. */ team: ReactNode; open: (chatId: string) => void; head: ReactNode; /** What the user can do with a finished project, right where Milo says so. */ ready: ReactNode; children: ReactNode }) {
+  const scenery = useMilo().data.preferences.miloScene || 'subtle';
   const stage = useRef<HTMLElement>(null);
   const milo = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<Size | null>(null);
@@ -272,7 +274,7 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
 
   return (
     <section ref={stage} className={`milo-stage${talking ? ' is-talking' : ''}${size?.wide ? ' is-wide' : ''}${size?.beside ? ' has-room' : ''}`} style={{ '--side': `${inset}px` } as React.CSSProperties} aria-label="Milo at work">
-      <Landscape world={worldOf(run, view, farOf(run), talking, inset)} stage={stage} />
+      {scenery !== 'off' && <Landscape world={worldOf(run, view, farOf(run), talking, inset)} stage={stage} strong={scenery === 'full'} />}
       {head}
       {robots.map((r) => (
         // The same agents stand at the side with everything one can do; these are their pictures.

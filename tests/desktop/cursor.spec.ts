@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
-import { openCliModelPicker } from '../support/choices';
+import { openCliModelPicker, pickAgent } from '../support/choices';
 import { openPage } from '../support/ui';
 
 const out = 'evidence/local/090/cursor-desktop';
@@ -35,7 +35,7 @@ test('Cursor: connect, models with fixed effort, Chat (Ask) turn, Work blocked, 
     // The picker lists Cursor next to the other runtimes.
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Cursor', exact: true }).click();
+    await pickAgent(picker, 'Cursor');
     const chip = page.getByRole('button', { name: 'Choose Cursor model', exact: true });
     // Milo checks an existing sign-in by itself, so Connect can go away at any moment; Manage stays.
     await openCliModelPicker(chip);

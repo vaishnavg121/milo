@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FRAMES, HEIGHT, STILL, WIDTH, pose, type Look, type Move } from './sprite';
 
 export type { Look, Move } from './sprite';
@@ -83,4 +83,16 @@ export function Milo({ move = 'idle', look, size = 4, face = false, className = 
   useEffect(() => draw.current(), [move, look]);
   const [w, h] = face ? [FACE.width, FACE.height] : [WIDTH, HEIGHT];
   return <canvas ref={canvas} aria-hidden="true" data-move={move} data-look={look} className={`milo-sprite ${className}`} width={w} height={h} style={{ width: w * size, height: h * size }} />;
+}
+
+/** Milo on an empty page: clearly the star of it, and smaller in a low window. Whole steps keep his pixels sharp. */
+export function useHomeSize() {
+  const fit = () => (innerHeight < 700 ? 4 : 5);
+  const [size, setSize] = useState(fit);
+  useEffect(() => {
+    const put = () => setSize(fit());
+    addEventListener('resize', put);
+    return () => removeEventListener('resize', put);
+  }, []);
+  return size;
 }

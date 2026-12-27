@@ -6,6 +6,7 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { openPage } from '../support/ui';
+import { pickAgent } from '../support/choices';
 
 async function start() {
   const root = await mkdtemp(path.join(tmpdir(), 'milo-polish-'));
@@ -41,7 +42,7 @@ const scaleOf = (page: Page, selector: string) =>
 async function toCodex(page: Page) {
   await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
   const picker = page.getByRole('dialog', { name: 'Choose model' });
-  await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+  await pickAgent(picker, 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
   await page.keyboard.press('Escape').catch(() => {});
   return { picker, chip };

@@ -141,3 +141,26 @@ test('the microphone is allowed only while the user speaks, and a broken process
   assert.equal(made.length, 3);
   voice.close();
 });
+
+test('the speech model is loaded ahead without the microphone, and used by the next message', async () => {
+  const made: Process[] = [];
+  const model = { ready: false, folder: '/model', remove: async () => {} } as unknown as VoiceModel;
+  const voice = new VoiceService(model, () => (made.push(new Process()), made.at(-1) as unknown as UtilityProcess), undefined, 40);
+  voice.warm();
+  assert.equal(made.length, 0, 'nothing is started before the download');
+  Object.assign(model, { ready: true });
+  voice.warm();
+  voice.warm();
+  assert.equal(voice.listening, false);
+  const id = voice.start();
+  assert.equal(made.length, 1);
+  assert.equal(voice.audio(id, new Uint8Array(2), 0).ready, false);
+  made[0].emit('message', { kind: 'ready' });
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(made[0].killed, false, 'it does not end while the user speaks');
+  assert.equal(voice.audio(id, new Uint8Array(2), 0).ready, true);
+  await voice.stop(id);
+  await until(() => made[0].killed);
+  voice.warm();
+  await until(() => made[1].killed);
+});

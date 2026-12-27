@@ -28,7 +28,7 @@ export const settingsRegistry = [
   {section:'memory',label:'Useful in every project',keywords:'main notebook memory all projects everywhere general context',selector:'#memory-main'},
   {section:'memory',label:'Recipes',keywords:'recipe how it was made again similar liked repeat',selector:'#memory-recipes'},
   {section:'memory',label:'Project memory',keywords:'remember agents learned facts failed worked forget rules notes share other projects milo mode',selector:'#memory-projects'},
-  {section:'models',label:'Jev decisions',keywords:'jev typesafe vercel gateway api key playground auto mode evaluation decision journal',selector:'#jev-management'},
+  {section:'models',label:'Jev (optional)',keywords:'jev typesafe vercel gateway api key playground auto mode evaluation decision journal',selector:'#jev-management'},
   {section:'models',label:'Antigravity setup',keywords:'agy executable API key authentication terminal models Google account sign out change login logout',selector:'#antigravity-management'},
   {section:'workspace',label:'Open ordinary links',keywords:'browser default internal external oauth',selector:'[aria-label="Open ordinary links"]'},
   {section:'workspace',label:'Restore browser pages',keywords:'browser restore session tabs history',selector:'[aria-label="Restore browser pages"]'},
@@ -80,6 +80,12 @@ export const settingsRegistry = [
     label: 'Accent colors',
     keywords: 'single dual triple primary secondary tertiary',
     selector: '[aria-label="Primary accent color"]',
+  },
+  {
+    section: 'appearance',
+    label: 'Milo landscape',
+    keywords: 'milo mode background scenery pixel subtle off full',
+    selector: '[aria-label="Milo landscape"]',
   },
   {
     section: 'appearance',

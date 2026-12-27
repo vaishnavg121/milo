@@ -1,4 +1,4 @@
-export type ToolKind = 'files' | 'editor' | 'terminal' | 'browser' | 'git';
+export type ToolKind = 'files' | 'editor' | 'terminal' | 'browser' | 'git' | 'github';
 export type DockTab = {
   id: string;
   kind: ToolKind;
