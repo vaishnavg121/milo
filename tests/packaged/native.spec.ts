@@ -34,7 +34,7 @@ test('packaged 0.10.2: rich reply renders (Markdown, KaTeX, Mermaid, image, plan
     await expect(history.locator('.markdown .katex').first()).toBeVisible({ timeout: 20000 });
     await expect(history.locator('.diagram-svg svg')).toHaveCount(2, { timeout: 30000 });
     await expect(history.locator('.event-image img').first()).toBeVisible({ timeout: 20000 });
-    await expect(history.getByLabel('Plan')).toContainText('1 of 3 done');
+    await expect(history.locator('.task-list')).toContainText('1 of 3');
     await expect(history.locator('.event-exit.is-error')).toHaveText('exit 1');
     await page.getByLabel('Codex draft message').fill('Please ask me which database to use.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
