@@ -730,6 +730,7 @@ function createPhone() {
       return [...projects, ...own].sort((a, b) => Number(b.state === 'asks') - Number(a.state === 'asks'));
     },
     forget: (id) => removeChat(id, false),
+    attach: (id, files) => attachments.take(id, files),
     changed: () => {
       clearTimeout(telling);
       telling = setTimeout(() => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send('milo:changed'), 150);
@@ -1257,6 +1258,8 @@ async function dispatch(operation: Operation, input: any) {
       return attachments.list(input.chatId);
     case 'attachment.remove':
       return attachments.remove(input.chatId, input.id);
+    case 'attachment.allow':
+      return attachments.allow(input.chatId, input.id);
     case 'attachment.preview':
       return attachments.preview(input.chatId, input.id);
     case 'attachment.extract':

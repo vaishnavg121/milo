@@ -8,10 +8,12 @@ export type Attachment = {
   name: string;
   size: number;
   mime: string;
-  /** `document`: Word, PowerPoint, Excel and the like, which Milo reads for the agents. `file`: Milo cannot read it. */
+  /** `document`: Word, PowerPoint, Excel and the like, which Milo reads for the agents. `file`: anything else, which goes along as it is. */
   kind: 'text' | 'image' | 'pdf' | 'document' | 'file' | 'archive' | 'directory';
   /** One line about it: "12 pages, scanned". */
   about?: string;
+  /** It usually holds passwords or keys. `ask`: it waits until the user says that the agents may read it. */
+  secret?: 'ask' | 'allowed';
   /** For text quoted from a conversation: its beginning, so it can be shown and handed over without the file. */
   preview?: string;
   entries?: { name: string; size: number; supported: boolean }[];
@@ -26,7 +28,10 @@ export interface AttachmentOperations {
     input: { chatId: string; from: 'main' | 'side'; source: string; text: string };
     output: Attachment;
   };
-  'attachment.pick': { input: { chatId: string; kind: 'files' | 'folder' }; output: Attachment[] };
+  /** `picture` is for the phone, which makes photos smaller before it sends them. */
+  'attachment.pick': { input: { chatId: string; kind: 'files' | 'folder' | 'picture' }; output: Attachment[] };
+  /** The user's word that agents may read a file with passwords or keys. */
+  'attachment.allow': { input: { chatId: string; id: string }; output: boolean };
   'attachment.list': { input: { chatId: string }; output: Attachment[] };
   'attachment.remove': { input: { chatId: string; id: string }; output: boolean };
   'attachment.preview': {

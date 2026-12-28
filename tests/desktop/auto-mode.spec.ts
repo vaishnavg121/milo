@@ -56,7 +56,7 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
       await shot('auto-setup');
     });
     await page.getByRole('button', { name: 'Add attachment' }).click();
-    await page.getByRole('menuitem', { name: /Files, images/ }).click();
+    await page.getByRole('menuitem', { name: 'Files of any type' }).click();
     await expect(page.locator('.attachment-chip')).toContainText('idea.md');
     await page.getByLabel('Project statement').fill('A tip calculator for a table of friends.');
     await shot('auto-start');

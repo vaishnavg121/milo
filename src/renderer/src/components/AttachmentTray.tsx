@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { File as FileOther, FileArchive, FileImage, FileText, X } from 'lucide-react';
+import { File as FileOther, FileArchive, FileImage, FileText, KeyRound, X } from 'lucide-react';
 import type { Attachment } from '../../../shared/attachments';
 import { onPhone } from '../device';
 import { request } from '../state';
@@ -11,7 +11,7 @@ export function FileIcon({ kind }: { kind: string }) {
   const Icon = kind === 'image' ? FileImage : kind === 'archive' ? FileArchive : kind === 'file' ? FileOther : FileText;
   return <Icon size={16} aria-hidden="true" />;
 }
-export const fileSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+export const fileSize = (bytes: number) => (!bytes ? '0 KB' : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 export function attachmentsChanged() {
   window.dispatchEvent(new Event('milo:attachments'));
 }
@@ -100,6 +100,7 @@ export function AttachmentTray({
       null,
     ),
     [archive, setArchive] = useState<Attachment | null>(null),
+    [secret, setSecret] = useState<Attachment | null>(null),
     [selected, setSelected] = useState<string[]>([]);
   const clearing = useRef(0);
   const menuRoot = useRef<HTMLDivElement>(null);
@@ -137,7 +138,7 @@ export function AttachmentTray({
       window.removeEventListener('milo:reading', now);
     };
   }, [chatId]);
-  async function pick(kind: 'files' | 'folder') {
+  async function pick(kind: 'files' | 'folder' | 'picture') {
     setMenu(false);
     setError('');
     try {
@@ -149,13 +150,14 @@ export function AttachmentTray({
   const chips = (
     <div className="attachment-chips">
       {items.map((item) => (
-        <div className="attachment-chip" key={item.id}>
+        <div className={`attachment-chip${item.secret === 'ask' ? ' is-secret' : ''}`} key={item.id}>
           <button
             type="button"
             disabled={disabled}
-            title={[item.name, item.about].filter(Boolean).join(', ')}
+            title={[item.name, item.secret === 'ask' ? 'usually holds passwords or keys: click to say whether the agent may read it' : item.about].filter(Boolean).join(', ')}
             onClick={() => {
-              if (item.kind === 'archive') {
+              if (item.secret === 'ask') setSecret(item);
+              else if (item.kind === 'archive') {
                 setArchive(item);
                 setSelected([]);
               } else
@@ -164,9 +166,9 @@ export function AttachmentTray({
                   .catch((e) => failed(e.message));
             }}
           >
-            <FileIcon kind={item.kind} />
+            {item.secret === 'ask' ? <KeyRound size={16} aria-hidden="true" /> : <FileIcon kind={item.kind} />}
             <span>{item.name}</span>
-            <small>{fileSize(item.size)}</small>
+            <small>{item.secret === 'ask' ? 'Needs your yes' : fileSize(item.size)}</small>
           </button>
           <button
             type="button"
@@ -182,7 +184,7 @@ export function AttachmentTray({
       ))}
       {busy && (
         <p className="attachment-reading" role="status">
-          Reading your files…
+          {onPhone ? 'Sending and reading your files…' : 'Reading your files…'}
         </p>
       )}
     </div>
@@ -215,8 +217,13 @@ export function AttachmentTray({
         </Button>
         {menu && (
           <div className="attachment-menu" role="menu">
+            {onPhone && (
+              <button type="button" role="menuitem" onClick={() => void pick('picture')}>
+                Photo or picture
+              </button>
+            )}
             <button type="button" role="menuitem" onClick={() => void pick('files')}>
-              {onPhone ? 'Photo or picture' : 'Files, images or documents'}
+              Files of any type
             </button>
             {!onPhone && (
               <button type="button" role="menuitem" onClick={() => void pick('folder')}>
@@ -238,10 +245,32 @@ export function AttachmentTray({
           </Dialog>,
           document.body,
         )}
+      {secret &&
+        createPortal(
+          <Dialog title={secret.name} close={() => setSecret(null)}>
+            <p className="attachment-secret">This file usually holds passwords or keys. If you allow it, the agents of this conversation can read what is in it, and it goes to the companies that run them with your message.</p>
+            <div className="dialog-actions">
+              <Button
+                type="button"
+                onClick={() => void request('attachment.remove', { chatId, id: secret.id }).then(() => (setSecret(null), reload())).catch((e) => failed(e.message))}
+              >
+                Take it out
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => void request('attachment.allow', { chatId, id: secret.id }).then(() => (setSecret(null), reload())).catch((e) => failed(e.message))}
+              >
+                Let the agent read it
+              </Button>
+            </div>
+          </Dialog>,
+          document.body,
+        )}
       {archive &&
         createPortal(
           <Dialog title={`Choose ZIP contents: ${archive.name}`} close={() => setArchive(null)}>
-            <p>Only selected entries are attached. Nothing is extracted into your workspace.</p>
+            <p>Without a choice, the agent gets the whole ZIP file and the names in it. Choose files here to give it only those, which Milo then reads for it. Nothing is unpacked into your project.</p>
             <div className="zip-entries">
               {archive.entries?.map((entry) => (
                 <label key={entry.name}>
@@ -259,7 +288,7 @@ export function AttachmentTray({
                   />
                   {entry.name}
                   <small>
-                    {entry.size} bytes{entry.supported ? '' : ' · unsupported'}
+                    {fileSize(entry.size)}
                   </small>
                 </label>
               ))}
@@ -276,7 +305,7 @@ export function AttachmentTray({
                   .catch((e) => failed(e.message))
               }
             >
-              Attach selected contents
+              Attach only these
             </Button>
           </Dialog>,
           document.body,

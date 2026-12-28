@@ -52,7 +52,7 @@ export async function simplifiedJourney(
       [textFile, image],
     );
     await page.getByRole('button', { name: 'Add attachment', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Files, images or documents' }).click();
+    await page.getByRole('menuitem', { name: 'Files of any type' }).click();
     await expect(page.locator('.attachment-chip')).toHaveCount(2);
     await page.getByRole('button', { name: 'image.png', exact: false }).first().click();
     await expect(page.getByRole('img', { name: 'image.png', exact: true })).toBeVisible();
@@ -63,11 +63,11 @@ export async function simplifiedJourney(
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
     }, archive);
     await page.getByRole('button', { name: 'Add attachment', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Files, images or documents' }).click();
+    await page.getByRole('menuitem', { name: 'Files of any type' }).click();
     await page.getByRole('button', { name: 'bundle.zip', exact: false }).first().click();
     const zip = page.getByRole('dialog');
     await zip.getByRole('checkbox').check();
-    await zip.getByRole('button', { name: 'Attach selected contents' }).click();
+    await zip.getByRole('button', { name: 'Attach only these' }).click();
     await expect(page.locator('.attachment-chip')).toHaveCount(2);
     await page.evaluate(() => {
       const input = document.createElement('input');

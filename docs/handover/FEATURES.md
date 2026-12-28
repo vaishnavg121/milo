@@ -239,9 +239,14 @@ gone is remembered too, and the next skill takes its place. Scripts of online sk
 ## 12. Attached files
 
 Chat, Work, Milo mode, Side Chat and agents called with @ take files by button, drop or paste: up to 50 files of 100 MiB. `src/main/files` reads PDF, Word,
-PowerPoint, Excel, LibreOffice, e-books, notebooks, old Office formats, RTF, text and pictures (also HEIC, AVIF, TIFF, SVG) in a process of its own. Each
+PowerPoint, Excel, LibreOffice, e-books, notebooks, old Office formats, RTF, text and pictures (also HEIC, AVIF, TIFF, SVG) in a process of its own.
+**Every type is taken** (a.38): what Milo cannot read goes along as kind `file`, with a read-only copy for agents that can open files. A program is looked at from the
+outside (`files/programs.ts`: name, version, maker, signature present or not, words in it) and never started; its copy ends in `.bin`. A ZIP goes whole, with the names in
+it, unless the user chooses files in it. A file that usually holds passwords or keys (`KEYS` in `attachments.ts`, or a private key in a text) carries `secret: 'ask'`, and no message
+goes until the user allows it or takes it out. The phone sends files in parts of 512 KB (`phone.attach` in `phone/desk.ts`). Each
 agent gets text, and pictures if it can see them. Words in pictures are read in English. A message carries only the beginning of a long file; the agent
-searches the rest in Milo's copy. *Not supported:* audio, video, RAR, 7z, TAR, protected files, pictures in old .doc and .ppt. Files: `attachments.ts`, `files/`,
+searches the rest in Milo's copy. *Not read by Milo itself:* audio, video, RAR, 7z, TAR, protected files, pictures in old .doc and .ppt. *Refused:* only files over 100 MiB and links.
+*Untested:* a real agent looking at a program or an archive, and a real phone. Files: `attachments.ts`, `files/`,
 `AttachmentTray.tsx`.
 
 ## 13. Voice typing

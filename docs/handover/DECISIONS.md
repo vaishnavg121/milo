@@ -57,6 +57,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - After Version 5 of the free models plan and before the skill section, changes to the look (2026-12-28): switches that squash when they flip; a highlight that glides
   from one item to the next, also at Chat / Work / Milo; no gradients anywhere, only flat colours, with presets of two or three tones; the app's icon becomes the
   same dinosaur logo as the phone app's, not a newly drawn one, and takes the colours of the chosen theme. Built in a.36.
+- Every type of file can be added, whatever its ending: "every type of file possible should be addable" (2026-12-29). Built in a.38, before Version 2 of the skill section.
 - Then the skill section, in four versions, each tested and published before the next: real downloads, choose and check, every model, skills page (2026-12-28). While a project
   is planned, Milo looks for the skills that fit it and are rated best, checks that they are safe, drops a risky one for another, and every agent works with them, whoever they were
   written for. Quick projects may use new online skills without a question once every made-up bad test skill is dropped, and never run their scripts. One small real test with free
@@ -138,6 +139,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Music, video and 3D | stable-diffusion.cpp instead of ComfyUI, and Stable Audio 3 Small instead of ACE-Step: one small program and no Python on the user's computer. FastWan 2.2 5B, because the large Wan 2.2 does not fit on 8 GB. Without a word, a project goes on without the part. Blender through the Blender Lab's own server, DaVinci Resolve through a community one; both only in Work |
 | Look | One-tone presets beside the two- and three-tone ones. Lists are cut off at their ends instead of fading. The shading inside buttons went with the gradients; their edges and the shadow below stay. The icon's ground is always dark, as on the phone. The shortcuts to Milo change their icon with the theme, because Windows shows the shortcut's icon in the Start menu and for a pinned Milo |
 | Skills | a yes for each new skill, at least 100 installs or 50 stars, grade B or better, 2 per step, 3 per conversation, online scripts off, no search in Quick or Chat |
+| Files | Milo never starts or unpacks an added file. A file that usually holds passwords or keys needs a click before an agent may read it, instead of being refused. 100 MiB for each file stays the limit |
 | Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user; pinned lines at most 8,000 characters for a project and 4,000 in the main notebook; deleting a conversation keeps its memory lines unless the box is ticked |
 | GitHub | uses Git's own sign-in or a token; new repositories private; files that look private stop a push |
 | Home widgets | none until added; they stand on the first screen of a conversation |

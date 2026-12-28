@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0-stage-a.38
+
+- **Every type of file can be added**, on the computer and from the phone: programs, archives, HTML, code, music, videos, fonts, databases and anything else, up to 100 MB each. Nothing is refused because of its ending any more, and a damaged or protected document goes along as it is.
+- **Programs are looked at, never started.** The agent learns the name, version and maker of a program, whether it is signed, and the words that stand in it. Milo's copy has another ending, so that nothing starts it by accident.
+- **ZIP files go whole.** The agent gets the archive and the names in it. You can still choose single files in it, and then Milo reads those for the agent.
+- **Files with passwords or keys** (such as `.env` or `id_rsa`) can be added too, but Milo asks before an agent may read one. Until then your message waits.
+- **On the phone** the + button now also takes files of any type, not only pictures. It goes on after a short loss of the connection.
+
 ## 0.11.0-stage-a.37
 
 - **Skills from the internet, tried with real ones.** Milo now remembers for a day what is in the projects on GitHub that skills come from, also after a restart. Before, a few searches in one hour could use up what GitHub allows without a sign-in.
