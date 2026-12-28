@@ -8,6 +8,7 @@ import { Repository } from '../../src/main/database';
 import { closeMilo, environment, miloUnderTest } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { setUpMilo } from '../support/choices';
+import { zipFixture } from '../support/zipFixture';
 
 const shots = process.env.MILO_SHOTS;
 const fixture = (name: string) => path.resolve('tests/fixtures/files', name);
@@ -43,20 +44,18 @@ test('documents and pictures are read by Milo, shown, and reach the agent; pasti
     const choose = (files: string[]) => app.evaluate(({ dialog }, filePaths) => void (dialog.showOpenDialog = async () => ({ canceled: false, filePaths })), files);
     const attach = async () => {
       await page.getByRole('button', { name: 'Add attachment' }).click();
-      await page.getByRole('menuitem', { name: /Files, images/ }).click();
+      await page.getByRole('menuitem', { name: 'Files of any type' }).click();
     };
     await page.getByRole('button', { name: /^Files/ }).first().click();
     const box = page.getByLabel('Codex draft message');
     await expect(box).toBeVisible({ timeout: 20_000 });
 
-    // One that cannot be used is named; the others are there all the same.
-    const locked = path.join(root, 'locked.docx');
-    await writeFile(locked, 'not a document');
-    await choose([...names.map(fixture), locked]);
+    // One that cannot be opened is named; the others are there all the same.
+    await choose([...names.map(fixture), path.join(root, 'gone.docx')]);
     await attach();
     const chips = page.locator('.attachment-chip');
     await expect(chips).toHaveCount(names.length, { timeout: 40_000 });
-    await expect(page.getByText(/locked\.docx: This is not a valid DOCX file/)).toBeVisible();
+    await expect(page.getByText(/gone\.docx: Milo could not open this file/)).toBeVisible();
     await expect(page.locator('.attachment-reading')).toHaveCount(0);
     await shot('files-attached');
     await chips.filter({ hasText: 'timetable.pdf' }).getByRole('button').first().click();
@@ -124,6 +123,72 @@ test('documents and pictures are read by Milo, shown, and reach the agent; pasti
   }
 });
 
+test('any type of file goes along: a program is looked at and never started, a ZIP whole or in part, and a file with passwords waits for a yes', async () => {
+  test.setTimeout(100_000);
+  const { root, app, page, fakes } = await setup();
+  try {
+    const shot = async (name: string) => void (shots && (await page.waitForTimeout(500), await page.screenshot({ path: path.join(shots, `${name}.png`) })));
+    const put = async (name: string, data: Buffer | string) => (await writeFile(path.join(root, name), data), path.join(root, name));
+    const mine = [
+      process.execPath,
+      await put('page.html', '<h1>Hello page</h1>'),
+      await put('notes.md', '# Notes'),
+      await put('.env', 'TOKEN=abc123'),
+      await put('pack.zip', zipFixture([{ name: 'in/one.txt', data: Buffer.from('ONE') }, { name: 'in/two.txt', data: Buffer.from('TWO') }])),
+      await put('old.rar', Buffer.from('526172211a0701000102', 'hex')),
+      await put('empty.xyz', ''),
+      await put('odd.zzz', Buffer.from([0, 1, 2, 3])),
+    ];
+    await app.evaluate(({ dialog }, filePaths) => void (dialog.showOpenDialog = async () => ({ canceled: false, filePaths })), mine);
+    await page.getByRole('button', { name: /^Files/ }).first().click();
+    const box = page.getByLabel('Codex draft message');
+    await expect(box).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Add attachment' }).click();
+    await page.getByRole('menuitem', { name: 'Files of any type' }).click();
+    const chips = page.locator('.attachment-chip');
+    await expect(chips).toHaveCount(mine.length, { timeout: 40_000 });
+    await expect(page.locator('.attachment-refused')).toHaveCount(0);
+    await expect(chips.filter({ hasText: '.env' })).toContainText('Needs your yes');
+    await shot('any-file-chips');
+    const open = (name: string) => chips.filter({ hasText: name }).getByRole('button').first().click();
+    await open(path.basename(process.execPath));
+    await expect(page.getByRole('dialog')).toContainText('did not start it');
+    await expect(page.getByRole('dialog')).toContainText('ProductName: Node.js');
+    await shot('any-file-program');
+    await page.keyboard.press('Escape');
+
+    // Without the yes nothing is sent, and the message stays.
+    await box.fill('Look at these');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByText(/\.env usually holds passwords or keys/).first()).toBeVisible({ timeout: 10_000 });
+    await expect(box).toHaveValue('Look at these');
+    await open('.env');
+    const ask = page.getByRole('dialog', { name: '.env' });
+    await expect(ask).toContainText('goes to the companies that run them');
+    await shot('any-file-secret');
+    await ask.getByRole('button', { name: 'Let the agent read it' }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(chips.filter({ hasText: '.env' })).not.toContainText('Needs your yes');
+
+    // A ZIP goes whole, unless the user chooses files in it.
+    await open('pack.zip');
+    const zip = page.getByRole('dialog', { name: /pack\.zip/ });
+    await expect(zip).toContainText('Without a choice, the agent gets the whole ZIP file');
+    await shot('any-file-zip');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(chips).toHaveCount(0, { timeout: 40_000 });
+    const given = () => (existsSync(path.join(fakes.codexDir, 'last-input.txt')) ? readFileSync(path.join(fakes.codexDir, 'last-input.txt'), 'utf8') : '');
+    await expect.poll(given, { timeout: 20_000 }).toContain('Look at these');
+    const text = given();
+    for (const words of ['program for Windows', 'Hello page', '# Notes', 'TOKEN=abc123', 'In it (2 files): in/one.txt, in/two.txt', '### old.rar (file, Archive)', '(This file is empty.)', '### odd.zzz (file)', 'Do not start, install or unpack it unless the user asks']) expect(text).toContain(words);
+    expect(text).not.toMatch(/Read-only copy: \S+\.exe/);
+  } finally {
+    await closeMilo(app).catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});
+
 test('Milo mode, Discuss first: the lead gets what a document says while the plan is still being made', async () => {
   test.setTimeout(100_000);
   const { root, project, app, page, fakes } = await setup();
@@ -136,7 +201,7 @@ test('Milo mode, Discuss first: the lead gets what a document says while the pla
     await setUpMilo(page);
     await app.evaluate(({ dialog }, filePaths) => void (dialog.showOpenDialog = async () => ({ canceled: false, filePaths })), ['timetable.pdf', 'scan.pdf', 'marks.xlsx'].map(fixture));
     await page.getByRole('button', { name: 'Add attachment' }).click();
-    await page.getByRole('menuitem', { name: /Files, images/ }).click();
+    await page.getByRole('menuitem', { name: 'Files of any type' }).click();
     await expect(page.locator('.attachment-chip')).toHaveCount(3, { timeout: 30_000 });
     await page.getByLabel('Project statement').fill('A timetable planner for my campus.');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -154,7 +219,7 @@ test('Milo mode, Discuss first: the lead gets what a document says while the pla
   }
 });
 
-test('dropping works in Chat, Work and Milo mode: a picture without a file, a refused file that is named, and text', async () => {
+test('dropping works in Chat, Work and Milo mode: a picture without a file, any other file, and text', async () => {
   test.setTimeout(100_000);
   const { root, project, app, page } = await setup();
   try {
@@ -177,14 +242,11 @@ test('dropping works in Chat, Work and Milo mode: a picture without a file, a re
       await expect(page.locator(area).first()).toBeVisible({ timeout: 20_000 });
       if (mode === 'Milo') await setUpMilo(page);
       await drop(area, 'files');
-      await expect(chips, mode).toHaveCount(1, { timeout: 20_000 });
-      await expect(chips).toContainText('from-a-page.png');
-      const why = page.locator('.attachment-refused');
-      await expect(why).toContainText('setup.exe:');
-      if (mode === 'Milo') {
-        if (shots) await page.screenshot({ path: path.join(shots, 'drop-refused.png') });
-        await expect(why, 'goes away by itself').toHaveCount(0, { timeout: 16_000 });
-      }
+      await expect(chips, mode).toHaveCount(2, { timeout: 20_000 });
+      await expect(chips.first()).toContainText('from-a-page.png');
+      await expect(chips.last()).toContainText('setup.exe');
+      await expect(page.locator('.attachment-refused')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Remove setup.exe' }).click();
       // Something without files is no error, and the message box takes text itself.
       await drop(area, 'text');
       expect(await drop(`${area} textarea`, 'text')).toBe(true);

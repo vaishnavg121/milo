@@ -8,6 +8,8 @@ export type FileReading = {
   about: string;
   /** Pages without words of their own: scans. Their pictures are in `pictures`. */
   scanned?: boolean;
+  /** A program. Its text is what can be seen of it without starting it. */
+  program?: true;
   /** The picture itself, turned into a type that every agent can open, or made smaller. */
   image?: { data: Buffer; mime: 'image/png' | 'image/jpeg' };
 };

@@ -1,11 +1,12 @@
 import type { AccountStatus } from '../../shared/accounts';
 import type { AgentSnapshot } from '../../shared/agent';
 import { modelHealth } from '../../shared/agent';
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, type DroppedFile } from '../../shared/attachments';
 import type { CodingRuntime } from '../../shared/antigravity';
 import { plainly } from '../../shared/doing';
 import type { AutoView } from '../../shared/auto';
 import type { ChatDetail, Message, Operation, Operations, Preferences, Snapshot } from '../../shared/contracts';
-import type { PhoneAgent, PhoneAgentChoice, PhoneChat, PhoneOperations, PhoneWork } from '../../shared/phone';
+import { ATTACH_PART, type PhoneAgent, type PhoneAgentChoice, type PhoneChat, type PhoneOperations, type PhoneWork } from '../../shared/phone';
 import { runtimeLabel, type CliRuntimeId, type CliRuntimeState } from '../../shared/runtimes';
 import { isLive } from '../../shared/turnLifecycle';
 import { serviceLimits } from '../../shared/freeSources';
@@ -25,6 +26,8 @@ type Deps = {
   /** Every agent at work or with a question, and Milo's own projects. */
   working(): PhoneWork[];
   openCode(chatId: string): { workspaceId: string; snapshot: AgentSnapshot } | null;
+  /** Takes files that a phone sent into the message of a conversation. */
+  attach(chatId: string, files: DroppedFile[]): Promise<unknown>;
   setting: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
   /** Deletes a conversation without the question that the computer's window asks. */
   forget(chatId: string): Promise<boolean>;
@@ -35,6 +38,8 @@ type Deps = {
 const CLI = ['codex', 'claude-code', 'cursor'] as const;
 const isCli = (r: CodingRuntime): r is CliRuntimeId => (CLI as readonly string[]).includes(r);
 const MOST_MESSAGES = 60;
+const MOST_COMING = 3;
+const COMING_MS = 2 * 60_000;
 const id = z.uuid();
 const chatId = z.strictObject({ chatId: id });
 const folder = z.string().min(1).max(1000);
@@ -43,7 +48,7 @@ const folder = z.string().min(1).max(1000);
 const SAME = {
   'app.info': null, 'chat.create': null, 'chat.update': null, 'chat.mode': null, 'chat.draft': null,
   'project.choices': null, 'project.forChat': null, 'project.setForChat': null, 'project.image': null,
-  'attachment.list': 1500, 'attachment.paste': null, 'attachment.remove': null, 'attachment.preview': null,
+  'attachment.list': 1500, 'attachment.paste': null, 'attachment.remove': null, 'attachment.allow': null, 'attachment.extract': null, 'attachment.preview': null,
   snapshot: 2000, 'home.usage': null, 'home.agents': 2500,
   'next.view': null, 'next.add': null, 'next.take': null, 'next.send': null,
   'limits.view': 1500, 'limits.set': null, 'limits.share': null, 'limits.go': null, 'limits.cancel': null, 'limits.back': null,
@@ -63,7 +68,8 @@ const OWN = {
   'phone.working': z.undefined().or(z.null()),
   'phone.catalog': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code', 'cursor', 'opencode']) }),
   'phone.agents': z.undefined().or(z.null()),
-  'phone.send': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(60_000), attachments: z.array(id).max(20).optional() }),
+  'phone.send': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(60_000), attachments: z.array(id).max(MAX_ATTACHMENTS).optional() }),
+  'phone.attach': z.strictObject({ chatId: id, file: id, name: z.string().min(1).max(300), size: z.number().int().min(0).max(MAX_ATTACHMENT_BYTES), at: z.number().int().min(0), base64: z.string().max(Math.ceil(ATTACH_PART / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/) }),
   'phone.stop': chatId,
   'phone.approve': z.strictObject({ chatId: id, approvalId: z.string().min(1).max(300), decision: z.enum(['accept', 'acceptForSession', 'decline']) }),
   'phone.answer': z.strictObject({ chatId: id, questionId: z.string().min(1).max(300), answers: z.record(z.string().max(300), z.array(z.string().max(4000)).max(50)).nullable() }),
@@ -83,6 +89,8 @@ export class PhoneDesk implements Desk {
     const { projects, folders } = await this.deps.desktop('project.choices', undefined);
     return [...projects, ...folders];
   });
+  /** Files on their way here, by their number. One that stops coming is forgotten. */
+  private coming = new Map<string, { chatId: string; parts: Buffer[]; got: number; at: number; done?: true }>();
   constructor(private deps: Deps) {}
 
   every(op: string) {
@@ -159,6 +167,7 @@ export class PhoneDesk implements Desk {
       }
       case 'phone.chat': return this.chat(input.chatId, input.most);
       case 'phone.send': return this.send(input.chatId, input.text, input.attachments || []);
+      case 'phone.attach': return this.attach(input);
       case 'phone.stop': {
         const runtime = this.runtime(input.chatId);
         if (isCli(runtime)) await this.deps.desktop('cliRuntime.stop', { runtime, chatId: input.chatId });
@@ -240,6 +249,31 @@ export class PhoneDesk implements Desk {
     };
   }
 
+  private async attach({ chatId, file, name, size, at, base64 }: PhoneOperations['phone.attach']['input']) {
+    this.deps.chat(chatId);
+    for (const [key, f] of this.coming) if (Date.now() - f.at > COMING_MS) this.coming.delete(key);
+    const before = this.coming.get(file);
+    // The connection was lost before the phone heard that this part had arrived.
+    if (before && before.chatId === chatId && at + Math.max(1, Math.floor((base64.length * 3) / 4) - 2) <= before.got) return Boolean(before.done);
+    if (!at) {
+      if ([...this.coming.values()].filter((f) => !f.done).length >= MOST_COMING) throw new Error('Milo is still taking your other files. Try again in a moment.');
+      this.coming.set(file, { chatId, parts: [], got: 0, at: Date.now() });
+    }
+    const one = this.coming.get(file);
+    const part = Buffer.from(base64, 'base64');
+    if (!one || one.chatId !== chatId || one.got !== at || at + part.length > size || (!part.length && size)) {
+      this.coming.delete(file);
+      throw new Error(`${name} did not arrive completely. Add it again.`);
+    }
+    one.parts.push(part);
+    one.got += part.length;
+    one.at = Date.now();
+    if (one.got < size) return false;
+    this.coming.delete(file);
+    await this.deps.attach(chatId, [{ name, data: Buffer.concat(one.parts) }]);
+    this.coming.set(file, { chatId, parts: [], got: size, at: Date.now(), done: true });
+    return true;
+  }
   private async send(chat: string, text: string, attachments: string[]) {
     const runtime = this.runtime(chat);
     if (runtime === 'antigravity') throw new Error('Antigravity works on your computer only.');

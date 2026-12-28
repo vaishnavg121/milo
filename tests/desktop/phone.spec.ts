@@ -108,9 +108,9 @@ async function pairUp(page: Page, phone: Page, url: string, shot: (p: Page, name
 test.skip(!existsSync(path.join(dist, 'index.html')), 'Build the phone app first: npx vite build --config phone/vite.config.ts');
 
 test('The phone is added with the code, chats, approves a change and goes on after a lost connection', async () => {
-  test.setTimeout(90_000);
+  test.setTimeout(130_000);
   const s = await setup('milo-phone-');
-  const { app, page, phone, web, context, project, faults } = s;
+  const { app, page, phone, web, context, project, faults, fakes } = s;
   const shot = async (p: Page, name: string) => void (shots && (await p.screenshot({ path: path.join(shots, `${name}.png`) })));
   try {
     const link = await pairUp(page, phone, web.url, shot);
@@ -185,6 +185,32 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     const finished = phone.locator('.message .task-list').last();
     await expect(finished.locator('.task-list-count')).toHaveText('3 of 3', { timeout: 20_000 });
     await expect(phone.locator('.task-list.is-live')).toHaveCount(0);
+    await expect(phone.getByRole('button', { name: 'Send', exact: true })).toBeVisible({ timeout: 20_000 });
+
+    // A file of any type from the phone, in several parts, and a picture made smaller.
+    const add = async (item: string, files: { name: string; mimeType: string; buffer: Buffer }[]) => {
+      await phone.getByRole('button', { name: 'Add attachment' }).click();
+      const chosen = phone.waitForEvent('filechooser');
+      await phone.getByRole('menuitem', { name: item }).click();
+      await (await chosen).setFiles(files);
+    };
+    await add('Files of any type', [
+      { name: 'tool.exe', mimeType: 'application/octet-stream', buffer: Buffer.concat([Buffer.alloc(7 * 1024 * 1024, 3), Buffer.from('\0end')]) },
+      { name: 'page.html', mimeType: 'text/html', buffer: Buffer.from('<h1>From my phone</h1>') },
+    ]);
+    const files = phone.locator('.attachment-chip');
+    await expect(files).toHaveCount(2, { timeout: 30_000 });
+    await expect(files.first()).toContainText('7.0 MB');
+    await shot(phone, 'phone-any-file');
+    await add('Photo or picture', [{ name: 'scan.png', mimeType: 'image/png', buffer: readFileSync('tests/fixtures/files/scan.png') }]);
+    await expect(files).toHaveCount(3, { timeout: 30_000 });
+    await box.fill('Look at my files');
+    await phone.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(files).toHaveCount(0, { timeout: 20_000 });
+    const given = () => readFileSync(path.join(fakes.codexDir, 'last-input.txt'), 'utf8');
+    await expect.poll(given, { timeout: 20_000 }).toContain('Look at my files');
+    expect(given()).toContain('### tool.exe (file, Program)');
+    expect(given()).toContain('<h1>From my phone</h1>');
     await expect(phone.getByRole('button', { name: 'Send', exact: true })).toBeVisible({ timeout: 20_000 });
 
     // Work: the change waits for a yes, which comes from the phone.

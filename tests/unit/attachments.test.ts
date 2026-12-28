@@ -24,7 +24,7 @@ async function fixture() {
     },
   };
 }
-test('attachments snapshot explicit files, reject unsupported inputs, validate model capabilities and preserve references', async () => {
+test('attachments snapshot explicit files, take every type, validate model capabilities and preserve references', async () => {
   const f = await fixture();
   try {
     const file = path.join(f.root, 'code.ts');
@@ -44,8 +44,10 @@ test('attachments snapshot explicit files, reject unsupported inputs, validate m
     f.service.remove(f.chat.id, again[0].id);
     assert.equal(f.service.list(f.chat.id).length, 0);
     const exe = path.join(f.root, 'unsafe.exe');
-    await writeFile(exe, 'not an executable');
-    await assert.rejects(() => f.service.importPaths(f.chat.id, [exe]), /Unsupported/);
+    await writeFile(exe, Buffer.from([1, 0, 2, 0, 3]));
+    const [program] = await f.service.importPaths(f.chat.id, [exe]);
+    assert.deepEqual([program.kind, program.about], ['file', 'Program']);
+    f.service.remove(f.chat.id, program.id);
     const huge = path.join(f.root, 'large.txt');
     await writeFile(huge, Buffer.alloc(100 * 1024 * 1024 + 1));
     await assert.rejects(() => f.service.importPaths(f.chat.id, [huge]), /100 MiB/);
@@ -77,10 +79,10 @@ test('DOCX text and selected ZIP contents use bounded preprocessing without extr
       ]),
     );
     const [zip] = await f.service.importPaths(f.chat.id, [archive]);
-    await assert.rejects(
-      () => f.service.promptFiles(f.chat.id, [zip.id], ['text']),
-      /ZIP contents/,
-    );
+    const whole = await f.service.forAgent(f.chat.id, [zip.id]);
+    assert.match(whole.block, /In it \(2 files\): folder\/selected\.md, other\.txt/);
+    assert.match(whole.block, /Read-only copy: .*\.zip/);
+    assert.doesNotMatch(whole.block, /selected only/);
     const selected = await f.service.extract(f.chat.id, zip.id, ['folder/selected.md']);
     assert.equal(selected.length, 1);
     assert.match((await f.service.preview(f.chat.id, selected[0].id)).text!, /selected only/);
@@ -137,7 +139,9 @@ test('images and PDFs validate signatures, folder references disclose names only
     assert.equal((await f.service.promptFiles(f.chat.id, [p.id], ['text'])).files.length, 1, 'its text goes to a model that cannot open PDF');
     const broken = path.join(f.root, 'broken.pdf');
     await writeFile(broken, '%PDF-1.7\n%%EOF');
-    await assert.rejects(() => f.service.importPaths(f.chat.id, [broken]), /could not read this PDF/);
+    const [damaged] = await f.service.importPaths(f.chat.id, [broken]);
+    assert.equal(damaged.kind, 'file');
+    assert.match(damaged.about!, /could not read this PDF/);
     const folder = path.join(f.root, 'folder');
     await mkdir(folder);
     await writeFile(path.join(folder, 'safe.txt'), 'not disclosed until chosen');
@@ -176,7 +180,9 @@ test('PowerPoint slides are read in order with their notes, whatever else the fi
     assert.equal(deck.about, '2 slides');
     const old = path.join(f.root, 'old.ppt');
     await writeFile(old, 'x');
-    await assert.rejects(() => f.service.importPaths(f.chat.id, [old]), /not a valid PPT/);
+    const [text2] = await f.service.importPaths(f.chat.id, [old]);
+    assert.equal(text2.kind, 'text', 'it is what it is, whatever its name says');
+    f.service.remove(f.chat.id, text2.id);
     const many: string[] = [];
     for (let i = 0; i < 49; i++) await writeFile((many[i] = path.join(f.root, `note-${i}.txt`)), `note ${i}`);
     await f.service.importPaths(f.chat.id, many);

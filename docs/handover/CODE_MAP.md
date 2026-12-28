@@ -78,7 +78,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `pluginService.ts`, `pluginRegistry.ts`, `pluginOAuth.ts`, `pluginSecrets.ts`, `pluginImport.ts` plugins
 - `workspace.ts` files · `terminal.ts` terminals · `browserPreview.ts` browser tabs · `attachments.ts` attached files
 - `background.ts` icon by the clock · `appIcon.ts` the icon in the theme's colours · `logo.ts` draws it · `agentNews.ts` notifications · `updater.ts` Milo's updates
-- `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,
+- `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `programs.ts` (looks at programs from the outside), `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,
   `pictures.ts`, `sheets.ts`, `words.ts`, `untyped.d.ts`
 - `media/`: `service.ts` Milo's own plugin (tools, slow jobs, asking for a download), `pictures.ts` Cloudflare and NVIDIA, `models.ts` what can be downloaded, `card.ts` the graphics card and
   what is too small, `painter.ts` pictures and videos with stable-diffusion.cpp, `worker.ts` one utility process with a queue, used by `speech.ts` with `process.ts` (Kokoro) and `music.ts` with

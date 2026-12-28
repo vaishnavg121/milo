@@ -138,6 +138,9 @@ const KINDS: [PhoneFileKind, RegExp][] = [
 ];
 export const fileKind = (name: string): PhoneFileKind => KINDS.find(([, like]) => like.test(name))?.[0] || 'other';
 
+/** So much of a file goes over at once: little enough that a slow connection still answers in between. */
+export const ATTACH_PART = 512 * 1024;
+
 /** Only for phones, beside the few desktop operations they may use (src/main/phone/desk.ts). */
 export interface PhoneOperations {
   'phone.chat': { input: { chatId: string; most?: number }; output: PhoneChat };
@@ -148,6 +151,8 @@ export interface PhoneOperations {
   'phone.catalog': { input: { chatId: string; runtime: CodingRuntime }; output: Pick<PhoneAgent, 'models' | 'reason'> };
   'phone.agents': { input: undefined; output: PhoneAgentChoice[] };
   'phone.send': { input: { chatId: string; text: string; attachments?: string[] }; output: boolean };
+  /** One part of a file for the message, in order. True when it was the last one and Milo has the file. */
+  'phone.attach': { input: { chatId: string; file: string; name: string; size: number; at: number; base64: string }; output: boolean };
   'phone.stop': { input: { chatId: string }; output: boolean };
   'phone.approve': { input: { chatId: string; approvalId: string; decision: 'accept' | 'acceptForSession' | 'decline' }; output: boolean };
   'phone.answer': { input: { chatId: string; questionId: string; answers: QuestionAnswers | null }; output: boolean };

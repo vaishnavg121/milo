@@ -64,6 +64,18 @@ test('pictures that agents cannot open are turned into ones they can, whatever t
   assert.equal(await readFileContent('a.ts', Buffer.from('export {}')), null);
 });
 
+/** The smallest thing that Windows would call a program, with a version block and a word in it. */
+function program(name: string, version: string) {
+  const head = Buffer.alloc(0x200);
+  head.write('MZ', 0, 'latin1');
+  head.writeUInt32LE(0x80, 0x3c);
+  head.write('PE\0\0', 0x80, 'latin1');
+  head.writeUInt16LE(0x8664, 0x84);
+  head.writeUInt16LE(0x20b, 0x98);
+  const fact = (key: string, value: string) => Buffer.from(`${key}\0${key.length % 2 ? '' : '\0'}${value}\0`, 'utf16le');
+  return Buffer.concat([head, Buffer.from('\0Hello from inside\0\x01\x02', 'latin1'), fact('CompanyName', 'Someone'), fact('ProductName', name), fact('ProductVersion', version)]);
+}
+
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'milo-files-'));
   const repo = new Repository(path.join(root, 'db.sqlite3'));
@@ -99,7 +111,7 @@ test('a long document costs little: the agent gets its beginning and may open Mi
   }
 });
 
-test('one bad file does not stop the others, odd text is read, keys and programs are refused', async () => {
+test('every type of file is taken: odd text is read, programs are looked at, and keys wait for a yes', async () => {
   const f = await fixture();
   try {
     const put = async (name: string, data: Buffer | string) => (await writeFile(path.join(f.root, name), data), path.join(f.root, name));
@@ -109,16 +121,50 @@ test('one bad file does not stop the others, odd text is read, keys and programs
       await put('old.txt', Buffer.from('caf\xe9', 'latin1')),
       await put('server.txt', '-----BEGIN RSA PRIVATE KEY-----\nabc'),
       await put('song.mp3', Buffer.from([0xff, 0xfb, 0, 0, 0, 1, 2, 3])),
-      await put('x.exe', 'MZ'),
+      await put('x.exe', program('Milo Tool', '2.5.1')),
+      await put('pack.7z', Buffer.from('377abcaf271c0004', 'hex')),
+      await put('locked.pdf', '%PDF-1.7\n%%EOF'),
+      await put('empty.weird', ''),
+      await put('strange.qqq', Buffer.from([0, 1, 2, 3])),
+      await put('page.html', '<h1>Hi</h1>'),
+      await put('.env', 'TOKEN=abc123'),
+      await put('.env.example', 'TOKEN='),
+      await put('broken.zip', Buffer.from('504b0304000000000000', 'hex')),
       await put('locked.docx', Buffer.from('not a document')),
     ];
-    await assert.rejects(() => f.service.importPaths(f.chat.id, paths), (e: Error) => /server\.txt: .*keys/.test(e.message) && /x\.exe: Unsupported/.test(e.message) && /locked\.docx: This is not a valid DOCX/.test(e.message));
+    await f.service.importPaths(f.chat.id, paths);
     const list = f.service.list(f.chat.id);
-    assert.deepEqual(list.map((a) => [a.name, a.kind]), [['Dockerfile', 'text'], ['marks.csv', 'text'], ['old.txt', 'text'], ['song.mp3', 'file']]);
-    const { block } = await f.service.forAgent(f.chat.id, list.map((a) => a.id));
+    const named = (name: string) => list.find((a) => a.name === name)!;
+    assert.deepEqual(list.map((a) => [a.name, a.kind]), [
+      ['Dockerfile', 'text'], ['marks.csv', 'text'], ['old.txt', 'text'], ['server.txt', 'text'], ['song.mp3', 'file'], ['x.exe', 'file'], ['pack.7z', 'file'], ['locked.pdf', 'file'],
+      ['empty.weird', 'text'], ['strange.qqq', 'file'], ['page.html', 'text'], ['.env', 'text'], ['.env.example', 'text'], ['broken.zip', 'file'], ['locked.docx', 'text'],
+    ]);
+    assert.deepEqual(list.filter((a) => a.secret).map((a) => a.name), ['server.txt', '.env']);
+    const ids = list.map((a) => a.id);
+    // Nothing goes anywhere before the user said so, and what is taken out is gone from Milo's folder too.
+    await assert.rejects(f.service.forAgent(f.chat.id, ids), /server\.txt usually holds passwords or keys/);
+    await assert.rejects(f.service.promptFiles(f.chat.id, [named('.env').id], ['text']), /\.env usually holds/);
+    await assert.rejects(f.service.copyInto(f.chat.id, [named('.env').id], f.root), /\.env usually holds/);
+    f.service.allow(f.chat.id, named('.env').id);
+    assert.match((await f.service.forAgent(f.chat.id, [named('.env').id])).block, /TOKEN=abc123/);
+    const before = (await readdir(path.join(f.root, 'blobs'))).length;
+    f.service.remove(f.chat.id, named('server.txt').id);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await readdir(path.join(f.root, 'blobs'))).length, before - 1);
+    const { block, files: given } = await f.service.forAgent(f.chat.id, ids.filter((id) => id !== named('server.txt').id));
+    assert.match(block, /### x\.exe \(file, Milo Tool 2\.5\.1, program for Windows, 64-bit\)/);
+    assert.match(block, /- CompanyName: Someone[\s\S]*carries no digital signature[\s\S]*Hello from inside/);
+    assert.match(block, /Do not start, install or unpack it unless the user asks/);
+    assert.ok(given.every((g) => !/\.(exe|dll)$/.test(g)), 'nothing starts Milo’s copy by accident');
+    assert.match(block, /### pack\.7z \(file, Archive\)/);
+    assert.match(block, /### locked\.pdf \(file, .*could not read this PDF/);
+    assert.match(block, /### empty\.weird\n\n?\(This file is empty\.\)/);
+    assert.match(block, /<h1>Hi<\/h1>/);
+    assert.match((await f.service.forAgent(f.chat.id, [named('song.mp3').id], { reads: false, sees: false })).block, /You cannot open it here/);
     assert.match(block, /Name,Marks/);
     assert.match(block, /café/);
-    assert.match(block, /song\.mp3 \(file, Milo cannot read this type\)/);
+    assert.match(block, /song\.mp3 \(file, Sound\)/);
+    assert.match((await f.service.preview(f.chat.id, named('x.exe').id)).text!, /did not start it/);
   } finally {
     await f.close();
   }

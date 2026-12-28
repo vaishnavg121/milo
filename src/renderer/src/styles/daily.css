@@ -259,6 +259,7 @@ html[data-theme='light'] textarea {
   margin: 0;
   padding: 2px 0 8px;
 }
+.attachment-secret { margin: 0 0 var(--space-5); }
 .attachment-chips:empty {
   display: none;
 }

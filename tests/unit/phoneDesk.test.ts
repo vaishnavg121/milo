@@ -20,6 +20,7 @@ function desk(answers: Record<string, unknown> = {}, chat: Record<string, unknow
     openCode: () => null,
     setting: { get: <T,>(k: string, f: T) => (kept.has(k) ? (kept.get(k) as T) : f), set: (k, v) => void kept.set(k, v) },
     forget: async (id) => (calls.push(['forget', id]), true),
+    attach: async (id, files) => (calls.push(['attach', { id, files }]), []),
     changed: () => void told.times++,
   });
   return { phone, calls, told };
@@ -39,6 +40,31 @@ test('what comes with an allowed operation is checked', async () => {
   await assert.rejects(phone.answer('phone.send', { chatId: CHAT, text: 'hi', approvalLevel: 'full' }), /Invalid input/);
   await assert.rejects(phone.answer('phone.approve', { chatId: CHAT, approvalId: 'a', decision: 'always' }), /Invalid input/);
   assert.equal(calls.length, 0);
+});
+test('a file of any type comes in parts, whole and in order, or not at all', async () => {
+  const { phone, calls } = desk();
+  const file = '22222222-2222-4222-8222-222222222222';
+  const data = Buffer.from('any bytes \0 at all');
+  const part = (from: number, to: number, more: object = {}) => phone.answer('phone.attach', { chatId: CHAT, file, name: 'tool.exe', size: data.length, at: from, base64: data.subarray(from, to).toString('base64'), ...more });
+  assert.equal(await part(0, 6), false);
+  assert.equal(await part(6, 12), false);
+  assert.equal(await part(6, 12), false, 'sent again after a lost connection: there once');
+  assert.equal(await part(12, 99), true);
+  assert.deepEqual([calls[0][0], calls[0][1].id, calls[0][1].files[0].name, Buffer.from(calls[0][1].files[0].data).equals(data)], ['attach', CHAT, 'tool.exe', true]);
+  assert.equal(await part(12, 99), true, 'the last one again: still there once');
+  assert.equal(calls.length, 1);
+  const other = (from: number, to: number, more: object = {}) => part(from, to, { file: '44444444-4444-4444-8444-444444444444', ...more });
+  await other(0, 6);
+  await assert.rejects(other(9, 12), /did not arrive completely/);
+  await assert.rejects(other(6, 12), /did not arrive completely/, 'it is forgotten after that');
+  await other(0, 6);
+  await assert.rejects(other(6, 12, { chatId: '33333333-3333-4333-8333-333333333333' }), /did not arrive completely/, 'not into another conversation');
+  await assert.rejects(other(0, 6, { size: 3 }), /did not arrive completely/);
+  await assert.rejects(part(0, 6, { size: 200 * 1024 * 1024 }), /Invalid input/);
+  await assert.rejects(part(0, 6, { base64: 'x'.repeat(1024 * 1024) }), /Invalid input/);
+  assert.equal(await phone.answer('phone.attach', { chatId: CHAT, file: '55555555-5555-4555-8555-555555555555', name: 'empty', size: 0, at: 0, base64: '' }), true);
+  for (const n of [3, 4, 6]) await part(0, 6, { file: `${n}2222222-2222-4222-8222-222222222222` });
+  await assert.rejects(part(0, 6, { file: '92222222-2222-4222-8222-222222222222' }), /still taking your other files/);
 });
 test('a project from the phone never installs packages or goes to GitHub', async () => {
   const { phone, calls } = desk({ 'auto.start': {} });
