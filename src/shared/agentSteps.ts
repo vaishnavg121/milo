@@ -92,6 +92,13 @@ function actionStatus(step: Step, live: boolean, outcome: 'complete' | 'stopped'
   return outcome === 'failed' ? 'failed' : outcome === 'stopped' ? 'stopped' : 'pending';
 }
 
+/** What an action is called. OpenCode keeps the tool and what it works on apart; the others have both in the title. */
+function actionLine(step: Step) {
+  if (step.command) return step.command;
+  const name = step.title || step.name || '';
+  return step.target && /^[a-z_]+$/i.test(name) ? `${name}: ${step.target}` : name || step.target || '';
+}
+
 function actionBucket(words: string): { key: string; plural: (n: number) => string } | null {
   if (/^Reads\b/.test(words)) return { key: 'read', plural: (n) => `Reads ${n} files` };
   if (/^Looks through the folder\b/.test(words)) return { key: 'list', plural: (n) => `Checks ${n} folders` };
@@ -113,8 +120,7 @@ export function actionsToTaskSteps(steps: Step[], live: boolean, outcome: 'compl
   const rows: { key: string; text: string; bucket: ReturnType<typeof actionBucket>; count: number; statuses: PlanStepStatus[]; id: string }[] = [];
   for (let i = 0; i < raw.length; i++) {
     const step = raw[i];
-    const line = step.command || step.target || step.title || step.name || '';
-    const text = plainly(line).words;
+    const text = plainly(actionLine(step)).words;
     const status = actionStatus(step, live, outcome);
     const bucket = actionBucket(text);
     const prev = rows.at(-1);
@@ -198,4 +204,46 @@ export function deriveTaskList(
         : steps.at(-1)?.text || '';
 
   return { source, steps, done, total, failed, skipped, stopped, current, elapsedMs, startedAt, endedAt, live, planEventId: planEvent?.id ?? null };
+}
+
+/** All that one reply did, for its task list. */
+export type ReplySteps = { steps: Step[]; live: boolean; outcome: 'complete' | 'stopped' | 'failed'; startedAt: number | null; endedAt: number | null };
+type ReplyMessage = { id: string; role: string; agentId?: string | null; state?: string; content: string; createdAt: string; toolEvents: unknown };
+
+/** These write one message for each reply. OpenCode's own messages carry the name of its agent, such as "build". */
+const ONE_MESSAGE = /^(?:codex|claude-code|cursor|opencode|milo:.*)$/;
+
+/**
+ * OpenCode writes a new message for each request to its model, so one reply is many messages with a step or two each.
+ * Its task list belongs to the whole reply and stands at the newest message. Returns that list by message id, and null
+ * for the earlier messages of the same reply. Messages that are a reply of their own are left out.
+ * `working`: the agent still works on the last reply, also between two of its messages.
+ */
+export function replySteps(messages: ReplyMessage[], working = false): Map<string, ReplySteps | null> {
+  const found = new Map<string, ReplySteps | null>();
+  let reply: ReplyMessage[] = [];
+  const close = (last: boolean) => {
+    const live = last && working;
+    if (reply.length > 1 || (reply.length && live)) {
+      const newest = reply.at(-1)!;
+      const steps = reply.flatMap((m) => (Array.isArray(m.toolEvents) ? (m.toolEvents as Step[]) : []).filter(Boolean).map((s) => (s.kind === 'plan' ? s : { ...s, id: `${m.id}/${s.id}` })));
+      const ends = [Date.parse(newest.createdAt), ...steps.map((s) => s.endedAt ?? NaN)].filter(Number.isFinite);
+      const from = Date.parse(reply[0].createdAt);
+      for (const m of reply) found.set(m.id, null);
+      found.set(newest.id, {
+        steps,
+        live: live || newest.state === 'streaming',
+        outcome: newest.state !== 'error' ? 'complete' : steps.at(-1)?.status === 'stopped' ? 'stopped' : 'failed',
+        startedAt: Number.isFinite(from) ? from : null,
+        endedAt: ends.length ? Math.max(...ends) : null,
+      });
+    }
+    reply = [];
+  };
+  for (const m of messages) {
+    if (m.role === 'assistant' && !ONE_MESSAGE.test(m.agentId || 'opencode')) reply.push(m);
+    else close(false);
+  }
+  close(true);
+  return found;
 }

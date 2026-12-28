@@ -12,7 +12,7 @@ import { approvalLevelText } from '../../../shared/approvalLevels';
 import { MentionsInComposer } from './Mentions';
 import { AutoTextarea } from './AutoTextarea';
 import { ComposerPopover } from './ComposerPopover';
-import { ConversationMessage } from './ConversationMessage';
+import { ConversationMessages } from './ConversationMessage';
 import { ConnectionRecovery } from './ConnectionRecovery';
 import { CliConnect } from './CliConnect';
 import { Check, Puzzle, Star } from 'lucide-react';
@@ -666,9 +666,7 @@ export function CliRuntimePanel({
   return (
     <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${name} coding agent`} {...takesFiles(control.chatId)}>
       <HistoryFrame label={`${name} conversation`} attention={state?.questions.length ? 'Answer needed' : state?.approvals.length ? 'Approval needed' : undefined}>
-        {archivedMessages.map((m) => (
-          <ConversationMessage key={m.id} message={m} />
-        ))}
+        <ConversationMessages messages={archivedMessages} />
         {!archivedMessages.length && !live && (
           <div className="conversation-welcome">
             <Sitter chatId={control.chatId} home className="milo-host" />

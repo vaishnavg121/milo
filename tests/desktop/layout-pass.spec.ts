@@ -125,6 +125,10 @@ test('layout: a conversation, its panels and its windows', async () => {
     await button(page, 'Send').click();
     await expect(button(page, 'Send')).toBeVisible({ timeout: 30_000 });
     await look('conversation');
+    await showLayout(app, page, wide);
+    await page.locator('.task-list > summary').click();
+    await look('conversation with its task list open');
+    await showLayout(app, page, wide);
     await page.getByLabel('Codex draft message').fill('A long message.\n'.repeat(12));
     await look('long draft');
     await page.getByLabel('Codex draft message').fill('');
@@ -243,6 +247,7 @@ test('layout: several agents at once', async () => {
     delay(60_000);
     await start.click();
     await expect(page.locator('.team-pane')).toHaveCount(2, { timeout: 15_000 });
+    await expect(page.locator('.team-pane .task-list.is-live')).toHaveCount(2, { timeout: 15_000 });
     await look('agents side by side');
     await showLayout(app, page, wide);
     const more = page.locator('.team-pane').first().getByRole('button', { name: /^More for/ });
@@ -297,6 +302,7 @@ test('layout: Milo mode, from the start to the team at work', async () => {
     await look('team at work');
     await showLayout(app, page, wide);
     await button(page, 'Progress').click();
+    await expect(page.locator('.auto-step.is-current .task-list.is-live').first()).toContainText('Write the part', { timeout: 15_000 });
     await look('progress');
   });
 });

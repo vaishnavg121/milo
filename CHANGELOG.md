@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.30
+
+- OpenCode's task list works. Its reply is made of many small messages, so the list hardly ever showed, or started again and again. Now one list covers the whole reply, stays in place and folds when it is done. It names what OpenCode does in plain words, such as "Reads 2 files".
+- When you stop OpenCode, its last step says that it was stopped, not that it failed.
+- Pictures, notices and questions in a reply are visible again. The task list had put them in a closed row.
+- When Claude Code goes on with its tasks in your next message, the list keeps their names and shows what is still open. Before, it could show "Task 3".
+
 ## 0.11.0-stage-a.29
 
 - Live task list in Chat, Work and Milo mode across Codex, Claude Code (`TodoWrite` and `TaskCreate`/`TaskUpdate`), OpenCode (`todowrite`), and Cursor in Chat, on both desktop and phone.

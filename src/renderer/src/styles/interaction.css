@@ -892,10 +892,6 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
 .task-checklist li[data-status='stopped'] .task-step-text {
   color: var(--muted);
 }
-.agent-steps.is-details {
-  margin-top: 4px;
-  border-style: dashed;
-}
 .event-plan li[data-status='failed'] svg,
 .event-plan li[data-status='failed'] span {
   color: var(--danger);

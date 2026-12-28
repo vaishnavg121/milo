@@ -18,7 +18,7 @@ import { AutoControls } from './AutoControls';
 import { AutoRecap } from './AutoRecap';
 import { AutoTextarea } from './AutoTextarea';
 import { VoiceButton } from './VoiceButton';
-import { ConversationMessage } from './ConversationMessage';
+import { ConversationMessages } from './ConversationMessage';
 import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
 import { ChooseWay, PickerChoice, SetupDialog, SetupMilo, keepAnswers, keptAnswers, useSetUp, wayName, type Answers } from './MiloSetup';
 import { Button, Dialog, IconButton } from './ui';
@@ -370,7 +370,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           <MiloStage panelOpen={Boolean(side)} run={run} view={view} jobs={jobs} talking={talking} typing={typing} busy={busy} composer={box} onRoom={(enough, wide) => { setRoom(enough); setWide(wide); }} team={!early && <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />} open={openChat} head={head} ready={tryIt || <Button variant="primary" onClick={() => setHeld(true)}>How to try it</Button>}>
             <div className="auto-talk" ref={talk} inert={!talking}>
               <div className="message-scroll" ref={scroll}>
-                {messages.map((m) => <ConversationMessage key={m.id} message={m} />)}
+                <ConversationMessages messages={messages} />
                 {early && active && <Thinking run={run} view={view} />}
                 {answering && (
                   <p className="auto-answering" role="status">

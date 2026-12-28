@@ -14,7 +14,7 @@ import { AttachmentTray, attachmentsChanged } from '../../src/renderer/src/compo
 import { AutoPanel, useAuto } from '../../src/renderer/src/components/AutoPanel';
 import { AutoTextarea } from '../../src/renderer/src/components/AutoTextarea';
 import { ComposerAction, ComposerStatus, HistoryFrame } from '../../src/renderer/src/components/ConversationFrame';
-import { ConversationMessage } from '../../src/renderer/src/components/ConversationMessage';
+import { ConversationMessages } from '../../src/renderer/src/components/ConversationMessage';
 import { MoreMenu } from '../../src/renderer/src/components/MoreMenu';
 import { NextMessages, useNextMessages } from '../../src/renderer/src/components/NextMessages';
 import { ProjectChip, PROJECT_CHANGED } from '../../src/renderer/src/components/ProjectPicker';
@@ -240,7 +240,7 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
     <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${agent.name} conversation`}>
       <HistoryFrame label="Conversation" attention={agent.questions.length ? 'Answer needed' : agent.approvals.length ? 'Approval needed' : undefined}>
         {more && <Button className="phone-earlier" onClick={more}>Show earlier messages ({chat.earlier})</Button>}
-        {chat.messages.map((m) => <ConversationMessage key={m.id} message={m} />)}
+        <ConversationMessages messages={chat.messages} working={agent.live && agent.runtime === 'opencode'} />
         {sent && (
           <article className="message own-message is-sending">
             <div className="message-body"><div className="message-text">{sent.text}</div></div>

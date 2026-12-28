@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { ListChecks } from 'lucide-react';
-import { deriveTaskList, groupSteps, isMetaTaskTool, stepFailed, stepsSummary, type Step } from '../../../shared/agentSteps';
+import { deriveTaskList, groupSteps, isMetaTaskTool, stepFailed, stepsSummary, type ReplySteps, type Step } from '../../../shared/agentSteps';
 import { LiveTaskList } from './AgentEventView';
 
 /**
@@ -16,6 +16,7 @@ export function AgentSteps<T extends Step & { id: string }>({
   outcome = 'complete',
   startedAt = null,
   endedAt = null,
+  reply,
 }: {
   steps: T[];
   render: (step: T) => ReactNode;
@@ -24,47 +25,33 @@ export function AgentSteps<T extends Step & { id: string }>({
   outcome?: 'complete' | 'stopped' | 'failed';
   startedAt?: number | null;
   endedAt?: number | null;
+  /** When the reply is several messages: the steps of all of them, or null when its list stands at a later one. */
+  reply?: ReplySteps | null;
 }) {
-  const taskList = deriveTaskList(steps, { live, outcome, startedAt, endedAt });
+  const taskList = reply === null ? null : reply ? deriveTaskList(reply.steps, reply) : deriveTaskList(steps, { live, outcome, startedAt, endedAt });
   // Avoid duplicating the plan or meta task-tool calls below the checklist.
-  const rest = steps.filter((s) => !(taskList?.planEventId && s.id === taskList.planEventId) && !isMetaTaskTool(s));
+  const rest = steps.filter((s) => !(s.kind === 'plan' && (reply === undefined ? taskList?.planEventId === s.id : (s.steps?.length ?? 0) > 1)) && !isMetaTaskTool(s));
   return (
     <>
       {taskList && <LiveTaskList view={taskList} />}
-      {taskList?.source === 'actions' ? (
-        rest.length > 0 && (
-          <details className="agent-steps is-details">
+      {groupSteps(rest).map((group, i, all) => {
+        if (!group.folded) return group.steps.map((step) => <Fragment key={step.id}>{render(step)}</Fragment>);
+        const now = current && i === all.length - 1 ? current(group.steps.at(-1)!) : '';
+        return (
+          <details key={group.steps[0].id} className="agent-steps">
             <summary>
               <ListChecks size={14} aria-hidden="true" />
-              <span className={rest.some(stepFailed) ? 'agent-steps-count has-failed' : 'agent-steps-count'}>Details · {stepsSummary(rest)}</span>
+              <span className={group.steps.some(stepFailed) ? 'agent-steps-count has-failed' : 'agent-steps-count'}>{stepsSummary(group.steps)}</span>
+              {now && <span className="agent-steps-now">{now}</span>}
             </summary>
-            <div className="agent-steps-list" role="group" aria-label="Details" tabIndex={0}>
-              {rest.map((step) => (
+            <div className="agent-steps-list" role="group" aria-label="Steps" tabIndex={0}>
+              {group.steps.map((step) => (
                 <Fragment key={step.id}>{render(step)}</Fragment>
               ))}
             </div>
           </details>
-        )
-      ) : (
-        groupSteps(rest).map((group, i, all) => {
-          if (!group.folded) return group.steps.map((step) => <Fragment key={step.id}>{render(step)}</Fragment>);
-          const now = current && i === all.length - 1 ? current(group.steps.at(-1)!) : '';
-          return (
-            <details key={group.steps[0].id} className="agent-steps">
-              <summary>
-                <ListChecks size={14} aria-hidden="true" />
-                <span className={group.steps.some(stepFailed) ? 'agent-steps-count has-failed' : 'agent-steps-count'}>{stepsSummary(group.steps)}</span>
-                {now && <span className="agent-steps-now">{now}</span>}
-              </summary>
-              <div className="agent-steps-list" role="group" aria-label="Steps" tabIndex={0}>
-                {group.steps.map((step) => (
-                  <Fragment key={step.id}>{render(step)}</Fragment>
-                ))}
-              </div>
-            </details>
-          );
-        })
-      )}
+        );
+      })}
     </>
   );
 }

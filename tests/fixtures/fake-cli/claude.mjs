@@ -95,6 +95,8 @@ if (args[0] === '--version') {
       await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
       for (const [i, f] of auto.files.entries()) if (await may(`af${i}`, 'Write', { file_path: f.path, content: f.content })) writeFileSync(f.path, f.content);
       if (auto.push) await may('ap1', 'Bash', { command: 'git push' });
+      // Long work reports its tasks, as Claude Code does.
+      if (Number(read().autoDelay) >= 1000) out({ type: 'assistant', message: { id: 'plan', content: [{ type: 'tool_use', id: 'todo', name: 'TodoWrite', input: { todos: [{ content: 'Read the project', status: 'completed', activeForm: 'Reading the project' }, { content: 'Write the part', status: 'in_progress', activeForm: 'Writing the part' }, { content: 'Check it', status: 'pending', activeForm: 'Checking it' }] } }] } });
       await new Promise((r) => setTimeout(r, Number(read().autoDelay) || 0));
       out({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: auto.text }], usage: { input_tokens: 9000 } } });
       out({ type: 'result', subtype: 'success', is_error: false, result: auto.text, session_id: sessionId, usage: { input_tokens: 9000, output_tokens: 200 }, modelUsage: { stub: { contextWindow: 200000 } } });
@@ -111,6 +113,8 @@ if (args[0] === '--version') {
       if (decision.behavior === 'allow') writeFileSync(target, '# Notes\n');
       out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: decision.behavior === 'allow' ? 'File written' : 'Denied: ' + decision.message, is_error: decision.behavior !== 'allow' }] } });
     }
+    // The same session goes on with its tasks: only their numbers are named.
+    if (/task goes on/i.test(text)) out({ type: 'assistant', message: { id: 'tg1', content: [{ type: 'tool_use', id: 'g1', name: 'TaskUpdate', input: { taskId: '2', status: 'in_progress' } }] } });
     if (/task tools/i.test(text)) {
       out({ type: 'assistant', message: { id: 'tc1', content: [{ type: 'tool_use', id: 'u1', name: 'TaskCreate', input: { subject: 'Inspect files', activeForm: 'Inspecting files' } }] } });
       out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u1', content: 'Task #1 created successfully: Inspect files', is_error: false }] } });

@@ -116,7 +116,7 @@ async function cursorFixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'milo-cursor-svc-'));
   const repo = new Repository(path.join(root, 'milo.sqlite3'));
   const calls: string[] = [];
-  const stub = { signedIn: true, promptReply: 'OK' as string | null, replies: [] as string[], stopReason: 'end_turn', loadFails: false };
+  const stub = { signedIn: true, promptReply: 'OK' as string | null, replies: [] as string[], plans: [] as unknown[][], stopReason: 'end_turn', loadFails: false };
   let closed: (reason: string) => void = () => {};
   const sessions = new Map<string, { update: (u: any) => void; permission: (p: any) => Promise<string | null> }>();
   let finishPrompt: ((reason: string) => void) | null = null;
@@ -152,6 +152,7 @@ async function cursorFixture() {
           const choice = await events.permission({ sessionId: id, toolCall: { title: 'rm -rf x', kind: 'execute' }, options: [{ optionId: 'allow-once', kind: 'allow_once' }, { optionId: 'reject-once', kind: 'reject_once' }] });
           calls.push(`permission:${choice}`);
           const answer = stub.replies.length ? stub.replies.shift()! : stub.promptReply;
+          for (const entries of stub.plans.splice(0)) events.update({ sessionUpdate: 'plan', entries });
           if (answer !== null) {
             events.update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: answer } });
             resolve(stub.stopReason);
@@ -373,6 +374,30 @@ test('a newer Cursor version works in Chat mode, and is stopped and switched off
     assert.equal((await f.settle(id)).turn, 'stopped');
     assert.match(f.service.gate('cursor').reason, /^Cursor 2027\.1\.9-abcdef0 is switched off in Milo because it changed a file in Chat mode/);
     await assert.rejects(f.service.send('cursor', f.chat(), undefined, 'Again'), /switched off in Milo/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('Cursor: its plan is one task list that changes in place and is saved with the reply', async () => {
+  const f = await cursorFixture();
+  try {
+    const id = f.chat('chat');
+    await f.service.status('cursor', true);
+    const plan = (a: string, b: string) => [{ content: 'Look around', status: a, priority: 'high' }, { content: 'Explain it', status: b, priority: 'high' }];
+    f.stub.plans = [plan('in_progress', 'pending'), plan('completed', 'in_progress')];
+    f.stub.promptReply = null;
+    await f.service.send('cursor', id, undefined, 'How does it work?');
+    for (const end = performance.now() + 5000; f.service.live(id)?.tasks?.[1].status !== 'in_progress' && performance.now() < end; ) await new Promise((r) => setTimeout(r, 5));
+    const live = f.service.live(id)!;
+    assert.equal(live.taskSource, 'plan');
+    assert.deepEqual(live.tasks?.map((t) => [t.text, t.status]), [['Look around', 'completed'], ['Explain it', 'in_progress']]);
+    f.stub.promptReply = 'OK';
+    await f.service.stop(id, 'Stopped by you.');
+    await f.settle(id);
+    const saved = (f.repo.chat(id).messages.at(-1)!.toolEvents as any[]).filter((t) => t.kind === 'plan');
+    assert.equal(saved.length, 1);
+    assert.deepEqual(saved[0].steps.map((s: any) => s.status), ['completed', 'stopped']);
   } finally {
     await f.close();
   }

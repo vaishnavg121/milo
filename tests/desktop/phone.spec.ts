@@ -174,6 +174,18 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await expect(phone.locator('.agent-message .markdown').first()).toBeVisible({ timeout: 20_000 });
     await expect(phone.getByRole('button', { name: 'Send', exact: true })).toBeVisible({ timeout: 20_000 });
     await shot(phone, 'phone-chat');
+    // A longer reply shows its tasks while it works, and folds them when it is done.
+    await box.fill('task plan');
+    await phone.getByRole('button', { name: 'Send', exact: true }).click();
+    const tasks = phone.locator('.cli-live .task-list');
+    await expect(tasks.locator('li[data-status="in_progress"]')).toHaveCount(1, { timeout: 20_000 });
+    await expect(tasks.locator('.task-list-count')).toHaveText(/^\d of [34]$/);
+    await expect.poll(() => tasks.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
+    await shot(phone, 'phone-tasks');
+    const finished = phone.locator('.message .task-list').last();
+    await expect(finished.locator('.task-list-count')).toHaveText('3 of 3', { timeout: 20_000 });
+    await expect(phone.locator('.task-list.is-live')).toHaveCount(0);
+    await expect(phone.getByRole('button', { name: 'Send', exact: true })).toBeVisible({ timeout: 20_000 });
 
     // Work: the change waits for a yes, which comes from the phone.
     const workMode = phone.getByRole('button', { name: 'Work', exact: true });
@@ -223,6 +235,8 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await phone.getByRole('button', { name: 'Open menu' }).click();
     // Wait for the refreshed conversation list before taking the computer offline.
     await expect(phone.getByRole('button', { name: /^Say hello.*Work$/ })).toBeVisible({ timeout: 15_000 });
+    // The phone keeps the list two seconds after it changed.
+    await phone.waitForTimeout(2500);
     await page.getByRole('switch', { name: 'Phone access' }).click();
     await expect(phone.getByRole('status').filter({ hasText: 'is not connected' })).toBeVisible({ timeout: 15_000 });
     // Opened again without the computer: the conversations are there, and what is written is kept.
