@@ -139,6 +139,8 @@ For a.28, build the phone first. The offline conversation test needs the refresh
   leave the owner's AVD alone), `adb install` the older published `Milo-phone.apk`, open it and press **Update Milo**. Android asks once
   to allow installs from Milo, then "Update this app?". Done on 2026-12-28: `phone-v0.1.55` updated itself to `phone-v0.1.59`.
   The emulator was not paired, so whether the pairing and conversations stay is not shown by it. Delete the emulator's data after.
+- Start the publish run only after you have seen the merge on `main` (`git log -1 origin/main`): it builds whatever `main` holds. On
+  2026-12-28 a refused merge went unnoticed for a moment, and a run on the old `main` had to be cancelled. Use `set -e`.
 - Containers usually cannot build it (Google's Android downloads are blocked) and may not reach GitHub's artifact storage.
 - The relay is `relay/`, a Cloudflare Worker. Its address goes into Settings > Phone. `MILO_RELAY` in `phoneService.ts` is the built-in
   one and is empty.
