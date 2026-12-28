@@ -98,6 +98,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 
 ## Phone
 
+- The phone should keep new chats clear, show distinct project names and put Milo projects in one place. The proposed four sections are in a.28 for the owner to try. The user wants a staged model choice, home widgets, full project controls within the phone limits, and guided reconnection.
+
 - The phone works only through the computer. Same look as the desktop app. It must also connect on different networks.
 - It must be easy to connect and find the computer again after a change of network, and update itself from GitHub.
 - Publishing a phone version is a button the owner presses.
@@ -122,4 +124,5 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | New projects | a `Milo Projects` folder in Documents, or the last place used |
 | Phone | Capacitor instead of React Native, because it reuses the desktop's own screens |
 | Phone | It opens normally without the computer (the owner's wish). For that it keeps up to 60 entries it has shown, such as conversations, in the app's own storage, until the phone is disconnected or removed |
-| Phone | Sections Chat, Milo and Files; the bar is hidden inside a conversation. A conversation can be deleted from the phone; the approval level, sign-ins, npm installs and new folders stay on the computer |
+| Phone | Pair first, then set up a relay and check on mobile data. The owner deploys the relay. Reconnect keeps the pairing. A phone can ask the computer to confirm a relay session. Network settings stay with the owner. |
+| Phone | Home, Chat, Milo and Files. The phone opens on Chat. Home holds running projects and requests for attention. Milo starts projects and reopens them (a.28). The bar is hidden inside a conversation. A conversation can be deleted from the phone; the approval level, sign-ins, npm installs and new folders stay on the computer |

@@ -11,6 +11,7 @@ import { Button } from './ui';
 export function PhoneSettings() {
   const { attempt } = useMilo();
   const [view, setView] = useState<PhoneView | null>(null);
+  const [retried, setRetried] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
@@ -62,6 +63,20 @@ export function PhoneSettings() {
               </div>
             </article>
           ))}
+          <div className="control-card">
+            <SettingsRow title="1. Pair on Wi-Fi" description={view.phones.length
+              ? 'Check your phone below. If you changed routers, reconnect on both devices.'
+              : 'Connect both devices to the same Wi-Fi. Scan the code in Milo on your phone, compare the six digits and confirm here only when they match.'}>
+              <Button disabled={busy || Boolean(view.asking.length)} onClick={() => void act(async () => {
+                const next = await request('phone.configure', { reconnect: true });
+                setRetried(true);
+                return next;
+              })}>Reconnect</Button>
+            </SettingsRow>
+            {retried && <p className="phone-note" role="status">{view.phones.some((p) => p.connected)
+              ? 'A paired phone answered. Check its connection below.'
+              : 'Looking again. Keep the phone app open. If nothing appears, tap Reconnect in Settings on your phone.'}</p>}
+          </div>
           <div className="control-card phone-add">
             {view.invite ? (
               <Invite link={view.invite.link} until={view.invite.until} close={() => void act(() => request('phone.invite', { cancel: true }))} />
@@ -75,7 +90,7 @@ export function PhoneSettings() {
           <div className="control-card">
             {!view.phones.length && <p className="phone-none">No phone yet.</p>}
             {view.phones.map((p) => (
-              <SettingsRow key={p.id} title={p.name} description={p.connected ? `Connected now, ${p.connected === 'near' ? 'over your own network' : 'over the internet'}` : `Last seen ${fullDate(p.seenAt)}`}>
+              <SettingsRow key={p.id} title={p.name} description={p.mobileChecked ? 'Connected now. Mobile data test passed.' : p.connected ? `Connected now, ${p.connected === 'near' ? 'over your own network' : 'over the internet'}` : `Last seen ${fullDate(p.seenAt)}`}>
                 <Button data-tone="destructive" disabled={busy} aria-label={`Remove ${p.name}`} onClick={() => void act(() => request('phone.remove', { id: p.id }))}>Remove</Button>
               </SettingsRow>
             ))}
@@ -89,7 +104,7 @@ export function PhoneSettings() {
             <SettingsRow title="Anywhere else" description="A relay passes the messages on when your phone is on another network. They are encrypted between your phone and this computer, so the relay cannot read them.">
               <span className={`phone-way${far === 'ready' ? ' is-on' : ''}`}><Globe size={16} aria-hidden="true" /> {{ none: 'No relay set', connecting: 'Connecting', ready: 'Ready', away: 'Not reachable' }[far]}</span>
             </SettingsRow>
-            <Relay url={view.relay.url} busy={busy} save={(relay) => void act(() => request('phone.configure', { relay }))} />
+            <Relay view={view} busy={busy} save={(relay) => void act(() => request('phone.configure', { relay }))} />
           </div>
           <p className="group-description">Your phone can chat with your agents, answer their questions, approve what they ask, and start and steer projects. Sign-ins, keys, settings, the terminal and new folders stay on this computer.</p>
         </>
@@ -127,23 +142,77 @@ function LetIn({ reach, network, kind, open }: { reach: 'public' | 'blocked' | '
   );
 }
 
-function Relay({ url, busy, save }: { url: string; busy: boolean; save: (url: string) => void }) {
+function Relay({ view, busy, save }: { view: PhoneView; busy: boolean; save: (url: string) => void }) {
   const [text, setText] = useState<string | null>(null);
+  const [problem, setProblem] = useState('');
+  const { relay, phones } = view;
+  const { attempt } = useMilo();
+  const ok = phones.find((p) => p.mobileChecked);
+  const internet = phones.some((p) => p.connected === 'relay');
+  const address = text ?? relay.url.replace(/^ws/, 'http');
+  const check = (e: React.FormEvent) => {
+    e.preventDefault();
+    const value = address.trim();
+    try {
+      if (!/^(?:https|wss):\/\//i.test(value)) throw Error();
+      const url = new URL(value);
+      if (!['https:', 'wss:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/')
+        throw Error();
+      if (url.hostname === 'dash.cloudflare.com' || url.hostname === 'deploy.workers.cloudflare.com' || url.hostname === 'github.com')
+        throw Error();
+      save(value);
+      setText(null);
+      setProblem('');
+    } catch {
+      setProblem('Paste the HTTPS address of the deployed worker, ending in .workers.dev or your custom domain. Leave off paths, codes and account details.');
+    }
+  };
   return (
-    <SettingsRow title="Relay address" description="Your phone learns a new address as soon as it is on the same network as this computer.">
-      <form
-        className="phone-relay"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (text !== null) save(text);
-          setText(null);
-        }}
-      >
-        <input type="url" aria-label="Relay address" placeholder="https://…" value={text ?? url.replace(/^ws/, 'http')} onChange={(e) => setText(e.target.value)} />
-        <Button disabled={busy || text === null}>Save</Button>
-      </form>
-    </SettingsRow>
+    <section className="phone-guide" aria-label="Internet setup">
+      <h3>2. Set up your relay</h3>
+      <p>The relay carries encrypted messages between networks. It needs no pairing code. Check the address before saving it.</p>
+      {!phones.length && <p>Pair your phone above first. You can use Milo on the same Wi-Fi without a relay.</p>}
+      {(phones.length > 0 || relay.url) && <>
+        <details open={!relay.url}>
+          <summary>Create a relay with Cloudflare</summary>
+          <ol>
+            <li>Open Cloudflare below. Sign in there and connect GitHub when asked. Review the proposed copy of Milo’s relay in your GitHub account.</li>
+            <li>Choose Create and deploy. Wait for Cloudflare to finish, then open the worker and copy its HTTPS address.</li>
+          </ol>
+          <Button onClick={() => void attempt(async () => {
+            await request('phone.deploy', undefined);
+          })}>Open Cloudflare setup</Button>
+        </details>
+        <form className="phone-relay" onSubmit={check} noValidate>
+          <input type="url" aria-label="Relay address" placeholder="https://milo-relay.example.workers.dev" value={address} onChange={(e) => { setText(e.target.value); setProblem(''); }} />
+          <Button disabled={busy || !address.trim() || text === null}>Save and check</Button>
+          {relay.url && <Button disabled={busy} onClick={() => { setText(null); save(''); }}>Remove relay</Button>}
+        </form>
+        {problem && <p role="alert" className="inline-error">{problem}</p>}
+        <p role="status">{relay.state === 'ready' ? 'Milo connected to the relay. Keep the phone open until its Settings show the same address.'
+          : relay.state === 'connecting' ? 'Checking the relay address…'
+          : relay.state === 'away' ? relayProblem(relay.error)
+          : 'Already have a relay? Paste its address here.'}</p>
+      </>}
+      {relay.state === 'ready' && (
+        <>
+          <h3>3. Try mobile data</h3>
+          <p>{ok ? `Mobile data test passed for ${ok.name} on this connection.` :
+            internet ? 'Connected through the relay. On your phone, turn off Wi-Fi and tap Test mobile data in Settings.' :
+            'In phone Settings, check the relay address before leaving Wi-Fi. Turn off Wi-Fi on the phone, keep the computer awake with Milo running, then tap Test mobile data. Turn Wi-Fi back on afterwards.'}</p>
+          {!ok && <p>If the address is missing, stay on the same Wi-Fi and tap Reconnect on the phone. Scan a fresh code if the computer address also changed.</p>}
+        </>
+      )}
+    </section>
   );
+}
+
+function relayProblem(error: string) {
+  if (/4409|another milo/i.test(error)) return 'Another copy of Milo is using this connection. Close the duplicate on your computer and reconnect.';
+  if (/ENOTFOUND|EAI_AGAIN/i.test(error)) return 'The relay name could not be found. Check your internet and copy the worker address again.';
+  if (/certificate|cert_|ssl|tls/i.test(error)) return 'The secure connection failed. Check the address and the date on your computer.';
+  if (/unexpected server|40[134]|5\d\d/i.test(error)) return 'The site did not accept Milo. Check that the relay was deployed and use the worker address, not its dashboard.';
+  return 'No answer from the relay. Check the internet on this computer and that the worker is running. Milo will keep trying.';
 }
 
 function Invite({ link, until, close }: { link: string; until: number; close: () => void }) {

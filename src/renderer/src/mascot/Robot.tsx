@@ -58,7 +58,9 @@ export function Robot({ runtime, model, role, busy, size, greeted }: { runtime: 
       box(shade, 5, 23, 3, 2);
       box(shade, 11, 23, 3, 2);
       part(TOOL[role], 18, 13 + bob - up);
-      face.current!.style.transform = `translate(${lean * size}px, ${bob * size}px)`;
+      // The animation clock can tick between React detaching the canvas and effect cleanup.
+      if (!face.current) return;
+      face.current.style.transform = `translate(${lean * size}px, ${bob * size}px)`;
     };
     const recolour = () => {
       const milo = getComputedStyle(document.documentElement).getPropertyValue('--milo-body').trim();

@@ -84,6 +84,13 @@ export class PhoneLink {
     this.tries = 0;
     this.connect();
   }
+  /** A user-requested fresh handshake. Only the test attempt can skip the local network. */
+  reconnect(throughRelay = false) {
+    if (this.closed || this.state.at === 'confirm' || this.state.at === 'refused') return;
+    this.tries = 0;
+    if (this.state.at === 'away') this.set({ at: 'connecting' });
+    this.connect(throughRelay && Boolean(this.host.relay));
+  }
   /** The computer answered from another address: that one goes first from now on. */
   found(address: string) {
     if (this.closed || this.state.at === 'ready' || this.state.at === 'confirm' || this.state.at === 'refused' || this.host.near[0] === address) return;
@@ -115,7 +122,7 @@ export class PhoneLink {
     for (const { failed } of this.asks.values()) failed(new Error('The connection was lost. Look at the conversation before you send this again.'));
     this.asks.clear();
   }
-  private connect() {
+  private connect(throughRelay = false) {
     this.leave();
     if (this.closed) return;
     const round = this.round;
@@ -140,7 +147,9 @@ export class PhoneLink {
       socket.binaryType = 'arraybuffer';
       this.trying.push(socket);
       const hand = callHost(this.keys, fromBase64url(this.host.key));
-      socket.addEventListener('open', () => socket.send(hand.first as Uint8Array<ArrayBuffer>));
+      socket.addEventListener('open', () => {
+        if (round === this.round && !this.socket) socket.send(hand.first as Uint8Array<ArrayBuffer>);
+      });
       let secure: Secure | null = null;
       socket.addEventListener('message', (event) => {
         if (round !== this.round) return;
@@ -177,13 +186,15 @@ export class PhoneLink {
       socket.addEventListener('error', () => {});
     };
     let waiting = Boolean(this.host.relay);
-    for (const address of this.host.near) call(`ws://${address}/milo`, 'near');
+    if (!throughRelay) {
+      for (const address of this.host.near) call(`ws://${address}/milo`, 'near');
+    }
     const relay = () => {
       waiting = false;
       if (this.host.relay) call(`${this.host.relay}/phone/${this.host.room}`, 'relay');
       if (!open) lost();
     };
-    if (waiting && this.host.near.length) this.late = setTimeout(relay, HEAD_START_MS);
+    if (!throughRelay && waiting && this.host.near.length) this.late = setTimeout(relay, HEAD_START_MS);
     else relay();
     this.limit = setTimeout(lost, TRY_MS);
   }
@@ -219,7 +230,7 @@ export class PhoneLink {
         clearTimeout(this.limit);
         this.tries = 0;
         this.options.code = undefined;
-        this.host = { ...this.host, name: message.host, relay: message.relay || this.host.relay, near: addressBook(message.near, this.host.near) };
+        this.host = { ...this.host, name: message.host, relay: message.relay, near: addressBook(message.near, this.host.near) };
         this.options.learned?.(this.host);
         this.alive();
         // Whoever hears of it and starts to follow something says so itself. Told twice, the computer would refuse it.

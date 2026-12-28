@@ -794,6 +794,12 @@ async function dispatch(operation: Operation, input: any) {
   if (operation.startsWith('phone.')) {
     switch (operation) {
       case 'phone.view': return phone.view();
+      case 'phone.deploy': {
+        // Fixed destination. The user connects their own accounts in the system browser.
+        const repo = RELEASES_PAGE.replace(/\/releases$/, '');
+        await shell.openExternal(`https://deploy.workers.cloudflare.com/?url=${repo}/tree/main/relay`);
+        return true;
+      }
       case 'phone.configure': return phone.configure(input);
       case 'phone.invite': return phone.invite(input?.cancel);
       case 'phone.confirm': return phone.confirm(input.id, input.yes);

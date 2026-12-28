@@ -114,3 +114,18 @@
   margin-bottom: 14px;
   color: var(--muted);
 }
+
+.phone-guide {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--border);
+}
+.phone-guide :is(h3, p, ol) { margin: 0; }
+.phone-guide summary { cursor: pointer; font-weight: 600; }
+.phone-guide ol { padding: 12px 0 12px 22px; }
+.phone-guide .phone-relay { flex-wrap: wrap; min-width: 0; }
+.phone-guide .phone-relay input { flex: 1 1 260px; min-width: 0; }
+.phone-note { padding: 0 18px 12px; margin: 0; color: var(--secondary); }

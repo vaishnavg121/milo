@@ -124,7 +124,7 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
         <span className="wordmark">Milo</span>
       </header>
       <div className="phone-find">
-        <Button variant="primary" onClick={() => to({ page: 'home' })}><SquarePen size={18} aria-hidden="true" /> New chat</Button>
+        <Button variant="primary" onClick={() => to({ page: 'start' })}><SquarePen size={18} aria-hidden="true" /> New chat</Button>
         <label className="phone-search">
           <Search size={16} aria-hidden="true" />
           <input type="search" aria-label="Search conversations" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />

@@ -146,6 +146,7 @@ export function ComposerAction({
   stopDisabled,
   onStop,
   label = 'Send',
+  compact = false,
   next,
 }: {
   live: boolean;
@@ -154,6 +155,7 @@ export function ComposerAction({
   stopDisabled?: boolean;
   onStop: () => void;
   label?: string;
+  compact?: boolean;
   /** While the agent works: whether what is written can wait for it. */
   next?: boolean;
 }) {
@@ -168,9 +170,9 @@ export function ComposerAction({
       <span>{stopping ? 'Stopping…' : 'Stop'}</span>
     </Button>
   ) : (
-    <Button variant="primary" type="submit" className="composer-action" disabled={disabled}>
-      <ArrowUp size={12} aria-hidden="true" />
-      <span>{label}</span>
+    <Button variant="primary" type="submit" className="composer-action" aria-label={compact ? label : undefined} disabled={disabled}>
+      <ArrowUp size={compact ? 19 : 12} aria-hidden="true" />
+      {!compact && <span>{label}</span>}
     </Button>
   )}</div>;
 }

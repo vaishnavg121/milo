@@ -75,6 +75,8 @@ Useful for most work, but it is not proof for Windows.
   (`tools-free`, `tools-plans`, `semester`, `semester-free`), `MILO_LIVE_AUTO_MINUTES` and `MILO_LIVE_AUTO_BUDGET`.
 - Voice with the real model: `MILO_VOICE_MODEL` (its folder) and `MILO_VOICE_SOUND` (a 48 kHz WAV file).
 
+On a phone in Milo mode use Team to open the live cards, close the panel to pause the project, and use Controls for models. The phone journey holds the first simulated step for the duration of those checks.
+
 ## Before every commit
 
 1. Type check, the unit tests that matter, and the desktop tests of the screens you changed.
@@ -113,7 +115,11 @@ reading (pdfjs folder paths must end with `/`, also on Windows) and voice (the D
 - The update button exists since a.23. The first real update is from an installed a.23 or later to a newer published version. The
   silent installer (`/S --updated --force-run`) has never run for real, so watch that one with the owner.
 
+In the packaged checks, use the same agent picker helper as the desktop. An agent click opens the list, and a model click selects the agent. For the optional evaluator check, ask for work before checking that a chat-only agent is excluded. Both checks use empty profiles and need no live account.
+
 ## The phone app
+
+For a.28, build the phone first. The offline conversation test needs the refreshed Work label in the menu before the computer goes away. The list is saved as a watched snapshot. The mobile data journey uses a local relay and a simulated Android route. On a device, check that Wi-Fi alone cannot pass the test, turn it off, then check the result on both screens. Reconnect on each device and check that the old result goes away.
 
 - The workflow **Phone app** builds `Milo-phone.apk` with each change to `phone/`, `src/renderer/src/` or `src/shared/`. The file hangs
   on the run as an artifact and needs a GitHub sign-in to download.

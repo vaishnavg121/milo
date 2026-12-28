@@ -88,7 +88,6 @@ export class PhoneService {
 
   view(): PhoneView {
     if (this.code && this.code.until <= this.now()) this.code = null;
-    const connected = (id: string) => [...this.sessions].find((s) => s.phone === id)?.pipe.way || null;
     return {
       on: this.on,
       error: this.error,
@@ -96,7 +95,10 @@ export class PhoneService {
       near: { addresses: this.near.addresses, error: this.near.error, ...this.reach() },
       invite: this.code && { link: this.code.link, until: this.code.until },
       asking: [...this.asking].map(([id, { name, check }]) => ({ id, name, check })),
-      phones: this.phones.map((p) => ({ ...p, connected: connected(p.id) })),
+      phones: this.phones.map((p) => {
+        const live = [...this.sessions].find((s) => s.phone === p.id);
+        return { ...p, connected: live?.pipe.way || null, mobileChecked: Boolean(live?.mobileChecked) };
+      }),
     };
   }
   private reach(): Pick<PhoneView['near'], 'reach' | 'network' | 'kind'> {
@@ -116,7 +118,7 @@ export class PhoneService {
     if (found) return found;
     return { reach: this.deps.windows && windows === undefined ? 'checking' : 'unknown', network: '', kind: 'private' };
   }
-  async configure(input: { on?: boolean; relay?: string }) {
+  async configure(input: { on?: boolean; relay?: string; reconnect?: true }) {
     const before = this.relayUrl;
     if (input.relay !== undefined) {
       const url = input.relay.trim() ? relayAddress(input.relay) : '';
@@ -124,10 +126,22 @@ export class PhoneService {
       this.deps.store.set('phone.relay', url);
     }
     if (input.on !== undefined) this.deps.store.set('phone.on', input.on);
+    if (this.on && input.reconnect) {
+      // A half-open socket can still look healthy after sleep. Reopen the relay and let
+      // authenticated phones dial back. Leave pending confirmations and the pairing list alone.
+      this.relay?.close();
+      this.relay = null;
+      this.came = null;
+      this.look.at = Number.NEGATIVE_INFINITY;
+      for (const connection of [...this.sessions]) if (connection.phone) connection.end();
+    }
     if (!this.on) this.shut();
     else await this.open();
     // Phones hear the relay's address as they come in, so those that are here come in again. That takes them a second.
-    if (this.relayUrl !== before) for (const s of [...this.sessions]) if (s.phone) s.end();
+    if (this.relayUrl !== before) {
+      this.code = null;
+      for (const s of [...this.sessions]) if (s.phone) s.end();
+    }
     return this.view();
   }
   /** A new QR code. The one before it stops working. */
@@ -273,6 +287,8 @@ const words = (text: string) => text.replace(/[\u0000-\u001f\u007f\u200b-\u200f\
 class Session {
   /** Set once the phone is let in. */
   phone: string | null = null;
+  /** Cleared by a new session. The transport itself, not the caller, establishes the route. */
+  mobileChecked = false;
   private secure: Secure | null = null;
   private caller = '';
   private greeted = false;
@@ -357,6 +373,10 @@ class Session {
     this.asks++;
     try {
       const value = await this.service.deps.desk.answer(op, input);
+      if (op === 'phone.check') {
+        const mobile = typeof input === 'object' && input !== null && 'mobile' in input && input.mobile === true;
+        this.mobileChecked = value === true && this.pipe.way === 'relay' && mobile;
+      }
       this.say({ t: 'answer', id, ok: true, value: value ?? null });
     } catch (e) {
       this.say({ t: 'answer', id, ok: false, error: (e as Error).message });

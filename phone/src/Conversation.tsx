@@ -1,6 +1,6 @@
 import { withoutSent } from '../../src/shared/sentText';
 import { FolderOpen, PenLine, Pin, PinOff, SquarePen, Trash2 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { normalizeToolEvent } from '../../src/shared/agentEvents';
 import type { Message } from '../../src/shared/contracts';
 import type { PhoneAgent, PhoneChat } from '../../src/shared/phone';
@@ -20,15 +20,16 @@ import { NextMessages, useNextMessages } from '../../src/renderer/src/components
 import { ProjectChip, PROJECT_CHANGED } from '../../src/renderer/src/components/ProjectPicker';
 import { QuestionCard } from '../../src/renderer/src/components/QuestionCard';
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
+import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { Sitter } from '../../src/renderer/src/mascot/Sitter';
 import { request, useMilo } from '../../src/renderer/src/state';
 import { useReportWork, type Work } from '../../src/renderer/src/work';
-import { AgentSheet, agentLabel } from './AgentSheet';
+import { AgentSheet, shortEffort } from './AgentSheet';
 import { MenuButton } from './Bar';
 import { ask, tell, usePlace, useWatch } from './bridge';
-import { HOME, type Page } from './pages';
+import { NEW_CHAT, type Page } from './pages';
 import { confirmOwner } from './Settings';
-import { draftOf, Host, LAST_AGENT, RightNow, UpdateButton } from './Start';
+import { draftOf, Host, LAST_AGENT } from './Start';
 
 const Markdown = lazy(() => import('../../src/renderer/src/components/Markdown').then((m) => ({ default: m.Markdown })));
 const NO_MESSAGES: Message[] = [];
@@ -65,12 +66,10 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
   const chat = value || last.current || (start ? empty(id) : null);
   const [title, setTitle] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const milo = auto.open && !start;
+  const milo = !start && (auto.open || chat?.kind === 'milo');
   const away = usePlace().link.at !== 'ready';
-  const switchTo = (to: 'chat' | 'work' | 'milo') =>
+  const switchTo = (to: 'chat' | 'work') =>
     void attempt(async () => {
-      if (to === 'milo') return auto.show(true);
-      if (milo) await auto.show(false);
       await request('chat.mode', { id, mode: to });
       window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId: id } }));
     });
@@ -86,10 +85,10 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
       await confirmOwner('Delete this conversation');
       await ask('phone.forget', { chatId: id });
       localStorage.removeItem(draftOf(id));
-      go(HOME);
+      go(NEW_CHAT);
       await refresh();
     });
-  const name = start ? 'Milo' : chat ? (chat.chat.title === 'Untitled chat' ? 'New chat' : chat.chat.title) : '';
+  const name = !chat ? '' : chat.chat.title !== 'Untitled chat' ? chat.chat.title : milo ? 'Milo project' : 'New chat';
   const mode = chat?.mode || 'chat';
   return (
     <ChatScope.Provider value={id}>
@@ -104,7 +103,8 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
             </div>
           </div>
           {start && <Host go={go} />}
-          {!start && <IconButton label="New chat" onClick={() => go(HOME)}><SquarePen size={19} aria-hidden="true" /></IconButton>}
+          {milo && <IconButton label="Milo projects" onClick={() => go({ page: 'milo' })}><Milo face size={2} /></IconButton>}
+          {!start && <IconButton label="New chat" onClick={() => go(NEW_CHAT)}><SquarePen size={19} aria-hidden="true" /></IconButton>}
           {chat && !start && !away && (
             <MoreMenu
               label="Chat actions"
@@ -117,17 +117,17 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
             />
           )}
         </header>
-        <div className="interface-mode" role="group" aria-label="Mode">
+        {!milo && <div className="interface-mode" role="group" aria-label="Mode">
           <Button disabled={away} aria-pressed={!milo && mode === 'chat'} onClick={() => switchTo('chat')}>Chat</Button>
           <Button disabled={away} aria-pressed={!milo && mode === 'work'} onClick={() => switchTo('work')}>Work</Button>
-          {!start && <Button disabled={away} aria-pressed={milo} onClick={() => (chat?.parent ? open(chat.parent) : switchTo('milo'))}>Milo</Button>}
-        </div>
+          {chat?.parent && <Button onClick={() => open(chat.parent!)}>Project</Button>}
+        </div>}
         {!chat ? (
           <p className="view-loading">{error || (away ? 'This conversation opens once your computer answers.' : 'Opening conversation…')}</p>
         ) : milo ? (
-          <AutoPanel chatId={id} auto={auto} messages={chat.messages || NO_MESSAGES} openChat={open} reload={async () => {}} />
+          <AutoPanel chatId={id} auto={auto} messages={chat.messages || NO_MESSAGES} openChat={(agentId) => go({ page: 'chat', id: agentId, fromProject: true })} reload={async () => {}} />
         ) : (
-          <Talk id={id} chat={chat} more={chat.earlier ? () => setMost(most + MORE) : null} begun={begun} welcome={start && <><UpdateButton go={go} /><RightNow open={open} /></>} />
+          <Talk id={id} chat={chat} more={chat.earlier ? () => setMost(most + MORE) : null} begun={begun} />
         )}
       </div>
       {deleting && (
@@ -158,7 +158,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
   );
 }
 
-function Talk({ id, chat, more, begun, welcome }: { id: string; chat: PhoneChat; more: (() => void) | null; begun: () => void; /** Under the greeting. */ welcome: ReactNode }) {
+function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: (() => void) | null; begun: () => void; }) {
   const { agent, mode } = chat;
   const { link } = usePlace();
   const away = link.at !== 'ready';
@@ -235,7 +235,7 @@ function Talk({ id, chat, more, begun, welcome }: { id: string; chat: PhoneChat;
       ? { text: error, tone: 'error' as const }
       : agent.reason
         ? { text: agent.reason, tone: 'muted' as const }
-        : { text: agent.contextPercent ? `${agent.contextPercent}% of its memory used` : mode === 'work' ? 'Agents may change files, with your approval' : 'Chat mode reads only', tone: 'muted' as const };
+        : { text: mode === 'work' ? 'Agents may change files, with your approval' : 'Chat mode reads only', tone: 'muted' as const };
   return (
     <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${agent.name} conversation`}>
       <HistoryFrame label="Conversation" attention={agent.questions.length ? 'Answer needed' : agent.approvals.length ? 'Approval needed' : undefined}>
@@ -252,7 +252,6 @@ function Talk({ id, chat, more, begun, welcome }: { id: string; chat: PhoneChat;
             <h2>Build with Milo</h2>
             <span className="welcome-runtime">{agent.name} · {mode === 'work' ? 'Work mode' : 'Chat mode'}</span>
             <p>{mode === 'work' ? 'It can change files and run commands in your project, and asks for your approval first.' : 'It reads and answers. Switch to Work to let it change files.'}</p>
-            {welcome}
           </div>
         )}
         {agent.live && <Live agent={agent} />}
@@ -285,12 +284,21 @@ function Talk({ id, chat, more, begun, welcome }: { id: string; chat: PhoneChat;
           <AttachmentTray slot={slot} chatId={id} onChange={setFiles} disabled={busy || away} />
           <div className="session-toolbar">
             <button type="button" className="model-chip" aria-label="Choose agent and model" aria-haspopup="dialog" disabled={busy || away} onClick={() => setChoosing(true)}>
-              <span className="model-choice-label">{agentLabel(agent)}</span>
+              <AgentLogo runtime={agent.runtime} model={agent.model || agent.modelName} size={22} />
+              <span className="model-choice-label">{agent.modelName || 'Choose model'}</span>
+              {agent.effort && <small>{shortEffort(agent.effort)}</small>}
             </button>
           </div>
-          <ComposerAction live={agent.live} stopping={agent.stopping} stopDisabled={busy || away} onStop={stop} disabled={busy || away || !text.trim() || !agent.ready} next={!busy && !away && Boolean(text.trim())} />
+          <ComposerAction compact live={agent.live} stopping={agent.stopping} stopDisabled={busy || away} onStop={stop} disabled={busy || away || !text.trim() || !agent.ready} next={!busy && !away && Boolean(text.trim())} />
         </div>
-        <ComposerStatus text={status.text} tone={status.tone} />
+        {away || error || agent.reason || (agent.contextPercent == null && !agent.limits?.length) ? (
+          <ComposerStatus text={status.text} tone={status.tone} />
+        ) : (
+          <div className="phone-remaining" aria-label="Available for this chat">
+            {agent.contextPercent != null && <span>Context {Math.max(0, 100 - agent.contextPercent)}% left</span>}
+            {agent.limits?.map((l) => <span key={l.label}>{l.label} · {l.left}% left</span>)}
+          </div>
+        )}
       </form>
       {choosing && <AgentSheet chatId={id} agent={agent} talked={chat.messages.length > 0} close={() => setChoosing(false)} />}
     </div>

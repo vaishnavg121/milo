@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Hand, MessageSquare, Pause, Play, Repeat, Send, ShieldCheck, Square } from 'lucide-react';
+import { Hand, MessageSquare, Pause, Play, Repeat, Send, ShieldCheck } from 'lucide-react';
 import { autoLabel, type AutoPick, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
 import { plainly } from '../../../shared/doing';
 import { request } from '../state';
@@ -20,15 +20,6 @@ export function AutoControls({ chatId, view, run, busy, act, openChat, hasOpenCo
   const budget = run.options.budget || 0;
   return (
     <div className="auto-controls">
-      <section aria-label="The whole project">
-        <h3>The whole project</h3>
-        <div className="control-buttons">
-          {run.status === 'working' && <Button disabled={busy} onClick={() => void act(() => request('auto.pause', { chatId }))}><Pause size={15} aria-hidden="true" /> Pause everything</Button>}
-          {(['paused', 'stopped'].includes(run.status) || (run.status === 'needs-you' && !run.awaiting)) && <Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}><Play size={15} aria-hidden="true" /> Go on</Button>}
-          {!over && <Button disabled={busy} onClick={() => void act(() => request('auto.stop', { chatId }))}><Square size={14} aria-hidden="true" /> Stop the project</Button>}
-        </div>
-        {over && <p className="auto-quiet">{run.status === 'finished' ? 'It is finished. Write to Milo when something should change.' : 'It is stopped. What is built stays in the folder.'}</p>}
-      </section>
       <section aria-label="Limits">
         <h3>Limits</h3>
         {free ? (
@@ -115,7 +106,7 @@ function Tell({ who, send }: { who: string; send: (text: string) => Promise<bool
         });
       }}
     >
-      <input aria-label={`Guide ${who}`} placeholder="Guide it. It stops, reads this and goes on…" value={text} onChange={(e) => setText(e.target.value)} />
+      <input aria-label={`Guide ${who}`} placeholder="Guide this agent…" title="The agent pauses, reads your guidance and continues." value={text} onChange={(e) => setText(e.target.value)} />
       <button className="icon-button" aria-label={`Send to ${who}`} title="Send" disabled={sending || !text.trim()}><Send size={15} aria-hidden="true" /></button>
     </form>
   );

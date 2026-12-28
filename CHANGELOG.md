@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0-stage-a.28
+
+- Milo mode on Windows keeps the status, conversation and message box together when a panel opens. Project actions appear once and agent guidance fits the field.
+- Home shows requests and ongoing work. Chat starts an empty Chat or Work conversation. Open projects from Milo. Long project names wrap and running projects show the last update.
+- Choose the agent, then the model and its thinking level on separate phone screens. The message box shows the model icon, name, short level and reported context and plan balances.
+- Add and arrange GitHub, Projects, Plan usage and Agents at work on phone Home. Your phone keeps its own layout.
+- Open Team to guide a running agent on the phone. The project sheets fit smaller screens. Use saved, signed-in accounts and inspect the skills listed in the plan.
+- Pair on Wi-Fi in Settings > Phone, check a relay address, then test mobile data on the phone. Reconnect on either device starts a fresh connection and keeps the pairing.
+
 ## 0.11.0-stage-a.27
 
 - Choose who picks the agents in Milo mode: Milo or Jev. You find it when you set up a project, in a running project, and in Settings under Jev. Without a Jev key it is Milo. With a key it is Jev until you choose Milo, and your key stays saved. A switch counts from the next choice on, in every project.

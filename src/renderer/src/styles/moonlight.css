@@ -148,7 +148,7 @@
     background: var(--hollow);
     box-shadow: var(--hollow-part);
   }
-  :is(.filter-field, .plugins-search, .shortcut-search, .project-search) input:is([type='text'], [type='search'], :not([type])):is(*, :focus, :focus-visible, :not(:focus-visible)) {
+  :is(.filter-field, .plugins-search, .shortcut-search, .project-search, .control-tell) input:is([type='text'], [type='search'], :not([type])):is(*, :focus, :focus-visible, :not(:focus-visible)) {
     outline: 0;
     background: none;
     box-shadow: none;

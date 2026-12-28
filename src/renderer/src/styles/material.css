@@ -2686,12 +2686,13 @@
     flex-direction: column;
     position: relative;
   }
-  /*
-   * An open panel takes room from the right. The message box and the conversation leave as much at the left, so that
-   * both stay in the middle of the window, under Chat, Work and Milo, for as long as they fit.
-   */
+  /* Keep the column centred in the window until the panel needs the space. */
   .auto-body.shows-progress {
     --panel: 362px;
+  }
+  .milo-main {
+    --offset: clamp(0px, 100% - 480px, var(--panel, 0px));
+    --column: min(820px, 100% - var(--offset));
   }
   .milo-main > .composer-area {
     position: relative;
@@ -2699,7 +2700,7 @@
     width: 100%;
     max-width: none;
     margin: 0;
-    padding: 12px 0 16px clamp(0px, 100% - 480px, var(--panel, 0px));
+    padding: 12px 0 16px var(--offset);
   }
   .milo-main > .composer-area > * {
     width: min(820px, 100%);
@@ -2745,20 +2746,21 @@
   .milo-stage .auto-status {
     position: absolute;
     z-index: 3;
-    inset: 18px 20px auto 28px;
+    inset: 18px 0 auto var(--offset);
+    width: var(--column);
+    margin-inline: auto;
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: flex-start;
-    gap: 16px;
-    margin: 0;
+    gap: 8px;
     padding: 0;
     border: 0;
     background: none;
   }
   .milo-stage .status-card {
     container: head / inline-size;
-    flex: 0 1 400px;
-    min-width: 220px;
+    flex: 1 1 300px;
+    min-width: min(220px, 100%);
     display: grid;
     gap: 6px;
     justify-items: start;
@@ -2810,6 +2812,7 @@
     align-items: center;
     gap: 8px;
     flex: 0 1 auto;
+    min-width: 0;
   }
   .auto-actions .button,
   .auto-actions .icon-button {
@@ -3022,14 +3025,20 @@
   .milo-side {
     position: absolute;
     z-index: 4;
-    top: 84px;
-    right: 18px;
+    overflow-wrap: anywhere;
+    top: var(--head, 84px);
+    right: 0;
+    bottom: 0;
     width: 264px;
+    padding: 16px;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    overflow-y: auto;
     display: grid;
     gap: 10px;
     align-content: start;
   }
-  /* The steps as dots: done, now and still to come. Only the current one has a name. */
+  /* The heading names the current step. Keep all the labels for screen readers. */
   .trail {
     display: flex;
     align-items: center;
@@ -3062,15 +3071,16 @@
     width: 20px;
     background: var(--accent);
   }
-  .trail > li:not(.is-now) > .trail-word {
+  .trail > li > .trail-word {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  /* The open Progress panel tells the whole way already. */
-  .auto-body:has(.auto-side .way) .milo-side .way {
+  /* The status card already shows the current phase and clock. */
+  .milo-stage:has(.auto-status.is-working) .milo-side .way li[aria-current],
+  .milo-stage:has(.auto-status.is-working) .milo-side .way:not(:has(li:not([aria-current]))) {
     display: none;
   }
   .milo-side h3 {
@@ -3108,6 +3118,10 @@
     display: block;
     color: var(--accent-text);
     animation: rise 260ms var(--out);
+  }
+  /* Agent actions expand to the left of the live card. */
+  .milo-side:has(.agent-card:is(:hover, :focus, :focus-within, .is-open)) {
+    overflow: visible;
   }
   .milo-side .agent-slot .agent-card:is(:hover, :focus, :focus-within, .is-open) {
     width: 316px;
@@ -3267,7 +3281,9 @@
   /* You talk: everything makes room, and only movement and opacity change. */
   .milo-stage .auto-talk {
     position: absolute;
-    inset: var(--head, 84px) var(--side, 0px) 0 clamp(0px, 100% - var(--side, 0px) - 480px, var(--side, 0px) + var(--panel, 0px));
+    inset: var(--head, 84px) 0 0 var(--offset);
+    width: var(--column);
+    margin-inline: auto;
     display: flex;
     flex-direction: column;
     opacity: 0;
@@ -3289,7 +3305,7 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 12px 28px 128px;
+    padding: 12px 0 128px;
     scroll-padding: 24px 0 128px;
     mask: linear-gradient(transparent, #000 20px);
   }
@@ -3854,6 +3870,10 @@
     color: var(--secondary);
   }
   @container (max-width: 860px) {
+    .milo-stage .auto-actions {
+      margin-left: 0;
+      justify-content: flex-start;
+    }
     /* Here the panel lies over the conversation. */
     .auto-body.shows-progress {
       --panel: 0px;

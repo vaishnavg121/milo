@@ -5,7 +5,8 @@ import { SettingsRow } from '../../src/renderer/src/components/SettingsControls'
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
 import { useMilo } from '../../src/renderer/src/state';
 import { ConnectButton } from './Away';
-import { leave, retry, usePlace } from './bridge';
+import { ask, leave, reconnect, usePlace } from './bridge';
+import { usingMobileData } from './network';
 import { RELEASES } from './release';
 import { install, look, update, useUpdate, type PhoneUpdate } from './update';
 import { canLock, itsYou } from './native';
@@ -38,9 +39,9 @@ export function Settings({ back, connect }: { back: () => void; connect: () => v
           {!host && <ConnectButton connect={connect} />}
           {host && <div className="control-card">
             <SettingsRow title={host?.name || ''} description={ready ? `${link.way === 'near' ? 'Connected over your own network' : 'Connected over the internet'}${info?.version ? `, with Milo ${info.version}` : ''}` : 'Not reachable right now'}>
-              {!ready && <Button onClick={retry}>Try again</Button>}
+              <Button onClick={() => reconnect()} disabled={link.at === 'confirm' || link.at === 'refused'}>Reconnect</Button>
             </SettingsRow>
-            <SettingsRow title="Away from home" description={host?.relay ? 'Works over the internet, through a relay that cannot read your messages.' : 'Works on the same network only, until a relay is set in Settings > Phone on your computer.'}>{null}</SettingsRow>
+            <Internet key={host.key} />
           </div>}
         </section>
         {can && (
@@ -114,6 +115,75 @@ function Updates() {
       </SettingsRow>
       {u.error && <p className="inline-error" role="alert">{u.error}</p>}
       </div>
+    </section>
+  );
+}
+
+/** A passed test needs a mobile route, a relay session and a reply from the paired computer. */
+function Internet() {
+  const { host, link } = usePlace();
+  const [checking, setChecking] = useState(false);
+  const [note, setNote] = useState('');
+  useEffect(() => { setNote(''); }, [host?.relay, link.at]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!checking) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      setNote('The computer did not answer. Check the relay in Settings > Phone on the computer, then reconnect.');
+      setChecking(false);
+    }, 18_000);
+    if (link.at === 'ready') {
+      void (async () => {
+        const mobile = link.way === 'relay' && await usingMobileData();
+        if (!live) return;
+        if (!mobile) return 'The connection changed. Turn off Wi-Fi, check mobile data and try again.';
+        const answer = await ask('phone.check', { mobile: true });
+        if (answer && await usingMobileData()) return 'Mobile data test passed. Your computer answered through the relay. You can turn Wi-Fi back on.';
+        return 'The network changed. Test again with Wi-Fi off.';
+      })().then((text) => {
+        if (live && text) { setNote(text); setChecking(false); }
+      }).catch(() => {
+        if (live) { setNote('No reply from Milo. Wake your computer, open Milo and try again.'); setChecking(false); }
+      });
+    }
+    return () => { live = false; clearTimeout(timer); };
+  }, [checking, link]);
+  async function test() {
+    setBusy(true);
+    try {
+      if (!(await usingMobileData())) {
+        setNote('Turn off Wi-Fi and check that Android is using mobile data without a VPN. Tap Test mobile data again.');
+        return;
+      }
+      setNote('');
+      reconnect(true);
+      setChecking(true);
+    } catch {
+      setNote('Android could not check the network. Check mobile data, then try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!host) return null;
+  return (
+    <section className="phone-internet" aria-label="Away from home">
+      <h3>Away from home</h3>
+      {host.relay ? (
+        <>
+          <p>Relay saved on this phone</p>
+          <strong>{host.relay.replace(/^ws/, 'http')}</strong>
+          <p>Keep your computer awake with Milo running. Turn off Wi-Fi here and use mobile data to check the connection.</p>
+          <Button onClick={() => void test()} disabled={checking || busy || link.at === 'refused'}>Test mobile data</Button>
+          <p role="status">{checking ? 'Waiting for an answer through the relay…' : note || (link.at === 'away' ? link.computer ? 'Check internet access and the relay address on your computer.' : 'The relay answered. Open Milo on your computer and reconnect.' : '')}</p>
+        </>
+      ) : (
+        <ol>
+          <li>Keep both devices on the same Wi-Fi. Open Settings &gt; Phone on the computer.</li>
+          <li>Set up the relay there and wait until it says Ready.</li>
+          <li>Tap Reconnect on this phone to get the address. Then test on mobile data.</li>
+        </ol>
+      )}
     </section>
   );
 }

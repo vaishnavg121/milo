@@ -110,7 +110,7 @@ const operations: Operation[] = [
   'message.save',
   'search',
   'preferences.update',
-  'phone.view', 'phone.configure', 'phone.invite', 'phone.confirm', 'phone.remove',
+  'phone.view', 'phone.configure', 'phone.deploy', 'phone.invite', 'phone.confirm', 'phone.remove',
   'app.info',
   'app.openFolder',
   'app.diagnostics',

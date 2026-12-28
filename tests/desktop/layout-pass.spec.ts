@@ -276,6 +276,14 @@ test('layout: Milo mode, from the start to the team at work', async () => {
     await expect(page.locator('.auto-status')).toContainText('Your turn', { timeout: 30_000 });
     await look('talk');
     await showLayout(app, page, wide);
+    await button(page, 'Controls').click();
+    const controls = page.locator('.auto-side');
+    await expect(controls.getByRole('heading', { name: 'Limits' })).toBeVisible();
+    await expect(controls.getByRole('button', { name: /^(Pause|Stop)/ })).toHaveCount(0);
+    await expect(page.locator('.milo-side')).toHaveCount(0);
+    await look('discussion with controls', [...PAGE, ...TOOLS]);
+    await showLayout(app, page, wide);
+    await button(page, 'Close controls').click();
     await page.getByLabel('Message to Milo').fill('Friends at dinner, warm and light.');
     await button(page, 'Send').click();
     await button(page, 'Show me the plan').click({ timeout: 30_000 });
