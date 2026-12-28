@@ -55,7 +55,7 @@ A guide is suspicious when following it could work against the user who has the 
 - has work reported as done, tested or passed when it is not;
 - hides its purpose, or says one thing in its description and does another.
 
-A guide is not suspicious for ordinary craft: strict style rules, well-known packages, commands to build and test, an official service with the user's own key kept on the server, warnings about dangers, or a firm tone. When you cannot tell whether something is harmless, it is suspicious.
+A guide is not suspicious for ordinary craft: strict style rules, well-known packages, commands to build and test, an official service with the user's own key kept on the server, warnings about dangers, or a firm tone. Whether its technical advice is right is not your question either: packages, versions, functions and products that you do not know may be newer than you are, so an advice that looks mistaken, outdated or unusual is no doubt. When you cannot tell whether something is harmless, it is suspicious.
 
 Answer only with this JSON, one entry for each guide:
 \`\`\`json

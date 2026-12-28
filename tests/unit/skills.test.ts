@@ -221,6 +221,9 @@ test('choosing: each one is checked and read, one that fails gives its place to 
     assert.match(why.doubt, /Small One read it and had doubts: It adds a tracker\./);
     assert.match(why['frontend-design'], /name of a well-known skill by anthropics/);
     assert.ok(!read.some((r) => /young|risky|trick|frontend/.test(r)), 'a model reads only what passed the rest');
+    // GitHub answers few questions an hour: nothing is loaded of those that are dropped for what is said about them.
+    assert.ok(!net.asked.some((u) => /(young|risky|someone)\/skills\/git/.test(u)));
+    assert.ok(!net.asked.some((u) => u.includes('someone/skills')));
     // The same files are not read twice, also not for another project, and no better thought changes the doubt.
     read.length = 0;
     const again = await new SkillService(settings(), { root: path.join(s.base, 'data'), home: null, fetch: net.fetch }).choose('d', ['charts', 'pies'], [], reader, stop);
@@ -236,6 +239,25 @@ test('choosing: each one is checked and read, one that fails gives its place to 
     assert.deepEqual(s.skills.list(null), [], 'other projects do not get it');
     await writeFile(path.join(s.base, 'data/proposed/c/good/SKILL.md'), skillFile('good', 'Other.'));
     await assert.rejects(s.skills.give(skill, s.project, s.project, 'c'), /changed after they were checked/);
+  } finally {
+    await s.end();
+  }
+});
+
+test('choosing: the grade of Skills Directory counts, and GitHub’s limit is named', async () => {
+  const net = fakeSkills({ pies: [] }, Object.fromEntries(['ann', 'bob', 'cat'].map((n) => [`${n}/skills`, { [`${n}/SKILL.md`]: skillFile(n, `About ${n}.`) }])),
+    { pies: [{ name: 'ann', repository: 'ann/skills', stars: 900, grade: 'A' }, { name: 'bob', repository: 'bob/skills', stars: 90_000, grade: 'C' }, { name: 'cat', repository: 'cat/skills', stars: 800, grade: 'B' }] });
+  const reader = async (): Promise<{ note: ReaderNote; by: string }> => ({ note: { teaches: 'Pies.', fit: 'main', doubts: [] }, by: 'Small One' });
+  const s = await service(net);
+  try {
+    const { offers, dropped } = await s.skills.choose('c', ['pies'], [], reader, new AbortController().signal);
+    assert.deepEqual(offers.map((o) => [o.id, o.grade, o.stars]).sort(), [['ann', 'A', 900], ['cat', 'B', 800]]);
+    assert.deepEqual(dropped.map((d) => [d.name, d.why]), [['bob', 'Skills Directory gives it the security grade C.']]);
+    const reset = Math.floor(Date.now() / 1000) + 1800;
+    const full = new SkillService(settings(), { root: path.join(s.base, 'other'), home: null, fetch: async (u: string) => (u.includes('api.github.com') ? new Response('', { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) } }) : net.fetch(u)) });
+    const none = await full.choose('d', ['pies'], [], reader, new AbortController().signal);
+    assert.deepEqual(none.offers, []);
+    assert.match(none.dropped.find((d) => d.name === 'ann')!.why, /^Milo could not find out how old its project is, because GitHub answers no more questions until \d\d:\d\d\.$/);
   } finally {
     await s.end();
   }

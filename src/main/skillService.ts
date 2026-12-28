@@ -12,6 +12,8 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 type Entry = { path: string; size: number; sha: string };
 /** A skill that a search found. Only its SKILL.md is read until the primary agent chooses it. */
 export type FoundSkill = Skill & { text: string; repo: string; dir: string; entries: Entry[] };
+/** One line of a public list. Nothing of the skill itself is loaded yet. */
+type Listed = Pick<Skill, 'id' | 'name' | 'source' | 'installs' | 'stars' | 'grade'> & { /** Its page in Skills Directory, which names the grade. */ slug?: string };
 export type SkillOffer = Skill & { /** Its sections, so it can be judged without reading all of it. */ parts: string[]; /** Exactly the files that were checked. Only for one from the internet. */ hash?: string };
 /** Has a model read a skill. Null: no model that can be trusted with it is there. */
 export type ReadSkill = (skill: { name: string; files: SkillFile[] }, need: string) => Promise<{ note: ReaderNote; by: string } | null>;
@@ -74,7 +76,7 @@ const safe = (file: string) =>
   file.length < 200 && !/[\\:*?"<>|\u0000-\u001f]/.test(file) && file.split('/').every((p) => p && p !== '.' && p !== '..' && !/[ .]$/.test(p) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(p) && !/^\.(git|env)/i.test(p));
 const why = (e: Error) => (e.name === 'TimeoutError' || e.name === 'AbortError' ? 'it took too long' : e.message.split('\n')[0].slice(0, 160));
 /** Who made it counts most, then how many people use it, roughly: a list with a few more is not better. */
-const worth = (s: Skill) => (knownMaker(s.source) ? 100 : 0) + Math.floor(Math.log10(1 + Math.max(s.installs ?? 0, s.stars ?? 0)));
+const worth = (s: Pick<Skill, 'source' | 'installs' | 'stars'>) => (knownMaker(s.source) ? 100 : 0) + Math.floor(Math.log10(1 + Math.max(s.installs ?? 0, s.stars ?? 0)));
 const parts = (body: string) => [...body.replace(/```[\s\S]*?```/g, '').matchAll(/^#{1,3}\s+(.{2,70})$/gm)].map((m) => m[1].trim()).slice(0, 8);
 
 /** Every file of a skill on this computer, links left out. */
@@ -122,6 +124,7 @@ function start(file: string, max: number) {
  */
 export class SkillService {
   private searches = new Map<string, Promise<FoundSkill[]>>();
+  private listings = new Map<string, Promise<Listed[]>>();
   private repos = new Map<string, { at: number; tree: Promise<Files> }>();
   private found = new Map<string, FoundSkill>();
   /** Until then GitHub answers no more questions about repositories. */
@@ -412,41 +415,46 @@ export class SkillService {
     return Object.entries(said[id] || {}).flatMap(([name, a]) => (a ? [{ name, risk: a.risk.toLowerCase() }] : []));
   }
 
-  /** Everything that Milo can find out about a skill without a model. `wrong`: why it is not taken. */
-  private async check(chatId: string, s: FoundSkill) {
+  /**
+   * Who made a skill and what the sites say about it, before anything of it is loaded: GitHub answers only 60 questions
+   * an hour, and most of those that are dropped are dropped here. `wrong`: why it is not taken.
+   */
+  private async known(s: Listed) {
     const signal = AbortSignal.timeout(SEARCH_MS);
-    const owner = s.repo.split('/')[0];
-    const known = knownMaker(s.repo);
+    const owner = s.source.split('/')[0];
+    const known = knownMaker(s.source);
     const wrong: string[] = [];
     const checks: string[] = [];
     // 1: who made it.
-    const real = borrowedName(s.id, s.repo);
+    const real = borrowedName(s.id, s.source);
     if (real) wrong.push(`It has the name of a well-known skill by ${real}, and comes from somebody else.`);
     let pushed = '';
     if (known) checks.push(`${owner} is a known maker.`);
-    else {
-      const said = await this.about(s.repo, signal).catch(() => null);
+    else if (!real) {
+      let full = '';
+      const said = await this.about(s.source, signal).catch((e: Error) => ((full = 'shut' in e ? e.message : ''), null));
       const days = said ? Math.floor((Date.now() - Date.parse(said.created)) / DAY) : NaN;
       pushed = said?.pushed || '';
-      if (Number.isNaN(days)) wrong.push('Milo could not find out how old its project is.');
+      if (Number.isNaN(days)) wrong.push(`Milo could not find out how old its project is${full && `, because ${full}`}.`);
       else if (days < SKILL_LIMITS.young) wrong.push(`Its project is only ${days === 1 ? 'one day' : `${days} days`} old.`);
       else checks.push(`Its project is ${days < 730 ? `${Math.floor(days / 30)} months` : `${Math.floor(days / 365)} years`} old.`);
     }
     // 2: what the sites say.
-    if (s.grade && !['A', 'B'].includes(s.grade)) wrong.push(`Skills Directory gives it the security grade ${s.grade}.`);
-    const scans = wrong.length ? [] : await this.audits(s.repo, s.id, signal).catch(() => []);
+    const grade = s.grade === undefined && s.slug && !wrong.length ? await this.grade(s.slug, signal) : s.grade;
+    if (grade && !['A', 'B'].includes(grade)) wrong.push(`Skills Directory gives it the security grade ${grade}.`);
+    const scans = wrong.length ? [] : await this.audits(s.source, s.id, signal).catch(() => []);
     const high = scans.filter((a) => !['safe', 'low', 'medium', 'none', 'unknown'].includes(a.risk));
     const clear = scans.filter((a) => ['safe', 'low', 'medium', 'none'].includes(a.risk));
     if (high.length) wrong.push(`${high.length === 1 ? 'A security scanner sees' : `${high.length} security scanners see`} a high risk in it (${high.map((a) => a.name).join(', ')}).`);
     else if (clear.length) checks.push(`${clear.length === 1 ? 'A security scanner' : `${clear.length} security scanners`} found no high risk.`);
-    else if (!wrong.length && !known && !s.grade) wrong.push('No security scanner has looked at it.');
-    if (wrong.length) return { wrong, checks, pushed, files: [] as SkillFile[], got: null };
-    // 3: every file, by fixed rules.
+    else if (!wrong.length && !known && !grade) wrong.push('No security scanner has looked at it.');
+    return { wrong, checks, pushed, grade };
+  }
+  /** Loads all of it and looks through every file, by fixed rules. */
+  private async whole(chatId: string, s: FoundSkill) {
     const got = await this.propose(chatId, s.id, s);
     const files = this.filesFor(this.staged(chatId, s.id), (this.found.get(s.id) || s).entries);
-    wrong.push(...checkFiles(files));
-    if (!wrong.length) checks.push(`Milo looked through ${files.length === 1 ? 'its one file' : `all ${files.length} files`}.`);
-    return { wrong, checks, pushed, files, got };
+    return { wrong: checkFiles(files), check: `Milo looked through ${files.length === 1 ? 'its one file' : `all ${files.length} files`}.`, files, got };
   }
   /** What was downloaded, and by name what was not. */
   private filesFor(dir: string, entries: Entry[]): SkillFile[] {
@@ -465,7 +473,7 @@ export class SkillService {
    * that does not pass gives its place to the next. Nothing here can stop a project: without a good one it goes on.
    */
   async choose(chatId: string, words: string[], known: string[], read: ReadSkill, stop: AbortSignal): Promise<{ offers: SkillOffer[]; dropped: DroppedSkill[]; problem: string }> {
-    const { lists, problem } = await this.lists(words);
+    const { lists, problem } = await this.lists(words, (w) => this.listed(w));
     const taken = new Set(known);
     const offers: { offer: SkillOffer; pushed: string }[] = [];
     const dropped: DroppedSkill[] = [];
@@ -482,12 +490,23 @@ export class SkillService {
           tries--;
           const drop = (why: string) => void dropped.push({ name: s.name, source: s.source, why });
           try {
-            this.found.set(s.id, s);
-            const { wrong, checks, pushed, files, got } = await this.check(chatId, s);
-            if (wrong.length || !got) {
+            const { wrong, checks, pushed, grade } = await this.known(s);
+            if (wrong.length) {
               drop(wrong.join(' '));
               continue;
             }
+            const loaded = await this.look(s.source, s.name, s.installs, AbortSignal.timeout(SEARCH_MS));
+            if (!loaded) {
+              drop('Milo did not find a usable guide where the list says it is.');
+              continue;
+            }
+            this.found.set(s.id, { ...loaded, ...(s.stars ? { stars: s.stars } : {}), ...(grade !== undefined ? { grade } : {}) });
+            const { wrong: bad, check, files, got } = await this.whole(chatId, this.found.get(s.id)!);
+            if (bad.length) {
+              drop(bad.join(' '));
+              continue;
+            }
+            checks.push(check);
             const said = (await this.noted(got.hash, need)) || (await read({ name: s.name, files }, need).catch(() => null));
             if (stop.aborted) return;
             if (said) {
@@ -497,7 +516,7 @@ export class SkillService {
               await writeFile(this.noteFile(got.hash), JSON.stringify({ version: NOTES, teaches: said.note.teaches, doubts: said.note.doubts, fits, by: said.by, at: new Date().toISOString() }));
             }
             // "Not sure" is a no. Only for a known maker the fixed rules and the scanners are enough.
-            if (!said && !knownMaker(s.repo)) {
+            if (!said && !knownMaker(s.source)) {
               drop('No model that Milo trusts with it could read it now.');
               continue;
             }
@@ -505,7 +524,7 @@ export class SkillService {
               drop(`${said.by} read it and had doubts: ${said.note.doubts.join(' ')}`);
               continue;
             }
-            const { text, repo: _repo, dir: _dir, entries: _entries, ...skill } = this.found.get(s.id) || s;
+            const { text, repo: _repo, dir: _dir, entries: _entries, ...skill } = this.found.get(s.id)!;
             const more = { checks: [...checks, ...(said ? [`${said.by} read it and found nothing wrong.`] : ['No model could read it now.'])], reader: said?.by ?? null, ...(said?.note.teaches ? { teaches: said.note.teaches } : {}), ...(said?.note.fit ? { fit: said.note.fit } : {}) };
             this.sign(this.staged(chatId, s.id), more);
             offers.push({ offer: { ...skill, ...got, ...more, parts: parts(readSkill(text).body) }, pushed });
@@ -530,7 +549,11 @@ export class SkillService {
   async fetch(chatId: string, id: string) {
     const s = this.found.get(id);
     if (!s) throw Error('Search for this skill again.');
-    const { wrong, checks, got } = await this.check(chatId, s);
+    const { wrong, checks } = await this.known(s);
+    const loaded = wrong.length ? null : await this.whole(chatId, s);
+    if (loaded) wrong.push(...loaded.wrong);
+    if (loaded) checks.push(loaded.check);
+    const got = loaded?.got;
     const said = got && (await this.noted(got.hash, ''));
     if (said?.note.doubts.length) wrong.push(`${said.by} read it and had doubts: ${said.note.doubts.join(' ')}`);
     if (wrong.length || !got) {
@@ -543,15 +566,15 @@ export class SkillService {
   }
 
   /** What the searches found, for each kind of work the best first. */
-  private async lists(words: string[]) {
+  private async lists<T extends Listed>(words: string[], look: (need: string) => Promise<T[]>) {
     const wanted = [...new Set(words.map((w) => w.trim().replace(/\s+/g, ' ')).filter((w) => w.length > 1))].slice(0, SKILL_LIMITS.words);
     let problem = '';
-    const lists = await Promise.all(wanted.map(async (need) => ({ need, skills: [...(await this.one(need).catch((e: Error) => ((problem = why(e)), [])))].sort((a, b) => worth(b) - worth(a)) })));
+    const lists = await Promise.all(wanted.map(async (need) => ({ need, skills: [...(await look(need).catch((e: Error) => ((problem = why(e)), [])))].sort((a, b) => worth(b) - worth(a)) })));
     return { lists: lists.filter((l) => l.skills.length), problem };
   }
   /** Skills for these words that Milo does not have yet. A search that fails is no reason to stop: the plan goes on. */
   async search(words: string[], known: string[]): Promise<{ offers: SkillOffer[]; dropped: DroppedSkill[]; problem: string }> {
-    const { lists, problem } = await this.lists(words);
+    const { lists, problem } = await this.lists(words, (w) => this.one(w));
     const offers = new Map<string, FoundSkill>();
     const dropped: DroppedSkill[] = [];
     // Each search gets its turn, so one with many results does not crowd out the others.
@@ -568,22 +591,28 @@ export class SkillService {
     return { offers: [...offers.values()].map(({ text, repo: _repo, dir: _dir, entries: _entries, ...s }) => ({ ...s, parts: parts(readSkill(text).body) })), dropped, problem: offers.size || dropped.length ? '' : problem };
   }
   /** skills.sh: what people install. */
-  private async installed(words: string, signal: AbortSignal) {
+  private async listInstalled(words: string, signal: AbortSignal): Promise<Listed[]> {
     const answer = results.parse(JSON.parse((await this.get(`${DIRECTORY}/api/search?q=${encodeURIComponent(words)}&limit=20`, 2_000_000, signal)).toString('utf8')));
-    const listed = answer.skills.filter((s) => s !== null).map((s) => ({ ...s, source: s.source || s.id.split('/').slice(0, -1).join('/') })).filter((s) => fromGitHub(s.source) && skillId(s.name) && (s.installs ?? 0) >= LEAST_INSTALLS).slice(0, TRIED);
-    return this.read(listed.map((s) => () => this.look(s.source, s.skillId || s.name, s.installs ?? null, signal)));
+    return answer.skills.filter((s) => s !== null).map((s) => ({ ...s, name: s.skillId || s.name, source: s.source || s.id.split('/').slice(0, -1).join('/') })).filter((s) => fromGitHub(s.source) && skillId(s.name) && (s.installs ?? 0) >= LEAST_INSTALLS).slice(0, TRIED)
+      .map((s) => ({ id: skillId(s.name), name: s.name, source: s.source, installs: s.installs ?? null }));
   }
   /** Skills Directory: scanned for what could harm. Whatever it grades below B is not offered. */
-  private async graded(words: string, signal: AbortSignal) {
+  private async listGraded(words: string, signal: AbortSignal): Promise<Listed[]> {
     const answer = graded.parse(JSON.parse((await this.get(`${GRADED}/api/registry?q=${encodeURIComponent(words)}&limit=20`, 2_000_000, signal)).toString('utf8')));
-    const listed = answer.skills.filter((s) => s !== null).filter((s) => fromGitHub(s.repository) && skillId(s.name) && (s.stars ?? 0) >= LEAST_STARS)
+    return answer.skills.filter((s) => s !== null).filter((s) => fromGitHub(s.repository) && skillId(s.name) && (s.stars ?? 0) >= LEAST_STARS)
       // A collection that has the words everywhere must not fill the whole list.
-      .filter((s, i, all) => all.slice(0, i).filter((x) => x.repository === s.repository).length < 2).slice(0, TRIED);
-    return this.read(listed.map((s) => async () => {
-      const grade = await this.grade(s.slug, signal);
+      .filter((s, i, all) => all.slice(0, i).filter((x) => x.repository === s.repository).length < 2).slice(0, TRIED)
+      .map((s) => ({ id: skillId(s.name), name: s.name, source: s.repository, installs: null, stars: s.stars ?? null, slug: s.slug }));
+  }
+  private async installed(words: string, signal: AbortSignal) {
+    return this.read((await this.listInstalled(words, signal)).map((s) => () => this.look(s.source, s.name, s.installs, signal)));
+  }
+  private async graded(words: string, signal: AbortSignal) {
+    return this.read((await this.listGraded(words, signal)).map((s) => async () => {
+      const grade = await this.grade(s.slug!, signal);
       if (grade && !['A', 'B'].includes(grade)) return null;
-      const skill = await this.look(s.repository, s.name, null, signal);
-      return skill && { ...skill, stars: s.stars ?? null, grade };
+      const skill = await this.look(s.source, s.name, null, signal);
+      return skill && { ...skill, stars: s.stars, grade };
     }));
   }
   /** The first few that can be read: in place of one that is gone or does not fit, the next is tried. */
@@ -605,30 +634,44 @@ export class SkillService {
     const page = await this.get(`${GRADED}/skills/${slug}`, 2_000_000, signal).catch(() => null);
     return /<title>[^<]*\(Grade ([A-F])\)/.exec(page?.toString('utf8') || '')?.[1] ?? null;
   }
-  private one(words: string) {
+  /** Both lists as one. A place that does not answer is left out, unless nothing is left then. */
+  private async both<T extends Listed>(words: string, most: number, ...lists: ((words: string, signal: AbortSignal) => Promise<T[]>)[]) {
+    const signal = AbortSignal.timeout(SEARCH_MS);
+    const places = await Promise.allSettled(lists.map((l) => l(words, signal)));
+    const good = places.map((p) => (p.status === 'fulfilled' ? p.value : []));
+    const all: T[] = [];
+    for (let i = 0; i < most; i++) for (const s of good.flatMap((list) => list[i] || [])) {
+      const twin = all.find((x) => x.id === s.id);
+      if (!twin) all.push(s);
+      // Two with one name: the better known one, never the one that borrowed it.
+      else if (twin.source.toLowerCase() !== s.source.toLowerCase()) worth(s) > worth(twin) && all.splice(all.indexOf(twin), 1, s);
+      // Both places list the same skill: what each knows about it is worth showing.
+      else Object.assign(twin, { installs: twin.installs ?? s.installs, stars: twin.stars ?? s.stars, grade: twin.grade ?? s.grade, ...(s.slug ? { slug: s.slug } : {}) });
+    }
+    const failed = places.find((p) => p.status === 'rejected');
+    if (!all.length && failed) throw failed.reason;
+    return all;
+  }
+  private once<T>(kept: Map<string, Promise<T>>, words: string, look: () => Promise<T>) {
     const key = words.toLowerCase();
-    const known = this.searches.get(key);
+    const known = kept.get(key);
     if (known) return known;
-    const searching = (async () => {
-      const signal = AbortSignal.timeout(SEARCH_MS);
-      const places = await Promise.allSettled([this.installed(words, signal), this.graded(words, signal)]);
-      const good = places.map((p) => (p.status === 'fulfilled' ? p.value : []));
-      const all: FoundSkill[] = [];
-      for (let i = 0; i < EACH; i++) for (const s of good.flatMap((list) => list[i] || [])) {
-        const twin = all.find((x) => x.id === s.id);
-        if (!twin) all.push(s);
-        // Two with one name: the better known one, never the one that borrowed it.
-        else if (twin.source.toLowerCase() !== s.source.toLowerCase()) worth(s) > worth(twin) && all.splice(all.indexOf(twin), 1, s);
-        // Both places list the same skill: what each knows about it is worth showing.
-        else Object.assign(twin, { installs: twin.installs ?? s.installs, stars: twin.stars ?? s.stars, grade: twin.grade ?? s.grade });
-      }
-      const failed = places.find((p) => p.status === 'rejected');
-      if (!all.length && failed) throw failed.reason;
-      return all;
-    })();
-    this.searches.set(key, searching);
-    searching.catch(() => this.searches.delete(key));
+    const searching = look();
+    kept.set(key, searching);
+    searching.catch(() => kept.delete(key));
     return searching;
+  }
+  /** Loaded from GitHub already, for a list that the user looks at. */
+  private one(words: string) {
+    return this.once(this.searches, words, () => this.both(words, EACH, (w, s) => this.installed(w, s), (w, s) => this.graded(w, s)));
+  }
+  /** Only what the lists say. */
+  private listed(words: string) {
+    return this.once(this.listings, words, () => this.both(words, TRIED, (w, s) => this.listInstalled(w, s), (w, s) => this.listGraded(w, s)));
+  }
+  /** Asks the lists already, while the user reads and answers. */
+  prepare(words: string[]) {
+    void this.lists(words, (w) => this.listed(w)).catch(() => {});
   }
 
   /** What a search found under this name, without its text. */

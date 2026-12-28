@@ -7,7 +7,7 @@ import type { Repository } from './database';
 import { examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer } from './skillReader';
 import type { ReadSkill, SkillOffer, SkillService } from './skillService';
 
-export type SkillUse = Pick<SkillService, 'list' | 'search' | 'choose' | 'keep' | 'drop' | 'give' | 'helped' | 'text' | 'quick'>;
+export type SkillUse = Pick<SkillService, 'list' | 'prepare' | 'choose' | 'keep' | 'drop' | 'give' | 'helped' | 'text' | 'quick'>;
 type Hooks = {
   log: (run: AutoRun, text: string) => void;
   folder: (chatId: string) => string | null;
@@ -48,7 +48,7 @@ export class AutoSkills {
   }
   /** While the user reads and answers. The plan waits for the same search. */
   begin(words: string[]) {
-    void this.service()?.search(words, []).catch(() => {});
+    this.service()?.prepare(words);
   }
 
   async offers(run: AutoRun, signal: AbortSignal): Promise<{ offers: SkillOffer[]; problem: string }> {
