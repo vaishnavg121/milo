@@ -38,7 +38,7 @@ requests and the lessons.
 | 25, 26, 27 | Phone app updates itself; Publish step; finding the computer again | merged |
 | 28 | Agents with @ and side by side | merged |
 | 29, 30 | Handover; memory fixes from an outside review | merged |
-| 34 | a.28: Milo layout, phone conversations, widgets, project controls and connections | open |
+| 34 | a.28: Milo layout, phone conversations, widgets, project controls and connections | merged |
 
 Voice typing's branch was once force-pushed with the owner's yes. Never bring back `e55a4b0` or `9d225b1`.
 

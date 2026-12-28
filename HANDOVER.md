@@ -66,23 +66,23 @@ Last updated: 2026-12-28, version in `package.json`: **0.11.0-stage-a.28** (buil
 | | State |
 | --- | --- |
 | `main` | 0.11.0-stage-a.27. |
-| Working branch | `codex/a28-issues` from `claude/project-thread-s4hyun`. PR 34 is open against that branch. |
+| Working branch | `claude/project-thread-s4hyun`. PR 34 merged here with a merge commit. |
 | a.24 | Done. Installer built and on the owner's PC, not published. Windows: 644 unit tests passed; 46 of 47 desktop tests passed, and the one failure was an outdated test, corrected in `4b2d2b1` and not run again there; packaged tests passed. |
 | a.25 | Complete, replaced by a.26, not published: agents called with @ and the side-by-side cards (PR 28), this handover (PR 29), the seven fixes from an outside review (PR 30), and a fix for finding the computer again when Windows refuses a UDP port (`7b4875f`). Its installer (from `7b4875f`, SHA-256 starts `60BA45C6`) is in `release` on the owner's PC. |
 | a.26 | Complete: the phone app's second round (PR 31, 32), and words written while a message is sent no longer keep the sent text in the box. **Installer:** built from `bef9445`, in `release` on the owner's PC (SHA-256 starts `BA0D63E7`), never run by an agent, not published. Later commits change only the phone app, tests and documents. **Windows, `bef9445`, stand-in agents:** type checks, builds, 673 of 675 unit tests (1 skipped; 1 waited too short a time and is corrected), the file rules for phones, and 26 window spec files: 55 passed, 1 skipped, 1 failed. That one (`phone.spec.ts`) looked for a deleted chat too early; the corrected test passed on Linux only. **Linux:** the phone tests with PR 32. **Not tested:** real agents, a real phone, the installer, an update from an earlier version. |
 | a.27 | Complete: the user chooses who picks the agents in Milo mode, Jev or Milo (PR 33). **Installer:** built from `f7be494`, in `release` on the owner's PC (SHA-256 starts `A7650FF4`), never run by an agent, not published. **Windows, stand-in agents and a fake key:** type checks, builds, 676 unit tests (1 skipped), and the packaged, jev, jev-or-milo, auto-mode, phone and settings-audit window tests: 21 passed, 1 skipped. **Not run:** layout-pass. **Not tested:** a real Jev key, real agents, a real phone, the installer. |
-| a.28 | All six changes built for review in PR 34. The unsigned Windows installer `Milo-Setup-0.11.0-stage-a.28-x64.exe` is in `release` (SHA-256 `10D2C4C006FA930ECECAFC76EF42D7696B037C4AD94C3B97C61EB843CCADBB78`). Built into a separate folder and copied, never run. Phone workflow 47 succeeded with a temporary signing key. Windows with stand-ins: both type checks and builds, 681 unit tests passed, one skipped, both relay tests, desktop project and layout checks, all eight phone journeys across runs, 42 packaged checks passed across runs and five opt-in checks skipped. A local relay and simulated mobile route covered reconnect and the mobile data check. Android hardware, a deployed relay, real accounts and installing still need a trial. |
+| a.28 | All six changes merged in PR 34. The unsigned Windows installer `Milo-Setup-0.11.0-stage-a.28-x64.exe` is in `release` (SHA-256 `10D2C4C006FA930ECECAFC76EF42D7696B037C4AD94C3B97C61EB843CCADBB78`). Built into a separate folder and copied, never run. Phone workflow 47 succeeded with a temporary signing key. Windows with stand-ins: both type checks and builds, 681 unit tests passed, one skipped, both relay tests, desktop project and layout checks, all eight phone journeys across runs, 42 packaged checks passed across runs and five opt-in checks skipped. A local relay and simulated mobile route covered reconnect and the mobile data check. Android hardware, a deployed relay, real accounts and installing still need a trial. |
 | Public download | a.19 is the newest published release, and the README points to it. |
 | Phone app | Built by GitHub Actions. Never published as a release, because the signing key is not set up yet. |
 
 ### In progress
 
 The owner tried a.26 and phone build 36. The six fixes go together into one installer. Use stand-ins only.
-The owner tests on Android and over mobile data. Keep the working branch separate until review.
+The owner tests on Android and over mobile data. The working branch contains a.28. The owner decides when to publish.
 
 ### What is next
 
-1. Review a.28 on Windows and Android. See the table above.
+1. Try a.28 on Windows and Android. See the table above.
 2. **Milo keeps `.asar` files open.** While Milo runs, `pnpm.cmd package` can fail on `release\win-unpacked\resources\app.asar`. Likely cause, not proven
    in the owner's Milo: the phone's file list reads the details of every file (`src/main/phone/files.ts`), and Electron then locks an `.asar`
    file. Use `original-fs` there. Until then never close the owner's Milo for a build: build into another folder and copy the installer.
