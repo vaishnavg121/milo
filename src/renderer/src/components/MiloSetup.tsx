@@ -105,7 +105,7 @@ export function PickerChoice({ view, busy, choose }: { view: AutoView; busy: boo
   if (!view.picker) return null;
   return (
     <label className="start-row">
-      <span>Who picks the agents<small>{view.picker === 'jev' ? 'Jev weighs the options that I list. Each choice is billed by your Jev provider.' : `I pick by test results, cost and what is left of your plans.${view.jevKey ? '' : ' Jev is optional and needs a key, in Settings under AI & Agents.'}`}</small></span>
+      <span>Who picks the agents<small>{view.picker === 'jev' ? 'Jev weighs the options that I list. Each choice is billed by your Jev provider.' : `I pick by test results, cost and what is left of your plans.${view.jevKey ? '' : ' Jev is optional and needs a key, in Settings under AI & Agents on your computer.'}`}</small></span>
       <select aria-label="Who picks the agents" value={view.picker} disabled={busy} onChange={(e) => choose(e.target.value as Picker)}>
         <option value="milo">Milo</option>
         <option value="jev" disabled={!view.jevKey}>{view.jevKey ? 'Jev' : 'Jev (needs a key)'}</option>
@@ -174,6 +174,7 @@ export function SetupDialog({ chatId, a, set, hasOpenCode, picker, close, done }
               {!onPhone && <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on this computer.</Switch>}
               {a.discuss && <Switch checked={a.findSkills} set={(on) => set({ findSkills: on })} title="Look online for skills that fit">I search with a few general words and show you what I found in the plan. Agents get it only after your yes.</Switch>}
             </div>
+            {onPhone && <p className="auto-quiet">Use your computer for new folders, sign-ins, keys, approval levels, terminal commands, npm installs and GitHub publishing.</p>}
             <p className="auto-quiet">Agents never delete files, push to GitHub or use paid extras.</p>
           </details>
         </div>

@@ -117,7 +117,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Choosing agents: `ModelPicker.tsx`, `SessionToolbar.tsx`, `OtherAgent.tsx`, `ModelFacts.tsx` (thinking, context, plan), `ContextIndicator.tsx`, `FreeMark.tsx`,
   `RuntimeSwitch.tsx`, `HandoffPanel.tsx`, `AgentLogo.tsx`, `ProviderSetup.tsx`, `CliConnect.tsx`, `AccountPanel.tsx`, `RuntimeAccounts.tsx`, `AgentVersion.tsx`
 - Several agents: `Mentions.tsx`, `TeamDesk.tsx`, `TeamStrip.tsx`, `AgentCard.tsx`, `SideChatPanel.tsx`, `AskSideSelection.tsx`
-- Milo mode: `AutoPanel.tsx`, `MiloSetup.tsx`, `MiloStage.tsx`, `AutoLive.tsx`, `AutoControls.tsx`, `AutoPopups.tsx`, `AutoRecap.tsx`, `WaySoFar.tsx`, `ProjectClock.tsx`,
+- Milo mode: `AutoPanel.tsx`, `MiloSetup.tsx`, `MiloStage.tsx`, `AutoLive.tsx` live team and model selection, `AutoControls.tsx`, `AutoPopups.tsx`, `AutoRecap.tsx`, `WaySoFar.tsx`, `ProjectClock.tsx`,
   `AutoModeLab.tsx`, `AutoModePreview.tsx`
 - Tools: `DockWorkspace.tsx`, `WorkToolMenu.tsx`, `FileExplorer.tsx`, `CodeEditor.tsx`, `WorkspaceTerminal.tsx`, `BrowserPreview.tsx`, `WorkspaceHub.tsx`,
   `GitHubBar.tsx`, `GitHubSignIn.tsx`, `GitHubStart.tsx`, `GitHubView.tsx`

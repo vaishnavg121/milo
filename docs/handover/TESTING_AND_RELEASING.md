@@ -75,6 +75,8 @@ Useful for most work, but it is not proof for Windows.
   (`tools-free`, `tools-plans`, `semester`, `semester-free`), `MILO_LIVE_AUTO_MINUTES` and `MILO_LIVE_AUTO_BUDGET`.
 - Voice with the real model: `MILO_VOICE_MODEL` (its folder) and `MILO_VOICE_SOUND` (a 48 kHz WAV file).
 
+On a phone in Milo mode use Team to open the live cards, close the panel to pause the project, and use Controls for models. The phone journey holds the first simulated step for the duration of those checks.
+
 ## Before every commit
 
 1. Type check, the unit tests that matter, and the desktop tests of the screens you changed.

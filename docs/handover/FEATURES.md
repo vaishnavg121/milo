@@ -128,6 +128,8 @@ room. Files: `sideChatService.ts`, `SideChatPanel.tsx`, `AskSideSelection.tsx`.
 
 ## 8. Milo mode
 
+Phone comparison and remaining tests are in [Milo mode on a phone](../architecture/PHONE.md#milo-mode-on-a-phone). Team has live actions. Controls covers step ownership, agent choices and limits. History and checks are under Progress.
+
 The status, conversation and composer share a column. While talking or inspecting a panel, Progress holds the history.
 While watching work on a wide stage, the live information has its own card. Pause and Stop are in the header, and
 Controls has the limits and individual agents.

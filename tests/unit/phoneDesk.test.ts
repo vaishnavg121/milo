@@ -117,3 +117,21 @@ test('widgets read the contribution calendar, never the account, and cannot chan
   assert.deepEqual(calls.map(([op]) => op), ['github.graph', 'home.agents']);
   assert.equal(told.times, 0);
 });
+
+test('only saved signed-in choices and plan guides are offered on the phone', async () => {
+  const state = { agents: [{ runtime: 'codex', accounts: [{ route: 'subscription', signedIn: false }] }], run: { skills: [], steps: [] } };
+  const { phone, calls } = desk({ 'auto.state': state, 'auto.account': {} });
+  const choice = { chatId: CHAT, runtime: 'codex', route: 'subscription' };
+  await assert.rejects(phone.answer('auto.account', choice), /Sign in/);
+  await assert.rejects(phone.answer('auto.account', { ...choice, route: 'api-key' }), /Invalid input/);
+  await assert.rejects(phone.answer('auto.skill', { chatId: CHAT, id: 'layout', scripts: true }), /scripts/);
+  await assert.rejects(phone.answer('auto.account', { ...choice, token: 'example' }), /Invalid input/);
+  await assert.rejects(phone.answer('skills.text', { chatId: CHAT, id: 'layout' }), /plan/);
+  await assert.rejects(phone.answer('auto.login', { chatId: CHAT, loginId: CHAT, action: 'open' }), /on your computer/);
+  assert.equal(calls.filter(([op]) => op !== 'auto.state').length, 0);
+  state.agents[0].accounts[0].signedIn = true;
+  await phone.answer('auto.account', choice);
+  assert.deepEqual(calls.at(-1), ['auto.account', choice]);
+  const { phone: plan } = desk({ 'auto.state': { run: { skills: [{ id: 'layout' }], steps: [{ skills: ['layout'] }] } }, 'skills.text': { text: 'Use spacing' } });
+  assert.deepEqual(await plan.answer('skills.text', { chatId: CHAT, id: 'layout' }), { text: 'Use spacing' });
+});

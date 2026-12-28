@@ -8,7 +8,7 @@ export type Page =
   /** Without a project: the newest files and the list of projects. */
   | { page: 'files'; project?: { path: string; name: string }; path?: string }
   | { page: 'file'; file: PhoneFile }
-  | { page: 'chat'; id: string }
+  | { page: 'chat'; id: string; fromProject?: boolean }
   | { page: 'settings' };
 export const NEW_CHAT: Page = { page: 'start' };
 /** How many steps back the first page is. */
@@ -34,7 +34,7 @@ export function usePages() {
       next.current = to;
       return history.go(1 - depth);
     }
-    const instead = depth > 0 && (section || now!.page === to.page) && !(to.page === 'files' && to.project);
+    const instead = depth > 0 && (section || (now!.page === to.page && !(to.page === 'chat' && to.fromProject))) && !(to.page === 'files' && to.project);
     put(to, instead ? 'replace' : 'push', instead ? depth : depth + 1);
   };
   useEffect(() => {

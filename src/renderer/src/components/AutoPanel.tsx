@@ -85,7 +85,13 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [side, setSide] = useState<'progress' | 'controls' | 'recap' | null>(null);
+  const [side, setSide] = useState<'progress' | 'controls' | 'recap' | 'team' | null>(null);
+  useEffect(() => {
+    if (!onPhone || !side) return;
+    const close = () => setSide(null);
+    window.addEventListener('milo:close-project-panel', close);
+    return () => window.removeEventListener('milo:close-project-panel', close);
+  }, [side]);
   const [answers, setAnswers] = useState<Answers>(keptAnswers);
   const choose = (next: Partial<Answers>) => {
     const all = { ...answers, ...next };
@@ -123,7 +129,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const answering = view?.answering || null;
   /** The talk with Milo comes before all work: it has the stage until the user said yes to the plan. */
   const early = Boolean(run?.options.discuss && !run.approved && ['working', 'waiting', 'needs-you'].includes(run.status));
-  const talking = !room || held || needs || warm || early || Boolean(answering);
+  const talking = onPhone || !room || held || needs || warm || early || Boolean(answering);
   // Once Milo has his answer he goes back to work, also when an unsent draft is left in the box.
   const asked = useRef(needs);
   useEffect(() => {
@@ -338,14 +344,15 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         </p>
         {(['paused', 'stopped'].includes(run.status) || (run.status === 'needs-you' && !run.awaiting)) && <Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}><Play size={15} aria-hidden="true" /> Continue</Button>}
       </div>
-      <div className="auto-actions">
+      <div className="auto-actions" role="group" aria-label="Project actions">
         {run.awaiting === 'budget' && run.status === 'needs-you' && <><Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: (run.options.budget || 0) + 10 }))}>Allow 10% more</Button>{hasOpenCode && <Button disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: 'free' }))}>Go on with free models</Button>}</>}
         {run.status === 'waiting' && <Button disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}>Try now</Button>}
         {(onPhone ? run.looked : view.page) && <Button aria-label={onPhone ? 'How it looks' : 'Open in browser'} title={onPhone ? 'Pictures of the page' : 'Open the page in Milo’s browser'} variant={run.status === 'finished' ? 'primary' : 'secondary'} onClick={openPage}><Globe size={15} aria-hidden="true" /> {run.status === 'finished' && !onPhone ? 'Try it' : 'Look'}</Button>}
+        {onPhone && <Button aria-label="Team" aria-pressed={side === 'team'} onClick={() => setSide('team')}><Users size={15} aria-hidden="true" /> Team{view.live.length > 0 && ` · ${view.live.length}`}</Button>}
         <Button aria-pressed={side === 'controls'} title="Models, limits, and a word to each agent" onClick={() => setSide(side === 'controls' ? null : 'controls')}><SlidersHorizontal size={15} aria-hidden="true" /> Controls</Button>
         <Button aria-pressed={side === 'progress'} onClick={() => setSide(side === 'progress' ? null : 'progress')}><ListChecks size={15} aria-hidden="true" /> Progress</Button>
         {ended && <Button aria-pressed={side === 'recap'} onClick={() => setSide(side === 'recap' ? null : 'recap')}><ClipboardCheck size={15} aria-hidden="true" /> Summary</Button>}
-        {room && !needs && !early && <Button aria-pressed={held} onClick={() => { setHeld(!held); if (held) setWarm(false); }}><MessagesSquare size={15} aria-hidden="true" /> Conversation</Button>}
+        {!onPhone && room && !needs && !early && <Button aria-pressed={held} onClick={() => { setHeld(!held); if (held) setWarm(false); }}><MessagesSquare size={15} aria-hidden="true" /> Conversation</Button>}
         {run.status === 'working' && <Button disabled={busy} onClick={() => void act(() => request('auto.pause', { chatId }))}><Pause size={15} aria-hidden="true" /> Pause</Button>}
         {['working', 'waiting', 'paused', 'needs-you'].includes(run.status) && <Button className="is-stop" disabled={busy} onClick={() => void act(() => request('auto.stop', { chatId }))}><Square size={13} aria-hidden="true" /> Stop</Button>}
       </div>
@@ -356,9 +363,9 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     <div className="auto-panel milo-mode" {...taking}>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <Logins chatId={chatId} run={run} act={act} />
-      {!early && !(wide && room) && <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />}
+      {!onPhone && !early && !(wide && room) && <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />}
       <div className={`auto-body${side ? ' shows-progress' : ''}`}>
-        <div className={`milo-main${wide && room ? ' is-wide' : ''}`}>
+        <div inert={onPhone && Boolean(side)} className={`milo-main${wide && room ? ' is-wide' : ''}`}>
           <MiloStage panelOpen={Boolean(side)} run={run} view={view} jobs={jobs} talking={talking} typing={typing} busy={busy} composer={box} onRoom={(enough, wide) => { setRoom(enough); setWide(wide); }} team={!early && <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />} open={openChat} head={head} ready={tryIt || <Button variant="primary" onClick={() => setHeld(true)}>How to try it</Button>}>
             <div className="auto-talk" ref={talk} inert={!talking}>
               <div className="message-scroll" ref={scroll}>
@@ -379,6 +386,13 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           </MiloStage>
           <div className="composer-area" ref={box}>{composer}</div>
         </div>
+        {side === 'team' && (
+          <aside className="auto-side" aria-label="Team">
+            <header><h2>Team</h2><IconButton label="Close team" onClick={() => setSide(null)}><X size={18} aria-hidden="true" /></IconButton></header>
+            <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />
+            <Team view={view} run={run} openChat={openChat} />
+          </aside>
+        )}
         {side === 'recap' && run.recap && (
           <aside className="auto-side" aria-label="Summary">
             <header><h2>{run.recap.title}</h2><IconButton label="Close summary" onClick={() => setSide(null)}><X size={18} aria-hidden="true" /></IconButton></header>
@@ -394,7 +408,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         )}
         {side === 'progress' && <aside className="auto-side" aria-label="Progress">
           <header><h2>Progress</h2><IconButton label="Close progress" onClick={() => setSide(null)}><X size={18} aria-hidden="true" /></IconButton></header>
-          <Team view={view} run={run} openChat={openChat} />
+          {!onPhone && <Team view={view} run={run} openChat={openChat} />}
           <Usage chatId={chatId} run={run} act={act} />
           {run.looked && <Looks chatId={chatId} at={run.looked} open={openPage} />}
           <WaySoFar run={run} />
@@ -672,7 +686,7 @@ function Agents({ view, run, busy, choose, picker }: { picker: React.ReactNode; 
             <AgentLogo runtime={a.runtime} size={30} />
             <strong>{autoLabel[a.runtime]}</strong>
             <span>{a.until ? `Limit reached until ${day(a.until)}` : a.reason || [accounts.length > 1 ? `${accounts.length} accounts` : 'Ready', used.length ? `${Math.round(Math.max(...used))}% used` : '', a.runtime === 'opencode' ? 'free models only' : ''].filter(Boolean).join(' · ')}</span>
-            {run && accounts.length > 1 && !onPhone && (
+            {run && accounts.length > 1 && (
               <select aria-label={`${autoLabel[a.runtime]} account`} disabled={busy} value={run.accounts[a.runtime] || ''} onChange={(e) => choose(a.runtime, (e.target.value || null) as CliRoute | null)}>
                 <option value="">{view.picker === 'jev' ? 'Jev' : 'Milo'} picks the account</option>
                 {accounts.map((x) => (

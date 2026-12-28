@@ -45,10 +45,10 @@ const SAME = {
   'next.view': null, 'next.add': null, 'next.take': null, 'next.send': null,
   'project.remember': null, 'recipe.make': null,
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
-  'auto.stop': null, 'auto.budget': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null,
+  'auto.stop': null, 'auto.budget': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'phone.chat', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
@@ -105,7 +105,19 @@ export class PhoneDesk implements Desk {
       // A phone picks from the folders Milo already knows. New ones are chosen on the computer.
       if (![...known.projects, ...known.folders].some((f) => f.path === input.target.path)) throw new Error('Choose this folder on your computer first.');
     }
-    // Installing packages and putting the project on GitHub are allowed on the computer only.
+    if (op === 'skills.text') {
+      if (!input.chatId) throw new Error('Open the plan first.');
+      const { run } = await this.deps.desktop('auto.state', { chatId: input.chatId });
+      if (!run?.skills?.some((s) => s.id === input.id && run.steps.some((step) => step.skills?.includes(s.id))))
+        throw new Error('Read only skills listed in this project plan.');
+    }
+    if (op === 'auto.skill' && input.scripts) throw new Error('Allow scripts on your computer.');
+    if (op === 'auto.account' && input.route) {
+      const { agents } = await this.deps.desktop('auto.state', { chatId: input.chatId });
+      if (!agents.some((a) => a.runtime === input.runtime && a.accounts.some((x) => x.signedIn && x.route === input.route)))
+        throw new Error('Sign in on your computer first.');
+    }
+    // Installing packages and publishing projects stay on the computer.
     if (op === 'auto.start') {
       const { github: _, ...options } = input.options || {};
       input = { ...input, options: { ...options, installs: false } };

@@ -6,6 +6,7 @@
 - Home shows requests and ongoing work. Chat starts an empty Chat or Work conversation. Open projects from Milo. Long project names wrap and running projects show the last update.
 - Choose the agent, then the model and its thinking level on separate phone screens. The message box shows the model icon, name, short level and reported context and plan balances.
 - Add and arrange GitHub, Projects, Plan usage and Agents at work on phone Home. Your phone keeps its own layout.
+- Open Team to guide a running agent on the phone. The project sheets fit smaller screens. Use saved, signed-in accounts and inspect the skills listed in the plan.
 
 ## 0.11.0-stage-a.27
 

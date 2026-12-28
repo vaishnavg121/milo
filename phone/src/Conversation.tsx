@@ -20,6 +20,7 @@ import { NextMessages, useNextMessages } from '../../src/renderer/src/components
 import { ProjectChip, PROJECT_CHANGED } from '../../src/renderer/src/components/ProjectPicker';
 import { QuestionCard } from '../../src/renderer/src/components/QuestionCard';
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
+import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { Sitter } from '../../src/renderer/src/mascot/Sitter';
 import { request, useMilo } from '../../src/renderer/src/state';
 import { useReportWork, type Work } from '../../src/renderer/src/work';
@@ -87,7 +88,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
       go(NEW_CHAT);
       await refresh();
     });
-  const name = start ? 'New chat' : chat ? (chat.chat.title === 'Untitled chat' ? 'New chat' : chat.chat.title) : '';
+  const name = !chat ? '' : chat.chat.title !== 'Untitled chat' ? chat.chat.title : milo ? 'Milo project' : 'New chat';
   const mode = chat?.mode || 'chat';
   return (
     <ChatScope.Provider value={id}>
@@ -102,6 +103,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
             </div>
           </div>
           {start && <Host go={go} />}
+          {milo && <IconButton label="Milo projects" onClick={() => go({ page: 'milo' })}><Milo face size={2} /></IconButton>}
           {!start && <IconButton label="New chat" onClick={() => go(NEW_CHAT)}><SquarePen size={19} aria-hidden="true" /></IconButton>}
           {chat && !start && !away && (
             <MoreMenu
@@ -123,7 +125,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
         {!chat ? (
           <p className="view-loading">{error || (away ? 'This conversation opens once your computer answers.' : 'Opening conversation…')}</p>
         ) : milo ? (
-          <AutoPanel chatId={id} auto={auto} messages={chat.messages || NO_MESSAGES} openChat={open} reload={async () => {}} />
+          <AutoPanel chatId={id} auto={auto} messages={chat.messages || NO_MESSAGES} openChat={(agentId) => go({ page: 'chat', id: agentId, fromProject: true })} reload={async () => {}} />
         ) : (
           <Talk id={id} chat={chat} more={chat.earlier ? () => setMost(most + MORE) : null} begun={begun} />
         )}

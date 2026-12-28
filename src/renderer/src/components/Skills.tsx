@@ -1,3 +1,4 @@
+import { onPhone } from '../device';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ExternalLink, FolderPlus, GraduationCap, Search, ShieldCheck, TriangleAlert } from 'lucide-react';
@@ -90,7 +91,7 @@ export function PlanSkills({ run, chatId, busy, act }: { run: AutoRun; chatId: s
               <small>{from(k)}</small>
               <Grade skill={k} />
               {k.notes.length > 0 && <Notes skill={k} />}
-              {k.on && k.code > 0 && k.origin !== 'own' && <Scripts count={k.code} checked={k.scripts} disabled={busy} change={(on) => change(k.id, { scripts: on })} />}
+              {k.on && k.code > 0 && k.origin !== 'own' && (onPhone ? <small>Choose whether to allow scripts on your computer.</small> : <Scripts count={k.code} checked={k.scripts} disabled={busy} change={(on) => change(k.id, { scripts: on })} />)}
             </div>
             <Button type="button" aria-label={`Read ${k.name}`} onClick={() => setReading(k.id)}>Read</Button>
           </li>

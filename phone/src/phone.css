@@ -978,8 +978,8 @@ html,
   inset: 8px 4px 10px;
 }
 #root .auto-talk .message-scroll {
-  padding: 12px 4px 72px;
-  scroll-padding-bottom: 72px;
+  padding: 12px 4px 104px;
+  scroll-padding-bottom: 104px;
 }
 #root .auto-replies {
   width: 100%;
@@ -996,8 +996,36 @@ html,
 .phone-chat .auto-hint {
   display: none;
 }
-#root .phone-chat .agent-dock {
-  padding-inline: 12px;
+/* Team is a normal sheet: live details and actions are reachable without hover. */
+#root .phone-chat .auto-side .agent-dock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: visible;
+  gap: 14px;
+  padding: 0;
+}
+#root .auto-side .agent-card > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 0;
+}
+#root .auto-side .agent-card {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 14px;
+}
+#root .phone-chat .auto-side .agent-dock { grid-auto-rows: max-content; align-content: start; }
+#root .phone-chat .auto-side .agent-dock > .agent-card { flex: none; height: auto; }
+#root .auto-side .agent-card .agent-task { margin: 0 0 6px; }
+#root .auto-side .agent-card :is(strong, small, p, li) {
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
 }
 /* The open sheet stands alone; the message box does not look out from under it. */
 .phone-chat .auto-body:has(.auto-side) .composer-area {
@@ -1014,17 +1042,6 @@ html,
 #root .milo-stage .status-card {
   padding: 12px 16px;
 }
-/* Many agents: the row slides sideways, and every one keeps room for its name. */
-#root .phone-chat .agent-dock {
-  overflow: auto clip;
-  justify-content: flex-start;
-  scrollbar-width: none;
-}
-#root .phone-chat .agent-slot {
-  flex: 0 0 auto;
-  min-width: 148px;
-}
-
 /* Phone Home shares the desktop widget surfaces, with one column and touch targets. */
 .phone-widgets, .phone-arrange {
   display: grid;
@@ -1051,3 +1068,98 @@ html,
 }
 .phone-arrange :is(.icon-button, .button) { min-height: 44px; }
 .phone-arrange .icon-button { min-width: 42px; }
+
+#root .phone-chat .auto-side {
+  position: absolute;
+  inset: 4px 6px 10px;
+  border-radius: 24px;
+  padding: 0 16px 28px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scroll-padding: 70px 0 32px;
+}
+#root .auto-side > header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--surface);
+  padding-block: 12px 8px;
+}
+#root .phone-chat .auto-side :is(.button, .icon-button, input:not([type]), select),
+#root .auto-choose :is(select, .button) {
+  min-height: 44px;
+}
+#root .phone-chat :is(.auto-agent, .auto-log, .auto-member, .auto-step, .auto-choose li) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#root .phone-chat :is(.control-agent header, .control-agent header span, .auto-agent strong, .control-label, .auto-step summary) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#root .phone-chat .control-agent > header :is(strong, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#root :is(.auto-choose li, .auto-settings .start-row, .start-more .start-row:has(select), .auto-agents .start-row:has(select)) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+#root :is(.start-more, .auto-agents) .start-row:has(select) > :is(span, select) {
+  flex: 1 1 100%;
+  min-width: 0;
+  width: 100%;
+}
+#root .auto-choose li > div { flex: 1 0 100%; overflow-wrap: anywhere; }
+#root .auto-choose li > select { flex: 1; min-width: 0; }
+#root .auto-side :is(.control-buttons, .agent-card footer) {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#root .auto-side .agent-guide { flex-wrap: wrap; }
+#root .auto-side .agent-guide input { flex: 1 1 130px; }
+#root .auto-side .auto-steps { padding-left: 0; }
+#root .auto-side .auto-step { grid-template-columns: 16px minmax(0, 1fr); }
+#root .phone-chat .auto-actions {
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+}
+#root .phone-chat .auto-actions .button {
+  flex: 1 1 29%;
+  min-width: 0;
+}
+#root .phone-chat .auto-status {
+  width: auto;
+  max-height: 46%;
+  overflow-y: auto;
+  scroll-padding-block: 8px;
+  scrollbar-width: none;
+}
+#root .phone-chat .status-card { width: 100%; min-width: 0; }
+#root .phone-chat .status-card .status-note {
+  display: block;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+#root .phone-chat .auto-side { scrollbar-width: none; }
+@media (max-height: 540px) {
+  /* With the keyboard up Milo stays in the project header. */
+  #root .phone-chat .milo-walker { visibility: hidden; }
+  #root .auto-talk .message-scroll { padding-bottom: 18px; scroll-padding-bottom: 18px; }
+  #root .milo-mode > .auto-body { flex: 1; min-height: 0; }
+  #root .phone-chat .auto-status { max-height: 40%; }
+  #root .milo-stage .status-card { padding-block: 6px; }
+  #root .milo-stage .status-card :is(.trail, .status-note) { display: none; }
+  #root .milo-mode .composer-area { padding-block: 4px; }
+  #root .auto-panel .chat-composer textarea { min-height: 36px; max-height: 18dvh; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #root .phone-chat .auto-side { animation: phone-panel-in 210ms ease-out; }
+  @keyframes phone-panel-in {
+    from { opacity: 0; translate: 0 16px; }
+  }
+}

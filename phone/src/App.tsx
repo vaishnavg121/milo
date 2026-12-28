@@ -49,6 +49,7 @@ export function App() {
         if (document.querySelector('.anchored-popover, .composer-popover')) return void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
         if (latest.current.connecting) return setConnecting(false);
         if (latest.current.menu) return setMenu(false);
+        if (document.querySelector('.phone-chat .auto-side')) return void window.dispatchEvent(new Event('milo:close-project-panel'));
         if (latest.current.first()) leaveApp();
         else latest.current.back();
       },
