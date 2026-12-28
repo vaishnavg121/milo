@@ -92,7 +92,8 @@ Nothing half done. `v0.11.0-stage-a.34` and `phone-v0.1.80` are published for th
    Each download only after the user's click, with its size. The plan page is linked in `private-handover/`.
    Suggested before the skills, no yes yet: one more small real project with free models only, to see whether the stricter checks of a.33 hold.
    **Then changes to the look** (2026-12-28, see DECISIONS.md): squashing switches, a gliding highlight also at Chat / Work / Milo, no gradients, presets of two or three tones, the phone app's
-   dinosaur logo as the icon, in the colours of the chosen theme. **Then the skill section**, which all these models must be able to use.
+   dinosaur logo as the icon, in the colours of the chosen theme. **Then the skill section** in four versions (DECISIONS.md; the plan is linked in `private-handover/owner-messages.md`),
+   which all these models must be able to use. The owner said yes to all of it, so go on from one to the next without waiting.
 2. Owner tests **Check for updates** on Windows (to `v0.11.0-stage-a.34`) and on Android (to `phone-v0.1.80`), and checks the live task list with real agents.
 3. **Milo keeps `.asar` files open.** While Milo runs, `pnpm.cmd package` can fail on `release\win-unpacked\resources\app.asar`. Likely cause, not proven
    in the owner's Milo: the phone's file list reads the details of every file (`src/main/phone/files.ts`), and Electron then locks an `.asar`
