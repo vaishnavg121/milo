@@ -235,7 +235,7 @@ test('work starts when two good free models are known; the others are tested bes
   try {
     f.state.accounts.opencode = ['subscription'];
     f.state.signedIn = { codex: false, 'claude-code': false, opencode: true };
-    f.state.models = (r) => (r === 'opencode' ? ['x/one', 'x/two', 'x/slow'].map((id) => ({ id, name: id, efforts: [] })) : []);
+    f.state.models = (r) => (r === 'opencode' ? ['x/one', 'x/two', 'x/slow', 'x/busy'].map((id) => ({ id, name: id, efforts: [] })) : []);
     let last = () => {};
     f.state.tryout = async (base, _text, _due, _stop, each) => {
       const one = async (id: string, good: boolean, error = '') => {
@@ -249,12 +249,14 @@ test('work starts when two good free models are known; the others are tested bes
       };
       await one('one', true);
       await one('two', true);
+      each({ model: 'x/busy', name: 'busy', folder: path.join(base, 'busy'), text: '', seconds: 3, error: 'This model is currently experiencing high demand.' });
       await new Promise<void>((r) => (last = r));
       await one('slow', false, 'Tools that failed: write: Permission denied');
     };
     f.auto.start(f.chatId, 'x', { installs: false, free: true, openCode: true });
     const run = await f.until('finished', 'needs-you', 'paused');
     assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
+    assert.ok(run.log.some((l) => /busy is not tested now: its service has too much to do/.test(l.text)));
     assert.ok(!run.log.some((l) => /slow got/.test(l.text)), 'nobody waited for the slow one');
     last();
     for (let i = 0; i < 300 && !f.run().log.some((l) => /slow got/.test(l.text)); i++) await new Promise((r) => setTimeout(r, 10));

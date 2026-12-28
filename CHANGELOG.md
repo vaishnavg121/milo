@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.0-stage-a.32
+
+- **When a limit is reached** is a new setting for Work, on the computer and the phone. It starts with "Stop and ask me". You can let the best free model go on, or your other agents too, such as Codex when Claude runs out, in your order. Each conversation can differ, and Settings > AI & Agents holds how it starts.
+- The next agent gets the conversation so far and goes on in the same files, with your usual approvals. The conversation shows who took over and why. When the first one can work again, Milo offers to go back.
+- Milo never moves to a second account of the same service or to a key that costs money. In a private project, free services that may learn from it do not take over.
+- In Chat the free models stand in the model list, grouped by service. Each shows what it is good at and whether it is private, and a service at its limit shows until when. Milo never changes the model there by itself. At a limit it says so and shows the list.
+- Each free service has its own switch in Settings > AI & Agents > Free models. Off means that nothing is sent to it, also from a conversation that uses it already. Agnes and FreeAI are new and start switched off.
+- Milo looks once a day whether your free models still exist and still cost nothing, and tells you when one is gone or costs money now. New terms in words cannot be noticed this way.
+- Milo mode with free models gives them time to think. Before, a model that thought for longer than a few minutes was taken for silent, so a project could end without a plan. A model that only repeats itself is told so once before another one takes over.
+- An answer of OpenCode that ended at the very moment Milo looked is not lost any more. In Milo mode this could throw away a whole finished plan.
+- When a service breaks off in the middle of an answer and gives it again, only the whole answer counts. A plan with a forgotten bracket can be read, too.
+- A free model that leads a project writes its plan instead of trying tools again and again: it only gets the ones that it can use.
+- A free model whose service is only busy at the moment does not get a bad mark in the small test.
+- A free model that had used up its limit can be chosen again afterwards. Before, it stayed locked in that project.
+- When OpenCode's service refuses because of a used-up limit, the reply ends at once and says so. Before, it kept trying for a long time.
+
 ## 0.11.0-stage-a.31
 
 - Milo mode does not stop any more when one free service has used up its limit. The whole service rests until it can work again, and the next free model goes on in the same files, with a short note about what is done. The limit no longer counts against the model.

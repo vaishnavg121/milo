@@ -68,7 +68,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 **Milo mode**
 - `autoService.ts` the state machine · `autoPrompts.ts` what agents are told · `autoRouter.ts` choosing models · `autoScores.ts` tests and points
 - `autoBudget.ts` plan usage · `autoChecks.ts` checks · `autoPlaces.ts` worktrees for steps · `autoGit.ts` saving steps · `autoMap.ts` project map
-- `autoOpenCode.ts` free models · `freeRests.ts` which free service has used up its limit, and until when · `autoSources.ts` documents against product · `autoSettings.ts` values for `.env` · `autoPreview.ts` server for the page
+- `autoOpenCode.ts` free models · `freeRests.ts` which free service has used up its limit, and until when · `freeWatch.ts` daily look at which free models still exist · `workLimits.ts` who goes on in Work at a limit · `autoSources.ts` documents against product · `autoSettings.ts` values for `.env` · `autoPreview.ts` server for the page
 - `pageLook.ts`, `pageCss.ts`, `pageTry.ts` looking at a page and using it
 
 **The rest**
@@ -95,7 +95,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
   `turnLifecycle.ts`, `questions.ts`, `approvalLevels.ts`, `readiness.ts`, `modelOrder.ts`, `notices.ts`, `doing.ts` commands in plain words
 - Milo mode: `auto.ts` types, limits and schemas, `autoProgress.ts` steps, times and reasons, `autoFacts.ts` where a project stands, `autoRecap.ts` summary,
   `autoMode.ts`, `autoLab.ts`, `autoLabScenarios.ts` (old preview and simulator)
-- Other logic: `freeSources.ts` what is free, `workModels.ts` kinds of work, the list of free models for each, and who may learn from what they see, `pluginCatalog.ts`, `contextView.ts`, `conversationProject.ts`, `conversationTitle.ts`, `dock.ts` tool layout,
+- Other logic: `freeSources.ts` what is free, `workLimits.ts` the choices at a limit, `workModels.ts` kinds of work, the list of free models for each, and who may learn from what they see, `pluginCatalog.ts`, `contextView.ts`, `conversationProject.ts`, `conversationTitle.ts`, `dock.ts` tool layout,
   `markdownText.ts` dollar signs, `appearance.ts` and `tones.ts` colours, `typography.ts`, `fontLibrary.ts`, `zoom.ts`
 - Phone: `phone.ts`, `phoneChannel.ts` encryption, `phoneClient.ts` the phone's direct and relay connections, `phoneFind.ts` finding the computer, `phonePatch.ts` only what changed
 
@@ -114,7 +114,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Conversation: `ConversationFrame.tsx`, `ConversationMessage.tsx`, `CliRuntimePanel.tsx`, `AgentPanel.tsx`, `AutoTextarea.tsx`, `AttachmentTray.tsx`, `Markdown.tsx`,
   `AgentEventView.tsx`, `AgentSteps.tsx`, `QuestionCard.tsx`, `ChatNotice.tsx`, `ChatKind.tsx`, `ChatRecord.tsx`, `NextMessages.tsx`, `MemoryCard.tsx`,
   `VoiceButton.tsx`, `VoiceDownload.tsx`
-- Choosing agents: `ModelPicker.tsx`, `SessionToolbar.tsx`, `OtherAgent.tsx`, `ModelFacts.tsx` (thinking, context, plan), `ContextIndicator.tsx`, `FreeMark.tsx`,
+- Choosing agents: `ModelPicker.tsx`, `SessionToolbar.tsx`, `OtherAgent.tsx`, `FreeList.tsx` free models grouped by service, `ModelFacts.tsx` (thinking, context, plan), `ContextIndicator.tsx`, `FreeMark.tsx`,
   `RuntimeSwitch.tsx`, `HandoffPanel.tsx`, `AgentLogo.tsx`, `ProviderSetup.tsx`, `CliConnect.tsx`, `AccountPanel.tsx`, `RuntimeAccounts.tsx`, `AgentVersion.tsx`
 - Several agents: `Mentions.tsx`, `TeamDesk.tsx`, `TeamStrip.tsx`, `AgentCard.tsx`, `SideChatPanel.tsx`, `AskSideSelection.tsx`
 - Milo mode: `AutoPanel.tsx`, `MiloSetup.tsx`, `MiloStage.tsx`, `AutoLive.tsx` live team and model selection, `AutoControls.tsx`, `AutoPopups.tsx`, `AutoRecap.tsx`, `WaySoFar.tsx`, `ProjectClock.tsx`,
@@ -122,7 +122,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Tools: `DockWorkspace.tsx`, `WorkToolMenu.tsx`, `FileExplorer.tsx`, `CodeEditor.tsx`, `WorkspaceTerminal.tsx`, `BrowserPreview.tsx`, `WorkspaceHub.tsx`,
   `GitHubBar.tsx`, `GitHubSignIn.tsx`, `GitHubStart.tsx`, `GitHubView.tsx`
 - Projects and home: `ProjectPicker.tsx`, `ProjectDialog.tsx`, `HomeWidgets.tsx`
-- Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `Skills.tsx`, `ApprovalSettings.tsx`,
+- Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `LimitControl.tsx` when a limit is reached (setting, button, note), `Skills.tsx`, `ApprovalSettings.tsx`,
   `CliRuntimeSettings.tsx`, `RuntimeSettings.tsx`, `ModelDiagnostics.tsx`, `JevSettings.tsx`, `PerformanceSettings.tsx`, `PluginControl.tsx`, `PluginSettings.tsx`,
   `ProjectIntelSettings.tsx`, `PhoneSettings.tsx`, `VoiceSettings.tsx`, `DataSettings.tsx`, `MiloUpdate.tsx`, `ThemeStudio.tsx`, `TypographySettings.tsx`,
   `ConnectionManager.tsx`, `ConnectionRecovery.tsx`, `AntigravityAccountCard.tsx`, `AntigravityConnect.tsx`, `AntigravityPanel.tsx`, `AntigravitySettings.tsx`

@@ -25,7 +25,9 @@ import { AgentRepository, agentMessageId } from './agentRepository';
 import { pluginRules, providerError, readableRules, safeDetail, sessionRules } from './agentPolicy';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
-import { limitOf } from './freeRests';
+import { limitIssue, limitOf, serviceName } from './freeRests';
+import { FREE_ON, FREE_PLANS, freeKind, serviceOn, type FreeOn } from '../shared/freeSources';
+import type { ConnectionIssue } from '../shared/connections';
 import { localModels } from './localModels';
 import { LEAST_CONTEXT, type LocalState } from '../shared/freeSources';
 import { launchNativeAuth } from './nativeAuth';
@@ -202,6 +204,8 @@ export function normalizeMessages(
 }
 /** An ended turn is told after this long, when it has not turned out to go on. */
 const TURN_ENDED_MS = 700;
+/** So often a service may refuse because of its limit per minute before the turn ends. */
+const REFUSED_MOST = 3;
 export class AgentService {
   /** Why a waiting request still asks, by request id. */
   private approvalWhy = new Map<string, string>();
@@ -243,6 +247,10 @@ export class AgentService {
   private wanted = false;
   private providerNotice = '';
   private roomNotice = '';
+  /** The service said that its limit is used up, so Milo ended the turn: OpenCode would ask it again and again. */
+  private limited: { id: string; issue: ConnectionIssue } | null = null;
+  /** How often this turn was refused for a limit that lasts only a moment. */
+  private refusedNow = 0;
   constructor(
     private repo: Repository,
     private workspaces: WorkspaceService,
@@ -380,6 +388,12 @@ export class AgentService {
       ),
     });
   }
+  /** Which models are free changed, so lists are read again. */
+  touch() {
+    this.modelCatalogue.touch();
+    this.catalogue = { ...this.catalogue, revision: this.catalogue.revision + 1 };
+    this.bump();
+  }
   private bump() {
     this.revision++;
     if (this.turn) this.tellTurn();
@@ -387,6 +401,44 @@ export class AgentService {
   /** What was told about the turn at work. */
   private told: { id: string; chatId: string; asks: string; stopping: boolean } | null = null;
   private ending: ReturnType<typeof setTimeout> | null = null;
+  /** The limit that ended this conversation's last turn, if one did. */
+  limitFor(chatId: string): ConnectionIssue | null {
+    const s = this.selected;
+    if (s?.chatId !== chatId || this.running) return null;
+    if (this.limited?.id === s.id) return this.limited.issue;
+    const limit = s.state === 'error' ? limitOf(s.error, Date.now(), s.providerId) : null;
+    return limit && limitIssue(s.error, limit);
+  }
+  /** A refused request of the user's own turn. A short pause is OpenCode's to wait for; a used-up limit ends the turn. */
+  private refusedTurn(s: AgentSession, message: string) {
+    if (this.background || this.limited || s.state !== 'running' || this.modelCatalogue.get(s.providerId, s.modelId)?.local) return;
+    const limit = limitOf(message, Date.now(), s.providerId);
+    const model = this.modelCatalogue.get(s.providerId, s.modelId);
+    const free = model && freeKind(model, this.repo.setting<string[]>(FREE_PLANS, []), this.repo.setting<FreeOn>(FREE_ON, {}));
+    // A paid service that is only busy for a minute goes on by itself.
+    if (!limit || (limit.kind === 'rate-limit' && (!free || ++this.refusedNow < REFUSED_MOST))) return;
+    this.limited = { id: s.id, issue: limitIssue(message, limit) };
+    void this.stop(s.workspaceId, s.id).catch(() => {});
+  }
+  /** Switched off in Settings: also a conversation that already has such a model gets nothing from it any more. */
+  private allowedService(s: Pick<AgentSession, 'providerId' | 'modelId'>) {
+    const on = this.repo.setting<FreeOn>(FREE_ON, {});
+    const model = this.modelCatalogue.get(s.providerId, s.modelId);
+    if (!model || serviceOn(s.providerId, on) || !freeKind(model, this.repo.setting<string[]>(FREE_PLANS, []), { ...on, [s.providerId]: true })) return;
+    throw Error(`You switched ${serviceName(s.providerId)} off in Settings > AI & Agents > Free models. Choose another model, or switch it on again.`);
+  }
+  /** OpenCode reads its services when it starts, so it starts again after one was added or taken away. */
+  get mayRestart() {
+    return !this.running && !this.busy;
+  }
+  async restart() {
+    const id = this.workspaceId;
+    if (!id || !this.connection.connected) return;
+    const session = this.selected;
+    await this.disconnect();
+    await this.connect(id);
+    if (session && this.phase === 'ready') await this.resume(id, session.id).catch(() => {});
+  }
   private tellTurn() {
     const s = this.selected;
     const working = s && ['running', 'permission', 'stopping'].includes(s.state);
@@ -414,7 +466,8 @@ export class AgentService {
       this.told = null;
       const now = this.selected?.id === told.id ? this.selected : null;
       const answer = this.messages.filter((m) => m.chatId === told.chatId && m.role === 'assistant').at(-1)?.content || '';
-      if (now?.state === 'idle' && !told.stopping) tell(told.chatId, 'finished', 'OpenCode is done', answer);
+      if (now && this.limited?.id === told.id) tell(told.chatId, 'failed', 'OpenCode’s model reached its limit', this.limited.issue.message);
+      else if (now?.state === 'idle' && !told.stopping) tell(told.chatId, 'finished', 'OpenCode is done', answer);
       else if (now && !told.stopping && (now.state === 'error' || now.state === 'missing' || (now.state === 'disconnected' && this.wanted))) tell(told.chatId, 'failed', 'OpenCode stopped with a problem', now.error);
       else tell(told.chatId, 'stopped', 'OpenCode stopped');
     }, TURN_ENDED_MS);
@@ -594,9 +647,12 @@ export class AgentService {
   private rulesFor(sessionId: string, rules: PermissionRuleset): PermissionRuleset {
     const mode = this.repo.setting<string>(`agent.uiMode/${sessionId}`, 'work') === 'chat' ? 'chat' : 'work';
     const chatId = this.store.get(sessionId).chatId;
+    const auto = this.background?.unattended(chatId);
     return [
       ...sessionRules(rules),
       ...(mode === 'chat' ? [{ action: '*', resource: '*', effect: 'deny' as const }] : []),
+      // A primary agent that only reads does not even see the other tools: free models kept trying them instead of answering.
+      ...(auto?.readOnly ? (auto.noTools ? ['*'] : ['edit', 'shell']).map((action) => ({ action, resource: '*', effect: 'deny' as const })) : []),
       ...pluginRules(this.offered.get(sessionId) || [], mode),
       ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).slice(-60)),
     ];
@@ -876,6 +932,7 @@ export class AgentService {
     attachmentIds: string[],
     preparation: AbortController,
   ) {
+    this.allowedService(requested);
     const actual = await client.session.get({ sessionID: session.remoteId });
     preparation.signal.throwIfAborted();
     this.assertRemoteDirectory(actual, session.directory);
@@ -914,11 +971,14 @@ export class AgentService {
     this.providerNotice = failed.length ? `${failed.join(', ')} did not start, so OpenCode works without ${failed.length === 1 ? 'it' : 'them'} this time. Check it on the Plugins page.` : '';
     this.selected!.state = 'running';
     this.selected!.lastEventAt = Date.now();
+    this.selected!.lastWordAt = null;
     this.selected!.stopRequestedAt = null;
     this.selected!.error = this.providerNotice;
     this.error = '';
     this.bump();
     this.roomNotice = '';
+    this.limited = null;
+    this.refusedNow = 0;
     if (this.modelCatalogue.get(session.providerId, session.modelId)?.local) void this.checkRoom(this.selected!);
     // An approved handoff rides along with this message.
     const handoff = HandoffService.consume(this.repo, session.chatId, 'opencode');
@@ -1071,7 +1131,7 @@ export class AgentService {
         for (const action of actions) {
           const verdict = await reviewAction(level, session.directory, action);
           if (verdict.ask && !(auto?.installs && action.kind === 'command' && (await installsPackages(session.directory, action.command, action.shell)))) why = verdict.why || 'This tool always asks.';
-          if (auto?.readOnly && action.kind !== 'read') why = 'The lead only reads. Another agent makes the changes.';
+          if (auto?.readOnly && action.kind !== 'read') why = 'You only read here, and another agent makes the changes. Your written answer is all that is needed: give it now, without a tool';
         }
         if (!why && working()) {
           await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, decision: 'once' });
@@ -1249,9 +1309,11 @@ export class AgentService {
               );
               selected.error = this.providerNotice;
               this.bump();
-            }
+              this.refusedTurn(selected, this.providerNotice);
+            } else if (/tool.*completed/.test(raw.type)) this.refusedNow = 0;
             selected.lastEventId = raw.id;
             selected.lastEventAt = Date.now();
+            if (/\.delta$/.test(raw.type)) selected.lastWordAt = selected.lastEventAt;
             if (!/\.(delta|streamed|progress)$/.test(raw.type)) {
               const event: AgentActivity = {
                 id: raw.id,
@@ -1345,15 +1407,16 @@ export class AgentService {
     }
     this.syncing = (async () => {
       try {
-        const info = await client.session.get({ sessionID: selected.remoteId });
-        this.assertRemoteDirectory(info, selected.directory);
-        const messages = await client.message.list({
-          sessionID: selected.remoteId,
-          limit: 200,
-          order: 'desc',
-        });
+        const read = async () => {
+          const info = await client.session.get({ sessionID: selected.remoteId });
+          this.assertRemoteDirectory(info, selected.directory);
+          return { info, messages: await client.message.list({ sessionID: selected.remoteId, limit: 200, order: 'desc' }) };
+        };
+        let { info, messages } = await read();
         const pending = await this.withoutAutomatic(selected, client, await this.pendingRequests(client, selected.remoteId));
         const active = await client.session.active();
+        // It may have ended since the messages were read. OpenCode only stores a text when it is complete, so the whole answer would be missing.
+        if (!active[selected.remoteId] && ['running', 'permission', 'stopping'].includes(selected.state)) ({ info, messages } = await read());
         if (this.selected?.id !== selected.id || this.client !== client) return;
         this.adoptConfiguration(selected, info);
         selected.contextUsage = contextUsage(messages.data);

@@ -114,6 +114,7 @@ export function FreeModels() {
   }, []);
   useEffect(() => void check(), [check]);
   const [changing, setChanging] = useState(false);
+  const [looking, setLooking] = useState(false);
   const change: Change = (operation, model) => {
     setError('');
     setChanging(true);
@@ -137,6 +138,19 @@ export function FreeModels() {
   const plan = (provider: string, on: boolean) =>
     void request('free.plan', { provider, on }).then(setView).catch((e: Error) => setError(e.message));
 
+  const service = (provider: string, on: boolean) => {
+    if (!on && open === provider) setOpen(null);
+    void request('free.service', { provider, on }).then(setView).catch((e: Error) => setError(e.message));
+  };
+  const look = () => {
+    setLooking(true);
+    setError('');
+    void request('free.look', {})
+      .then((next) => (setView(next), setNotice(next.news.length ? '' : 'All the free models that you have still exist and cost nothing.')))
+      .catch(() => setError('Milo could not read the public list of models. Check your connection and try again.'))
+      .finally(() => setLooking(false));
+  };
+
   return (
     <SettingsGroup
       id="free-models"
@@ -155,28 +169,40 @@ export function FreeModels() {
       <div className="free-part">
         <div className="free-part-head">
           <h3>Online</h3>
-          {!ready && <Button disabled={busy} aria-busy={busy} onClick={connectOpenCode}>Connect OpenCode</Button>}
+          <span className="free-actions">
+            <Button variant="ghost" aria-busy={looking} disabled={looking} title={view?.looked ? `Last looked ${new Date(view.looked).toLocaleString()}` : undefined} onClick={look}><RefreshCw size={14} aria-hidden="true" /> Are they still free?</Button>
+            {!ready && <Button disabled={busy} aria-busy={busy} onClick={connectOpenCode}>Connect OpenCode</Button>}
+          </span>
         </div>
+        {Boolean(view?.news.length) && (
+          <div className="free-news" role="status">
+            <strong>{view!.news.length === 1 ? 'A free model changed' : 'Free models changed'}</strong>
+            <ul>{view!.news.map((n) => <li key={n.model}>{n.name} from {n.service} {n.what === 'gone' ? 'does not exist any more' : 'costs money now, so Milo does not use it as a free model'}.</li>)}</ul>
+            <Button onClick={() => void request('free.read', {}).then(setView).catch((e: Error) => setError(e.message))}>OK</Button>
+          </div>
+        )}
         <p className="muted">{ready ? 'You need a free key from the service. OpenCode stores it; Milo never keeps it.' : 'Connect OpenCode to add a key or see what is connected.'} Limits were checked on {new Date(SOURCES_CHECKED).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })} and can change.</p>
         <p className="muted">Each project starts private: Milo mode then uses only services marked “{PRIVACY.private.name}”, and models on this computer. You allow the others for a project when you set it up. OpenCode’s own free models are marked one by one, because some of them may learn from what you send.</p>
         {ONLINE_SOURCES.map((s) => {
           const provider = ready ? state!.catalogue.providers.find((p) => p.id === s.id && p.integrationId) : undefined;
           const connected = provider?.auth === 'configured';
           const label = privacyOf(`${s.id}/`);
+          const on = view?.on.includes(s.id) ?? !s.startsOff;
           return (
-            <div className="free-source" key={s.id}>
+            <div className={`free-source${on ? '' : ' is-off'}`} key={s.id}>
               <div className="free-source-head">
                 <div>
-                  <h3>{s.name}{connected && <span className="free-on">Connected</span>}<span className={`free-label is-${label}`} title={PRIVACY[label].about}>{PRIVACY[label].name}</span></h3>
+                  <h3>{s.name}{on && connected && <span className="free-on">Connected</span>}<span className={`free-label is-${label}`} title={PRIVACY[label].about}>{PRIVACY[label].name}</span></h3>
                   <p>{s.limits} {s.data}</p>
                 </div>
                 <div className="free-actions">
                   <Button variant="ghost" onClick={() => void request('free.page', { source: s.id }).catch((e: Error) => setError(e.message))}><ExternalLink size={14} aria-hidden="true" /> Get a key</Button>
-                  {provider && open !== s.id && <Button aria-label={`${connected ? 'Change key for' : 'Connect'} ${s.name}`} onClick={() => (setNotice(''), setOpen(s.id))}>{connected ? 'Change key' : 'Connect'}</Button>}
+                  {on && provider && open !== s.id && <Button aria-label={`${connected ? 'Change key for' : 'Connect'} ${s.name}`} onClick={() => (setNotice(''), setOpen(s.id))}>{connected ? 'Change key' : 'Connect'}</Button>}
+                  <span className="control-value"><input type="checkbox" role="switch" aria-label={`Use ${s.name}`} title={on ? 'On' : 'Off: Milo uses nothing of it'} checked={on} disabled={!view} onChange={(e) => service(s.id, e.target.checked)} /></span>
                 </div>
               </div>
-              {provider && open === s.id && <ProviderConnect provider={provider} onCancel={() => setOpen(null)} onDone={(message) => (setOpen(null), setNotice(message))} />}
-              {s.free === 'plan' && (connected || view?.plans.includes(s.id)) && (
+              {on && provider && open === s.id && <ProviderConnect provider={provider} onCancel={() => setOpen(null)} onDone={(message) => (setOpen(null), setNotice(message))} />}
+              {on && s.free === 'plan' && (connected || view?.plans.includes(s.id)) && (
                 <label className="free-plan">
                   <span className="control-value"><input type="checkbox" role="switch" checked={view?.plans.includes(s.id) ?? false} disabled={!view} onChange={(e) => plan(s.id, e.target.checked)} /></span>
                   <span>My {s.name} key is on the free plan <small>Without this, Milo mode does not use it, because the same key costs money on a paid account.</small></span>

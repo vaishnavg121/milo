@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { AgentModel } from '../shared/agent';
 import type { AutoRuntime } from '../shared/auto';
 import type { TeamRuntime } from '../shared/team';
-import { FREE_PLANS, freeKind, LEAST_CONTEXT, ONLINE_SOURCES, roomOf, type LocalState } from '../shared/freeSources';
+import { FREE_ON, FREE_PLANS, freeKind, type FreeOn, LEAST_CONTEXT, ONLINE_SOURCES, roomOf, type LocalState } from '../shared/freeSources';
 import type { ConnectionIssue } from '../shared/connections';
 import type { CliModel, CliRoute } from '../shared/runtimes';
 import type { Repository } from './database';
@@ -40,6 +40,16 @@ export function circles(tools: { name?: string; target?: string; status?: string
   };
   return kinds(4) === 1 || kinds(8) <= 2;
 }
+const NO_TOOLS = '\n\nThe project folder is empty, so you have no tools in this turn. Write your complete answer now, in the form that was asked for.';
+/** Nothing it tried lately worked. For one that only reads, there is nothing left to try. */
+const failsOnly = (tools: { status?: string }[]) => {
+  const last = tools.filter((t) => t.status === 'completed' || t.status === 'error').slice(-4);
+  return last.length === 4 && last.every((t) => t.status === 'error');
+};
+/** Told once before another model takes over: the next one would have to start again. */
+const NO_CIRCLES = 'You tried the same thing several times, and its result does not change. Do not do it again. Go on with the task without it. When you know enough, or nothing else is left to do, write your complete answer now, in the form that was asked for, without using a tool.';
+/** A model that thinks is at work, but not for ever: after this long without a word or an action, its thinking does not count any more. */
+const THINK_MS = 10 * 60_000;
 /** The primary agent holds up everybody, and another model can take over at once. */
 const QUIET_LEAD_MS = 3 * 60_000;
 /** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
@@ -98,10 +108,10 @@ const id = (m: { providerId: string; id: string }) => `${m.providerId}/${m.id}`;
  * list, or because they run on this computer, or because the user said that the service's key is on its free plan.
  * OpenCode also lists free models of its own service to everyone: they count only once the user connected it.
  */
-export function freeModels(models: AgentModel[], plans: string[] = [], allow: Allow = () => true): AgentModel[] {
+export function freeModels(models: AgentModel[], plans: string[] = [], allow: Allow = () => true, on: FreeOn = {}): AgentModel[] {
   // The copy that Milo set up to read more stands for its original.
   const copied = new Set(models.flatMap((m) => (m.local && roomOf(m.id)) || []));
-  const free = (m: AgentModel) => freeKind(m, plans) && !(m.local && copied.has(m.id));
+  const free = (m: AgentModel) => freeKind(m, plans, on) && !(m.local && copied.has(m.id));
   // Free plans count requests for the whole service, so only its first few models are tried.
   const left = new Map<string, number>(ONLINE_SOURCES.map((s) => [s.id, s.most]));
   let local = MOST_LOCAL;
@@ -128,6 +138,15 @@ export function freeModels(models: AgentModel[], plans: string[] = [], allow: Al
  * session the user has open is never moved, and it ends with the run. It works only as a worker or tester:
  * its Chat mode has no tools, so it could not read a project as lead.
  */
+/**
+ * What a turn said. When a service breaks off in the middle, OpenCode asks again, and both the broken half and the whole
+ * answer stay: the half does not count once something came after it.
+ */
+export function answerOf(said: { state: string; content: string }[]) {
+  const last = said.findLastIndex((m) => m.state !== 'error' && m.content.trim());
+  return said.filter((m, i) => m.state !== 'error' || i > last).map((m) => m.content.trim()).filter(Boolean).join('\n\n');
+}
+
 export class AutoOpenCode {
   /** One OpenCode program per folder. An agent service follows one session, so each takes one turn at a time. */
   private slots: Slot[] = [];
@@ -146,13 +165,15 @@ export class AutoOpenCode {
       connection?: () => OpenCodeConnection;
       leases?: ExecutionLeases;
       local?: () => Promise<LocalState[]>;
+      /** Tests do not wait for minutes. */
+      waits?: { quiet: number; silent: number; lead: number; think: number };
     },
   ) {
     this.rests = new FreeRests(repo);
   }
 
   private free(models: AgentModel[], allow?: Allow) {
-    return freeModels(models, this.repo.setting<string[]>(FREE_PLANS, []), allow);
+    return freeModels(models, this.repo.setting<string[]>(FREE_PLANS, []), allow, this.repo.setting<FreeOn>(FREE_ON, {}));
   }
   /** The service of this model refused. Returns whether that was because of a limit. */
   private refused(model: string, message: string) {
@@ -186,6 +207,12 @@ export class AutoOpenCode {
   }
 
   /** A program for this conversation's folder that is free, or a new one. Programs at rest are ended to make room. */
+  /** Primary agents that get no tools in their turn. */
+  private readonly answersOnly = new Set<string>();
+  private unattended(chatId: string): Unattended | null {
+    const auto = this.deps.unattended(chatId);
+    return auto?.readOnly && this.answersOnly.has(chatId) ? { ...auto, noTools: true } : auto;
+  }
   private slot(chatId: string): Slot {
     const project = this.deps.projects.get(chatId);
     if (project.kind !== 'folder' || !project.available) throw Error('The project folder is not available any more.');
@@ -200,7 +227,7 @@ export class AutoOpenCode {
     const id = `auto-${createHash('sha256').update(project.path.toLowerCase()).digest('hex').slice(0, 24)}`;
     const state = { recent: [{ id, path: project.path, name: project.name, openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
     const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
-    const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, this.deps.remind, { unattended: this.deps.unattended }) };
+    const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, this.deps.remind, { unattended: (chat) => this.unattended(chat) }) };
     this.slots.push(slot);
     return slot;
   }
@@ -383,6 +410,11 @@ export class AutoOpenCode {
       }
       const id = slot.workspaceId;
       const store = new AgentRepository(this.repo);
+      // In an empty folder there is nothing to read. With tools, a free model looked again and again instead of writing its plan.
+      if (this.deps.unattended(chatId)?.readOnly && !(await readdir(slot.folder).catch(() => ['?'])).some((name) => name !== '.git')) {
+        this.answersOnly.add(chatId);
+        text += NO_TOOLS;
+      }
       const known = store.byChat(chatId);
       // The user may have opened it since: it comes back for this turn.
       if (known && known.workspaceId !== id) store.move(known.id, id);
@@ -408,11 +440,22 @@ export class AutoOpenCode {
       let changed = Date.now();
       let lost = 0;
       let told = false;
+      /** Actions up to here were talked about already. */
+      let circled = 0;
       let got = 0;
       const old = new Set(session().activity.map((a) => a.id));
       const cuts = new Set<string>();
       const refusals = new Set<string>();
       const provider = chosen?.providerId || '';
+      /** Stops what it does now and tells it something in the same conversation. */
+      const again = async (words: string) => {
+        await agent.stop(id, session().selected!.id).catch(() => {});
+        for (const end = Date.now() + 15_000; Date.now() < end && ['running', 'permission', 'stopping'].includes(session().selected?.state || ''); ) {
+          await new Promise((r) => setTimeout(r, 300));
+          await agent.reconcile(true);
+        }
+        return !running.stopped && agent.prompt(id, session().selected!.id, words);
+      };
       for (;;) {
         await new Promise((r) => setTimeout(r, 400));
         // This also answers the requests that wait for an approval.
@@ -439,7 +482,15 @@ export class AutoOpenCode {
         // Cut off inside a tool call, it comes back to the model as a tool that failed.
         const tools = fresh.flatMap((m) => (m.toolEvents as { id: string; name?: string; target?: string; status?: string; detail?: string }[]).map((t) => ({ ...t, id: `${m.id}/${t.id}` })));
         for (const t of tools) if (t.status === 'error' && !old.has(t.id) && /\bended without finish_reason/i.test(t.detail || '')) cuts.add(t.id);
-        if (circles(tools) && !running.stopped) {
+        const since = tools.slice(circled);
+        if ((circles(since) || (this.deps.unattended(chatId)?.readOnly && failsOnly(since))) && !running.stopped) {
+          this.answersOnly.add(chatId);
+          if (!circled && (await again(NO_CIRCLES))) {
+            circled = tools.length;
+            changed = Date.now();
+            continue;
+          }
+          if (running.stopped) return this.result(session(), before, running.stopped);
           await agent.stop(id, s.selected!.id).catch(() => {});
           return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('It only repeated the same action.') };
         }
@@ -452,14 +503,10 @@ export class AutoOpenCode {
           refusals.clear();
         }
         if (cuts.size >= CUTS && !running.stopped) {
-          await agent.stop(id, s.selected!.id).catch(() => {});
-          for (const end = Date.now() + 15_000; Date.now() < end && ['running', 'permission', 'stopping'].includes(session().selected?.state || ''); ) {
-            await new Promise((r) => setTimeout(r, 300));
-            await agent.reconcile(true);
-          }
+          const goes = !told && (await again(SHORTER));
           if (running.stopped) return this.result(session(), before, running.stopped);
-          const again = !told && (await agent.prompt(id, session().selected!.id, SHORTER));
-          if (!again) return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('Its answers were cut off again and again.') };
+          if (!goes) await agent.stop(id, s.selected!.id).catch(() => {});
+          if (!goes) return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('Its answers were cut off again and again.') };
           told = true;
           for (const c of [...cuts, ...session().activity.map((a) => a.id)]) old.add(c);
           cuts.clear();
@@ -472,10 +519,14 @@ export class AutoOpenCode {
         if (now !== seen) {
           seen = now;
           changed = Date.now();
-        } else if (
-          Date.now() - changed > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? QUIET_MS : local ? LOCAL_SILENT_MS : SILENT_MS) ||
-          // A model that thinks sends events all the time; without any it is gone.
-          (answered && !local && this.deps.unattended(chatId)?.readOnly && Date.now() - Math.max(changed, s.selected?.lastEventAt || 0) > QUIET_LEAD_MS)
+        }
+        // Its thinking and a long file on their way show that it is at work, also when nothing of it can be seen yet.
+        const waits = this.deps.waits || { quiet: QUIET_MS, silent: SILENT_MS, lead: QUIET_LEAD_MS, think: THINK_MS };
+        const most = changed + waits.think;
+        const alive = Math.max(changed, Math.min(s.selected?.lastWordAt || 0, most));
+        if (
+          Date.now() - alive > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? waits.quiet : local ? LOCAL_SILENT_MS : waits.silent) ||
+          (answered && !local && this.deps.unattended(chatId)?.readOnly && Date.now() - Math.max(alive, Math.min(s.selected?.lastEventAt || 0, most)) > waits.lead)
         ) {
           await agent.stop(id, s.selected!.id).catch(() => {});
           return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('OpenCode’s model did not answer any more.') };
@@ -486,6 +537,7 @@ export class AutoOpenCode {
       const left = slot.agent.snapshot(slot.workspaceId);
       if (slot.agent.running || left.selected?.state === 'disconnected') await this.end(slot);
       done();
+      this.answersOnly.delete(chatId);
       slot.running = null;
       if (key) this.deps.leases!.release(key, chatId);
     }
@@ -493,7 +545,7 @@ export class AutoOpenCode {
 
   private result(s: ReturnType<AgentService['snapshot']>, before: Set<string>, stopped: string): TurnResult {
     const said = s.messages.filter((m) => m.role === 'assistant' && !before.has(m.id));
-    const text = said.map((m) => m.content.trim()).filter(Boolean).join('\n\n');
+    const text = answerOf(said);
     const usage = s.selected?.contextUsage;
     const limit = s.catalogue.models.find((m) => m.providerId === s.selected?.providerId && m.id === s.selected?.modelId)?.contextLimit ?? null;
     const state = s.selected?.state;

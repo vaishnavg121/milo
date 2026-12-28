@@ -15,6 +15,8 @@ import { HandoffPanel } from './HandoffPanel';
 import type { CliRuntimeId } from '../../../shared/runtimes';
 import { openCodeModelReadiness, type Readiness } from '../../../shared/readiness';
 import { FreeMark } from './FreeMark';
+import { FreeFacts, FreeGroups } from './FreeList';
+import { PICK_FREE } from './LimitControl';
 import { ReadyDot } from './ReadyDot';
 import { ProviderSetup } from './ProviderSetup';
 
@@ -55,6 +57,7 @@ type Row = {
   readiness?: Readiness;
   recent: string | null;
   free?: AgentModel['free'];
+  model?: AgentModel;
   choose: () => void;
   toggle: () => void;
 };
@@ -239,6 +242,19 @@ export function SessionToolbar({
       .then((lists) => setOthers(lists.flatMap((l) => l.models.map((m) => ({ runtime: l.runtime, id: m.id, name: m.name })))))
       .catch(() => setOthers([]));
   }
+  // After a limit in Chat the free models are shown, and the user chooses.
+  const chat = runtimeControl?.chatId;
+  useEffect(() => {
+    if (!chat || native) return;
+    const free = (e: Event) => {
+      if ((e as CustomEvent<{ chatId: string }>).detail?.chatId !== chat) return;
+      show();
+      setScope('free');
+      setModels([]);
+    };
+    window.addEventListener(PICK_FREE, free);
+    return () => window.removeEventListener(PICK_FREE, free);
+  }, [chat, native]);
   function setup(runtime: CodingRuntime, connect = true) {
     setOpen(false);
     if (runtimeControl?.setup) runtimeControl.setup(runtime, connect);
@@ -408,6 +424,7 @@ export function SessionToolbar({
     favorite: model.favorite,
     recent: model.recentAt,
     free: model.free,
+    model,
     readiness: openCodeModelReadiness(model, state?.phase === 'ready'),
     choose: () => chooseModel(model),
     toggle: () => {
@@ -468,7 +485,7 @@ export function SessionToolbar({
         {row.readiness && <ReadyDot readiness={row.readiness} />}
         <span>
           <strong>{row.name}</strong>
-          <small>{row.provider}</small>
+          {scope === 'free' && row.model ? <FreeFacts model={row.model} /> : <small>{row.provider}</small>}
         </span>
         <FreeMark kind={row.free} />
         {row.selected && <Check size={15} aria-label="Current model" />}
@@ -682,10 +699,12 @@ export function SessionToolbar({
                           {recent.map(renderRow)}
                         </div>
                       )}
-                      {sorted.filter((row) => !featured.has(row.key)).map(renderRow)}
+                      {scope === 'free'
+                        ? <FreeGroups models={sorted.map((row) => row.model!)} nameOf={(id) => sorted.find((row) => row.model!.providerId === id)!.provider} row={(m) => renderRow(sorted.find((row) => row.model === m)!)} />
+                        : sorted.filter((row) => !featured.has(row.key)).map(renderRow)}
                       {rows.length === 0 && (
                         <p>
-                          {loading && !native ? 'Loading models…' : 'No matching available models.'}
+                          {loading && !native ? 'Loading models…' : scope === 'free' && !query.trim() ? 'No free model is connected. Settings > AI & Agents > Free models shows where to get some.' : 'No matching available models.'}
                         </p>
                       )}
                       {!native && (() => {

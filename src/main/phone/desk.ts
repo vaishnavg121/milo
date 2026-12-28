@@ -8,6 +8,9 @@ import type { ChatDetail, Message, Operation, Operations, Preferences, Snapshot 
 import type { PhoneAgent, PhoneAgentChoice, PhoneChat, PhoneOperations, PhoneWork } from '../../shared/phone';
 import { runtimeLabel, type CliRuntimeId, type CliRuntimeState } from '../../shared/runtimes';
 import { isLive } from '../../shared/turnLifecycle';
+import { serviceLimits } from '../../shared/freeSources';
+import { goodAt, PRIVACY, privacyOf } from '../../shared/workModels';
+import { FreeRests } from '../freeRests';
 import { relativePath, schemas } from '../../shared/validation';
 import { z } from 'zod';
 import { PhoneFileDesk } from './files';
@@ -43,12 +46,13 @@ const SAME = {
   'attachment.list': 1500, 'attachment.paste': null, 'attachment.remove': null, 'attachment.preview': null,
   snapshot: 2000, 'home.usage': null, 'home.agents': 2500,
   'next.view': null, 'next.add': null, 'next.take': null, 'next.send': null,
+  'limits.view': 1500, 'limits.set': null, 'limits.share': null, 'limits.go': null, 'limits.cancel': null, 'limits.back': null,
   'project.remember': null, 'recipe.make': null,
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
   'auto.stop': null, 'auto.budget': null, 'auto.choices': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
@@ -313,6 +317,7 @@ export class PhoneDesk implements Desk {
     const session = s.selected;
     const wanted = session || this.wanted(chat, s);
     const state = session?.state;
+    const rests = new FreeRests({ setting: (key, or) => this.deps.setting.get(key, or), saveSetting: (key, value) => this.deps.setting.set(key, value) });
     const live = state === 'running' || state === 'permission' || state === 'stopping';
     const models = s.catalogue.models
       .filter((m) => m.enabled && m.inProject && ['VERIFIED', 'CONFIGURED'].includes(modelHealth(m)))
@@ -328,7 +333,10 @@ export class PhoneDesk implements Desk {
       model: wanted ? `${wanted.providerId}/${wanted.modelId}` : null,
       modelName: chosen?.name || wanted?.modelId || 'Choose a model',
       effort: wanted?.variantId || null,
-      models: models.map((m) => ({ id: `${m.providerId}/${m.id}`, name: m.name, efforts: m.variants, group: s.catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId })),
+      models: models.map((m) => ({
+        id: `${m.providerId}/${m.id}`, name: m.name, efforts: m.variants, group: s.catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId,
+        ...(m.free ? { free: { good: goodAt(`${m.providerId}/${m.id}`), privacy: PRIVACY[privacyOf(`${m.providerId}/${m.id}`, Boolean(m.local))].name, limits: m.local ? 'Without limits.' : serviceLimits(m.providerId), rests: rests.until(`${m.providerId}/${m.id}`) } } : {}),
+      })),
       approvals: s.permissions.map((p) => ({ id: p.id, kind: 'tool', title: `Allow “${p.action}”?`, detail: p.message, paths: p.resources, choices: p.blocked ? ['decline'] : p.remember ? ['accept', 'acceptForSession', 'decline'] : ['accept', 'decline'] })),
       contextPercent: used?.percent ?? null,
       error: session?.error || s.error,

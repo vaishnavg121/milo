@@ -4,6 +4,7 @@
 // database is only read. Each case is a throwaway project in the temp folder. USES PLAN USAGE.
 //   MILO_LIVE_AUTO_CASES=tool,web   choose cases (default: all, one after another)
 //   MILO_LIVE_AUTO_OPENCODE=1       OpenCode's free models may do steps too
+//   MILO_LIVE_AUTO_SHARE=1          free services that may learn from the project may work in it too
 //   MILO_LIVE_AUTO_HOURS=8          how long a run may wait for a plan limit to reset
 //   MILO_LIVE_AUTO_MINUTES=60       end the run after this time, finished or not
 //   MILO_LIVE_AUTO_BUDGET=15        percent of a week's plan the run may use, per service
@@ -29,6 +30,8 @@ import { autoAgents, AutoOpenCode } from '../../src/main/autoOpenCode';
 import { AutoService } from '../../src/main/autoService';
 import { lookOutside } from '../support/lookOutside';
 
+// This file runs under node --test. Its programs must not inherit that: their own "node --test" would skip every test and look as if it passed.
+delete process.env.NODE_TEST_CONTEXT;
 const live = process.env.MILO_LIVE_AUTO === '1';
 const hours = Number(process.env.MILO_LIVE_AUTO_HOURS || 8);
 const minutes = Number(process.env.MILO_LIVE_AUTO_MINUTES || 0);
@@ -204,7 +207,7 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
       }
     };
     try {
-      auto.start(chatId, c.statement, { installs: Boolean(c.installs), openCode: process.env.MILO_LIVE_AUTO_OPENCODE === '1' || Boolean(c.free), free: Boolean(c.free), discuss: Boolean(c.answers), git: true, budget: Number(process.env.MILO_LIVE_AUTO_BUDGET || 15) });
+      auto.start(chatId, c.statement, { installs: Boolean(c.installs), openCode: process.env.MILO_LIVE_AUTO_OPENCODE === '1' || Boolean(c.free), free: Boolean(c.free), share: process.env.MILO_LIVE_AUTO_SHARE === '1', discuss: Boolean(c.answers), git: true, budget: Number(process.env.MILO_LIVE_AUTO_BUDGET || 15) });
       if (route) auto.account(chatId, 'codex', route);
       let run = await settle();
       const answers = [...(c.answers || [])];

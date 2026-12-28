@@ -27,6 +27,7 @@ import { ContextIndicator } from './ContextIndicator';
 import { PROJECT_CHANGED, ProjectInComposer, type ProjectView } from './ProjectPicker';
 import { PluginControl } from './PluginControl';
 import { SkillControl } from './Skills';
+import { LimitControl, LimitNotice, pickFree } from './LimitControl';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { ConversationMessages } from './ConversationMessage';
 function OpenCodePanel({
@@ -450,6 +451,7 @@ function OpenCodePanel({
       }}
     />
     {(chatId || session?.chatId) && <PluginControl chatId={(chatId || session?.chatId)!} runtime="opencode" disabled={busy || Boolean(running)} />}
+    {chatId && <LimitControl chatId={chatId} work={interfaceMode === 'work'} disabled={busy || Boolean(running)} />}
     {chatId && <SkillControl chatId={chatId} draft={prompt} work={interfaceMode === 'work'} disabled={busy || Boolean(running)} />}
     </>
   );
@@ -743,6 +745,7 @@ function OpenCodePanel({
                 </div>
               )}
               {offline && session.state === 'running' && <OfflineNotice name="OpenCode" />}
+              <LimitNotice chatId={chatId} work={interfaceMode === 'work'} live={Boolean(running)} beat={`${session.state}/${session.error}/${archivedMessages.length}`} pick={() => pickFree(chatId)} />
               {shownError && !running && <p className="history-error" role="alert">{shownError}</p>}
             </HistoryFrame>
           ) : (
@@ -912,6 +915,12 @@ export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reope
     if (props.chatId) void request('runtime.get', { chatId: props.chatId }).then(value => { if(live) { setRuntime(value); setLoaded(true); } }).catch(e => { if(live) { setRuntimeError(e.message); setLoaded(true); } });
     return () => { live = false; };
   }, [props.chatId]);
+  // At a limit another agent may have taken over while this was open.
+  useEffect(() => window.milo?.onPush?.((p) => {
+    if (p.type !== 'limits' || p.chatId !== props.chatId || !p.moved) return;
+    void request('runtime.get', { chatId: p.chatId }).then(setRuntime).catch(() => {});
+    void refresh();
+  }), [props.chatId, refresh]);
   const control: RuntimeControl | undefined = props.chatId ? {
     runtime, chatId: props.chatId, setup:props.openSettings,
     select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); setShowPicker(true); window.dispatchEvent(new CustomEvent('milo:runtime-selected', { detail: { chatId: props.chatId, runtime: selected } })); },

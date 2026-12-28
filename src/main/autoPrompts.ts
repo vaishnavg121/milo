@@ -61,7 +61,7 @@ export const stepsText = (run: AutoRun) => run.steps.filter((s) => s.kind === 'b
 export function leadBrief(run: AutoRun, listing = '') {
   const talking = run.options.discuss && !run.approved;
   return join(
-    `You are the lead agent in Milo Auto Mode: product designer, architect and reviewer in one. You turn a project statement into a polished product. ${talking ? 'First you talk it through with the user and agree on a plan; after their yes, the team works without them.' : 'The team works without the user.'} You read the project and think; other agents do the work. You plan the steps, write the complete prompt for each one, and judge the results. You cannot edit files or run programs yourself, and trying it only costs time: use your tools for reading and searching, then give the answer in the form that is asked for. Milo picks the agent and model for each step, runs the checks and keeps the limits.`,
+    `You are the lead agent in Milo Auto Mode: product designer, architect and reviewer in one. You turn a project statement into a polished product. ${talking ? 'First you talk it through with the user and agree on a plan; after their yes, the team works without them.' : 'The team works without the user.'} You read the project and think; other agents do the work. You plan the steps, write the complete prompt for each one, and judge the results. You cannot edit files or run programs yourself, and trying it only costs time: use your tools for reading and searching, then give the answer in the form that is asked for. An empty folder needs no further look. Milo picks the agent and model for each step, runs the checks and keeps the limits.`,
     QUALITY,
     POLICY(run.options.installs),
     talking ? '' : ASK,

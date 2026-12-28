@@ -41,7 +41,9 @@ export async function stubOpenCode(app: ElectronApplication, root: string, initi
       }
       if (op === 'agent.refresh') return { ok: true, value: state };
       if (op === 'agent.models') {
-        const eligible = state.catalogue.models.filter((m: any) => m.auth === 'configured');
+        // The free ones are those that a test names: provider, id and until when its service is at its limit.
+        const free = (f.free || []).map(([providerId, id, rests]: any) => ({ ...model(id, providerId, 'configured'), name: id, free: 'free', rests }));
+        const eligible = input.filter === 'free' ? free : state.catalogue.models.filter((m: any) => m.auth === 'configured');
         return { ok: true, value: { items: eligible, total: eligible.length } };
       }
       if (op === 'agent.connectKey') {

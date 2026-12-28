@@ -138,6 +138,12 @@ A smaller package was compared on the same made-up conversations with 12 planted
 
 `allowed()` in `autoService.ts` is the gate for the user's two choices. It runs directly before every turn, so no list, kept choice or takeover can go around it.
 
+### Silent, thinking or going in circles
+
+A turn ends when nothing arrives for a while: two minutes before the first word, six later, three for the lead. Thinking and a tool call on its way count as signs of life (`lastWordAt`, from OpenCode's `.delta` events), but for at most ten minutes without a word or an action, and a repeated request does not count. The first real run with free models only (2026-12-28) showed why: four of five leads were cut off while they thought. A model that does the same thing four times is stopped and told once to go on without it (`NO_CIRCLES`); only then another one takes over.
+
+A primary agent that only reads does not see the tools for editing and commands at all (`rulesFor` in `agentService.ts`). In an empty folder, and after it was told to stop repeating itself, it gets no tools (`answersOnly`): in the real runs a free model thought its whole plan through and then called one more useless tool instead of writing it, up to 17 times.
+
 ### What counts as free
 
 `src/shared/freeSources.ts` lists the sources with their limits; Settings > AI & Agents > Free models shows them.

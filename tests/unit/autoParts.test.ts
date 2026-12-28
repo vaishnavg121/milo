@@ -11,7 +11,7 @@ import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/ma
 import { freeModels } from '../../src/main/autoOpenCode';
 import { namedFiles } from '../../src/main/autoPrompts';
 import { safeDetail } from '../../src/main/agentPolicy';
-import { circles } from '../../src/main/autoOpenCode';
+import { answerOf, circles } from '../../src/main/autoOpenCode';
 import { changedSince, emptyTests, runCheck, withTests } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
 import { claudeLimit, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
@@ -205,4 +205,19 @@ test('a model that only repeats itself is found', () => {
   assert.ok(!circles(times(5, run('node --test'), run('a.js', 'edit'))), 'testing after every change is work');
   assert.ok(!circles(times(6, { name: 'other', target: '', status: 'completed' })));
   assert.ok(!circles(['a', 'b', 'c', 'd', 'e'].map((f) => run(f, 'read'))));
+});
+
+test('the broken half of an answer does not stand in front of the whole one', () => {
+  const half = { state: 'error', content: 'people get { base' };
+  assert.equal(answerOf([{ state: 'complete', content: 'I look.' }, half, { state: 'complete', content: '{"a":1}' }]), 'I look.\n\n{"a":1}');
+  assert.equal(answerOf([{ state: 'complete', content: 'Done so far.' }, half]), 'Done so far.\n\npeople get { base');
+  assert.equal(answerOf([half, { state: 'complete', content: ' ' }]), 'people get { base');
+});
+
+test('a forgotten bracket inside an answer is mended, an answer that was cut off is not', () => {
+  const schema = z.object({ steps: z.array(z.object({ title: z.string() })), prompts: z.record(z.string(), z.string()) });
+  const good = { steps: [{ title: 'a' }], prompts: { 2: 'x {y] z' } };
+  assert.deepEqual(readAnswer('{"steps":[{"title":"a"],"prompts":{"2":"x {y] z"}}', schema), { ok: true, value: good });
+  assert.deepEqual(readAnswer('{"steps":[{"title":"a"}]],"prompts":{"2":"x {y] z"}}', schema), { ok: true, value: good });
+  assert.ok(!readAnswer('{"prompts":{},"steps":[{"title":"a"},{"title":"b"}', schema).ok);
 });

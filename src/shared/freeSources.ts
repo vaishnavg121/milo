@@ -16,6 +16,10 @@ export type OnlineSource = {
   free: 'price' | 'plan';
   /** So many of its models are tried: the free plan counts requests, and each check is one. */
   most: number;
+  /** Nothing goes there before the user switches it on. */
+  startsOff?: boolean;
+  /** OpenCode does not know this service, so Milo describes it to OpenCode while it is on. */
+  provider?: object;
 };
 
 export const SOURCES_CHECKED = '2026-12-28';
@@ -27,15 +31,38 @@ export const ONLINE_SOURCES: readonly OnlineSource[] = [
   { id: 'google', name: 'Google AI Studio', limits: 'Limits differ by model and are shown in AI Studio.', data: 'Google may train on what you send, except in the EEA, the UK and Switzerland.', url: 'https://aistudio.google.com/apikey', free: 'plan', most: 4 },
   { id: 'groq', name: 'Groq', limits: 'Very fast, but only about 100 requests a day for each model, and 8,000 tokens a minute: enough for small steps only.', data: 'Groq does not train on what you send.', url: 'https://console.groq.com/keys', free: 'plan', most: 3 },
   { id: 'cloudflare-workers-ai', name: 'Cloudflare Workers AI', limits: '10,000 units a day, shared by all its models.', data: 'Cloudflare says that it does not train on what you send.', url: 'https://dash.cloudflare.com/profile/api-tokens', free: 'plan', most: 3 },
+  { id: 'agnes', name: 'Agnes', limits: 'Its Flash models cost nothing for now, with about 20 requests a minute.', data: 'Milo found no clear word on whether it learns from what you send.', url: 'https://platform.agnes-ai.com', free: 'price', most: 2, startsOff: true },
+  {
+    id: 'freeai', name: 'FreeAI', limits: 'No limit of its own. It passes each request to a free model of another service, so the model can change from one answer to the next.', data: 'Some of the services behind it may train on what you send.', url: 'https://www.freeai.com/settings/api', free: 'price', most: 1, startsOff: true,
+    provider: {
+      name: 'FreeAI', env: ['FREEAI_API_KEY'], package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: 'https://www.freeai.com/api/v1' },
+      models: { 'auto/coding:free': { modelID: 'auto/coding:free', name: 'FreeAI Auto', cost: { input: 0, output: 0 }, limit: { context: 128_000, output: 16_000 }, capabilities: { tools: true, input: ['text'], output: ['text'] } } },
+    },
+  },
 ];
+/** What a service allows, in one line. */
+export const serviceLimits = (id: string) => ONLINE_SOURCES.find((s) => s.id === id)?.limits || 'The service does not say how much is free.';
+/** Services that OpenCode knows only through Milo. It lists them without a key too, but they do not answer then. */
+export const DESCRIBED = new Set(ONLINE_SOURCES.filter((s) => s.provider).map((s) => s.id));
+/** Which services the user switched on or off, where that differs from how they start. */
+export const FREE_ON = 'free.on';
+export type FreeOn = Record<string, boolean>;
+/** Whether this service may be used at all. Services that are not listed here have no switch. */
+export const serviceOn = (id: string, on: FreeOn) => on[id] ?? !ONLINE_SOURCES.find((s) => s.id === id)?.startsOff;
+/** What OpenCode is told about services that it does not know by itself. Off means that it never hears of them. */
+export function extraProviders(on: FreeOn): Record<string, object> | null {
+  const all = ONLINE_SOURCES.filter((s) => s.provider && serviceOn(s.id, on));
+  return all.length ? Object.fromEntries(all.map((s) => [s.id, s.provider!])) : null;
+}
 /** Services whose key the user said is on the free plan. */
 export const FREE_PLANS = 'free.plans';
 /** Runs on this computer, costs nothing by price, or costs nothing on the key's free plan. */
 export type FreeKind = 'here' | 'free' | 'plan';
 /** Services where a price of 0 means free. Elsewhere it can also mean "part of a subscription" or "passed on to a paid model". */
-const PRICE_HOLDS = ['opencode', 'nvidia', 'zai', 'google', 'groq', 'cloudflare-workers-ai'];
-export function freeKind(m: { providerId: string; id: string; inputCost: number | null; outputCost: number | null; connected: boolean | null; local?: boolean }, plans: string[]): FreeKind | null {
+const PRICE_HOLDS = ['opencode', 'nvidia', 'zai', 'agnes', 'google', 'groq', 'cloudflare-workers-ai'];
+export function freeKind(m: { providerId: string; id: string; inputCost: number | null; outputCost: number | null; connected: boolean | null; local?: boolean }, plans: string[], on: FreeOn = {}): FreeKind | null {
   if (m.local) return 'here';
+  if (!serviceOn(m.providerId, on) || (DESCRIBED.has(m.providerId) && m.connected !== true)) return null;
   if (m.inputCost === 0 && m.outputCost === 0 && (PRICE_HOLDS.includes(m.providerId) || /[^a-z]free$/i.test(m.id))) return 'free';
   return m.connected === true && plans.includes(m.providerId) && ONLINE_SOURCES.some((s) => s.id === m.providerId && s.free === 'plan') ? 'plan' : null;
 }
@@ -77,10 +104,16 @@ export const roomName = (id: string, context: number) => `${id.includes(':') ? i
 export const roomOf = (id: string) => /^(.+)-\d+k$/.exec(id)?.[1] ?? null;
 export type LocalDownload = { model: string; name: string; /** 0 to 1, null while the size is not known yet. */ part: number | null; state: 'loading' | 'done' | 'stopped' | 'failed'; error: string };
 export type LocalState = { id: LocalSource; running: boolean; models: LocalModel[] };
-export type FreeView = { local: LocalState[]; /** Services whose key the user said is on the free plan. */ plans: string[]; /** Memory of the graphics card in GB. */ memory: number | null; download: LocalDownload | null };
+export type FreeView = { local: LocalState[]; /** Services whose key the user said is on the free plan. */ plans: string[]; /** Services that are on. */ on: string[]; /** Free models that are gone or cost something now. */ news: FreeNews[]; /** When Milo last looked. */ looked: string | null; /** Memory of the graphics card in GB. */ memory: number | null; download: LocalDownload | null };
 export type FreeOperations = {
   'free.view': { input: Record<string, never>; output: FreeView };
   'free.plan': { input: { provider: string; on: boolean }; output: FreeView };
+  /** Off: nothing of this service is offered or used as a free model any more. */
+  'free.service': { input: { provider: string; on: boolean }; output: FreeView };
+  /** Looks now whether the free models still exist and still cost nothing. */
+  'free.look': { input: Record<string, never>; output: FreeView };
+  /** The user has read what changed. */
+  'free.read': { input: Record<string, never>; output: FreeView };
   /** Downloads one of `LOCAL_PICKS` through Ollama, only after the user's click, and sets it up for agents. */
   'free.download': { input: { model: string }; output: FreeView };
   'free.cancel': { input: Record<string, never>; output: FreeView };
@@ -89,5 +122,7 @@ export type FreeOperations = {
   /** Opens a source's own page for a key or a download, in the user's browser. */
   'free.page': { input: { source: string }; output: void };
 };
+/** A free model that Milo knew is gone, or costs something now. */
+export type FreeNews = { model: string; name: string; service: string; what: 'gone' | 'paid'; at: string };
 /** A service whose free limit is used up for now. */
 export type RestingService = { id: string; name: string; until: string; why: string };

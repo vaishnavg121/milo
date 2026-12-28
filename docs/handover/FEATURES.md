@@ -222,8 +222,18 @@ Scripts of online skills are left out unless allowed. Milo runs nothing of a ski
 - `localSetup.ts` looks at the graphics card, offers fitting Ollama models, downloads only after a click, and makes a copy with a larger context
   (`…-32k`), which takes no extra space. Below 16,000 tokens a local model is not used in Milo mode, and Chat and Work say so.
 - In Milo mode `autoOpenCode.ts` runs a second OpenCode of its own, asks all free models for a sign of life first, and handles silent, circling and
-  cut-off answers.
-- *Untested:* the real limits of real free services in Milo mode since a.31 (only stand-in services that copy their messages), a real Ollama, real Z.ai and Kilo keys, finding the graphics card on Windows.
+  cut-off answers. Thinking counts as work for up to ten minutes; a model that repeats itself is told so once. A primary agent that only reads
+  sees no tools for changes, and none at all in an empty folder.
+- **Services can be switched off** (`free.on`, `serviceOn`): then nothing of them counts as free, and `allowedService` in `agentService.ts` refuses a prompt to them in an open conversation too.
+  Agnes and FreeAI start off. OpenCode does not know FreeAI, so Milo describes it when it starts OpenCode (`extraProviders`, `withProviders`); the user's own OpenCode settings win.
+- **Chat only offers** (`FreeList.tsx`, `SessionToolbar.tsx`, `OtherAgent.tsx`): the list "Free" is grouped by service, with what each model is good at (`goodAt`), its privacy and until when its service rests.
+- **Still free?** (`freeWatch.ts`): once a day the public list of models.dev is compared with the free models seen in OpenCode. One that is gone or has a price now is told once and stays in Settings until read.
+  Changed terms in words are not noticed.
+- **When a limit is reached, in Work** (`src/main/workLimits.ts`, `src/shared/workLimits.ts`, `LimitControl.tsx`): stop and ask (the start), free models, or free models and ticked agents in an order. Each conversation can differ (`limits.chat/<id>`,
+  usual choice `limits.usual`). A turn that ends at a limit starts `takeOver`: the first helper with a plan and room, or the best allowed free model for the work, gets a normal handoff and one message by Milo (`GO_ON`, shown as Milo's).
+  Never the same agent with another account, never an API key, at most four takeovers for one message. The one from before is kept (`limits.back/<id>`), and Milo offers to go back when its limit starts again, or after an hour if the time is unknown.
+  Free models work only in the folder that is open in the tools. Not in side chats, teams or Milo mode, which has its own rules.
+- *Untested:* a real plan or a real free service at its limit in Work, Agnes and FreeAI with a real key, the real limits of real free services in Milo mode since a.31 (only stand-in services that copy their messages), a real Ollama, real Z.ai and Kilo keys, finding the graphics card on Windows.
 
 ## 12. Attached files
 

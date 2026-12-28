@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import type { Repository } from './database';
 import type { WorkspaceService } from './workspace';
+import { isGoOn } from '../shared/workLimits';
 import type { CodingRuntime } from '../shared/antigravity';
 import {
   HANDOFF_LAYERS,
@@ -381,7 +382,8 @@ export class HandoffService {
 
     // A: the user's own words: the objective, the latest request and their instructions, verbatim (all of them, from every message).
     // Custom: only the picked messages may contribute (nothing excluded comes back through layer A).
-    const users = messages.filter((m) => m.role === 'user');
+    // What Milo wrote to the next agent after a limit is not something the user said.
+    const users = messages.filter((m) => m.role === 'user' && !isGoOn(m.content));
     const instructions = userInstructions(users.map((m) => ({ n: numbers.get(m.id)!, text: clean(m.content) })));
     // The notes tell what was asked for, so a page holds the rules and, as far as they fit, what the user told in passing.
     const page = brief ? [...new Map([...userStatements(users.map((m) => ({ n: numbers.get(m.id)!, text: clean(m.content) }))), ...instructions.filter((i) => i.rule)].map((i) => [i.text, i])).values()].sort((a, b) => a.n - b.n) : instructions;
@@ -814,19 +816,20 @@ export class HandoffService {
    * destination the conversation's runtime, and queue the context for its next message.
    * Nothing is sent and no work starts here.
    */
-  async approve(id: string, editedText?: string) {
+  /** `why`: who switched and why, when it was not the user. */
+  async approve(id: string, editedText?: string, why?: string) {
     const p = this.pending.get(id);
     if (!p || Date.now() - Date.parse(p.checkpoint.createdAt) > 15 * 60_000) throw Error('This handoff expired. Prepare it again.');
     if (p.approving) throw Error('Milo is already approving this handoff.');
     p.approving = true;
     try {
-      return await this.commitApproval(p, editedText ?? p.text);
+      return await this.commitApproval(p, editedText ?? p.text, why);
     } finally {
       this.pending.delete(id);
     }
   }
 
-  private async commitApproval(p: PendingHandoff, editedText: string) {
+  private async commitApproval(p: PendingHandoff, editedText: string, why?: string) {
     const id = p.id;
     const to = p.checkpoint.destination.runtime;
     const busy = this.deps.busy(p.chatId);
@@ -890,7 +893,7 @@ export class HandoffService {
       });
       const history = this.repo.setting<HandoffRecord[]>(`handoff.history/${p.chatId}`, []);
       this.repo.saveSetting(`handoff.history/${p.chatId}`, [...history, record].slice(-50));
-      this.repo.addHandoffEvent(p.chatId, `Switched from ${LABEL[from]} to ${LABEL[to]}`, details);
+      this.repo.addHandoffEvent(p.chatId, why || `Switched from ${LABEL[from]} to ${LABEL[to]}`, details);
     });
     try {
       this.deps.metrics?.({ id, chatId: p.chatId, at: record.at, from, to, strategy: p.strategy, estimateTokens: record.estimateTokens, budgetTokens: p.budget.tokens, budgetSource: p.budget.source, omitted: p.omitted.length, edited: editedText !== p.text });

@@ -75,7 +75,7 @@ type PendingApproval = CliApproval & { resolve: (decision: 'accept' | 'acceptFor
 /** A finished turn, for a caller that waits for it (Auto Mode). */
 export type TurnResult = { outcome: 'complete' | 'error' | 'stopped'; text: string; issue: ConnectionIssue | null; usage: CliUsage | null; files: string[] };
 /** Nobody is there to approve: refused actions are reported, never approved. */
-export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; refused: (action: string, why: string) => void };
+export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; /** It has nothing to look at, or did not stop looking: it only answers. */ noTools?: boolean; refused: (action: string, why: string) => void };
 type TurnDispatch = { submitted: boolean };
 type ChatRun = {
   state: CliRuntimeState;
@@ -2365,6 +2365,11 @@ export class CliRuntimeService {
   }
 
   /** The unfinished reply in this conversation, for its Side Chat, Team cards and Milo mode. */
+  /** Why the last turn failed, and which sign-in this conversation uses. */
+  last(runtime: CliRuntimeId, chatId: string) {
+    const { issue, route } = this.run(runtime, chatId).state;
+    return { issue, route };
+  }
   live(chatId: string) {
     const run = this.liveRun(chatId);
     if (!run) return null;

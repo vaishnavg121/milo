@@ -396,4 +396,31 @@
 .free-models small, .free-plan small { color: var(--muted); font-size: 12.5px; }
 .free-plan { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .free-plan small { display: block; margin-top: 2px; }
+.free-source.is-off h3, .free-source.is-off p { opacity: 0.7; }
+.free-source-head > .free-actions { align-items: center; }
+.free-news { display: grid; gap: var(--space-2); justify-items: start; padding: var(--space-3); border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
+.free-news ul { margin: 0; padding-left: 18px; }
+.free-facts .free-label { margin-left: 2px; white-space: nowrap; }
+.quick-model-list .free-group-limits { display: block; padding: 0 10px 6px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.free-group.is-resting .free-group-limits { color: var(--warning, var(--accent-text)); }
+.quick-model-list .quick-model-row button > span > small.free-facts { overflow: visible; white-space: normal; line-height: 1.5; }
+.limit-dialog { display: grid; gap: var(--space-4); }
+.limit-dialog p { margin: 0; line-height: 1.5; }
+.settings-page .control-card .limit-dialog { padding: var(--space-4) 18px; }
+.limit-choices { display: grid; gap: var(--space-2); }
+.limit-choice > label, .limit-share, .limit-helpers label { display: flex; align-items: flex-start; gap: 10px; min-height: 28px; font-weight: 400; cursor: pointer; }
+.limit-dialog label input { flex: none; margin: 3px 0 0; accent-color: var(--accent); }
+.limit-dialog label > span { display: grid; gap: 2px; min-width: 0; }
+.limit-dialog label small { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.limit-choice strong { font-weight: 600; }
+.limit-helpers { display: grid; gap: 6px; margin: var(--space-2) 0 var(--space-2) 26px; padding: 0; list-style: none; }
+.limit-helpers li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.limit-order { display: inline-flex; gap: 4px; }
+.limit-order button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.limit-order button:disabled { opacity: 0.4; cursor: default; }
+.limit-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.composer-limits.is-on { color: var(--accent-text); }
+.milo-go-on { width: min(720px, 100%); margin: 0 auto 16px; color: var(--muted); font-size: 13px; text-align: center; }
+.phone-free { display: grid; gap: 8px; }
+.phone-free > small { color: var(--muted); }
 @media (max-width: 760px) { .free-source-head { flex-wrap: wrap; } }

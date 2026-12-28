@@ -9,6 +9,7 @@ import { MAX_ATTACHMENTS, type DroppedFile } from './attachments';
 import { MAX_HANDOFF_CHARS } from './handoff';
 import { ABOUT_MOST } from './projectMemory';
 import { TEAM_RUNTIMES } from './team';
+import { LIMIT_HELPERS } from './workLimits';
 const id = z.uuid();
 const githubRepo = z.string().regex(REPO);
 const githubPage = z.number().int().min(1).max(1000);
@@ -704,6 +705,9 @@ export const schemas = {
   'auto.resume': z.strictObject({ chatId: id }),
   'free.view': z.strictObject({}),
   'free.plan': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
+  'free.service': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
+  'free.look': z.strictObject({}),
+  'free.read': z.strictObject({}),
   'free.download': z.strictObject({ model: z.string().min(1).max(200) }),
   'free.cancel': z.strictObject({}),
   'free.room': z.strictObject({ model: z.string().min(1).max(200) }),
@@ -786,6 +790,12 @@ export const schemas = {
   'team.add': z.strictObject({ chatId: id, helper: id, sort: z.boolean().optional() }),
   'team.diff': z.strictObject({ chatId: id, helper: id }),
   'team.dismiss': z.strictObject({ chatId: id, helper: id }),
+  'limits.view': z.strictObject({ chatId: id.nullable() }),
+  'limits.set': z.strictObject({ chatId: id.nullable(), setting: z.strictObject({ choice: z.enum(['ask', 'free', 'agents']), helpers: z.array(z.enum(LIMIT_HELPERS)).max(LIMIT_HELPERS.length) }).nullable() }),
+  'limits.share': z.strictObject({ chatId: id, share: z.boolean() }),
+  'limits.go': z.strictObject({ chatId: id }),
+  'limits.cancel': z.strictObject({ chatId: id }),
+  'limits.back': z.strictObject({ chatId: id, stay: z.boolean() }),
   'next.view': z.strictObject({ chatId: id }),
   'next.add': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(60_000), workspaceId: id.optional(), attachments: z.array(id).max(MAX_ATTACHMENTS).optional() }),
   'next.take': z.strictObject({ chatId: id, id, edit: z.boolean() }),

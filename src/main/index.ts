@@ -38,7 +38,7 @@ import { droppedFiles, schemas } from '../shared/validation';
 import type { Operation, Preferences } from '../shared/contracts';
 import { WorkspaceService, fileError } from './workspace';
 import { TerminalService } from './terminal';
-import { loadModelSeed } from './modelCatalogue';
+import { loadModelSeed, officialModels } from './modelCatalogue';
 import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
 import { SeparateReader } from './files/reader';
@@ -59,7 +59,7 @@ import { ApprovalMcpServer } from './approvalMcp';
 import { runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { validCodexLoginUrl } from './codexAppServer';
 import { claudeSignInLink, waitForLink } from './signInLink';
-import { runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
+import { isPlanRoute, runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
 import type { TerminalInfo } from '../shared/workspace';
 import { execFile, spawn } from 'node:child_process';
 import { ToolLaunches } from './toolLaunches';
@@ -102,7 +102,7 @@ import { OpenCodeConnection } from './opencodeConnection';
 import type { VersionedAgent } from '../shared/agentVersions';
 import { localModels } from './localModels';
 import { LocalSetup } from './localSetup';
-import { FREE_PLANS, LOCAL_SOURCES, ONLINE_SOURCES, type LocalSource } from '../shared/freeSources';
+import { DESCRIBED, FREE_ON, FREE_PLANS, LOCAL_SOURCES, ONLINE_SOURCES, extraProviders, serviceOn, type FreeOn, type FreeView, type LocalSource } from '../shared/freeSources';
 import { AutoService } from './autoService';
 import { TeamService } from './teamService';
 import type { TeamTask } from '../shared/team';
@@ -112,6 +112,10 @@ import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
 import { AgentNews, brief, workLine, type AgentNewsItem, type AtWork } from './agentNews';
 import { NextMessages } from './nextMessages';
+import { WorkLimits } from './workLimits';
+import { FreeWatch } from './freeWatch';
+import { FreeRests } from './freeRests';
+import { AutoScores } from './autoScores';
 import { Background } from './background';
 import type { Push } from '../shared/push';
 import { HubService } from './hubService';
@@ -155,6 +159,7 @@ const openCodeConnection = () =>
       await versions.ensure('opencode', executable, version);
       return versions.limits('opencode', version).chat;
     },
+    providers: () => extraProviders(repository.setting<FreeOn>(FREE_ON, {})),
   });
 const approvalServer = new ApprovalMcpServer();
 /** Running interactive CLI tabs per runtime and workspace, so repeated requests focus them. */
@@ -190,6 +195,8 @@ const autoPreview = new AutoPreview();
 /** The browser tab that shows the project of an Auto run. */
 let autoTab: { id: string; chatId: string } | null = null;
 let autoOpenCode: AutoOpenCode;
+let workLimits: WorkLimits;
+let freeWatch: FreeWatch;
 const localSetup = new LocalSetup({
   changed: (model) => {
     autoOpenCode.forget();
@@ -197,7 +204,7 @@ const localSetup = new LocalSetup({
   },
 });
 // The download is read first: once it is done, the list that comes after it has the model.
-const freeView = async () => ({ download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory() });
+const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory() });
 let awake: number | null = null;
 /** What every agent does, for notifications, the icon by the clock and whoever else wants to know. */
 const agentNews = new AgentNews();
@@ -277,6 +284,15 @@ function agentsNews(n: AgentNewsItem) {
   stayAwake();
   // Milo's own projects have their popups and notifications already.
   if (n.runtime === 'milo') return;
+  if (n.kind === 'finished' && n.runtime === 'opencode') workLimits.works(n.chatId);
+  // The user chose who goes on at a limit: only when nobody can, it is a problem to tell about.
+  if (n.kind === 'failed' && n.runtime !== 'team' && workLimits.takes(n.chatId)) {
+    void workLimits.takeOver(n.chatId).then((goes) => goes || turnEnded(n), () => turnEnded(n));
+    return;
+  }
+  turnEnded(n);
+}
+function turnEnded(n: AgentNewsItem) {
   if (n.runtime !== 'team' && (n.kind === 'finished' || n.kind === 'stopped' || n.kind === 'failed')) {
     const goesOn = n.kind === 'finished' && nextMessages.waits(n.chatId);
     void nextMessages.ended(n.chatId, n.kind);
@@ -382,8 +398,11 @@ async function agentDispatch(operation: Operation, input: any) {
       return agents.audit(input.workspaceId);
     case 'agent.verifyBatch':
       return agents.verifyBatch(input);
-    case 'agent.models':
-      return agents.searchModels(input);
+    case 'agent.models': {
+      const found = agents.searchModels(input);
+      const rests = new FreeRests(repository);
+      return { ...found, items: found.items.map((m) => ({ ...m, rests: m.free ? rests.until(`${m.providerId}/${m.id}`) : null })) };
+    }
     case 'agent.favorite':
       return agents.favorite(input.workspaceId, input.providerId, input.modelId, input.favorite);
     case 'agent.refresh':
@@ -402,8 +421,11 @@ async function agentDispatch(operation: Operation, input: any) {
       return agents.testConnection(input);
     case 'agent.detect':
       return agents.detect();
-    case 'agent.connect':
-      return agents.connect(input.workspaceId);
+    case 'agent.connect': {
+      const connected = await agents.connect(input.workspaceId);
+      freeWatch.seen(connected.catalogue.models);
+      return connected;
+    }
     case 'agent.disconnect':
       return agents.disconnect();
     case 'agent.state':
@@ -652,6 +674,13 @@ function takeDirectory(token?: string): string | undefined {
   directoryGrants.delete(token);
   return selectedDirectory(grant.path);
 }
+/** OpenCode works in the folder that is open in the tools: null when this conversation's project is another one. */
+function openCodeHere(chatId: string) {
+  const p = conversationProjects.get(chatId);
+  const open = workspace.snapshot();
+  const workspaceId = open.activeId && open.recent.some((w) => w.id === open.activeId && (p.kind !== 'folder' || sameDirectory(w.path, p.path))) ? open.activeId : null;
+  return workspaceId ? { workspaceId, snapshot: agents.snapshot(workspaceId, chatId) } : null;
+}
 /** Milo on the phone: what it may see and do is listed in phone/desk.ts. */
 function createPhone() {
   const store = { get: <T,>(key: string, fallback: T) => repository.setting<T>(key, fallback), set: (key: string, value: unknown) => repository.saveSetting(key, value) };
@@ -661,12 +690,7 @@ function createPhone() {
     chat: (id) => repository.chat(id),
     accounts: () => accountHub.snapshot().accounts,
     setting: store,
-    openCode: (chatId) => {
-      const p = conversationProjects.get(chatId);
-      const open = workspace.snapshot();
-      const workspaceId = open.activeId && open.recent.some((w) => w.id === open.activeId && (p.kind !== 'folder' || sameDirectory(w.path, p.path))) ? open.activeId : null;
-      return workspaceId ? { workspaceId, snapshot: agents.snapshot(workspaceId, chatId) } : null;
-    },
+    openCode: openCodeHere,
     working: () => {
       const { chats } = repository.snapshot();
       const listed = new Map(chats.map((c) => [c.id, c]));
@@ -720,6 +744,7 @@ async function removeChat(id: string, learnedToo: boolean) {
   await agents.forgetChat(id);
   antigravity.forget(id);
   nextMessages.forget(id);
+  workLimits.forget(id);
   await records.remove(id).catch(() => {});
   notebook.forget(id);
   // Other conversations' copies of the notes hold those of this one.
@@ -1521,8 +1546,30 @@ async function dispatch(operation: Operation, input: any) {
       const plans = repository.setting<string[]>(FREE_PLANS, []).filter((p) => p !== input.provider);
       repository.saveSetting(FREE_PLANS, input.on ? [...plans, input.provider] : plans);
       autoOpenCode.forget();
+      agents.touch();
       return freeView();
     }
+    case 'free.service': {
+      if (!ONLINE_SOURCES.some((s) => s.id === input.provider)) throw Error('Milo does not know this service.');
+      repository.saveSetting(FREE_ON, { ...repository.setting<FreeOn>(FREE_ON, {}), [input.provider]: input.on });
+      autoOpenCode.forget();
+      // OpenCode learns about such a service only when it starts.
+      if (DESCRIBED.has(input.provider)) void agents.restart().catch(() => {});
+      else agents.touch();
+      return freeView();
+    }
+    case 'free.look':
+      await freeWatch.look();
+      return freeView();
+    case 'free.read':
+      freeWatch.read();
+      return freeView();
+    case 'limits.view': return workLimits.view(input.chatId);
+    case 'limits.set': return workLimits.set(input.chatId, input.setting);
+    case 'limits.share': return workLimits.share(input.chatId, input.share);
+    case 'limits.go': void workLimits.takeOver(input.chatId, true); return workLimits.view(input.chatId);
+    case 'limits.cancel': workLimits.cancel(input.chatId); return workLimits.view(input.chatId);
+    case 'limits.back': return workLimits.goBack(input.chatId, input.stay);
     case 'free.download':
       await localSetup.start(input.model);
       return freeView();
@@ -2318,8 +2365,56 @@ if (ownInstance)
         (n) => agentNews.tell(n),
       );
       setTimeout(() => void notebook.fill(repository.snapshot().chats.map((c) => c.id)), 8000).unref();
-      nextMessages = new NextMessages(repository, {
+      const scores = new AutoScores(repository);
+      workLimits = new WorkLimits(repository, {
+        desktop: dispatch as ConstructorParameters<typeof WorkLimits>[1]['desktop'],
+        applies: (chatId) => {
+          const run = auto.view(chatId).run?.status;
+          return repository.chat(chatId).interfaceMode === 'work' && mainConversation(chatId) === chatId && !(run && ['working', 'waiting', 'needs-you', 'paused'].includes(run));
+        },
+        runtime: (chatId) => antigravity.runtime(chatId),
+        issue: (chatId) => {
+          const runtime = antigravity.runtime(chatId);
+          return runtime === 'opencode' ? agents.limitFor(chatId) : runtime === 'antigravity' ? null : cliRuntimes.last(runtime, chatId).issue;
+        },
         busy: (chatId) => cliRuntimes.busy(chatId) !== null || agents.busyFor(chatId),
+        openCode: openCodeHere,
+        free: async (chatId, allow) => {
+          const models = await autoOpenCode.models(chatId, allow);
+          // The program that asked them is not needed for this conversation.
+          if (!autoRuns && !team.atWork().length) void autoOpenCode.close();
+          return models;
+        },
+        points: (model, work) => scores.points('opencode', model, work),
+        accounts: (runtime) => cliRuntimes.namedAccounts(runtime),
+        status: async (runtime, route) => {
+          const { detection, account, gate, rateLimits } = await cliRuntimes.status(runtime, false, route);
+          return { installed: detection.installed, signedIn: account.signedIn, blocked: !gate.executionEnabled ? gate.reason : !gate.workEnabled ? gate.workReason : '', limits: rateLimits };
+        },
+        known: (runtime) => {
+          const own = accountHub.snapshot().accounts.filter((a) => a.runtime === runtime && isPlanRoute(a.route));
+          const ready = own.some((a) => a.state === 'signed-in');
+          // Not asked yet says nothing: it is asked before it takes over.
+          return { ready, reason: ready || own.some((a) => a.state === 'unchecked' || a.state === 'checking') ? '' : `${runtimeLabel[runtime]} is not signed in to a plan.` };
+        },
+        route: (runtime, chatId) => cliRuntimes.last(runtime, chatId).route,
+        shares: (chatId) => auto.shares(chatId),
+        share: (chatId, on) => auto.allowShare(chatId, on),
+        switchTo: async (chatId, runtime, why) => {
+          const preview = await handoffs.prepare(chatId, undefined, runtime);
+          if (preview.blocked) throw Error(preview.blocked);
+          await handoffs.approve(preview.id, undefined, why);
+        },
+        changed: (chatId, moved) => push({ type: 'limits', chatId, moved }),
+        told: (chatId, title, text) => notify(title, [titleOf(chatId), text].join('\n'), chatId),
+      });
+      freeWatch = new FreeWatch(repository, {
+        list: () => officialModels(process.env.MILO_TEST_MODELS ? async () => new Response(await readFile(process.env.MILO_TEST_MODELS!)) : (url, init) => net.fetch(String(url), init)),
+        tell: (news) => notify(news.length === 1 ? 'A free model changed' : `${news.length} free models changed`, news.slice(0, 4).map((n) => `${n.name} (${n.service}) ${n.what === 'gone' ? 'is gone' : 'costs money now'}`).join('\n')),
+      });
+      if (app.isPackaged && !process.env.MILO_TEST_DATA) freeWatch.start();
+      nextMessages = new NextMessages(repository, {
+        busy: (chatId) => cliRuntimes.busy(chatId) !== null || agents.busyFor(chatId) || workLimits.busy(chatId),
         send: sendWaiting,
         attachments,
         changed: (chatId, sent) => push({ type: 'next', chatId, sent }),

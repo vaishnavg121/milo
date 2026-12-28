@@ -64,6 +64,11 @@ const ORDER: Record<WorkKind, Listed[]> = {
   text: ['gptOss', 'glmFlash', 'hy4'],
 };
 const nameOf = (model: string) => (Object.keys(MODELS) as Listed[]).find((k) => (typeof MODELS[k] === 'string' ? MODELS[k] === model : MODELS[k].test(model)));
+/** What a free model does best, in one line for the user. */
+export function goodAt(model: string): string {
+  const works = WORK_KINDS.map((k) => ({ k, rank: rankOf(model, k) })).filter((w): w is { k: WorkKind; rank: number } => w.rank !== null).sort((a, b) => a.rank - b.rank).slice(0, 2);
+  return works.length ? `Good at: ${works.map((w) => WORK[w.k].name.toLowerCase()).join('; ')}.` : 'Not on Milo’s list of the best yet.';
+}
 /** On Milo's list at all: tried before other free models. */
 export const isListed = (model: string) => Boolean(nameOf(model));
 /** Its place in the order for this work, from 0; null when it is not named there. */

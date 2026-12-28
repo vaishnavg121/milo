@@ -4,6 +4,8 @@ export type Push =
   | { type: 'open'; chatId: string; auto: boolean }
   /** Waiting messages of this conversation changed; `sent`: one of them went to the agent. */
   | { type: 'next'; chatId: string; sent: boolean }
+  /** The agent of this conversation reached its limit, or another one took over (`moved`). */
+  | { type: 'limits'; chatId: string; moved: boolean }
   /** A newer Milo was found, or whether it is there changed. */
   | { type: 'update' }
   /** The user chose to check for updates in the menu by the clock. */
