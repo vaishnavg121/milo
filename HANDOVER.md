@@ -61,12 +61,13 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-28, version in `package.json`: **0.11.0-stage-a.30** (published). The newest installer is a.30 (`v0.11.0-stage-a.30`), the newest phone app `phone-v0.1.65`.
+Last updated: 2026-12-28, version in `package.json`: **0.11.0-stage-a.31** (being tested, not published yet). The newest published installer is a.30 (`v0.11.0-stage-a.30`), the newest phone app `phone-v0.1.65`.
 
 | | State |
 | --- | --- |
 | `main` | 0.11.0-stage-a.30 (PR 40 merged). |
 | Working branch | `claude/project-thread-s4hyun`. |
+| a.31 | Version 1 of the free models plan, "coding that does not stop", on the working branch. A used-up limit rests the whole free service (`freeRests.ts`) and the next allowed model goes on in the same files; each project has two choices (which models work, who picks) and starts private; points for each kind of work and a harder test (`workModels.ts`, `autoScores.ts`); a free model judges while the plans rest, and Codex or Claude looks at the hard steps again. **Installer:** `Milo-Setup-0.11.0-stage-a.31-x64.exe` (217,809,453 bytes, unsigned, SHA-256 `42A1940FEB21F7EDF12F619EC34C07281B439782A869E8C4CCD586498CE5D7F1`), in `release` on the owner's PC, never run by an agent. **Windows with stand-ins:** type checks, builds, 710 unit tests (1 skipped), all 82 desktop test files (142 tests; 3 opt-in ones skipped; one test of `auto-mode` looked for the picker in its old place and is corrected, another passed when run again), and 42 packaged tests (5 opt-in ones skipped). The whole path also with the real OpenCode 2.0.32 against a stand-in AI service (`tests/live/autoLimits.test.ts`: a private project sends nothing, and after a daily limit the next service goes on within seconds). **Not tested:** real free services and their real limits, real plans at their limit, a real Jev key, a real phone, the Windows self-update. |
 | a.29 | Published on `main` (PR 38, tag `v0.11.0-stage-a.29`, target `40fed58`). Live task list across Chat, Work, Milo mode, side-by-side `@` agents, desktop and phone for Codex (`turn/plan/updated`), Claude Code (`TodoWrite` and `TaskCreate`/`TaskUpdate`), OpenCode, and Cursor ACP (`plan`), plus grouped plain-word action fallback when no plan exists. Honest settling on stop/fail, saved `startedAt`/`endedAt`, auto-fold when finished, reduced-motion safe. **Installer:** `release\Milo-Setup-0.11.0-stage-a.29-x64.exe` (217,790,326 bytes, unsigned, SHA-256 `B97AC1D11739B1DB76A60A65BAF14E70CD8C746F3A97967EFEBC2A3B3603B96D`, re-downloaded from public page and verified). **Windows with stand-ins:** desktop & phone type checks, 688 unit tests passed (0 failed, 1 skipped), desktop & phone builds, `task-list.spec.ts` (1/1 with light/dark screenshots inspected), `layout-pass` (7/7), `phone` (8/8), `team` (3/3), `auto-mode` (3/3 across runs; parallel agents test passed after increasing stub delay from 6s to 15s), and packaged smoke test (`application.spec.ts`, 1/1). **Not tested:** live plans on real Codex, Claude Code and Cursor accounts; the real Windows self-update. **Found later:** its list hardly worked for OpenCode, hid pictures, notices and questions, and broke `chat-layout.spec.ts` and `native-experience.spec.ts`, which had not been run. Fixed in a.30. |
 | a.30 | Published on `main` (PR 40, tag `v0.11.0-stage-a.30`, target `8f2261b`; downloaded again from the public page, same SHA-256). Fixes the five faults that a check of a.29 found in the task list and adds the missing tests. OpenCode's many messages for one reply share one list (`replySteps`), its actions have plain names, a stop is not a failure, nothing is hidden in a closed row, and a continued Claude Code session keeps its task names. **Installer:** `release\Milo-Setup-0.11.0-stage-a.30-x64.exe` (217,789,291 bytes, unsigned, SHA-256 `2CE0AF564C254AAA91A31A0D223CB5FF629B9E9CA9D7277F35BF0B2D6020DD40`), never run by an agent. **Windows with stand-ins:** type checks, builds, 693 unit tests (1 skipped), all 7 layout tests, `task-list`, `team`, `chat-layout`, `native-experience`, `agent-ui`, `phone`, `auto-mode` and the other window tests with a conversation, and 42 packaged tests (5 opt-in ones skipped). OpenCode's list also with the real OpenCode 2.0.32 against a stand-in AI service (`tests/live/openCodeTaskList.test.ts`). **Not tested:** the lists of real Codex, Claude Code and Cursor accounts; a real phone; the Windows self-update. |
 | a.24 | Done. Installer built and on the owner's PC, not published. Windows: 644 unit tests passed; 46 of 47 desktop tests passed, and the one failure was an outdated test, corrected in `4b2d2b1` and not run again there; packaged tests passed. |
@@ -79,11 +80,15 @@ Last updated: 2026-12-28, version in `package.json`: **0.11.0-stage-a.30** (publ
 
 ### In progress
 
-Nothing is half done. `v0.11.0-stage-a.30` and `phone-v0.1.65` are published for the owner's trial via "Check for updates". Do not run the installer on the owner's PC.
+a.31 is built. Its tests, the merge into `main` and the release come next. Do not run the installer on the owner's PC.
 
 ### What is next
 
-1. **The owner said on 2026-12-28 that they will name the next work.** Wait for it.
+1. **The free models plan** (the owner's yes of 2026-12-28), one version at a time. Done: Version 1 (a.31). Next is **Version 2, "free models everywhere"**:
+   in Chat the free models are only offered, in groups, and the user chooses; in Work a setting "When a limit is reached" can go on with a free model;
+   Mistral, Agnes and FreeAI as new services, all off at first; a regular look at which free models still exist. Then Version 3 (plugins in Milo mode), 4 (pictures,
+   voice, sound) and 5 (video, music, 3D). The plan page is linked in `private-handover/`. **After the plan the owner wants the skill section as the next big build**, and all these models must be
+   able to use skills.
 2. Owner tests **Check for updates** on Windows (to `v0.11.0-stage-a.30`) and on Android (to `phone-v0.1.65`), and checks the live task list with real agents.
 3. **Milo keeps `.asar` files open.** While Milo runs, `pnpm.cmd package` can fail on `release\win-unpacked\resources\app.asar`. Likely cause, not proven
    in the owner's Milo: the phone's file list reads the details of every file (`src/main/phone/files.ts`), and Electron then locks an `.asar`
@@ -95,6 +100,8 @@ Nothing is half done. `v0.11.0-stage-a.30` and `phone-v0.1.65` are published for
 - Press **Check for updates** in Milo (must be a.23 or newer) and on Android (to `phone-v0.1.65`), and test a.30's live task list with real agents (Codex, both accounts, Claude Code, OpenCode, Cursor).
 - Keep a safe backup copy of `Documents\Milo phone key\key.txt` (it already exists and is stored as `MILO_PHONE_KEY` in the `phone-release` GitHub environment).
 - Set up the relay on Cloudflare ([relay/README.md](relay/README.md)). Without it the phone works in the same network only.
+- Say go for one small real run of a.31 with free models only. Limits were tested only with stand-in services.
+- Decide whether plugins that were approved with the plan may run in Milo mode without asking each time (needed for Version 3). Until then they ask.
 - Say go for one real Milo mode run on their plans (called `tools-plans`: second Codex account, Claude and free models,
   at most 15% of a week), and for a comparison of plan usage with and without the notebook.
 - Choose a license. There is none yet.
