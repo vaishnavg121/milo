@@ -1,6 +1,6 @@
 import { Globe, Puzzle } from 'lucide-react';
 import type { AutoRun } from '../../../shared/auto';
-import { MEDIA } from '../../../shared/media';
+import { MEDIA, MEDIA_WORDS, MODEL_OF, inBytes } from '../../../shared/media';
 import { WEB, type PlanPlugin, type PluginClick } from '../../../shared/miloPlugins';
 import { onPhone } from '../device';
 import { request } from '../state';
@@ -29,7 +29,7 @@ function Tools({ plugin, disabled, change }: { plugin: PlanPlugin; disabled: boo
               <span><code>{t.name}</code>{t.asks && !t.blocked && <em>asks each time</em>}</span>
             </label>
             <small>{t.blocked || t.about.slice(0, 200)}</small>
-            {t.blocked && plugin.id === MEDIA && !onPhone && <Button type="button" variant="ghost" aria-label={`Set up ${t.name}`} onClick={() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#media' } }))}>Set it up</Button>}
+            {t.blocked && plugin.id === MEDIA && !onPhone && <Button type="button" variant="ghost" aria-label={`Set up ${t.name}`} onClick={setUp}>Set it up</Button>}
           </li>
         ))}
       </ul>
@@ -37,12 +37,45 @@ function Tools({ plugin, disabled, change }: { plugin: PlanPlugin; disabled: boo
   );
 }
 
+/** The project wants a tool whose model is not on this computer yet: the user downloads it here, or goes on without. */
+function Wanted({ plugin, busy, get, deciding }: { plugin: PlanPlugin; busy: boolean; get: (tool: string, yes: boolean) => void; deciding: boolean }) {
+  const wanted = plugin.id === MEDIA ? plugin.tools.filter((t) => t.wanted || (t.on && t.get?.loading)) : [];
+  if (!wanted.length) return null;
+  return (
+    <ul className="plan-wanted" aria-label="Needed for this project">
+      {wanted.map((t) => {
+        const { thing, model } = MEDIA_WORDS[MODEL_OF[t.name]] || { thing: t.name, model: '' };
+        const loading = t.get?.loading;
+        return (
+          <li key={t.name}>
+            <div>
+              <strong>{loading ? `The model for ${thing} is being downloaded` : `This project wants ${thing}`}</strong>
+              <small>
+                {loading ? 'You can go on. The step that needs it waits until it is there.' : t.get ? `It needs ${model} on ${onPhone ? 'your' : 'this'} computer: one download of ${inBytes(t.get.bytes)}.${t.name === 'make_music' ? ' Powered by Stability AI. Downloading it accepts its licence, see Settings.' : ''} ${deciding ? 'Without it, the project is built without this part.' : 'Meanwhile the project goes on without this part.'}` : t.blocked || 'It is there, and was not allowed for this project yet.'}
+              </small>
+            </div>
+            {!loading && (
+              <div className="plan-wanted-actions">
+                {t.name === 'make_picture' && !onPhone && <Button type="button" onClick={setUp}>Connect a free service</Button>}
+                {(t.get || !t.blocked) && <Button type="button" variant={t.name === 'make_picture' ? 'ghost' : 'primary'} disabled={busy} onClick={() => get(t.name, true)}>{t.get ? `Download (${inBytes(t.get.bytes)})` : 'Allow'}</Button>}
+                {!t.get && t.blocked && t.name !== 'make_picture' && !onPhone && <Button type="button" aria-label={`Set up ${t.name}`} onClick={setUp}>Set it up</Button>}
+                <Button type="button" variant="ghost" aria-label={`Go on without ${thing}`} disabled={busy} onClick={() => get(t.name, false)}>Go on without</Button>
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+const setUp = () => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#media' } }));
+
 /** The plugins of a plan. Approving it approves the ones that are on, with the tools that are ticked. */
 export function PlanPlugins({ run, chatId, busy, act }: { run: AutoRun; chatId: string; busy: boolean; act: Act }) {
   const steps = run.steps.filter((s) => s.status === 'waiting');
   const plugins = (run.plugins || []).filter((p) => steps.some((s) => s.plugins?.includes(p.id)));
   if (!plugins.length) return null;
-  const change = (id: string, to: { on?: boolean; add?: boolean; tool?: { name: string; on: boolean } }) => void act(() => request('auto.plugin', { chatId, id, ...to }));
+  const change = (id: string, to: { on?: boolean; add?: boolean; tool?: { name: string; on: boolean }; get?: { tool: string; yes: boolean } }) => void act(() => request('auto.plugin', { chatId, id, ...to }));
   return (
     <div className="plan-skills plan-plugins" role="group" aria-label="Plugins">
       <h4>Plugins</h4>
@@ -57,7 +90,7 @@ export function PlanPlugins({ run, chatId, busy, act }: { run: AutoRun; chatId: 
               <small>For {quoted(steps.filter((s) => s.plugins?.includes(p.id)).map((s) => s.title))}</small>
               <small>{p.id === WEB ? 'Agents search the web and read public pages. Runs without asking once you approve the plan.' : GROUP[p.group]}</small>
               {p.launch && <small className="plan-plugin-launch">{p.publisher === 'You' ? 'Added by you: ' : p.publisher && `By ${p.publisher}: `}<code>{p.launch}</code></small>}
-              {p.id === MEDIA && p.state === 'ready' && p.tools.some((t) => t.blocked) && <small className="plan-plugin-note">Some of its tools need to be set up first. You can also go on without them.</small>}
+              {p.state === 'ready' && <Wanted plugin={p} busy={busy} deciding get={(tool, yes) => change(p.id, { get: { tool, yes } })} />}
               {p.note && <small className="plan-plugin-note">{p.note}</small>}
               {p.state === 'ready' && <Tools plugin={p} disabled={busy || !p.on} change={(name, on) => change(p.id, { tool: { name, on } })} />}
             </div>
@@ -99,14 +132,18 @@ function Click({ click, step, busy, answer }: { click: PluginClick; step: string
 
 /** What waits for the user's word: changes outside the project, and plugins that are not what was approved any more. */
 export function PluginAsks({ chatId, run, busy, act }: { chatId: string; run: AutoRun; busy: boolean; act: Act }) {
-  if (['finished', 'stopped'].includes(run.status)) return null;
-  const clicks = (run.clicks || []).filter((c) => c.state === 'open' && run.steps.some((s) => s.id === c.stepId && s.status === 'working'));
-  const changed = (run.plugins || []).filter((p) => p.on && p.state === 'changed');
-  if (!clicks.length && !changed.length) return null;
-  const change = (id: string, to: { on?: boolean; tool?: { name: string; on: boolean } }) => void act(() => request('auto.plugin', { chatId, id, ...to }));
+  const over = ['finished', 'stopped'].includes(run.status);
+  // After the end too: what is allowed then is added to the finished project.
+  const wants = run.awaiting === 'approval' ? [] : (run.plugins || []).filter((p) => p.on && p.state === 'ready' && p.id === MEDIA && p.tools.some((t) => t.wanted || (t.on && t.get?.loading)));
+  if (over && !wants.length) return null;
+  const clicks = over ? [] : (run.clicks || []).filter((c) => c.state === 'open' && run.steps.some((s) => s.id === c.stepId && s.status === 'working'));
+  const changed = over ? [] : (run.plugins || []).filter((p) => p.on && p.state === 'changed');
+  if (!clicks.length && !changed.length && !wants.length) return null;
+  const change = (id: string, to: { on?: boolean; tool?: { name: string; on: boolean }; get?: { tool: string; yes: boolean } }) => void act(() => request('auto.plugin', { chatId, id, ...to }));
   return (
     <section className="auto-logins plugin-asks" aria-label="Plugins that wait for you">
       {clicks.map((c) => <Click key={c.id} click={c} step={run.steps.find((s) => s.id === c.stepId)?.title || 'A step'} busy={busy} answer={(allow) => void act(() => request('auto.click', { chatId, id: c.id, allow }))} />)}
+      {wants.map((p) => <Wanted key={p.id} plugin={p} busy={busy} deciding={false} get={(tool, yes) => change(p.id, { get: { tool, yes } })} />)}
       {changed.map((p) => (
         <article key={p.id}>
           <div>

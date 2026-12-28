@@ -68,6 +68,7 @@ import {
 } from '../shared/auto';
 import { runtimeLabel, type CliRoute } from '../shared/runtimes';
 import { isDocument, judgeSources, measuredText, measureSources, unanswered } from './autoSources';
+import { MEDIA_WORDS, MODEL_OF } from '../shared/media';
 import { ORDER, recapOf, recapText } from '../shared/autoRecap';
 import type { GitHubVisibility } from '../shared/github';
 import type { z } from 'zod';
@@ -111,7 +112,7 @@ type Deps = {
   /** Guides that make agents better at one kind of work. */
   skills?: Pick<SkillService, 'list' | 'search' | 'propose' | 'keep' | 'drop' | 'give'>;
   /** Tools beyond an agent's own, approved with the plan. */
-  plugins?: Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'quickPlan' | 'quickWeb' | 'release' | 'perform'>;
+  plugins?: Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
   /** The run finished, stopped or needs the user: the project's memory takes down what it learned. */
   learned?: (run: AutoRun) => void;
   /** Something the user said about themselves: Milo asks them before it is kept. */
@@ -929,8 +930,12 @@ export class AutoService {
     return this.view(chatId);
   }
   /** The user's word on one plugin of the plan. */
-  async plugin(chatId: string, id: string, change: { on?: boolean; tool?: { name: string; on: boolean }; add?: boolean }): Promise<AutoView> {
-    await this.plugins.set(this.need(chatId), id, change);
+  async plugin(chatId: string, id: string, change: { on?: boolean; tool?: { name: string; on: boolean }; add?: boolean; get?: { tool: string; yes: boolean } }): Promise<AutoView> {
+    const run = this.need(chatId);
+    await this.plugins.set(run, id, change);
+    // The part that wanted it is built already: it is added now.
+    if (change.get?.yes && run.awaiting !== 'approval' && !run.steps.some((s) => ['waiting', 'working'].includes(s.status) && s.plugins?.includes(id)))
+      return this.say(chatId, `${ORDER}- Add ${MEDIA_WORDS[MODEL_OF[change.get.tool]]?.thing || 'what is missing'} to the project with ${change.get.tool}. I allowed it now.`);
     return this.view(chatId);
   }
   /** The user's click on one change outside the project. The answer comes at once; what they allowed is done beside it. */
@@ -1665,6 +1670,8 @@ export class AutoService {
       const held = left.filter((s) => s.held || s.mine);
       if (held.length) throw new Rest(`${held.map((s) => `“${s.title}”`).join(' and ')} ${held.some((s) => s.mine) ? 'is in your hands' : 'was paused by you'}, and nothing else can go on without it.`, 'held');
       const asks = left.filter((s) => this.plugins.waits(run, s));
+      const loads = asks.filter((s) => this.plugins.loads(run, s));
+      if (loads.length && loads.length === asks.length) throw new Rest(`${loads.map((s) => `“${s.title}”`).join(' and ')} ${loads.length === 1 ? 'waits' : 'wait'} for the download that you allowed. Everything else is done, and Milo goes on by itself.`, 'plugin');
       if (asks.length) throw new Rest(`${asks.map((s) => `“${s.title}”`).join(' and ')} ${asks.length === 1 ? 'waits' : 'wait'} for your word about a plugin. Everything else is done.`, 'plugin');
       if (open.length) throw new Rest(`Everything that does not need ${open.map((l) => l.service).join(' or ')} is done. Sign in, and Milo goes on.`, 'login');
       // Nothing can hold these any more: what they waited for is gone.

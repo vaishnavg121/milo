@@ -2,7 +2,8 @@ import { cpus } from 'node:os';
 import type { UtilityProcess } from 'electron';
 import { VOICES, type VoiceId } from '../../shared/media';
 import type { ModelSource, VoiceModel } from '../voice/model';
-import type { SpeechAnswer, SpeechJob } from './process';
+import type { SpeechJob } from './process';
+import { Worker } from './worker';
 
 /**
  * Kokoro 82M v1.0 (Apache 2.0) as prepared by the sherpa-onnx project, with its English word lists. One fixed
@@ -22,57 +23,22 @@ export type Spoken = { samples: Float32Array; rate: number; /** Words whose soun
 const REST_MS = 3 * 60_000;
 const LIMIT_MS = 100_000;
 
-/** The speaking voice. One text after the other: the model already uses many cores. */
+/** The speaking voice. */
 export class Speech {
-  private child: UtilityProcess | null = null;
-  private rest: NodeJS.Timeout | null = null;
-  private last: Promise<unknown> = Promise.resolve();
+  private worker: Worker<SpeechJob, Spoken & { last?: boolean }>;
   /** `test` stands in for the model. */
-  constructor(readonly model: VoiceModel, private fork: () => UtilityProcess, private test?: (text: string) => Spoken) {}
+  constructor(readonly model: VoiceModel, fork: () => UtilityProcess, private test?: (text: string) => Spoken) {
+    this.worker = new Worker(fork, { failed: (why) => `The speech model failed: ${why}`, gone: 'The speech model stopped working. Try again.', slow: 'This took too long. Use a shorter text.' }, REST_MS, LIMIT_MS);
+  }
 
-  say(text: string, voice: VoiceId, speed: number, signal: AbortSignal): Promise<Spoken> {
+  async say(text: string, voice: VoiceId, speed: number, signal: AbortSignal): Promise<Spoken> {
     if (!this.model.ready) throw Error('The speech model is not on this computer.');
-    const next = this.last.catch(() => {}).then(() => (signal.throwIfAborted(), this.now(text, voice, speed, signal)));
-    this.last = next;
-    return next;
-  }
-  private begin() {
-    const child = this.fork();
-    child.on('exit', () => this.child === child && (this.child = null));
-    return child;
-  }
-  private now(text: string, voice: VoiceId, speed: number, signal: AbortSignal): Promise<Spoken> {
-    if (this.test) return Promise.resolve(this.test(text));
-    if (this.rest) clearTimeout(this.rest);
+    if (this.test) return this.test(text);
     const speaker = VOICES.find((v) => v.id === voice)!;
-    const child = (this.child ||= this.begin());
-    return new Promise<Spoken>((resolve, reject) => {
-      const end = (done: () => void, stop = false) => {
-        clearTimeout(timer);
-        signal.removeEventListener('abort', stopped);
-        child.removeListener('message', heard);
-        child.removeListener('exit', gone);
-        if (stop) this.close();
-        else (this.rest = setTimeout(() => this.close(), REST_MS)).unref?.();
-        done();
-      };
-      const heard = (a: SpeechAnswer) => ('error' in a ? end(() => reject(Error(`The speech model failed: ${a.error.slice(0, 200)}`)), true) : (a.last && this.child === child && (this.child = null), end(() => resolve(a))));
-      const gone = () => {
-        if (this.child === child) this.child = null;
-        end(() => reject(Error('The speech model stopped working. Try again.')), true);
-      };
-      const stopped = () => end(() => reject(Error('It was stopped.')), true);
-      const timer = setTimeout(() => end(() => reject(Error('This took too long. Use a shorter text.')), true), LIMIT_MS);
-      child.on('message', heard);
-      child.on('exit', gone);
-      signal.addEventListener('abort', stopped);
-      child.postMessage({ folder: this.model.folder, threads: Math.max(2, Math.min(6, Math.floor(cpus().length / 2))), text, speaker: speaker.number, speed, british: speaker.number >= 20 } satisfies SpeechJob);
-    });
+    return this.worker.run({ folder: this.model.folder, threads: Math.max(2, Math.min(6, Math.floor(cpus().length / 2))), text, speaker: speaker.number, speed, british: speaker.number >= 20 }, signal);
   }
   close() {
-    const child = this.child;
-    this.child = null;
-    child?.kill();
+    this.worker.close();
   }
   async remove() {
     this.close();

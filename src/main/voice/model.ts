@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { VoiceView } from '../../shared/voice';
 
-export type ModelSource = { base: string; files: { name: string; bytes: number; sha256: string }[] };
+export type ModelSource = { base: string; files: { name: string; bytes: number; sha256: string; /** Where it is, if not under `base`. */ url?: string }[] };
 /**
  * NVIDIA's Parakeet TDT 0.6B v2 (English, CC BY 4.0) as prepared by the sherpa-onnx project. One fixed revision, and
  * every file is compared with its checksum, so what runs is what was tested.
@@ -28,7 +28,7 @@ export class VoiceModel {
   private work: AbortController | null = null;
   private checking = false;
   private error: string | null = null;
-  constructor(readonly folder: string, private fetch: Fetch, private source: ModelSource = PARAKEET, private arrived?: () => void) {}
+  constructor(readonly folder: string, private fetch: Fetch, private source: ModelSource = PARAKEET, /** The download is over, whether it worked or not. */ private ended?: () => void) {}
 
   private at = (name: string) => join(this.folder, name);
   private get total() {
@@ -53,7 +53,7 @@ export class VoiceModel {
       .finally(() => {
         this.checking = false;
         if (this.work === work) this.work = null;
-        if (this.ready) this.arrived?.();
+        this.ended?.();
       });
   }
   cancel() {
@@ -73,7 +73,7 @@ export class VoiceModel {
       if (size(part) > f.bytes) await rm(part);
       const have = size(part);
       if (have < f.bytes) {
-        const answer = await this.fetch(this.source.base + f.name, { headers: have ? { range: `bytes=${have}-` } : {}, signal });
+        const answer = await this.fetch(f.url || this.source.base + f.name, { headers: have ? { range: `bytes=${have}-` } : {}, signal });
         if (!answer.ok || !answer.body) throw new Refused(`The download site answered with an error (${answer.status}). Try again later.`);
         // 200 means the whole file from its beginning, whatever was asked for.
         await pipeline(Readable.fromWeb(answer.body as never), createWriteStream(part, { flags: answer.status === 206 ? 'a' : 'w' }), { signal });

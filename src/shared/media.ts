@@ -1,5 +1,5 @@
 /**
- * Milo media: pictures, speech and sounds that agents make for a project. It is one plugin of Milo's own, so the same
+ * Milo media: pictures, videos, music, speech and sounds that agents make for a project. It is one plugin of Milo's own, so the same
  * rules hold as for every other plugin. What is here is shared by the tools, the settings and the plan.
  */
 export const MEDIA = 'media';
@@ -35,13 +35,44 @@ export type VoiceId = (typeof VOICES)[number]['id'];
 /** Characters of one text. The model needs about as long as the speech is. */
 export const MOST_SPOKEN = 800;
 
+/** What runs on this computer after a download, each part on its own. */
+export const MEDIA_PARTS = ['speech', 'music', 'drawing', 'video'] as const;
+export type MediaPart = (typeof MEDIA_PARTS)[number];
+export type PartView = { state: 'missing' | 'downloading' | 'checking' | 'ready'; done: number; total: number; error: string | null; /** Why this computer cannot do it, or nothing. */ blocked: string };
+export const VIDEO_SHAPES = ['wide', 'tall', 'square'] as const;
+export type VideoShape = (typeof VIDEO_SHAPES)[number];
+export const MOST_VIDEO_SECONDS = 5;
+export const MOST_MUSIC_SECONDS = 120;
+/** The model behind each tool that can work on this computer. */
+export const MODEL_OF: Record<string, MediaPart> = { speak: 'speech', make_music: 'music', make_picture: 'drawing', make_video: 'video' };
+/** What a project gets with it, in the user's words. */
+export const MEDIA_WORDS: Record<MediaPart, { thing: string; model: string }> = {
+  speech: { thing: 'a voice', model: 'Kokoro 82M' },
+  music: { thing: 'music', model: 'Stable Audio 3 Small' },
+  drawing: { thing: 'pictures', model: 'Z-Image-Turbo' },
+  video: { thing: 'a video', model: 'FastWan 2.2' },
+};
+/** 155 MB, 6.7 GB. */
+export const inBytes = (bytes: number) => (bytes >= 5e8 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
+/** Tools whose work can take minutes, and the one that waits for it. */
+export const SLOW_TOOLS = ['make_picture', 'make_video', 'make_music'];
+export const WAIT_TOOL = 'wait_for_media';
+/** Waiting changes nothing, so nobody is asked about it in Work. */
+export const onlyWaits = (server: string, tool: string) => server === `milo-${MEDIA}` && tool === WAIT_TOOL;
+
 export type MediaView = {
   services: { id: PictureService; connected: boolean }[];
   /** Pictures that are left today at Cloudflare, as far as Milo counted. */
   left: number;
   /** When the free pictures start again. */
   again: string;
-  speech: { state: 'missing' | 'downloading' | 'checking' | 'ready'; done: number; total: number; error: string | null };
+  parts: Record<MediaPart, PartView>;
+  /** The graphics card, in words. Empty when there is none with memory of its own. */
+  card: string;
+  /** Free bytes where the downloads go, or null when Windows does not say. */
+  free: number | null;
+  /** What agents in Work wait for: may Milo download this? */
+  asks: MediaPart[];
   /** FFmpeg on this computer, for cutting, mixing and other file types. */
   editor: { found: boolean; version: string };
 };
@@ -50,10 +81,12 @@ export interface MediaOperations {
   /** Checks the key with the service before it is kept, encrypted for this Windows user. */
   'media.connect': { input: { service: PictureService; key: string; account?: string }; output: MediaView };
   'media.forget': { input: { service: PictureService }; output: MediaView };
-  'media.page': { input: { page: PictureService | 'ffmpeg' }; output: void };
-  /** The speech model, only after the user's click. */
-  'media.download': { input: { action: 'start' | 'cancel' }; output: MediaView };
-  'media.remove': { input: undefined; output: MediaView };
+  'media.page': { input: { page: PictureService | 'ffmpeg' | 'music-licence' }; output: void };
+  /** A model, only after the user's click. */
+  'media.download': { input: { part: MediaPart; action: 'start' | 'cancel' }; output: MediaView };
+  /** The user's word on what an agent in Work asked for. */
+  'media.answer': { input: { part: MediaPart; yes: boolean }; output: MediaView };
+  'media.remove': { input: { part: MediaPart }; output: MediaView };
   /** A sentence to hear, as a WAV file. */
   'media.listen': { input: { voice: VoiceId }; output: Uint8Array };
 }

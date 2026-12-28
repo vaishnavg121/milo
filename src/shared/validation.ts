@@ -1,6 +1,6 @@
 import { REPO } from './github';
 import { WIDGETS } from './home';
-import { VOICES } from './media';
+import { MEDIA_PARTS, VOICES } from './media';
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
 import { z } from 'zod';
@@ -679,7 +679,7 @@ export const schemas = {
   'auto.open': z.strictObject({ chatId: id, open: z.boolean() }),
   'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean(), openCode: z.boolean().optional(), discuss: z.boolean().optional(), free: z.boolean().optional(), git: z.boolean().optional(), github: z.enum(['private', 'public']).optional(), budget: z.number().int().min(0).max(100).optional(), agents: z.number().int().min(1).max(4).optional(), findSkills: z.boolean().optional(), share: z.boolean().optional(), picker: z.enum(['jev', 'milo']).optional() }), attachments: z.array(id).max(50).optional() }),
   'auto.next': z.strictObject({ chatId: id }),
-  'auto.plugin': z.strictObject({ chatId: id, id: pluginId, on: z.boolean().optional(), tool: z.strictObject({ name: z.string().min(1).max(120), on: z.boolean() }).optional(), add: z.boolean().optional() }),
+  'auto.plugin': z.strictObject({ chatId: id, id: pluginId, on: z.boolean().optional(), tool: z.strictObject({ name: z.string().min(1).max(120), on: z.boolean() }).optional(), add: z.boolean().optional(), get: z.strictObject({ tool: z.string().min(1).max(120), yes: z.boolean() }).optional() }),
   'auto.click': z.strictObject({ chatId: id, id, allow: z.boolean() }),
   'auto.skill': z.strictObject({ chatId: id, id: skill, on: z.boolean().optional(), scripts: z.boolean().optional() }),
   'update.view': empty,
@@ -711,9 +711,10 @@ export const schemas = {
   'media.view': empty,
   'media.connect': z.strictObject({ service: z.enum(['cloudflare', 'nvidia']), key: z.string().trim().min(10).max(400).regex(/^[\x21-\x7e]+$/, 'This is not a key.'), account: z.string().trim().max(40).optional() }),
   'media.forget': z.strictObject({ service: z.enum(['cloudflare', 'nvidia']) }),
-  'media.page': z.strictObject({ page: z.enum(['cloudflare', 'nvidia', 'ffmpeg']) }),
-  'media.download': z.strictObject({ action: z.enum(['start', 'cancel']) }),
-  'media.remove': empty,
+  'media.page': z.strictObject({ page: z.enum(['cloudflare', 'nvidia', 'ffmpeg', 'music-licence']) }),
+  'media.download': z.strictObject({ part: z.enum(MEDIA_PARTS), action: z.enum(['start', 'cancel']) }),
+  'media.answer': z.strictObject({ part: z.enum(MEDIA_PARTS), yes: z.boolean() }),
+  'media.remove': z.strictObject({ part: z.enum(MEDIA_PARTS) }),
   'media.listen': z.strictObject({ voice: z.enum(VOICES.map((v) => v.id)) }),
   'free.view': z.strictObject({}),
   'free.plan': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),

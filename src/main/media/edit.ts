@@ -26,6 +26,8 @@ const MOST_SECONDS = 1800;
 const ending = (output: string) => {
   const type = path.extname(output).toLowerCase();
   if (AUDIO.test(output)) return ['-vn', ...(type === '.mp3' ? ['-codec:a', 'libmp3lame', '-q:a', '3'] : type === '.ogg' ? ['-codec:a', 'libvorbis', '-q:a', '5'] : [])];
+  // One picture of a video, not a row of them.
+  if (PICTURE.test(output)) return ['-frames:v', '1', '-update', '1'];
   if (type === '.mp4' || type === '.mov') return ['-pix_fmt', 'yuv420p', '-movflags', '+faststart'];
   return [];
 };

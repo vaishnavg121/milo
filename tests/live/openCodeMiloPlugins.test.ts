@@ -12,6 +12,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { MediaService } from '../../src/main/media/service';
+import { Music } from '../../src/main/media/music';
+import { Painter } from '../../src/main/media/painter';
 import { Speech } from '../../src/main/media/speech';
 import { AgentService } from '../../src/main/agentService';
 import { Repository } from '../../src/main/database';
@@ -63,7 +65,7 @@ test('real OpenCode: a step gets its approved plugin tools and web search, and n
   const plain = { encrypt: async (v: string) => Buffer.from(v), decrypt: async (b: Buffer) => b.toString(), valid: () => true };
   const fetch = () => { throw Error('not here'); };
   const none = { ready: false, view: () => ({ state: 'missing', done: 0, total: 1, error: null }), cancel: () => {} };
-  const media = new MediaService({ repo, fetch, secrets: new PluginSecrets(path.join(root, 'keys'), plain), editor: () => null, speech: new Speech(none as never, () => { throw Error('not here'); }) });
+  const media = new MediaService({ repo, fetch, secrets: new PluginSecrets(path.join(root, 'keys'), plain), editor: () => null, speech: new Speech(none as never, () => { throw Error('not here'); }), music: new Music(none as never, () => { throw Error('not here'); }), painter: new Painter(none as never, none as never), card: async () => null, free: async () => null });
   let inMiloMode = true;
   const plugins = new PluginService(repo, {
     media,
@@ -137,7 +139,7 @@ test('real OpenCode: a step gets its approved plugin tools and web search, and n
     assert.ok(!existsSync(path.join(project, 'sounds')));
     await agent.permission(id, session.id, ask.id, 'once');
     turn = await working;
-    assert.deepEqual(turn.offered.filter((n) => n.includes('milo-')), [pop.name], 'the others cannot work yet');
+    assert.deepEqual(turn.offered.filter((n) => n.includes('milo-')).sort(), ['make_music', 'make_sound', 'speak', 'wait_for_media'].map((t) => `${PluginService.serverName(MEDIA)}_${t}`), 'what the user can download is offered, and nothing that this computer is too small for');
     assert.match(turn.answers[0], /pop\.wav/);
     assert.equal(readFileSync(path.join(project, 'sounds', 'pop.wav')).subarray(0, 4).toString(), 'RIFF');
   } finally {

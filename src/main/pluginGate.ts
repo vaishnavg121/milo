@@ -6,7 +6,7 @@ import { ordersIn, refusesArgs, type PluginGrant, type PluginGroup } from '../sh
 
 type RawTool = Awaited<ReturnType<Client['listTools']>>['tools'][number];
 type Content = { type: string; text?: string; data?: string; mimeType?: string; [key: string]: unknown };
-type Open = (id: string, place: { root: string; secret: boolean }, signal: AbortSignal) => Promise<{ client: Client; secrets: string[]; print: string; group: PluginGroup; name: string }>;
+type Open = (id: string, place: { root: string; secret: boolean; asks?: boolean }, signal: AbortSignal) => Promise<{ client: Client; secrets: string[]; print: string; group: PluginGroup; name: string }>;
 type Granted = PluginGrant['plugins'][number];
 type Door = { secret: string; server: string; plugin: Granted; grant: PluginGrant; client: ReturnType<Open> | null; abort: AbortController };
 

@@ -48,6 +48,7 @@ import { withContext } from '../shared/handoff';
 import { splitMemory, withoutMemory, type MemoryReport } from '../shared/projectMemory';
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
+import { onlyWaits } from '../shared/media';
 import { refusesWeb } from '../shared/miloPlugins';
 import { same, type ConversationProjects } from './conversationProjects';
 
@@ -1918,6 +1919,7 @@ export class CliRuntimeService {
       if (run.state.mode === 'chat') return allowed?.includes(pluginCall[2]) ? { behavior: 'allow' as const } : { behavior: 'deny' as const, message: 'Only plugin tools confirmed as read-only run in Chat mode and Side Chat.' };
       const plugin = this.deps.plugins?.()?.pluginForServer(pluginCall[1]);
       if (plugin?.disabledTools.includes(pluginCall[2])) return { behavior: 'deny' as const, message: 'You turned this tool off in Milo.' };
+      if (onlyWaits(pluginCall[1], pluginCall[2])) return { behavior: 'allow' as const };
       const decision = await this.ask(run, { id: randomUUID(), kind: 'tool', title: `Use ${plugin?.name || pluginCall[1]}: ${pluginCall[2]}`, detail: `${JSON.stringify(redactArgs(input)).slice(0, 600)}`, paths: [], choices: ['accept', 'decline'] });
       return decision === 'decline' ? { behavior: 'deny' as const, message: this.declined(run) } : { behavior: 'allow' as const };
     }

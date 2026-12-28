@@ -1,6 +1,6 @@
 {
   "name": "milo-desktop",
-  "version": "0.11.0-stage-a.34",
+  "version": "0.11.0-stage-a.35",
   "private": true,
   "description": "Milo — a local home for your development ideas",
   "author": "Venkatanaga Vaishnav Gadamsetty",
@@ -46,6 +46,7 @@
     "mermaid": "11.12.1",
     "monaco-editor": "0.57.0",
     "node-pty": "1.1.0",
+    "onnxruntime-node": "1.31.1",
     "pdfjs-dist": "6.5.438",
     "qrcode-generator": "2.0.4",
     "react": "19.3.1",

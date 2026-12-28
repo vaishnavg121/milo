@@ -70,18 +70,18 @@ export function makeSound(kind: SoundKind, { pitch = 0, seconds, volume = 0.7 }:
   return out.map((v) => v * level);
 }
 
-/** One channel, 16 bits. */
-export function wav(samples: Float32Array, rate: number): Buffer {
+/** 16 bits. With two channels, left and right take turns. */
+export function wav(samples: Float32Array, rate: number, channels = 1): Buffer {
   const out = Buffer.alloc(44 + samples.length * 2);
   out.write('RIFF', 0);
   out.writeUInt32LE(36 + samples.length * 2, 4);
   out.write('WAVEfmt ', 8);
   out.writeUInt32LE(16, 16);
   out.writeUInt16LE(1, 20);
-  out.writeUInt16LE(1, 22);
+  out.writeUInt16LE(channels, 22);
   out.writeUInt32LE(rate, 24);
-  out.writeUInt32LE(rate * 2, 28);
-  out.writeUInt16LE(2, 32);
+  out.writeUInt32LE(rate * channels * 2, 28);
+  out.writeUInt16LE(channels * 2, 32);
   out.writeUInt16LE(16, 34);
   out.write('data', 36);
   out.writeUInt32LE(samples.length * 2, 40);
