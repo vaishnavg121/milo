@@ -647,11 +647,12 @@ export class AgentService {
   private rulesFor(sessionId: string, rules: PermissionRuleset): PermissionRuleset {
     const mode = this.repo.setting<string>(`agent.uiMode/${sessionId}`, 'work') === 'chat' ? 'chat' : 'work';
     const chatId = this.store.get(sessionId).chatId;
+    const auto = this.background?.unattended(chatId);
     return [
       ...sessionRules(rules),
       ...(mode === 'chat' ? [{ action: '*', resource: '*', effect: 'deny' as const }] : []),
       // A primary agent that only reads does not even see the other tools: free models kept trying them instead of answering.
-      ...(this.background?.unattended(chatId)?.readOnly ? ['edit', 'shell'].map((action) => ({ action, resource: '*', effect: 'deny' as const })) : []),
+      ...(auto?.readOnly ? (auto.noTools ? ['*'] : ['edit', 'shell']).map((action) => ({ action, resource: '*', effect: 'deny' as const })) : []),
       ...pluginRules(this.offered.get(sessionId) || [], mode),
       ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).slice(-60)),
     ];

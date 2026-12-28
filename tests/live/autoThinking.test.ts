@@ -19,6 +19,7 @@ const BIN = process.env.MILO_OPENCODE_BIN;
 test('thinking is work, silence is not, and a model that repeats itself gets one word', { skip: BIN ? false : 'set MILO_OPENCODE_BIN', timeout: 110_000 }, async () => {
   let told = 0;
   const offered = new Set<string>();
+  const bare: string[] = [];
   const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
@@ -26,11 +27,13 @@ test('thinking is work, silence is not, and a model that repeats itself gets one
     const say = (delta: object, finish: string | null) => `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
     const end = (text: string) => void res.end(`${say({ role: 'assistant', content: text }, null)}${say({}, 'stop')}data: [DONE]\n\n`);
     res.writeHead(200, { 'content-type': 'text/event-stream' });
-    if (!body.tools?.length) return end('A title');
+    const names = (body.tools || []).map((t: { function: { name: string } }) => t.function.name);
+    if (/You tried the same thing/.test(raw)) return told++, bare.push(names.join()), end('THE PLAN');
+    if (/you have no tools in this turn/.test(raw) && body.model === 'empty') return bare.push(names.join()), end('THE PLAN');
+    if (!names.length) return end('A title');
     for (const t of body.tools) offered.add(t.function.name);
     if (body.model === 'mute') return void res.flushHeaders();
     if (body.model === 'circle') {
-      if (/You tried the same thing/.test(raw)) return told++, end('THE PLAN');
       return void res.end(`${say({ role: 'assistant', tool_calls: [{ index: 0, id: `call-${Math.random().toString(36).slice(2)}`, type: 'function', function: { name: 'glob', arguments: '{"pattern":"*"}' } }] }, null)}${say({}, 'tool_calls')}data: [DONE]\n\n`);
     }
     let left = body.model === 'thinker' ? 30 : Infinity;
@@ -48,10 +51,16 @@ test('thinking is work, silence is not, and a model that repeats itself gets one
   for (const name of Object.keys(process.env)) if (/(API_KEY|TOKEN|SECRET|ACCESS_KEY|CREDENTIALS)/i.test(name)) delete process.env[name];
   const project = path.join(f.root, 'project');
   await mkdir(project);
-  const models = Object.fromEntries(['thinker', 'endless', 'mute', 'circle'].map((id) => [id, { modelID: id, name: id, capabilities: { tools: true, input: ['text'], output: ['text'] }, limit: { context: 200000, output: 4000 }, cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }] }]));
-  await writeFile(path.join(project, 'opencode.json'), JSON.stringify({ policies: [{ action: 'provider.use', resource: 'fixture', effect: 'allow' }], providers: { fixture: { name: 'Fixture', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: 'synthetic' }, models } } }));
+  const models = Object.fromEntries(['thinker', 'endless', 'mute', 'circle', 'empty'].map((id) => [id, { modelID: id, name: id, capabilities: { tools: true, input: ['text'], output: ['text'] }, limit: { context: 200000, output: 4000 }, cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }] }]));
+  const nothing = path.join(f.root, 'nothing');
+  await mkdir(nothing);
+  const settings = path.join(process.env.XDG_CONFIG_HOME!, 'opencode');
+  await mkdir(settings, { recursive: true });
+  let folder = project;
+  await writeFile(path.join(project, 'readme.md'), 'x');
+  await writeFile(path.join(settings, 'opencode.json'), JSON.stringify({ policies: [{ action: 'provider.use', resource: 'fixture', effect: 'allow' }], providers: { fixture: { name: 'Fixture', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: 'synthetic' }, models } } }));
   const openCode = new AutoOpenCode(f.repo, {
-    projects: { get: () => ({ kind: 'folder', path: project, available: true, name: 'project' }) } as never,
+    projects: { get: () => ({ kind: 'folder', path: folder, available: true, name: 'project' }) } as never,
     leases: new ExecutionLeases(f.repo),
     unattended: () => ({ readOnly: true, folder: project, installs: false }) as never,
     connection: () => new OpenCodeConnection(async () => ({ installed: true, version: '2.0.32', compatible: true, executable: BIN! })),
@@ -77,6 +86,10 @@ test('thinking is work, silence is not, and a model that repeats itself gets one
     const circle = await ask('circle');
     assert.deepEqual([circle.outcome, told], ['complete', 1], JSON.stringify(circle));
     assert.match(circle.text, /THE PLAN$/);
+    folder = nothing;
+    const empty = await ask('empty');
+    assert.deepEqual([empty.outcome, empty.text], ['complete', 'THE PLAN'], JSON.stringify(empty));
+    assert.deepEqual([...new Set(bare)], [''], 'no tools in an empty folder, and none after it went in circles');
     // Who only reads does not see the tools that it may not use.
     assert.deepEqual([offered.has('read'), ['write', 'edit', 'patch', 'shell', 'bash'].filter((t) => offered.has(t))], [true, []], [...offered].join());
   } finally {

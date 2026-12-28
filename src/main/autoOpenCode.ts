@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { AgentModel } from '../shared/agent';
 import type { AutoRuntime } from '../shared/auto';
@@ -40,6 +40,7 @@ export function circles(tools: { name?: string; target?: string; status?: string
   };
   return kinds(4) === 1 || kinds(8) <= 2;
 }
+const NO_TOOLS = '\n\nThe project folder is empty, so you have no tools in this turn. Write your complete answer now, in the form that was asked for.';
 /** Nothing it tried lately worked. For one that only reads, there is nothing left to try. */
 const failsOnly = (tools: { status?: string }[]) => {
   const last = tools.filter((t) => t.status === 'completed' || t.status === 'error').slice(-4);
@@ -197,6 +198,12 @@ export class AutoOpenCode {
   }
 
   /** A program for this conversation's folder that is free, or a new one. Programs at rest are ended to make room. */
+  /** Primary agents that get no tools in their turn. */
+  private readonly answersOnly = new Set<string>();
+  private unattended(chatId: string): Unattended | null {
+    const auto = this.deps.unattended(chatId);
+    return auto?.readOnly && this.answersOnly.has(chatId) ? { ...auto, noTools: true } : auto;
+  }
   private slot(chatId: string): Slot {
     const project = this.deps.projects.get(chatId);
     if (project.kind !== 'folder' || !project.available) throw Error('The project folder is not available any more.');
@@ -211,7 +218,7 @@ export class AutoOpenCode {
     const id = `auto-${createHash('sha256').update(project.path.toLowerCase()).digest('hex').slice(0, 24)}`;
     const state = { recent: [{ id, path: project.path, name: project.name, openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
     const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
-    const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, this.deps.remind, { unattended: this.deps.unattended }) };
+    const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, this.deps.remind, { unattended: (chat) => this.unattended(chat) }) };
     this.slots.push(slot);
     return slot;
   }
@@ -394,6 +401,11 @@ export class AutoOpenCode {
       }
       const id = slot.workspaceId;
       const store = new AgentRepository(this.repo);
+      // In an empty folder there is nothing to read. With tools, a free model looked again and again instead of writing its plan.
+      if (this.deps.unattended(chatId)?.readOnly && !(await readdir(slot.folder).catch(() => ['?'])).some((name) => name !== '.git')) {
+        this.answersOnly.add(chatId);
+        text += NO_TOOLS;
+      }
       const known = store.byChat(chatId);
       // The user may have opened it since: it comes back for this turn.
       if (known && known.workspaceId !== id) store.move(known.id, id);
@@ -463,6 +475,7 @@ export class AutoOpenCode {
         for (const t of tools) if (t.status === 'error' && !old.has(t.id) && /\bended without finish_reason/i.test(t.detail || '')) cuts.add(t.id);
         const since = tools.slice(circled);
         if ((circles(since) || (this.deps.unattended(chatId)?.readOnly && failsOnly(since))) && !running.stopped) {
+          this.answersOnly.add(chatId);
           if (!circled && (await again(NO_CIRCLES))) {
             circled = tools.length;
             changed = Date.now();
@@ -515,6 +528,7 @@ export class AutoOpenCode {
       const left = slot.agent.snapshot(slot.workspaceId);
       if (slot.agent.running || left.selected?.state === 'disconnected') await this.end(slot);
       done();
+      this.answersOnly.delete(chatId);
       slot.running = null;
       if (key) this.deps.leases!.release(key, chatId);
     }
