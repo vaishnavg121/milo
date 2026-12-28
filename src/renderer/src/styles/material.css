@@ -2792,6 +2792,10 @@
     line-height: 1.45;
     color: var(--secondary);
   }
+  /* While a project waits, the time at which it goes on must not be cut off. */
+  .milo-stage .is-waiting .status-note {
+    -webkit-line-clamp: 6;
+  }
   .milo-stage .status-note small {
     font-size: inherit;
   }
@@ -3839,14 +3843,26 @@
     background-color: var(--raised);
   }
   /* The panel beside a project is narrow: the choice stands below its words. */
-  .auto-agents .start-rows > .start-row {
+  .auto-controls .start-rows > .start-row {
     display: grid;
     justify-content: stretch;
     gap: 10px;
   }
-  .auto-agents .start-row select {
+  .auto-controls .start-row select {
     width: 100%;
     max-width: none;
+  }
+  /* On a phone too. */
+  @media (max-width: 560px) {
+    .start-page .start-row:has(> select) {
+      display: grid;
+      justify-content: stretch;
+      gap: 10px;
+    }
+    .start-page .start-row > select {
+      width: 100%;
+      max-width: none;
+    }
   }
   .start-more > .auto-quiet {
     margin: 12px 4px 0;

@@ -82,7 +82,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
   for (const name of Object.keys(process.env)) if (/(API_KEY|TOKEN|SECRET|ACCESS_KEY|CREDENTIALS)/i.test(name)) delete process.env[name];
   project = path.join(f.root, 'project');
   await mkdir(project);
-  const model = (id: string, extra = {}) => ({ [id]: { modelID: id, name: id, capabilities: { tools: true, input: ['text'], output: ['text'] }, limit: { context: 200000, output: 512 }, ...extra } });
+  const model = (id: string, extra = {}) => ({ [`${id}-free`]: { modelID: id, name: id, capabilities: { tools: true, input: ['text'], output: ['text'] }, limit: { context: 200000, output: 512 }, ...extra } });
   const config = JSON.stringify({
     policies: [{ action: 'provider.use', resource: 'milo-fixture', effect: 'allow' }],
     providers: { 'milo-fixture': { name: 'Fixture', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: 'synthetic' }, models: { ...model('free-one', { cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }] }), ...model('silent-one', { cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }], limit: { context: 900000, output: 512 } }), ...model('paid-one', { cost: [{ input: 3, output: 15, cache: { read: 0, write: 0 } }] }) } } },
@@ -120,7 +120,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
       ...real,
       status: async (runtime, refresh, route) => (runtime === 'opencode' ? real.status(runtime, refresh, route) : { rateLimits: [], account: { signedIn: runtime === 'codex' }, gate: { executionEnabled: true, reason: '', workEnabled: true, workReason: '' } }),
       // Codex can only lead here: steps and tests have to go to OpenCode.
-      models: async (runtime, route, chatId) => (runtime === 'opencode' ? real.models(runtime, route, chatId) : (auto.view(chatId).run!.phase !== 'test' && auto.view(chatId).run!.steps[0]?.phase !== 'work') ? [lead] : []),
+      models: async (runtime, route, chatId, allow) => (runtime === 'opencode' ? real.models(runtime, route, chatId, allow) : (auto.view(chatId).run!.phase !== 'test' && auto.view(chatId).run!.steps[0]?.phase !== 'work') ? [lead] : []),
       sendAndWait: async (runtime, chatId, text) =>
         runtime === 'opencode'
           ? real.sendAndWait(runtime, chatId, text)
@@ -131,7 +131,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
     // As in the app, where every conversation belongs to a project with a folder.
     const id = f.repo.createChat('Auto', f.repo.createProject('Numbers', '', project).id).id;
     projects.set(id, { kind: 'path', path: project });
-    auto.start(id, 'Add two numbers', { installs: false, openCode: true });
+    auto.start(id, 'Add two numbers', { installs: false, openCode: true, share: true });
     for (const end = Date.now() + 90_000; auto.view(id).run!.status === 'working' && Date.now() < end; ) await new Promise((r) => setTimeout(r, 100));
     const run = auto.view(id).run!;
     const seen: string = `${run.note}\n${run.log.map((l) => l.text).join('\n')}\n${results.join('\n')}\n${JSON.stringify(run.steps, null, 1)}`;

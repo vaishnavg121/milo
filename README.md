@@ -6,11 +6,11 @@
 
 ![Milo's home screen](docs/images/home.png)
 
-> **Early preview.** Milo is under active development. The current version is 0.11.0-stage-a.30, for Windows 11 (64-bit).
+> **Early preview.** Milo is under active development. The current version is 0.11.0-stage-a.31, for Windows 11 (64-bit).
 
 ## Download
 
-**[Download the Milo installer](https://github.com/vaishnavg121/milo/releases/download/v0.11.0-stage-a.30/Milo-Setup-0.11.0-stage-a.30-x64.exe)** (about 218 MB), or see [all releases](https://github.com/vaishnavg121/milo/releases).
+**[Download the Milo installer](https://github.com/vaishnavg121/milo/releases/download/v0.11.0-stage-a.31/Milo-Setup-0.11.0-stage-a.31-x64.exe)** (about 218 MB), or see [all releases](https://github.com/vaishnavg121/milo/releases).
 
 1. Open the file. It is not signed yet, so Windows may say it does not know the publisher. Choose **More info**, then **Run anyway**, only if you downloaded it from this page. Each release lists a SHA-256 checksum you can compare.
 2. Install at least one agent's own command-line tool (see [the table below](#what-works-with-each-agent)).

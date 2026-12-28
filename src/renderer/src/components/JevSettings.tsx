@@ -269,7 +269,7 @@ export function JevSettings() {
       <div className="antigravity-settings jev-settings">
         <div className="jev-connection">
           <label>
-            Who picks the agents in Milo mode
+            Who picks the agents in new projects
             <select value={status?.picker || 'milo'} disabled={busy || !status} onChange={(e) => void act(async () => setStatus(await request('jev.picker', { picker: e.target.value as Picker })))}>
               <option value="milo">Milo</option>
               <option value="jev" disabled={!status?.keyPresent}>{status?.keyPresent ? 'Jev' : 'Jev (needs a key)'}</option>

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { autoLabel, type AutoCandidate, type AutoPick, type AutoRuntime } from '../shared/auto';
 import type { CliModel, CliRateLimit } from '../shared/runtimes';
 import type { JevQuestions, JevResult } from '../shared/jev';
+import { WORK, type WorkKind } from '../shared/workModels';
 
 /** Claude Code lists aliases without a description: what each one is for, in the provider's own order. */
 const CLAUDE_ABOUT: Record<string, { about: string; tier: number }> = {
@@ -66,6 +67,8 @@ export type AutoTask = {
   title: string;
   detail: string;
   difficulty: 'easy' | 'normal' | 'hard';
+  /** Models are good at different kinds of work. */
+  work?: WorkKind;
   /** What went wrong so far, for a fix. */
   problems: string[];
   /** Who did the work so far: a tester is best someone else. */
@@ -86,7 +89,8 @@ export type AutoTask = {
 const NEEDS = { easy: 60, normal: 82, hard: 90 };
 /** What is assumed about a model that was never tested. */
 const ASSUMED = [35, 65, 82, 92, 96];
-export const pointsOf = (c: Pick<AutoCandidate, 'points' | 'cost'>) => c.points ?? ASSUMED[c.cost];
+/** One that stands in Milo's list for this work is expected to do its easy steps before it was ever tested. */
+export const pointsOf = (c: Pick<AutoCandidate, 'points' | 'cost' | 'rank'>) => c.points ?? (typeof c.rank === 'number' ? 80 - 3 * c.rank : ASSUMED[c.cost]);
 
 /**
  * The models that fit this task at a sensible price, from which Jev chooses. The cheapest that can do it is the
@@ -154,19 +158,22 @@ export function ruleScore(task: AutoTask, c: AutoCandidate) {
   }
   // Whoever knows the work already does not have to read it again, until its context gets full.
   if (c.session) score += (c.session.contextPercent ?? 0) > 60 ? -15 : 10;
+  // Between models that are about equally good, the place in Milo's list for this work decides.
+  if (typeof c.rank === 'number') score += Math.max(0, 6 - 1.5 * c.rank);
   if (task.role === 'tester' && task.builtBy.some((k) => same(c, k))) score -= 15;
   return score;
 }
 
 /** Why Milo chose it, in the user's words. */
-function ruleReason(c: AutoCandidate, all: AutoCandidate[]) {
+function ruleReason(c: AutoCandidate, all: AutoCandidate[], work?: WorkKind) {
   const facts = [
+    typeof c.rank === 'number' ? (c.rank ? `number ${c.rank + 1} in the list for this work` : 'first in the list for this work') : '',
     c.points === null || c.points === undefined ? 'not tested yet' : `${c.points} of 100 test points`,
     c.cost === 0 ? 'free' : `${COST_WORDS[c.cost]} cost`,
     c.cost > 0 && c.usedPercent !== null ? `${Math.round(c.usedPercent)}% of its plan used` : '',
     c.session ? 'knows this work already' : '',
   ].filter(Boolean);
-  return `Milo’s choice among ${all.length} options: ${facts.join(', ')}.`;
+  return `Milo’s choice among ${all.length} options${work ? ` for “${WORK[work].name}”` : ''}: ${facts.join(', ')}.`;
 }
 
 const depthFor = (task: AutoTask): Depth => (task.role === 'lead' || task.difficulty === 'hard' || task.problems.length > 1 ? 'deep' : task.difficulty === 'easy' && !task.matters ? 'light' : 'normal');
@@ -184,6 +191,7 @@ const describe = (c: AutoCandidate) =>
     `${name(c)}. ${c.about}`,
     `Cost: ${COST_WORDS[c.cost]}. ${c.known}`,
     `Plan usage: ${c.usedPercent === null ? 'not reported' : `${Math.round(c.usedPercent)}% used`}.`,
+    typeof c.rank === 'number' ? `Number ${c.rank + 1} in Milo’s list of free models for this kind of work.` : '',
     c.contextWindow ? `Context window: ${c.contextWindow.toLocaleString('en-US')} tokens.` : '',
     c.session ? `Already knows this work${c.session.contextPercent === null ? '' : `; its context is ${Math.round(c.session.contextPercent)}% full`}.` : 'Starts fresh.',
     c.passed || c.failed ? `In this project so far: ${c.passed} step(s) passed their checks, ${c.failed} attempt(s) failed.` : 'No results in this project yet, which says nothing against it.',
@@ -205,17 +213,17 @@ const CHOOSE: Record<AutoTask['role'], string> = {
 export type Evaluate = (input: { requestId: string; state: string; questions: JevQuestions; decisionType: string }) => Promise<JevResult>;
 
 export class AutoRouter {
-  /** `evaluate` is null without a Jev key, and when the user chose that Milo picks. Asked before each choice. */
+  /** `evaluate` is null without a Jev key. Whether he picks is the choice of each project, given with each call. */
   constructor(private evaluate: () => Evaluate | null) {}
 
-  async pick(task: AutoTask, offered: AutoCandidate[]): Promise<AutoPick> {
+  async pick(task: AutoTask, offered: AutoCandidate[], jev = true): Promise<AutoPick> {
     const candidates = shortlist(task, offered);
     if (!candidates.length) throw Error('No agent can take this right now.');
     const ranked = candidates.map((c, i) => ({ c, i, score: ruleScore(task, c) })).sort((a, b) => b.score - a.score || a.i - b.i);
-    const rules = (why = ruleReason(ranked[0].c, candidates)): AutoPick => this.result(ranked[0].c, effortFor(ranked[0].c, depthFor(task)), 'rules', why);
-    const instead = (what: string) => rules(`${ruleReason(ranked[0].c, candidates)} ${what}`);
+    const rules = (why = ruleReason(ranked[0].c, candidates, task.work)): AutoPick => this.result(ranked[0].c, effortFor(ranked[0].c, depthFor(task)), 'rules', why);
+    const instead = (what: string) => rules(`${ruleReason(ranked[0].c, candidates, task.work)} ${what}`);
     if (candidates.length === 1) return rules(offered.length === 1 ? 'The only one available right now.' : 'The only one that fits this task at a sensible price.');
-    const evaluate = this.evaluate();
+    const evaluate = jev ? this.evaluate() : null;
     if (!evaluate) return rules();
     const keys = new Map(candidates.map((c, i) => [`option-${i + 1}`, c]));
     // Accounts of one service are told apart by their name only, never by which one has more left.
@@ -239,6 +247,7 @@ export class AutoRouter {
       `Role. ${ROLE[task.role]}`,
       `Task: ${task.title}`,
       `Difficulty as the lead sees it: ${task.difficulty}`,
+      task.work ? `Kind of work: ${WORK[task.work].name}` : '',
       task.joins ? 'It brings together parts that different agents built apart, so it needs an overview of all of them.' : '',
       task.matters ? 'The lead says that this step decides how good the finished product is.' : '',
       task.detail.slice(0, 6000),
@@ -268,12 +277,12 @@ export class AutoRouter {
   }
 
   private result(c: AutoCandidate, effort: string | null, by: AutoPick['by'], why: string): AutoPick {
-    return { runtime: c.runtime, route: c.route, model: c.model, modelName: c.modelName, effort, cost: c.cost, by, why };
+    return { runtime: c.runtime, route: c.route, model: c.model, modelName: c.modelName, effort, cost: c.cost, by, why, ...(c.privacy ? { privacy: c.privacy } : {}) };
   }
 
   /** Is an answer from the user truly needed? Without Jev the lead goes on with an assumption. */
-  async needsUser(statement: string, question: string): Promise<boolean> {
-    const evaluate = this.evaluate();
+  async needsUser(statement: string, question: string, jev = true): Promise<boolean> {
+    const evaluate = jev ? this.evaluate() : null;
     if (!evaluate) return false;
     try {
       const r = await evaluate({

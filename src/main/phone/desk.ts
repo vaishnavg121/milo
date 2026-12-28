@@ -45,7 +45,7 @@ const SAME = {
   'next.view': null, 'next.add': null, 'next.take': null, 'next.send': null,
   'project.remember': null, 'recipe.make': null,
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
-  'auto.stop': null, 'auto.budget': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null,
+  'auto.stop': null, 'auto.budget': null, 'auto.choices': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
 const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);

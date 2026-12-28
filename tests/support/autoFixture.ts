@@ -34,15 +34,20 @@ export async function autoFixture(script: (turn: Turn, n: number) => Answer | Pr
   const turns: Turn[] = [];
   const stops: string[] = [];
   const pending = new Map<string, () => void>();
+  const usual = (runtime: AutoRuntime) => (runtime === 'codex'
+        ? [{ id: 'gpt-big', name: 'GPT Big', efforts: ['low', 'medium', 'high'], isDefault: true }, { id: 'gpt-mini', name: 'GPT Mini', efforts: ['low', 'medium'] }]
+        : [{ id: 'default', name: 'Default model', efforts: ['low', 'high'] }, { id: 'opus', name: 'Opus (alias)', efforts: ['low', 'high'] }, { id: 'haiku', name: 'Haiku (alias)', efforts: ['low', 'high'] }]);
   const cli = {
     namedAccounts: (runtime: CliRuntimeId) => state.accounts[runtime].map((route, i) => ({ route: route as CliRoute, name: i ? `Account ${i + 1}` : 'Main account', main: !i, isDefault: !i })),
     status: async (runtime: CliRuntimeId, _refresh?: boolean, route: CliRoute = 'subscription') => ({
       detection: { installed: true }, account: { checked: true, signedIn: state.signedIn[runtime] }, gate: { executionEnabled: true, reason: '', workEnabled: true, workReason: '' }, rateLimits: state.limits[`${runtime}:${route}`] || [],
     }),
-    models: async (runtime: AutoRuntime) =>
-      state.models(runtime) ?? (runtime === 'codex'
-        ? [{ id: 'gpt-big', name: 'GPT Big', efforts: ['low', 'medium', 'high'], isDefault: true }, { id: 'gpt-mini', name: 'GPT Mini', efforts: ['low', 'medium'] }]
-        : [{ id: 'default', name: 'Default model', efforts: ['low', 'high'] }, { id: 'opus', name: 'Opus (alias)', efforts: ['low', 'high'] }, { id: 'haiku', name: 'Haiku (alias)', efforts: ['low', 'high'] }]),
+    models: async (runtime: AutoRuntime, _route: string, _chatId: string, allow?: (model: string, local: boolean) => boolean) => {
+      const given = state.models(runtime) as { id: string; privacy?: string }[] | null;
+      if (runtime !== 'opencode' || !given) return given ?? usual(runtime);
+      // Models that only exist in tests, such as “free/a”, count as private; real names go through the real rules.
+      return given.map((m) => (m.privacy || !/^(free|x)\//.test(m.id) ? m : { ...m, privacy: 'private' })).filter((m) => /^(free|x)\//.test(m.id) || !allow || allow(m.id, m.privacy === 'here'));
+    },
     sendAndWait: async (runtime: AutoRuntime, chatId: string, text: string): Promise<TurnResult> => {
       const choice = repo.setting<any>(`cliRuntime.choice/${chatId}/${runtime}`, {});
       const mode = repo.setting<string>(`chat.mode/${chatId}`, '');

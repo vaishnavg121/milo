@@ -25,6 +25,7 @@ import { AgentRepository, agentMessageId } from './agentRepository';
 import { pluginRules, providerError, readableRules, safeDetail, sessionRules } from './agentPolicy';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
+import { limitOf } from './freeRests';
 import { localModels } from './localModels';
 import { LEAST_CONTEXT, type LocalState } from '../shared/freeSources';
 import { launchNativeAuth } from './nativeAuth';
@@ -41,6 +42,9 @@ import { withContext, withoutContext } from '../shared/handoff';
 import { splitMemory, withoutMemory, type MemoryReport } from '../shared/projectMemory';
 import { declinedInAuto, installsPackages, openCodeActions, reviewAction } from './approvalPolicy';
 import type { Unattended } from './cliRuntimeService';
+
+/** What a model said to a small test. `limited`: its service was at a limit, which says nothing about the model. */
+type Tried = { text: string; seconds: number; error: string; limited?: boolean };
 
 const emptyCatalogue = (): AgentCatalogue => ({
   providers: [],
@@ -212,6 +216,8 @@ export class AgentService {
   private catalogueDirty = false;
   /** Short questions and small tests that run beside the user's own conversation. */
   private asking = 0;
+  /** Why a request of a small test or a sign of life was refused, by its session. */
+  private refusals = new Map<string, string>();
   private phase: AgentSnapshot['phase'] = 'disconnected';
   private error = '';
   private catalogue = emptyCatalogue();
@@ -1232,6 +1238,8 @@ export class AgentService {
           }
           const sessionID = 'sessionID' in raw.data ? raw.data.sessionID : null;
           const selected = this.selected;
+          // OpenCode repeats a refused request by itself and tells only here why it was refused.
+          if (sessionID && this.asking && raw.type === 'session.retry.scheduled') this.refusals.set(sessionID, 'error' in raw.data ? providerError(raw.data.error) : '');
           if (sessionID && selected && sessionID === selected.remoteId) {
             if (raw.type === 'session.retry.scheduled') {
               this.providerNotice = safeDetail(
@@ -2147,7 +2155,7 @@ export class AgentService {
    * Asks several models at once to list the project folder, and returns the ones that called the tool in
    * time, with how long it took. Free models are often listed but silent, or cannot use tools after all.
    */
-  async answering(workspaceId: string, models: { providerId: string; id: string }[], limitMs: number): Promise<Map<string, number>> {
+  async answering(workspaceId: string, models: { providerId: string; id: string }[], limitMs: number, refused?: (key: string, message: string) => void): Promise<Map<string, number>> {
     const directory = this.workspaces.root(workspaceId),
       client = this.ready(),
       agent = this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id;
@@ -2166,6 +2174,8 @@ export class AgentService {
             const list = await client.message.list({ sessionID, limit: 10, order: 'desc' }, { signal });
             const said = list.data.filter((x) => x.type === 'assistant');
             if (said.some((x) => x.content.some((p) => p.type === 'tool'))) return void quick.set(`${m.providerId}/${m.id}`, Date.now() - started);
+            const why = this.refusals.get(sessionID) || (said.find((x) => x.error) ? providerError(said.find((x) => x.error)!.error) : '');
+            if (why && limitOf(why, Date.now(), m.providerId)) return void refused?.(`${m.providerId}/${m.id}`, why);
             if (said.some((x) => x.error || x.time.completed)) return;
             await new Promise((r) => setTimeout(r, 300));
           }
@@ -2175,6 +2185,7 @@ export class AgentService {
           if (sessionID) {
             await client.session.interrupt({ sessionID, resume: false }).catch(() => {});
             await client.session.remove({ sessionID }).catch(() => {});
+            this.refusals.delete(sessionID);
           }
         }
       }),
@@ -2185,17 +2196,20 @@ export class AgentService {
    * Gives several models the same small task at once, each in a folder of its own. They may read and write there and
    * nothing else: no commands, no other folder, no network tools. Returns what each one said, and how long it took.
    */
-  async tryout(jobs: { providerId: string; id: string; folder: string }[], text: string, limitMs: number, stop?: AbortSignal, each?: (key: string, result: { text: string; seconds: number; error: string }) => void, /** What to say to a model that says it is done; empty when it is. */ remind?: (folder: string) => Promise<string>): Promise<Map<string, { text: string; seconds: number; error: string }>> {
+  async tryout(jobs: { providerId: string; id: string; folder: string }[], text: string, limitMs: number, stop?: AbortSignal, each?: (key: string, result: Tried) => void, /** What to say to a model that says it is done; empty when it is. */ remind?: (folder: string) => Promise<string>): Promise<Map<string, Tried>> {
     const client = this.ready();
     const agent = this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id;
-    const results = new Map<string, { text: string; seconds: number; error: string }>();
+    const results = new Map<string, Tried>();
+    /** Services whose limit is used up: their other models are tried another time. */
+    const used = new Set<string>();
     const allow = ['read', 'glob', 'grep', 'edit'].map((action) => ({ action, resource: '*', effect: 'allow' as const }));
     const outside = ['read', 'edit'].flatMap((action) => ['../*', '*/../*', '/*', '?:/*', '.git/*', '*.env', '*.env.*', 'opencode.json*', '.opencode/*'].map((resource) => ({ action, resource, effect: 'deny' as const })));
     const one = async (job: (typeof jobs)[number]) => {
       const started = Date.now();
       const signal = AbortSignal.any([AbortSignal.timeout(limitMs), ...(stop ? [stop] : [])]);
-      const end = (said: string, error: string) => {
-        const result = { text: said, seconds: (Date.now() - started) / 1000, error: safeDetail(error, 300) };
+      const end = (said: string, error: string, limited = false) => {
+        if (limited) used.add(job.providerId);
+        const result: Tried = { text: said, seconds: (Date.now() - started) / 1000, error: safeDetail(error, 300), ...(limited ? { limited } : {}) };
         results.set(`${job.providerId}/${job.id}`, result);
         if (!stop?.aborted) each?.(`${job.providerId}/${job.id}`, result);
       };
@@ -2217,6 +2231,9 @@ export class AgentService {
         for (;;) {
           await new Promise((r) => setTimeout(r, 500));
           signal.throwIfAborted();
+          // More than the limit of a minute: OpenCode would repeat the request until the time is over.
+          const refusal = this.refusals.get(sessionID);
+          if (refusal && ['quota', 'billing'].includes(limitOf(refusal, Date.now(), job.providerId)?.kind || '')) return end('', refusal, true);
           const active = await client.session.active({ signal });
           // Just after the prompt it is not listed yet, and between two answers it can be missing for a moment.
           quiet = active[sessionID] ? 0 : quiet + 1;
@@ -2230,6 +2247,7 @@ export class AgentService {
           const broken = said.flatMap((x) => x.content).flatMap((p) => (p.type === 'tool' && p.state.status === 'error' ? [`${p.name}: ${p.state.error.message}`] : []));
           // Free plans count tokens per minute: that says nothing about the model, so it gets one more chance.
           if (failed && classifyProviderError(failed).kind === 'quota') {
+            if (['quota', 'billing'].includes(limitOf(failed.message || '', Date.now(), job.providerId)?.kind || '')) return end('', failed.message || '', true);
             if (waited) return end('', `Its free plan allows too little per minute for an agent: ${failed.message || 'limit reached'}`);
             waited = true;
             const wait = Math.min(90, Number(/(?:retry|again) (?:in|after) (\d+)/i.exec(failed.message || '')?.[1] || 60) + 2);
@@ -2255,6 +2273,7 @@ export class AgentService {
         if (sessionID) {
           await client.session.interrupt({ sessionID, resume: false }).catch(() => {});
           await client.session.remove({ sessionID }).catch(() => {});
+          this.refusals.delete(sessionID);
         }
       }
     };
@@ -2263,7 +2282,7 @@ export class AgentService {
     for (const j of jobs) services.set(j.providerId, [...(services.get(j.providerId) || []), j]);
     this.asking++;
     await Promise.all([...services.values()].flatMap((queue) => [0, 1, 2].map(async () => {
-      for (let job = queue.shift(); job && !stop?.aborted; job = queue.shift()) await one(job);
+      for (let job = queue.shift(); job && !stop?.aborted && !used.has(job.providerId); job = queue.shift()) await one(job);
     }))).finally(() => this.asking--);
     return results;
   }

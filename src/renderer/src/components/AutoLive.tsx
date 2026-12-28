@@ -1,3 +1,4 @@
+import { PRIVACY } from '../../../shared/workModels';
 import { useEffect, useState } from 'react';
 import { Copy, Hand, MessageSquare, Pause, Play, Repeat, ShieldCheck } from 'lucide-react';
 import { autoLabel, type AutoChoice, type AutoLive, type AutoLogin, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
@@ -95,7 +96,7 @@ export function ChooseModel({ chatId, step, act, close }: { chatId: string; step
               <li key={key}>
                 <div>
                   <strong>{autoLabel[m.runtime]} {m.modelName}</strong>
-                  <small>{[COST[m.cost], m.points === null ? 'not tested yet' : `${m.points} of 100 points`, m.usedPercent === null ? '' : `${Math.round(m.usedPercent)}% of its plan used`].filter(Boolean).join(' · ')}</small>
+                  <small>{[COST[m.cost], m.points === null ? 'not tested yet' : `${m.points} of 100 points`, m.usedPercent === null ? '' : `${Math.round(m.usedPercent)}% of its plan used`, m.privacy ? PRIVACY[m.privacy].name : ''].filter(Boolean).join(' · ')}</small>
                 </div>
                 {m.efforts.length > 0 && (
                   <select aria-label={`Thinking of ${m.modelName}`} value={effort[key] || ''} onChange={(e) => setEffort({ ...effort, [key]: e.target.value })}>

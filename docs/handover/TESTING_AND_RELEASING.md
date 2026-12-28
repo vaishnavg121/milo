@@ -68,9 +68,12 @@ Useful for most work, but it is not proof for Windows.
   `tests/support/ui.ts`. Use them, because the screens move.
 - **Tests that end Milo** through the Close button must first set the preference `keepRunning` to false.
 - In Milo mode the line of steps always contains "Planning" and "Testing". Wait for `.auto-status.is-working` instead.
+- **At the same time:** unit tests in four parts are fine. Of the desktop tests run at most two files at once on the owner's PC: five used up its
+  16 GB of memory (2026-12-28). `files`, `journeys` and `runtime-accounts` share the Windows clipboard, so never run them beside each other.
+- A model that Milo does not know counts as free in a test only when its name ends in `-free`, and works only in a project with `share: true`.
 - Never export `GIT_AUTHOR_*` in the shell that runs unit tests: two Git tests then fail.
 - Real programs without accounts: install the CLIs with npm and set `MILO_CODEX_BIN`, `MILO_CLAUDE_BIN`, `MILO_OPENCODE_BIN`. Then
-  `contextWire`, `openCodeTools`, `openCodeTaskList`, `autoWire`, `autoOpenCode`, `autoTryout` and `agentVersions` in `tests/live` run them against a
+  `contextWire`, `openCodeTools`, `openCodeTaskList`, `autoWire`, `autoOpenCode`, `autoLimits`, `autoTryout` and `agentVersions` in `tests/live` run them against a
   stand-in AI service on this computer and cost nothing. On the owner's PC the program of OpenCode's npm package is
   `node_modules\@opencode\cli\bin\opencode.exe` in npm's global folder; a neighbour named `.opencode-ai-…` is a broken leftover.
 - Real Milo mode run (owner's yes needed): `tests/live/autoMode.test.ts` with `MILO_LIVE_AUTO=1`, `MILO_LIVE_AUTO_CASES`

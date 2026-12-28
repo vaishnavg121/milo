@@ -36,8 +36,11 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - An account is never switched automatically. The user may choose another one at any time. No paid use without a yes. API
   keys are never asked for in a chat.
 - Milo must work with **every new version** of an agent, without waiting for a new Milo.
+- Work should never stop because one limit is used up. The owner wants as many free models available as possible, the best ones for
+  every kind of work, and Milo mode to make the most of them (2026-12-28).
 - People without Jev must be able to use everything. The user chooses who picks the agents, Jev or Milo, and without a saved key
-  it is Milo (2026-12-27).
+  it is Milo (2026-12-27). Milo mode offers every combination of free models only, paid models helped by free ones, and paid only,
+  each with Jev or with Milo (2026-12-28).
 
 ## Usage
 
@@ -45,6 +48,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - Costly models and very high thinking levels are allowed, but judiciously: where a little extra clearly shows in the final
   result. High-level ordinary models are the normal choice for hard work.
 - Free models are to be put to good use. All of OpenCode's free models stay available. More free and local sources are welcome.
+- In Chat, free models are only offered: the user chooses. In Work, switching to free models when a limit is reached is to be an
+  option. Milo mode makes full use of them (2026-12-28). Chat and Work come with the next version.
 - Models get a small test, scores, and are chosen from the scores.
 - Handoffs should cost little: a notebook that the next agent reads, instead of the whole old chat.
 
@@ -112,7 +117,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Topic | Choice |
 | --- | --- |
 | Milo mode | 15% of a week per service, two last-resort turns, one polish round, 3 agents at once; npm installs off |
-| Milo mode | With a saved Jev key, Jev picks the agents until the user chooses Milo. One choice for all projects, not one for each |
+| Milo mode | With a saved Jev key, Jev picks the agents of new projects until the user chooses Milo in Settings. Each project keeps its own choice (a.31) |
+| Milo mode | A new project is private: free services that may learn from it are off until the user allows them. The next project in the same folder keeps the choices. A free model leads in place of used-up plans only when the user allows it |
 | Chat and Work | up to 4 agents called with @; "@Codex-2" for a second one; no freely overlapping windows |
 | Skills | a yes for each new skill, at least 100 installs or 50 stars, grade B or better, 2 per step, 3 per conversation, online scripts off, no search in Quick or Chat |
 | Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user; pinned lines at most 8,000 characters for a project and 4,000 in the main notebook; deleting a conversation keeps its memory lines unless the box is ticked |

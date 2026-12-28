@@ -18,7 +18,7 @@ const operations: Operation[] = [
   'plugins.list', 'plugins.catalog', 'plugins.preview', 'plugins.install', 'plugins.update', 'plugins.remove', 'plugins.test', 'plugins.call', 'plugins.cancel', 'plugins.signIn', 'plugins.signOut', 'plugins.logs', 'plugins.calls', 'plugins.external', 'plugins.import', 'plugins.forChat', 'plugins.setForChat', 'plugins.capabilities', 'plugins.registry', 'plugins.dependencies', 'plugins.installDependency',
   'fonts.library', 'fonts.catalog', 'fonts.download', 'fonts.downloadPack', 'fonts.remove', 'fonts.import', 'fonts.inspect',
   'sidechat.list', 'sidechat.create', 'sidechat.configure', 'sidechat.inspect', 'sidechat.prepare', 'sidechat.promote',
-  'auto.state', 'auto.open', 'auto.start', 'auto.say', 'auto.next', 'auto.skill', 'auto.preview', 'auto.looks', 'auto.pause', 'auto.resume', 'auto.stop', 'auto.budget', 'auto.picker', 'auto.news', 'auto.guide', 'auto.step', 'auto.models', 'auto.model', 'auto.login', 'auto.account',
+  'auto.state', 'auto.open', 'auto.start', 'auto.say', 'auto.next', 'auto.skill', 'auto.preview', 'auto.looks', 'auto.pause', 'auto.resume', 'auto.stop', 'auto.budget', 'auto.choices', 'auto.picker', 'auto.news', 'auto.guide', 'auto.step', 'auto.models', 'auto.model', 'auto.login', 'auto.account',
   'hub.state',
   'project.forChat', 'project.remember', 'project.choices', 'project.setForChat', 'project.chooseFolder', 'project.showInTools', 'project.image',
   'home.agents', 'home.usage', 'github.graph',

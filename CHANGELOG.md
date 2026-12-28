@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0-stage-a.31
+
+- Milo mode does not stop any more when one free service has used up its limit. The whole service rests until it can work again, and the next free model goes on in the same files, with a short note about what is done. The limit no longer counts against the model.
+- Two choices for each project, in the setup and at any time under Controls. **Which models work:** Codex and Claude helped by free models, only free models, or only Codex and Claude. **Who picks the agents:** Milo or Jev. The next project in the same folder starts with the same choices.
+- "Only free models" never uses a Codex or Claude plan, also not when every free limit is used up. A model on your computer then goes on with what it can handle. Otherwise Milo saves the work, shows when it tries again and goes on by itself. One click allows Codex and Claude for that project.
+- With Codex and Claude helped by free models, the free models go on when your plans are used up. Codex or Claude looks at the hard steps again once it is back. New planning and the final look wait for them, unless you let a free model lead.
+- Each project starts private: only services that do not learn from what you send may work in it. You can allow the others when you set the project up, or later. This also counts for projects that you started before this version: under Controls you can allow them again. Settings > AI & Agents > Free models shows which service is which.
+- Milo knows which free models are good at which kind of work, such as web pages, code behind them, hard problems, checking or writing. It keeps their points for each kind, and the better ones also do a second, harder test.
+- Each step says why its model was chosen, and what stopped it and who went on.
+- A free model whose limit was used up once comes back. Before, it could disappear from Milo mode for good.
+
 ## 0.11.0-stage-a.30
 
 - OpenCode's task list works. Its reply is made of many small messages, so the list hardly ever showed, or started again and again. Now one list covers the whole reply, stays in place and folds when it is done. It names what OpenCode does in plain words, such as "Reads 2 files".

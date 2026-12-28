@@ -59,7 +59,7 @@ test('every free model does the tiny task in its own folder, at the same time, a
   const f = await cliServiceFixture({});
   for (const name of ['DATA', 'CONFIG', 'STATE', 'CACHE']) process.env[`XDG_${name}_HOME`] = path.join(f.root, 'opencode', name.toLowerCase());
   for (const name of Object.keys(process.env)) if (/(API_KEY|TOKEN|SECRET|ACCESS_KEY|CREDENTIALS)/i.test(name)) delete process.env[name];
-  const model = (id: string, price = 0) => ({ [id]: { modelID: id, name: id, capabilities: { tools: true, input: ['text'], output: ['text'] }, limit: { context: 200000, output: 4000 }, cost: [{ input: price, output: price, cache: { read: 0, write: 0 } }] } });
+  const model = (id: string, price = 0) => ({ [`${id}-free`]: { modelID: id, name: id, capabilities: { tools: true, input: ['text'], output: ['text'] }, limit: { context: 200000, output: 4000 }, cost: [{ input: price, output: price, cache: { read: 0, write: 0 } }] } });
   const config = path.join(f.root, 'opencode', 'config', 'opencode');
   await mkdir(config, { recursive: true });
   await writeFile(path.join(config, 'opencode.json'), JSON.stringify({
@@ -69,10 +69,10 @@ test('every free model does the tiny task in its own folder, at the same time, a
   base = await mkdtemp(path.join(os.tmpdir(), 'milo-tryout-'));
   const openCode = new AutoOpenCode(f.repo, { projects: {} as never, unattended: () => null, connection: () => new OpenCodeConnection(async () => ({ installed: true, version: '2.0.32', compatible: true, executable: BIN! })) });
   try {
-    const done = await openCode.tryout(base, TRYOUT, (m) => m !== 'milo-fixture/known', undefined, undefined, reminder);
-    assert.deepEqual(done.map((d) => d.model).sort(), ['late', 'limited', 'talker', 'writer'].map((m) => `milo-fixture/${m}`), JSON.stringify(done));
+    const done = await openCode.tryout(base, TRYOUT, (m) => m !== 'milo-fixture/known-free', undefined, undefined, reminder);
+    assert.deepEqual(done.map((d) => d.model).sort(), ['late', 'limited', 'talker', 'writer'].map((m) => `milo-fixture/${m}-free`), JSON.stringify(done));
     for (const m of ['late', 'limited']) {
-      const d = done.find((x) => x.model.endsWith(m))!;
+      const d = done.find((x) => x.model.endsWith(`${m}-free`))!;
       assert.equal((await judge(d.folder, d.text, d.seconds, {})).logic, 45, JSON.stringify(d));
     }
     assert.match(done.find((d) => /late/.test(d.model))!.error, /was reminded once\. It used write 3×/);
@@ -85,7 +85,7 @@ test('every free model does the tiny task in its own folder, at the same time, a
     assert.equal(cut, 0, 'no answer was cut off');
     assert.ok(!tools.has('shell') && !tools.has('bash') && !tools.has('webfetch'), [...tools].join(' '));
     const offered = (openCode as unknown as { asked: Map<string, { answers: boolean }> }).asked;
-    assert.ok(offered.get('milo-fixture/writer')?.answers, 'whoever did the task is offered for work');
+    assert.ok(offered.get('milo-fixture/writer-free')?.answers, 'whoever did the task is offered for work');
     const talker = done.find((d) => /talker/.test(d.model))!;
     assert.equal((await judge(talker.folder, talker.text, talker.seconds, {})).points, 0);
   } finally {

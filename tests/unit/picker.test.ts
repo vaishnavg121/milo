@@ -50,7 +50,7 @@ test('a switch counts from the next choice on, and Jev is not asked any more', a
       return json({ verdict: 'accept', reason: 'ok' });
     },
     null,
-    { jev: () => (who === 'jev' ? evaluate : null), picker: { hasKey: () => true, choose: (p: string) => (who = p) } },
+    { jev: () => evaluate, picker: { usual: () => who, choose: (p: string) => (who = p) } },
   );
   try {
     assert.deepEqual([f.auto.view(f.chatId).picker, f.auto.view(f.chatId).jevKey], ['jev', true]);

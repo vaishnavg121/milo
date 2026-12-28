@@ -52,8 +52,10 @@ test('the user chooses between Milo and Jev, and Milo is the usual one without a
     await expect(dialog.getByText(/I pick by test results/)).toBeVisible();
     if (shots) await dialog.screenshot({ path: path.join(shots, 'picker-with-key.png') });
     await dialog.getByRole('button', { name: 'Back' }).click();
-    // The same choice in Settings, and the key is still there.
+    // That was for one project. Settings keeps what new ones start with, and the key is still there.
     jev = await settings(page);
+    await expect(jev.getByLabel('Who picks the agents')).toHaveValue('jev');
+    await jev.getByLabel('Who picks the agents').selectOption('milo');
     await expect(jev.getByLabel('Who picks the agents')).toHaveValue('milo');
     await expect(jev.getByRole('button', { name: 'Remove key' })).toBeVisible();
     if (shots) await jev.screenshot({ path: path.join(shots, 'picker-settings.png') });

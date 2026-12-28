@@ -1,7 +1,9 @@
 import { withoutSent } from '../../../shared/sentText';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Check, Circle, CircleAlert, ClipboardCheck, Gauge, GitCommitHorizontal, Globe, Layers, ListChecks, LoaderCircle, MessagesSquare, Minus, Package, Pause, Play, SlidersHorizontal, Square, Users, X, Zap } from 'lucide-react';
-import { autoLabel, type AutoAgent, type AutoPick, type AutoPart, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
+import { autoLabel, teamOf, type AutoAgent, type AutoPick, type AutoPart, type AutoRun, type AutoStep, type AutoTeam, type AutoView } from '../../../shared/auto';
+import type { Picker } from '../../../shared/jev';
+import { PRIVACY } from '../../../shared/workModels';
 import type { Message } from '../../../shared/contracts';
 import type { CliRoute } from '../../../shared/runtimes';
 import { onPhone } from '../device';
@@ -20,7 +22,7 @@ import { AutoTextarea } from './AutoTextarea';
 import { VoiceButton } from './VoiceButton';
 import { ConversationMessages } from './ConversationMessage';
 import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
-import { ChooseWay, PickerChoice, SetupDialog, SetupMilo, keepAnswers, keptAnswers, useSetUp, wayName, type Answers } from './MiloSetup';
+import { ChooseWay, PickerChoice, SetupDialog, SHARE, SetupMilo, keepAnswers, keptAnswers, useSetUp, wayName, type Answers } from './MiloSetup';
 import { Button, Dialog, IconButton } from './ui';
 import { PlanSkills, StepSkills } from './Skills';
 import { Milo } from '../mascot/Milo';
@@ -99,6 +101,16 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     setAnswers(all);
     keepAnswers(all);
   };
+  /** Who picks the agents of the next project here; null: as in Settings. */
+  const [chosenPicker, setChosenPicker] = useState<Picker | null>(null);
+  // What was chosen for this folder last time; a new one starts private.
+  const folderChoices = run ? '' : JSON.stringify(view?.choices ?? null);
+  useEffect(() => {
+    if (!folderChoices) return;
+    const kept = JSON.parse(folderChoices) as AutoView['choices'];
+    setChosenPicker(kept?.picker ?? null);
+    setAnswers((a) => ({ ...a, share: kept?.share ?? false, ...(kept ? { free: kept.team === 'free', openCode: kept.team !== 'paid' } : {}) }));
+  }, [folderChoices]);
   /** The conversation has the stage: because the user writes (`warm`), asked for it (`held`), or Milo needs an answer. */
   const [warm, setWarm] = useState(false);
   const [held, setHeld] = useState(false);
@@ -219,6 +231,9 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   // A phone cannot reach a page that runs on the computer; it shows Milo's pictures of it.
   const openPage = () => (onPhone ? setSide('progress') : void request('auto.preview', { chatId }).catch((e: Error) => setError(e.message)));
   // Offered only where OpenCode is there to use.
+  // A phone may be newer than the Milo on the computer.
+  const knowsChoices = view?.choices !== undefined;
+  const ownPicker: Picker = view?.jevKey ? chosenPicker ?? view.picker : 'milo';
   const hasOpenCode = Boolean(view?.agents.some((a) => a.runtime === 'opencode' && a.ready));
   async function send() {
     const value = text.trim();
@@ -231,7 +246,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       await request('chat.mode', { id: chatId, mode: 'work' });
       window.dispatchEvent(new CustomEvent('milo:interface-mode', { detail: { id: chatId, mode: 'work' } }));
       window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId } }));
-      return request('auto.start', { chatId, statement: value, options: { installs: a.installs, findSkills: a.discuss && a.findSkills, openCode: (a.openCode || freeOnly) && hasOpenCode, discuss: a.discuss, free: freeOnly, git: a.git, ...(a.git && a.github !== 'off' ? { github: a.github } : {}), budget: freeOnly ? 0 : a.budget, agents: a.together }, attachments: files });
+      return request('auto.start', { chatId, statement: value, options: { installs: a.installs, findSkills: a.discuss && a.findSkills, openCode: (a.openCode || freeOnly) && hasOpenCode, discuss: a.discuss, free: freeOnly, git: a.git, ...(a.git && a.github !== 'off' ? { github: a.github } : {}), budget: freeOnly ? 0 : a.budget, agents: a.together, ...(knowsChoices ? { share: a.share && (a.openCode || freeOnly), picker: ownPicker } : {}) }, attachments: files });
     });
     if (!sent) return;
     setTyping((t) => ({ n: t.n + 1, what: 'send' }));
@@ -303,8 +318,8 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       </div>
     </form>
   );
-  const picker = <PickerChoice view={view} busy={busy} choose={(who) => void act(() => request('auto.picker', { chatId, picker: who }))} />;
-  const agents = <Agents picker={picker} view={view} run={run} busy={busy} choose={(runtime, route) => void act(() => request('auto.account', { chatId, runtime, route }))} />;
+  const picker = <PickerChoice view={run || !knowsChoices ? view : { ...view, picker: ownPicker }} busy={busy} choose={(who) => (run || !knowsChoices ? void act(() => request('auto.picker', { chatId, picker: who })) : setChosenPicker(who))} />;
+  const agents = <Agents view={view} run={run} busy={busy} choose={(runtime, route) => void act(() => request('auto.account', { chatId, runtime, route }))} />;
   if (!run)
     return (
       <div className="auto-panel auto-setup" {...taking}>
@@ -315,7 +330,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           {setUp ? composer : <ChooseWay choose={(discuss) => { choose({ discuss }); setAsking(true); }} />}
           {error && <p className="inline-error" role="alert">{error}</p>}
         </div>
-        {asking && <SetupDialog chatId={chatId} a={answers} set={choose} hasOpenCode={hasOpenCode} picker={picker} close={() => setAsking(false)} done={() => { setAsking(false); setSetUp(true); }} />}
+        {asking && <SetupDialog chatId={chatId} a={answers} set={choose} hasOpenCode={hasOpenCode} picker={picker} shares={knowsChoices} close={() => setAsking(false)} done={() => { setAsking(false); setSetUp(true); }} />}
       </div>
     );
   const stepOf = (id: string | null) => run.steps.find((s) => s.id === id);
@@ -348,6 +363,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       <div className="auto-actions" role="group" aria-label="Project actions">
         {run.awaiting === 'budget' && run.status === 'needs-you' && <><Button variant="primary" disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: (run.options.budget || 0) + 10 }))}>Allow 10% more</Button>{hasOpenCode && <Button disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: 'free' }))}>Go on with free models</Button>}</>}
         {run.status === 'waiting' && <Button disabled={busy} onClick={() => void act(() => request('auto.resume', { chatId }))}>Try now</Button>}
+        {knowsChoices && <GoOn run={run} hasOpenCode={hasOpenCode} busy={busy} choose={(change) => void act(() => request('auto.choices', { chatId, ...change }))} />}
         {(onPhone ? run.looked : view.page) && <Button aria-label={onPhone ? 'How it looks' : 'Open in browser'} title={onPhone ? 'Pictures of the page' : 'Open the page in Milo’s browser'} variant={run.status === 'finished' ? 'primary' : 'secondary'} onClick={openPage}><Globe size={15} aria-hidden="true" /> {run.status === 'finished' && !onPhone ? 'Try it' : 'Look'}</Button>}
         {onPhone && <Button aria-label="Team" aria-pressed={side === 'team'} onClick={() => setSide('team')}><Users size={15} aria-hidden="true" /> Team{view.live.length > 0 && ` · ${view.live.length}`}</Button>}
         <Button aria-pressed={side === 'controls'} title="Models, limits, and a word to each agent" onClick={() => setSide(side === 'controls' ? null : 'controls')}><SlidersHorizontal size={15} aria-hidden="true" /> Controls</Button>
@@ -403,7 +419,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         {side === 'controls' && (
           <aside className="auto-side" aria-label="Controls">
             <header><h2>Controls</h2><IconButton label="Close controls" onClick={() => setSide(null)}><X size={18} aria-hidden="true" /></IconButton></header>
-            <AutoControls chatId={chatId} view={view} run={run} busy={busy} act={act} openChat={openChat} hasOpenCode={hasOpenCode} />
+            <AutoControls chatId={chatId} view={view} run={run} busy={busy} act={act} openChat={openChat} hasOpenCode={hasOpenCode} picker={picker} />
             {agents}
           </aside>
         )}
@@ -668,8 +684,8 @@ function Step({ step, live, group, skills, current, openChat }: { step: AutoStep
               </span>
               <Button onClick={() => openChat(a.chatId)}>Open</Button>
             </div>
-            <small>{a.pick.why}</small>
-            {a.interrupted && <small>Interrupted, not counted.</small>}
+            <small>{a.pick.why}{a.pick.privacy ? ` ${PRIVACY[a.pick.privacy].name}.` : ''}</small>
+            {a.interrupted && <small>{a.limit ? 'Stopped by a used-up limit, not counted' : 'Interrupted, not counted'}{a.problem && a.problem !== 'Interrupted.' ? `. ${a.problem}` : '.'}{step.attempts[i + 1] ? ` ${who(step.attempts[i + 1].pick)} went on from there.` : ''}</small>}
             {!a.interrupted && a.problem && <small className="is-bad">{a.problem}</small>}
             {a.checks.map((c, n) => (
               <details className="auto-check" key={n}>
@@ -689,7 +705,22 @@ function Step({ step, live, group, skills, current, openChat }: { step: AutoStep
   );
 }
 
-function Agents({ view, run, busy, choose, picker }: { picker: React.ReactNode; view: AutoView; run: AutoRun | null; busy: boolean; choose: (runtime: AutoAgent['runtime'], route: CliRoute | null) => void }) {
+/** While the project waits for a limit, or finds nobody who may work: what the user can allow, one click each. */
+function GoOn({ run, hasOpenCode, busy, choose }: { run: AutoRun; hasOpenCode: boolean; busy: boolean; choose: (change: { team?: AutoTeam; share?: boolean; freeLead?: boolean }) => void }) {
+  const stuck = run.status === 'needs-you' && run.noAgent;
+  if (run.status !== 'waiting' && !stuck) return null;
+  const team = teamOf(run.options);
+  return (
+    <>
+      {team === 'free' && <Button disabled={busy} title="For this project. Free models go on helping." onClick={() => choose({ team: 'helped' })}>Allow Codex and Claude</Button>}
+      {(team === 'free' || (team === 'helped' && stuck)) && !run.options.share && <Button disabled={busy} title={SHARE.about} onClick={() => choose({ share: true })}>Allow services that may learn from it</Button>}
+      {team === 'helped' && !run.options.freeLead && <Button disabled={busy} title="It plans and takes the final look until Codex or Claude is back" onClick={() => choose({ freeLead: true })}>Let a free model lead</Button>}
+      {team === 'paid' && hasOpenCode && <Button disabled={busy} title="Until Codex or Claude is back" onClick={() => choose({ team: 'helped', freeLead: true })}>Go on with free models</Button>}
+    </>
+  );
+}
+
+function Agents({ view, run, busy, choose }: { view: AutoView; run: AutoRun | null; busy: boolean; choose: (runtime: AutoAgent['runtime'], route: CliRoute | null) => void }) {
   return (
     <section className="auto-agents" aria-label="Agents">
       <h3>Agents</h3>
@@ -716,7 +747,7 @@ function Agents({ view, run, busy, choose, picker }: { picker: React.ReactNode; 
           </div>
         );
       })}
-      <div className="start-rows">{picker}</div>
+      {Boolean(run?.options.free || run?.options.openCode) && view.resting?.map((r) => <p className="auto-quiet" key={r.id}>{r.name} rests until {day(r.until)}. {r.why}.</p>)}
     </section>
   );
 }
