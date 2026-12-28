@@ -23,7 +23,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   squash**, because every commit should count. No force-push and no rewritten history without an explicit yes.
 - A finished version goes into `main` after its Windows check, without asking again and without waiting for their own test.
 - The repository is public with its full history, by the owner's choice. Treat every branch and pull request as public.
-- Installers are published as GitHub releases only when the owner says so. a.8 and a.19 are published.
+- **Standing permission to publish finished versions (2026-12-28, replaces the earlier "ask first" rule):** for every finished version, increase the version, run the tests, merge into `main` with a normal merge commit, and publish the Windows pre-release (`v<version>` with `Milo-Setup-<version>-x64.exe`). If the phone app changed, publish it too (**Phone app** workflow on `main` with **Publish** ticked). Then tell the owner to press "Check for updates", with what is new and untested. Never publish if tests fail or if any file contains private details, passwords or keys. Never replace the files of a published version.
+- The phone app's signing key lives in `phone-release` on GitHub (main-only environment secret) and is never replaced or regenerated if it already exists.
 - Work only in the one main project folder on the PC. Never make another copy of it there.
 
 ## What Milo is and stays

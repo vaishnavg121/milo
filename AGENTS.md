@@ -51,6 +51,12 @@ new repositories are private unless they pick public. Never force a push, and st
 Milo's own updates (`updater.ts`) come only from this repository's GitHub releases: a release counts when it has
 `Milo-Setup-<version>-x64.exe` and GitHub's checksum for it. Milo may look by itself, but downloads and installs only
 after the user's clicks, and checks the file again right before it starts it.
+Standing permission from the owner (2026-12-28): for every finished version, increase the version, run the tests,
+merge into `main` (normal merge commit, no squash, no force-push), and publish the Windows pre-release
+(`v<version>` with `Milo-Setup-<version>-x64.exe`). If the phone app changed, publish it too by running the
+**Phone app** workflow on `main` with **Publish** ticked. Then tell the owner to press "Check for updates", with a
+short list of what is new and what is untested. Never publish if tests fail, or if a file contains private details,
+passwords or keys. Never replace the files of a published version.
 Keep terminal/agent sessions out of untrusted content and use disposable test repositories.
 Run type checking, repository tests, and Electron
 journey tests before committing functional changes. Keep generated data and release binaries

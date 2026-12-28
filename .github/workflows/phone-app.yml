@@ -1,7 +1,6 @@
 # Builds the Android install file of the phone app. The file is kept with the run, under "Artifacts", for people who are
 # signed in to GitHub. It is published only when somebody runs this by hand on main and ticks "Publish": then the phone
-# app finds it as its newer version. The secret MILO_PHONE_KEY signs it, so that a newer file installs
-# over an older one (phone/README.md). Without it, each run signs with a new key of its own.
+# app finds it as its newer version. Only the publish job can use the release signing key (phone-release environment).
 name: Phone app
 on:
   workflow_dispatch:
@@ -27,9 +26,6 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      # Empty without Milo's own key.
-      key: ${{ steps.file.outputs.key }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -49,35 +45,13 @@ jobs:
         run: ../node_modules/.bin/vite build && node_modules/.bin/cap sync android
         working-directory: phone
       - name: Build the install file
-        id: file
         env:
-          MILO_PHONE_KEY: ${{ secrets.MILO_PHONE_KEY }}
-          MILO_KEY_FILE: ${{ runner.temp }}/milo.p12
           MILO_BUILD: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          if [ -n "$MILO_PHONE_KEY" ]; then
-            # The password, a full stop, and the key file as base64.
-            MILO_KEY_PASSWORD="${MILO_PHONE_KEY%%.*}"
-            echo "::add-mask::$MILO_KEY_PASSWORD"
-            printf '%s' "${MILO_PHONE_KEY#*.}" | base64 -d > "$MILO_KEY_FILE"
-          else
-            echo "::warning::The secret MILO_PHONE_KEY is missing: this file cannot be installed over another one."
-            MILO_KEY_PASSWORD=$(openssl rand -hex 24)
-            keytool -genkeypair -storetype PKCS12 -keystore "$MILO_KEY_FILE" -storepass "$MILO_KEY_PASSWORD" -alias milo -keyalg RSA -keysize 3072 -validity 30 -dname "CN=Milo test"
-          fi
-          OWN_KEY=${MILO_PHONE_KEY:+yes}
-          unset MILO_PHONE_KEY
-          MILO_KEY_ALIAS=$(keytool -list -keystore "$MILO_KEY_FILE" -storepass "$MILO_KEY_PASSWORD" | sed -n 's/, .*PrivateKeyEntry.*//p' | head -1)
-          export MILO_KEY_PASSWORD MILO_KEY_ALIAS
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" > /dev/null || true
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
-          rm -f "$MILO_KEY_FILE"
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee "$RUNNER_TEMP/signed.txt"
-          if [ -n "$OWN_KEY" ]; then
-            echo "key=$(sed -n 's/.*certificate SHA-256 digest: \([0-9a-f]\{64\}\)$/\1/p' "$RUNNER_TEMP/signed.txt" | head -1)" >> "$GITHUB_OUTPUT"
-          fi
         working-directory: phone/android
       - run: cp phone/android/app/build/outputs/apk/release/app-release.apk Milo-phone.apk
       - uses: actions/upload-artifact@v4
@@ -85,30 +59,58 @@ jobs:
           name: Milo-phone
           path: Milo-phone.apk
           if-no-files-found: error
-  # The only part that may write to this repository.
+  # The only part that may read the release signing key or write to this repository.
   publish:
     needs: android
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    environment: phone-release
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: Milo-phone
+      - name: Sign and verify the update
+        env:
+          MILO_PHONE_KEY: ${{ secrets.MILO_PHONE_KEY }}
+          EXPECTED: 5b78ae013e8615d464196466ade572c4e0672c2c561b1c014254d7a0d7f33db1
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "${MILO_PHONE_KEY:-}" ]; then
+            echo "::error::The secret MILO_PHONE_KEY is missing from the phone-release environment."
+            exit 1
+          fi
+          store="$RUNNER_TEMP/milo.p12"
+          signed="$RUNNER_TEMP/signed.txt"
+          trap 'rm -f "$store" "$signed"' EXIT
+          # The password, a full stop, and the key file as base64.
+          password="${MILO_PHONE_KEY%%.*}"
+          echo "::add-mask::$password"
+          printf '%s' "${MILO_PHONE_KEY#*.}" | base64 -d > "$store"
+          unset MILO_PHONE_KEY
+          export password
+          alias=$(keytool -list -keystore "$store" -storepass:env password | sed -n 's/, .*PrivateKeyEntry.*//p' | head -1)
+          if [ -z "$alias" ]; then
+            echo "::error::Could not find a signing key alias in MILO_PHONE_KEY."
+            exit 1
+          fi
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$tools/apksigner" sign --ks "$store" --ks-pass env:password --key-pass env:password --ks-key-alias "$alias" --out signed.apk Milo-phone.apk
+          unset password
+          "$tools/apksigner" verify --print-certs signed.apk > "$signed"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $EXPECTED" "$signed"
+          mv signed.apk Milo-phone.apk
+          echo "KEY=$EXPECTED" >> "$GITHUB_ENV"
       - name: Publish it
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          KEY: ${{ needs.android.outputs.key }}
           VERSION: 0.1.${{ github.run_number }}
         run: |
           set -euo pipefail
-          if ! [[ "$KEY" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::Not published: this file is not signed with Milo's own key. phone/README.md says how to add the secret MILO_PHONE_KEY."
-            exit 1
-          fi
           # phone/src/release.ts reads the tag and the line with the key. Not the "latest" release: that is Milo for Windows.
-          printf 'Milo for Android phones. Install it over the version you have, or let the app update itself.\n\nKey: %s\n' "$KEY" > notes.md
+          printf 'Milo for Android. Download Milo-phone.apk. If you have a temporary test build, save any offline drafts and uninstall it once, then pair again. For future releases use Settings > Check for updates.\n\nKey: %s\n' "$KEY" > notes.md
           gh release create "phone-v$VERSION" Milo-phone.apk --target "$GITHUB_SHA" --title "Milo on the phone $VERSION" --notes-file notes.md --prerelease --latest=false

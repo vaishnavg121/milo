@@ -105,7 +105,11 @@ files before you push.
 Faults that show only in the package: words in pictures (tesseract's `tesseract-core*.js` files without `-lstm` must stay in), PDF
 reading (pdfjs folder paths must end with `/`, also on Windows) and voice (the DLLs of `sherpa-onnx-win-x64`).
 
-## Publish Milo for Windows (only after the owner's yes)
+## Publish Milo for Windows (standing permission for tested versions)
+
+Since 2026-12-28 the owner's standing order is to merge and publish every finished, tested version (Windows pre-release,
+and the phone app if it changed) without asking first. Never publish if tests fail or if any file holds private details,
+passwords or keys. Never replace the files of a published version.
 
 - Make a pre-release with the tag `v<version>` on the merge commit, and the asset with exactly the name
   `Milo-Setup-<version>-x64.exe`. Milo's own update button looks for that name and for GitHub's checksum.
@@ -123,9 +127,12 @@ For a.28, build the phone first. The offline conversation test needs the refresh
 
 - The workflow **Phone app** builds `Milo-phone.apk` with each change to `phone/`, `src/renderer/src/` or `src/shared/`. The file hangs
   on the run as an artifact and needs a GitHub sign-in to download.
-- Without the secret `MILO_PHONE_KEY` each build has a throwaway key, and the old app has to be removed before a new one goes on.
-- Publishing: run the workflow by hand on `main` with **Publish** ticked. The owner presses that. It makes a release
-  `phone-v0.1.<build>`.
+- The signing key `MILO_PHONE_KEY` lives in the GitHub environment `phone-release` (restricted to `main`), not as a repository
+  secret. Only the `publish` job in `.github/workflows/phone-app.yml` can read it; it detects the keystore alias, signs the built
+  APK with `apksigner`, checks the public certificate SHA-256 digest matches the expected key, and refuses to publish otherwise.
+  Never regenerate or replace `Documents\Milo phone key\key.txt` or `MILO_PHONE_KEY` if either already exists.
+- Publishing: run the workflow by hand on `main` with **Publish** ticked (`gh workflow run phone-app.yml --ref main -f publish=true`).
+  It makes a pre-release `phone-v0.1.<build>` with `Milo-phone.apk`, GitHub's checksum, and the `Key:` line.
 - Containers usually cannot build it (Google's Android downloads are blocked) and may not reach GitHub's artifact storage.
 - The relay is `relay/`, a Cloudflare Worker. Its address goes into Settings > Phone. `MILO_RELAY` in `phoneService.ts` is the built-in
   one and is empty.
