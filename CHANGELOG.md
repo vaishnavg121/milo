@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.37
+
+- **Skills from the internet, tried with real ones.** Milo now remembers for a day what is in the projects on GitHub that skills come from, also after a restart. Before, a few searches in one hour could use up what GitHub allows without a sign-in.
+- When GitHub allows no more questions, Milo says until when, and goes on with what it already knows.
+- A skill whose project is gone from GitHub no longer takes the place of a good one in the list.
+- A skill that changed since Milo looked is read again in its new form, before you see it.
+
 ## 0.11.0-stage-a.36
 
 - **Flat colours, no gradients.** Milo has no gradients any more: no moving background, no fades and no soft shading inside buttons. Every surface is one colour. If you had chosen a moving background, your colours stay and only the movement goes.
