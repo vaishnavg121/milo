@@ -54,7 +54,7 @@ requests and the lessons.
 | 45 | a.33: plugins in Milo mode | merged |
 | 46 | a.34: pictures, voice and sound | merged |
 | 47 | a.35: music, video, pictures on the computer, asking for downloads | merged |
-| PRNUM | a.36: flat colours, tones, squashing switches, gliding highlight, Milo's logo as the icon | merged |
+| 48 | a.36: flat colours, tones, squashing switches, gliding highlight, Milo's logo as the icon | merged |
 
 Voice typing's branch was once force-pushed with the owner's yes. Never bring back `e55a4b0` or `9d225b1`.
 
