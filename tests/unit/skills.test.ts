@@ -91,6 +91,44 @@ test('a file that changed since it was listed is refused, and a failed search sa
   }
 });
 
+test('what GitHub said is remembered over a restart, a repository that is gone gives way to the next, and its limit is respected', async () => {
+  const names = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const net = fakeSkills(
+    { charts: [{ name: 'gone', source: 'shut/kit' }, ...names.map((n) => ({ name: n, source: `${n}/skills` }))], pies: [{ name: 'late', source: 'late/skills' }] },
+    { ...Object.fromEntries(names.map((n) => [`${n}/skills`, { [`skills/${n}/SKILL.md`]: skillFile(n, `About ${n}.`), [`skills/${n}/more.md`]: 'more', 'src/app/deep/file.ts': 'x', 'README.md': 'x' }])), 'late/skills': { 'late/SKILL.md': skillFile('late', 'Late.') } },
+  );
+  const s = await service(net);
+  const root = path.join(s.base, 'data');
+  const again = (fetch: unknown = net.fetch) => new SkillService(settings(), { root, home: null, fetch: fetch as never });
+  const trees = () => net.asked.filter((u) => u.includes('api.github.com')).length;
+  try {
+    assert.deepEqual((await s.skills.search(['charts'], [])).offers.map((o) => o.id).sort(), ['a', 'b', 'c', 'd']);
+    assert.equal(trees(), 5, 'the one that is gone, and four that are there');
+    const kept = JSON.parse(await readFile(path.join(root, 'looked', 'a__skills.json'), 'utf8'));
+    assert.deepEqual(kept.tree.map((e: { path: string }) => e.path), ['skills/a/SKILL.md', 'skills/a/more.md'], 'only the files of skills');
+    const next = again();
+    assert.equal((await next.search(['charts'], [])).offers.length, 4);
+    assert.equal(trees(), 5, 'nothing is asked twice, also not what is gone');
+    // The skill changed since the list was kept: Milo asks for the list again, and takes what is there now.
+    const files = { 'skills/a/SKILL.md': skillFile('a', 'About a.'), 'skills/a/more.md': 'new words' };
+    const moved = fakeSkills({ charts: [{ name: 'a', source: 'a/skills' }] }, { 'a/skills': files });
+    const later = again(moved.fetch);
+    await later.search(['charts'], []);
+    await later.propose('c', 'a');
+    assert.equal(await readFile(path.join(root, 'proposed', 'c', 'a', 'more.md'), 'utf8'), 'new words');
+    assert.equal(moved.asked.filter((u) => u.includes('api.github.com')).length, 1);
+    // GitHub's limit: said with the time, not asked again until then, and what is known still works.
+    let asked = 0;
+    const reset = Math.ceil(Date.now() / 1000) + 1800;
+    const full = again(async (u: string) => (u.includes('api.github.com') ? (asked++, new Response('', { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) } })) : net.fetch(u)));
+    assert.match((await full.search(['pies'], [])).problem, /^GitHub answers no more questions until \d\d:\d\d$/);
+    assert.equal((await full.search(['charts'], [])).offers.length, 4);
+    assert.equal(asked, 1);
+  } finally {
+    await s.end();
+  }
+});
+
 test('the user’s folders, their home and the project are read, never changed, and can be switched off', async () => {
   const s = await service();
   const folder = path.join(s.base, 'Milo');

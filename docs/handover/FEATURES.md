@@ -208,8 +208,9 @@ nothing, and misses things that are said in other words.
 Guides (`SKILL.md`) for one kind of work. Sources: the project, folders the user adds, their home folder, earlier approved ones, and online
 skills.sh and Skills Directory (with its security grade). In Discuss first the plan proposes at most two for a step and the user approves them. In
 Work mode a button in the message box shows and adds them, at most three for a conversation. Files are compared by hash and never change by themselves.
-Scripts of online skills are left out unless allowed. Milo runs nothing of a skill itself. Quick and Chat mode do not search. Files: `skillService.ts`,
-`chatSkills.ts`, `Skills.tsx`. *Untested:* downloading a real skill inside Milo.
+What GitHub says about a repository is kept for a day in `skills/looked`, because it answers only 60 questions an hour without a sign-in; one that is
+gone is remembered too, and the next skill takes its place. Scripts of online skills are left out unless allowed. Milo runs nothing of a skill itself. Quick and Chat mode do not search. Files: `skillService.ts`,
+`chatSkills.ts`, `Skills.tsx`. *Tested for real* with `skills-real.spec.ts` (opt-in).
 
 ## 11. Free and local models
 

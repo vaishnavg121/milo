@@ -30,6 +30,10 @@ const LEAST_INSTALLS = 100;
 const LEAST_STARS = 50;
 /** From each place for one search: GitHub answers only 60 questions an hour. */
 const EACH = 4;
+/** So many are tried for that: lists still name repositories that are gone. */
+const TRIED = 8;
+/** How long Milo goes by what GitHub last said about a repository. */
+const DAY = 24 * 3600_000;
 /** From the internet Milo takes texts, data and code to read, and nothing that is only a program. */
 const TEXT = /\.(md|mdx|txt|json|jsonc|ya?ml|toml|csv|tsv|html?|css|scss|svg|xml|glsl|frag|vert|sql|graphql|m?[jt]sx?|cjs|cts|vue|svelte|py|sh|bash|ps1|rb|go|rs|lua)$|(^|\/)(license|notice)$/i;
 const REPO = /^[A-Za-z0-9][\w-]{0,38}\/[\w.-]{1,100}$/;
@@ -39,6 +43,12 @@ const HOMES = ['.claude/skills', '.agents/skills', '.codex/skills', '.config/ope
 const results = z.object({ skills: z.array(z.object({ id: z.string().max(400).catch(''), skillId: z.string().max(200).nullish().catch(null), name: z.string().max(200), source: z.string().max(200).catch(''), installs: z.number().nullish().catch(null) }).nullable().catch(null)) });
 const graded = z.object({ skills: z.array(z.object({ name: z.string().max(200), slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,250}$/), repository: z.string().max(200), stars: z.number().nullish().catch(null) }).nullable().catch(null)) });
 const tree = z.object({ tree: z.array(z.object({ path: z.string(), mode: z.string(), type: z.string(), sha: z.string(), size: z.number().optional() })) });
+
+type Files = z.infer<typeof tree>['tree'];
+/** What GitHub said about a repository; `tree` is null when it is gone. */
+type Looked = { at: number; tree: Files | null };
+const GONE = 'its repository is gone';
+const CHANGED = 'changed while Milo read it';
 
 /** Only plain names inside the skill's own folder, also on Windows. */
 const safe = (file: string) =>
@@ -90,8 +100,10 @@ function start(file: string, max: number) {
  */
 export class SkillService {
   private searches = new Map<string, Promise<FoundSkill[]>>();
-  private repos = new Map<string, Promise<z.infer<typeof tree>['tree']>>();
+  private repos = new Map<string, { at: number; tree: Promise<Files> }>();
   private found = new Map<string, FoundSkill>();
+  /** Until then GitHub answers no more questions about repositories. */
+  private shut = 0;
 
   constructor(private repo: Repository, private deps: { root: string; home: string | null; fetch: Fetch }) {}
 
@@ -200,7 +212,12 @@ export class SkillService {
 
   private async get(url: string, max: number, signal: AbortSignal) {
     const response = await this.deps.fetch(url, { signal, redirect: 'error', credentials: 'omit', headers: { Accept: '*/*' } });
-    if (!response.ok) throw Error(response.status === 403 || response.status === 429 ? 'it allows no more requests right now' : `it answered ${response.status}`);
+    if (response.status === 403 || response.status === 429) {
+      const reset = Number(response.headers.get('x-ratelimit-remaining') === '0' && response.headers.get('x-ratelimit-reset')) * 1000;
+      if (url.startsWith(API) && reset > Date.now() && reset < Date.now() + 2 * 3600_000) throw this.closed((this.shut = reset));
+      throw Error('it allows no more requests right now');
+    }
+    if (!response.ok) throw Object.assign(Error(`it answered ${response.status}`), { status: response.status });
     if (Number(response.headers.get('content-length')) > max) throw Error('its answer is too large');
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -210,23 +227,65 @@ export class SkillService {
     }
     return Buffer.concat(chunks);
   }
-  private files(repo: string, signal: AbortSignal) {
-    const known = this.repos.get(repo);
-    if (known) return known;
-    const reading = this.get(`${API}/repos/${repo}/git/trees/HEAD?recursive=1`, MOST.json, signal).then((b) => tree.parse(JSON.parse(b.toString('utf8'))).tree);
-    this.repos.set(repo, reading);
-    reading.catch(() => this.repos.delete(repo));
+  private closed(until: number) {
+    return Object.assign(Error(`GitHub answers no more questions until ${new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`), { shut: true });
+  }
+  /** The files of a repository that belong to skills. Asked once a day, also across restarts. */
+  private files(repo: string, signal: AbortSignal, fresh = false) {
+    const key = repo.toLowerCase();
+    const known = this.repos.get(key);
+    if (!fresh && known && Date.now() - known.at < DAY) return known.tree;
+    const reading = this.readFiles(repo, path.join(this.deps.root, 'looked', `${key.replace('/', '__')}.json`), signal, fresh);
+    this.repos.set(key, { at: Date.now(), tree: reading });
+    reading.catch(() => this.repos.delete(key));
     return reading;
+  }
+  private async readFiles(repo: string, kept: string, signal: AbortSignal, fresh: boolean): Promise<Files> {
+    const before = fresh ? null : ((await readFile(kept, 'utf8').then(JSON.parse).catch(() => null)) as Looked | null);
+    const shut = this.shut > Date.now();
+    // Older knowledge is better than none: each file is compared with it before it is used.
+    if (before && before.at <= Date.now() && (Date.now() - before.at < DAY || (shut && before.tree))) {
+      if (!before.tree) throw Error(GONE);
+      return before.tree;
+    }
+    if (shut) throw this.closed(this.shut);
+    const keep = async (files: Files | null) => {
+      await mkdir(path.dirname(kept), { recursive: true });
+      await writeFile(kept, JSON.stringify({ at: Date.now(), tree: files } satisfies Looked));
+    };
+    try {
+      const all = tree.parse(JSON.parse((await this.get(`${API}/repos/${repo}/git/trees/HEAD?recursive=1`, MOST.json, signal)).toString('utf8'))).tree.filter((e) => e.type === 'blob' && e.mode !== '120000');
+      const dirs = new Set(all.filter((e) => path.posix.basename(e.path) === MAIN).map((e) => path.posix.dirname(e.path)));
+      // A large repository has tens of thousands of files, and only those of its skills matter here.
+      const files = all.filter((e) => {
+        for (let at = path.posix.dirname(e.path); ; at = path.posix.dirname(at)) {
+          if (dirs.has(at)) return at !== '.' || path.posix.basename(e.path) === MAIN;
+          if (at === '.') return false;
+        }
+      });
+      await keep(files).catch(() => {});
+      return files;
+    } catch (e) {
+      if ((e as { status?: number }).status !== 404) throw e;
+      await keep(null).catch(() => {});
+      throw Error(GONE);
+    }
   }
   /** A file exactly as GitHub lists it: one that changed since then is not taken. */
   private async file(repo: string, name: string, sha: string, max: number, signal: AbortSignal) {
     const data = await this.get(`${RAW}/${repo}/HEAD/${name.split('/').map(encodeURIComponent).join('/')}`, max, signal);
-    if (createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex') !== sha) throw Error(`${name} changed while Milo read it`);
+    if (createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex') !== sha) throw Error(`${name} ${CHANGED}`);
     return data;
   }
   private async look(repo: string, name: string, installs: number | null, signal: AbortSignal): Promise<FoundSkill | null> {
+    // What Milo remembers of a repository can be a day old: when a file is not the listed one, it asks again, once.
+    return this.lookAt(await this.files(repo, signal), repo, name, installs, signal).catch(async (e: Error) => {
+      if (!e.message.endsWith(CHANGED)) throw e;
+      return this.lookAt(await this.files(repo, signal, true), repo, name, installs, signal);
+    });
+  }
+  private async lookAt(all: Files, repo: string, name: string, installs: number | null, signal: AbortSignal): Promise<FoundSkill | null> {
     const id = skillId(name);
-    const all = (await this.files(repo, signal)).filter((e) => e.type === 'blob' && e.mode !== '120000');
     const mains = all.filter((e) => path.posix.basename(e.path) === MAIN).map((e) => ({ e, folder: skillId(path.posix.basename(path.posix.dirname(e.path)) === '.' ? repo.split('/')[1] : path.posix.basename(path.posix.dirname(e.path))) }));
     // Some repositories name the folder a little differently from the skill in it.
     const near = [...mains.filter((m) => m.folder === id), ...mains.filter((m) => m.folder !== id && (id.endsWith(m.folder) || m.folder.endsWith(id)))].slice(0, 3);
@@ -260,7 +319,7 @@ export class SkillService {
   /** skills.sh: what people install. */
   private async installed(words: string, signal: AbortSignal) {
     const answer = results.parse(JSON.parse((await this.get(`${DIRECTORY}/api/search?q=${encodeURIComponent(words)}&limit=20`, 2_000_000, signal)).toString('utf8')));
-    const listed = answer.skills.filter((s) => s !== null).map((s) => ({ ...s, source: s.source || s.id.split('/').slice(0, -1).join('/') })).filter((s) => fromGitHub(s.source) && skillId(s.name) && (s.installs ?? 0) >= LEAST_INSTALLS).slice(0, EACH);
+    const listed = answer.skills.filter((s) => s !== null).map((s) => ({ ...s, source: s.source || s.id.split('/').slice(0, -1).join('/') })).filter((s) => fromGitHub(s.source) && skillId(s.name) && (s.installs ?? 0) >= LEAST_INSTALLS).slice(0, TRIED);
     return this.read(listed.map((s) => () => this.look(s.source, s.skillId || s.name, s.installs ?? null, signal)));
   }
   /** Skills Directory: scanned for what could harm. Whatever it grades below B is not offered. */
@@ -268,7 +327,7 @@ export class SkillService {
     const answer = graded.parse(JSON.parse((await this.get(`${GRADED}/api/registry?q=${encodeURIComponent(words)}&limit=20`, 2_000_000, signal)).toString('utf8')));
     const listed = answer.skills.filter((s) => s !== null).filter((s) => fromGitHub(s.repository) && skillId(s.name) && (s.stars ?? 0) >= LEAST_STARS)
       // A collection that has the words everywhere must not fill the whole list.
-      .filter((s, i, all) => all.slice(0, i).filter((x) => x.repository === s.repository).length < 2).slice(0, EACH);
+      .filter((s, i, all) => all.slice(0, i).filter((x) => x.repository === s.repository).length < 2).slice(0, TRIED);
     return this.read(listed.map((s) => async () => {
       const grade = await this.grade(s.slug, signal);
       if (grade && !['A', 'B'].includes(grade)) return null;
@@ -276,9 +335,17 @@ export class SkillService {
       return skill && { ...skill, stars: s.stars ?? null, grade };
     }));
   }
+  /** The first few that can be read: in place of one that is gone or does not fit, the next is tried. */
   private async read(work: (() => Promise<FoundSkill | null>)[]) {
     let failed: Error | null = null;
-    const good = (await Promise.all(work.map((w) => w().catch((e: Error) => ((failed = e), null))))).filter((s) => s !== null);
+    const waiting = [...work];
+    const good = (await Promise.all(Array.from({ length: EACH }, async () => {
+      for (let next = waiting.shift(); next; next = waiting.shift()) {
+        const skill = await next().catch((e: Error) => ((failed = e), null));
+        if (skill) return skill;
+      }
+      return null;
+    }))).filter((s) => s !== null);
     if (!good.length && failed) throw failed;
     return good;
   }
@@ -324,6 +391,17 @@ export class SkillService {
     const s = this.found.get(id);
     if (!s) throw Error('it was not found again');
     const signal = AbortSignal.timeout(SEARCH_MS);
+    return this.download(chatId, s, signal).catch(async (e: Error) => {
+      if (!e.message.endsWith(CHANGED)) throw e;
+      const now = await this.lookAt(await this.files(s.repo, signal, true), s.repo, s.id, s.installs, signal);
+      if (!now) throw e;
+      const again = { ...now, id, stars: s.stars, grade: s.grade };
+      this.found.set(id, again);
+      return this.download(chatId, again, signal);
+    });
+  }
+  private async download(chatId: string, s: FoundSkill, signal: AbortSignal) {
+    const { id } = s;
     let size = 0;
     const wanted = s.entries
       .filter((e) => safe(e.path) && TEXT.test(e.path) && e.size <= MOST.file && e.path !== 'milo.json')
