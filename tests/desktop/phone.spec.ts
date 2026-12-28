@@ -279,6 +279,51 @@ test('The phone is added with the code, chats, approves a change and goes on aft
   }
 });
 
+test('At a limit the phone offers the same choices, and the next agent goes on in the same conversation', async () => {
+  test.setTimeout(90_000);
+  const s = await setup('milo-phone-limit-');
+  const { page, phone, web, fakes, faults } = s;
+  const shot = async (p: Page, name: string) => void (shots && (await p.screenshot({ path: path.join(shots, `${name}.png`) })));
+  s.delay(0);
+  try {
+    await pairUp(page, phone, web.url, async () => {});
+    await phone.getByRole('button', { name: 'Choose agent and model' }).click();
+    const sheet = phone.getByRole('dialog', { name: 'Choose model' });
+    await sheet.getByRole('button', { name: 'Codex', exact: true }).click();
+    await sheet.getByRole('option', { name: /Stub Fast/ }).click();
+    await sheet.getByRole('button', { name: 'Low', exact: true }).click();
+    const box = phone.getByLabel('Message to Codex');
+    const send = phone.getByRole('button', { name: 'Send', exact: true });
+    await box.fill('Please use up the plan');
+    await send.click();
+    const notice = phone.locator('.chat-notice[role=alert]');
+    await expect(notice).toContainText('Codex reached its limit.', { timeout: 20_000 });
+    await expect(notice).toContainText('In Chat, Milo never changes the model by itself.');
+    await shot(phone, 'phone-limit-chat');
+    await phone.getByRole('button', { name: 'Work', exact: true }).click();
+    await phone.getByRole('button', { name: /^Project: / }).click();
+    await phone.getByRole('option', { name: /tip calculator/ }).click();
+    await phone.getByRole('button', { name: /^When a limit is reached:/ }).click();
+    const dialog = phone.getByRole('dialog', { name: 'When a limit is reached' });
+    await dialog.getByRole('radio', { name: /my other agents/ }).check();
+    await dialog.getByRole('checkbox', { name: /Claude Code/ }).check();
+    await dialog.getByRole('checkbox', { name: /Free models/ }).uncheck();
+    await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
+    await shot(phone, 'phone-limit-setting');
+    await dialog.getByRole('button', { name: 'Close dialog' }).click();
+    await box.fill('Build the footer and use up the plan');
+    await send.click();
+    await expect(phone.getByLabel('Message to Claude Code')).toBeVisible({ timeout: 30_000 });
+    await expect(phone.locator('.handoff-event').last()).toContainText('Codex reached its limit. Claude Code goes on');
+    await expect(phone.getByText('Claude stub reply.')).toBeVisible({ timeout: 20_000 });
+    await shot(phone, 'phone-limit-taken-over');
+    expect(fakes.claudeState().log.filter((l) => l.startsWith('prompt:'))).toHaveLength(1);
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
 test('From another network: Milo mode is started, discussed, approved, paused and finished on the phone', async () => {
   test.skip(!existsSync(path.resolve('relay/node_modules')), 'Install the relay’s packages first: pnpm install --dir relay');
   test.setTimeout(120_000);

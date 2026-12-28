@@ -79,6 +79,8 @@ export type AgentModel = {
   local?: boolean;
   /** Why it costs nothing: it runs here, its price is 0, or the user's key is on the free plan. */
   free?: import('./freeSources').FreeKind | null;
+  /** Its service is at its limit until then. */
+  rests?: string | null;
 };
 export type AgentCatalogue = {
   providers: AgentProviderInfo[];
@@ -130,6 +132,8 @@ export type AgentSession = {
   lastEventId: string | null;
   /** Main-process time of the last OpenCode event for this session (not saved). */
   lastEventAt?: number | null;
+  /** When the model last sent a piece of its thinking, its answer or a tool call. A request that is only repeated does not count (not saved). */
+  lastWordAt?: number | null;
   /** When Stop was requested (not saved). */
   stopRequestedAt?: number | null;
   usage: {

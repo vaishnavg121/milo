@@ -41,6 +41,15 @@ export async function detectOpenCode(
   }
   return { installed: false, version: '', compatible: false };
 }
+/** Adds services to the settings that OpenCode gets from its environment. What the user has there stays, and wins. */
+export function withProviders(own: string | undefined, providers: Record<string, object>): string {
+  if (!own?.trim()) return JSON.stringify({ providers });
+  try {
+    const config = JSON.parse(own);
+    if (config && typeof config === 'object' && !Array.isArray(config)) return JSON.stringify({ ...config, providers: { ...providers, ...config.providers } });
+  } catch {}
+  return own;
+}
 export class OpenCodeConnection {
   installation: OpenCodeInstallation = { installed: false, version: '', compatible: false };
   /**
@@ -62,6 +71,8 @@ export class OpenCodeConnection {
       env?: NodeJS.ProcessEnv;
       /** Why this version may not run, or an empty string. */
       blocked?: (installation: OpenCodeInstallation) => Promise<string>;
+      /** Services that OpenCode does not know by itself, as they are now. */
+      providers?: () => Record<string, object> | null;
     } = {},
   ) {}
   get connected() {
@@ -129,6 +140,8 @@ export class OpenCodeConnection {
       OPENCODE_CLIENT: 'Milo',
       ...this.options.env,
     };
+    const providers = this.options.providers?.();
+    if (providers) env.OPENCODE_CONFIG_CONTENT = withProviders(env.OPENCODE_CONFIG_CONTENT, providers);
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.MILO_TEST_DATA;
     for (const key of Object.keys(env)) if (/JEV/i.test(key)) delete env[key];

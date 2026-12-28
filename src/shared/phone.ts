@@ -96,7 +96,7 @@ export type PhoneAgent = {
   model: string | null;
   modelName: string;
   effort: string | null;
-  models: { id: string; name: string; efforts: string[]; group?: string; isDefault?: boolean }[];
+  models: { id: string; name: string; efforts: string[]; group?: string; isDefault?: boolean; /** Costs nothing: what it is good at, who may see it, and until when its service is at its limit. */ free?: { good: string; privacy: string; limits: string; rests: string | null } }[];
   /** The answer while it is being written. Empty where it already stands in the messages. */
   text: string;
   activity: CliActivity[];

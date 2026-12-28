@@ -440,6 +440,18 @@ export class AutoService {
     const key = this.choicesKey(chatId);
     return key ? this.repo.setting<AutoChoices | null>(key, null) : null;
   }
+  /** Whether free services that may learn from it get this conversation's project. Null: it has none. */
+  shares(chatId: string): boolean | null {
+    const run = this.run(chatId);
+    return run ? Boolean(run.options.share) : this.choicesKey(chatId) ? Boolean(this.choices(chatId)?.share) : null;
+  }
+  /** The same choice as in Milo mode, made in Work. */
+  allowShare(chatId: string, share: boolean) {
+    if (this.run(chatId)) return void this.choose(chatId, { share });
+    const key = this.choicesKey(chatId);
+    if (!key) throw Error('Choose a project first.');
+    this.repo.saveSetting(key, { team: 'helped', picker: this.deps.picker?.usual() ?? 'jev', ...this.choices(chatId), share } satisfies AutoChoices);
+  }
   private keepChoices(run: AutoRun) {
     const key = this.choicesKey(run.chatId);
     if (key) this.repo.saveSetting(key, { team: teamOf(run.options), share: Boolean(run.options.share), picker: run.options.picker ?? this.deps.picker?.usual() ?? 'jev' } satisfies AutoChoices);
@@ -1804,6 +1816,7 @@ export class AutoService {
             if (signal.aborted) return;
             // The limit of its service says nothing about the model: it is tested another time.
             if (d.limited) return void this.log(run, `${d.name} is not tested now: its free limit is used up.`);
+            if (!d.text && isBusy(d.error)) return void this.log(run, `${d.name} is not tested now: its service has too much to do.`);
             const test = !d.text && !(await readdir(d.folder).catch(() => [])).length ? noAnswer(d.error.slice(0, 160)) : await judge(d.folder, d.text, d.seconds, { look, env, signal });
             // What it did explains the points better than its own words.
             if (d.error && d.text && test.points < GOOD_POINTS) test.note = `${test.note}. ${d.error}`.slice(0, 400);
@@ -1884,7 +1897,7 @@ export class AutoService {
     const env = runtimeEnvironment('codex', { route: 'subscription' });
     await this.deps.cli.tryout!(folder, HARD_TRYOUT, due, signal, (d) => {
       line = line.then(async () => {
-        if (signal.aborted || d.limited) return;
+        if (signal.aborted || d.limited || (!d.text && isBusy(d.error))) return;
         const test = await judgeHard(d.folder, d.text, d.seconds, { env, signal });
         if (signal.aborted) return;
         this.scores.hardTested(d.model, test);
@@ -2412,7 +2425,7 @@ export class AutoService {
     const resets = [...agents.map((a) => a.until), ...tight].filter((u): u is string => Boolean(u)).sort();
     // A small model on this computer goes on while the others rest, with what it can handle.
     if (small.length && (judging || !resets.length)) return small;
-    if (resets.length && run.options.free) throw new Wait(`Every free service that this project may use is at its limit. Your work is saved, and Milo goes on by itself ${clock(resets[0])}.`, resets[0]);
+    if (resets.length && run.options.free) throw new Wait(`Every free service that this project may use is at its limit or does not answer now. Your work is saved, and Milo goes on by itself ${clock(resets[0])}.`, resets[0]);
     if (resets.length && !step && run.options.openCode && agents.some((a) => a.runtime !== 'opencode' && a.until)) throw new Wait(`Codex and Claude have no room in their plans now, and planning and the final look wait for them. Milo goes on by itself ${clock(resets[0])}. You can also let a free model lead meanwhile.`, resets[0]);
     if (resets.length) throw new Wait(`No agent is free right now: each one has reached a limit, is busy or could not start. Milo goes on by itself ${clock(resets[0])}.${agents.some((a) => a.until && a.accounts.filter((x) => x.signedIn).length > 1) ? ' You can also choose another account yourself.' : ''}`, resets[0]);
     if (shared && !run.options.share) throw new NoAgent('The free models you connected belong to services that may learn from what they are given, and this project is private. Allow them for this project, or connect a private one: Settings > AI & Agents > Free models shows which ones are.');

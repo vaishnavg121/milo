@@ -2365,6 +2365,11 @@ export class CliRuntimeService {
   }
 
   /** The unfinished reply in this conversation, for its Side Chat, Team cards and Milo mode. */
+  /** Why the last turn failed, and which sign-in this conversation uses. */
+  last(runtime: CliRuntimeId, chatId: string) {
+    const { issue, route } = this.run(runtime, chatId).state;
+    return { issue, route };
+  }
   live(chatId: string) {
     const run = this.liveRun(chatId);
     if (!run) return null;

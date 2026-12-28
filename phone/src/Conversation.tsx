@@ -15,6 +15,7 @@ import { AutoPanel, useAuto } from '../../src/renderer/src/components/AutoPanel'
 import { AutoTextarea } from '../../src/renderer/src/components/AutoTextarea';
 import { ComposerAction, ComposerStatus, HistoryFrame } from '../../src/renderer/src/components/ConversationFrame';
 import { ConversationMessages } from '../../src/renderer/src/components/ConversationMessage';
+import { LimitControl, LimitNotice } from '../../src/renderer/src/components/LimitControl';
 import { MoreMenu } from '../../src/renderer/src/components/MoreMenu';
 import { NextMessages, useNextMessages } from '../../src/renderer/src/components/NextMessages';
 import { ProjectChip, PROJECT_CHANGED } from '../../src/renderer/src/components/ProjectPicker';
@@ -171,7 +172,7 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState<'all' | 'free' | null>(null);
   /** Sent, and not yet back from the computer. */
   const [sent, setSent] = useState<{ text: string; after: number } | null>(null);
   useEffect(() => {
@@ -264,6 +265,7 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
             await ask('phone.approve', { chatId: id, approvalId: a.id, decision });
           })} />
         ))}
+        <LimitNotice chatId={id} work={mode === 'work'} live={agent.live} beat={`${agent.live}/${agent.error}/${chat.messages.length}`} pick={() => setChoosing('free')} />
         {agent.error && !chat.messages.at(-1)?.content.includes(agent.error) && <p className="history-error" role="alert">{agent.error}</p>}
       </HistoryFrame>
       <form
@@ -283,12 +285,13 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
         <div className="composer-bottom">
           <AttachmentTray slot={slot} chatId={id} onChange={setFiles} disabled={busy || away} />
           <div className="session-toolbar">
-            <button type="button" className="model-chip" aria-label="Choose agent and model" aria-haspopup="dialog" disabled={busy || away} onClick={() => setChoosing(true)}>
+            <button type="button" className="model-chip" aria-label="Choose agent and model" aria-haspopup="dialog" disabled={busy || away} onClick={() => setChoosing('all')}>
               <AgentLogo runtime={agent.runtime} model={agent.model || agent.modelName} size={22} />
               <span className="model-choice-label">{agent.modelName || 'Choose model'}</span>
               {agent.effort && <small>{shortEffort(agent.effort)}</small>}
             </button>
           </div>
+          <LimitControl chatId={id} work={mode === 'work'} disabled={busy || away} />
           <ComposerAction compact live={agent.live} stopping={agent.stopping} stopDisabled={busy || away} onStop={stop} disabled={busy || away || !text.trim() || !agent.ready} next={!busy && !away && Boolean(text.trim())} />
         </div>
         {away || error || agent.reason || (agent.contextPercent == null && !agent.limits?.length) ? (
@@ -300,7 +303,7 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
           </div>
         )}
       </form>
-      {choosing && <AgentSheet chatId={id} agent={agent} talked={chat.messages.length > 0} close={() => setChoosing(false)} />}
+      {choosing && <AgentSheet free={choosing === 'free'} chatId={id} agent={agent} talked={chat.messages.length > 0} close={() => setChoosing(null)} />}
     </div>
   );
 }

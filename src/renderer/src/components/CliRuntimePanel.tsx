@@ -38,6 +38,8 @@ import { HomeWidgets } from './HomeWidgets';
 import { useReportWork } from '../work';
 import { AgentLogo } from './AgentLogo';
 import { Button } from './ui';
+import { LimitControl, LimitNotice, PICK_FREE, pickFree } from './LimitControl';
+import { atLimit } from '../../../shared/workLimits';
 import { ChatNotice, OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
 import { NextMessages, useNextMessages } from './NextMessages';
 import { ComposerAction, ComposerStatus, HistoryFrame } from './ConversationFrame';
@@ -117,6 +119,21 @@ function CliPicker({
   const [handoff, setHandoff] = useState<CodingRuntime | null>(null);
   /** Another agent whose models are shown; the conversation stays with its own until one is picked. */
   const [peek, setPeek] = useState<CodingRuntime | null>(null);
+  /** After a limit the free models are shown, and the user chooses. */
+  const [free, setFree] = useState(false);
+  useEffect(() => {
+    const show = (e: Event) => {
+      if ((e as CustomEvent<{ chatId: string }>).detail?.chatId !== control.chatId) return;
+      setQuery('');
+      setNotice('');
+      setHandoff(null);
+      setPeek('opencode');
+      setFree(true);
+      setOpen(true);
+    };
+    window.addEventListener(PICK_FREE, show);
+    return () => window.removeEventListener(PICK_FREE, show);
+  }, [control.chatId]);
   /** The model picked for the agent that takes over after the handoff is approved. */
   const picked = useRef<OtherChoice | null>(null);
   const [others, setOthers] = useState<OtherModel[]>([]);
@@ -285,6 +302,7 @@ function CliPicker({
           setNotice('');
           setHandoff(null);
           setPeek(null);
+          setFree(false);
           setOpen((v) => !v);
         }}
       >
@@ -298,7 +316,7 @@ function CliPicker({
         >
           <div className="quick-picker" ref={picker}>
                 <RuntimeSwitch current={peek || runtime} disabled={live} unavailable={control.unavailable} onSelect={(id) => { setHandoff(null); setNotice(''); setPeek(id === runtime ? null : id); }} />
-                {peek && !handoff && <OtherAgent runtime={peek} chatId={control.chatId} disabled={live || working} use={(model) => void switchTo(peek, model)} />}
+                {peek && !handoff && <OtherAgent key={`${peek}${free}`} freeFirst={free && peek === 'opencode'} runtime={peek} chatId={control.chatId} disabled={live || working} use={(model) => void switchTo(peek, model)} />}
                 {!handoff && !peek && (
                   <div className="account-box">
                     <AccountFooter runtime={runtime} route={state?.route || 'subscription'} manage={() => { setOpen(false); onConnect(); }} />
@@ -764,7 +782,9 @@ export function CliRuntimePanel({
             </div>
           </section>
         ))}
-        {state?.issue && !live && (
+        <LimitNotice chatId={control.chatId} work={(interfaceMode || state?.mode) === 'work'} live={live} beat={`${state?.turn}/${state?.issue?.message || ''}`} pick={() => pickFree(control.chatId)}
+          said={state?.issue && !archivedMessages.at(-1)?.content.includes(state.issue.message) ? state.issue.message : undefined} />
+        {state?.issue && !live && !atLimit(state.issue) && (
           <ChatNotice tone="error" title={`${state.issue.title}.`} role="alert">
             {/* The same words end the failed message above; here are the ways to go on. */}
             {!archivedMessages.at(-1)?.content.includes(state.issue.message) && <p>{state.issue.message}</p>}
@@ -805,6 +825,7 @@ export function CliRuntimePanel({
             }}
           />
           <PluginControl chatId={control.chatId} runtime={runtime} disabled={busy} />
+          <LimitControl chatId={control.chatId} work={(interfaceMode || state?.mode) === 'work'} disabled={busy} />
           <SkillControl chatId={control.chatId} draft={text} work={(interfaceMode || state?.mode) === 'work'} disabled={busy} />
           <AttachmentTray slot={fileSlot} chatId={control.chatId} onChange={setAttachmentIds} disabled={busy} />
           <ContextChip usage={usage} />

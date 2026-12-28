@@ -157,6 +157,11 @@ if (args[0] === '--version') {
           for (let i = 0; i < 60 && !turn.interrupted; i++) await new Promise((r) => setTimeout(r, 100));
           return note('turn/completed', { turn: { id: turnId, items: [], status: 'interrupted' } });
         }
+        // Test mode: its plan is used up in the middle of the work.
+        if (/use up the plan/i.test(text)) {
+          await say(['I started with ', 'the page.']);
+          return note('turn/completed', { turn: { id: turnId, items: [], status: 'failed', error: { message: 'You have reached your usage limit.', codexErrorInfo: 'usageLimitExceeded' } } });
+        }
         if (/task fail/i.test(text)) {
           note('turn/plan/updated', { plan: [
             { step: 'Inspect code', status: 'completed' },

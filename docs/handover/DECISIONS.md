@@ -49,7 +49,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   result. High-level ordinary models are the normal choice for hard work.
 - Free models are to be put to good use. All of OpenCode's free models stay available. More free and local sources are welcome.
 - In Chat, free models are only offered: the user chooses. In Work, switching to free models when a limit is reached is to be an
-  option. Milo mode makes full use of them (2026-12-28). Chat and Work come with the next version.
+  option. Milo mode makes full use of them (2026-12-28). Built in a.31 (Milo mode) and a.32 (Chat and Work).
 - Models get a small test, scores, and are chosen from the scores.
 - Handoffs should cost little: a notebook that the next agent reads, instead of the whole old chat.
 
@@ -120,6 +120,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Milo mode | With a saved Jev key, Jev picks the agents of new projects until the user chooses Milo in Settings. Each project keeps its own choice (a.31) |
 | Milo mode | A new project is private: free services that may learn from it are off until the user allows them. The next project in the same folder keeps the choices. A free model leads in place of used-up plans only when the user allows it |
 | Chat and Work | up to 4 agents called with @; "@Codex-2" for a second one; no freely overlapping windows |
+| Free services | Mistral is left out, although the plan named it: its own page on usage limits says that the free mode has no use through a key. Agnes and FreeAI start switched off |
+| Work at a limit | Starts with "Stop and ask me"; at most four takeovers for one message; an hour until Milo offers to go back when the service names no time; free models only in the folder that is open in the tools |
 | Skills | a yes for each new skill, at least 100 installs or 50 stars, grade B or better, 2 per step, 3 per conversation, online scripts off, no search in Quick or Chat |
 | Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user; pinned lines at most 8,000 characters for a project and 4,000 in the main notebook; deleting a conversation keeps its memory lines unless the box is ticked |
 | GitHub | uses Git's own sign-in or a token; new repositories private; files that look private stop a push |

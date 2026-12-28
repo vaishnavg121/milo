@@ -1,9 +1,10 @@
 // Settings > AI & Agents > Free models: local programs, online services, and the user's word on a free plan.
 // Ollama and OpenCode are stand-ins; no request leaves this computer.
 import { expect, test } from '@playwright/test';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Repository } from '../../src/main/database';
 import { closeMilo, launch } from './helpers';
 import { fakeOllama } from '../support/fakeOllama';
 import { stubOpenCode } from '../support/openCodeStub';
@@ -17,7 +18,16 @@ test('free models: what runs here, what is online, and a paid-for key is never t
   await mkdir(project);
   const ollama = await fakeOllama([{ id: 'qwen3.5:9b' }, { id: 'old:7b', tools: false }], { context: 4096 });
   await fetch(`${ollama.origin}/v1/chat/completions`, { method: 'POST', body: JSON.stringify({ model: 'qwen3.5:9b', messages: [] }) }).then((r) => r.text());
+  // Two free models from before: one is not in the public list any more, one costs money now.
+  await mkdir(path.join(root, 'data'));
+  const repo = new Repository(path.join(root, 'data', 'milo.sqlite3'));
+  repo.saveSetting('free.known', { 'nvidia/old': { name: 'Old One', free: 'price' }, 'zai/dear': { name: 'Dear One', free: 'price' }, 'nvidia/same': { name: 'Same', free: 'price' } });
+  repo.close();
+  const list = path.join(root, 'models.json');
+  await writeFile(list, JSON.stringify({ nvidia: { id: 'nvidia', name: 'NVIDIA', models: { same: { id: 'same', name: 'Same', cost: { input: 0, output: 0 } } } }, zai: { id: 'zai', name: 'Z.ai', models: { dear: { id: 'dear', name: 'Dear One', cost: { input: 1, output: 2 } } } } }));
+  process.env.MILO_TEST_MODELS = list;
   const app = await launch(path.join(root, 'data'));
+  delete process.env.MILO_TEST_MODELS;
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow, shell }, origin) => {
@@ -74,7 +84,7 @@ test('free models: what runs here, what is online, and a paid-for key is never t
     await part.getByLabel('NVIDIA API key').fill('synthetic-key');
     await part.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(part.getByRole('button', { name: 'Change key for NVIDIA' })).toBeVisible();
-    await expect(part.getByRole('switch')).toHaveCount(1);
+    await expect(part.getByRole('switch', { name: /key is on the free plan/ })).toHaveCount(1);
     await part.locator('.free-source', { hasText: 'Groq' }).getByRole('button', { name: 'Get a key' }).click();
     expect(await app.evaluate(() => (globalThis as any).opened)).toEqual(['https://console.groq.com/keys']);
     if (shots) await part.screenshot({ path: path.join(shots, 'free-models-connected.png') });
@@ -83,9 +93,65 @@ test('free models: what runs here, what is online, and a paid-for key is never t
     await plan.click();
     await expect(plan).not.toBeChecked();
     expect(await saved()).toEqual([]);
+
+    // A service that is switched off shows no key and counts as nothing. New services start that way.
+    const services = () => page.evaluate(async () => (await (window as any).milo.invoke('free.view', {})).value.on);
+    await expect(part.getByRole('switch', { name: 'Use Agnes' })).not.toBeChecked();
+    await expect(part.getByRole('switch', { name: 'Use FreeAI' })).not.toBeChecked();
+    expect(await services()).toContain('nvidia');
+    await part.getByRole('switch', { name: 'Use NVIDIA' }).click();
+    await expect(part.getByRole('switch', { name: 'Use NVIDIA' })).not.toBeChecked();
+    await expect(part.getByRole('button', { name: 'Change key for NVIDIA' })).toHaveCount(0);
+    expect(await services()).not.toContain('nvidia');
+    await part.getByRole('switch', { name: 'Use NVIDIA' }).click();
+    await expect(part.getByRole('button', { name: 'Change key for NVIDIA' })).toBeVisible();
+
+    // The public list says which free models are gone or cost money now. It is told until it was read.
+    await part.getByRole('button', { name: 'Are they still free?' }).click();
+    const news = part.locator('.free-news');
+    await expect(news).toContainText('Old One from NVIDIA does not exist any more.');
+    await expect(news).toContainText('Dear One from Z.ai costs money now, so Milo does not use it as a free model.');
+    await expect(news.getByRole('listitem')).toHaveCount(2);
+    if (shots) await page.screenshot({ path: path.join(shots, 'free-models-news.png') });
+    await news.getByRole('button', { name: 'OK' }).click();
+    await expect(news).toHaveCount(0);
   } finally {
     await closeMilo(app);
     await ollama.close();
+    await rm(root, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test('Chat lists the free models by service, with what each is good at, who sees it and when a limit ends', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-free-list-'));
+  const project = path.join(root, 'planner');
+  await mkdir(project);
+  const app = await launch(path.join(root, 'data'));
+  try {
+    const page = await app.firstWindow();
+    await stubOpenCode(app, project, { installed: true, phase: 'ready' });
+    await app.evaluate(() => {
+      (globalThis as any).oc.free = [
+        ['opencode', 'deepseek-v4.1-flash-free', null],
+        ['nvidia', 'moonshotai/kimi-k3.1-pro', new Date(Date.now() + 3_600_000).toISOString()],
+        ['nvidia', 'someone/new', null],
+      ];
+    });
+    await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
+    await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose model' });
+    await picker.getByRole('group', { name: 'Model list' }).getByRole('button', { name: 'Free', exact: true }).click();
+    const zen = picker.getByRole('group', { name: 'OpenCode Zen' });
+    const nvidia = picker.getByRole('group', { name: 'NVIDIA' });
+    await expect(zen.getByRole('option')).toHaveCount(1);
+    await expect(zen).toContainText('Good at:');
+    await expect(nvidia.getByRole('option')).toHaveCount(2);
+    await expect(nvidia).toContainText('Its free limit is used up until');
+    await expect(nvidia).toContainText('May learn');
+    await expect(nvidia).toContainText('Not on Milo’s list of the best yet.');
+    if (shots) await page.screenshot({ path: path.join(shots, 'free-list.png') });
+  } finally {
+    await closeMilo(app);
     await rm(root, { recursive: true, force: true }).catch(() => {});
   }
 });

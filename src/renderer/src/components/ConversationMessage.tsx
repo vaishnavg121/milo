@@ -13,6 +13,7 @@ import type { AgentTool } from '../../../shared/agent';
 import { fullDate, request, useMilo } from '../state';
 import { splitNotice } from '../../../shared/notices';
 import { ChatNotice } from './ChatNotice';
+import { isGoOn } from '../../../shared/workLimits';
 const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
 /** "Switched from Codex to Claude Code": one quiet line, details on request. */
 function HandoffEvent({ message }: { message: Message }) {
@@ -28,6 +29,13 @@ function HandoffEvent({ message }: { message: Message }) {
         <ChatNotice tone="project" title={detail?.to ? `Project changed to ${message.content.slice(9).split('. The agent')[0]}` : 'No project from here on'}>
           {message.content.replace(/^Project: .*?\. (?=The agent)/, '')}
         </ChatNotice>
+      </div>
+    );
+  // The same agent with another model: nothing had to be handed over.
+  if (detail?.kind === 'limit')
+    return (
+      <div className="handoff-event is-plain" id={`message-${message.id}`}>
+        <span className="handoff-line"><ArrowLeftRight size={14} aria-hidden="true" /><strong>{message.content}</strong></span>
       </div>
     );
   const included = detail?.included || {};
@@ -108,6 +116,8 @@ export function ConversationMessages({ messages, working = false }: { messages: 
 
 export function ConversationMessage({ message, reply }: { message: Message; reply?: ReplySteps | null }) {
   if (message.role === 'system' && message.agentId === 'milo:handoff') return <HandoffEvent message={message} />;
+  if (message.role === 'user' && isGoOn(message.content))
+    return <p className="milo-go-on" id={`message-${message.id}`} title={message.content}>Milo asked the next agent to go on from here.</p>;
   const agent = message.role === 'assistant',
     connected = Boolean(message.agentId);
   // Messages from CLI runtimes carry the runtime id as their agent.

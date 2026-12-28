@@ -73,11 +73,11 @@ Useful for most work, but it is not proof for Windows.
 - A model that Milo does not know counts as free in a test only when its name ends in `-free`, and works only in a project with `share: true`.
 - Never export `GIT_AUTHOR_*` in the shell that runs unit tests: two Git tests then fail.
 - Real programs without accounts: install the CLIs with npm and set `MILO_CODEX_BIN`, `MILO_CLAUDE_BIN`, `MILO_OPENCODE_BIN`. Then
-  `contextWire`, `openCodeTools`, `openCodeTaskList`, `autoWire`, `autoOpenCode`, `autoLimits`, `autoTryout` and `agentVersions` in `tests/live` run them against a
+  `contextWire`, `openCodeTools`, `openCodeTaskList`, `autoWire`, `autoOpenCode`, `autoLimits`, `autoThinking`, `workLimits`, `autoTryout` and `agentVersions` in `tests/live` run them against a
   stand-in AI service on this computer and cost nothing. On the owner's PC the program of OpenCode's npm package is
   `node_modules\@opencode\cli\bin\opencode.exe` in npm's global folder; a neighbour named `.opencode-ai-…` is a broken leftover.
 - Real Milo mode run (owner's yes needed): `tests/live/autoMode.test.ts` with `MILO_LIVE_AUTO=1`, `MILO_LIVE_AUTO_CASES`
-  (`tools-free`, `tools-plans`, `semester`, `semester-free`), `MILO_LIVE_AUTO_MINUTES` and `MILO_LIVE_AUTO_BUDGET`.
+  (`tools-free`, `tools-plans`, `semester`, `semester-free`), `MILO_LIVE_AUTO_MINUTES` and `MILO_LIVE_AUTO_BUDGET`. `MILO_LIVE_AUTO_SHARE=1` lets services take part that may learn from the made-up project.
 - Voice with the real model: `MILO_VOICE_MODEL` (its folder) and `MILO_VOICE_SOUND` (a 48 kHz WAV file).
 
 On a phone in Milo mode use Team to open the live cards, close the panel to pause the project, and use Controls for models. The phone journey holds the first simulated step for the duration of those checks.

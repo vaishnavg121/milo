@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { AgentModel } from '../shared/agent';
 import type { AutoRuntime } from '../shared/auto';
 import type { TeamRuntime } from '../shared/team';
-import { FREE_PLANS, freeKind, LEAST_CONTEXT, ONLINE_SOURCES, roomOf, type LocalState } from '../shared/freeSources';
+import { FREE_ON, FREE_PLANS, freeKind, type FreeOn, LEAST_CONTEXT, ONLINE_SOURCES, roomOf, type LocalState } from '../shared/freeSources';
 import type { ConnectionIssue } from '../shared/connections';
 import type { CliModel, CliRoute } from '../shared/runtimes';
 import type { Repository } from './database';
@@ -40,6 +40,10 @@ export function circles(tools: { name?: string; target?: string; status?: string
   };
   return kinds(4) === 1 || kinds(8) <= 2;
 }
+/** Told once before another model takes over: the next one would have to start again. */
+const NO_CIRCLES = 'You repeated the same action several times, and its result does not change. Do not do it again. Go on with the task without it. When you know enough, or nothing else is left to do, write your complete answer now, in the form that was asked for, without using a tool.';
+/** A model that thinks is at work, but not for ever: after this long without a word or an action, its thinking does not count any more. */
+const THINK_MS = 10 * 60_000;
 /** The primary agent holds up everybody, and another model can take over at once. */
 const QUIET_LEAD_MS = 3 * 60_000;
 /** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
@@ -98,10 +102,10 @@ const id = (m: { providerId: string; id: string }) => `${m.providerId}/${m.id}`;
  * list, or because they run on this computer, or because the user said that the service's key is on its free plan.
  * OpenCode also lists free models of its own service to everyone: they count only once the user connected it.
  */
-export function freeModels(models: AgentModel[], plans: string[] = [], allow: Allow = () => true): AgentModel[] {
+export function freeModels(models: AgentModel[], plans: string[] = [], allow: Allow = () => true, on: FreeOn = {}): AgentModel[] {
   // The copy that Milo set up to read more stands for its original.
   const copied = new Set(models.flatMap((m) => (m.local && roomOf(m.id)) || []));
-  const free = (m: AgentModel) => freeKind(m, plans) && !(m.local && copied.has(m.id));
+  const free = (m: AgentModel) => freeKind(m, plans, on) && !(m.local && copied.has(m.id));
   // Free plans count requests for the whole service, so only its first few models are tried.
   const left = new Map<string, number>(ONLINE_SOURCES.map((s) => [s.id, s.most]));
   let local = MOST_LOCAL;
@@ -146,13 +150,15 @@ export class AutoOpenCode {
       connection?: () => OpenCodeConnection;
       leases?: ExecutionLeases;
       local?: () => Promise<LocalState[]>;
+      /** Tests do not wait for minutes. */
+      waits?: { quiet: number; silent: number; lead: number; think: number };
     },
   ) {
     this.rests = new FreeRests(repo);
   }
 
   private free(models: AgentModel[], allow?: Allow) {
-    return freeModels(models, this.repo.setting<string[]>(FREE_PLANS, []), allow);
+    return freeModels(models, this.repo.setting<string[]>(FREE_PLANS, []), allow, this.repo.setting<FreeOn>(FREE_ON, {}));
   }
   /** The service of this model refused. Returns whether that was because of a limit. */
   private refused(model: string, message: string) {
@@ -408,11 +414,22 @@ export class AutoOpenCode {
       let changed = Date.now();
       let lost = 0;
       let told = false;
+      /** Actions up to here were talked about already. */
+      let circled = 0;
       let got = 0;
       const old = new Set(session().activity.map((a) => a.id));
       const cuts = new Set<string>();
       const refusals = new Set<string>();
       const provider = chosen?.providerId || '';
+      /** Stops what it does now and tells it something in the same conversation. */
+      const again = async (words: string) => {
+        await agent.stop(id, session().selected!.id).catch(() => {});
+        for (const end = Date.now() + 15_000; Date.now() < end && ['running', 'permission', 'stopping'].includes(session().selected?.state || ''); ) {
+          await new Promise((r) => setTimeout(r, 300));
+          await agent.reconcile(true);
+        }
+        return !running.stopped && agent.prompt(id, session().selected!.id, words);
+      };
       for (;;) {
         await new Promise((r) => setTimeout(r, 400));
         // This also answers the requests that wait for an approval.
@@ -439,7 +456,13 @@ export class AutoOpenCode {
         // Cut off inside a tool call, it comes back to the model as a tool that failed.
         const tools = fresh.flatMap((m) => (m.toolEvents as { id: string; name?: string; target?: string; status?: string; detail?: string }[]).map((t) => ({ ...t, id: `${m.id}/${t.id}` })));
         for (const t of tools) if (t.status === 'error' && !old.has(t.id) && /\bended without finish_reason/i.test(t.detail || '')) cuts.add(t.id);
-        if (circles(tools) && !running.stopped) {
+        if (circles(tools.slice(circled)) && !running.stopped) {
+          if (!circled && (await again(NO_CIRCLES))) {
+            circled = tools.length;
+            changed = Date.now();
+            continue;
+          }
+          if (running.stopped) return this.result(session(), before, running.stopped);
           await agent.stop(id, s.selected!.id).catch(() => {});
           return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('It only repeated the same action.') };
         }
@@ -452,14 +475,10 @@ export class AutoOpenCode {
           refusals.clear();
         }
         if (cuts.size >= CUTS && !running.stopped) {
-          await agent.stop(id, s.selected!.id).catch(() => {});
-          for (const end = Date.now() + 15_000; Date.now() < end && ['running', 'permission', 'stopping'].includes(session().selected?.state || ''); ) {
-            await new Promise((r) => setTimeout(r, 300));
-            await agent.reconcile(true);
-          }
+          const goes = !told && (await again(SHORTER));
           if (running.stopped) return this.result(session(), before, running.stopped);
-          const again = !told && (await agent.prompt(id, session().selected!.id, SHORTER));
-          if (!again) return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('Its answers were cut off again and again.') };
+          if (!goes) await agent.stop(id, s.selected!.id).catch(() => {});
+          if (!goes) return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('Its answers were cut off again and again.') };
           told = true;
           for (const c of [...cuts, ...session().activity.map((a) => a.id)]) old.add(c);
           cuts.clear();
@@ -472,10 +491,14 @@ export class AutoOpenCode {
         if (now !== seen) {
           seen = now;
           changed = Date.now();
-        } else if (
-          Date.now() - changed > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? QUIET_MS : local ? LOCAL_SILENT_MS : SILENT_MS) ||
-          // A model that thinks sends events all the time; without any it is gone.
-          (answered && !local && this.deps.unattended(chatId)?.readOnly && Date.now() - Math.max(changed, s.selected?.lastEventAt || 0) > QUIET_LEAD_MS)
+        }
+        // Its thinking and a long file on their way show that it is at work, also when nothing of it can be seen yet.
+        const waits = this.deps.waits || { quiet: QUIET_MS, silent: SILENT_MS, lead: QUIET_LEAD_MS, think: THINK_MS };
+        const most = changed + waits.think;
+        const alive = Math.max(changed, Math.min(s.selected?.lastWordAt || 0, most));
+        if (
+          Date.now() - alive > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? waits.quiet : local ? LOCAL_SILENT_MS : waits.silent) ||
+          (answered && !local && this.deps.unattended(chatId)?.readOnly && Date.now() - Math.max(alive, Math.min(s.selected?.lastEventAt || 0, most)) > waits.lead)
         ) {
           await agent.stop(id, s.selected!.id).catch(() => {});
           return { ...this.result(session(), before, ''), outcome: 'error', issue: unusable('OpenCode’s model did not answer any more.') };

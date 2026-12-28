@@ -14,9 +14,9 @@ export function shortEffort(value: string) {
 type Model = PhoneAgent['models'][number];
 
 /** Each page is a draft. The last tap applies the choice, including any handoff. */
-export function AgentSheet({ chatId, agent, talked, close }: { chatId: string; agent: PhoneAgent; talked: boolean; close: () => void }) {
+export function AgentSheet({ chatId, agent, talked, close, free = false }: { /** Opens with the free models. */ free?: boolean; chatId: string; agent: PhoneAgent; talked: boolean; close: () => void }) {
   const { value: agents, error: listError } = useWatch('phone.agents', undefined);
-  const [runtime, setRuntime] = useState<CodingRuntime | null>(null);
+  const [runtime, setRuntime] = useState<CodingRuntime | null>(free ? 'opencode' : null);
   const [picked, setPicked] = useState<Model | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -68,7 +68,7 @@ export function AgentSheet({ chatId, agent, talked, close }: { chatId: string; a
                 ))}
               </div>
             ) : (
-              <Models chatId={chatId} runtime={runtime} disabled={busy || agent.live} current={other ? null : agent.model}
+              <Models freeFirst={free} chatId={chatId} runtime={runtime} disabled={busy || agent.live} current={other ? null : agent.model}
                 pick={(model) => model.efforts.length ? setPicked(model) : void apply(model, null)} />
             )}
           </>
@@ -79,23 +79,45 @@ export function AgentSheet({ chatId, agent, talked, close }: { chatId: string; a
   );
 }
 
-function Models({ chatId, runtime, current, disabled, pick }: { chatId: string; runtime: CodingRuntime; current: string | null; disabled: boolean; pick: (model: Model) => void }) {
+function Models({ chatId, runtime, current, disabled, pick, freeFirst }: { freeFirst: boolean; chatId: string; runtime: CodingRuntime; current: string | null; disabled: boolean; pick: (model: Model) => void }) {
   const { value, error } = useWatch('phone.catalog', { chatId, runtime });
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
   const models = value?.models || [];
-  const shown = models.filter((m) => [m.name, m.id, m.group].join(' ').toLowerCase().includes(needle));
+  const [only, setOnly] = useState(freeFirst);
+  const hasFree = models.some((m) => m.free);
+  const found = models.filter((m) => [m.name, m.id, m.group].join(' ').toLowerCase().includes(needle));
+  const free = only && hasFree;
+  const shown = free ? found.filter((m) => m.free) : found;
+  const row = (m: Model) => (
+    <button type="button" role="option" key={m.id} aria-selected={m.id === current} disabled={disabled} onClick={() => pick(m)}>
+      <AgentLogo runtime={runtime} model={m.id} size={26} />
+      <span>{m.name}{free ? <small>{m.free!.good} {m.free!.privacy}.</small> : (m.group || m.isDefault) && <small>{[m.group, m.free && 'free', m.isDefault && 'default'].filter(Boolean).join(' · ')}</small>}</span>
+      {m.id === current ? <Check size={18} /> : m.efforts.length > 0 && <ChevronRight size={18} />}
+    </button>
+  );
   return (
     <>
       {models.length > 8 && <input type="search" aria-label="Search models" placeholder="Search models" value={query} onChange={(e) => setQuery(e.target.value)} />}
+      {hasFree && (
+        <div className="quick-segments" role="group" aria-label="Model list">
+          <button type="button" aria-pressed={!only} onClick={() => setOnly(false)}>All</button>
+          <button type="button" aria-pressed={only} onClick={() => setOnly(true)}>Free</button>
+        </div>
+      )}
       <div className="phone-options" role="listbox" aria-label="Models">
-        {shown.map((m) => (
-          <button type="button" role="option" key={m.id} aria-selected={m.id === current} disabled={disabled} onClick={() => pick(m)}>
-            <AgentLogo runtime={runtime} model={m.id} size={26} />
-            <span>{m.name}{(m.group || m.isDefault) && <small>{[m.group, m.isDefault && 'default'].filter(Boolean).join(' · ')}</small>}</span>
-            {m.id === current ? <Check size={18} /> : m.efforts.length > 0 && <ChevronRight size={18} />}
-          </button>
-        ))}
+        {!free && shown.map(row)}
+        {free && [...new Set(shown.map((m) => m.group || ''))].map((group) => {
+          const own = shown.filter((m) => (m.group || '') === group);
+          const { rests, limits } = own[0].free!;
+          return (
+            <div role="group" aria-label={group} key={group} className="phone-free">
+              <strong>{group}</strong>
+              <small>{rests ? `Its free limit is used up until ${new Date(rests).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.` : limits}</small>
+              {own.map(row)}
+            </div>
+          );
+        })}
         {!shown.length && <p>{error || (needle ? 'No matching models.' : value?.reason || 'Waiting for models from your computer…')}</p>}
       </div>
     </>

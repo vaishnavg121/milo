@@ -14,6 +14,7 @@ import { TypographySettings } from '../components/TypographySettings';
 import { ApprovalSettings } from '../components/ApprovalSettings';
 import { SkillSettings } from '../components/Skills';
 import { FreeModels } from '../components/FreeModels';
+import { LimitSettings } from '../components/LimitControl';
 import { PluginSettings } from '../components/PluginSettings';
 import { ConnectionManager } from '../components/ConnectionManager';
 import {
@@ -261,6 +262,7 @@ export function SettingsView({
             {section === 'models' && <SkillSettings />}
             <h3 className="page-list-title">For every agent</h3>
             {section === 'models' && <ApprovalSettings level={preferences.approvalLevel || 'ask'} onChange={(approvalLevel) => save({ approvalLevel })} />}
+            {section === 'models' && <LimitSettings />}
             {section === 'models' && <PluginSettings />}
             {section === 'models' && <PerformanceSettings />}
             {section === 'models' && <JevSettings />}

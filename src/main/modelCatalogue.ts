@@ -1,4 +1,4 @@
-import { FREE_PLANS, freeKind, LOCAL_SOURCES, runsInCloud } from '../shared/freeSources';
+import { DESCRIBED, FREE_ON, FREE_PLANS, freeKind, type FreeOn, LOCAL_SOURCES, runsInCloud } from '../shared/freeSources';
 import { compareModels, compareProviders } from '../shared/modelOrder';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -7,11 +7,14 @@ import type {
   AgentCatalogue,
   AgentModel,
   AgentProviderInfo,
+  ModelReadiness,
   ModelVerification,
 } from '../shared/agent';
 import type { Repository } from './database';
 import { safeDetail } from './agentPolicy';
-type PublicModel = {
+export type PublicModel = {
+  /** The service is about to take it away. */
+  deprecated?: true;
   providerId: string;
   providerName: string;
   id: string;
@@ -51,6 +54,8 @@ export function loadModelSeed(file = path.resolve('resources/opencode-catalog.js
     };
   }
 }
+/** A used-up limit comes back by itself, so the model can still be chosen. Only its last answer was a refusal. */
+const readyAs = (v: ModelVerification): ModelReadiness => (v.state === 'UNAVAILABLE' && v.kind === 'quota' ? 'CONFIGURED' : v.state);
 export function classifyProviderError(
   input: unknown,
 ): Pick<ModelVerification, 'state' | 'kind' | 'error'> {
@@ -112,6 +117,72 @@ export function classifyProviderError(
       'Inference did not complete. Check OpenCode/provider diagnostics; no credentials were read or exported.',
   };
 }
+/** The public list of all models. The request says nothing about the user. */
+export async function officialModels(fetcher: typeof fetch = fetch): Promise<PublicModel[]> {
+  const response = await fetcher('https://models.dev/api.json', {
+    redirect: 'error',
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok || !response.body) throw Error('Public catalogue unavailable.');
+  const reader = response.body.getReader();
+  let size = 0;
+  const parts: Uint8Array[] = [];
+  try {
+    while (true) {
+      const item = await reader.read();
+      if (item.done) break;
+      size += item.value.length;
+      if (size > 12 * 1024 * 1024) throw Error('Public catalogue exceeds its supported size.');
+      parts.push(item.value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  const raw: unknown = JSON.parse(Buffer.concat(parts).toString('utf8'));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    throw Error('Unexpected official catalogue format.');
+  const models: PublicModel[] = [];
+  for (const entry of Object.values(raw)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const p = entry as Record<string, any>;
+    if (
+      typeof p.id !== 'string' ||
+      p.id.length > 200 ||
+      !p.models ||
+      typeof p.models !== 'object'
+    )
+      continue;
+    for (const value of Object.values(p.models)) {
+      if (!value || typeof value !== 'object') continue;
+      const m = value as Record<string, any>;
+      if (typeof m.id !== 'string' || !m.id || m.id.length > 200 || typeof m.name !== 'string')
+        continue;
+      const array = (v: unknown) =>
+        Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 16) : [];
+      models.push({
+        providerId: p.id,
+        providerName: typeof p.name === 'string' ? p.name.slice(0, 200) : p.id,
+        id: m.id,
+        name: m.name.slice(0, 200),
+        inputCost:
+          typeof m.cost?.input === 'number' && Number.isFinite(m.cost.input)
+            ? m.cost.input
+            : null,
+        outputCost:
+          typeof m.cost?.output === 'number' && Number.isFinite(m.cost.output)
+            ? m.cost.output
+            : null,
+        tools: typeof m.tool_call === 'boolean' ? m.tool_call : null,
+        input: array(m.modalities?.input),
+        output: array(m.modalities?.output),
+        ...(m.status === 'deprecated' ? { deprecated: true as const } : {}),
+      });
+      if (models.length > 20000) throw Error('Public catalogue contains too many models.');
+    }
+  }
+  if (!models.length) throw Error('Official catalogue did not contain models.');
+  return models;
+}
 export class ModelCatalogue {
   private all = new Map<string, AgentModel>();
   private providers: AgentProviderInfo[] = [];
@@ -123,73 +194,20 @@ export class ModelCatalogue {
     this.seed = repo.setting('agent.publicCatalogueCache', seed);
   }
   async refreshOfficial(fetcher: typeof fetch = fetch) {
-    const response = await fetcher('https://models.dev/api.json', {
-      redirect: 'error',
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok || !response.body) throw Error('Public catalogue unavailable.');
-    const reader = response.body.getReader();
-    let size = 0;
-    const parts: Uint8Array[] = [];
-    try {
-      while (true) {
-        const item = await reader.read();
-        if (item.done) break;
-        size += item.value.length;
-        if (size > 12 * 1024 * 1024) throw Error('Public catalogue exceeds its supported size.');
-        parts.push(item.value);
-      }
-    } finally {
-      await reader.cancel().catch(() => {});
-    }
-    const raw: unknown = JSON.parse(Buffer.concat(parts).toString('utf8'));
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
-      throw Error('Unexpected official catalogue format.');
-    const models: PublicModel[] = [];
-    for (const entry of Object.values(raw)) {
-      if (!entry || typeof entry !== 'object') continue;
-      const p = entry as Record<string, any>;
-      if (
-        typeof p.id !== 'string' ||
-        p.id.length > 200 ||
-        !p.models ||
-        typeof p.models !== 'object'
-      )
-        continue;
-      for (const value of Object.values(p.models)) {
-        if (!value || typeof value !== 'object') continue;
-        const m = value as Record<string, any>;
-        if (typeof m.id !== 'string' || !m.id || m.id.length > 200 || typeof m.name !== 'string')
-          continue;
-        const array = (v: unknown) =>
-          Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 16) : [];
-        models.push({
-          providerId: p.id,
-          providerName: typeof p.name === 'string' ? p.name.slice(0, 200) : p.id,
-          id: m.id,
-          name: m.name.slice(0, 200),
-          inputCost:
-            typeof m.cost?.input === 'number' && Number.isFinite(m.cost.input)
-              ? m.cost.input
-              : null,
-          outputCost:
-            typeof m.cost?.output === 'number' && Number.isFinite(m.cost.output)
-              ? m.cost.output
-              : null,
-          tools: typeof m.tool_call === 'boolean' ? m.tool_call : null,
-          input: array(m.modalities?.input),
-          output: array(m.modalities?.output),
-        });
-        if (models.length > 20000) throw Error('Public catalogue contains too many models.');
-      }
-    }
-    if (!models.length) throw Error('Official catalogue did not contain models.');
+    const models = await officialModels(fetcher);
     this.seed = {
       source: 'https://models.dev/api.json',
       retrievedAt: new Date().toISOString(),
       models,
     };
     this.repo.saveSetting('agent.publicCatalogueCache', this.seed);
+  }
+  /** Says again which models are free, after the user changed it. */
+  touch() {
+    const plans = this.repo.setting<string[]>(FREE_PLANS, []);
+    const on = this.repo.setting<FreeOn>(FREE_ON, {});
+    for (const m of this.all.values()) m.free = freeKind(m, plans, on);
+    this.revision++;
   }
   key(p: string, m: string) {
     return `${p}/${m}`;
@@ -229,7 +247,7 @@ export class ModelCatalogue {
     const model = this.all.get(this.key(p, m));
     if (model) {
       model.verification = value;
-      model.readiness = value.state;
+      model.readiness = readyAs(value);
       model.error = value.error;
     }
     this.revision++;
@@ -267,7 +285,7 @@ export class ModelCatalogue {
           connected: i ? configured : null,
           auth: configured
             ? 'configured'
-            : profiles.some((p) => p.needsAuth) || (requires && !p)
+            : profiles.some((p) => p.needsAuth) || (requires && (!p || DESCRIBED.has(id)))
               ? 'required'
               : 'unknown',
           methods: (i?.methods || []).map((m) => ({
@@ -311,7 +329,7 @@ export class ModelCatalogue {
             : p.auth === 'required'
               ? 'AUTH_REQUIRED'
               : sameConnection
-                ? verification!.state
+                ? readyAs(verification!)
                 : inProject
                   ? integrations === null
                     ? 'UNKNOWN'
@@ -363,7 +381,7 @@ export class ModelCatalogue {
         },
         m,
       );
-    this.revision++;
+    this.touch();
     return {
       providers: this.providers,
       models: [...this.all.values()].filter((m) => m.source === 'project'),
@@ -427,7 +445,8 @@ export class ModelCatalogue {
         words.every((w) => `${m.providerId} ${m.name} ${m.id}`.toLowerCase().includes(w)),
     );
     const plans = this.repo.setting<string[]>(FREE_PLANS, []);
-    if (input.filter === 'free') items = items.filter((m) => m.inProject && freeKind(m, plans));
+    const on = this.repo.setting<FreeOn>(FREE_ON, {});
+    if (input.filter === 'free') items = items.filter((m) => m.inProject && freeKind(m, plans, on));
     if (input.filter === 'connected')
       items = items.filter((m) => m.inProject && m.connected === true);
     if (input.filter === 'ready')
@@ -441,7 +460,7 @@ export class ModelCatalogue {
     if (input.filter === 'project') items = items.filter((m) => m.inProject);
     items.sort(compareModels);
     return {
-      items: structuredClone(items.slice(input.offset, input.offset + 60)).map((m) => ({ ...m, free: freeKind(m, plans) })),
+      items: structuredClone(items.slice(input.offset, input.offset + 60)).map((m) => ({ ...m, free: freeKind(m, plans, on) })),
       total: items.length,
       source: this.seed.source,
       retrievedAt: this.seed.retrievedAt,

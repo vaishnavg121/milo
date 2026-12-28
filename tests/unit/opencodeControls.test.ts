@@ -519,6 +519,12 @@ test('successful inference is recorded separately from auth, retains last verifi
       f.service.modelCatalogue.verification(f.id, 'nvidia', 'a')?.lastVerifiedAt,
       result.at,
     );
+    // A used-up limit comes back by itself: the model can still be chosen. One that is gone cannot.
+    const ready = (kind: 'quota' | 'model') => {
+      f.service.modelCatalogue.saveVerification(f.id, 'nvidia', 'a', { state: 'UNAVAILABLE', kind, at: '2026-11-07T00:00:00Z', variantId: null, error: kind });
+      return f.service.modelCatalogue.get('nvidia', 'a')?.readiness;
+    };
+    assert.deepEqual([ready('model'), ready('quota')], ['UNAVAILABLE', 'CONFIGURED']);
     f.setIntegrations(
       f.integrations().map((i) =>
         i.id === 'nvidia'
