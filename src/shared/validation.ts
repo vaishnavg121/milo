@@ -1,5 +1,6 @@
 import { REPO } from './github';
 import { WIDGETS } from './home';
+import { VOICES } from './media';
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
 import { z } from 'zod';
@@ -27,7 +28,7 @@ const pluginScope = z.union([z.strictObject({ kind: z.literal('global') }), z.st
 const pluginRuntimes = z.strictObject({ 'claude-code': z.boolean().optional(), codex: z.boolean().optional(), cursor: z.boolean().optional(), opencode: z.boolean().optional(), antigravity: z.boolean().optional() });
 const pluginDraft = z.strictObject({
   name: z.string().min(1).max(60),
-  transport: z.enum(['stdio', 'http']),
+  transport: z.enum(['stdio', 'http', 'milo']),
   command: z.string().max(1024).nullable().optional(),
   args: z.array(z.string().max(1000)).max(40).optional(),
   cwd: z.string().max(1024).nullable().optional(),
@@ -707,6 +708,13 @@ export const schemas = {
   'auto.say': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(100_000), attachments: z.array(id).max(50).optional() }),
   'auto.pause': z.strictObject({ chatId: id }),
   'auto.resume': z.strictObject({ chatId: id }),
+  'media.view': empty,
+  'media.connect': z.strictObject({ service: z.enum(['cloudflare', 'nvidia']), key: z.string().trim().min(10).max(400).regex(/^[\x21-\x7e]+$/, 'This is not a key.'), account: z.string().trim().max(40).optional() }),
+  'media.forget': z.strictObject({ service: z.enum(['cloudflare', 'nvidia']) }),
+  'media.page': z.strictObject({ page: z.enum(['cloudflare', 'nvidia', 'ffmpeg']) }),
+  'media.download': z.strictObject({ action: z.enum(['start', 'cancel']) }),
+  'media.remove': empty,
+  'media.listen': z.strictObject({ voice: z.enum(VOICES.map((v) => v.id)) }),
   'free.view': z.strictObject({}),
   'free.plan': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
   'free.service': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
@@ -854,7 +862,7 @@ export const schemas = {
   'hub.diff': z.strictObject({ chatId: id, path: z.string().min(1).max(1024) }),
   'plugins.registry': z.strictObject({ query: z.string().max(100), cursor: z.string().max(300).nullable().optional() }),
   'plugins.dependencies': empty,
-  'plugins.installDependency': z.strictObject({ id: z.enum(['node', 'uv']) }),
+  'plugins.installDependency': z.strictObject({ id: z.enum(['node', 'uv', 'ffmpeg']) }),
   'phone.view': empty,
   'phone.deploy': empty,
   'phone.configure': z.strictObject({ on: z.boolean().optional(), relay: z.string().trim().max(200).optional(), reconnect: z.literal(true).optional() }),

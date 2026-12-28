@@ -291,6 +291,13 @@ Plugins page. Details: [AUTO_MODE.md](../architecture/AUTO_MODE.md). Files: `aut
 DeepWiki and Microsoft Learn through the gate, and the real programs of the three agents with a stand-in AI service. *Untested:* Playwright and Chrome DevTools, any plugin with an account,
 real models choosing plugins, Codex's real web search.
 
+**Milo media** (a.34) is a plugin inside Milo (transport `milo`, server `milo-media`), there from the start: `make_picture`, `speak`, `make_sound`, `edit_media`. Pictures: Cloudflare Workers AI
+(FLUX.2 klein 4B) with the user's own free account, then NVIDIA's trial service when the day's free pictures are used up, never for a private project; Work counts as private. Speech: Kokoro 82M through
+sherpa-onnx in a process of its own, 155 MB after a click. Sounds are computed (`sounds.ts`). FFmpeg cuts, joins, mixes and converts, if it is installed. Setup in Settings > AI & Agents > "Pictures, voice and sound"
+(computer only). In Work it goes through the same gate and asks before each use; Chat never gets it. Limits: English only; a text of 800 characters; words the model does not know are derived or guessed and named to the agent;
+no speech service online when the model is missing. Files: `media/`, `media.ts`, `MediaSettings.tsx`. *Tested for real:* the voices, FFmpeg, and the real OpenCode with a stand-in AI service.
+*Untested:* a real Cloudflare or NVIDIA key and picture, installing FFmpeg from Milo, the Audacity plugin, real models using any of it.
+
 ## 18. Running in the background
 
 Closing the window hides it; agents go on (`background.ts`). The icon by the clock shows who works or waits, opens conversations, looks for updates and quits

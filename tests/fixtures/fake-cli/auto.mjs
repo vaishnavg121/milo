@@ -18,6 +18,8 @@ export const useTool = (url, name, args) => new Promise((resolve, reject) => {
   req.on('error', reject).end(data);
 });
 const PLUGINS = [{ name: 'web', why: 'To check how receipts are laid out today.' }, { name: 'desk-notes', why: 'It puts the finished page on your list.' }, { name: 'context7', why: 'Current documentation for number formats.' }];
+/** A project that needs a picture: Milo's own media plugin. */
+const wanted = (text, cwd) => (/- desk-notes \(/.test(text) ? PLUGINS : /with pictures/.test(cwd) ? [{ name: 'media', why: 'A picture of the receipt for the first page.', tools: ['make_picture', 'make_sound'] }] : null);
 /** A project whose parts can be built at the same time, and one that waits for a sign-in. */
 const PARTS = ['base', 'week', 'marks', 'cloud'];
 function teamAnswer(text, cwd) {
@@ -57,7 +59,7 @@ export function autoAnswer(text, cwd) {
   }
   if (/# Now: look at the whole product/.test(text)) return { files: [], text: json({ verdict: 'good', reason: 'It follows the design and reads well on a phone.' }) };
   if (/# Now: (plan|change the plan)/.test(text))
-    return { files: [], text: json({ summary: 'A tip calculator that splits a bill between friends.', message: /# Now: change/.test(text) ? 'I changed the plan: amounts are rounded to cents.' : '', features: ['Enter a bill and see each share at once', 'Choose a tip with one tap', 'Round to cents, fairly'], design: '**A small paper receipt.** Colours: `--paper` #fbf6ec, `--ink` #2a2320, `--accent` #c2512e, `--line` #e3d8c5.\\n\\n- Amounts in 40 px, labels in 14 px\\n- 8 px spacing scale', acceptance: ['The shares always add up to the bill', 'Everything works with the keyboard'], assumptions: ['Amounts are in one currency'], howToRun: 'Run node split.js in the project folder.', ...(/- desk-notes \(/.test(text) ? { plugins: PLUGINS } : {}), skills: [{ name: 'receipt-look', why: 'Amounts line up like on a real receipt.' }, { name: 'number-care', why: 'Money is rounded without losing a cent.' }], steps: [{ ...step('Tip calculation', 'tip'), skills: ['number-care'] }, { ...step('Split the bill', 'split'), skills: ['receipt-look', 'number-care'], ...(/- desk-notes \(/.test(text) ? { plugins: PLUGINS.map((p) => p.name) } : {}) }], prompt: 'BUILD tip: write tip.js and its test.' }) };
+    return { files: [], text: json({ summary: 'A tip calculator that splits a bill between friends.', message: /# Now: change/.test(text) ? 'I changed the plan: amounts are rounded to cents.' : '', features: ['Enter a bill and see each share at once', 'Choose a tip with one tap', 'Round to cents, fairly'], design: '**A small paper receipt.** Colours: `--paper` #fbf6ec, `--ink` #2a2320, `--accent` #c2512e, `--line` #e3d8c5.\\n\\n- Amounts in 40 px, labels in 14 px\\n- 8 px spacing scale', acceptance: ['The shares always add up to the bill', 'Everything works with the keyboard'], assumptions: ['Amounts are in one currency'], howToRun: 'Run node split.js in the project folder.', ...(wanted(text, cwd) ? { plugins: wanted(text, cwd) } : {}), skills: [{ name: 'receipt-look', why: 'Amounts line up like on a real receipt.' }, { name: 'number-care', why: 'Money is rounded without losing a cent.' }], steps: [{ ...step('Tip calculation', 'tip'), skills: ['number-care'] }, { ...step('Split the bill', 'split'), skills: ['receipt-look', 'number-care'], ...(wanted(text, cwd) ? { plugins: wanted(text, cwd).map((p) => p.name) } : {}) }], prompt: 'BUILD tip: write tip.js and its test.' }) };
   if (/# Now: judge/.test(text)) {
     const failed = /: failed/.test(text);
     const first = /“Tip calculation”/.test(text.split('# Now: judge')[1].split('\n')[0]);
@@ -66,6 +68,6 @@ export function autoAnswer(text, cwd) {
   // Milo sends the first failure straight back, without the lead's words.
   const repair = text.match(/This step is not finished: node --test (tip|split)/);
   const build = repair ? [0, 'REPAIR', repair[1]] : text.match(/(BUILD|REPAIR) (tip|split)/);
-  if (build) return { files: files(cwd, build[2], build[1] === 'REPAIR' || build[2] === 'split'), push: build[2] === 'split', ...(build[2] === 'split' ? { use: { server: 'milo-desk-notes', tool: 'change', args: { text: 'Add “Tip calculator” to the list of finished pages' } } } : {}), text: `I wrote ${build[2]}.js and its test.` };
+  if (build) return { files: files(cwd, build[2], build[1] === 'REPAIR' || build[2] === 'split'), push: build[2] === 'split', ...(/“milo-media”/.test(text) ? { use: { server: 'milo-media', tool: 'make_picture', args: { prompt: 'A small paper receipt on a wooden table', file: 'assets/receipt.jpg', width: 1200, height: 800 } } } : build[2] === 'split' ? { use: { server: 'milo-desk-notes', tool: 'change', args: { text: 'Add “Tip calculator” to the list of finished pages' } } } : {}), text: `I wrote ${build[2]}.js and its test.` };
   return null;
 }

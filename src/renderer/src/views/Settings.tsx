@@ -14,6 +14,7 @@ import { TypographySettings } from '../components/TypographySettings';
 import { ApprovalSettings } from '../components/ApprovalSettings';
 import { SkillSettings } from '../components/Skills';
 import { FreeModels } from '../components/FreeModels';
+import { MediaSettings } from '../components/MediaSettings';
 import { LimitSettings } from '../components/LimitControl';
 import { PluginSettings } from '../components/PluginSettings';
 import { ConnectionManager } from '../components/ConnectionManager';
@@ -259,6 +260,7 @@ export function SettingsView({
               />
             )}
             {section === 'models' && <FreeModels />}
+            {section === 'models' && <MediaSettings />}
             {section === 'models' && <SkillSettings />}
             <h3 className="page-list-title">For every agent</h3>
             {section === 'models' && <ApprovalSettings level={preferences.approvalLevel || 'ask'} onChange={(approvalLevel) => save({ approvalLevel })} />}

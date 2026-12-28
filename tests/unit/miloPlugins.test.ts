@@ -25,8 +25,8 @@ const tool = (name: string, annotations = {}) => ({ name, description: '', annot
 
 test('each plugin belongs to one of four groups, and another program or address is another plugin', () => {
   for (const id of ['context7', 'deepwiki', 'microsoft-learn', 'exa', 'tavily', 'arxiv', 'paper-search']) assert.equal(pluginGroup(record(id)), 'look', id);
-  for (const id of ['playwright', 'chrome-devtools']) assert.equal(pluginGroup(record(id)), 'inside', id);
-  for (const id of ['github', 'supabase', 'notion', 'vercel', 'stripe', 'filesystem']) assert.equal(pluginGroup(record(id)), 'outside', id);
+  for (const id of ['playwright', 'chrome-devtools', 'media']) assert.equal(pluginGroup(record(id)), 'inside', id);
+  for (const id of ['github', 'supabase', 'notion', 'vercel', 'stripe', 'filesystem', 'audacity']) assert.equal(pluginGroup(record(id)), 'outside', id);
   for (const id of ['docker', 'kubernetes']) assert.equal(pluginGroup(record(id)), 'work', id);
   assert.equal(pluginGroup(record('context7', { url: 'https://other.example/mcp' })), 'outside');
   assert.equal(pluginGroup(record('playwright', { args: ['-y', '@someone/else@1.0.0'] })), 'outside');

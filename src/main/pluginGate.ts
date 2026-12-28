@@ -6,7 +6,7 @@ import { ordersIn, refusesArgs, type PluginGrant, type PluginGroup } from '../sh
 
 type RawTool = Awaited<ReturnType<Client['listTools']>>['tools'][number];
 type Content = { type: string; text?: string; data?: string; mimeType?: string; [key: string]: unknown };
-type Open = (id: string, root: string, signal: AbortSignal) => Promise<{ client: Client; secrets: string[]; print: string; group: PluginGroup; name: string }>;
+type Open = (id: string, place: { root: string; secret: boolean }, signal: AbortSignal) => Promise<{ client: Client; secrets: string[]; print: string; group: PluginGroup; name: string }>;
 type Granted = PluginGrant['plugins'][number];
 type Door = { secret: string; server: string; plugin: Granted; grant: PluginGrant; client: ReturnType<Open> | null; abort: AbortController };
 
@@ -85,7 +85,7 @@ export class PluginGate {
   }
 
   private connect(door: Door) {
-    const now = (door.client ||= this.open(door.plugin.id, door.grant.root, door.abort.signal));
+    const now = (door.client ||= this.open(door.plugin.id, door.grant, door.abort.signal));
     now.catch(() => door.client === now && (door.client = null));
     return now;
   }
@@ -126,7 +126,7 @@ export class PluginGate {
   /** Milo does what the user just allowed, exactly as it stood on the card. */
   async perform(click: { plugin: string; tool: string; args: Record<string, unknown>; print: string; toolPrint: string }, root: string) {
     const abort = new AbortController();
-    const { client, secrets, print, name } = await this.open(click.plugin, root, abort.signal);
+    const { client, secrets, print, name } = await this.open(click.plugin, { root, secret: true }, abort.signal);
     try {
       const tool = (await client.listTools(undefined, { cacheMode: 'refresh', timeout: 30_000 })).tools.find((t) => t.name === click.tool);
       if (print !== click.print || !tool || toolPrint(tool) !== click.toolPrint) throw Error('The plugin changed after you were asked, so nothing was done.');

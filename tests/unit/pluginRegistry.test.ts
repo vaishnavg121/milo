@@ -92,7 +92,7 @@ test('registry search: live results, inactive listings skipped, an outage falls 
 
 test('reviewed catalog: every entry dated, local packages pinned to a version, key links on https, academic and finance present', () => {
   for (const e of PLUGIN_CATALOG) {
-    assert.match(e.verified.at, /^2026-11-2[89]$/, e.id);
+    assert.match(e.verified.at, /^2026-(11-2[89]|12-28)$/, e.id);
     assert.ok(e.trust !== 'community', e.id);
     if (e.availability === 'available' && e.install.transport === 'stdio' && (e.install.command === 'npx' || e.install.command === 'uvx'))
       assert.ok(e.install.args!.some((a) => /@\d/.test(a)), `${e.id} pins a version`);

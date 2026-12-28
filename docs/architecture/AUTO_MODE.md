@@ -68,6 +68,16 @@ The owner's decision (2026-12-28): plugins approved with the plan run without as
 - **Clicks.** A tool that changes something outside answers at once "not done yet". The agent finishes what it can and ends its turn, the step waits, the others go on. After "Allow once" Milo makes the call itself, exactly as shown, and the same agent goes on with the result. A no goes back as a no. Closed in the middle, Milo says that it does not know whether it worked, and never repeats it.
 - **Web search.** Claude Code and OpenCode ask Milo before each search or page, which applies the same rules. Codex searches by itself, so Milo switches its search on for a step with the approval and off for others. Milo cannot check its words; in a private project it therefore gets only the stored search (`cached`), which asks OpenAI, where the conversation is anyway, and no other site. A public page that forwards to another address is followed by the agent's program, not checked again by Milo.
 
+## Pictures, voice and sound
+
+`MediaService` (`src/main/media/service.ts`) is a plugin of Milo's own, group *inside*: approved with the plan, no question at each use, because it writes only new media files inside the project (`file()` checks the real path, links, and forbidden folders). It is offered to the primary agent together with what the user has not set up yet, so that a plan is complete without it. In the plan such a tool is blocked with its reason and a button that leads to the settings; `autoPlugins.refresh` puts it on as soon as it works.
+
+- **Private.** The gate passes `{ root, secret }` of the project. With `secret` only Cloudflare is asked, and the agent is told why no other service goes on.
+- **The daily allowance.** `media.used` counts Cloudflare's units for the day (UTC). Units are booked before a request and given back when it fails, so several agents cannot pass the end together. A picture costs 104.2 units, each picture that is shown to the model a little more.
+- **What agents hear.** Every failure says what to do now: draw it as SVG or CSS, or go on without a voice. A tool answer is never a fault of the step.
+- **Speech.** Kokoro through sherpa-onnx leaves out words that are not in its list, without a word about it. `words.ts` writes numbers as words, derives forms (opened, baker's), spells letters, guesses the rest and names the guessed words to the agent. The extra words go into a list that is read when the model opens, so a text with new words opens it again.
+- **FFmpeg** gets only whitelisted protocols and formats and no option from an agent. A result is written beside the target and moved there when it is complete.
+
 ## Several agents at once
 
 The plan has a **contract**: data shapes with an example, functions, shared names and which file loads which. Every agent gets it, so parts are built side by side and test themselves with a small sample. When the steps of a first plan would mostly wait for each other (`planRounds`), Milo asks the lead once to look at every wait again; not with free models, which need many minutes for a plan. A page may name files that another step still has to write: that is no fault until everything is built.

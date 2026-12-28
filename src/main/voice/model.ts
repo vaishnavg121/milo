@@ -28,7 +28,7 @@ export class VoiceModel {
   private work: AbortController | null = null;
   private checking = false;
   private error: string | null = null;
-  constructor(readonly folder: string, private fetch: Fetch, private source: ModelSource = PARAKEET) {}
+  constructor(readonly folder: string, private fetch: Fetch, private source: ModelSource = PARAKEET, private arrived?: () => void) {}
 
   private at = (name: string) => join(this.folder, name);
   private get total() {
@@ -53,6 +53,7 @@ export class VoiceModel {
       .finally(() => {
         this.checking = false;
         if (this.work === work) this.work = null;
+        if (this.ready) this.arrived?.();
       });
   }
   cancel() {

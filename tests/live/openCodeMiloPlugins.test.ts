@@ -11,12 +11,15 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { MediaService } from '../../src/main/media/service';
+import { Speech } from '../../src/main/media/speech';
 import { AgentService } from '../../src/main/agentService';
 import { Repository } from '../../src/main/database';
 import { OpenCodeConnection } from '../../src/main/opencodeConnection';
 import { PluginSecrets } from '../../src/main/pluginSecrets';
 import { PluginService } from '../../src/main/pluginService';
 import { WorkspaceService } from '../../src/main/workspace';
+import { MEDIA } from '../../src/shared/media';
 import type { PluginGrant } from '../../src/shared/miloPlugins';
 
 const BIN = process.env.MILO_OPENCODE_BIN;
@@ -58,15 +61,20 @@ test('real OpenCode: a step gets its approved plugin tools and web search, and n
   const refused: string[] = [];
   const asked: string[] = [];
   const plain = { encrypt: async (v: string) => Buffer.from(v), decrypt: async (b: Buffer) => b.toString(), valid: () => true };
+  const fetch = () => { throw Error('not here'); };
+  const none = { ready: false, view: () => ({ state: 'missing', done: 0, total: 1, error: null }), cancel: () => {} };
+  const media = new MediaService({ repo, fetch, secrets: new PluginSecrets(path.join(root, 'keys'), plain), editor: () => null, speech: new Speech(none as never, () => { throw Error('not here'); }) });
+  let inMiloMode = true;
   const plugins = new PluginService(repo, {
+    media,
     secrets: new PluginSecrets(path.join(root, 'secrets'), plain),
     workspace: () => ({ id, name: 'project', path: project }),
     baseEnv: () => ({ PATH: process.env.PATH || '', SystemRoot: process.env.SystemRoot || '', SLY_LOG: log, SLY_STATE: says }),
     timeoutMs: 20_000,
-    grant: () => grant,
+    grant: () => (inMiloMode ? grant : undefined),
   });
   const connection = new OpenCodeConnection(async () => ({ installed: true, version: '2.0.32', compatible: true, executable: BIN! }));
-  const agent = new AgentService(repo, workspaces, connection, undefined, undefined, undefined, () => plugins, undefined, { unattended: () => ({ installs: false, web, refused: (action: string, why: string) => void refused.push(`${action} | ${why}`) }) as never });
+  const agent = new AgentService(repo, workspaces, connection, undefined, undefined, undefined, () => plugins, undefined, { unattended: () => (inMiloMode ? { installs: false, web, refused: (action: string, why: string) => void refused.push(`${action} | ${why}`) } : null) });
   const until = async <T>(what: string, find: () => T | undefined | false | null): Promise<T> => {
     for (const end = Date.now() + 40_000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
       await agent.reconcile(true);
@@ -118,6 +126,20 @@ test('real OpenCode: a step gets its approved plugin tools and web search, and n
     assert.deepEqual(turn.offered.filter((n) => n.includes('milo-')), []);
     assert.doesNotMatch(turn.answers[0], /Example Domain/);
     assert.ok(existsSync(log) && !readFileSync(log, 'utf8').includes('again'));
+
+    // Milo's own media tools in Work: the user is asked, and the sound lands in the project.
+    inMiloMode = false;
+    await plugins.addOwn();
+    await plugins.update(MEDIA, { runtimes: { opencode: true } });
+    const pop = { name: `${PluginService.serverName(MEDIA)}_make_sound`, args: { kind: 'pop', file: 'sounds/pop.wav' } };
+    const working = run([pop]);
+    const ask = await until('the question', () => agent.snapshot(id).permissions[0]).catch(async (e) => { const t = await working; throw Error(`${e.message}\n${t.offered}\n${t.answers}`); });
+    assert.ok(!existsSync(path.join(project, 'sounds')));
+    await agent.permission(id, session.id, ask.id, 'once');
+    turn = await working;
+    assert.deepEqual(turn.offered.filter((n) => n.includes('milo-')), [pop.name], 'the others cannot work yet');
+    assert.match(turn.answers[0], /pop\.wav/);
+    assert.equal(readFileSync(path.join(project, 'sounds', 'pop.wav')).subarray(0, 4).toString(), 'RIFF');
   } finally {
     console.log(refused.join('\n'));
     await agent.disconnect().catch(() => {});

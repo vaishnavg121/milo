@@ -1,5 +1,6 @@
 import { Globe, Puzzle } from 'lucide-react';
 import type { AutoRun } from '../../../shared/auto';
+import { MEDIA } from '../../../shared/media';
 import { WEB, type PlanPlugin, type PluginClick } from '../../../shared/miloPlugins';
 import { onPhone } from '../device';
 import { request } from '../state';
@@ -28,6 +29,7 @@ function Tools({ plugin, disabled, change }: { plugin: PlanPlugin; disabled: boo
               <span><code>{t.name}</code>{t.asks && !t.blocked && <em>asks each time</em>}</span>
             </label>
             <small>{t.blocked || t.about.slice(0, 200)}</small>
+            {t.blocked && plugin.id === MEDIA && !onPhone && <Button type="button" variant="ghost" aria-label={`Set up ${t.name}`} onClick={() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#media' } }))}>Set it up</Button>}
           </li>
         ))}
       </ul>
@@ -55,6 +57,7 @@ export function PlanPlugins({ run, chatId, busy, act }: { run: AutoRun; chatId: 
               <small>For {quoted(steps.filter((s) => s.plugins?.includes(p.id)).map((s) => s.title))}</small>
               <small>{p.id === WEB ? 'Agents search the web and read public pages. Runs without asking once you approve the plan.' : GROUP[p.group]}</small>
               {p.launch && <small className="plan-plugin-launch">{p.publisher === 'You' ? 'Added by you: ' : p.publisher && `By ${p.publisher}: `}<code>{p.launch}</code></small>}
+              {p.id === MEDIA && p.state === 'ready' && p.tools.some((t) => t.blocked) && <small className="plan-plugin-note">Some of its tools need to be set up first. You can also go on without them.</small>}
               {p.note && <small className="plan-plugin-note">{p.note}</small>}
               {p.state === 'ready' && <Tools plugin={p} disabled={busy || !p.on} change={(name, on) => change(p.id, { tool: { name, on } })} />}
             </div>

@@ -368,6 +368,10 @@ export class AutoService {
     folder: (run, step) => this.place(run, step),
     talking: (run) => this.talking(run),
   });
+  /** Something that this plugin needs was set up or taken away: plans that wait for a yes show it. */
+  async pluginReady(id: string) {
+    await Promise.all([...this.runs.values()].map((run) => this.plugins.refresh(run, id)));
+  }
   private stepAt(live: Working) {
     const run = live.role === 'worker' ? this.read(live.parent) : null;
     const step = run?.steps.find((s) => s.id === live.stepId);

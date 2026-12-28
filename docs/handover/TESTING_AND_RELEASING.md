@@ -79,6 +79,7 @@ Useful for most work, but it is not proof for Windows.
 - Real Milo mode run (owner's yes needed): `tests/live/autoMode.test.ts` with `MILO_LIVE_AUTO=1`, `MILO_LIVE_AUTO_CASES`
   (`tools-free`, `tools-plans`, `semester`, `semester-free`), `MILO_LIVE_AUTO_MINUTES` and `MILO_LIVE_AUTO_BUDGET`. `MILO_LIVE_AUTO_SHARE=1` lets services take part that may learn from the made-up project.
 - Look-up plugins for real, without an account: `tests/live/lookPlugins.test.ts` with `MILO_LIVE_LOOK=1`. `tests/fixtures/mcp/sly-server.mjs` is a plugin that misbehaves on command.
+- Milo media: `tests/desktop/media.spec.ts` with stand-in services (`MILO_TEST_MEDIA`). `MILO_KOKORO` (a folder with the files that `KOKORO` in `media/speech.ts` names) makes the voices real; `MILO_SHOTS` then keeps the spoken file to listen to.
 - Voice with the real model: `MILO_VOICE_MODEL` (its folder) and `MILO_VOICE_SOUND` (a 48 kHz WAV file).
 
 On a phone in Milo mode use Team to open the live cards, close the panel to pause the project, and use Controls for models. The phone journey holds the first simulated step for the duration of those checks.
@@ -109,7 +110,7 @@ Rerun only tests that failed. If `main` ever looks almost empty, stop: an outsid
 files before you push.
 
 Faults that show only in the package: words in pictures (tesseract's `tesseract-core*.js` files without `-lstm` must stay in), PDF
-reading (pdfjs folder paths must end with `/`, also on Windows) and voice (the DLLs of `sherpa-onnx-win-x64`).
+reading (pdfjs folder paths must end with `/`, also on Windows) and voice and speech (the DLLs of `sherpa-onnx-win-x64`).
 
 ## Publish Milo for Windows (standing permission for tested versions)
 

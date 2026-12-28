@@ -239,7 +239,7 @@ test('plugins: install once (fixture MCP server), choose agents, tools in Claude
     await openPage(page, 'Plugins');
     const group = page.locator('#plugin-management');
     await group.scrollIntoViewIfNeeded();
-    await expect(group).toContainText('2 installed');
+    await expect(group).toContainText('3 installed');
     await capture(app, '12-settings-plugins');
   } finally {
     await app.close();

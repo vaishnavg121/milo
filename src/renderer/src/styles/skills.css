@@ -51,6 +51,7 @@
 .plan-plugin-tools label > span { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); min-width: 0; overflow-wrap: anywhere; }
 .plan-plugin-tools em { font-style: normal; font-size: var(--text-sm); color: var(--secondary); }
 .plan-plugin-tools li > small { margin-left: 24px; color: var(--muted); overflow-wrap: anywhere; }
+.plan-plugin-tools li > .button { justify-self: start; margin-left: 12px; }
 .plugin-quick-web { margin-bottom: var(--space-3); }
 .plugin-asks { max-height: 50vh; overflow: auto; }
 .plugin-asks article > div { min-width: 0; }

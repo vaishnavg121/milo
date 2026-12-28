@@ -3,6 +3,7 @@
  * which tools may run without a click, and what an agent may send to a plugin and hear from it.
  */
 import { PLUGIN_CATALOG, type CatalogEntry } from './pluginCatalog';
+import { MEDIA } from './media';
 import type { DiscoveredTool, PluginRecord } from './plugins';
 import { isDisguised } from './skills';
 
@@ -16,7 +17,7 @@ export const PLUGIN_LIMITS = { perStep: 3, perPlan: 6, /** Changes one step may 
 export const WEB = 'web';
 
 const LOOK = new Set(['context7', 'deepwiki', 'microsoft-learn', 'cloudflare-docs', 'astro-docs', 'aws-docs', 'huggingface', 'exa', 'brave-search', 'tavily', 'arxiv', 'paper-search', 'fetch', 'time']);
-const INSIDE = new Set(['playwright', 'chrome-devtools']);
+const INSIDE = new Set(['playwright', 'chrome-devtools', MEDIA]);
 /** What reaches further than the page of the project. The user can still tick it. */
 const FAR = /run_?code|unsafe|evaluate|upload|install|extension/i;
 
@@ -26,6 +27,7 @@ const pack = (args: string[] = []) => args.filter((a) => !a.startsWith('-')).map
 export function catalogOf(p: Pick<PluginRecord, 'catalogId' | 'transport' | 'command' | 'args' | 'url'>): CatalogEntry | null {
   const entry = PLUGIN_CATALOG.find((c) => c.id === p.catalogId);
   if (!entry || entry.install.transport !== p.transport) return null;
+  if (p.transport === 'milo') return entry;
   if (p.transport === 'http') return p.url === entry.install.url ? entry : null;
   return p.command === entry.install.command && pack(p.args) === pack(entry.install.args) ? entry : null;
 }
