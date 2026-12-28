@@ -66,6 +66,11 @@ Useful for most work, but it is not proof for Windows.
   the folder must exist, or every layout test fails at its end.
 - **Clicks that many tests share:** `pickAgent`, `closePicker`, `setUpMilo` in `tests/support/choices.ts`; `openPage`, `chatAction` in
   `tests/support/ui.ts`. Use them, because the screens move.
+- **The Start menu.** Before its first notification, and already when `Notification.isSupported()` is called, Electron points the Start menu's `Milo.lnk` to the program
+  that runs. Until a.38 the packaged tests did that to the owner's own entry (found 2026-12-29). Now a test never reaches Electron's notifications (`newNote` in `index.ts`;
+  tests set `globalThis.miloTestNote`), and `tests/support/startMenu.ts` makes a run fail that changed the entry. Do not start a packaged copy without `MILO_TEST_DATA`.
+- **Before you delete a folder** that you did not make in this session, look at what is in it and what runs from it, also in `release` and in the temporary folder.
+- `free-models.spec.ts` needs 14 GB of free disk space, because Milo leaves 10 GB free. Tests leave folders named `milo-…` in the temporary folder.
 - **Tests that end Milo** through the Close button must first set the preference `keepRunning` to false.
 - In Milo mode the line of steps always contains "Planning" and "Testing". Wait for `.auto-status.is-working` instead.
 - **At the same time:** unit tests in four parts are fine. Of the desktop tests run at most two files at once on the owner's PC: five used up its
