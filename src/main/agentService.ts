@@ -43,7 +43,7 @@ import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
 import { HandoffService } from './handoffService';
 import { withContext, withoutContext } from '../shared/handoff';
 import { splitMemory, withoutMemory, type MemoryReport } from '../shared/projectMemory';
-import { declinedInAuto, installsPackages, openCodeActions, reviewAction } from './approvalPolicy';
+import { declinedInAuto, mayInstall, openCodeActions, reviewAction } from './approvalPolicy';
 import type { Unattended } from './cliRuntimeService';
 
 /** What a model said to a small test. `limited`: its service was at a limit, which says nothing about the model. */
@@ -1143,7 +1143,8 @@ export class AgentService {
       if (request.sessionID === session.remoteId && !(await this.blocked(session, request))) {
         for (const action of actions) {
           const verdict = await reviewAction(level, session.directory, action);
-          if (verdict.ask && !(auto?.installs && action.kind === 'command' && (await installsPackages(session.directory, action.command, action.shell)))) why = verdict.why || 'This tool always asks.';
+          const install = verdict.ask && action.kind === 'command' ? await mayInstall(auto, session.directory, action.command, action.shell) : { yes: false, why: '' };
+          if (verdict.ask && !install.yes) why = install.why || verdict.why || 'This tool always asks.';
           if (auto?.readOnly && action.kind !== 'read') why = 'You only read here, and another agent makes the changes. Your written answer is all that is needed: give it now, without a tool';
         }
         if (!why && working()) {

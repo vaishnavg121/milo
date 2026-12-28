@@ -84,6 +84,6 @@ export function visit(run: AutoRun, view: AutoView, turn: number): Scene | null 
   } as Partial<Record<AutoRun['phase'], string>>;
   const asks = ['How is it going', 'What are you on', 'All good here'];
   const line =
-    l.role === 'lead' ? lead[run.phase] || `${name}, what do you think?` : l.role === 'tryout' ? `${name} does its tiny task. I keep the score.` : l.role === 'tester' ? `${name}, try to break it!` : `${asks[turn % asks.length]}, ${name}?`;
+    l.role === 'lead' ? lead[run.phase] || `${name}, what do you think?` : l.role === 'tryout' ? `${name} does its tiny task. I keep the score.` : l.role === 'reader' ? `${name}, can we trust this skill?` : l.role === 'tester' ? `${name}, try to break it!` : `${asks[turn % asks.length]}, ${name}?`;
   return { id: `visit-${l.chatId}-${turn}`, at: l.chatId, line, reply: doing, part: l.role === 'tryout' ? 'judging' : 'meeting' };
 }

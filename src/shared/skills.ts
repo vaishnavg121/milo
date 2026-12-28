@@ -4,10 +4,15 @@
  * them in the plan, and gives each agent only those that its step needs.
  */
 export const SKILL_LIMITS = {
-  /** Ways to look for skills in one project. */
-  words: 6,
-  /** Skills from the internet that the primary agent may choose from. */
+  /** Kinds of work to look for in one project. */
+  words: 4,
+  /** Skills from the internet that the primary agent may choose from, and at most so many for one kind of work. */
   offers: 8,
+  perNeed: 3,
+  /** So often another one is tried in place of one that did not pass Milo's checks, for one kind of work. */
+  replace: 3,
+  /** A project on GitHub that is younger than this, by nobody known, is too new to be trusted. In days. */
+  young: 90,
   /** Everything a skill brings is read by an agent and costs usage, so a step gets few. */
   perStep: 2,
   perPlan: 8,
@@ -39,7 +44,22 @@ export type Skill = {
   notes: string[];
   /** Its text asks for something an agent must not do on its own. */
   risky: boolean;
+  /** What spoke for it when Milo checked it, in words. Only for skills from the internet. */
+  checks?: string[];
+  /** What an agent learns from it, as a model without tools understood it. */
+  teaches?: string;
+  /** How much of the work it was looked for it covers. */
+  fit?: SkillFit | null;
+  /** The model that read it. Null: none could. */
+  reader?: string | null;
+  /** What Milo's fixed rules found in a skill that is on this computer. Such a one is off until the user switches it on. */
+  doubts?: string[];
+  /** Steps in which it was used, and those of them in which the primary agent saw that it helped. */
+  used?: { times: number; helped: number };
 };
+export type SkillFit = 'main' | 'part' | 'little';
+/** One that Milo looked at and did not take. */
+export type DroppedSkill = { name: string; source: string; why: string };
 /** A skill in the plan of one project. */
 export type PlanSkill = Skill & {
   /** Why the primary agent wants it. */
@@ -51,12 +71,19 @@ export type PlanSkill = Skill & {
   hash: string;
 };
 export type SkillText = { name: string; text: string; files: { path: string; size: number; code: boolean }[] };
-export type SkillsView = { folders: { path: string; count: number }[]; skills: (Skill & { on: boolean })[] };
+export type SkillsView = {
+  folders: { path: string; count: number }[];
+  skills: (Skill & { on: boolean })[];
+  /** Quick projects may use skills from the internet that pass every check, without a question. */
+  quick: boolean;
+};
 /** Skills that the user chose for one conversation in Work mode. */
 export type ChatSkill = Skill & { /** Agents get its scripts too. */ scripts: boolean };
 export type ChatSkillsView = {
   /** Why skills cannot be used here; empty when they can. */
   blocked: string;
+  /** In Chat nothing is built: one skill can be added as something to read, and Milo does not look online. */
+  reading: boolean;
   on: ChatSkill[];
   /** The others that Milo has, best fit first. */
   known: Skill[];
@@ -71,7 +98,7 @@ export type SkillOperations = {
   /** The skills of a conversation, and what fits the message that is being written. Nothing leaves the computer. */
   'skills.chat': { input: { chatId: string; draft: string }; output: ChatSkillsView };
   /** Look online. Only these words are sent. */
-  'skills.search': { input: { chatId: string; words: string }; output: { skills: Skill[]; problem: string } };
+  'skills.search': { input: { chatId: string; words: string }; output: { skills: Skill[]; dropped: DroppedSkill[]; problem: string } };
   'skills.fetch': { input: { chatId: string; id: string }; output: FetchedSkill };
   /** The user's yes to one skill for this conversation. `hash` names the files they saw of one from the internet. */
   'skills.use': { input: { chatId: string; id: string; hash: string | null; scripts: boolean }; output: ChatSkillsView };
@@ -82,6 +109,8 @@ export type SkillOperations = {
   'skills.removeFolder': { input: { path: string }; output: SkillsView };
   /** Whether agents may use it at all. */
   'skills.set': { input: { id: string; on: boolean }; output: SkillsView };
+  /** Whether Quick projects may look online by themselves. */
+  'skills.quick': { input: { on: boolean }; output: SkillsView };
   /** Forget a skill that was approved in a plan. */
   'skills.remove': { input: { id: string }; output: SkillsView };
   /** Read a skill, also one that a plan proposes. */

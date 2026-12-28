@@ -30,7 +30,7 @@ import { answerSummary, claudeAnswerInput, claudeQuestionItems, codexQuestionIte
 import type { RouteCredential } from './cliRuntimeEnv';
 import { acpResourceAllowed } from './antigravityAdapter';
 import type { Abilities } from './attachments';
-import { claudeAction, declinedInAuto, installsPackages, isOwnCopy, readsOnly, reviewAction, type AgentAction, type Shell } from './approvalPolicy';
+import { claudeAction, declinedInAuto, isOwnCopy, mayInstall, readsOnly, reviewAction, type AgentAction, type Shell } from './approvalPolicy';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { CursorAcp, cursorEnvironment, cursorModels, type CursorLaunch } from './cursorAcp';
@@ -77,7 +77,9 @@ type PendingApproval = CliApproval & { resolve: (decision: 'accept' | 'acceptFor
 /** A finished turn, for a caller that waits for it (Auto Mode). */
 export type TurnResult = { outcome: 'complete' | 'error' | 'stopped'; text: string; issue: ConnectionIssue | null; usage: CliUsage | null; files: string[] };
 /** Nobody is there to approve: refused actions are reported, never approved. */
-export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; /** It has nothing to look at, or did not stop looking: it only answers. */ noTools?: boolean; /** Web search, if the user approved it for this step (`secret`: with general words only), or null. Left out: not decided by a plan. */ web?: { secret: boolean } | null; refused: (action: string, why: string) => void };
+/** A model that reads a skill has nothing to open or run. */
+const NO_TOOL = 'You have no tools here. Everything you need is in the message: give your written answer now';
+export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; /** It has nothing to look at, or did not stop looking: it only answers. */ noTools?: boolean; /** Of these packages, one that only a skill asks for. */ onlySkill?: (packages: string[]) => string | null; /** Web search, if the user approved it for this step (`secret`: with general words only), or null. Left out: not decided by a plan. */ web?: { secret: boolean } | null; refused: (action: string, why: string) => void };
 type TurnDispatch = { submitted: boolean };
 type ChatRun = {
   state: CliRuntimeState;
@@ -1936,6 +1938,7 @@ export class CliRuntimeService {
       const decision = await this.ask(run, { id: randomUUID(), kind: 'tool', title: toolName === 'WebSearch' ? `Search the web: ${target}` : `Fetch a web page: ${target}`, detail: 'Claude Code sends this to the internet. Nothing from your files is attached unless it is in the query.', paths: [], choices: ['accept', 'decline'] });
       return decision === 'decline' ? { behavior: 'deny' as const, message: this.declined(run) } : { behavior: 'allow' as const };
     }
+    if (this.unattended(run)?.noTools) return { behavior: 'deny' as const, message: NO_TOOL };
     if (run.state.mode === 'chat' && !/^(Read|Grep|Glob)$/.test(toolName))
       return { behavior: 'deny' as const, message: 'Chat mode is read-only. Switch to Work mode to make changes.' };
     // Reading Milo's own copies (attached PDFs and images, the conversation record) is allowed in either mode.
@@ -1990,6 +1993,7 @@ export class CliRuntimeService {
   /** The approval level in Settings, read each time so a change applies at once. */
   private async review(run: ChatRun, root: string, action: AgentAction, unsandboxed = false) {
     // Starting Auto Mode is the user's word that ordinary work in this project may run without them.
+    if (this.unattended(run)?.noTools) return { ask: true, why: NO_TOOL };
     const chosen = this.unattended(run) ? 'serious' : this.repo.preferences().approvalLevel || 'ask';
     // Outside the agent's own sandbox, only commands that just read may run by themselves.
     // An unattended Codex in Chat mode (the lead) has no file tools: it reads the project with commands,
@@ -2010,11 +2014,11 @@ export class CliRuntimeService {
   private async ask(run: ChatRun, approval: CliApproval, command?: { text: string; shell: Shell; root: string; cwd?: string }): Promise<'accept' | 'acceptForSession' | 'decline'> {
     const auto = this.unattended(run);
     if (auto) {
-      const install = Boolean(auto.installs && command && (await installsPackages(command.root, command.text, command.shell, command.cwd)));
+      const install = command ? await mayInstall(auto, command.root, command.text, command.shell, command.cwd) : { yes: false, why: '' };
       if (run.state.turn !== 'running') return 'decline';
       this.signal(run, { type: 'event', at: Date.now() });
-      if (install) return 'accept';
-      const why = approval.why || 'This tool always asks.';
+      if (install.yes) return 'accept';
+      const why = install.why || approval.why || 'This tool always asks.';
       const files = approval.kind === 'file' ? approval.paths.map((p) => path.basename(p)).join(', ') : '';
       auto.refused(files ? `${approval.title}: ${files}` : approval.title, why);
       this.activity(run, { id: randomUUID(), kind: 'notice', title: `Refused in Milo mode: ${approval.title}`.slice(0, 300), text: why });
