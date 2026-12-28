@@ -51,7 +51,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - In Chat, free models are only offered: the user chooses. In Work, switching to free models when a limit is reached is to be an
   option. Milo mode makes full use of them (2026-12-28). Built in a.31 (Milo mode) and a.32 (Chat and Work).
 - Plugins that the user approves with a project's plan run in Milo mode without asking each time. What changes something outside the project, such as GitHub or
-  Notion, still asks (2026-12-28). Not built yet: it comes with the next version.
+  Notion, still asks (2026-12-28). Built in a.33.
 - Models get a small test, scores, and are chosen from the scores.
 - Handoffs should cost little: a notebook that the next agent reads, instead of the whole old chat.
 

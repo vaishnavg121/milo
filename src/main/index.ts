@@ -1417,6 +1417,8 @@ async function dispatch(operation: Operation, input: any) {
       const runtime = (input.runtime || antigravity.runtime(input.chatId)) as never;
       return plugins.forChat(input.chatId, runtime, SideChatService.isSide(repository, input.chatId));
     }
+    case 'plugins.quick': return plugins.setQuick(input.id, input.on);
+    case 'plugins.quickWeb': return plugins.quickWeb(input.on);
     case 'plugins.setForChat': return plugins.setForChat(input.chatId, input.pluginId, input.on);
     case 'plugins.capabilities': return plugins.capabilities();
     case 'plugins.registry': return plugins.registrySearch(input.query, input.cursor);
@@ -1481,6 +1483,8 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.start': return auto.start(input.chatId, input.statement, input.options, await auto.attach(input.chatId, input.attachments || []));
     case 'auto.say': return auto.say(input.chatId, input.text, await auto.attach(input.chatId, input.attachments || []));
     case 'auto.next': return auto.next(input.chatId);
+    case 'auto.plugin': return auto.plugin(input.chatId, input.id, { on: input.on, tool: input.tool, add: input.add });
+    case 'auto.click': return auto.click(input.chatId, input.id, input.allow);
     case 'auto.skill': return auto.skill(input.chatId, input.id, { on: input.on, scripts: input.scripts });
     case 'auto.preview': return auto.preview(input.chatId);
     case 'auto.looks': return auto.looks(input.chatId);
@@ -2194,7 +2198,7 @@ if (ownInstance)
           void records.dropAll('notebook', repository);
         },
       });
-      autoOpenCode = new AutoOpenCode(repository, { connection: openCodeConnection, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked) => remind(chatId, undefined, 'opencode', queued, asked) });
+      autoOpenCode = new AutoOpenCode(repository, { plugins: () => plugins, connection: openCodeConnection, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked) => remind(chatId, undefined, 'opencode', queued, asked) });
       team = new TeamService(repository, {
         agents: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
@@ -2237,6 +2241,10 @@ if (ownInstance)
       );
       auto = new AutoService(repository, {
         skills,
+        // Made after this one.
+        get plugins() {
+          return plugins;
+        },
         cli: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
         jev: () => (jev.status().keyPresent ? (input) => jev.evaluate(input) : null),
@@ -2255,7 +2263,7 @@ if (ownInstance)
           toolLaunches.add({ id: tab.id, request: randomUUID(), kind: 'browser', title: 'Sign in' });
         },
         news: (chatId, n) => {
-          if (!['login', 'needs-you', 'finished'].includes(n.kind)) return;
+          if (!['login', 'plugin', 'needs-you', 'finished'].includes(n.kind)) return;
           agentNews.tell({ chatId, runtime: 'milo', kind: n.kind === 'finished' ? 'finished' : 'asks', title: n.title, text: n.text });
           notify(n.title, n.text, chatId, true);
         },
@@ -2282,6 +2290,7 @@ if (ownInstance)
       });
       plugins = new PluginService(repository, {
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'plugins')),
+        grant: (chatId) => auto?.grant(chatId),
         conversationWorkspaceId: (chatId) => {
           const project = conversationProjects.get(chatId);
           if (project.kind !== 'folder' || !project.available) return null;

@@ -10,6 +10,7 @@ import { onPhone } from '../device';
 import { request, useMilo } from '../state';
 import { AttachmentTray, takesFiles } from './AttachmentTray';
 import { LiveBoard, Logins, Usage } from './AutoLive';
+import { PlanPlugins, PluginAsks, StepPlugins } from './MiloPlugins';
 import { partNow, partOfStep, standOf, stepsOf, timeIn, timeOn, wayOf } from '../../../shared/autoProgress';
 import { plainly } from '../../../shared/doing';
 import { ProjectClock } from './ProjectClock';
@@ -380,6 +381,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
     <div className="auto-panel milo-mode" {...taking}>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <Logins chatId={chatId} run={run} act={act} />
+      <PluginAsks chatId={chatId} run={run} busy={busy} act={act} />
       {!onPhone && !early && !(wide && room) && <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />}
       <div className={`auto-body${side ? ' shows-progress' : ''}`}>
         <div inert={onPhone && Boolean(side)} className={`milo-main${wide && room ? ' is-wide' : ''}`}>
@@ -397,7 +399,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
                 {run.awaiting === 'reply' && run.status === 'needs-you' && (
                   <Replies key={run.discussion?.length} run={run} busy={busy} plan={() => void act(() => request('auto.next', { chatId }))} add={(answer) => setText((t) => (t.trim() ? `${t.trimEnd()}\n\n${answer}` : answer))} />
                 )}
-                {run.awaiting === 'approval' && run.status === 'needs-you' && <Plan run={run} busy={busy} approve={() => void act(() => request('auto.next', { chatId }))} skills={<PlanSkills run={run} chatId={chatId} busy={busy} act={act} />} />}
+                {run.awaiting === 'approval' && run.status === 'needs-you' && <Plan run={run} busy={busy} approve={() => void act(() => request('auto.next', { chatId }))} skills={<><PlanSkills run={run} chatId={chatId} busy={busy} act={act} /><PlanPlugins run={run} chatId={chatId} busy={busy} act={act} /></>} />}
               </div>
             </div>
           </MiloStage>
@@ -436,7 +438,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
                 <ol className="auto-steps">
                   {run.steps.filter((s) => s.status !== 'replaced' || s.attempts.length).map((s, i, all) => {
                     const worker = s.status === 'working' && run.status === 'working' ? view.live.find((l) => l.role === 'worker' && l.stepId === s.id) : undefined;
-                    return <Step key={s.id} step={s} live={worker} group={i && partOfStep(run, all[i - 1]) === partOfStep(run, s) ? '' : GROUP[partOfStep(run, s)]} skills={<StepSkills run={run} ids={s.skills} />} current={s.status === 'working' && run.status === 'working'} openChat={openChat} />;
+                    return <Step key={s.id} step={s} live={worker} group={i && partOfStep(run, all[i - 1]) === partOfStep(run, s) ? '' : GROUP[partOfStep(run, s)]} skills={<><StepSkills run={run} ids={s.skills} /><StepPlugins run={run} ids={s.plugins} /></>} current={s.status === 'working' && run.status === 'working'} openChat={openChat} />;
                   })}
                 </ol>
               ) : (

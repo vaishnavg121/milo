@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Check, CircleAlert, KeyRound, PartyPopper, Play, Wrench, X } from 'lucide-react';
+import { Check, CircleAlert, KeyRound, PartyPopper, Play, Plug, Wrench, X } from 'lucide-react';
 import type { AutoNews } from '../../../shared/auto';
 import { request } from '../state';
 
-const ICON = { start: Play, done: Check, fix: Wrench, login: KeyRound, 'needs-you': CircleAlert, finished: PartyPopper };
-const WORD: Record<AutoNews['kind'], string> = { start: 'Started', done: 'Step done', fix: 'Being repaired', login: 'Sign-in', 'needs-you': '', finished: '' };
-const STAYS = ['login', 'needs-you', 'finished'];
+const ICON = { start: Play, done: Check, fix: Wrench, login: KeyRound, plugin: Plug, 'needs-you': CircleAlert, finished: PartyPopper };
+const WORD: Record<AutoNews['kind'], string> = { start: 'Started', done: 'Step done', fix: 'Being repaired', login: 'Sign-in', plugin: 'Your word', 'needs-you': '', finished: '' };
+const STAYS = ['login', 'plugin', 'needs-you', 'finished'];
 /** What needs the user, or ends a project, stays until they saw it. An agent's answer in a chat does not. */
 const stays = (i: Item) => STAYS.includes(i.kind) && (!i.team || i.kind === 'needs-you');
 type Item = AutoNews & { chatId: string; project: string; team?: boolean };

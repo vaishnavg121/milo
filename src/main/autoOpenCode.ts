@@ -13,6 +13,7 @@ import { AgentService } from './agentService';
 import type { CliRuntimeService, TurnResult, Unattended } from './cliRuntimeService';
 import type { ConversationProjects } from './conversationProjects';
 import type { ExecutionLeases } from './executionLeases';
+import type { PluginService } from './pluginService';
 import { localModels } from './localModels';
 import { OpenCodeConnection } from './opencodeConnection';
 import { ProjectIntelService } from './projectIntelService';
@@ -160,6 +161,8 @@ export class AutoOpenCode {
     private deps: {
       projects: Pick<ConversationProjects, 'get'>;
       unattended: (chatId: string) => Unattended | null;
+      /** The approved plugins of an agent's step. */
+      plugins?: () => PluginService | null;
       /** The user's project notes and the project's memory, as Codex and Claude Code get them. */
       remind?: ConstructorParameters<typeof AgentService>[7];
       connection?: () => OpenCodeConnection;
@@ -227,7 +230,7 @@ export class AutoOpenCode {
     const id = `auto-${createHash('sha256').update(project.path.toLowerCase()).digest('hex').slice(0, 24)}`;
     const state = { recent: [{ id, path: project.path, name: project.name, openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
     const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
-    const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, this.deps.remind, { unattended: (chat) => this.unattended(chat) }) };
+    const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, this.deps.plugins, this.deps.remind, { unattended: (chat) => this.unattended(chat) }) };
     this.slots.push(slot);
     return slot;
   }

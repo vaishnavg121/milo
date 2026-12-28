@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0-stage-a.33
+
+- **Plugins in Milo mode.** The plan now names the plugins that a step needs, such as Context7 for current documentation, with the reason. You switch each one on or off and tick its tools. Approving the plan approves them for that project, and they run without asking each time. Free models can use them too.
+- **Changes outside your project still ask.** When an agent wants to change something in an account, such as GitHub or Notion, you see exactly what it wants to do and choose "Allow once" or "Do not allow", also on the phone. Only that step waits.
+- **Web search in Milo mode** is approved in the same list.
+- Your yes counts for that version and those tools. When a plugin changes, Milo asks you again before an agent may use it. Tools that you did not tick are refused, and so are answers that try to give the agent hidden orders.
+- In a private project a look-up may hold only a few general words, never your code. Codex then uses only the search that is stored at OpenAI, and opens no other site.
+- Quick projects have no plan to approve. They use only the plugins that you allow for them on the Plugins page.
+- A plugin that is missing can be added from the plan with one click, if Milo knows it and it needs no account.
+- Milo asks for tests in files of their own that use the finished files from outside, with exactly the names you gave. A real run with free models had passed its checks although one file could not be used.
+- When a project is ready and the summary is open, Milo's speech bubble no longer covers the buttons. On narrow screens the cards for sign-ins use the whole width.
+
 ## 0.11.0-stage-a.32
 
 - **When a limit is reached** is a new setting for Work, on the computer and the phone. It starts with "Stop and ask me". You can let the best free model go on, or your other agents too, such as Codex when Claude runs out, in your order. Each conversation can differ, and Settings > AI & Agents holds how it starts.

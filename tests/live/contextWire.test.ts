@@ -169,7 +169,7 @@ test('Claude Code: 860,000 characters arrive whole, and a session it deleted sta
   const w = await world(api.url, 1_000_000);
   try {
     const id = w.chat(history(220, 310), 'codex');
-    const p = await w.handoffs.prepare(id, 'ws', 'claude-code');
+    const p = await w.handoffs.prepare(id, 'ws', 'claude-code', { strategy: 'maximum' });
     assert.ok(p.text.length > 800_000 && p.checkpoint.compression.shortened === 0, String(p.text.length));
     await w.handoffs.approve(p.id);
     await w.f.service.send('claude-code', id, 'ws', 'Go on.');

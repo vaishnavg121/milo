@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PlanPlugin, PluginClick } from './miloPlugins';
 import type { Picker } from './jev';
 import type { CliRoute } from './runtimes';
 import { SKILL_LIMITS, type PlanSkill } from './skills';
@@ -65,6 +66,8 @@ export const autoStepSchema = z.object({
   matters: z.boolean().nullish().catch(null),
   /** Names of the skills its agent gets. */
   skills: z.array(line(100)).max(20).nullish().catch(null),
+  /** Names of the plugins its agent gets. */
+  plugins: z.array(line(100)).max(20).nullish().catch(null),
 });
 const steps = z.array(autoStepSchema).min(1).max(AUTO_LIMITS.steps);
 const VERDICTS: Record<string, string> = { accepted: 'accept', approve: 'accept', approved: 'accept', pass: 'accept', fixes: 'fix', improvements: 'improve' };
@@ -145,6 +148,8 @@ export const autoPlanSchema = tidy(z.object({
   findSkills: words,
   /** Why each skill that a step names is worth it. */
   skills: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default('') })).nullish().catch(null),
+  /** Why each plugin that a step names is needed, and which of its tools. */
+  plugins: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default(''), tools: z.array(line(120)).max(60).nullish().catch(null) })).nullish().catch(null),
   /** What the user said about themselves or wants in every project. They are asked before Milo keeps it. */
   aboutUser: z.array(line(240)).max(5).nullish().catch(null),
   /** The full prompt for the first step. */
@@ -292,6 +297,8 @@ export type AutoStep = {
   matters?: boolean;
   /** Skills its agent gets, by their id. */
   skills?: string[];
+  /** Plugins its agent gets, by their id. */
+  plugins?: string[];
   /** Where its work is right now; missing: not started. */
   phase?: 'work' | 'check' | 'review';
   /** What its next agent is told. */
@@ -327,7 +334,7 @@ export type AutoStep = {
 /** A sign-in that only the user can do. They do it in Milo's browser whenever it suits them. */
 export type AutoLogin = { id: string; service: string; url: string; why: string; values: { name: string; about: string }[]; state: 'open' | 'done' | 'skipped' };
 /** Something the user may want to know at once: shown as a popup, and kept for the list. */
-export type AutoNews = { id: string; at: string; kind: 'start' | 'done' | 'fix' | 'login' | 'needs-you' | 'finished'; title: string; text: string; stepId?: string };
+export type AutoNews = { id: string; at: string; kind: 'start' | 'done' | 'fix' | 'login' | 'plugin' | 'needs-you' | 'finished'; title: string; text: string; stepId?: string };
 export type AutoStatus = 'working' | 'waiting' | 'needs-you' | 'paused' | 'finished' | 'stopped';
 export type AutoPhase = 'discuss' | 'plan' | 'work' | 'check' | 'review' | 'polish' | 'test' | 'finish';
 /** Accounts the user chose for this run. Without a choice, Jev picks among all signed-in ones. */
@@ -425,6 +432,10 @@ export type AutoRun = {
   logins?: AutoLogin[];
   /** Skills of the plan. Agents get those that are on, for the steps that name them. */
   skills?: PlanSkill[];
+  /** Plugins of the plan. Approving it approves those that are on, for the steps that name them. */
+  plugins?: PlanPlugin[];
+  /** Changes outside the project that agents asked for. Each waits for the user's click. */
+  clicks?: PluginClick[];
   /** What Milo looked for among skills on the internet. */
   skillWords?: string[];
   news?: AutoNews[];
@@ -483,7 +494,7 @@ export type AutoRun = {
   /** Set when the work ends, and gone when there is something new to build. */
   recap?: AutoRecap;
   /** What the lead waits for from the user: an answer, or a yes to the plan. */
-  awaiting?: 'reply' | 'approval' | 'budget' | 'login' | 'held' | null;
+  awaiting?: 'reply' | 'approval' | 'budget' | 'login' | 'plugin' | 'held' | null;
   /** It stopped because no agent it may use can work: another choice of models starts it again. */
   noAgent?: boolean;
   approved?: boolean;
@@ -582,6 +593,10 @@ export interface AutoOperations {
   'auto.next': { input: { chatId: string }; output: AutoView };
   /** Use a skill of the plan or not, and whether agents get its scripts. Only before the plan is approved. */
   'auto.skill': { input: { chatId: string; id: string; on?: boolean; scripts?: boolean }; output: AutoView };
+  /** Use a plugin of the plan or not, tick its tools, or add one that is not there yet. */
+  'auto.plugin': { input: { chatId: string; id: string; on?: boolean; tool?: { name: string; on: boolean }; add?: boolean }; output: AutoView };
+  /** Allow or refuse one change outside the project. */
+  'auto.click': { input: { chatId: string; id: string; allow: boolean }; output: AutoView };
   /** Show the project's page in Milo's browser. */
   'auto.preview': { input: { chatId: string }; output: boolean };
   /** The last pictures of the page, as data addresses. */

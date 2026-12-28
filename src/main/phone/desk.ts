@@ -48,7 +48,7 @@ const SAME = {
   'next.view': null, 'next.add': null, 'next.take': null, 'next.send': null,
   'limits.view': 1500, 'limits.set': null, 'limits.share': null, 'limits.go': null, 'limits.cancel': null, 'limits.back': null,
   'project.remember': null, 'recipe.make': null,
-  'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
+  'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.plugin': null, 'auto.click': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
   'auto.stop': null, 'auto.budget': null, 'auto.choices': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
@@ -117,6 +117,7 @@ export class PhoneDesk implements Desk {
         throw new Error('Read only skills listed in this project plan.');
     }
     if (op === 'auto.skill' && input.scripts) throw new Error('Allow scripts on your computer.');
+    if (op === 'auto.plugin' && input.add) throw new Error('Add plugins on your computer.');
     if (op === 'auto.account' && input.route) {
       const { agents } = await this.deps.desktop('auto.state', { chatId: input.chatId });
       if (!agents.some((a) => a.runtime === input.runtime && a.accounts.some((x) => x.signedIn && x.route === input.route)))

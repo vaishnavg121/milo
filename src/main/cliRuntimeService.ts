@@ -48,6 +48,7 @@ import { withContext } from '../shared/handoff';
 import { splitMemory, withoutMemory, type MemoryReport } from '../shared/projectMemory';
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
+import { refusesWeb } from '../shared/miloPlugins';
 import { same, type ConversationProjects } from './conversationProjects';
 
 /**
@@ -75,12 +76,12 @@ type PendingApproval = CliApproval & { resolve: (decision: 'accept' | 'acceptFor
 /** A finished turn, for a caller that waits for it (Auto Mode). */
 export type TurnResult = { outcome: 'complete' | 'error' | 'stopped'; text: string; issue: ConnectionIssue | null; usage: CliUsage | null; files: string[] };
 /** Nobody is there to approve: refused actions are reported, never approved. */
-export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; /** It has nothing to look at, or did not stop looking: it only answers. */ noTools?: boolean; refused: (action: string, why: string) => void };
+export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; /** It has nothing to look at, or did not stop looking: it only answers. */ noTools?: boolean; /** Web search, if the user approved it for this step (`secret`: with general words only), or null. Left out: not decided by a plan. */ web?: { secret: boolean } | null; refused: (action: string, why: string) => void };
 type TurnDispatch = { submitted: boolean };
 type ChatRun = {
   state: CliRuntimeState;
   pending: Map<string, PendingApproval>;
-  /** Plugin servers handed to this Claude Code turn, with the tools allowed in Chat mode (null = all, with approval). */
+  /** Plugin servers handed to this turn, with the tools that run without a card: read-only ones in Chat mode, approved ones in Milo mode (null = all, with approval). */
   pluginTools?: Map<string, string[] | null>;
   /** When each plugin tool call started (for its duration). */
   pluginStarted: Map<string, number>;
@@ -1314,6 +1315,8 @@ export class CliRuntimeService {
           const plugin = this.deps.plugins?.()?.pluginForServer(server);
           // A server Milo did not hand to this conversation is never approved.
           if (!plugin) return 'decline';
+          // Approved with the plan: Milo's gate knows which tools, and refuses all others itself.
+          if (this.unattended(run) && s.mode === 'work' && run.pluginTools?.get(server)) return run.state.turn === 'running' ? 'accept' : 'decline';
           return this.ask(run, { id: randomUUID(), kind: 'tool', title: `Use ${plugin.name}: ${tool}`, detail: `Codex wants to call a plugin tool. ${plugin.trust === 'custom' ? 'You added this server yourself.' : `Published by ${plugin.publisher}.`}`, paths: [], choices: ['accept', 'decline'] }) as Promise<CodexApprovalDecision>;
         }
         const { params } = request;
@@ -1348,12 +1351,17 @@ export class CliRuntimeService {
     const plugins = (await this.deps.plugins?.()?.forRuntime(s.chatId, 'codex', s.mode, root)) || null;
     if (!this.canPrepare(run, dispatch)) return;
     const pluginServers = plugins?.codex || {};
-    const signature = JSON.stringify(Object.keys(pluginServers).sort().map((k) => [k, (pluginServers[k] as { enabled_tools?: string[] }).enabled_tools || null]));
+    run.pluginTools = new Map((plugins?.included || []).map((p) => [p.server, p.tools]));
+    // Codex searches the web by itself, without asking. In a step of Milo mode that needs the user's yes.
+    const web = this.unattended(run)?.web;
+    // Milo cannot look at its searches. In a private project they stay with the service that has the conversation anyway.
+    const search = web === undefined ? undefined : !web ? 'disabled' : web.secret ? 'cached' : 'live';
+    const signature = JSON.stringify(Object.keys(pluginServers).sort().map((k) => [k, (pluginServers[k] as { enabled_tools?: string[] }).enabled_tools || null, (pluginServers[k] as { url?: string }).url || null]).concat(search ? [['web', search]] : []));
     // A changed plugin list reaches an open thread by reloading it with the new configuration.
     if (threadId && server.hasThread(threadId) && this.codexPlugins.get(threadId) !== signature) server.forget(threadId);
     if (threadId && !server.hasThread(threadId)) {
       try {
-        await server.resumeThread(threadId, root, s.mode, s.model, events, pluginServers);
+        await server.resumeThread(threadId, root, s.mode, s.model, events, pluginServers, search);
       } catch {
         if (!this.canPrepare(run, dispatch)) return;
         // The provider no longer has the session: say so, keep history, start a new thread.
@@ -1364,7 +1372,7 @@ export class CliRuntimeService {
     }
     if (!threadId) text = await this.continued(run, text);
     if (!this.canPrepare(run, dispatch)) return;
-    if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers);
+    if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers, search);
     if (!this.canPrepare(run, dispatch)) return;
     this.codexPlugins.set(threadId, signature);
     this.pluginNotice(run, plugins?.included || []);
@@ -1905,6 +1913,8 @@ export class CliRuntimeService {
     if (pluginCall) {
       const allowed = run.pluginTools?.get(pluginCall[1]);
       if (allowed === undefined) return { behavior: 'deny' as const, message: 'That plugin is not available in this conversation.' };
+      // Approved with the plan. Milo's gate looks at every use itself.
+      if (allowed && run.state.mode === 'work') return allowed.includes(pluginCall[2]) ? { behavior: 'allow' as const } : { behavior: 'deny' as const, message: 'The user did not approve this tool for this step.' };
       if (run.state.mode === 'chat') return allowed?.includes(pluginCall[2]) ? { behavior: 'allow' as const } : { behavior: 'deny' as const, message: 'Only plugin tools confirmed as read-only run in Chat mode and Side Chat.' };
       const plugin = this.deps.plugins?.()?.pluginForServer(pluginCall[1]);
       if (plugin?.disabledTools.includes(pluginCall[2])) return { behavior: 'deny' as const, message: 'You turned this tool off in Milo.' };
@@ -1914,6 +1924,13 @@ export class CliRuntimeService {
     // Web research leaves this computer: asked every time, with the query or address shown.
     if (/^(WebSearch|WebFetch)$/.test(toolName)) {
       const target = String(input.query || input.url || '').slice(0, 300);
+      const auto = this.unattended(run);
+      if (auto?.web) {
+        const refused = refusesWeb(String(input.query || input.url || ''), toolName === 'WebFetch', auto.web.secret);
+        if (!refused) return run.state.turn === 'running' ? { behavior: 'allow' as const } : { behavior: 'deny' as const, message: 'This run is no longer active.' };
+        auto.refused(`${toolName}: ${target}`, refused);
+        return { behavior: 'deny' as const, message: `Refused by Milo: ${refused}. Go on without it, or ask in another way.` };
+      }
       const decision = await this.ask(run, { id: randomUUID(), kind: 'tool', title: toolName === 'WebSearch' ? `Search the web: ${target}` : `Fetch a web page: ${target}`, detail: 'Claude Code sends this to the internet. Nothing from your files is attached unless it is in the query.', paths: [], choices: ['accept', 'decline'] });
       return decision === 'decline' ? { behavior: 'deny' as const, message: this.declined(run) } : { behavior: 'allow' as const };
     }
@@ -2234,7 +2251,7 @@ export class CliRuntimeService {
     const s = run.state;
     const names = included.map((p) => service.pluginForServer(p.id)?.name || p.id);
     if (names.length)
-      this.activity(run, { id: 'plugins', kind: 'notice', title: `Plugins: ${names.join(', ')}.`, text: s.mode === 'chat' ? 'Read-only tools only.' : 'Milo asks you before each plugin tool.' });
+      this.activity(run, { id: 'plugins', kind: 'notice', title: `Plugins: ${names.join(', ')}.`, text: s.mode === 'chat' ? 'Read-only tools only.' : this.unattended(run) ? 'You approved them for this step.' : 'Milo asks you before each plugin tool.' });
     else if (service.forChat(s.chatId, s.runtime, false).plugins.length)
       this.activity(run, { id: 'plugins', kind: 'notice', title: 'Plugins: none in this message.', text: `${runtimeLabel[s.runtime]} got no plugin tools. It may still answer from what it knows or from the web.` });
   }

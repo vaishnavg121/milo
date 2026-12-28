@@ -4,7 +4,7 @@ import { appendFileSync, readFileSync, writeFileSync, existsSync } from 'node:fs
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { autoAnswer } from './auto.mjs';
+import { autoAnswer, useTool } from './auto.mjs';
 /** A real PNG (gradient), built here so the fixture needs no binary files. */
 function makePng(w, h) {
   const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -106,6 +106,12 @@ if (args[0] === '--version') {
             log('auto-file:' + answer?.decision);
             if (answer?.decision === 'accept') writeFileSync(f.path, f.content);
             note('item/completed', { item: { type: 'fileChange', id: `af${i}`, status: answer?.decision === 'accept' ? 'completed' : 'declined', changes: [change] } });
+          }
+          const plugin = threads.get(threadId)?.config?.mcp_servers?.[auto.use?.server];
+          if (plugin) {
+            const answer = await ask('mcpServer/elicitation/request', { threadId, turnId, serverName: auto.use.server, toolName: auto.use.tool, mode: 'form', message: `Allow ${auto.use.tool}?` });
+            log('auto-plugin:' + answer?.action);
+            if (answer?.action === 'accept') log('auto-used:' + (await useTool(plugin.url, auto.use.tool, auto.use.args)).slice(0, 60));
           }
           if (auto.push) {
             const answer = await ask('item/commandExecution/requestApproval', { threadId, turnId, itemId: 'ap1', command: 'git push', cwd, reason: 'Publish', startedAtMs: Date.now() });
