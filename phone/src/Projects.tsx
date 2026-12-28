@@ -26,8 +26,6 @@ export function Projects({ menu, open, connect }: { menu: () => void; open: (id:
   const begin = () =>
     act(async () => {
       const id = await unsent('milo.project', true, data.chats);
-      // It may have been the empty conversation of the first page.
-      if (localStorage.getItem('milo.start') === id) localStorage.removeItem('milo.start');
       await request('chat.mode', { id, mode: 'work' });
       await request('auto.open', { chatId: id, open: true });
       await refresh();
@@ -61,7 +59,7 @@ export function Projects({ menu, open, connect }: { menu: () => void; open: (id:
         <section className="phone-chats sidebar" aria-label="Earlier projects">
           {earlier.length > 0 && <h2 className="sidebar-label">Earlier projects</h2>}
           {earlier.map((c) => (
-            <button key={c.id} type="button" className="recent-item" onClick={() => open(c.id)}><ChatKindIcon kind="milo" size={17} /><span>{c.title}</span></button>
+            <button key={c.id} type="button" className="recent-item project-name" onClick={() => open(c.id)}><ChatKindIcon kind="milo" size={17} /><span>{c.title}</span></button>
           ))}
         </section>
       </main>

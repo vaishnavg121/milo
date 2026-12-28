@@ -1,7 +1,7 @@
 import { CircleHelp, Laptop, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button, Dialog } from '../../src/renderer/src/components/ui';
-import { usePlace } from './bridge';
+import { reconnect, usePlace } from './bridge';
 import { WHY } from './Connect';
 import { useTrouble } from './network';
 import { TroubleHelp } from './Trouble';
@@ -33,6 +33,12 @@ export function Away({ scan }: { scan: () => void }) {
       )}
       {help && !refused && (
         <Dialog title={`Looking for ${host.name}…`} close={() => setHelp(false)}>
+          <div className="phone-trouble">
+            <Button onClick={() => { setHelp(false); reconnect(); }}>Reconnect</Button>
+            {host.relay && <p>{link.at === 'away' && !link.computer
+              ? 'The relay answered, but the computer is away. Wake your computer and open Milo, then choose Settings > Phone > Reconnect there.'
+              : 'Check that both devices have internet. On the computer, check the relay status in Settings > Phone. If its address changed, connect once on the same Wi-Fi.'}</p>}
+          </div>
           {trouble ? (
             <TroubleHelp trouble={trouble} name={host.name} scan={() => (setHelp(false), scan())} />
           ) : (

@@ -20,14 +20,16 @@ test('packaged 0.10.1: Jev settings, Playground and the non-executing Auto Mode 
     await openPage(page, 'Jev');
     const jev = page.locator('#jev-management');
     await jev.scrollIntoViewIfNeeded();
-    await expect(jev).toContainText('No key saved for TypeSafe (direct).');
+    await expect(jev).toContainText('No key saved. Milo works without one.');
     await expect(jev.getByLabel('Jev API key')).toHaveAttribute('type', 'password');
     await expect(jev.getByRole('button', { name: 'Run evaluation', exact: true })).toBeDisabled();
     const preview = jev.getByLabel('Auto Mode preview');
     await expect(preview).toContainText('Experimental');
     await preview.getByLabel('Auto Mode task').fill('Fix a failing test.');
+    await preview.getByText('Needs edits or commands (Work mode)').click();
     await preview.getByRole('button', { name: 'Check eligibility', exact: true }).click();
-    await expect(preview.getByLabel('Eligible agents')).toContainText('Antigravity not eligible');
+    const list = preview.getByLabel('Eligible agents');
+    await expect(list).toContainText(/Cursor not eligible: .*Chat mode only/);
     await expect(preview.getByRole('button', { name: 'Ask Jev (billed)', exact: true })).toBeDisabled();
     await page.screenshot({ path: 'evidence/local/0100/packaged-jev.png', fullPage: true });
   } finally {

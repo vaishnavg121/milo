@@ -110,7 +110,7 @@ function hops(from: number, to: number, y: number): Keyframe[] {
  * Milo at work. He walks along the stages and hands the agents their work; `talking` makes room for the conversation,
  * and he sits on the message box meanwhile. docs/architecture/UI_REDESIGN.md has the rules and the edge cases.
  */
-export function MiloStage({ run, view, jobs, talking, typing, busy, composer, onRoom, open, team, head, ready, children }: { run: AutoRun; view: AutoView; jobs: Job[]; talking: boolean; typing: { n: number; what: Short }; busy: boolean; composer: RefObject<HTMLElement | null>; onRoom: (enough: boolean, wide: boolean) => void; /** Everyone at work, for the column at the side. */ team: ReactNode; open: (chatId: string) => void; head: ReactNode; /** What the user can do with a finished project, right where Milo says so. */ ready: ReactNode; children: ReactNode }) {
+export function MiloStage({ run, view, jobs, talking, typing, busy, panelOpen, composer, onRoom, open, team, head, ready, children }: { run: AutoRun; view: AutoView; jobs: Job[]; talking: boolean; typing: { n: number; what: Short }; busy: boolean; panelOpen: boolean; composer: RefObject<HTMLElement | null>; onRoom: (enough: boolean, wide: boolean) => void; /** Everyone at work, for the column at the side. */ team: ReactNode; open: (chatId: string) => void; head: ReactNode; /** What the user can do with a finished project, right where Milo says so. */ ready: ReactNode; children: ReactNode }) {
   const scenery = useMilo().data.preferences.miloScene || 'subtle';
   const stage = useRef<HTMLElement>(null);
   const milo = useRef<HTMLDivElement>(null);
@@ -135,10 +135,11 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
       const head = stage.current!.querySelector('.auto-status')?.getBoundingClientRect();
       if (head) stage.current!.closest<HTMLElement>('.auto-body')?.style.setProperty('--head', `${Math.max(84, Math.round(head.bottom - s.top + 12))}px`);
       const enough = s.width >= ROOM.w && s.height >= ROOM.h;
-      const wide = enough && s.width >= WIDE;
+      // A conversation and an open panel each need the same column as the composer.
+      const wide = enough && s.width >= WIDE && !talking && !panelOpen;
       onRoom(enough, wide);
       setSize((now) => {
-        const beside = wide && s.right - c.right > WIDTH * ART + 56;
+        const beside = enough && s.right - c.right > WIDTH * ART + 56;
         const next = { w: Math.round(s.width), h: Math.round(s.height), wide, beside, seat: beside ? { x: Math.round(s.width - 28), y: Math.round(c.bottom - s.top) } : { x: Math.round(c.right - s.left - 40), y: Math.round(c.top - s.top + 4) } };
         return now && now.w === next.w && now.h === next.h && now.seat.x === next.seat.x && now.seat.y === next.seat.y && now.wide === wide && now.beside === beside ? now : next;
       });
@@ -156,7 +157,7 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, composer, on
       watch.disconnect();
       window.removeEventListener('milo:composer-settled', measure);
     };
-  }, []);
+  }, [talking, panelOpen]);
   // The message box moves when the side column comes or goes, without changing its size.
   useLayoutEffect(() => {
     const f = requestAnimationFrame(() => again.current());

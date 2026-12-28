@@ -12,7 +12,7 @@ import { usePages } from './pages';
 import { Projects } from './Projects';
 import { Settings } from './Settings';
 import { Sidebar } from './Sidebar';
-import { Start, useUnsent } from './Start';
+import { Home, Start, useUnsent } from './Start';
 import { look } from './update';
 
 export function App() {
@@ -26,7 +26,7 @@ export function App() {
   const keyboard = useKeyboard();
   const at = page.page;
   const ready = link.at === 'ready';
-  const start = useUnsent('milo.start', false, Boolean(host), ready && at === 'home');
+  const start = useUnsent('milo.start', false, Boolean(host), ready && at === 'start');
   const latest = useRef({ back, first, go, menu, connecting });
   latest.current = { back, first, go, menu, connecting };
   useEffect(() => {
@@ -49,6 +49,7 @@ export function App() {
         if (document.querySelector('.anchored-popover, .composer-popover')) return void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
         if (latest.current.connecting) return setConnecting(false);
         if (latest.current.menu) return setMenu(false);
+        if (document.querySelector('.phone-chat .auto-side')) return void window.dispatchEvent(new Event('milo:close-project-panel'));
         if (latest.current.first()) leaveApp();
         else latest.current.back();
       },
@@ -84,9 +85,9 @@ export function App() {
   const openMenu = () => setMenu(true);
   const openChat = (id: string) => go({ page: 'chat', id });
   // The empty conversation of the first page stays the same one when its first message makes it a real one.
-  const chat = page.page === 'chat' ? page.id : at === 'home' ? start.id : null;
+  const chat = page.page === 'chat' ? page.id : at === 'start' ? start.id : null;
   const begun = () => {
-    if (at !== 'home' || !start.id) return;
+    if (at !== 'start' || !start.id) return;
     openChat(start.id);
     start.used();
   };
@@ -96,7 +97,7 @@ export function App() {
       if (project.kind !== 'folder') throw new Error('This conversation has no project.');
       go({ page: 'files', project: { path: project.path, name: project.name }, path: '' });
     });
-  const sections = at === 'home' || at === 'milo' || at === 'files';
+  const sections = at === 'home' || at === 'start' || at === 'milo' || at === 'files';
   return (
     <Sidebar open={menu} setOpen={setMenu} go={go} at={page}>
       <div className="phone-shell">
@@ -104,7 +105,9 @@ export function App() {
         <div className="milo-scene" aria-hidden="true" />
         <Away scan={() => (setWrong(''), setScanning(true))} />
         {chat ? (
-          <Conversation key={chat} id={chat} start={at === 'home'} open={openChat} menu={openMenu} go={go} begun={begun} files={() => filesOf(chat)} />
+          <Conversation key={chat} id={chat} start={at === 'start'} open={openChat} menu={openMenu} go={go} begun={begun} files={() => filesOf(chat)} />
+        ) : page.page === 'home' ? (
+          <Home menu={openMenu} go={go} open={openChat} connect={connect} />
         ) : page.page === 'milo' ? (
           <Projects menu={openMenu} open={openChat} connect={connect} />
         ) : page.page === 'files' ? (

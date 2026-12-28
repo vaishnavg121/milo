@@ -128,6 +128,12 @@ room. Files: `sideChatService.ts`, `SideChatPanel.tsx`, `AskSideSelection.tsx`.
 
 ## 8. Milo mode
 
+Phone comparison and remaining tests are in [Milo mode on a phone](../architecture/PHONE.md#milo-mode-on-a-phone). Team has live actions. Controls covers step ownership, agent choices and limits. History and checks are under Progress.
+
+The status, conversation and composer share a column. While talking or inspecting a panel, Progress holds the history.
+While watching work on a wide stage, the live information has its own card. Pause and Stop are in the header, and
+Controls has the limits and individual agents.
+
 Called Auto Mode in the code. `autoService.ts` is a state machine that is saved after each step. One run for each conversation, one active run
 in Milo. Read [AUTO_MODE.md](../architecture/AUTO_MODE.md) before you change it. In short:
 
@@ -268,6 +274,10 @@ file again before it starts it, and asks first when agents work or files are uns
 
 ## 20. Phone
 
+Settings > Phone walks through pairing, the relay and a mobile data test. Either device can reconnect. A passed test belongs to the current connection. See [phone setup](../architecture/PHONE.md#using-another-network).
+
+On phone Home you can add, move and remove the four widgets. Projects opens known folders in Files and Agents at work opens a conversation. Only the dates, counts, levels and total of GitHub activity cross the connection. The order is local to the phone.
+The phone previews models by agent and applies a choice at the last step. Limits belong to the active plan. Services that report no number leave a gap in the available data.
 An Android app (`phone/`, Capacitor) with the desktop's own components and styles. It works only through Milo on the computer. `phone/desk.ts` lists all that a
 phone may do; the rest is refused. Pairing by QR code with a six-digit comparison, then the Noise protocol for encryption, at home and through the relay. UDP finds
 the computer again after a change of network. The app can update itself from releases tagged `phone-v0.1.<build>`. New operations are refused on the phone until they
@@ -275,7 +285,7 @@ are listed in `desk.ts`, and desktop components need `onPhone` for what only a c
 real:* finding the computer again (a.24), the relay in the cloud, the update, and everything of the next paragraph.
 
 The app opens with an empty conversation. All others are in a sidebar (menu button, or a swipe to the right) with search, filter and settings. The bar at the
-bottom has Chat, Milo (running projects with Pause and Continue, new and earlier ones) and Files: the newest files of all known projects, or folder by folder, with
+bottom has Home (what needs an answer and running projects), Chat (only Chat and Work), Milo (start, pause or continue a project and reopen earlier ones) and Files: the newest files of all known projects, or folder by folder, with
 a preview for pictures, text and Markdown, and Download, Open and Share. A file that an agent names in an answer opens too. Settings hold the updates, the
 connection, the lock before approvals and plan usage. Files need a computer with a.26 or newer.
 

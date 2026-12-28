@@ -161,35 +161,51 @@ export class RelayLink {
   }
   private connect() {
     clearTimeout(this.again);
+    clearInterval(this.beat);
     if (this.closed) return;
     this.state = this.tries ? 'away' : 'connecting';
     const key = ed25519.getPublicKey(this.signing);
     const room = roomOf(key);
-    const ws = new WebSocket(`${this.url}/host/${room}`, { maxPayload: LARGEST_FRAME + 1024, perMessageDeflate: false, handshakeTimeout: 15_000 });
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(`${this.url}/host/${room}`, { maxPayload: LARGEST_FRAME + 1024, perMessageDeflate: false, handshakeTimeout: 15_000 });
+    } catch {
+      this.error = 'That address cannot open a secure WebSocket.';
+      this.state = 'away';
+      return;
+    }
     this.ws = ws;
-    let heard = Date.now();
+    let challenged = false;
+    const began = Date.now();
+    let heard = began;
     ws.on('message', (data, binary) => {
+      if (this.ws !== ws || this.closed) return;
       heard = Date.now();
       if (!binary) {
         const said = String(data);
         if (said === 'pong') return;
-        if (said === 'ready') {
+        if (said === 'ready' && challenged && this.state !== 'ready') {
           this.state = 'ready';
           this.error = '';
           this.tries = 0;
           return;
         }
-        if (/^[0-9a-f]{64}$/.test(said) && this.state !== 'ready') ws.send(concatBytes(key, ed25519.sign(claim(room, said), this.signing)));
+        if (/^[0-9a-f]{64}$/.test(said) && !challenged) {
+          challenged = true;
+          ws.send(concatBytes(key, ed25519.sign(claim(room, said), this.signing)));
+        }
         return;
       }
       const bytes = new Uint8Array(data as Buffer);
-      if (bytes.length < 5) return;
+      if (this.state !== 'ready' || bytes.length < 5) return;
       const id = new DataView(bytes.buffer, bytes.byteOffset).getUint32(1);
       if (bytes[0] === FRAME.open) this.open(ws, id);
       else if (bytes[0] === FRAME.data) this.phones.get(id)?.onData(bytes.subarray(5));
       else if (bytes[0] === FRAME.close) this.gone(id);
     });
-    ws.on('error', (e) => (this.error = e.message));
+    ws.on('error', (e) => {
+      if (this.ws === ws && !this.closed) this.error = e.message;
+    });
     ws.on('close', (code) => {
       if (this.ws !== ws) return;
       clearInterval(this.beat);
@@ -204,6 +220,10 @@ export class RelayLink {
     clearInterval(this.beat);
     this.beat = setInterval(() => {
       // After sleep the socket can look open although nobody is there any more.
+      if (this.state !== 'ready' && Date.now() - began > 15_000) {
+        this.error = 'The relay did not finish connecting.';
+        return ws.terminate();
+      }
       if (Date.now() - heard > LIFE_MS * 2.5) return ws.terminate();
       if (ws.readyState === WebSocket.OPEN) ws.send('ping');
     }, LIFE_MS);
@@ -243,6 +263,7 @@ export class RelayLink {
     const old = this.ws;
     this.ws = null;
     old?.terminate();
+    for (const id of [...this.phones.keys()]) this.gone(id);
     this.connect();
   }
   close() {

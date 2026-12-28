@@ -60,6 +60,33 @@ async function paired(c: Awaited<ReturnType<typeof computer>>) {
   return p;
 }
 
+test('either device can make a fresh connection without another approval or another copy of a watch', async (t) => {
+  const pc = await computer();
+  t.after(() => pc.service.close());
+  const p = await paired(pc);
+  t.after(() => p.link.close());
+  const first = pc.service.view().phones[0];
+  let seen = -1;
+  const stop = p.link.watch('state', undefined, (v) => { seen = v.n; });
+  t.after(stop);
+  await until(() => seen === 0);
+  await p.link.ask('echo', 'before');
+  p.link.reconnect();
+  await until(() => p.link.state.at === 'ready');
+  assert.equal(await p.link.ask('echo', 'after'), 'after');
+  pc.state.n = 1;
+  await until(() => seen === 1);
+  await pc.service.configure({ reconnect: true });
+  await until(() => p.link.state.at === 'away' || p.link.state.at === 'connecting');
+  await until(() => p.link.state.at === 'ready', 8000);
+  pc.state.n = 2;
+  await until(() => seen === 2);
+  assert.equal(pc.service.view().phones[0].id, first.id);
+  assert.equal(pc.service.view().phones[0].addedAt, first.addedAt);
+  assert.equal(pc.service.view().asking.length, 0);
+  assert.equal(pc.asked.filter(({ op }) => op === 'echo').length, 2);
+});
+
 test('nothing listens until phone access is turned on, and off closes every door', async () => {
   const c = await computer();
   assert.deepEqual(c.service.view().near.addresses, []);
@@ -263,6 +290,9 @@ test('a phone that is connected learns a new relay address at once', async () =>
   (p.link as any).options.learned = (host: KnownHost) => (known = host.relay);
   await c.service.configure({ relay: 'https://relay.example' });
   await until(() => known === 'wss://relay.example');
+  await c.service.configure({ relay: '' });
+  await until(() => known === '');
+  assert.equal(p.link.known.relay, '', 'removing the relay also clears it on the phone');
   await until(() => p.link.state.at === 'ready');
   p.link.close();
   c.service.close();

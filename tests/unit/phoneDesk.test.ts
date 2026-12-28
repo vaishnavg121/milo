@@ -81,3 +81,66 @@ test('a conversation is deleted from the phone only while nobody works in it', a
   await assert.rejects(phone.answer('phone.forget', { chatId: CHAT }), /Stop it first/);
   assert.equal(calls.length, 1);
 });
+
+test('model previews disclose only choices and never select or configure a runtime', async () => {
+  const state = {
+    runtime: 'codex', account: { verified: true, signedIn: true }, detection: { installed: true },
+    gate: { executionEnabled: true }, models: [{ id: 'plain', name: 'Plain', efforts: ['low'] }],
+    rateLimits: [{ label: 'Day', usedPercent: 30 }, { label: 'Week', usedPercent: null }],
+    clock: { startedAt: null }, approvals: [], questions: [], usage: { contextTokens: 0, contextWindow: 100 },
+    model: 'plain', text: 'private', turn: 'idle',
+  };
+  const { phone, calls, told } = desk({ 'cliRuntime.state': state, 'project.forChat': { kind: 'none' } });
+  const preview = { chatId: CHAT, runtime: 'codex' };
+  await assert.rejects(phone.answer('phone.catalog', { ...preview, route: 'api-key' }), /Invalid input/);
+  await assert.rejects(phone.answer('phone.catalog', { ...preview, runtime: 'antigravity' }), /Invalid input/);
+  const choices = await phone.answer('phone.catalog', preview) as any;
+  assert.deepEqual(Object.keys(choices).sort(), ['models', 'reason']);
+  assert.equal(choices.models[0].name, 'Plain');
+  assert.deepEqual(calls, [['cliRuntime.state', preview]]);
+  assert.equal(told.times, 0);
+  const read = async () => (await phone.answer('phone.chat', { chatId: CHAT }) as any).agent;
+  const agent = await read();
+  assert.equal(agent.contextPercent, 0);
+  assert.deepEqual(agent.limits, [{ label: 'Day', left: 70 }]);
+  Object.assign(state, { route: 'api-key', usage: null });
+  assert.deepEqual((await read()).limits, []);
+  assert.equal((await read()).contextPercent, null);
+});
+
+test('widgets read the contribution calendar, never the account, and cannot change the computer layout', async () => {
+  const { phone, calls, told } = desk({ 'github.graph': { login: 'private', total: 8, weeks: [] }, 'home.agents': [] });
+  await assert.rejects(phone.answer('phone.contributions', { login: 'someone' }), /Invalid input/);
+  await assert.rejects(phone.answer('preferences.update', { homeWidgets: [] }));
+  assert.deepEqual(await phone.answer('phone.contributions', undefined), { total: 8, weeks: [] });
+  assert.deepEqual(await phone.answer('home.agents', undefined), []);
+  assert.deepEqual(calls.map(([op]) => op), ['github.graph', 'home.agents']);
+  assert.equal(told.times, 0);
+});
+
+test('only saved signed-in choices and plan guides are offered on the phone', async () => {
+  const state = { agents: [{ runtime: 'codex', accounts: [{ route: 'subscription', signedIn: false }] }], run: { skills: [], steps: [] } };
+  const { phone, calls } = desk({ 'auto.state': state, 'auto.account': {} });
+  const choice = { chatId: CHAT, runtime: 'codex', route: 'subscription' };
+  await assert.rejects(phone.answer('auto.account', choice), /Sign in/);
+  await assert.rejects(phone.answer('auto.account', { ...choice, route: 'api-key' }), /Invalid input/);
+  await assert.rejects(phone.answer('auto.skill', { chatId: CHAT, id: 'layout', scripts: true }), /scripts/);
+  await assert.rejects(phone.answer('auto.account', { ...choice, token: 'example' }), /Invalid input/);
+  await assert.rejects(phone.answer('skills.text', { chatId: CHAT, id: 'layout' }), /plan/);
+  await assert.rejects(phone.answer('auto.login', { chatId: CHAT, loginId: CHAT, action: 'open' }), /on your computer/);
+  assert.equal(calls.filter(([op]) => op !== 'auto.state').length, 0);
+  state.agents[0].accounts[0].signedIn = true;
+  await phone.answer('auto.account', choice);
+  assert.deepEqual(calls.at(-1), ['auto.account', choice]);
+  const { phone: plan } = desk({ 'auto.state': { run: { skills: [{ id: 'layout' }], steps: [{ skills: ['layout'] }] } }, 'skills.text': { text: 'Use spacing' } });
+  assert.deepEqual(await plan.answer('skills.text', { chatId: CHAT, id: 'layout' }), { text: 'Use spacing' });
+});
+
+test('connection checks cannot set addresses or reconfigure access', async () => {
+  const { phone, calls } = desk();
+  assert.equal(await phone.answer('phone.check', { mobile: false }), true);
+  await assert.rejects(phone.answer('phone.check', { mobile: true, way: 'relay' }), /Invalid input/);
+  for (const op of ['phone.configure', 'phone.deploy', 'phone.windows', 'phone.confirm', 'phone.remove'])
+    await assert.rejects(phone.answer(op, {}), /on your computer/);
+  assert.equal(calls.length, 0);
+});

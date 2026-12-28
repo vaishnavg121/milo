@@ -72,6 +72,17 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     expect(readFileSync(path.join(project, 'references', 'idea.md'), 'utf8')).toBe('A paper receipt.');
     await expect(page.locator('.attachment-chip')).toHaveCount(0);
     await shot('auto-talk');
+    await page.getByRole('button', { name: 'Controls', exact: true }).click();
+    await expect(page.locator('.auto-side')).toBeVisible();
+    await expect(page.locator('.auto-actions .is-stop')).toHaveCount(1);
+    await expect(page.locator('.milo-side')).toHaveCount(0);
+    // The composer glides into place when the panel opens.
+    await expect.poll(() => page.evaluate(() => {
+      const bounds = ['.auto-status', '.auto-talk', '.milo-main form'].map((selector) => document.querySelector(selector)!.getBoundingClientRect());
+      return Math.max(...bounds.map((box) => Math.max(Math.abs(box.left - bounds[0].left), Math.abs(box.right - bounds[0].right))));
+    })).toBeLessThan(2);
+    await shot('discussion-controls');
+    await page.getByRole('button', { name: 'Close controls' }).click();
     await page.getByRole('button', { name: 'Friends at dinner' }).click();
     await page.getByRole('button', { name: 'Warm and light' }).click();
     await expect(page.getByLabel('Message to Milo')).toHaveValue(/Friends at dinner\n\n.*Warm and light/);

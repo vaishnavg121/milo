@@ -23,7 +23,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   squash**, because every commit should count. No force-push and no rewritten history without an explicit yes.
 - A finished version goes into `main` after its Windows check, without asking again and without waiting for their own test.
 - The repository is public with its full history, by the owner's choice. Treat every branch and pull request as public.
-- Installers are published as GitHub releases only when the owner says so. a.8 and a.19 are published.
+- **Standing permission to publish finished versions (2026-12-28, replaces the earlier "ask first" rule):** for every finished version, increase the version, run the tests, merge into `main` with a normal merge commit, and publish the Windows pre-release (`v<version>` with `Milo-Setup-<version>-x64.exe`). If the phone app changed, publish it too (**Phone app** workflow on `main` with **Publish** ticked). Then tell the owner to press "Check for updates", with what is new and untested. Never publish if tests fail or if any file contains private details, passwords or keys. Never replace the files of a published version.
+- The phone app's signing key lives in `phone-release` on GitHub (main-only environment secret) and is never replaced or regenerated if it already exists.
 - Work only in the one main project folder on the PC. Never make another copy of it there.
 
 ## What Milo is and stays
@@ -98,6 +99,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 
 ## Phone
 
+- The phone should keep new chats clear, show distinct project names and put Milo projects in one place. The proposed four sections are in a.28 for the owner to try. The user wants a staged model choice, home widgets, full project controls within the phone limits, and guided reconnection.
+
 - The phone works only through the computer. Same look as the desktop app. It must also connect on different networks.
 - It must be easy to connect and find the computer again after a change of network, and update itself from GitHub.
 - Publishing a phone version is a button the owner presses.
@@ -122,4 +125,5 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | New projects | a `Milo Projects` folder in Documents, or the last place used |
 | Phone | Capacitor instead of React Native, because it reuses the desktop's own screens |
 | Phone | It opens normally without the computer (the owner's wish). For that it keeps up to 60 entries it has shown, such as conversations, in the app's own storage, until the phone is disconnected or removed |
-| Phone | Sections Chat, Milo and Files; the bar is hidden inside a conversation. A conversation can be deleted from the phone; the approval level, sign-ins, npm installs and new folders stay on the computer |
+| Phone | Pair first, then set up a relay and check on mobile data. The owner deploys the relay. Reconnect keeps the pairing. A phone can ask the computer to confirm a relay session. Network settings stay with the owner. |
+| Phone | Home, Chat, Milo and Files. The phone opens on Chat. Home holds running projects and requests for attention. Milo starts projects and reopens them (a.28). The bar is hidden inside a conversation. A conversation can be deleted from the phone; the approval level, sign-ins, npm installs and new folders stay on the computer |

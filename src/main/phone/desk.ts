@@ -41,20 +41,23 @@ const SAME = {
   'app.info': null, 'chat.create': null, 'chat.update': null, 'chat.mode': null, 'chat.draft': null,
   'project.choices': null, 'project.forChat': null, 'project.setForChat': null, 'project.image': null,
   'attachment.list': 1500, 'attachment.paste': null, 'attachment.remove': null, 'attachment.preview': null,
-  snapshot: 2000, 'home.usage': null,
+  snapshot: 2000, 'home.usage': null, 'home.agents': 2500,
   'next.view': null, 'next.add': null, 'next.take': null, 'next.send': null,
   'project.remember': null, 'recipe.make': null,
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
-  'auto.stop': null, 'auto.budget': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null,
+  'auto.stop': null, 'auto.budget': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'phone.chat', 'phone.working', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
 const OWN = {
   'phone.chat': z.strictObject({ chatId: id, most: z.number().int().min(1).max(1000).optional() }),
+  'phone.contributions': z.undefined().or(z.null()),
+  'phone.check': z.strictObject({ mobile: z.boolean() }),
   'phone.working': z.undefined().or(z.null()),
+  'phone.catalog': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code', 'cursor', 'opencode']) }),
   'phone.agents': z.undefined().or(z.null()),
   'phone.send': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(60_000), attachments: z.array(id).max(20).optional() }),
   'phone.stop': chatId,
@@ -68,7 +71,7 @@ const OWN = {
   'phone.file': z.strictObject({ project: folder, path: relativePath.min(1), at: z.number().int().min(0), stamp: z.string().max(60).optional() }),
   'phone.find': z.strictObject({ chatId: id.nullable(), name: z.string().min(1).max(2000) }),
 } satisfies Record<keyof PhoneOperations, z.ZodType>;
-const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
+const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.contributions': 600000, 'phone.catalog': 1200, 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
 
 /** What a phone can see and do. There is no way from here to the terminal, the editor, sign-ins, keys or settings. */
 export class PhoneDesk implements Desk {
@@ -103,7 +106,19 @@ export class PhoneDesk implements Desk {
       // A phone picks from the folders Milo already knows. New ones are chosen on the computer.
       if (![...known.projects, ...known.folders].some((f) => f.path === input.target.path)) throw new Error('Choose this folder on your computer first.');
     }
-    // Installing packages and putting the project on GitHub are allowed on the computer only.
+    if (op === 'skills.text') {
+      if (!input.chatId) throw new Error('Open the plan first.');
+      const { run } = await this.deps.desktop('auto.state', { chatId: input.chatId });
+      if (!run?.skills?.some((s) => s.id === input.id && run.steps.some((step) => step.skills?.includes(s.id))))
+        throw new Error('Read only skills listed in this project plan.');
+    }
+    if (op === 'auto.skill' && input.scripts) throw new Error('Allow scripts on your computer.');
+    if (op === 'auto.account' && input.route) {
+      const { agents } = await this.deps.desktop('auto.state', { chatId: input.chatId });
+      if (!agents.some((a) => a.runtime === input.runtime && a.accounts.some((x) => x.signedIn && x.route === input.route)))
+        throw new Error('Sign in on your computer first.');
+    }
+    // Installing packages and publishing projects stay on the computer.
     if (op === 'auto.start') {
       const { github: _, ...options } = input.options || {};
       input = { ...input, options: { ...options, installs: false } };
@@ -119,8 +134,24 @@ export class PhoneDesk implements Desk {
 
   private async own(op: keyof PhoneOperations, input: any): Promise<unknown> {
     switch (op) {
+      case 'phone.contributions': {
+        // Only the calendar. The computer resolves its own sign-in and handles any provider errors.
+        const graph = await this.deps.desktop('github.graph', {}).catch(() => null);
+        if (!graph) throw new Error('Check the GitHub connection on your computer.');
+        return { total: graph.total, weeks: graph.weeks };
+      }
+      case 'phone.check': return true;
       case 'phone.working': return this.deps.working();
       case 'phone.agents': return this.agents();
+      case 'phone.catalog': {
+        // Preview the other agent without moving the conversation or changing its model.
+        const { chatId, runtime } = input;
+        this.deps.chat(chatId);
+        const preview = isCli(runtime)
+          ? cliAgent(await this.deps.desktop('cliRuntime.state', { runtime, chatId }))
+          : this.openCodeAgent(chatId, this.deps.openCode(chatId)?.snapshot || null, null, false);
+        return { models: preview.models, reason: preview.reason };
+      }
       case 'phone.chat': return this.chat(input.chatId, input.most);
       case 'phone.send': return this.send(input.chatId, input.text, input.attachments || []);
       case 'phone.stop': {
@@ -322,7 +353,11 @@ function cliAgent(s: CliRuntimeState): PhoneAgent {
     text: live ? s.text : '',
     activity: live ? s.activity.map((a) => ({ ...a, text: a.text.slice(-4000), ...(a.diff ? { diff: a.diff.slice(0, 20_000) } : {}) })) : [],
     approvals: s.approvals, questions: s.questions,
-    contextPercent: context && s.usage?.contextWindow ? Math.round((context / s.usage.contextWindow) * 100) : null,
+    contextPercent: context != null && s.usage?.contextWindow ? Math.min(100, Math.max(0, Math.round((context / s.usage.contextWindow) * 100))) : null,
+    limits: s.route === 'api-key' ? [] : s.rateLimits.flatMap((l) => {
+      if (!l.reached && (l.usedPercent == null || !Number.isFinite(l.usedPercent))) return [];
+      return [{ label: l.label, left: l.reached ? 0 : Math.max(0, Math.min(100, 100 - Math.round(l.usedPercent!))) }];
+    }),
     error: live ? '' : s.issue?.message || s.error,
   };
 }

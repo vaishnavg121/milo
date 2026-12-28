@@ -30,7 +30,7 @@ export function LiveBoard({ chatId, view, run, act, openChat }: { chatId: string
         const pick = l.role === 'lead' ? run.lead : s?.attempts.at(-1)?.pick;
         return (
           <AgentCard
-            key={l.chatId} pill
+            key={l.chatId} pill={!onPhone}
             runtime={l.runtime} role={ROLE[l.role]} who={l.who} busy startedAt={l.startedAt} doing={l.doing || 'Thinking'} before={l.before} files={l.files} contextPercent={l.contextPercent}
             task={s ? `${numberOf(run, s) && `${numberOf(run, s)}: `}${s.title}` : l.role === 'lead' ? leadTask(run) : l.role === 'tester' ? 'The final test' : 'Milo tests each model once'}
             tags={[pick?.cost !== undefined ? COST[pick.cost] : '', s?.place ? 'Own copy' : ''].filter(Boolean)}
@@ -52,12 +52,12 @@ export function LiveBoard({ chatId, view, run, act, openChat }: { chatId: string
       })}
       {checks.map((c) => {
         const s = stepOf(c.stepId);
-        return <AgentCard key={`check-${c.stepId}`} pill runtime="milo" role="Milo checks" who={s ? s.title : 'The whole project'} busy startedAt={c.startedAt} doing={`> ${c.command}`} output={c.output.slice(-500).trim() || undefined} tags={['Uses no plan']} />;
+        return <AgentCard key={`check-${c.stepId}`} pill={!onPhone} runtime="milo" role="Milo checks" who={s ? s.title : 'The whole project'} busy startedAt={c.startedAt} doing={`> ${c.command}`} output={c.output.slice(-500).trim() || undefined} tags={['Uses no plan']} />;
       })}
       {resting.map((s) => (
         <AgentCard
-          key={s.id} pill runtime={s.attempts.at(-1)?.pick.runtime || 'milo'} role={s.mine ? 'In your hands' : 'Paused by you'} who={s.title} busy={false}
-          doing={s.mine ? 'Work with its agent in its conversation, or edit the files yourself. Milo checks everything when you hand it back.' : 'It rests until you let it go on. The others are not held up.'}
+          key={s.id} pill={!onPhone} runtime={s.attempts.at(-1)?.pick.runtime || 'milo'} role={s.mine ? 'In your hands' : 'Paused by you'} who={s.title} busy={false}
+          doing={s.mine ? 'Work with its agent in its conversation, or edit the files on your computer. Milo checks everything when you hand it back.' : 'It rests until you let it go on. The others are not held up.'}
           tags={s.place && s.mine ? ['Own copy'] : []}
         >
           {s.mine ? <Button type="button" variant="primary" onClick={() => step(s, 'back')}><ShieldCheck size={13} aria-hidden="true" /> Hand back</Button> : <Button type="button" variant="primary" onClick={() => step(s, 'go')}><Play size={13} aria-hidden="true" /> Go on</Button>}
@@ -136,7 +136,7 @@ function Login({ chatId, login, waits, act }: { chatId: string; login: AutoLogin
         <strong>{login.service} needs your sign-in</strong>
         <p>{login.why} Do it whenever it suits you: only {waits.map((w) => `“${w}”`).join(', ')} waits for it.</p>
       </div>
-      {onPhone && <p>Sign in on your computer.</p>}
+      {onPhone && <p>Open this project on your computer to sign in or provide a key.</p>}
       {!onPhone && asks && writing && (
         <div className="auto-login-values">
           {login.values.map((v) => (

@@ -1,3 +1,4 @@
+import { pickAgent } from '../support/choices';
 import { expect, test, _electron as electron } from '@playwright/test';
 import { mkdir, mkdtemp } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
@@ -24,7 +25,7 @@ test('packaged 0.10.2: rich reply renders (Markdown, KaTeX, Mermaid, image, plan
     }, project);
     await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
     await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
-    await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(page.getByRole('dialog', { name: 'Choose model' }), 'Codex');
     await page.keyboard.press('Escape');
     await page.getByLabel('Codex draft message').fill('Give me a rich reply please.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();

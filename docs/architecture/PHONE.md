@@ -36,6 +36,30 @@ Allowed: conversations, sending, waiting messages, remembering a line for the pr
 
 Refused: sign-ins and keys, settings, using an agent version that failed Milo's check, the approval level, new folders, terminal, editor, Git tool, GitHub, plugins, changing or deleting files, and npm packages (`installs` is always off for a project started on the phone). A phone does see folder paths of the computer: the project picker shows them and chooses by them, and an approval names the files it is about. The list of conversations leaves them out.
 
+The model sheet previews model names and thinking levels through `phone.catalog` for one conversation and one allowed runtime. A final choice uses the existing switch and choose operations. Only the active plan's reported limits and the conversation's measured context are shown under the composer.
+
+## Milo mode on a phone
+
+Inventory before the a.28 project pass. Both clients render `AutoPanel`, `MiloSetup`, `MiloStage`, `AutoLive`, `AutoControls` and `AutoRecap`. These are the desktop capabilities and the phone gaps found by tracing each control to the computer.
+
+| On the computer | Phone at the start of the pass |
+| --- | --- |
+| Quick or Discuss first, folder, Git, agents together, free models, weekly limit, skill search | Shared setup, existing folders only. Some labels squeezed. |
+| Choose the picker before starting and during work | Both selectors present. Key setup belongs on the computer. |
+| Attach a picture, describe an idea, answer questions, revise and approve a plan | Shared conversation and plan. Scripts switch and skill reader need phone rules. |
+| Timed stages, animation, active workers and tests, usage, progress log | Shared, but narrow screens depend on horizontally scrolling controls and cards designed for a mouse. |
+| Send instructions to the lead or a step, change model and thinking, pause or take over one step and hand it back, see its conversation | Shared actions. Switching agents' conversations can lose the project screen. |
+| Pause, continue, stop, change limits, try free agents, choose a saved account | Shared controls except the saved account picker, hidden on the phone. |
+| Read the result, pictures, full report, save a recipe and request another round | Shared summary. The computer alone can run a live preview. |
+| Choose new folders, sign in, provide secrets, install packages, publish to GitHub, use the terminal, set approvals | Computer only. |
+
+### Results in a.28
+
+- Setup stacks long choices above their fields. The picker works at setup and inside Controls. A phone can explicitly select an already signed-in account for the next turn. `auto.account` checks the saved route against signed-in accounts. Sign-in, account management, approval settings, a terminal, passwords, new folders, publishing and installs stay on the computer. Existing project previews are pictures on the phone.
+- Team shows active agents, their output and guide, pause, model and handover actions without a hover. Controls has the primary agent, steps, limits and picker. Progress has usage, checks, attempts, skills, pictures and the log. Android Back closes the panel or returns from an agent conversation. The summary supports feedback, trying another round, the report and saving a recipe. The stage stays in conversation on a phone. Milo moves to the header when the keyboard takes his seat.
+- `skills.text` needs a skill on a step in this plan. The computer refuses phone requests to allow scripts. Its own approval and execution rules still apply.
+- Tested with simulated agents, a local relay and an Android-sized Chromium window. Covered setup, picker selection shown, budget shown, discussion and an answer, approval, live team, writing guidance, progress and history, opening the model list, pause, continue, summary and saving a recipe. Also checked the phone rules in unit tests. The alternate picker with a real key, a real signed-in account change, applying a model change, a real skill, individual handoffs, sign-in prompts, free-only and Quick end-to-end, live limits, previews and physical Android still need owner testing.
+
 ## Files
 
 `src/main/phone/files.ts` lets a phone look at and download the files of the projects that Milo knows. It only reads.
@@ -48,7 +72,9 @@ Refused: sign-ins and keys, settings, using an agent version that failed Milo's 
 
 ## Finding one's way
 
-`phone/src/pages.ts` keeps the open page in the browser history, so the phone's "back" works. `Sidebar.tsx` holds the conversations and slides over every page. `Bar.tsx` has the sections Chat, Milo and Files, and gives way to the keyboard. Chat is an empty conversation, kept until something is sent (`Start.tsx`).
+`phone/src/pages.ts` keeps the open page in the browser history, so the phone's "back" works. `Sidebar.tsx` holds the conversations and slides over every page. `Bar.tsx` has Home, Chat, Milo and Files, and gives way to the keyboard. Chat is an empty conversation, kept until something is sent (`Start.tsx`).
+
+Home can show the GitHub calendar (only days and the annual count through `phone.contributions`), recent project folders, plan usage and agents at work (`home.agents`). Widgets are opt-in. Their order is saved only on the phone.
 
 ## Without the computer
 
@@ -65,6 +91,14 @@ Windows keeps other devices away from a program in a public network, or when its
 ## After a change of network
 
 The computer gets another address in another network. The phone keeps the last eight addresses, newest first, and while it has no connection it also asks everyone on its networks over UDP, on the port the computer listens on (`src/shared/phoneFind.ts`). The question and the answer carry a random number and a tag made with the computer's public key, which only paired phones know: others learn nothing and get no answer. An answer gives only an address; the encrypted connection proves who is there. Networks that keep devices apart also stop this, and the relay remains.
+
+## Using another network
+
+1. In Settings > Phone on the computer, pair once on the same Wi-Fi. Compare the six digits before confirming.
+2. Open Cloudflare setup from that page. The desktop opens the fixed deployment link in the system browser. The owner signs in and deploys the worker there, or uses an existing relay. Paste the worker's HTTPS origin and choose Save and check. The computer reports success after it received the challenge, answered it and got the relay's acknowledgement.
+3. Stay on Wi-Fi until Settings on the phone shows the address. The encrypted welcome updates it, including when the computer removes it. With Milo running and the computer awake, switch the phone to mobile data. Test mobile data checks the Android network, makes a new connection through the relay and asks the paired computer for a reply. The computer checks the actual route of that session. It relies on the app for the network type. The result ends with the session.
+
+Reconnect on the computer reopens the relay and drops established connections so phones can dial back. On the phone, Settings and the offline help can retry both routes and rediscover the computer. If both the address and the network changed before the phone heard, connect on the same Wi-Fi and scan again. Pairing, refusal of unknown phones and encryption apply to every route.
 
 ## When the computer does not answer
 
