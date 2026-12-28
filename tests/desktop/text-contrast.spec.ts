@@ -8,11 +8,12 @@ import { closeMilo, launch } from './helpers';
 
 const out = 'evidence/local/0110/text-contrast';
 const colors = (id: string) => [...palettes.find((p) => p.id === id)!.colors] as ThemeStudio['colors'];
-/** The default look, and the hardest ones: the brightest moving background on black, and light. */
+/** The default look, the hardest ones, and the one in which two very different colours meet. */
 const THEMES: [string, Partial<ThemeStudio>][] = [
-  ['aurora-dark', {}],
-  ['sunset-black', { base: 'black', palette: 'sunset', colors: colors('sunset'), glass: 'frosted', gradientIntensity: 100 }],
-  ['arctic-light', { base: 'light', palette: 'arctic', colors: colors('arctic'), gradientIntensity: 100 }],
+  ['milo-dark', {}],
+  ['sunset-black', { base: 'black', palette: 'sunset', colors: colors('sunset'), glass: 'frosted' }],
+  ['arctic-light', { base: 'light', palette: 'arctic', colors: colors('arctic') }],
+  ['citrus-light', { base: 'light', palette: 'citrus', accentMode: 'dual', colors: colors('citrus') }],
 ];
 
 /** Every visible text on the page that is smaller than 11px or has too little contrast with what may lie behind it. */
@@ -39,13 +40,11 @@ const problems = (page: Page) =>
     const contrast = (a: Rgba, b: Rgba) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
     const root = getComputedStyle(document.documentElement);
     const bg = parse(root.getPropertyValue('--bg'));
-    const ambient = Number(root.getPropertyValue('--gradient-opacity'));
-    const behind = [bg, ...['--accent', '--accent-2', '--accent-3'].map((name) => over(parse(root.getPropertyValue(name)), bg, ambient))];
     const found = new Set<string>();
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node; (node = walker.nextNode()); ) {
       const element = node.parentElement!;
-      if (!node.textContent!.trim() || element.closest('.ambient-background, .monaco-editor, .xterm, .theme-preview, .katex-mathml, svg, option')) continue;
+      if (!node.textContent!.trim() || element.closest('.monaco-editor, .xterm, .theme-preview, .katex-mathml, svg, option')) continue;
       const style = getComputedStyle(element);
       const range = document.createRange();
       range.selectNodeContents(node);
@@ -57,7 +56,7 @@ const problems = (page: Page) =>
       for (let e: HTMLElement | null = element; e && e !== document.body; e = e.parentElement) {
         const s = getComputedStyle(e);
         opacity *= Number(s.opacity);
-        // Text on a picture or gradient of its own is judged by eye.
+        // Text on a picture of its own is judged by eye.
         if (s.backgroundImage !== 'none') painted = true;
         const color = parse(s.backgroundColor);
         if (color[3]) layers.unshift(color);
@@ -66,12 +65,8 @@ const problems = (page: Page) =>
       if (painted) continue;
       const color = parse(style.color);
       const disabled = Boolean(element.closest(':disabled, [aria-disabled="true"]'));
-      const worst = Math.min(
-        ...behind.map((base) => {
-          const under = layers.reduce((below, layer) => over(layer, below), base);
-          return contrast(over(color, under, color[3] * opacity), under);
-        }),
-      );
+      const under = layers.reduce((below, layer) => over(layer, below), bg);
+      const worst = contrast(over(color, under, color[3] * opacity), under);
       const where = `${element.tagName.toLowerCase()}${[...element.classList].map((c) => `.${c}`).join('')} in ${element.parentElement?.className || element.parentElement?.tagName}: "${node.textContent!.trim().slice(0, 40)}"`;
       if (worst < (disabled ? 2.5 : 4.4)) found.add(`contrast ${worst.toFixed(1)}${disabled ? ' (disabled)' : ''} ${where}`);
       if (parseFloat(style.fontSize) < 10.9) found.add(`size ${style.fontSize} ${where}`);
@@ -95,7 +90,7 @@ for (const [name, studio] of THEMES)
     });
     repo.saveSetting(`chat.runtime/${chat.id}`, 'codex');
     repo.saveSetting(`chat.activeRuntime/${chat.id}`, 'codex');
-    repo.updatePreferences({ themeStudio: { ...defaultStudio, ...studio, motion: 'off' } });
+    repo.updatePreferences({ themeStudio: { ...defaultStudio, ...studio } });
     repo.close();
     const app = await launch(data);
     const all: string[] = [];

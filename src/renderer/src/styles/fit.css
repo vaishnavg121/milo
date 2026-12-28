@@ -239,17 +239,12 @@
     flex: none;
   }
   .composer-popover > .quick-picker > .quick-model-list {
-    --fade-top: 0px;
-    --fade-end: 0px;
     flex: 1 1 auto;
     min-height: 168px;
     max-height: 300px;
     padding: 2px 0;
     scrollbar-gutter: auto;
     scrollbar-width: none;
-    mask: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-end)), transparent);
-    animation: list-ends linear both;
-    animation-timeline: scroll(self);
   }
   /* The agents: one even row. */
   .quick-picker .runtime-switch {
@@ -379,11 +374,6 @@
 
   /* ---------- Tabs of the tools ---------- */
   .dock-tab-list {
-    --fade-left: 0px;
-    --fade-right: 0px;
-    mask: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
-    animation: tabs-ends linear both;
-    animation-timeline: scroll(self inline);
   }
   .dock-tab {
     flex: 0 1 auto;
@@ -464,50 +454,3 @@
   }
 }
 
-@property --fade-left {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-@property --fade-right {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-@property --fade-end {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-@keyframes list-ends {
-  from {
-    --fade-top: 0px;
-    --fade-end: 22px;
-  }
-  8% {
-    --fade-top: 22px;
-  }
-  92% {
-    --fade-end: 22px;
-  }
-  to {
-    --fade-top: 22px;
-    --fade-end: 0px;
-  }
-}
-@keyframes tabs-ends {
-  from {
-    --fade-left: 0px;
-    --fade-right: 28px;
-  }
-  8% {
-    --fade-left: 28px;
-  }
-  92% {
-    --fade-right: 28px;
-  }
-  to {
-    --fade-left: 28px;
-    --fade-right: 0px;
-  }
-}

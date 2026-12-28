@@ -1,6 +1,6 @@
 import { Component, useEffect, useRef, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { AlertCircle, ArrowRight, X } from 'lucide-react';
-import brand from '../../../../resources/brand/geometry.json';
+import { LOGO, LOGO_FIXED, LOGO_HEIGHT, LOGO_WIDTH } from '../../../shared/logo';
 export function Button({
   children,
   variant = 'secondary',
@@ -27,18 +27,20 @@ export function IconButton({
     </button>
   );
 }
+/** Before a theme is there, Milo is green. */
+const BRAND = { ...LOGO_FIXED, g: 'var(--milo-body, #6ebe8a)', d: 'var(--milo-shade, #459664)', l: 'var(--milo-belly, #c8f2d4)', s: 'var(--milo-spikes, #9cc8d5)' };
 export function Brand({ size = 36, className = '' }: { size?: number; className?: string }) {
   return (
     <svg
       className={`brand-mark ${className}`}
       width={size}
       height={size}
-      viewBox="0 0 64 64"
+      viewBox={`0 0 ${LOGO_WIDTH} ${LOGO_HEIGHT}`}
+      shapeRendering="crispEdges"
       role="img"
       aria-label="Milo"
     >
-      <path d={brand.body} fill="currentColor" fillRule="evenodd" />
-      <path d={brand.prompt} fill="currentColor" />
+      {LOGO.map(({ ink, ...box }) => <rect key={`${box.x} ${box.y}`} {...box} height={1} fill={BRAND[ink]} />)}
     </svg>
   );
 }

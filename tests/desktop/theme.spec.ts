@@ -13,7 +13,6 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await mkdir('evidence/local/072/themes', { recursive: true });
     await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-palette', 'milo');
-    await expect(page.locator('html')).toHaveAttribute('data-background', 'solid');
     await page.screenshot({
       path: 'evidence/local/072/themes/home-aurora.png',
       animations: 'disabled',
@@ -34,7 +33,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-    for (const name of ['Forest', 'Oceanic', 'Sunset', 'Cosmic', 'Arctic', 'Obsidian', 'Aurora']) {
+    for (const name of ['Forest', 'Oceanic', 'Sunset', 'Cosmic', 'Arctic', 'Obsidian', 'Lagoon', 'Rose', 'Aurora']) {
       await page.getByRole('button', { name: `${name} palette`, exact: true }).click();
       await expect(page.locator('html')).toHaveAttribute('data-palette', name.toLowerCase());
     }
@@ -52,7 +51,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: 'Dark', exact: true }).click();
     await openPage(page, 'Your own colours');
-    await page.getByRole('button', { name: 'Single', exact: true }).click();
+    await page.getByRole('button', { name: 'One', exact: true }).click();
     expect(
       await page.evaluate(() =>
         getComputedStyle(document.documentElement).getPropertyValue('--accent-2'),
@@ -62,7 +61,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
         getComputedStyle(document.documentElement).getPropertyValue('--accent'),
       ),
     );
-    await page.getByRole('button', { name: 'Dual', exact: true }).click();
+    await page.getByRole('button', { name: 'Two', exact: true }).click();
     expect(
       await page.evaluate(() =>
         getComputedStyle(document.documentElement).getPropertyValue('--accent-2'),
@@ -72,7 +71,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
         getComputedStyle(document.documentElement).getPropertyValue('--accent'),
       ),
     );
-    await page.getByRole('button', { name: 'Triple', exact: true }).click();
+    await page.getByRole('button', { name: 'Three', exact: true }).click();
     for (const [name, value] of [
       ['Primary', '#c1b2e8'],
       ['Secondary', '#abc7b5'],
@@ -87,11 +86,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
         element.dispatchEvent(new Event('change', { bubbles: true }));
       }, value);
     }
-    await openPage(page, 'Background and motion');
-    for (const background of ['solid', 'waves', 'aurora', 'radial', 'mesh']) {
-      await page.getByLabel('Background style').selectOption(background);
-      await expect(page.locator('html')).toHaveAttribute('data-background', background);
-    }
+    await openPage(page, 'Glass and motion');
     await page.getByLabel('Glass intensity').selectOption('off');
     expect(
       (
@@ -101,19 +96,6 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       ).trim(),
     ).toBe('0px');
     await page.getByLabel('Glass intensity').selectOption('frosted');
-    await page.getByLabel('Ambient motion').selectOption('normal');
-    await page.getByLabel('Animation speed', { exact: true }).focus();
-    await page.keyboard.press('End');
-    expect(
-      (
-        await page.evaluate(() =>
-          getComputedStyle(document.documentElement).getPropertyValue('--ambient-duration'),
-        )
-      ).trim(),
-    ).toBe('3.5s');
-    await page.getByLabel('Gradient intensity', { exact: true }).focus();
-    await page.keyboard.press('Home');
-    for (let step = 0; step < 4; step++) await page.keyboard.press('PageUp');
     await expect(
       page.getByRole('status').filter({ hasText: 'Saved on this device' }),
     ).toBeVisible();
@@ -122,15 +104,9 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       animations: 'disabled',
     });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
-    expect(
-      await page
-        .locator('.ambient-background i')
-        .first()
-        .evaluate((el) => getComputedStyle(el).animationName),
-    ).toBe('none');
+    await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'true');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await expect(page.locator('html')).toHaveAttribute('data-motion', 'normal');
+    await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'false');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].minimize());
     await expect(page.locator('html')).toHaveAttribute('data-paused', 'true');
     await app.evaluate(({ BrowserWindow }) => {

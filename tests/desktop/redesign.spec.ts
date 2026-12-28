@@ -99,7 +99,7 @@ test('Milo reacts, the working agent is a pill that opens, settings open as page
     // Milo stands still for people who ask for less motion, and is still there.
     await page.evaluate(() => window.milo.invoke('preferences.update', { motion: 'reduced' }));
     await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+    await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'true');
     await page.getByRole('button', { name: 'New chat', exact: false }).first().click();
     await expect(page.locator('.conversation-welcome canvas, .auto-setup-body canvas').first()).toBeVisible();
     expect(errors).toEqual([]);

@@ -160,8 +160,8 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     // Exercise the same light theme that the phone receives from its computer.
     await page.evaluate(() => window.milo.invoke('preferences.update', {
       themeStudio: {
-        version: 3, base: 'light', palette: 'milo', accentMode: 'single', colors: ['#3a8f5c', '#3a8f5c', '#3a8f5c'],
-        background: 'solid', glass: 'off', motion: 'subtle', gradientIntensity: 0, animationSpeed: 50,
+        version: 4, base: 'light', palette: 'milo', accentMode: 'single', colors: ['#3a8f5c', '#3a8f5c', '#3a8f5c'],
+        glass: 'off',
       },
     }));
     await expect(phone.locator('html')).toHaveAttribute('data-theme', 'light', { timeout: 15_000 });

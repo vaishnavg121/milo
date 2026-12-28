@@ -146,7 +146,7 @@ test('add widgets, look at them, arrange them, and find them again after a resta
     await expect(widget('GitHub').getByRole('img')).toBeVisible();
 
     // Light, and a small window: one below the other, and the page scrolls without jumping back.
-    await page.evaluate(() => window.milo.invoke('preferences.update', { themeStudio: { version: 3, base: 'light', palette: 'milo', accentMode: 'single', colors: ['#3a8f5c', '#3a8f5c', '#3a8f5c'], background: 'solid', glass: 'off', motion: 'subtle', gradientIntensity: 0, animationSpeed: 50 } }));
+    await page.evaluate(() => window.milo.invoke('preferences.update', { themeStudio: { version: 4, base: 'light', palette: 'milo', accentMode: 'single', colors: ['#3a8f5c', '#3a8f5c', '#3a8f5c'], glass: 'off' } }));
     await page.reload();
     await expect(home().getByRole('article')).toHaveCount(3);
     await shot('light');

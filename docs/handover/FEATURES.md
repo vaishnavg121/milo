@@ -354,8 +354,16 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
   a fixed order. `material.css` is the present look, `moonlight.css` the one light, `fit.css` comes last and says how things give way when room is short.
 - Rules in `material.css` sit inside `:is(#root, body)`, so rules for narrow layouts must be repeated there, and container queries must come after what they change.
 - Milo is pixel art made of parts (`mascot/sprite.ts`) with 29 moves and 16 outfits, picked from a shuffled bag (`reactions.ts`), and only for real events.
+- **No gradients** (a.36): a unit test in `appearance.test.ts` refuses them, apart from four shapes with hard edges. Presets have one, two or three tones
+  (`palettes`); the second colour is what is selected (`--secondary-container`), the third is for labels (`--tertiary-container`). `ThemeStudio` is version 4, and
+  `studioForLegacy` turns what older versions saved into it.
+- `highlightGlide.ts` lets the highlight of any group of choices glide to the new one: it notes where it stands on a click or key, and moves a stand-in under the words.
+  A new kind of group is one more entry in its list. The knob of a switch is drawn from one number, `--flip` (`material.css`), which runs a little past the end.
+- **Icon:** `src/shared/logo.ts` is the phone app's logo, taken from `sprite.ts`. `appIcon.ts` draws it in the colours of the theme and gives it to the window, the place by
+  the clock and, only in the installed app, to the shortcuts that start this Milo (Start menu, desktop, taskbar). Each colour is its own file in `icon` in Milo's data
+  folder, because Windows remembers icons by name. Milo's own green is the icon that comes with the program.
 - `composerGlide.ts` lets the message box glide to its new place. `Hints.tsx` replaces system tooltips.
-- Themes, fonts (installed, bundled, downloaded, imported), zoom, light, dark and reduced motion can be chosen.
+- Themes, fonts (installed, bundled, downloaded, imported), zoom, light, dark, glass and reduced motion can be chosen.
 
 ## 22. Settings, home and the rest
 

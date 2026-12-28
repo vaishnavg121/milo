@@ -1068,8 +1068,6 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
 .code-block.is-collapsed pre {
   max-height: calc(1.6em * 24);
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent);
-  mask-image: linear-gradient(to bottom, #000 75%, transparent);
 }
 .code-block.with-numbers .code-line {
   display: block;
@@ -1297,14 +1295,8 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
     fade-in 200ms var(--ease-out);
 }
 /* Switches, checkboxes and choices answer with a small bounce. */
-.switch::after {
-  transition: transform var(--motion-release) var(--spring);
-}
 .settings-page .control-value input[role='switch'] {
   transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
-}
-.settings-page .control-value input[role='switch']::before {
-  transition: left var(--motion-release) var(--spring), background-color 160ms var(--ease-out);
 }
 :is(input[type='checkbox']:not([role='switch']), input[type='radio']) {
   transition: scale var(--motion-release) var(--spring);
@@ -1331,4 +1323,16 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
   translate: 0 0;
   scale: 0.96;
   transition-duration: var(--motion-press);
+}
+/* The highlight on its way from one choice to the next (highlightGlide.ts), under the words and over the group's own ground. */
+:where([data-glides]) {
+  position: relative;
+}
+[data-glides] {
+  isolation: isolate;
+}
+.glide {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
 }

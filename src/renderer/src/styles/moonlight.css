@@ -1,7 +1,7 @@
 /*
  * One light for the whole window. Buttons and cards stand up a little, fields and switches are pressed in, and a button
  * goes down when it is clicked. In Milo mode the light comes from his sun or moon (mascot/Landscape.tsx), elsewhere from
- * the upper left. Quiet on purpose: only what can be pressed or written in has depth. Rows, menus and text stay flat,
+ * the upper left. Surfaces are one flat colour: the depth is in their edges and in the shadow below. Quiet on purpose: only what can be pressed or written in has depth. Rows, menus and text stay flat,
  * and every part keeps its own surface colour, so nothing depends on seeing the shadows.
  */
 :root {
@@ -14,17 +14,15 @@
   --lit-edge: color-mix(in srgb, var(--glint) 24%, transparent);
   --raised-part:
     inset calc(var(--lx) * 1.3) calc(var(--ly) * 1.3) 0 var(--lit-edge),
-    inset calc(var(--lx) * -2) calc(var(--ly) * -2) 4px color-mix(in srgb, var(--cast) 20%, transparent),
     calc(var(--lx) * 2) calc(var(--ly) * 2) 0 var(--step),
     calc(var(--lx) * 6) calc(var(--ly) * 6) 12px var(--cast-soft);
   /* The message box is the largest raised part: a wider shadow and a clearer lit edge. */
   --raised-box:
     inset calc(var(--lx) * 1.6) calc(var(--ly) * 1.6) 0 color-mix(in srgb, var(--glint) 36%, transparent),
-    inset calc(var(--lx) * -3) calc(var(--ly) * -3) 7px color-mix(in srgb, var(--cast) 26%, transparent),
     calc(var(--lx) * 3) calc(var(--ly) * 3) 0 var(--step),
     calc(var(--lx) * 10) calc(var(--ly) * 12) 26px color-mix(in srgb, var(--cast) 46%, transparent);
   --hollow-part:
-    inset calc(var(--lx) * 3) calc(var(--ly) * 3) 6px var(--cast-soft),
+    inset calc(var(--lx) * 2) calc(var(--ly) * 2) 0 var(--cast-soft),
     calc(var(--lx) * 1.2) calc(var(--ly) * 1.2) 0 color-mix(in srgb, var(--glint) 22%, transparent);
 }
 :root[data-theme='light'] {
@@ -32,7 +30,6 @@
   --lit-edge: color-mix(in srgb, var(--glint) 85%, transparent);
   --raised-box:
     inset calc(var(--lx) * 1.6) calc(var(--ly) * 1.6) 0 var(--glint),
-    inset calc(var(--lx) * -3) calc(var(--ly) * -3) 7px color-mix(in srgb, var(--cast) 9%, transparent),
     calc(var(--lx) * 2) calc(var(--ly) * 2) 0 var(--step),
     calc(var(--lx) * 10) calc(var(--ly) * 12) 26px color-mix(in srgb, var(--cast) 20%, transparent);
 }
@@ -122,12 +119,12 @@
     background: var(--hollow);
     box-shadow: var(--hollow-part);
   }
-  :is(.interface-mode .button, .theme-studio .base-options button):is(*, :first-child, :last-child) {
+  :is(.interface-mode .button, .theme-studio .base-options button):is(*, :first-child, :last-of-type) {
     border-radius: 21px;
     background: none;
     box-shadow: none;
   }
-  :is(.interface-mode .button, .theme-studio .base-options button)[aria-pressed='true']:is(*, :first-child, :last-child) {
+  :is(.interface-mode .button, .theme-studio .base-options button)[aria-pressed='true']:is(*, :first-child, :last-of-type) {
     background: var(--accent);
     box-shadow: var(--raised-part);
   }

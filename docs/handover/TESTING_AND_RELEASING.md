@@ -45,7 +45,7 @@ Useful for most work, but it is not proof for Windows.
 - Phone tests: `pnpm --dir phone build` first, and `MILO_CHROMIUM=<path of chromium>`.
 - Known to fail on Linux without any change: about 19 unit tests (`antigravityTerminal`, `edgeCases0100`, `jev`, `plugins`,
   `windowsSecrets`: they need PowerShell or Windows encryption), and desktop specs that need a real terminal, key storage or window
-  focus: agent, ambient, antigravity, browser-tabs, cli-runtimes, connections, daily, docking, fonts-0105, handoff, jev,
+  focus: agent, antigravity, browser-tabs, cli-runtimes, connections, daily, docking, fonts-0105, handoff, jev,
   journeys:159, models:260, opencode-connect, picker-accounts, plugins-oauth, settings:23, setup, theme, typography, ux, workspace.
   `agent-ui.spec.ts` fails about half the time. When unsure, compare with the untouched branch in a second worktree.
 

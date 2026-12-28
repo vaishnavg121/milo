@@ -1,5 +1,6 @@
 import { wheelZoom } from '../../shared/zoom';
 import { watchComposers } from './composerGlide';
+import { watchGroups } from './highlightGlide';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Maximize2, Minimize2, X } from 'lucide-react';
 import { MiloProvider, request, useMilo, type Route } from './state';
@@ -35,6 +36,7 @@ function Desktop() {
     return () => window.removeEventListener('milo:open-plugins', open);
   }, []);
   useEffect(watchComposers, []);
+  useEffect(watchGroups, []);
   // A widget on Milo's home opens a project, a conversation or a page.
   useEffect(() => {
     const go = (e: Event) => setRoute((e as CustomEvent<Route>).detail);
@@ -318,11 +320,6 @@ function Desktop() {
         } as import('react').CSSProperties
       }
     >
-      <div className="ambient-background" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </div>
       {/* Milo's landscape is drawn here, behind everything. */}
       <div className="milo-scene" aria-hidden="true" />
       <Shell

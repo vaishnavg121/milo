@@ -70,7 +70,7 @@ export function layoutFaults(page: Page): Promise<LayoutFault[]> {
       const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
       return !hit || hit === el || el.contains(hit) || hit.contains(el);
     };
-    const IGNORE = '.xterm, .monaco-editor, .milo-scene, .ambient-background, [data-decor], .sr-only, .visually-hidden, .skip-link, option, .mascot, .milo-host, svg.widget-graph *';
+    const IGNORE = '.xterm, .monaco-editor, .milo-scene, [data-decor], .sr-only, .visually-hidden, .skip-link, option, .mascot, .milo-host, svg.widget-graph *';
     const CONTROL = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=switch], [role=option], [role=menuitem]';
 
     if (document.documentElement.scrollWidth > innerWidth + 1) add('page wider than the window', `${document.documentElement.scrollWidth} of ${innerWidth}`);

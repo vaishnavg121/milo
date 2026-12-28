@@ -107,12 +107,11 @@ export async function settingsEverydayJourney(
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Forest palette', exact: true }).click();
     await openPage(page, 'Your own colours');
-    await page.getByRole('button', { name: 'Triple', exact: true }).click();
+    await page.getByRole('button', { name: 'Three', exact: true }).click();
     await page.getByLabel('Primary accent color').fill('#ccbbef');
     await expect(page.locator('html')).toHaveAttribute('data-palette', 'custom');
-    await openPage(page, 'Background and motion');
-    await page.getByLabel('Background style').selectOption('mesh');
-    await page.getByLabel('Ambient motion').selectOption('subtle');
+    await openPage(page, 'Glass and motion');
+    await page.getByLabel('Glass intensity').selectOption('subtle');
     await page.getByLabel('Motion preference').selectOption('reduced');
     await expect(
       page.getByRole('status').filter({ hasText: 'Saved on this device' }),
@@ -121,10 +120,10 @@ export async function settingsEverydayJourney(
     await page.getByRole('button', { name: 'Back to the list' }).click();
     await page.getByRole('button', { name: 'Reset theme', exact: true }).click();
     await page.getByRole('button', { name: 'Keep theme', exact: true }).click();
-    await expect(page.getByLabel('Background style')).toHaveValue('mesh');
+    await expect(page.getByLabel('Glass intensity')).toHaveValue('subtle');
     await page.getByRole('button', { name: 'Reset theme', exact: true }).click();
     await page.getByRole('button', { name: 'Restore default theme', exact: true }).click();
-    await expect(page.getByLabel('Background style')).toHaveValue('solid');
+    await expect(page.getByLabel('Glass intensity')).toHaveValue('off');
     await expect(page.getByRole('button', { name: 'Milo palette', exact: true })).toHaveAttribute('aria-pressed', 'true');
     const prefs = await page.evaluate(async () => {
       const r = await window.milo.invoke('snapshot', undefined);
@@ -137,8 +136,8 @@ export async function settingsEverydayJourney(
     await app.close();
     app = await launch(data);
     page = await app.firstWindow();
-    await expect(page.locator('html')).toHaveAttribute('data-background', 'solid');
-    await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+    await expect(page.locator('html')).toHaveAttribute('data-glass', 'off');
+    await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'true');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Appearance', exact: true })).toHaveAttribute(
       'aria-pressed',

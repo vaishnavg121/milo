@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PhoneFile } from '../../src/shared/phone';
+import { watchGroups } from '../../src/renderer/src/highlightGlide';
 import { request, useMilo } from '../../src/renderer/src/state';
 import { Away } from './Away';
 import { Bar, useKeyboard } from './Bar';
@@ -29,6 +30,7 @@ export function App() {
   const start = useUnsent('milo.start', false, Boolean(host), ready && at === 'start');
   const latest = useRef({ back, first, go, menu, connecting });
   latest.current = { back, first, go, menu, connecting };
+  useEffect(watchGroups, []);
   useEffect(() => {
     const file = (e: Event) => latest.current.go({ page: 'file', file: (e as CustomEvent<PhoneFile>).detail });
     // The name above a block of code in an answer.

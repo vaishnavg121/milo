@@ -5,10 +5,12 @@ dinosaur is a character, not a decoration: he only ever shows what is really hap
 
 ## Rules
 
-- Only transform and opacity move. No animated colours, shadows or sizes. Springs last 220 ms on
+- Only transform and opacity move. No animated colours, shadows or sizes, with two small exceptions: the knob of a switch,
+  which squashes and stretches, and the highlight that glides from one choice to the next (`highlightGlide.ts`). Springs last 220 ms on
   controls, up to 640 ms for Milo's own walks. Reduced motion turns all of it off and shows the end state.
 - Nothing ever delays typing, sending or stopping. A transition can be interrupted at any point and
   goes on from where it is.
+- No gradients. Surfaces are one flat colour from the theme, which has one, two or three tones. A unit test looks for them.
 - No made-up progress. A moving line means "at work", never a percentage.
 - No scroll bar is drawn anywhere. Scrolling by wheel, touch, keyboard and "Jump to latest" stays.
 - Every feature of the old interface stays reachable, by mouse, by keyboard and from Settings search.
@@ -19,6 +21,7 @@ dinosaur is a character, not a decoration: he only ever shows what is really hap
 switches and the mode switch are hollow, and a button is hollow while it is clicked or on. Rows, menus, tool bars
 and text stay flat; keep it that way, the effect is meant to be quiet. Every part keeps its own surface colour, so
 nothing has to be recognised by its shadow. The shades come from `resolveTheme(...).light`.
+The depth is in the edges and in the shadow below, never in shading on the surface itself.
 
 `--light-x` and `--light-y` say which way the shadows fall. They are fixed, except in Milo mode, where
 `mascot/Landscape.tsx` sets them from the sun or moon, in steps of 0.2, because each change restyles the window.

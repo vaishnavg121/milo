@@ -38,6 +38,12 @@ export class Background {
     this.update();
   }
 
+  /** In other colours, when the user chose another theme. */
+  wear(icon: string) {
+    this.deps.icon = icon;
+    if (this.shown) this.tray!.setImage(icon);
+  }
+
   update() {
     if (!this.shown) return;
     this.tray!.setToolTip(`Milo\n${workLine(this.deps.atWork())}`);
