@@ -2351,6 +2351,7 @@ if (ownInstance)
         github: (root, visibility) => github.finished(root, visibility),
         aboutUser: (chatId, by, lines) => memory.user.propose(chatId, by, lines),
         tryouts: join(app.getPath('userData'), 'model-tests'),
+        reads: join(app.getPath('userData'), 'skill-reading'),
         places: join(app.getPath('userData'), 'auto-work'),
         // The user's own browser session, which agents never see or control.
         signIn: (url) => {

@@ -99,6 +99,8 @@ type Deps = {
   look?: (folder: string, quick?: boolean) => Promise<PageLook | null>;
   /** Where models are tried on a tiny task, outside every project. Without it, nothing is tested. */
   tryouts?: string;
+  /** Where the empty folders are in which a model reads a skill. Without it, none is read. */
+  reads?: string;
   /** For tests: another limit than `AUTO_LIMITS.enoughMin`. */
   enoughMinutes?: number;
   /** Where the copies of a project are kept that several agents work in. Without it, they work one after another. */
@@ -379,13 +381,13 @@ export class AutoService {
     folder: (chatId) => this.folder(chatId),
     place: (run, step) => this.place(run, step),
     talking: (run) => this.talking(run),
-    readers: async (run) => (this.deps.tryouts ? (await this.candidates(run, READING)).sort((a, b) => a.cost - b.cost || pointsOf(b) - pointsOf(a)) : []),
+    readers: async (run) => (this.deps.reads ? (await this.candidates(run, READING)).sort((a, b) => a.cost - b.cost || pointsOf(b) - pointsOf(a)) : []),
     ask: (run, signal, pick, wrong, text, lane) => this.askReader(run, signal, pick, wrong, text, lane),
   });
   /** A model reads a skill: in an empty folder, without any tool, and without a word about the project. */
   private async askReader(run: AutoRun, signal: AbortSignal, pick: AutoPick, wrong: (answer: string) => string | null, text: string, lane: number) {
     // Not emptied first: a program of the reader before may still rest in it, and nothing is ever written there.
-    const folder = path.join(this.deps.tryouts!, `${run.chatId}-read`, String(lane));
+    const folder = path.join(this.deps.reads!, run.chatId, String(lane));
     await mkdir(folder, { recursive: true });
     const chat = this.child(run, pick, 'Reads a skill', 'chat', folder);
     const timer = setTimeout(() => void this.deps.cli.stop(chat, 'Milo ended this turn: reading took too long.'), READ_MS);

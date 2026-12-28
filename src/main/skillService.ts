@@ -40,10 +40,10 @@ const MOST = { text: 200_000, file: 300_000, files: 60, bytes: 1_500_000, ownFil
 /** Skills hardly anybody uses are not worth a stranger's instructions in the project. */
 const LEAST_INSTALLS = 100;
 const LEAST_STARS = 50;
-/** From each place for one search: GitHub answers only 60 questions an hour. */
-const EACH = 4;
+/** From each place for one search, with some in reserve for those that do not pass. GitHub answers only 60 questions an hour. */
+const EACH = 6;
 /** So many are tried for that: lists still name repositories that are gone. */
-const TRIED = 8;
+const TRIED = 10;
 /** How long Milo goes by what GitHub last said about a repository. */
 const DAY = 24 * 3600_000;
 /** Finding, checking and reading together take no longer than this. What is not done by then is not used. */
