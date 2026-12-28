@@ -2,6 +2,8 @@ import { z } from 'zod';
 import type { Picker } from './jev';
 import type { CliRoute } from './runtimes';
 import { SKILL_LIMITS, type PlanSkill } from './skills';
+import type { RestingService } from './freeSources';
+import { WORK_KINDS, type Privacy, type WorkKind } from './workModels';
 
 /**
  * Auto Mode: the user gives a project statement, and Milo works until there is a finished prototype.
@@ -45,6 +47,8 @@ export const autoStepSchema = z.object({
   goal: line(4000),
   difficulty: z.enum(['easy', 'normal', 'hard']).catch('normal'),
   checks: z.array(autoCheckSchema).min(1).max(8),
+  /** What kind of work it is: models are good at different things. */
+  work: z.enum(WORK_KINDS).nullish().catch(null),
   /** The files only this step writes. Steps with separate files can run at the same time. */
   files: z.array(line(300)).max(40).nullish().catch(null),
   /** Numbers of the steps, from 1, that have to be finished first. Left out: all earlier ones. */
@@ -223,6 +227,10 @@ export type AutoCandidate = {
   points: number | null;
   /** The same in words. */
   known: string;
+  /** Its place in Milo's list for this kind of work, from 0. Only free models on the list have one. */
+  rank?: number | null;
+  /** Who sees what it is given. Only for free models. */
+  privacy?: Privacy;
 };
 export type AutoPick = {
   runtime: AutoRuntime;
@@ -234,6 +242,7 @@ export type AutoPick = {
   by: 'jev' | 'rules';
   /** Plain words for the user. */
   why: string;
+  privacy?: Privacy;
 };
 
 export type AutoAttempt = {
@@ -249,6 +258,8 @@ export type AutoAttempt = {
   problem: string;
   /** Ended by a limit, a pause or a lost connection: it says nothing about the work and is not counted. */
   interrupted: boolean;
+  /** What ended it was a used-up limit of the service, not the work. */
+  limit?: boolean;
   checks: AutoCheckResult[];
   /** Why the lead sent it back. */
   why?: string;
@@ -273,6 +284,8 @@ export type AutoStep = {
   difficulty: 'easy' | 'normal' | 'hard';
   checks: AutoCheck[];
   kind: 'build' | 'test';
+  /** The kind of work, as the lead named it or as Milo read it from its files. Missing in projects of an earlier version. */
+  work?: WorkKind;
   files?: string[];
   /** Steps that have to be finished first. Missing in projects of an earlier version: all before it. */
   after?: string[];
@@ -300,6 +313,10 @@ export type AutoStep = {
   replanned: number;
   status: 'waiting' | 'working' | 'done' | 'failed' | 'replaced';
   attempts: AutoAttempt[];
+  /** Accepted by a free model while the plans rested: Codex or Claude looks at it when they are back. */
+  recheck?: boolean;
+  /** That second look is due or happens now. */
+  rechecking?: boolean;
   /** A new lead has looked at it after two fixes did not help. */
   escalated?: boolean;
   /** The lead's last word on this step. */
@@ -334,7 +351,18 @@ export type AutoOptions = {
   agents?: number;
   /** Milo may look for skills on the internet while the plan is made. They are used only after the user's yes. */
   findSkills?: boolean;
+  /** Free services that may learn from what they are given may work here too. Missing: this project is private. */
+  share?: boolean;
+  /** Who picks the agents of this project. Missing: as chosen in Settings. */
+  picker?: Picker;
+  /** While Codex and Claude rest, a free model may also plan and take the final look. */
+  freeLead?: boolean;
 };
+/** Which models work: free ones alone, the plans with the help of free ones, or the plans alone. */
+export type AutoTeam = 'free' | 'helped' | 'paid';
+export const teamOf = (o: Pick<AutoOptions, 'free' | 'openCode'>): AutoTeam => (o.free ? 'free' : o.openCode ? 'helped' : 'paid');
+/** What a project folder was set up with, for the next project in it. */
+export type AutoChoices = { team: AutoTeam; share: boolean; picker: Picker };
 export const AUTO_AGENTS = 3;
 /** How a plan runs when every step takes equally long: the rounds it needs, and the most agents that work in one. */
 export function planRounds(steps: { after?: number[] | null }[], agents: number) {
@@ -418,7 +446,9 @@ export type AutoRun = {
   updatedAt: string;
   /** Missing in projects of an earlier version: their pauses cannot be told apart from the work. */
   clock?: AutoClock;
-  lead: (AutoPick & { chatId: string; contextPercent: number | null; /** This lead already knows the plan. */ briefed: boolean }) | null;
+  lead: (AutoPick & { chatId: string; contextPercent: number | null; /** This lead already knows the plan. */ briefed: boolean; /** A free model that judges steps while the plans rest. */ standIn?: boolean }) | null;
+  /** The lead that a stand-in replaced: it goes on when its plan is back. */
+  restingLead?: AutoRun['lead'];
   summary: string;
   assumptions: string[];
   howToRun: string;
@@ -454,6 +484,8 @@ export type AutoRun = {
   recap?: AutoRecap;
   /** What the lead waits for from the user: an answer, or a yes to the plan. */
   awaiting?: 'reply' | 'approval' | 'budget' | 'login' | 'held' | null;
+  /** It stopped because no agent it may use can work: another choice of models starts it again. */
+  noAgent?: boolean;
   approved?: boolean;
   /** The talk with the user before the plan, for a new lead. */
   discussion?: { by: 'user' | 'lead'; text: string }[];
@@ -530,11 +562,15 @@ export type AutoView = {
   jevKey: boolean;
   /** Who picks the agents from now on. Without a key always Milo. */
   picker: Picker;
+  /** What this project works with; before it starts, what was chosen for its folder last time. Null: a new folder. */
+  choices?: AutoChoices | null;
+  /** Free services at their limit right now. */
+  resting?: RestingService[];
   /** This is one agent's own conversation in that Auto project. */
   parent: string | null;
 };
 /** One model on offer, for the user's own choice. */
-export type AutoChoice = Pick<AutoCandidate, 'runtime' | 'route' | 'model' | 'modelName' | 'efforts' | 'cost' | 'points' | 'usedPercent'>;
+export type AutoChoice = Pick<AutoCandidate, 'runtime' | 'route' | 'model' | 'modelName' | 'efforts' | 'cost' | 'points' | 'usedPercent' | 'privacy'>;
 export interface AutoOperations {
   'auto.state': { input: { chatId: string }; output: AutoView };
   /** Show Auto (or the ordinary conversation) for this chat. */
@@ -567,7 +603,9 @@ export interface AutoOperations {
   'auto.login': { input: { chatId: string; loginId: string; action: 'open' | 'done' | 'skip'; values?: Record<string, string> }; output: AutoView };
   /** More of the plan for this project, or on with free models only. */
   'auto.budget': { input: { chatId: string; budget: number | 'free' }; output: AutoView };
-  /** Who picks the agents, in every project, from the next choice on. */
+  /** Which models may work in this project from the next choice on. */
+  'auto.choices': { input: { chatId: string; team?: AutoTeam; share?: boolean; freeLead?: boolean }; output: AutoView };
+  /** Who picks the agents of this project from the next choice on. Before it starts: in new projects. */
   'auto.picker': { input: { chatId: string; picker: Picker }; output: AutoView };
   'auto.stop': { input: { chatId: string }; output: AutoView };
 }
