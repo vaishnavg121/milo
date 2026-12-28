@@ -222,7 +222,8 @@ Scripts of online skills are left out unless allowed. Milo runs nothing of a ski
 - `localSetup.ts` looks at the graphics card, offers fitting Ollama models, downloads only after a click, and makes a copy with a larger context
   (`…-32k`), which takes no extra space. Below 16,000 tokens a local model is not used in Milo mode, and Chat and Work say so.
 - In Milo mode `autoOpenCode.ts` runs a second OpenCode of its own, asks all free models for a sign of life first, and handles silent, circling and
-  cut-off answers. Thinking counts as work for up to ten minutes; a model that repeats itself is told so once.
+  cut-off answers. Thinking counts as work for up to ten minutes; a model that repeats itself is told so once. A primary agent that only reads
+  sees no tools for changes, and none at all in an empty folder.
 - **Services can be switched off** (`free.on`, `serviceOn`): then nothing of them counts as free, and `allowedService` in `agentService.ts` refuses a prompt to them in an open conversation too.
   Agnes and FreeAI start off. OpenCode does not know FreeAI, so Milo describes it when it starts OpenCode (`extraProviders`, `withProviders`); the user's own OpenCode settings win.
 - **Chat only offers** (`FreeList.tsx`, `SessionToolbar.tsx`, `OtherAgent.tsx`): the list "Free" is grouped by service, with what each model is good at (`goodAt`), its privacy and until when its service rests.

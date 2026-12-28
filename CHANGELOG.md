@@ -9,6 +9,9 @@
 - Each free service has its own switch in Settings > AI & Agents > Free models. Off means that nothing is sent to it, also from a conversation that uses it already. Agnes and FreeAI are new and start switched off.
 - Milo looks once a day whether your free models still exist and still cost nothing, and tells you when one is gone or costs money now. New terms in words cannot be noticed this way.
 - Milo mode with free models gives them time to think. Before, a model that thought for longer than a few minutes was taken for silent, so a project could end without a plan. A model that only repeats itself is told so once before another one takes over.
+- An answer of OpenCode that ended at the very moment Milo looked is not lost any more. In Milo mode this could throw away a whole finished plan.
+- A free model that leads a project writes its plan instead of trying tools again and again: it only gets the ones that it can use.
+- A free model whose service is only busy at the moment does not get a bad mark in the small test.
 - A free model that had used up its limit can be chosen again afterwards. Before, it stayed locked in that project.
 - When OpenCode's service refuses because of a used-up limit, the reply ends at once and says so. Before, it kept trying for a long time.
 

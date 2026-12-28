@@ -1111,3 +1111,30 @@ test('plugin rules offer only this conversation’s tools, and records are reada
   assert.ok(rules.some((r) => r.action === 'external_directory' && r.resource === 'C:/Users/me/records/chat/*'));
   assert.ok(rules.filter((r) => r.action === 'read').every((r) => !r.resource.includes('*')));
 });
+
+test('an answer that ends while Milo reads the conversation is not lost', async () => {
+  const f = await fixture();
+  try {
+    await f.service.connect(f.id);
+    const session = await f.create();
+    const remote = [...f.sessions.keys()][0];
+    let works = true;
+    f.api.session.active = async () => (works ? { [remote]: {} } : {});
+    await f.service.prompt(f.id, session.id, 'Plan it.');
+    await f.service.reconcile(true);
+    assert.equal(f.service.snapshot(f.id).selected?.state, 'running');
+    const said = { id: 'answer', type: 'assistant', agent: 'build', model: { providerID: 'nvidia', id: 'a' }, content: [] as object[], time: { created: 2000 } as object };
+    f.messages.get(remote)!.push(said);
+    // The messages were read already when its text is stored and it ends.
+    f.api.session.active = async () => {
+      if (works) f.messages.set(remote, f.messages.get(remote)!.map((m) => (m === said ? { ...said, content: [{ type: 'text', text: 'THE PLAN' }], time: { created: 2000, completed: 3000 } } : m)));
+      works = false;
+      return {};
+    };
+    await f.service.reconcile(true);
+    const s = f.service.snapshot(f.id);
+    assert.deepEqual([s.selected?.state, s.messages.at(-1)?.content], ['idle', 'THE PLAN']);
+  } finally {
+    await f.close();
+  }
+});

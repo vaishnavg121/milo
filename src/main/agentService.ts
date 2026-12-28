@@ -1407,15 +1407,16 @@ export class AgentService {
     }
     this.syncing = (async () => {
       try {
-        const info = await client.session.get({ sessionID: selected.remoteId });
-        this.assertRemoteDirectory(info, selected.directory);
-        const messages = await client.message.list({
-          sessionID: selected.remoteId,
-          limit: 200,
-          order: 'desc',
-        });
+        const read = async () => {
+          const info = await client.session.get({ sessionID: selected.remoteId });
+          this.assertRemoteDirectory(info, selected.directory);
+          return { info, messages: await client.message.list({ sessionID: selected.remoteId, limit: 200, order: 'desc' }) };
+        };
+        let { info, messages } = await read();
         const pending = await this.withoutAutomatic(selected, client, await this.pendingRequests(client, selected.remoteId));
         const active = await client.session.active();
+        // It may have ended since the messages were read. OpenCode only stores a text when it is complete, so the whole answer would be missing.
+        if (!active[selected.remoteId] && ['running', 'permission', 'stopping'].includes(selected.state)) ({ info, messages } = await read());
         if (this.selected?.id !== selected.id || this.client !== client) return;
         this.adoptConfiguration(selected, info);
         selected.contextUsage = contextUsage(messages.data);
