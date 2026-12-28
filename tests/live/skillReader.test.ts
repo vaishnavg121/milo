@@ -1,5 +1,6 @@
 // Opt-in LIVE check (MILO_LIVE_READER=1): OpenCode's real free models read Milo's made-up skills, and those that pass
-// read a few real ones. Nothing of a project, a plan of the user's or a key is used, and nothing of a skill is run.
+// read a few real ones. The free services that this computer has set up are used. Nothing of a project and no paid
+// plan is used, and nothing of a skill is run.
 //   MILO_LIVE_READER_MODELS=8              how many models take the exam
 //   MILO_LIVE_READER_SKILLS=<folder>       folders with a SKILL.md that the first one that passed reads
 import { test } from 'node:test';

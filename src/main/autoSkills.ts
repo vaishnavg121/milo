@@ -138,7 +138,7 @@ export class AutoSkills {
       else if (got === null) this.hooks.log(run, `The skill “${skill.name}” is not there any more, so “${step.title}” is built without it.`);
     }
     if (given.length) this.hooks.log(run, `“${step.title}” is built with ${given.length === 1 ? 'the skill' : 'the skills'} ${given.map((s) => s.name).join(' and ')}.`);
-    return skillsGiven(given);
+    return skillsGiven(given, run.options.discuss);
   }
   /** What the primary agent saw of the skills in the result. It says so once for each step. */
   judged(run: AutoRun, step: AutoStep, said: { name: string; helped: boolean }[] | null | undefined) {
