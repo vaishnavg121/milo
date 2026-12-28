@@ -19,7 +19,7 @@ export type Verdict = { ask: boolean; why: string };
 
 /** What an agent hears when Auto Mode refuses an action. */
 export const declinedInAuto = (why = '') =>
-  `Milo Auto Mode does not run this without the user${why ? ` (${why.replace(/\.$/, '')})` : ''}. Do not try to get around it. Find another way inside the project, or say in your report what is needed.`;
+  `Milo Auto Mode does not run this without the user${why ? ` (${why.replace(/\.$/, '')})` : ''}. Do not try to get around it. ${/recognise this command/.test(why) ? 'Create and change files with your write and edit tools, and try code with a test file. ' : ''}Find another way inside the project, or say in your report what is needed.`;
 
 const ask = (why: string): Verdict => ({ ask: true, why });
 const run: Verdict = { ask: false, why: '' };

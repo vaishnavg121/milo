@@ -30,6 +30,8 @@ import { autoAgents, AutoOpenCode } from '../../src/main/autoOpenCode';
 import { AutoService } from '../../src/main/autoService';
 import { lookOutside } from '../support/lookOutside';
 
+// This file runs under node --test. Its programs must not inherit that: their own "node --test" would skip every test and look as if it passed.
+delete process.env.NODE_TEST_CONTEXT;
 const live = process.env.MILO_LIVE_AUTO === '1';
 const hours = Number(process.env.MILO_LIVE_AUTO_HOURS || 8);
 const minutes = Number(process.env.MILO_LIVE_AUTO_MINUTES || 0);
