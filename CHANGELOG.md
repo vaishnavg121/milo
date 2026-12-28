@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0-stage-a.39
+
+- **Milo chooses skills for your project and checks them first.** While a project is planned, it looks for the best guides for each kind of work in it, checks who made them, what security scanners say and every file, and has a model without any tools read them. One that does not pass is dropped, and the next one takes its place.
+- **The plan shows it all:** which skills the team gets, why, what was checked, and which ones were left out and why. One yes covers the plan and its skills.
+- **Quick projects use skills too**, without a question. Only those that pass every check, never their scripts. The project lists them, and Settings, Skills has a switch to turn it off.
+- **Milo remembers whether a skill helped**, and prefers those that did.
+- **In Chat** you can add one of your skills for the agent to read.
+- **Your own skill folders are looked at too.** A skill with something suspicious in it stays off until you switch it on.
+- A skill cannot have packages installed that nobody else asked for.
+
 ## 0.11.0-stage-a.38
 
 - **Every type of file can be added**, on the computer and from the phone: programs, archives, HTML, code, music, videos, fonts, databases and anything else, up to 100 MB each. Nothing is refused because of its ending any more, and a damaged or protected document goes along as it is.

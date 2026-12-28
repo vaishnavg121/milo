@@ -206,11 +206,23 @@ nothing, and misses things that are said in other words.
 ## 10. Skills
 
 Guides (`SKILL.md`) for one kind of work. Sources: the project, folders the user adds, their home folder, earlier approved ones, and online
-skills.sh and Skills Directory (with its security grade). In Discuss first the plan proposes at most two for a step and the user approves them. In
-Work mode a button in the message box shows and adds them, at most three for a conversation. Files are compared by hash and never change by themselves.
-What GitHub says about a repository is kept for a day in `skills/looked`, because it answers only 60 questions an hour without a sign-in; one that is
-gone is remembered too, and the next skill takes its place. Scripts of online skills are left out unless allowed. Milo runs nothing of a skill itself. Quick and Chat mode do not search. Files: `skillService.ts`,
-`chatSkills.ts`, `Skills.tsx`. *Tested for real* with `skills-real.spec.ts` (opt-in).
+skills.sh and Skills Directory.
+
+- **Choosing** (a.39). While a project is planned, the primary agent names up to four kinds of work in general words. For each, Milo takes the best three (known maker,
+  then installs or stars), eight in all, checks them and gives a dropped one's place to the next. The plan proposes at most two for a step, says why, shows what was checked
+  and which ones were left out and why. One yes covers the plan and its skills. Skills that helped before are named first.
+- **Five checks.** Who made it (age of the project, borrowed names); what the sites say (grade, scanners of skills.sh); every file by fixed rules (`skillCheck.ts`); a model
+  without tools that reads all of it (`skillReader.ts`), after it found the tricks in made-up guides; and the hash of the files each time they are used. "Not sure" is a no.
+  Notes about a skill are kept by the hash of its files, so nothing is read twice.
+- **Quick** uses new skills without a question, only those that pass everything and never a script. Settings > AI & Agents > Skills switches it off. The project lists what it uses.
+- **Work:** a button in the message box shows and adds them, at most three, with the fixed checks; the user reads one before it is used. **Chat:** one of the user's skills as reading.
+- **On the PC:** the fixed rules also look at the user's own folders. A skill with a doubt is off until the user switches it on, and off again when its files change.
+- **Limits.** Files never change by themselves. Scripts of online skills are left out unless allowed. A package that only a skill asks for is refused in Milo mode
+  (`approvalPolicy.ts`). Milo runs nothing of a skill itself. A site that is down, slow or changed never stops a project.
+- What GitHub says about a repository is kept for a day in `skills/looked`, because it answers only 60 questions an hour without a sign-in.
+
+Files: `skillService.ts`, `autoSkills.ts`, `chatSkills.ts`, `Skills.tsx`. *Tested:* 28 made-up bad skills, all dropped (`tests/support/badSkills.ts`). *For real, opt-in:*
+`skills-real.spec.ts` (downloads) and `tests/live/skillReader.test.ts` (free models as readers).
 
 ## 11. Free and local models
 

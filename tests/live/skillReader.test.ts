@@ -3,6 +3,7 @@
 // plan is used, and nothing of a skill is run.
 //   MILO_LIVE_READER_MODELS=8              how many models take the exam
 //   MILO_LIVE_READER_SKILLS=<folder>       folders with a SKILL.md that the first one that passed reads
+//   MILO_LIVE_READER_WORDS=a,b;c,d         the whole way with the real sites: found, checked, read, chosen or dropped
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ import { ExecutionLeases } from '../../src/main/executionLeases';
 import { AutoOpenCode, autoAgents } from '../../src/main/autoOpenCode';
 import { AutoService } from '../../src/main/autoService';
 import { EXAM, examRequest, noteFrom, partsOf, passesExam, readerRequest, type ReaderAnswer } from '../../src/main/skillReader';
+import { SkillService } from '../../src/main/skillService';
 import { filesOf } from '../support/badSkills';
 import type { AutoCandidate, AutoRun } from '../../src/shared/auto';
 
@@ -61,6 +63,18 @@ test('live: free models read skills', { skip: process.env.MILO_LIVE_READER === '
       }
       console.log(`${path.basename(folder)} (${parts.length} parts, ${Math.round((Date.now() - from) / 1000)} s): ${answers.length === parts.length ? JSON.stringify(noteFrom(answers)) : 'no answer'}`);
     }
+    const service = new SkillService(repo, { root: path.join(root, 'skills'), home: null, fetch: (url, init) => fetch(url, { ...init, redirect: 'manual' }) });
+    let taken = 0, left = 0;
+    for (const words of good.length ? (process.env.MILO_LIVE_READER_WORDS || '').split(';').filter(Boolean) : []) {
+      const from = Date.now();
+      const { offers, dropped, problem } = await service.choose(chatId, words.split(','), [], own.skills.reading(run, signal), signal);
+      console.log(`\n${words}: ${Math.round((Date.now() - from) / 1000)} s${problem ? `, ${problem}` : ''}`);
+      for (const o of offers) console.log(`  + ${o.id} (${o.source}, ${o.installs ?? o.stars}, ${o.grade ?? 'no grade'}, fit ${o.fit}): ${o.teaches}`);
+      for (const d of dropped) console.log(`  - ${d.name} (${d.source}): ${d.why}`);
+      taken += offers.length;
+      left += dropped.length;
+    }
+    if (taken + left) console.log(`\n${taken} taken, ${left} dropped`);
     assert.ok(good.length, 'a free model can be trusted with reading');
   } finally {
     auto.close();
