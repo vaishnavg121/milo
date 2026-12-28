@@ -270,7 +270,7 @@ Milo, after a question when that stops an agent. Windows notifications come when
 
 `updater.ts` looks at this repository's releases: tag `v<version>`, asset `Milo-Setup-<version>-x64.exe`, with GitHub's checksum. A popup in the sidebar, a
 notification in the background, or a check by hand (icon by the clock, Settings > General > Updates). It downloads and installs only after clicks, compares the
-file again before it starts it, and asks first when agents work or files are unsaved. *Untested:* a real update.
+file again before it starts it, and asks first when agents work or files are unsaved. `v0.11.0-stage-a.28` is published as the first release for owners on a.23+ to test. *Untested:* a real update.
 
 ## 20. Phone
 
@@ -280,7 +280,7 @@ On phone Home you can add, move and remove the four widgets. Projects opens know
 The phone previews models by agent and applies a choice at the last step. Limits belong to the active plan. Services that report no number leave a gap in the available data.
 An Android app (`phone/`, Capacitor) with the desktop's own components and styles. It works only through Milo on the computer. `phone/desk.ts` lists all that a
 phone may do; the rest is refused. Pairing by QR code with a six-digit comparison, then the Noise protocol for encryption, at home and through the relay. UDP finds
-the computer again after a change of network. The app can update itself from releases tagged `phone-v0.1.<build>`. New operations are refused on the phone until they
+the computer again after a change of network. The app can update itself from releases tagged `phone-v0.1.<build>` (`phone-v0.1.55` is the first published one, signed with `MILO_PHONE_KEY` from the main-only `phone-release` GitHub environment). New operations are refused on the phone until they
 are listed in `desk.ts`, and desktop components need `onPhone` for what only a computer can do. *Tried for real:* pairing with a.23 on one network. *Untested for
 real:* finding the computer again (a.24), the relay in the cloud, the update, and everything of the next paragraph.
 
