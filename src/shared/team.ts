@@ -3,6 +3,7 @@
  * conversation. In Work mode each works in a copy of the project, and the user adds its work with one click.
  */
 import { autoLabel, type AutoRuntime } from './auto';
+import type { PlanStep } from './agentEvents';
 import type { CliRoute } from './runtimes';
 
 /** More at once would be hard to follow, and hard on the computer. */
@@ -44,7 +45,7 @@ export type TeamHelper = {
   conflicts: string[];
 };
 /** `text` is the answer as far as it is written. */
-export type TeamLive = { id: string; doing: string; text: string; before: string[]; contextPercent: number | null };
+export type TeamLive = { id: string; doing: string; text: string; before: string[]; contextPercent: number | null; tasks?: PlanStep[]; taskSource?: 'plan' | 'actions'; taskStartedAt?: number | null };
 export type TeamView = { helpers: TeamHelper[]; live: TeamLive[] };
 export type TeamAgent = {
   runtime: TeamRuntime;

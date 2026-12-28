@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Check, Circle, CircleDot, Copy, Info, Maximize2, X } from 'lucide-react';
-import type { AgentEvent } from '../../../shared/agentEvents';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Circle, CircleAlert, CircleDot, Copy, Info, ListChecks, Maximize2, Minus, X } from 'lucide-react';
+import type { AgentEvent, PlanStep, PlanStepStatus } from '../../../shared/agentEvents';
+import { formatElapsed, type TaskListView } from '../../../shared/agentSteps';
 import { request } from '../state';
 import { useAgent } from '../agentState';
 import { relativeTo, useChatScope, useConversationRoot } from '../chatScope';
@@ -75,7 +76,126 @@ export function WorkspaceImage({ path, caption }: { path: string; caption?: stri
   );
 }
 
-const STEP_ICON = { completed: Check, in_progress: CircleDot, pending: Circle };
+const STEP_ICON: Record<PlanStepStatus, typeof Check> = {
+  completed: Check,
+  in_progress: CircleDot,
+  pending: Circle,
+  failed: CircleAlert,
+  skipped: Minus,
+  stopped: Minus,
+};
+const STEP_LABEL: Record<PlanStepStatus, string> = {
+  completed: 'done',
+  in_progress: 'in progress',
+  pending: 'waiting',
+  failed: 'failed',
+  skipped: 'skipped',
+  stopped: 'stopped',
+};
+
+/** Live or saved checklist for a reply, side-by-side agent card, or Milo mode step. */
+export function LiveTaskList({
+  view,
+  label,
+  compact = false,
+  defaultOpen,
+}: {
+  view: TaskListView | { source: 'plan' | 'actions'; steps: PlanStep[]; startedAt?: number | null; endedAt?: number | null; live?: boolean };
+  label?: string;
+  compact?: boolean;
+  defaultOpen?: boolean;
+}) {
+  const live = Boolean(view.live);
+  const steps = view.steps;
+  const done = steps.filter((s) => s.status === 'completed').length;
+  const failed = steps.filter((s) => s.status === 'failed').length;
+  const skipped = steps.filter((s) => s.status === 'skipped').length;
+  const stopped = steps.filter((s) => s.status === 'stopped').length;
+  const total = steps.length;
+  const activeStep = steps.find((s) => s.status === 'in_progress');
+  const problemStep = steps.find((s) => s.status === 'failed') || steps.find((s) => s.status === 'stopped');
+  const current = activeStep
+    ? activeStep.activeText || activeStep.text
+    : problemStep
+      ? problemStep.text
+      : done === total && total > 0
+        ? 'All done'
+        : steps.at(-1)?.text || '';
+
+  const [open, setOpen] = useState<boolean>(defaultOpen ?? live);
+  const prevLive = useRef(live);
+  const userToggledAfterEnd = useRef(false);
+  useEffect(() => {
+    if (prevLive.current && !live && !userToggledAfterEnd.current) setOpen(false);
+    if (!prevLive.current && live) {
+      userToggledAfterEnd.current = false;
+      setOpen(true);
+    }
+    prevLive.current = live;
+  }, [live]);
+
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live || view.startedAt == null) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [live, view.startedAt]);
+
+  if (total < 2) return null;
+  const elapsedMs = live
+    ? view.startedAt != null
+      ? Math.max(0, now - view.startedAt)
+      : null
+    : view.startedAt != null && view.endedAt != null
+      ? Math.max(0, view.endedAt - view.startedAt)
+      : null;
+  const title = label ?? (view.source === 'plan' ? 'Tasks' : 'Steps so far');
+  const counts = [
+    `${done} of ${total}`,
+    failed ? `${failed} failed` : '',
+    stopped ? `${stopped} stopped` : '',
+    skipped ? `${skipped} skipped` : '',
+  ].filter(Boolean).join(' · ');
+
+  return (
+    <details
+      className={`task-list${compact ? ' is-compact' : ''}${live ? ' is-live' : ''}${failed ? ' has-failed' : ''}${stopped ? ' is-stopped' : ''}`}
+      open={open}
+      onToggle={(e) => {
+        const next = e.currentTarget.open;
+        if (!live && next !== open) userToggledAfterEnd.current = true;
+        setOpen(next);
+      }}
+      aria-label={title}
+    >
+      <summary>
+        <ListChecks size={14} className="task-list-icon" aria-hidden="true" />
+        <span className="task-list-title">{title}</span>
+        <span className="task-list-count" role="status" aria-live="polite">{counts}</span>
+        {!open && current && <span className="task-list-current" title={current}>{current}</span>}
+        {elapsedMs != null && <time className="task-list-time" aria-label={`Elapsed ${formatElapsed(elapsedMs)}`}>{formatElapsed(elapsedMs)}</time>}
+        <ChevronDown size={14} className="task-list-chevron" aria-hidden="true" />
+      </summary>
+      <ol className="task-checklist">
+        {steps.map((s, i) => {
+          const Icon = STEP_ICON[s.status] || Circle;
+          const statusLabel = STEP_LABEL[s.status] || s.status;
+          const shown = s.status === 'in_progress' && s.activeText ? s.activeText : s.text;
+          return (
+            <li key={s.id || `${i}-${s.text}`} data-status={s.status}>
+              <span className={`task-step-icon is-${s.status}`} aria-hidden="true">
+                <Icon size={13} />
+              </span>
+              <span className="sr-only">{statusLabel}: </span>
+              <span className="task-step-text">{shown}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </details>
+  );
+}
 
 /** One normalized agent event, presented by kind. Ordinary detail stays collapsed; decisions and plans stay visible. */
 export function AgentEventView({ event }: { event: AgentEvent }) {
@@ -106,10 +226,11 @@ export function AgentEventView({ event }: { event: AgentEvent }) {
         </span>
         <ol>
           {event.steps.map((s, i) => {
-            const Icon = STEP_ICON[s.status];
+            const Icon = STEP_ICON[s.status] || Circle;
+            const statusLabel = STEP_LABEL[s.status] || s.status.replace('_', ' ');
             return (
-              <li key={i} data-status={s.status}>
-                <Icon size={13} aria-label={s.status.replace('_', ' ')} />
+              <li key={s.id || `${i}-${s.text}`} data-status={s.status}>
+                <Icon size={13} aria-label={statusLabel} />
                 <span>{s.text}</span>
               </li>
             );

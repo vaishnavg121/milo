@@ -508,6 +508,10 @@ export type AutoLive = {
   files: string[];
   /** How full its context is. */
   contextPercent: number | null;
+  /** The working agent's own task list or recent real actions, when it has 2+ items. */
+  tasks?: import('./agentEvents').PlanStep[];
+  taskSource?: 'plan' | 'actions';
+  taskStartedAt?: number | null;
 };
 /** What the Auto screen shows: the run, and what its agents are doing now. */
 export type AutoView = {

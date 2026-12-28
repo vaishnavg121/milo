@@ -111,6 +111,16 @@ if (args[0] === '--version') {
       if (decision.behavior === 'allow') writeFileSync(target, '# Notes\n');
       out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: decision.behavior === 'allow' ? 'File written' : 'Denied: ' + decision.message, is_error: decision.behavior !== 'allow' }] } });
     }
+    if (/task tools/i.test(text)) {
+      out({ type: 'assistant', message: { id: 'tc1', content: [{ type: 'tool_use', id: 'u1', name: 'TaskCreate', input: { subject: 'Inspect files', activeForm: 'Inspecting files' } }] } });
+      out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u1', content: 'Task #1 created successfully: Inspect files', is_error: false }] } });
+      out({ type: 'assistant', message: { id: 'tc2', content: [{ type: 'tool_use', id: 'u2', name: 'TaskCreate', input: { subject: 'Run checks', activeForm: 'Running checks' } }] } });
+      out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u2', content: 'Task #2 created successfully: Run checks', is_error: false }] } });
+      out({ type: 'assistant', message: { id: 'tc3', content: [{ type: 'tool_use', id: 'u3', name: 'TaskUpdate', input: { taskId: '1', status: 'completed' } }] } });
+      out({ type: 'assistant', message: { id: 'tc4', content: [{ type: 'tool_use', id: 'u4', name: 'TaskUpdate', input: { taskId: '2', status: 'in_progress' } }] } });
+      await new Promise((r) => setTimeout(r, 250));
+      out({ type: 'assistant', message: { id: 'tc5', content: [{ type: 'tool_use', id: 'u5', name: 'TaskUpdate', input: { taskId: '2', status: 'completed' } }] } });
+    }
     out({ type: 'stream_event', event: { type: 'message_start', message: { id: 'm1' } } });
     for (const w of ['Claude ', 'stub ', 'reply.']) { out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: w } } }); await new Promise((r) => setTimeout(r, 30)); }
     out({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Claude stub reply.' }] } });

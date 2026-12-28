@@ -312,7 +312,13 @@ function Live({ agent }: { agent: PhoneAgent }) {
     <article className="message agent-message cli-live" aria-label={`${agent.name} is working`}>
       <div className="note-avatar"><AgentLogo runtime={agent.runtime} model={agent.modelName} size={34} busy /></div>
       <div className="message-body">
-        <AgentSteps steps={agent.activity} current={(item) => item.command || item.title} render={step} />
+        <AgentSteps
+          steps={agent.activity}
+          live={agent.live}
+          startedAt={agent.startedAt}
+          current={(item) => item.command || item.title}
+          render={step}
+        />
         {agent.text ? (
           <Suspense fallback={<p className="cli-stream">{agent.text}</p>}><div className="cli-stream"><Markdown content={agent.text} /></div></Suspense>
         ) : (

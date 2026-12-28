@@ -1,4 +1,5 @@
 import type { Message } from './contracts';
+import type { PlanStep } from './agentEvents';
 export type AgentPhase =
   | 'disconnected'
   | 'connecting'
@@ -167,8 +168,10 @@ export type AgentTool = {
   command?: string;
   exitCode?: number | null;
   paths?: string[];
-  steps?: { text: string; status: 'pending' | 'in_progress' | 'completed' }[];
+  steps?: PlanStep[];
   image?: { path: string };
+  startedAt?: number;
+  endedAt?: number;
 };
 export type AgentPermission = {
   id: string;

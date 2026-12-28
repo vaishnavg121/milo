@@ -30,6 +30,8 @@ import { LEAST_CONTEXT, type LocalState } from '../shared/freeSources';
 import { launchNativeAuth } from './nativeAuth';
 import { relativePath } from '../shared/validation';
 import { PROJECT_HOME } from './conversationProjects';
+import { formatPlanText, normalizePlanSteps, settlePlanSteps } from '../shared/agentEvents';
+import { deriveTaskList } from '../shared/agentSteps';
 import type { WorkspaceService } from './workspace';
 import type { AgentNewsKind } from './agentNews';
 import type { Repository } from './database';
@@ -87,43 +89,92 @@ export function normalizeMessages(
           : m.type === 'user'
             ? submissions[m.id] || null
             : null);
-      const tools: AgentTool[] = assistant
-        ? (Array.isArray(assistant.content) ? assistant.content : [])
-            .filter((p) => p.type === 'tool')
-            .map((p) => {
-              const state = p.state,
-                data =
-                  'input' in state && typeof state.input === 'object' && state.input !== null
-                    ? state.input
-                    : {};
-              const target = ['filePath', 'path', 'file', 'command', 'pattern']
-                .map((key) => data[key])
-                .find((v) => typeof v === 'string');
-              const detail =
-                state.status === 'error'
-                  ? state.error.message
-                  : state.status === 'completed'
-                    ? state.content
-                        .filter((c) => c.type === 'text')
-                        .map((c) => c.text)
-                        .join('\n')
-                    : '';
-              return {
-                id: p.id,
-                name: safeDetail(p.name, 120),
-                status: state.status,
-                target: safeDetail(target, 3000),
-                detail: safeDetail(detail, 20_000),
-              };
-            })
-        : [];
+      const msgState = assistant?.error
+        ? 'error'
+        : assistant && !assistant.time?.completed
+          ? 'streaming'
+          : 'complete';
+      const timestamp = Number.isFinite(m.time?.created) ? m.time.created : Date.now();
+      const completedAt = assistant && Number.isFinite(assistant.time?.completed) ? assistant.time.completed : undefined;
+      let planTool: AgentTool | null = null;
+      const tools: AgentTool[] = [];
+      if (assistant && Array.isArray(assistant.content)) {
+        for (const p of assistant.content) {
+          if (p.type !== 'tool') continue;
+          const state = p.state,
+            data =
+              'input' in state && typeof state.input === 'object' && state.input !== null
+                ? (state.input as Record<string, unknown>)
+                : {};
+          const toolName = String(p.name || '');
+          if (/^(?:todowrite|todo_write)$/i.test(toolName)) {
+            const parsed = normalizePlanSteps(data.todos);
+            if (parsed) {
+              if (!parsed.length) planTool = null;
+              else {
+                const steps = msgState === 'streaming' ? parsed : settlePlanSteps(parsed, msgState === 'error' ? 'failed' : 'complete');
+                planTool = {
+                  id: 'plan',
+                  name: 'Plan',
+                  kind: 'plan',
+                  status: msgState === 'streaming' ? 'running' : msgState === 'error' ? 'failed' : 'completed',
+                  target: '',
+                  detail: formatPlanText(steps),
+                  steps,
+                  startedAt: timestamp,
+                  ...(completedAt ? { endedAt: completedAt } : {}),
+                };
+              }
+            }
+            continue;
+          }
+          if (/^(?:todoread|todo_read)$/i.test(toolName)) continue;
+          const target = ['filePath', 'path', 'file', 'command', 'pattern']
+            .map((key) => data[key])
+            .find((v) => typeof v === 'string');
+          const detail =
+            state.status === 'error'
+              ? state.error.message
+              : state.status === 'completed'
+                ? state.content
+                    .filter((c) => c.type === 'text')
+                    .map((c) => c.text)
+                    .join('\n')
+                : '';
+          const kind = /^(?:bash|shell|powershell)$/i.test(toolName)
+            ? 'command'
+            : /^(?:edit|multiedit|write|patch|apply_patch|notebookedit)$/i.test(toolName)
+              ? 'file-change'
+              : 'tool';
+          const filePath = ['filePath', 'path', 'file'].map((key) => data[key]).find((v) => typeof v === 'string' && v.trim()) as string | undefined;
+          const rawStatus = String(state.status);
+          const status =
+            msgState !== 'streaming' && (rawStatus === 'running' || rawStatus === 'pending')
+              ? msgState === 'error'
+                ? 'failed'
+                : 'stopped'
+              : state.status;
+          tools.push({
+            id: p.id,
+            name: safeDetail(toolName, 120),
+            kind,
+            status,
+            target: safeDetail(target, 3000),
+            detail: safeDetail(detail, 20_000),
+            ...(kind === 'command' && typeof data.command === 'string' ? { command: safeDetail(data.command, 2000) } : {}),
+            ...(filePath ? { paths: [filePath] } : {}),
+            startedAt: timestamp,
+            ...(completedAt ? { endedAt: completedAt } : {}),
+          });
+        }
+        if (planTool) tools.unshift(planTool);
+      }
       const content =
         m.type === 'user'
           ? withoutContext(m.text).message
           : assistant
             ? withoutMemory(answerText(assistant))
             : '';
-      const timestamp = Number.isFinite(m.time?.created) ? m.time.created : Date.now();
       return {
         id: agentMessageId(session.id, m.id),
         chatId: session.chatId,
@@ -133,11 +184,7 @@ export function normalizeMessages(
         agentId: execution?.agentId || assistant?.agent || session.agentId,
         modelId: execution?.modelId || assistant?.model?.id || session.modelId,
         accountId: null,
-        state: assistant?.error
-          ? 'error'
-          : assistant && !assistant.time?.completed
-            ? 'streaming'
-            : 'complete',
+        state: msgState,
         toolEvents: tools,
         contextRefs: [],
         createdAt: new Date(timestamp).toISOString(),
@@ -227,15 +274,19 @@ export class AgentService {
     } catch {}
     return { chatId: s.chatId, state: s.state, model: s.modelId ? `${s.providerId}/${s.modelId}` : null, title };
   }
-  /** The unfinished reply in this conversation, for its Side Chat. */
+  /** The unfinished reply in this conversation, for its Side Chat, Team cards and Milo mode. */
   live(chatId: string) {
     if (!this.busyFor(chatId)) return null;
     const writing = this.messages.filter((m) => m.role === 'assistant').at(-1);
-    const step = writing?.state === 'streaming' ? (writing.toolEvents as { name?: string; target?: string; status?: string }[]).at(-1) : null;
+    const tools = writing?.state === 'streaming' ? (writing.toolEvents as AgentTool[]) : [];
+    const step = tools.filter((t) => t.kind !== 'plan').at(-1) || null;
+    const startedAt = writing?.createdAt ? Date.parse(writing.createdAt) : null;
+    const taskList = deriveTaskList(tools, { live: true, startedAt: Number.isFinite(startedAt) ? startedAt : null });
     return {
       runtime: 'opencode',
       text: writing?.state === 'streaming' ? writing.content : '',
       doing: this.selected?.state === 'permission' ? 'It is waiting for the user to approve a step.' : step ? `Its latest step: ${step.name} ${String(step.target || '').replaceAll(this.selected!.directory + path.sep, '').slice(0, 300)} [${step.status}]` : null,
+      ...(taskList ? { tasks: taskList.steps, taskSource: taskList.source, taskStartedAt: taskList.startedAt } : {}),
     };
   }
   /** The conversation the selected session belongs to, when `id` is the selected session. */

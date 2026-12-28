@@ -82,6 +82,8 @@ export type CliActivity = {
   paths?: string[];
   steps?: PlanStep[];
   image?: { path: string };
+  startedAt?: number;
+  endedAt?: number;
   text: string;
   status?: string;
   diff?: string;
