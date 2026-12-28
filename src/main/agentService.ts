@@ -650,6 +650,8 @@ export class AgentService {
     return [
       ...sessionRules(rules),
       ...(mode === 'chat' ? [{ action: '*', resource: '*', effect: 'deny' as const }] : []),
+      // A primary agent that only reads does not even see the other tools: free models kept trying them instead of answering.
+      ...(this.background?.unattended(chatId)?.readOnly ? ['edit', 'shell'].map((action) => ({ action, resource: '*', effect: 'deny' as const })) : []),
       ...pluginRules(this.offered.get(sessionId) || [], mode),
       ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).slice(-60)),
     ];
@@ -1128,7 +1130,7 @@ export class AgentService {
         for (const action of actions) {
           const verdict = await reviewAction(level, session.directory, action);
           if (verdict.ask && !(auto?.installs && action.kind === 'command' && (await installsPackages(session.directory, action.command, action.shell)))) why = verdict.why || 'This tool always asks.';
-          if (auto?.readOnly && action.kind !== 'read') why = 'The lead only reads. Another agent makes the changes.';
+          if (auto?.readOnly && action.kind !== 'read') why = 'You only read here, and another agent makes the changes. Your written answer is all that is needed: give it now, without a tool';
         }
         if (!why && working()) {
           await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, decision: 'once' });

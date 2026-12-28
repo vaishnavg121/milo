@@ -18,6 +18,7 @@ const BIN = process.env.MILO_OPENCODE_BIN;
 
 test('thinking is work, silence is not, and a model that repeats itself gets one word', { skip: BIN ? false : 'set MILO_OPENCODE_BIN', timeout: 110_000 }, async () => {
   let told = 0;
+  const offered = new Set<string>();
   const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
@@ -26,9 +27,10 @@ test('thinking is work, silence is not, and a model that repeats itself gets one
     const end = (text: string) => void res.end(`${say({ role: 'assistant', content: text }, null)}${say({}, 'stop')}data: [DONE]\n\n`);
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     if (!body.tools?.length) return end('A title');
+    for (const t of body.tools) offered.add(t.function.name);
     if (body.model === 'mute') return void res.flushHeaders();
     if (body.model === 'circle') {
-      if (/You repeated the same action/.test(raw)) return told++, end('THE PLAN');
+      if (/You tried the same thing/.test(raw)) return told++, end('THE PLAN');
       return void res.end(`${say({ role: 'assistant', tool_calls: [{ index: 0, id: `call-${Math.random().toString(36).slice(2)}`, type: 'function', function: { name: 'glob', arguments: '{"pattern":"*"}' } }] }, null)}${say({}, 'tool_calls')}data: [DONE]\n\n`);
     }
     let left = body.model === 'thinker' ? 30 : Infinity;
@@ -75,6 +77,8 @@ test('thinking is work, silence is not, and a model that repeats itself gets one
     const circle = await ask('circle');
     assert.deepEqual([circle.outcome, told], ['complete', 1], JSON.stringify(circle));
     assert.match(circle.text, /THE PLAN$/);
+    // Who only reads does not see the tools that it may not use.
+    assert.deepEqual([offered.has('read'), ['write', 'edit', 'patch', 'shell', 'bash'].filter((t) => offered.has(t))], [true, []], [...offered].join());
   } finally {
     await openCode.close();
     await f.close();

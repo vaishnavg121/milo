@@ -40,8 +40,13 @@ export function circles(tools: { name?: string; target?: string; status?: string
   };
   return kinds(4) === 1 || kinds(8) <= 2;
 }
+/** Nothing it tried lately worked. For one that only reads, there is nothing left to try. */
+const failsOnly = (tools: { status?: string }[]) => {
+  const last = tools.filter((t) => t.status === 'completed' || t.status === 'error').slice(-4);
+  return last.length === 4 && last.every((t) => t.status === 'error');
+};
 /** Told once before another model takes over: the next one would have to start again. */
-const NO_CIRCLES = 'You repeated the same action several times, and its result does not change. Do not do it again. Go on with the task without it. When you know enough, or nothing else is left to do, write your complete answer now, in the form that was asked for, without using a tool.';
+const NO_CIRCLES = 'You tried the same thing several times, and its result does not change. Do not do it again. Go on with the task without it. When you know enough, or nothing else is left to do, write your complete answer now, in the form that was asked for, without using a tool.';
 /** A model that thinks is at work, but not for ever: after this long without a word or an action, its thinking does not count any more. */
 const THINK_MS = 10 * 60_000;
 /** The primary agent holds up everybody, and another model can take over at once. */
@@ -456,7 +461,8 @@ export class AutoOpenCode {
         // Cut off inside a tool call, it comes back to the model as a tool that failed.
         const tools = fresh.flatMap((m) => (m.toolEvents as { id: string; name?: string; target?: string; status?: string; detail?: string }[]).map((t) => ({ ...t, id: `${m.id}/${t.id}` })));
         for (const t of tools) if (t.status === 'error' && !old.has(t.id) && /\bended without finish_reason/i.test(t.detail || '')) cuts.add(t.id);
-        if (circles(tools.slice(circled)) && !running.stopped) {
+        const since = tools.slice(circled);
+        if ((circles(since) || (this.deps.unattended(chatId)?.readOnly && failsOnly(since))) && !running.stopped) {
           if (!circled && (await again(NO_CIRCLES))) {
             circled = tools.length;
             changed = Date.now();
