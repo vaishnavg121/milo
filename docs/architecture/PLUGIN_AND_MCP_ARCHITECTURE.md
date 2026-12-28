@@ -53,7 +53,7 @@ Server names given to agents are `milo-<id>`, so tool calls (`mcp__milo-<id>__<t
 - Milo-run agents keep their existing restrictions (no `danger-full-access`, no `bypassPermissions`, no `--dangerously-*`, Cursor `--approve-mcps` stays forbidden).
 
 - **Milo mode** (a.33) hands out no server itself, only Milo's own gate, with the tools approved in the plan. See [AUTO_MODE.md](AUTO_MODE.md), "Plugins and web search". A plugin does not have to be allowed for an agent on the Plugins page for that.
-- **Milo media** (a.34, transport `milo`) runs inside Milo, so it has no program or address of its own. In Work agents reach it through the same gate, and each use asks. Its `included.tools` must stay `null` there: OpenCode runs named tools without a question.
+- **Milo media** (a.34, transport `milo`) runs inside Milo, so it has no program or address of its own. In Work agents reach it through the same gate, and each use asks. Its `included.tools` must stay `null` there: OpenCode runs named tools without a question. Only `wait_for_media` runs without one, in all three agents (`onlyWaits`). The descriptions of the first four tools and the server's version are part of the print that users approved, so do not change them without need.
 
 ## 6. Catalog verification (2026-11-28)
 

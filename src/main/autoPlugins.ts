@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { AutoNews, AutoPlan, AutoRun, AutoStep } from '../shared/auto';
 import { PLUGIN_LIMITS, WEB, type PlanPlugin, type PluginClick, type PluginGrant } from '../shared/miloPlugins';
+import { MEDIA, SLOW_TOOLS, WAIT_TOOL } from '../shared/media';
 import { redactArgs, type PluginService } from './pluginService';
 
 export type PluginOffer = ReturnType<PluginService['offers']>[number];
-type Service = Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'quickPlan' | 'quickWeb' | 'release' | 'perform'>;
+type Service = Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
 type Hooks = {
   save: (run: AutoRun) => void;
   log: (run: AutoRun, text: string) => void;
@@ -54,8 +55,9 @@ export class AutoPlugins {
       const asked = plan.plugins?.find((p) => known(p.name) === id);
       const why = asked?.why || was?.why || '';
       if (was && was.state === 'ready') {
-        // What the user said about it stays.
-        chosen.push({ ...was, why });
+        // What the user said about it stays. What a change needs beyond that is asked for.
+        const more = id === MEDIA && !talking ? new Set((asked?.tools || []).map((t) => t.trim())) : new Set<string>();
+        chosen.push({ ...was, why, tools: was.tools.map((t) => (more.has(t.name) && !t.on ? { ...t, wanted: true } : t)) });
         continue;
       }
       const now = !offers.some((o) => o.id === id) ? null : id === WEB ? web() : await (talking ? service.describe(id) : service.quickPlan(id)).catch((e) => (this.hooks.log(run, `${id} does not answer: ${first(e)}`), null));
@@ -66,7 +68,10 @@ export class AutoPlugins {
       }
       // The primary agent knows best which of many tools this work needs. The user sees all of them.
       const named = new Set((asked?.tools || []).map((t) => t.trim()));
-      if (talking && now.tools.some((t) => t.on && named.has(t.name))) now.tools = now.tools.map((t) => ({ ...t, on: t.on && named.has(t.name) }));
+      // Without it the agent could not get what it started.
+      if (id === MEDIA && SLOW_TOOLS.some((t) => named.has(t))) named.add(WAIT_TOOL);
+      if (talking && now.tools.some((t) => named.has(t.name) && (t.on || t.blocked))) now.tools = now.tools.map((t) => ({ ...t, on: t.on && named.has(t.name) }));
+      if (id === MEDIA) now.tools = now.tools.map((t) => (t.blocked && named.has(t.name) ? { ...t, wanted: true } : t));
       chosen.push({ ...now, why });
     }
     run.plugins = [...chosen, ...before.filter((p) => (!fresh || !p.on) && !chosen.some((c) => c.id === p.id))];
@@ -78,11 +83,26 @@ export class AutoPlugins {
   }
 
   /** The user's word on one plugin: before the yes to the plan, or later when it changed. */
-  async set(run: AutoRun, id: string, change: { on?: boolean; tool?: { name: string; on: boolean }; add?: boolean }) {
+  async set(run: AutoRun, id: string, change: { on?: boolean; tool?: { name: string; on: boolean }; add?: boolean; get?: { tool: string; yes: boolean } }) {
     const at = () => run.plugins?.find((p) => p.id === id);
     const plugin = at();
     if (!plugin) throw Error('This plugin is not in the plan any more.');
     const deciding = run.awaiting === 'approval';
+    if (change.get) {
+      const { tool: name, yes } = change.get;
+      const tool = plugin.id === MEDIA && plugin.state === 'ready' ? plugin.tools.find((t) => t.name === name) : undefined;
+      if (!tool || (yes && tool.blocked && !tool.get)) throw Error('This cannot be downloaded here.');
+      if (yes) {
+        if (tool.blocked) await this.service()!.fetchFor(name);
+        await this.learn(run, plugin);
+        // Without the one that waits, an agent could not get what it started.
+        for (const t of plugin.tools) if (t.name === name || t.name === WAIT_TOOL) t.on = !t.blocked;
+        plugin.on = true;
+      }
+      delete tool.wanted;
+      if (deciding) return this.hooks.save(run);
+      return this.hooks.wake(run, yes ? `You allowed ${name}.` : `Going on without ${name}.`);
+    }
     if (change.add) {
       if (!deciding || plugin.state !== 'missing') throw Error('Plugins can be added while the plan waits for your yes.');
       const now = await this.service()!.addFromCatalog(id);
@@ -111,22 +131,39 @@ export class AutoPlugins {
   }
   /** The user connected or downloaded something, so tools may work now that did not when the plan was made. */
   async refresh(run: AutoRun, id: string) {
-    const service = this.service();
-    if (!service || run.awaiting !== 'approval' || !run.plugins?.some((p) => p.id === id && p.state === 'ready')) return;
-    const now = await service.describe(id).catch(() => null);
-    const plugin = run.plugins.find((p) => p.id === id);
-    if (!now || !plugin || run.awaiting !== 'approval') return;
+    const plugin = run.plugins?.find((p) => p.id === id && p.state === 'ready');
+    // A finished project asks for nothing new.
+    if (!this.service() || !plugin || (['finished', 'stopped'].includes(run.status) && !plugin.tools.some((t) => t.wanted || t.get?.loading))) return;
+    const waited = plugin.tools.some((t) => t.on && t.get?.loading);
+    if (!(await this.learn(run, plugin))) return;
+    // What waited for a download goes on, with it or without it.
+    if (waited && !plugin.tools.some((t) => t.on && t.get?.loading) && run.awaiting !== 'approval') this.hooks.wake(run, 'The download for this project is over.');
+    else this.hooks.save(run);
+  }
+  /** What the tools of a plugin need now. Returns whether anything is different. */
+  private async learn(run: AutoRun, plugin: PlanPlugin, now?: PlanPlugin | null) {
+    now ??= await this.service()!.describe(plugin.id).catch(() => null);
+    if (!now) return false;
+    const before = JSON.stringify(plugin.tools);
     for (const tool of plugin.tools) {
-      const why = now.tools.find((t) => t.name === tool.name && t.print === tool.print)?.blocked;
-      if (why === tool.blocked) continue;
-      tool.on = !why;
-      if (why) tool.blocked = why;
-      else delete tool.blocked;
+      const is = now.tools.find((t) => t.name === tool.name && t.print === tool.print);
+      if (!is) continue;
+      if (is.blocked && !tool.blocked && tool.on) Object.assign(tool, { on: false, wanted: true });
+      else if (!is.blocked && tool.blocked && run.awaiting === 'approval') {
+        tool.on = Boolean(tool.wanted);
+        delete tool.wanted;
+      }
+      for (const key of ['blocked', 'get'] as const) {
+        if (is[key]) Object.assign(tool, { [key]: is[key] });
+        else delete tool[key];
+      }
     }
-    this.hooks.save(run);
+    return before !== JSON.stringify(plugin.tools);
   }
   /** The yes to the plan is the yes to what is on in it. */
   approve(run: AutoRun) {
+    // Going on without a download is an answer too.
+    for (const p of run.plugins || []) for (const t of p.tools) delete t.wanted;
     for (const p of run.plugins || []) if (p.on && (p.state !== 'ready' || (p.id !== WEB && !p.tools.some((t) => t.on)))) p.on = false;
     const on = (run.plugins || []).filter((p) => p.on);
     if (on.length) this.hooks.log(run, `Plugins you approved for this project: ${on.map((p) => (p.id === WEB ? p.name : `${p.name} (${p.tools.filter((t) => t.on).length} tools)`)).join(', ')}.`);
@@ -158,8 +195,9 @@ export class AutoPlugins {
         gone.push(p.name);
         return this.hooks.log(run, `${p.name} does not answer, so “${step.title}” is built without it.${now?.note ? ` ${now.note.split('\n')[0].slice(0, 200)}` : ''}`);
       }
+      if (p.id === MEDIA) await this.learn(run, p, now);
       const other = p.tools.filter((t) => t.on && now.tools.find((n) => n.name === t.name)?.print !== t.print);
-      if (now.print === p.print && !other.length) return void there.push(p);
+      if (now.print === p.print && !other.length) return void (p.tools.some((t) => t.on) && there.push(p));
       this.changed(run, p, now, now.print !== p.print ? 'It has another version than the one you approved.' : `${other.map((t) => `“${t.name}”`).join(', ')} changed since you approved it.`, step);
     }));
     if (signal.aborted || this.waits(run, step)) return '';
@@ -247,7 +285,11 @@ export class AutoPlugins {
   }
   /** The step cannot go on before the user has answered something. */
   waits(run: AutoRun, step: AutoStep) {
-    return this.clicksOf(run, step).some((c) => c.state === 'open' || c.state === 'running') || this.mine(run, step).some((p) => p.state === 'changed');
+    return this.clicksOf(run, step).some((c) => c.state === 'open' || c.state === 'running') || this.mine(run, step).some((p) => p.state === 'changed') || this.loads(run, step);
+  }
+  /** A download that the user allowed for it is still on its way. */
+  loads(run: AutoRun, step: AutoStep) {
+    return this.mine(run, step).some((p) => p.id === MEDIA && p.tools.some((t) => t.on && t.get && this.service()?.loadingFor(t.name)));
   }
   asked(run: AutoRun, step: AutoStep) {
     return this.clicksOf(run, step).some((c) => !c.told);

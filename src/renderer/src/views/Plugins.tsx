@@ -4,7 +4,7 @@ import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
 import { Button, Dialog } from '../components/ui';
 import { GitHubView } from '../components/GitHubView';
-import { PLUGIN_CATALOG, catalogCategoryLabel, type CatalogCategory, type CatalogEntry } from '../../../shared/pluginCatalog';
+import { PLUGIN_CATALOG, catalogCategoryLabel, pinnedVersion, type CatalogCategory, type CatalogEntry } from '../../../shared/pluginCatalog';
 import {
   PLUGIN_RUNTIMES,
   WRITE_CAPABILITIES,
@@ -825,7 +825,7 @@ function Updates({ plugins, reload }: { plugins: PluginRecord[] | null; reload: 
     .filter((p) => p.catalogId)
     .map((p) => {
       const entry = PLUGIN_CATALOG.find((e) => e.id === p.catalogId)!;
-      const verified = entry?.install.args?.find((a) => /@\d/.test(a))?.split('@').pop() || null;
+      const verified = pinnedVersion(entry);
       return { p, entry, verified };
     });
   return (

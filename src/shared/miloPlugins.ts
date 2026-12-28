@@ -59,6 +59,10 @@ export type PlanPluginTool = {
   print: string;
   /** Milo does not hand it to an agent, and why. */
   blocked?: string;
+  /** What it needs can be downloaded, or is on its way. */
+  get?: { bytes: number; loading?: boolean };
+  /** The primary agent wants it for this project, and the user has not decided yet. */
+  wanted?: boolean;
 };
 export type PlanPlugin = {
   id: string;
@@ -103,6 +107,8 @@ export type PluginGrant = {
   root: string;
   /** Look-ups get only general words. */
   secret: boolean;
+  /** The user is there and can be asked for a download. */
+  asks?: boolean;
   plugins: { id: string; print: string; tools: { name: string; print: string; asks: boolean }[] }[];
   /** Puts a change before the user, and says what the agent hears meanwhile. */
   ask: (click: Pick<PluginClick, 'plugin' | 'name' | 'tool' | 'args' | 'print' | 'toolPrint'>) => string;

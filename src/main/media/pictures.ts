@@ -55,7 +55,7 @@ export async function askCloudflare(fetch: Fetch, key: string, account: string, 
     const { codes, text } = await told(answer);
     if (codes.includes(3036)) throw new NoPicture('limit', 'Cloudflare’s free pictures for today are used up.');
     if (answer.status === 429 || answer.status >= 500 || answer.status === 408) throw new NoPicture('busy', 'Cloudflare is busy right now.');
-    if (answer.status === 401 || (answer.status === 403 && !codes.length) || codes.some((c) => c === 10000 || c === 9106)) throw new NoPicture('key', 'Cloudflare does not accept the key. Connect it again in Settings > AI & Agents > Pictures, voice and sound.');
+    if (answer.status === 401 || (answer.status === 403 && !codes.length) || codes.some((c) => c === 10000 || c === 9106)) throw new NoPicture('key', 'Cloudflare does not accept the key. Connect it again in Settings > AI & Agents > Pictures, voice and video.');
     throw new NoPicture(/nsfw|safety|flagged|copyright/i.test(text) ? 'content' : 'other', `Cloudflare made no picture: ${text || answer.status}`);
   }
   const body = (await answer.json()) as { result?: { image?: string }; image?: string };

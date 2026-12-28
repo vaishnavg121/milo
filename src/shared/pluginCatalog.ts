@@ -59,7 +59,11 @@ const INTENTS: [RegExp, string][] = [
   [/\btodoist\b/i, 'todoist'],
   [/\bcanva\b/i, 'canva'],
   [/\baudacity\b/i, 'audacity'],
+  [/\bblender\b/i, 'blender'],
+  [/\bdavinci resolve\b/i, 'davinci-resolve'],
 ];
+/** The version that was checked, from its start command. A commit is shown short. */
+export const pinnedVersion = (entry: CatalogEntry | null | undefined) => entry?.install.args?.find((a) => /@\d/.test(a))?.split('@').pop()!.split('#')[0].slice(0, 12) || null;
 export function suggestPlugins(text: string, installed: Set<string | null>, limit = 2): CatalogEntry[] {
   const out: CatalogEntry[] = [];
   for (const [re, id] of INTENTS) {
@@ -97,10 +101,10 @@ const pypi = (pkg: string, version: string, license: string) => ({ at: AT2, how:
 export const PLUGIN_CATALOG: CatalogEntry[] = [
   {
     id: MEDIA, name: 'Milo media', publisher: 'Milo', trust: 'official', category: 'design',
-    description: 'Pictures, spoken texts and small sounds for a project, and cutting, joining, mixing and converting its sounds and videos.',
+    description: 'Pictures, short videos, music, spoken texts and small sounds for a project, and cutting, joining, mixing and converting its sounds and videos.',
     homepage: 'https://github.com/vaishnavg121/Milo',
     install: { transport: 'milo' },
-    auth: 'none', authNote: 'No account for sounds and speech. Pictures need a free key, and speech one download: Settings > AI & Agents > Pictures, voice and sound.',
+    auth: 'none', authNote: 'No account for what is made on this computer. Speech, music and videos need one download each, and pictures a free key or a download: Settings > AI & Agents > Pictures, voice and video.',
     capabilities: ['modify-files', 'network'], availability: 'available', verified: { at: MEDIA_CHECKED, how: 'Part of Milo, tested with it' },
   },
   // ------------------------------------------------------------------ development
@@ -509,5 +513,26 @@ export const PLUGIN_CATALOG: CatalogEntry[] = [
     capabilities: ['read-files', 'modify-files'], requires: 'uv (uvx) and Audacity 3, open, with “mod-script-pipe” turned on in its Preferences > Modules. Audacity 4 has no such setting',
     note: 'While “mod-script-pipe” is on, every program on your computer can control Audacity, so turn it off again afterwards. Milo media does simple cutting, joining and mixing without any of this.',
     availability: 'available', verified: { at: MEDIA_CHECKED, how: 'PyPI: audacity-mcp-server 0.1.23, Apache-2.0. Its description was read; Milo has not run it with Audacity' },
+  },
+  {
+    id: 'blender', name: 'Blender', publisher: 'Blender', trust: 'official', category: 'design',
+    description: 'Look at, build, change and render 3D scenes in the Blender that is open on your computer, by the Blender Lab.',
+    homepage: 'https://www.blender.org/lab/mcp-server/', repository: 'https://projects.blender.org/lab/blender_mcp', license: 'GPL-3.0-or-later',
+    // The commit of its release 1.0.3. Blender publishes it there, and not in a package registry.
+    install: { transport: 'stdio', command: 'uvx', args: ['--from', 'git+https://projects.blender.org/lab/blender_mcp.git@2cea8d566dde07fbac28a61d698909d69724e853#subdirectory=mcp', 'blender-mcp'] },
+    auth: 'none', authNote: 'No account. It runs Python code in Blender, without protection and with your rights on this computer. So it is for Work only, and agents ask before each use. Read the code before you allow it.',
+    capabilities: ['execute-commands', 'read-files', 'modify-files'], requires: 'uv (uvx), Git, and Blender 5.1 or newer, open, with the add-on “MCP” from https://lab.blender.org/ turned on',
+    note: 'While the add-on runs, every program on your computer can control Blender, so turn it off again afterwards.',
+    availability: 'available', verified: { at: MEDIA_CHECKED, how: 'Release 1.0.3 on projects.blender.org. Its description and settings were read; Milo has not run it with Blender' },
+  },
+  {
+    id: 'davinci-resolve', name: 'DaVinci Resolve', publisher: 'Samuel Gursky (community)', trust: 'third-party', category: 'design',
+    description: 'Media, timelines, markers, colour and rendering in the DaVinci Resolve Studio that is open on your computer.',
+    homepage: 'https://github.com/samuelgursky/davinci-resolve-mcp', repository: 'https://github.com/samuelgursky/davinci-resolve-mcp', license: 'MIT',
+    install: { transport: 'stdio', command: 'npx', args: ['-y', 'davinci-resolve-mcp@11.18.13', 'server'] },
+    auth: 'none', authNote: 'No account. It can change your projects and run scripts, without protection. So it is for Work only, and agents ask before each use. Work on a copy of a project.',
+    capabilities: ['execute-commands', 'read-files', 'modify-files'], requires: 'Node.js (npx), Python 3.10 or newer, and DaVinci Resolve Studio, open, with Preferences > General > “External scripting using” set to Local',
+    note: 'Only the paid Studio edition can be controlled: since version 21.1 the free one refuses it. Studio 21.1 also has a server of its own under File > Setup AI Assistants.',
+    availability: 'available', verified: { at: MEDIA_CHECKED, how: 'npm registry: davinci-resolve-mcp@11.18.13, MIT. Its description was read; Milo has not run it with Resolve' },
   },
 ];

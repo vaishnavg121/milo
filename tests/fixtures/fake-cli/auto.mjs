@@ -19,7 +19,7 @@ export const useTool = (url, name, args) => new Promise((resolve, reject) => {
 });
 const PLUGINS = [{ name: 'web', why: 'To check how receipts are laid out today.' }, { name: 'desk-notes', why: 'It puts the finished page on your list.' }, { name: 'context7', why: 'Current documentation for number formats.' }];
 /** A project that needs a picture: Milo's own media plugin. */
-const wanted = (text, cwd) => (/- desk-notes \(/.test(text) ? PLUGINS : /with pictures/.test(cwd) ? [{ name: 'media', why: 'A picture of the receipt for the first page.', tools: ['make_picture', 'make_sound'] }] : null);
+const wanted = (text, cwd) => (/- desk-notes \(/.test(text) ? PLUGINS : /with pictures/.test(cwd) ? [{ name: 'media', why: 'A picture of the receipt for the first page.', tools: ['make_picture', 'make_sound'] }] : /with a song/.test(cwd) ? [{ name: 'media', why: 'A quiet melody for the first page.', tools: ['make_music', 'make_sound'] }] : null);
 /** A project whose parts can be built at the same time, and one that waits for a sign-in. */
 const PARTS = ['base', 'week', 'marks', 'cloud'];
 function teamAnswer(text, cwd) {
@@ -68,6 +68,6 @@ export function autoAnswer(text, cwd) {
   // Milo sends the first failure straight back, without the lead's words.
   const repair = text.match(/This step is not finished: node --test (tip|split)/);
   const build = repair ? [0, 'REPAIR', repair[1]] : text.match(/(BUILD|REPAIR) (tip|split)/);
-  if (build) return { files: files(cwd, build[2], build[1] === 'REPAIR' || build[2] === 'split'), push: build[2] === 'split', ...(/“milo-media”/.test(text) ? { use: { server: 'milo-media', tool: 'make_picture', args: { prompt: 'A small paper receipt on a wooden table', file: 'assets/receipt.jpg', width: 1200, height: 800 } } } : build[2] === 'split' ? { use: { server: 'milo-desk-notes', tool: 'change', args: { text: 'Add “Tip calculator” to the list of finished pages' } } } : {}), text: `I wrote ${build[2]}.js and its test.` };
+  if (build) return { files: files(cwd, build[2], build[1] === 'REPAIR' || build[2] === 'split'), push: build[2] === 'split', ...(/make_music/.test(text) ? { use: { server: 'milo-media', tool: 'make_music', args: { prompt: 'calm piano', file: 'assets/theme.wav', seconds: 5 } } } : /make_picture/.test(text) ? { use: { server: 'milo-media', tool: 'make_picture', args: { prompt: 'A small paper receipt on a wooden table', file: 'assets/receipt.jpg', width: 1200, height: 800 } } } : build[2] === 'split' ? { use: { server: 'milo-desk-notes', tool: 'change', args: { text: 'Add “Tip calculator” to the list of finished pages' } } } : {}), text: `I wrote ${build[2]}.js and its test.` };
   return null;
 }

@@ -8,9 +8,9 @@ import type { Repository } from './database';
 import type { PluginSecrets } from './pluginSecrets';
 import { externalServers } from './pluginImport';
 import { MiloOAuthProvider, loopback } from './pluginOAuth';
-import { PLUGIN_CATALOG } from '../shared/pluginCatalog';
+import { PLUGIN_CATALOG, pinnedVersion } from '../shared/pluginCatalog';
 import type { MediaPlace, MediaService } from './media/service';
-import { MEDIA } from '../shared/media';
+import { MEDIA, WAIT_TOOL } from '../shared/media';
 import type { PluginRegistry } from './pluginRegistry';
 import type { PluginDependency } from '../shared/plugins';
 import { execFile } from 'node:child_process';
@@ -57,7 +57,7 @@ type Deps = {
   /** v0.10.6: the official MCP Registry (community listings). */
   registry?: Pick<PluginRegistry, 'search' | 'entry'>;
   /** Milo's own tools for pictures, speech and sounds. */
-  media?: Pick<MediaService, 'connection' | 'missing'>;
+  media?: Pick<MediaService, 'connection' | 'missing' | 'gets' | 'isLoading' | 'fetch'>;
   /** Test seam: a program's version line. */
   version?: (file: string, args: string[]) => Promise<string>;
 };
@@ -304,7 +304,7 @@ export class PluginService {
       disabledTools: [],
       readOnlyTools: [],
       enabled: true,
-      version: catalog?.install.args?.find((a) => /@\d/.test(a))?.split('@').pop() || null,
+      version: pinnedVersion(catalog),
       discovery: null,
       health: { state: 'installed', at: null, error: '', attempts: 0 },
       createdAt: this.iso(),
@@ -398,7 +398,7 @@ export class PluginService {
       if (!this.deps.media) throw new Error('This part of Milo is not available here.');
       const client = new Client({ name: 'Milo', version: '0.10.5' });
       // Outside Milo mode nobody has allowed sharing the project, so it counts as private.
-      await client.connect(await this.deps.media.connection(place || { root: this.deps.workspace()?.path || '', secret: true }), { signal, timeout: this.deps.timeoutMs ?? 30000 });
+      await client.connect(await this.deps.media.connection(place || { root: this.deps.workspace()?.path || '', secret: true, asks: true }, !place), { signal, timeout: this.deps.timeoutMs ?? 30000 });
       return { client, secrets: [] as string[], transport: null };
     }
     const { env, headers, missing: allMissing, secrets } = await this.values(p);
@@ -804,8 +804,8 @@ export class PluginService {
     }
     if (own.length) {
       // The agent asks the user before each use, as with every plugin in Work.
-      const tools = (p: PluginRecord) => this.planned(p).tools.filter((t) => !t.blocked).map(({ name, print }) => ({ name, print, asks: false }));
-      const doors = await this.granted(chatId, runtime, { root: ownRoot, secret: true, plugins: own.map((p) => ({ id: p.id, print: this.planned(p).print, tools: tools(p) })).filter((p) => p.tools.length), ask: () => '', changed: () => {}, refused: () => {} });
+      const tools = (p: PluginRecord) => this.planned(p).tools.filter((t) => !t.blocked || t.get).map(({ name, print }) => ({ name, print, asks: false }));
+      const doors = await this.granted(chatId, runtime, { root: ownRoot, secret: true, asks: true, plugins: own.map((p) => ({ id: p.id, print: this.planned(p).print, tools: tools(p) })).filter((p) => p.tools.length), ask: () => '', changed: () => {}, refused: () => {} });
       Object.assign(claude, doors.claude);
       Object.assign(codex, doors.codex);
       Object.assign(opencode, doors.opencode);
@@ -840,10 +840,10 @@ export class PluginService {
 
   // ----------------------------------------------------------- Milo mode
 
-  private gate = new PluginGate(async (id, { root, secret }, signal) => {
+  private gate = new PluginGate(async (id, { root, secret, asks }, signal) => {
     const p = this.get(id);
     if (!p.enabled) throw Error(`${p.name} is turned off.`);
-    const { client, secrets } = await this.open(this.quiet(p, root), signal, undefined, { root, secret });
+    const { client, secrets } = await this.open(this.quiet(p, root), signal, undefined, { root, secret, asks });
     return { client, secrets, print: this.printOf(p, String(client.getServerVersion()?.version || '')), group: pluginGroup(p), name: p.name };
   }, redactPluginText);
 
@@ -860,22 +860,26 @@ export class PluginService {
     const group = pluginGroup(p);
     const ready = p.enabled && p.health.state === 'ready' && Boolean(p.discovery);
     const missing = p.transport === 'milo' ? this.deps.media?.missing() || {} : {};
+    const gets = p.transport === 'milo' ? this.deps.media?.gets() || {} : {};
     const blocked = (t: DiscoveredTool) => (t.orders ? `Its own description is not safe: ${t.orders}.` : missing[t.name] || '');
     return {
       id: p.id, name: p.name, publisher: p.publisher, group, why: '', on: ready, state: ready ? 'ready' : 'problem',
       note: !p.enabled ? 'It is turned off on the Plugins page.' : p.health.state === 'auth-required' ? 'Sign in to it on the Plugins page first.' : ready ? '' : p.health.error || 'It does not answer right now.',
       launch: p.transport === 'http' ? p.url || '' : p.transport === 'milo' ? '' : [p.command, ...p.args].join(' '), version: p.discovery?.serverVersion || '', print: this.printOf(p, p.discovery?.serverVersion || ''),
       tools: (p.discovery?.tools || []).filter((t) => t.print && !p.disabledTools.includes(t.name)).map((t) => ({
-        name: t.name, about: t.description.split(/(?<=[.!?])\s|\n/)[0].slice(0, 200), asks: asksEachTime(p, group, t), on: !blocked(t) && tickedFirst(group, t.name), print: t.print!, ...(blocked(t) ? { blocked: blocked(t) } : {}),
+        name: t.name, about: t.description.split(/(?<=[.!?])\s|\n/)[0].slice(0, 200), asks: asksEachTime(p, group, t), on: !blocked(t) && tickedFirst(group, t.name), print: t.print!, ...(blocked(t) ? { blocked: blocked(t) } : {}), ...(gets[t.name] ? { get: gets[t.name] } : {}),
       })),
     };
   }
 
   /** Milo's own tools are there from the start. Whoever removes them can add them again under Discover. */
   async addOwn() {
-    if (!this.deps.media || this.repo.setting<boolean>(ADDED, false)) return;
+    if (!this.deps.media) return;
     const c = PLUGIN_CATALOG.find((x) => x.id === MEDIA)!;
-    if (!this.all().some((p) => p.catalogId === MEDIA)) await this.test((await this.install({ name: c.name, catalogId: c.id, transport: 'milo' })).id);
+    const mine = this.all().find((p) => p.catalogId === MEDIA);
+    // A new version of Milo may bring new tools.
+    if (mine) await this.test(this.put({ ...mine, description: c.description }).id);
+    else if (!this.repo.setting<boolean>(ADDED, false)) await this.test((await this.install({ name: c.name, catalogId: c.id, transport: 'milo' })).id);
     this.repo.saveSetting(ADDED, true);
   }
   /** What a plan may choose from: installed plugins, and reviewed ones without an account that the user can add with a click. */
@@ -887,7 +891,7 @@ export class PluginService {
       return ['look', 'inside'].includes(group) && (c.install.transport !== 'stdio' || resolveProgram(c.install.command || '')) ? [{ id: c.id, name: c.name, about: c.description, group, installed: false, quick: false, tools: [] }] : [];
     });
     const later = (p: PluginRecord) => (p.transport === 'milo' ? Object.keys(this.deps.media?.missing() || {}) : []);
-    return [...mine.map((p) => ({ id: p.id, name: p.name, about: later(p).length ? `${p.description} The user still has to set up: ${later(p).join(', ')}. Plan these only where the project clearly gains from them, and so that it is complete without them.` : p.description, group: pluginGroup(p), installed: true, quick: Boolean(p.quick), tools: (p.discovery?.tools || []).filter((t) => !t.orders && !p.disabledTools.includes(t.name)).map((t) => t.name) })), ...more];
+    return [...mine.map((p) => ({ id: p.id, name: p.name, about: later(p).length ? `Makes media files. Milo asks the user to download or connect what these need: ${later(p).join(', ')}. Plan them only where the project clearly gains from them.` : p.description, group: pluginGroup(p), installed: true, quick: Boolean(p.quick), tools: (p.discovery?.tools || []).filter((t) => !t.orders && !p.disabledTools.includes(t.name)).map((t) => t.name) })), ...more];
   }
 
   /** Everything the user has to see before they approve it. It asks the plugin itself what it is now. */
@@ -912,7 +916,7 @@ export class PluginService {
     const plan = this.planned(p);
     if (plan.group === 'work') throw Error('This plugin runs code without protection, so it is only for Work mode.');
     if (plan.state !== 'ready') throw Error(plan.note);
-    return this.put({ ...p, quick: { at: this.iso(), print: plan.print, tools: plan.tools.filter((t) => t.on).map(({ name, print }) => ({ name, print })) } });
+    return this.put({ ...p, quick: { at: this.iso(), print: plan.print, tools: plan.tools.filter((t) => t.on || t.get).map(({ name, print }) => ({ name, print })) } });
   }
   /** The agents' own web search in quick projects. */
   quickWeb(on?: boolean) {
@@ -924,8 +928,8 @@ export class PluginService {
     const quick = this.all().find((p) => p.id === id)?.quick;
     const now = quick && (await this.describe(id));
     if (!quick || !now || now.state !== 'ready' || now.print !== quick.print) return null;
-    const tools = now.tools.map((t) => ({ ...t, on: quick.tools.some((q) => q.name === t.name && q.print === t.print) }));
-    return tools.some((t) => t.on) ? { ...now, tools } : null;
+    const tools = now.tools.map((t) => ({ ...t, on: !t.blocked && quick.tools.some((q) => q.name === t.name && q.print === t.print) }));
+    return tools.some((t) => t.on || t.get) ? { ...now, tools } : null;
   }
   /** The servers of one agent in Milo mode: all of them are Milo's own gate. */
   private async granted(chatId: string, runtime: PluginRuntime, grant: PluginGrant | null) {
@@ -934,12 +938,19 @@ export class PluginService {
     return {
       claude: each((d) => ({ type: 'http', url: d.url })) as Record<string, unknown>,
       claudeEnv: {} as Record<string, string>,
-      codex: each((d) => ({ url: d.url, enabled: true, startup_timeout_sec: 60, tool_timeout_sec: 120, default_tools_approval_mode: 'prompt', enabled_tools: d.tools })) as Record<string, unknown>,
+      codex: each((d) => ({ url: d.url, enabled: true, startup_timeout_sec: 60, tool_timeout_sec: 120, default_tools_approval_mode: 'prompt', enabled_tools: d.tools, ...(d.id === MEDIA && d.tools.includes(WAIT_TOOL) ? { tools: { [WAIT_TOOL]: { approval_mode: 'approve' } } } : {}) })) as Record<string, unknown>,
       opencode: each((d): OpenCodeServer => ({ type: 'remote', url: d.url, headers: {}, oauth: false, codemode: false, timeout: { startup: 60_000, execution: 120_000 } })),
       acp: [] as { name: string; command: string; args: string[]; env: { name: string; value: string }[] }[],
       included: doors.map((d) => ({ id: d.id, server: d.server, tools: d.tools as string[] | null })),
       sideChat: false,
     };
+  }
+  /** Milo's media tools: the user allowed the download that this one needs. */
+  async fetchFor(tool: string) {
+    await this.deps.media?.fetch(tool);
+  }
+  loadingFor(tool: string) {
+    return Boolean(this.deps.media?.isLoading(tool));
   }
   release(chatId: string) {
     return this.gate.release(chatId);

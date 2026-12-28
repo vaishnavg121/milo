@@ -16,7 +16,7 @@ requests and the lessons.
 | 2026-12-25 | a.12: Discuss first, model scores, budget, parallel agents, free models, project memory. |
 | 2026-12-26 | a.13 to a.19: the redesign, files, skills, voice typing, summary, the moonlit look. a.19 published. |
 | 2026-12-27 | a.20: setup order, GitHub, memory about the user, Milo mode without Jev. a.21: notebook, widgets, skills in Work, local models, background running, new agent versions. a.22: phone app. a.23: Milo updates itself. a.24: layout pass, phone finds the computer again. a.25: agents with @ side by side, memory fixes from a review, this handover. a.26: phone app with a sidebar, files and settings, usable without the computer. a.27: choose who picks the agents, Jev or Milo. |
-| 2026-12-28 | a.28: Milo mode on a laptop, phone navigation, staged model selection, home widgets, Milo project controls, relay setup and reconnecting. Published `v0.11.0-stage-a.28` and `phone-v0.1.55` (signed via the main-only `phone-release` environment). a.29: live task list across Chat, Work, Milo mode, side-by-side `@` agents, desktop and phone. Published `v0.11.0-stage-a.29` and `phone-v0.1.59`. a.30: a check of a.29 found five faults in the task list, OpenCode's being the largest; all fixed. Published `v0.11.0-stage-a.30` and `phone-v0.1.65`. a.31: free models that do not stop at a limit, and two choices for each project. Published `v0.11.0-stage-a.31` and `phone-v0.1.69`. a.32: free models in Chat and at a limit in Work, and the first real runs with free models only. Published `v0.11.0-stage-a.32` and `phone-v0.1.72`. a.33: plugins and web search in Milo mode, approved with the plan. Published `v0.11.0-stage-a.33` and `phone-v0.1.76`. |
+| 2026-12-28 | a.28: Milo mode on a laptop, phone navigation, staged model selection, home widgets, Milo project controls, relay setup and reconnecting. Published `v0.11.0-stage-a.28` and `phone-v0.1.55` (signed via the main-only `phone-release` environment). a.29: live task list across Chat, Work, Milo mode, side-by-side `@` agents, desktop and phone. Published `v0.11.0-stage-a.29` and `phone-v0.1.59`. a.30: a check of a.29 found five faults in the task list, OpenCode's being the largest; all fixed. Published `v0.11.0-stage-a.30` and `phone-v0.1.65`. a.31: free models that do not stop at a limit, and two choices for each project. Published `v0.11.0-stage-a.31` and `phone-v0.1.69`. a.32: free models in Chat and at a limit in Work, and the first real runs with free models only. Published `v0.11.0-stage-a.32` and `phone-v0.1.72`. a.33: plugins and web search in Milo mode, approved with the plan. Published `v0.11.0-stage-a.33` and `phone-v0.1.76`. a.34: Milo media, pictures with the user's own free Cloudflare account, speech and sounds on the computer. Published `v0.11.0-stage-a.34` and `phone-v0.1.80`. a.35 (29 December): music, videos and pictures made on the computer, and Milo asks inside a project for the download that it needs. |
 
 ## Pull requests
 
@@ -52,6 +52,8 @@ requests and the lessons.
 | 43 | Update handover for published a.31 and `phone-v0.1.69` | merged |
 | 44 | a.32: free models everywhere, and what the real runs with free models taught | merged |
 | 45 | a.33: plugins in Milo mode | merged |
+| 46 | a.34: pictures, voice and sound | merged |
+| 47 | a.35: music, video, pictures on the computer, asking for downloads | merged |
 
 Voice typing's branch was once force-pushed with the owner's yes. Never bring back `e55a4b0` or `9d225b1`.
 
@@ -103,6 +105,8 @@ Voice typing's branch was once force-pushed with the owner's yes. Never bring ba
 - OpenCode's one reply is many messages, one for each request to its model, each with a step or two. Anything about "the reply" must join them. A stop arrives as an error of the type `aborted`. Stand-ins that put a whole reply in one message hid both.
 - OpenCode: MCP tools need a session rule and `codemode: false`. `permission.list` fails while a search without a folder waits,
   so requests are also kept from the event stream. A price of 0 in its list does not always mean free.
+- A big model needs little of the computer's own memory if its parts go from the disk to the graphics card. With `--offload-to-cpu` a picture took all free memory of a 16 GB computer and twice the time.
+- Read what a native library loads before shipping it: onnxruntime-node sent usage data to Microsoft and kept its process from ending. An environment variable before the first load turns it off.
 - Ollama gives a model only 4,096 tokens on most graphics cards, far too few for an agent.
 - React: changing state in a capture-phase input event resets a controlled text box (a typed "@" vanished). `Mentions.tsx` uses
   the bubbling event and a microtask.

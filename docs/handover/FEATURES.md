@@ -291,12 +291,30 @@ Plugins page. Details: [AUTO_MODE.md](../architecture/AUTO_MODE.md). Files: `aut
 DeepWiki and Microsoft Learn through the gate, and the real programs of the three agents with a stand-in AI service. *Untested:* Playwright and Chrome DevTools, any plugin with an account,
 real models choosing plugins, Codex's real web search.
 
-**Milo media** (a.34) is a plugin inside Milo (transport `milo`, server `milo-media`), there from the start: `make_picture`, `speak`, `make_sound`, `edit_media`. Pictures: Cloudflare Workers AI
-(FLUX.2 klein 4B) with the user's own free account, then NVIDIA's trial service when the day's free pictures are used up, never for a private project; Work counts as private. Speech: Kokoro 82M through
-sherpa-onnx in a process of its own, 155 MB after a click. Sounds are computed (`sounds.ts`). FFmpeg cuts, joins, mixes and converts, if it is installed. Setup in Settings > AI & Agents > "Pictures, voice and sound"
-(computer only). In Work it goes through the same gate and asks before each use; Chat never gets it. Limits: English only; a text of 800 characters; words the model does not know are derived or guessed and named to the agent;
-no speech service online when the model is missing. Files: `media/`, `media.ts`, `MediaSettings.tsx`. *Tested for real:* the voices, FFmpeg, and the real OpenCode with a stand-in AI service.
-*Untested:* a real Cloudflare or NVIDIA key and picture, installing FFmpeg from Milo, the Audacity plugin, real models using any of it.
+**Milo media** (a.34, more in a.35) is a plugin inside Milo (transport `milo`, server `milo-media`), there from the start. Tools: `make_picture`, `speak`, `make_sound`, `edit_media`, and since a.35
+`make_video`, `make_music`, `wait_for_media`. In Work it goes through the same gate and asks before each use, except for waiting; Chat never gets it. Setup in Settings > AI & Agents > "Pictures, voice and
+video" (computer only).
+
+| What | With | Needs |
+| --- | --- | --- |
+| Pictures | Cloudflare Workers AI (FLUX.2 klein 4B), the user's own free account; then NVIDIA's trial service, never for a private project (Work counts as private); then Z-Image-Turbo on this computer | a key, or 6.7 GB and a card with 4 GB |
+| Speech | Kokoro 82M through sherpa-onnx, English, 800 characters at a time; unknown words are derived or guessed and named to the agent | 155 MB |
+| Music | Stable Audio 3 Small through onnxruntime-node, up to 120 seconds, no singing | 0.7 GB; its licence is free below 1 million US dollars of income a year |
+| Videos | FastWan 2.2 5B, up to 5 seconds, no sound, wide, tall or square | 9.3 GB, a card with 8 GB, 16 GB of memory; .mp4 needs FFmpeg |
+| Small sounds | computed (`sounds.ts`) | nothing |
+| Cutting and mixing | FFmpeg | FFmpeg |
+
+Pictures and videos run in stable-diffusion.cpp (Vulkan), which is downloaded with the model at one fixed release. Every file is compared with its checksum. Milo refuses a download that leaves less than
+3 GB free (less for small ones) or that this computer cannot use.
+
+**Asking for a download** (a.35): the plan marks tools that the primary agent named and that are missing as `wanted`, with the size. "Download" starts it, "Go on without" clears it, and approving the plan without
+a word means without. Building goes on; a step that needs the model waits for it. Quick projects ask in the project while they go on; a yes after the end adds the part. In Work a card in the
+sidebar asks for four minutes at most. Slow work goes on between the agent's calls (`wait_for_media`), and stops with its turn. Files: `media/`, `media.ts`, `MediaSettings.tsx`, `MiloPlugins.tsx`, `autoPlugins.ts`.
+
+*Tested for real:* the voices, music (30 seconds in 18 seconds, 120 in 55, on the processor of the owner's PC), pictures (1024 x 1024 in 30 seconds on an RTX 4060 Laptop, sharp, readable words), videos (3 seconds in 68
+seconds, 5 in 126, clean and steady; one second alone looked poor), FFmpeg, and
+the real OpenCode with a stand-in AI service. *Untested:* a person listening to the music, a real Cloudflare or NVIDIA key and picture, installing FFmpeg from Milo, Audacity, Blender and DaVinci
+Resolve (their pages and settings were only read), other graphics cards (AMD, Intel), real models using any of it.
 
 ## 18. Running in the background
 

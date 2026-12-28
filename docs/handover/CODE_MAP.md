@@ -80,7 +80,9 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `background.ts` icon by the clock · `agentNews.ts` notifications · `updater.ts` Milo's updates
 - `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,
   `pictures.ts`, `sheets.ts`, `words.ts`, `untyped.d.ts`
-- `media/`: `service.ts` Milo's own plugin for pictures, speech and sounds, `pictures.ts` Cloudflare and NVIDIA, `speech.ts` and `process.ts` (own process) Kokoro, `words.ts` numbers and unknown words, `sounds.ts` computed sounds, `edit.ts` and `ffmpeg.ts` FFmpeg
+- `media/`: `service.ts` Milo's own plugin (tools, slow jobs, asking for a download), `pictures.ts` Cloudflare and NVIDIA, `models.ts` what can be downloaded, `card.ts` the graphics card and
+  what is too small, `painter.ts` pictures and videos with stable-diffusion.cpp, `worker.ts` one utility process with a queue, used by `speech.ts` with `process.ts` (Kokoro) and `music.ts` with
+  `musicProcess.ts` (Stable Audio 3 Small) and `score.ts` its numbers, `words.ts` numbers and unknown words, `sounds.ts` computed sounds, `edit.ts` and `ffmpeg.ts` FFmpeg
 - `voice/`: `model.ts` download, `process.ts` recognizer, `service.ts`, `talk.ts` cutting speech into parts
 - `phone/`: `desk.ts` what a phone may do, `files.ts` the files of known projects for a phone, `phoneService.ts` pairing and sessions, `pipes.ts` server, relay handshake and reconnect, `network.ts` Windows' network
 
@@ -91,7 +93,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 ## src/shared
 
 - Contracts: `contracts.ts`, `validation.ts`, `push.ts`, `workspace.ts`, `tools.ts`, `browser.ts`, `attachments.ts`, `connections.ts`, `accounts.ts`,
-  `recovery.ts`, `diagnostics.ts`, `update.ts`, `voice.ts`, `media.ts` services, voices and limits of Milo media, `github.ts`, `home.ts`, `hub.ts`, `skills.ts`, `nextMessages.ts`, `notebook.ts`, `projectMemory.ts`,
+  `recovery.ts`, `diagnostics.ts`, `update.ts`, `voice.ts`, `media.ts` services, models, voices and limits of Milo media, `github.ts`, `home.ts`, `hub.ts`, `skills.ts`, `nextMessages.ts`, `notebook.ts`, `projectMemory.ts`,
   `projectIntel.ts`, `telemetry.ts`, `executionEvents.ts`, `agentVersions.ts`, `antigravity.ts`, `plugins.ts`, `sideChat.ts`, `handoff.ts`, `jev.ts`, `team.ts`, `sentText.ts` (what stays in the message box after sending)
 - Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps,
   `turnLifecycle.ts`, `questions.ts`, `approvalLevels.ts`, `readiness.ts`, `modelOrder.ts`, `notices.ts`, `doing.ts` commands in plain words

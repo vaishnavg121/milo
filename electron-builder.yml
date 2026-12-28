@@ -16,6 +16,11 @@ files:
   - '!node_modules/tesseract.js-core/*.wasm.js'
   - '!node_modules/@tesseract.js-data/eng/4.0.0_best_int/**'
   - '!node_modules/libheif-js/libheif/**'
+  # Music is made on the processor of a 64-bit Windows computer.
+  - '!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**'
+  - '!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**'
+  - '!node_modules/onnxruntime-node/bin/napi-v6/win32/x64/{DirectML,dxcompiler}.dll'
+  - '!node_modules/onnxruntime-node/{lib,script}/**'
 extraResources:
   - from: build/fonts
     to: fonts
@@ -28,6 +33,7 @@ asarUnpack:
   - node_modules/node-pty/**/*
   - node_modules/@napi-rs/**/*
   - node_modules/sherpa-onnx-*/**/*
+  - node_modules/onnxruntime-node/bin/**/*
 npmRebuild: false
 # Sign-ins in Milo's browser are cookies: keep them encrypted for this Windows account, as Chrome does.
 electronFuses:

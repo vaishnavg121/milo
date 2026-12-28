@@ -8,6 +8,8 @@ export type Push =
   | { type: 'limits'; chatId: string; moved: boolean }
   /** A newer Milo was found, or whether it is there changed. */
   | { type: 'update' }
+  /** An agent asks for a model, or a download of one began or ended. */
+  | { type: 'media' }
   /** The user chose to check for updates in the menu by the clock. */
   | { type: 'updates' }
   /** The window was closed and Milo goes on without it. */

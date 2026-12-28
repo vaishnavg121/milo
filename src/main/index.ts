@@ -22,7 +22,7 @@ import {
 import { join, dirname, isAbsolute, normalize, resolve, relative, extname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rm, stat, statfs } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { Repository } from './database';
@@ -42,7 +42,7 @@ import { loadModelSeed, officialModels } from './modelCatalogue';
 import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
 import { SeparateReader } from './files/reader';
-import { VoiceModel } from './voice/model';
+import { VoiceModel, type ModelSource } from './voice/model';
 import { VoiceService } from './voice/service';
 import { ConnectionProfiles } from './connectionProfiles';
 import { LEGACY_CONNECTION } from '../shared/connections';
@@ -88,6 +88,10 @@ import { PluginService, dependencyInstall } from './pluginService';
 import { findFfmpeg } from './media/ffmpeg';
 import { MediaService } from './media/service';
 import { KOKORO, Speech } from './media/speech';
+import { findCard } from './media/card';
+import { DRAWING, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
+import { Music } from './media/music';
+import { Painter } from './media/painter';
 import { MEDIA, PICTURE_SERVICES } from '../shared/media';
 import { PluginRegistry } from './pluginRegistry';
 import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
@@ -355,6 +359,11 @@ async function mediaChanged<T>(work: Promise<T>) {
   const done = await work;
   await auto?.pluginReady(MEDIA).catch(() => {});
   return done;
+}
+/** A download began or ended, or an agent asks for one. */
+function mediaMoved() {
+  push({ type: 'media' });
+  void mediaChanged(Promise.resolve());
 }
 let conversationProjects: ConversationProjects;
 let antigravityCredentials: AntigravityCredentials;
@@ -1494,7 +1503,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.start': return auto.start(input.chatId, input.statement, input.options, await auto.attach(input.chatId, input.attachments || []));
     case 'auto.say': return auto.say(input.chatId, input.text, await auto.attach(input.chatId, input.attachments || []));
     case 'auto.next': return auto.next(input.chatId);
-    case 'auto.plugin': return auto.plugin(input.chatId, input.id, { on: input.on, tool: input.tool, add: input.add });
+    case 'auto.plugin': return auto.plugin(input.chatId, input.id, { on: input.on, tool: input.tool, add: input.add, get: input.get });
     case 'auto.click': return auto.click(input.chatId, input.id, input.allow);
     case 'auto.skill': return auto.skill(input.chatId, input.id, { on: input.on, scripts: input.scripts });
     case 'auto.preview': return auto.preview(input.chatId);
@@ -1529,9 +1538,10 @@ async function dispatch(operation: Operation, input: any) {
     case 'media.view': return media.view();
     case 'media.connect': return mediaChanged(media.connect(input.service, input.key, input.account));
     case 'media.forget': return mediaChanged(media.forget(input.service));
-    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
-    case 'media.download': return media.speech(input.action);
-    case 'media.remove': return mediaChanged(media.removeSpeech());
+    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : input.page === 'music-licence' ? 'https://stability.ai/community-license-agreement' : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
+    case 'media.download': return media.download(input.part, input.action);
+    case 'media.answer': return media.answer(input.part, input.yes);
+    case 'media.remove': return mediaChanged(media.remove(input.part));
     case 'media.listen': return media.listen(input.voice);
     case 'voice.view': return voice.model.view();
     case 'voice.download':
@@ -2259,16 +2269,28 @@ if (ownInstance)
       );
       // Tests bring services of their own and a small stand-in for the speech model.
       const mediaTest = process.env.MILO_TEST_DATA && process.env.MILO_TEST_MEDIA ? JSON.parse(process.env.MILO_TEST_MEDIA) : null;
+      const mediaModel = (folder: string, part: 'speech' | 'music' | 'drawing' | 'video', source: ModelSource) =>
+        new VoiceModel(join(app.getPath('userData'), part === 'speech' ? 'voice' : 'media', folder), (url, init) => net.fetch(url, init), mediaTest?.sources?.[part] || source, () => mediaMoved());
+      const mediaProcess = (file: string, serviceName: string) => () => utilityProcess.fork(join(here, file), [], { serviceName, stdio: 'ignore', env: Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))) });
       media = new MediaService({
         repo: repository,
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'media')),
         fetch: (url, init) => net.fetch(mediaTest ? url.replace(/^https:\/\/[^/]+/, mediaTest.services) : url, init),
         editor: () => (mediaTest && 'editor' in mediaTest ? mediaTest.editor : findFfmpeg()),
         speech: new Speech(
-          new VoiceModel(join(app.getPath('userData'), 'voice', 'kokoro-82m-v1.0'), (url, init) => net.fetch(url, init), mediaTest?.source || KOKORO, () => void mediaChanged(Promise.resolve())),
-          () => utilityProcess.fork(join(here, 'speech.js'), [], { serviceName: 'Milo speech', stdio: 'ignore', env: Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))) }),
+          mediaModel('kokoro-82m-v1.0', 'speech', KOKORO),
+          mediaProcess('speech.js', 'Milo speech'),
           mediaTest?.spoken ? (text) => ({ samples: new Float32Array(text.length * 1200).map((_v, i) => Math.sin(i / 20) * 0.3), rate: 24_000 }) : undefined,
         ),
+        music: new Music(mediaModel('stable-audio-3-small', 'music', MUSIC_MODEL), mediaProcess('music.js', 'Milo music')),
+        painter: new Painter(mediaModel('z-image-turbo', 'drawing', DRAWING), mediaModel('fastwan-2.2-5b', 'video', VIDEO_MODEL), mediaTest?.painter && [process.execPath, mediaTest.painter]),
+        changed: () => mediaMoved(),
+        card: async () => (mediaTest && 'card' in mediaTest ? mediaTest.card : findCard()),
+        free: async () => {
+          if (mediaTest && 'free' in mediaTest) return mediaTest.free;
+          const disk = await statfs(app.getPath('userData'));
+          return disk.bavail * disk.bsize;
+        },
       });
       auto = new AutoService(repository, {
         skills,

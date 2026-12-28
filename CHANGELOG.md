@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0-stage-a.35
+
+- **Milo asks for what a project needs.** When a project needs a voice, music, pictures or a video and the model for it is not on your computer, the plan says so with the size of the download. You choose "Download" or "Go on without". The project goes on meanwhile, and only the part that needs it waits. Quick projects and agents in Work ask in the same way, also on the phone for projects. If you allow it after a project is finished, Milo adds the part then.
+- **Music** without singing, up to two minutes, made on your computer. One download of 0.7 GB (Stable Audio 3 Small, powered by Stability AI). It is free for people and companies below 1 million US dollars of income a year.
+- **Videos** up to 5 seconds without sound, made by your graphics card. One download of 9.3 GB. They need a card with 8 GB of memory and a computer with 16 GB. If yours is too small, Milo says so and downloads nothing.
+- **Pictures without a service.** When Cloudflare is not connected or its free pictures are used up, a model on your computer can take over, also for private projects. One download of 6.7 GB, for cards from 4 GB.
+- **Settings > AI & Agents > Pictures, voice and video** shows every model with its size, your graphics card and your free disk space. You can pause, continue and remove each one. Milo never fills your disk.
+- **Blender and DaVinci Resolve** are new on the Plugins page, for Work only. They can run code without protection, so agents ask before each use. DaVinci Resolve needs the paid Studio edition.
+
 ## 0.11.0-stage-a.34
 
 - **Milo media: pictures, voice and sound for your projects.** A new plugin that is part of Milo. In Milo mode the plan offers it when a project gains from it; in Work you allow it for an agent on the Plugins page. It saves only pictures, sounds and videos, and only inside the project.

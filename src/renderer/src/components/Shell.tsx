@@ -20,6 +20,7 @@ import {
 import { Milo } from '../mascot/Milo';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from './ChatKind';
 import { IconButton, Button, Dialog } from './ui';
+import { MediaNews } from './MediaSettings';
 import { UpdateNews } from './MiloUpdate';
 import { request, useMilo, type Route } from '../state';
 
@@ -443,6 +444,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
       </div>
       {news}
       <div className="sidebar-bottom">
+        <MediaNews collapsed={collapsed} />
         <UpdateNews collapsed={collapsed} />
         <div className="nav-group">
           <button

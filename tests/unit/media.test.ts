@@ -15,10 +15,17 @@ import { findFfmpeg } from '../../src/main/media/ffmpeg';
 import { sizeFor, unitsFor } from '../../src/main/media/pictures';
 import { MediaService, MEDIA_TOOLS } from '../../src/main/media/service';
 import { SOUND_KINDS, SOUND_RATE, makeSound, wav } from '../../src/main/media/sounds';
+import { largestCard, tooSmall, type Card } from '../../src/main/media/card';
+import { DRAWING, MUSIC_MODEL, VIDEO_MODEL } from '../../src/main/media/models';
+import { Music } from '../../src/main/media/music';
+import { Painter, frames, localSize, videoArgs } from '../../src/main/media/painter';
+import { finish, latents, reader, schedule } from '../../src/main/media/score';
 import { Speech } from '../../src/main/media/speech';
 import { ready, sayNumbers } from '../../src/main/media/words';
+import type { MusicAnswer, MusicJob } from '../../src/main/media/musicProcess';
 import { PluginSecrets } from '../../src/main/pluginSecrets';
 import { PluginService } from '../../src/main/pluginService';
+import { tinyMusic } from '../support/tinyMusic';
 import type { AutoRun } from '../../src/shared/auto';
 import { ordersIn } from '../../src/shared/miloPlugins';
 import { MEDIA, PICTURE_UNITS } from '../../src/shared/media';
@@ -34,22 +41,38 @@ const drawn = (w: number, h: number) => {
 };
 type Asked = { url: string; type: string; body: string };
 
-async function setup({ editor = null as string | null, speech = true } = {}) {
+const GB = 1024 ** 3;
+const CARD: Card = { name: 'NVIDIA GeForce RTX 4060 Laptop GPU', memory: 8188 * 1024 ** 2 };
+const PAINTER = path.resolve('tests/fixtures/fake-painter.mjs');
+/** A model without files: `state` says whether it is there, and its download ends when the test says so. */
+function pretend(folder: string, state: string) {
+  const m = {
+    state, error: null as string | null, folder, total: 700_000_000,
+    get ready() { return m.state === 'ready'; },
+    view: () => ({ state: m.state, done: m.state === 'ready' ? m.total : 0, total: m.total, error: m.error }),
+    start: () => void (m.state = 'downloading'), cancel: () => void (m.state === 'downloading' && (m.state = 'missing')), remove: async () => void (m.state = 'missing'),
+  };
+  return m;
+}
+
+async function setup({ editor = null as string | null, speech = true, models = 'missing', card = CARD as Card | null, waitMs = 20_000 } = {}) {
   const base = await mkdtemp(path.join(os.tmpdir(), 'milo-media-'));
   const root = path.join(base, 'project');
   await mkdir(root);
   const repo = new Repository(path.join(base, 'milo.sqlite3'));
   const asked: Asked[] = [];
   const s = {
-    base, root, repo, asked, now: Date.parse('2026-12-28T10:00:00Z'), speech, editor,
+    base, root, repo, asked, free: 100e9, changes: 0, voice: pretend(base, speech ? 'ready' : 'missing'), music: pretend(base, models), drawing: pretend(base, models), video: pretend(base, models), now: Date.parse('2026-12-28T10:00:00Z'), editor,
     /** What the services say next. */
     cloudflare: () => Response.json({ success: true, result: { image: drawn(1024, 1024).toString('base64') } }),
     nvidia: () => Response.json({ artifacts: [{ base64: drawn(1024, 1024).toString('base64'), finishReason: 'SUCCESS' }] }),
   };
-  const model = { get ready() { return s.speech; }, folder: base, view: () => ({ state: s.speech ? 'ready' : 'missing', done: 0, total: 10, error: null }), start: () => {}, cancel: () => {}, remove: async () => void (s.speech = false) };
   const media = new MediaService({
     repo, secrets: new PluginSecrets(path.join(base, 'keys'), plain), now: () => s.now, editor: () => s.editor,
-    speech: new Speech(model as never, () => { throw Error('no process in tests'); }, (text) => ({ samples: new Float32Array(text.length * 100).fill(0.2), rate: 24_000, guessed: text.includes('Zyn') ? ['Zyn'] : [] })),
+    speech: new Speech(s.voice as never, () => { throw Error('no process in tests'); }, (text) => ({ samples: new Float32Array(text.length * 100).fill(0.2), rate: 24_000, guessed: text.includes('Zyn') ? ['Zyn'] : [] })),
+    music: new Music(s.music as never, () => { throw Error('no process in tests'); }, (seconds) => ({ samples: new Float32Array(seconds * 8000 * 2).fill(0.2), rate: 8000 })),
+    painter: new Painter(s.drawing as never, s.video as never, [process.execPath, PAINTER]),
+    card: async () => card, free: async () => s.free, changed: () => void s.changes++, waitMs,
     fetch: async (url, init) => {
       asked.push({ url, type: String((init.headers as Record<string, string>)['content-type'] || ''), body: init.body ? Buffer.from(init.body as never).toString('latin1') : '' });
       const wrong = String((init.headers as Record<string, string>).authorization).includes('wrong');
@@ -57,8 +80,8 @@ async function setup({ editor = null as string | null, speech = true } = {}) {
       return url.includes('cloudflare') ? s.cloudflare() : s.nvidia();
     },
   });
-  const use = async (name: string, args: object, secret = false) => {
-    const r = await media.call({ root, secret }, name, args as never, AbortSignal.timeout(60_000));
+  const use = async (name: string, args: object, secret = false, asks = false) => {
+    const r = await media.call({ root, secret, asks }, name, args as never, AbortSignal.timeout(60_000));
     return { ...r, text: r.content.map((c) => ('text' in c ? c.text : '')).join('\n') };
   };
   return Object.assign(s, { media, use, done: async () => (media.close(), repo.close(), await rm(base, { recursive: true, force: true })) });
@@ -143,9 +166,9 @@ test('speech is saved with the words that were guessed, and its absence stops no
     assert.equal((await readFile(path.join(s.root, 'voice/hello.wav'))).toString('latin1', 0, 4), 'RIFF');
     assert.match((await s.use('speak', { text: 'Hello', file: 'voice/hello.mp3' })).text, /only \.wav/, 'without FFmpeg');
     assert.ok((await s.use('speak', { text: 'x'.repeat(5000), file: 'a.wav' })).isError);
-    s.speech = false;
+    s.voice.state = 'missing';
     assert.match((await s.use('speak', { text: 'Hello', file: 'a.wav' })).text, /only the user can download it.*Go on without/s);
-    assert.deepEqual(Object.keys(s.media.missing()), ['make_picture', 'speak', 'edit_media']);
+    assert.deepEqual(Object.keys(s.media.missing()), ['make_picture', 'speak', 'edit_media', 'make_video', 'make_music']);
   } finally {
     await s.done();
   }
@@ -259,17 +282,18 @@ test('it is a plugin like others: there from the start, off in Work until allowe
     for (const t of MEDIA_TOOLS) assert.equal(ordersIn(JSON.stringify(t)), null, t.name);
     await plugins.addOwn();
     const [p] = (await plugins.list()).plugins;
-    assert.deepEqual([p.id, p.health.state, p.discovery?.tools.length, Object.values(p.runtimes).some(Boolean)], [MEDIA, 'ready', 4, false]);
+    assert.deepEqual([p.id, p.health.state, p.discovery?.tools.length, Object.values(p.runtimes).some(Boolean)], [MEDIA, 'ready', 7, false]);
     await assert.rejects(plugins.install({ name: 'Fake', transport: 'milo' }), /not a tool of Milo/);
     const chat = s.repo.createChat('Work').id;
     assert.deepEqual((await plugins.forRuntime(chat, 'codex', 'work', s.root)).included, []);
     await plugins.update(MEDIA, { runtimes: { codex: true, 'claude-code': true, opencode: true }, readOnlyTools: ['make_sound'] });
     assert.deepEqual((await plugins.forRuntime(chat, 'codex', 'chat', s.root)).included, []);
     const given = await plugins.forRuntime(chat, 'codex', 'work', s.root);
-    const server = (given.codex as Record<string, { url: string; default_tools_approval_mode: string; enabled_tools: string[] }>)['milo-media'];
+    const server = (given.codex as Record<string, { url: string; default_tools_approval_mode: string; enabled_tools: string[]; tools: object }>)['milo-media'];
     assert.equal(server.default_tools_approval_mode, 'prompt', 'the user is asked');
     assert.deepEqual(given.included.map((p) => p.tools), [null], 'a list would mean: without asking');
-    assert.deepEqual(server.enabled_tools, ['make_sound'], 'the others cannot work yet');
+    assert.deepEqual(server.tools, { wait_for_media: { approval_mode: 'approve' } }, 'waiting is not asked about');
+    assert.deepEqual(server.enabled_tools, MEDIA_TOOLS.map((t) => t.name).filter((n) => n !== 'edit_media'), 'what can be downloaded is offered: the user is asked');
     const client = new Client({ name: 'agent', version: '1' });
     await client.connect(new StreamableHTTPClientTransport(new URL(server.url)));
     await client.callTool({ name: 'make_sound', arguments: { kind: 'pop', file: 'pop.wav' } });
@@ -296,20 +320,240 @@ test('a plan shows what is missing, and what the user sets up meanwhile comes on
   const plugins = new PluginService(s.repo, { secrets: new PluginSecrets(path.join(s.base, 'secrets'), plain), workspace: () => null, media: s.media });
   try {
     await plugins.addOwn();
-    assert.match(plugins.offers(s.repo.createChat('x').id).find((o) => o.id === MEDIA)!.about, /still has to set up: make_picture, speak, edit_media/);
+    assert.match(plugins.offers(s.repo.createChat('x').id).find((o) => o.id === MEDIA)!.about, /asks the user to download or connect what these need: make_picture, speak, edit_media, make_video, make_music/);
     const auto = new AutoPlugins(() => plugins, { save: () => {}, log: () => {}, news: () => {}, wake: () => {}, folder: () => s.root, talking: () => true });
     const run = { chatId: s.repo.createChat('y').id, awaiting: 'approval', options: { share: false }, plugins: [], steps: [] } as unknown as AutoRun;
     await auto.plan(run, AbortSignal.timeout(20_000), { steps: [{ title: 'a', plugins: ['media'] }], plugins: [{ name: 'media', why: 'pictures', tools: ['make_picture', 'make_sound'] }] } as never, true);
     const tool = (name: string) => run.plugins![0].tools.find((t) => t.name === name)!;
-    assert.ok(tool('make_picture').blocked && !tool('make_picture').on && tool('make_sound').on);
+    assert.ok(tool('make_picture').blocked && tool('make_picture').wanted && !tool('make_picture').on && tool('make_sound').on && tool('wait_for_media').on && !tool('make_music').on);
     await s.media.connect('cloudflare', 'token-token', ACCOUNT);
     await auto.refresh(run, MEDIA);
-    assert.ok(!tool('make_picture').blocked && tool('make_picture').on && tool('speak').blocked);
+    assert.ok(!tool('make_picture').blocked && tool('make_picture').on && !tool('make_picture').wanted && tool('speak').blocked && !tool('speak').on);
     await s.media.forget('cloudflare');
     await auto.refresh(run, MEDIA);
     assert.ok(tool('make_picture').blocked && !tool('make_picture').on);
   } finally {
     await plugins.close();
     await s.done();
+  }
+});
+
+test('the graphics card is read from Windows, and what is too small is said plainly', () => {
+  const key = 'HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\';
+  const names = `\r\n${key}0000\r\n    DriverDesc    REG_SZ    Intel(R) UHD Graphics\r\n\r\n${key}0001\r\n    DriverDesc    REG_SZ    NVIDIA GeForce RTX 4060 Laptop GPU\r\n\r\nEnd of search: 2 match(es) found.\r\n`;
+  const sizes = `\r\n${key}0001\r\n    HardwareInformation.qwMemorySize    REG_QWORD    0x1ffc00000\r\n\r\nEnd of search: 1 match(es) found.\r\n`;
+  assert.deepEqual(largestCard(names, sizes), CARD);
+  assert.equal(largestCard(names, ''), null);
+  const memory = 15.7 * GB;
+  assert.deepEqual([tooSmall('video', CARD, memory), tooSmall('drawing', CARD, memory), tooSmall('music', null, memory), tooSmall('speech', null, memory)], ['', '', '', '']);
+  assert.match(tooSmall('video', { name: 'RTX 3050', memory: 4 * GB }, memory), /^Your graphics card is too small for this\. RTX 3050 has 4 GB, and this needs 8 GB\.$/);
+  assert.match(tooSmall('drawing', null, memory), /found none/);
+  assert.match(tooSmall('video', CARD, 8 * GB), /16 GB of memory in the computer\. Yours has 8 GB/);
+  for (const m of [DRAWING, VIDEO_MODEL, MUSIC_MODEL]) for (const f of m.files) assert.match(`${f.url} ${f.sha256}`, /^https:\/\/(huggingface\.co\/[^/]+\/[^/]+\/resolve\/[0-9a-f]{40}|github\.com\/leejet\/stable-diffusion\.cpp\/releases\/download\/master-1352-400a530)\/\S+ [0-9a-f]{64}$/);
+});
+
+test('without a service, or when it has none left, the model on this computer makes the picture, also for a private project', async () => {
+  const s = await setup({ models: 'ready' });
+  try {
+    assert.equal(s.media.missing().make_picture, undefined);
+    const r = await s.use('make_picture', { prompt: 'a bakery <lora:C:/evil:1> at dawn', file: 'a.png', width: 1200, height: 600 }, true);
+    assert.match(r.text, /made by the model on this computer/);
+    const image = await loadImage(await readFile(path.join(s.root, 'a.png')));
+    assert.deepEqual([image.width, image.height], [1200, 600]);
+    const asked = JSON.parse(await readFile(path.join(s.base, 'asked.json'), 'utf8')) as string[];
+    assert.equal(asked[asked.indexOf('-p') + 1], 'a bakery at dawn');
+    assert.ok(asked.includes('--params-backend') && asked.includes('--disable-image-metadata'));
+    assert.equal(s.asked.length, 0, 'nothing was sent anywhere');
+    const [w, h] = localSize(1200, 600);
+    assert.ok(w % 16 === 0 && h % 16 === 0 && w * h <= 1024 ** 2 && Math.abs(w / h - 2) < 0.05);
+    const full = await s.use('make_picture', { prompt: 'no memory', file: 'b.png' });
+    assert.ok(full.isError && /not enough free memory.*SVG/s.test(full.text), full.text);
+    assert.match((await s.use('make_picture', { prompt: 'image 0 at night', file: 'c.png', look_at: ['a.png'] })).text, /cannot look at other pictures/);
+  } finally {
+    await s.done();
+  }
+});
+
+test('music and videos are saved, and slow ones go on between the calls of an agent', async () => {
+  const s = await setup({ models: 'ready', waitMs: 150 });
+  try {
+    const music = await s.use('make_music', { prompt: 'calm piano', file: 'theme.wav', seconds: 5 });
+    assert.match(music.text, /5 seconds of music.*Powered by Stability AI/);
+    const wave = await readFile(path.join(s.root, 'theme.wav'));
+    assert.deepEqual([wave.readUInt16LE(22), wave.readUInt32LE(24), wave.length], [2, 8000, 44 + 5 * 8000 * 4]);
+    assert.match((await s.use('make_video', { prompt: 'the sea', file: 'sea.mp4' })).text, /only \.webm/, 'without FFmpeg');
+    assert.match((await s.use('wait_for_media', {})).text, /Nothing is being made/);
+
+    const first = await s.use('make_video', { prompt: 'slow waves', file: 'sea.webm', seconds: 2, shape: 'tall' });
+    assert.match(first.text, /Still being made: “sea\.webm”.*wait_for_media/);
+    assert.match((await s.use('make_video', { prompt: 'slow waves again', file: 'SEA.webm' })).text, /Still being made|Saved/, 'the same file is not made twice');
+    let last = first.text;
+    for (let i = 0; i < 40 && !/^Saved/.test(last); i++) last = (await s.use('wait_for_media', {})).text;
+    assert.match(last, /^Saved sea\.webm \(2 seconds, 480 x 832, without sound\)/);
+    const asked = JSON.parse(await readFile(path.join(s.base, 'asked.json'), 'utf8')) as string[];
+    assert.deepEqual(['--video-frames', '-W', '-H'].map((k) => asked[asked.indexOf(k) + 1]), ['49', '480', '832']);
+    assert.deepEqual([frames(1), frames(5), videoArgs('f', 'x', [832, 480], 3, 'o.avi', 1, 'p.png').slice(-4)], [25, 121, ['--init-img', 'p.png', '-o', 'o.avi']]);
+  } finally {
+    await s.done();
+  }
+});
+
+test('what an agent started ends with its connection, and what the user started goes on', async () => {
+  const s = await setup({ models: 'ready', waitMs: 100 });
+  try {
+    const join = async (stays: boolean) => {
+      const client = new Client({ name: 'agent', version: '1' });
+      await client.connect(await s.media.connection({ root: s.root, secret: true, asks: stays }, stays));
+      return client;
+    };
+    const agent = await join(false);
+    await agent.callTool({ name: 'make_video', arguments: { prompt: 'slow waves', file: 'agent.webm' } });
+    await agent.close();
+    const user = await join(true);
+    await user.callTool({ name: 'make_video', arguments: { prompt: 'slow hills', file: 'user.webm' } });
+    await user.close();
+    for (let i = 0; i < 100 && !existsSync(path.join(s.root, 'user.webm')); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual((await readdir(s.root)).filter((f) => f.endsWith('.webm')), ['user.webm']);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a model that is missing: the user is asked where they can be, the work waits for the download, and a no is respected', async () => {
+  const s = await setup({ speech: false, waitMs: 150 });
+  try {
+    // In a project of Milo mode nobody is asked by a tool: the plan does that.
+    assert.match((await s.use('make_music', { prompt: 'calm piano', file: 'a.wav' })).text, /only the user can download it.*Go on without/s);
+    const asking = await s.use('make_music', { prompt: 'calm piano', file: 'a.wav', seconds: 5 }, true, true);
+    assert.match(asking.text, /Milo asks the user whether it may download the model for music/);
+    assert.deepEqual((await s.media.view()).asks, ['music']);
+    await s.media.answer('music', true);
+    assert.match((await s.use('wait_for_media', {}, true, true)).text, /is being downloaded: 0%/);
+    assert.equal(s.media.missing().make_music, undefined, 'it is on its way');
+    s.music.state = 'ready';
+    await new Promise((r) => setTimeout(r, 400));
+    assert.match((await s.use('wait_for_media', {}, true, true)).text, /^Saved a\.wav/);
+    // No.
+    const spoken = s.use('speak', { text: 'Hello', file: 'b.wav' }, true, true);
+    await new Promise((r) => setTimeout(r, 30));
+    await s.media.answer('speech', false);
+    assert.match((await spoken).text, /Nothing was spoken.*did not download it now.*Go on without/s);
+    assert.equal(s.voice.state, 'missing');
+    // One question for two agents: when one of them stops, the other still gets its answer.
+    const gone = new AbortController();
+    const one = s.media.call({ root: s.root, secret: true, asks: true }, 'speak', { text: 'Hello', file: 'one.wav' } as never, gone.signal);
+    const two = s.use('speak', { text: 'Hello', file: 'two.wav' }, true, true);
+    await new Promise((r) => setTimeout(r, 30));
+    gone.abort();
+    await one;
+    assert.deepEqual((await s.media.view()).asks, ['speech']);
+    await s.media.answer('speech', false);
+    assert.match((await two).text, /did not download it now/);
+    assert.deepEqual((await s.media.view()).asks, []);
+    // A download that fails is said, too.
+    await s.media.download('speech', 'start');
+    const waits = s.use('speak', { text: 'Hello', file: 'b.wav' });
+    await new Promise((r) => setTimeout(r, 50));
+    Object.assign(s.voice, { state: 'missing', error: 'Check your internet connection.' });
+    assert.match((await waits).text + (await s.use('wait_for_media', {})).text, /ended early\. Check your internet connection/);
+  } finally {
+    await s.done();
+  }
+});
+
+test('nothing is downloaded that does not fit on the disk or cannot run on this card', async () => {
+  const s = await setup({ card: { name: 'GTX 1650', memory: 4 * GB } });
+  try {
+    await s.media.view();
+    await assert.rejects(s.media.download('video', 'start'), /too small.*GTX 1650 has 4 GB/);
+    assert.match(s.media.missing().make_video, /too small/);
+    assert.deepEqual(Object.keys(s.media.gets()).sort(), ['make_music', 'make_picture']);
+    s.free = 1e9;
+    await assert.rejects(s.media.download('music', 'start'), /not enough free space.*needs 0\.7 GB.*Make 0\.4 GB free/);
+    assert.equal(s.music.state, 'missing');
+    s.free = 2e9;
+    assert.equal((await s.media.download('music', 'start')).parts.music.state, 'downloading');
+    assert.ok(s.changes > 0);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a project asks for the download in its plan, its step waits for it, and a later wish is asked for again', async () => {
+  const s = await setup({ speech: false });
+  const plugins = new PluginService(s.repo, { secrets: new PluginSecrets(path.join(s.base, 'secrets'), plain), workspace: () => null, media: s.media });
+  try {
+    await plugins.addOwn();
+    const woken: string[] = [];
+    let talking = true;
+    const auto = new AutoPlugins(() => plugins, { save: () => {}, log: () => {}, news: () => {}, wake: (_r, note) => void woken.push(note), folder: () => s.root, talking: () => talking });
+    const step = { id: 's', title: 'a', plugins: ['media'] } as never;
+    const run = { chatId: s.repo.createChat('y').id, awaiting: 'approval', options: { share: false }, plugins: [], steps: [step] } as unknown as AutoRun;
+    const wants = (tools: string[]) => auto.plan(run, AbortSignal.timeout(20_000), { steps: [{ title: 'a', plugins: ['media'] }], plugins: [{ name: 'media', why: 'music', tools }] } as never, true);
+    const tool = (name: string) => run.plugins![0].tools.find((t) => t.name === name)!;
+    await wants(['make_music']);
+    assert.deepEqual([tool('make_music').wanted, tool('make_music').get, tool('make_music').on, tool('make_sound').on], [true, { bytes: 700_000_000 }, false, false]);
+    await auto.set(run, MEDIA, { get: { tool: 'make_music', yes: true } });
+    assert.equal(s.music.state, 'downloading');
+    assert.ok(tool('make_music').on && tool('make_music').get?.loading && !tool('make_music').wanted && tool('wait_for_media').on);
+    auto.approve(run);
+    Object.assign(run, { awaiting: null });
+    talking = false;
+    assert.ok(run.plugins![0].on && auto.waits(run, step) && auto.loads(run, step));
+    s.music.state = 'ready';
+    await auto.refresh(run, MEDIA);
+    assert.equal(auto.waits(run, step), false);
+    assert.match(woken.at(-1)!, /download for this project is over/);
+    assert.match(await auto.ready(run, step, AbortSignal.timeout(5000)), /make_music, wait_for_media\./);
+    assert.deepEqual(auto.grant(run, step, () => {})!.plugins[0].tools.map((t) => t.name), ['make_music', 'wait_for_media']);
+    // A change of the finished project wants a voice as well: that was not approved, so the user is asked.
+    await wants(['make_music', 'speak']);
+    assert.ok(tool('speak').wanted && !tool('speak').on && tool('make_music').on);
+    await auto.set(run, MEDIA, { get: { tool: 'speak', yes: false } });
+    assert.ok(!tool('speak').wanted && !tool('speak').on && s.voice.state === 'missing');
+    // Taken away after the end: a finished project asks for nothing.
+    s.music.state = 'missing';
+    Object.assign(run, { status: 'finished' });
+    await auto.refresh(run, MEDIA);
+    assert.ok(!tool('make_music').wanted);
+    Object.assign(run, { status: 'working' });
+    // The model was taken away: the project goes on without it, and asks.
+    s.music.state = 'missing';
+    assert.equal(await auto.ready(run, step, AbortSignal.timeout(5000)).then(() => tool('make_music').wanted), true);
+    assert.equal(auto.grant(run, step, () => {})!.plugins[0].tools.some((t) => t.name === 'make_music'), false);
+  } finally {
+    await plugins.close();
+    await s.done();
+  }
+});
+
+test('the numbers behind the music: words, steps, length and the soft end', () => {
+  const vocab = Object.fromEntries(['<pad>', '<eos>', '<bos>', '<unk>', 'c', 'a', 'l', 'm', '▁', 'ca', 'lm', 'calm', '▁calm', '<0xC3>', '<0xA9>'].map((t, i) => [t, i]));
+  const read = reader({ model: { vocab, merges: [['c', 'a'], ['l', 'm'], ['ca', 'lm'], ['▁', 'calm']] } });
+  assert.deepEqual([read('calm calm'), read('é')], [[11, 12], [13, 14]]);
+  assert.deepEqual([latents(30), latents(10) % 2], [Math.ceil((36 * 44100) / 8192) * 2, 0]);
+  const steps = schedule(8);
+  assert.deepEqual([steps.length, steps[0], steps[8]], [9, 1, 0]);
+  assert.ok([...steps].every((v, i) => !i || v < steps[i - 1]));
+  const loud = finish(new Float32Array(2 * 44_100 * 3).fill(2), 2);
+  assert.equal(loud.length, 2 * 44_100 * 2);
+  assert.ok(Math.abs(loud[0] - 0.95) < 0.001 && loud.at(-1)! < 0.01);
+  assert.throws(() => finish(new Float32Array(1000), 1), /silence/);
+});
+
+test('the music process runs its models one after another', async () => {
+  const folder = await mkdtemp(path.join(os.tmpdir(), 'milo-tiny-music-'));
+  let hear = (_e: { data: MusicJob }) => {};
+  const answered = new Promise<MusicAnswer>((resolve) => Object.assign(process, { parentPort: { on: (_n: string, f: typeof hear) => (hear = f), postMessage: resolve } }));
+  try {
+    for (const [name, data] of Object.entries(tinyMusic())) await writeFile(path.join(folder, name), data);
+    await import('../../src/main/media/musicProcess');
+    hear({ data: { folder, threads: 2, prompt: 'calm', seconds: 5 } });
+    const a = await answered;
+    assert.ok('samples' in a, JSON.stringify(a));
+    assert.deepEqual([a.rate, a.samples.length], [44_100, 5 * 44_100 * 2]);
+  } finally {
+    delete (process as { parentPort?: unknown }).parentPort;
+    await rm(folder, { recursive: true, force: true });
   }
 });

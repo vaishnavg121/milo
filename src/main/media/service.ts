@@ -4,8 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { InMemoryTransport, type JSONRPCMessage } from '@modelcontextprotocol/client';
 import type { Repository } from '../database';
 import type { PluginSecrets } from '../pluginSecrets';
-import { CLOUDFLARE_MOST, MEDIA, MOST_SPOKEN, PICTURE_SERVICES, VOICES, picturesIn, type MediaView, type PictureService, type VoiceId } from '../../shared/media';
+import { CLOUDFLARE_MOST, MEDIA, MEDIA_PARTS, MOST_MUSIC_SECONDS, MOST_SPOKEN, MOST_VIDEO_SECONDS, MEDIA_WORDS, MODEL_OF, PICTURE_SERVICES, VIDEO_SHAPES, VOICES, WAIT_TOOL, picturesIn, type MediaPart, type MediaView, type PictureService, type VideoShape, type VoiceId } from '../../shared/media';
+import { tooSmall, type Card } from './card';
 import { AUDIO, EDITS, PICTURE, VIDEO, edit, ffmpegVersion, type Edit } from './edit';
+import type { Music } from './music';
+import { VIDEO_SIZES, type Painter } from './painter';
 import { NoPicture, askCloudflare, askNvidia, checkKey, roomFor, shape, sizeFor, small, unitsFor, type Fetch, type PictureType, type Wish } from './pictures';
 import { SOUND_KINDS, SOUND_RATE, makeSound, wav, type SoundKind } from './sounds';
 import type { Speech } from './speech';
@@ -15,13 +18,33 @@ type Deps = {
   secrets: Pick<PluginSecrets, 'set' | 'get' | 'remove'>;
   fetch: Fetch;
   speech: Speech;
+  music: Music;
+  painter: Painter;
+  card: () => Promise<Card | null>;
+  /** Free bytes where the models go. */
+  free: () => Promise<number | null>;
   /** FFmpeg's place on this computer, or null. */
   editor: () => string | null;
+  /** Something for the user to see: an agent asks for a model, or a download began or ended. */
+  changed?: () => void;
   now?: () => number;
+  /** How long one call waits for slow work before it says that it goes on. */
+  waitMs?: number;
 };
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
-/** Whose work it is: the project folder, and whether only services that keep nothing may see it. */
-export type MediaPlace = { root: string; secret: boolean };
+/** Whose work it is: the project folder, and whether only services that keep nothing may see it. `asks`: the user is there, and Milo may ask for a download. */
+export type MediaPlace = { root: string; secret: boolean; asks?: boolean };
+
+/** Slow work that goes on between the calls of an agent. It belongs to one connection, and ends with it. */
+type Job = { owner: object | null; root: string; file: string; name: string; since: number; stop: AbortController; end: Promise<Content[]> };
+/** Agents and the Plugins page give up on a call after a minute or two. */
+const WAIT_MS = 50_000;
+const MOST_JOBS = 4;
+/** Nobody answers a question for so long: the agent goes on. */
+const ASK_MS = 4 * 60_000;
+/** One call of an agent. */
+type Turn = { place: MediaPlace; signal: AbortSignal; owner: object | null; /** When it has to answer. */ until: number };
+const GB = 1e9;
 
 const USED = 'media.used';
 const CONNECTED = 'media.connected';
@@ -70,6 +93,31 @@ export const MEDIA_TOOLS = [
       quieter: count('mix: how much quieter the others are, in decibels. 12 if left out.', 0, 40, 'number'), width: count('convert: width of a video in pixels.', 16, 1920),
     }, ['action', 'inputs']),
   },
+  {
+    name: 'make_video', title: 'Make a video', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    description: `Makes a short silent video on this computer and saves it in the project. It takes several minutes, so make only what the project really needs. When the answer says that it is still being made, call ${WAIT_TOOL} until it is saved. For moving shapes, texts and charts write CSS or SVG yourself instead.`,
+    inputSchema: object({
+      prompt: text('What happens in the video, how the camera moves, its style and its light, in English.', { minLength: 3, maxLength: 2000 }),
+      file: text('Where to save it, inside the project, such as assets/intro.webm. Ends in .webm, or .mp4 where FFmpeg is there.', { maxLength: 200 }),
+      seconds: count('How long it is. 3 if left out.', 1, MOST_VIDEO_SECONDS, 'number'),
+      shape: { type: 'string', enum: [...VIDEO_SHAPES], description: 'wide if left out.' },
+      first_picture: text('A picture in the project that the video begins with.', { maxLength: 200 }),
+    }, ['prompt', 'file']),
+  },
+  {
+    name: 'make_music', title: 'Make music', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    description: `Makes music without singing on this computer and saves it in the project. When the answer says that it is still being made, call ${WAIT_TOOL} until it is saved. For single sounds use make_sound.`,
+    inputSchema: object({
+      prompt: text('The kind of music, its instruments, mood and speed, in English, such as “calm piano and soft strings, 80 BPM”. No names of artists.', { minLength: 3, maxLength: 1000 }),
+      file: text('Where to save it, inside the project, such as assets/theme.wav. Ends in .wav, or .mp3 and .ogg where FFmpeg is there.', { maxLength: 200 }),
+      seconds: count('How long it is. 30 if left out.', 5, MOST_MUSIC_SECONDS),
+    }, ['prompt', 'file']),
+  },
+  {
+    name: WAIT_TOOL, title: 'Wait for what is being made', annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    description: 'Waits up to a minute for a picture, video or music that is still being made, and says when it is saved. Call it again until it is.',
+    inputSchema: object({}, []),
+  },
 ];
 
 /** What an agent can do something about. Everything else is a fault of Milo's. */
@@ -81,9 +129,80 @@ const inside = (root: string, file: string) => {
 };
 const MOST_BYTES = 200 * 1024 * 1024;
 
-/** Milo's own plugin for pictures, speech and sounds. It writes media files into the project folder, and nothing else. */
+/** Milo's own plugin for pictures, videos, music, speech and sounds. It writes media files into the project folder, and nothing else. */
 export class MediaService {
-  constructor(private deps: Deps) {}
+  private jobs = new Set<Job>();
+  /** Undefined until Windows has answered. */
+  private card: Card | null | undefined;
+  constructor(private deps: Deps) {
+    void this.look();
+  }
+  private async look() {
+    return (this.card ??= await this.deps.card().catch(() => null));
+  }
+  private model(part: MediaPart) {
+    return { speech: this.deps.speech.model, music: this.deps.music.model, drawing: this.deps.painter.drawing, video: this.deps.painter.video }[part];
+  }
+  private blocked(part: MediaPart) {
+    return this.card === undefined ? '' : tooSmall(part, this.card);
+  }
+  private can(part: MediaPart) {
+    return this.model(part).ready && !this.blocked(part);
+  }
+  private loading(part: MediaPart) {
+    return ['downloading', 'checking'].includes(this.model(part).view().state);
+  }
+  /** It is there, on its way, or the user can be asked for it. */
+  private maybe(part: MediaPart, place: MediaPlace) {
+    return this.can(part) || (!this.blocked(part) && (this.loading(part) || Boolean(place.asks)));
+  }
+  private asking = new Map<MediaPart, { answer: Promise<boolean>; say: (yes: boolean) => void; waiting: number }>();
+  /** One question for everybody who needs this model. */
+  private mayFetch(part: MediaPart, stop: AbortSignal) {
+    let open = this.asking.get(part);
+    if (!open) {
+      let say: (yes: boolean) => void = () => {};
+      open = { waiting: 0, answer: new Promise<boolean>((r) => (say = r)), say: (yes) => (this.asking.delete(part), say(yes), this.deps.changed?.()) };
+      this.asking.set(part, open);
+      this.deps.changed?.();
+    }
+    const { answer, say } = open;
+    const all = open;
+    all.waiting++;
+    // The question stays while somebody else still waits for the answer.
+    const none = () => void (--all.waiting || say(false));
+    const timer = setTimeout(() => say(false), ASK_MS);
+    stop.addEventListener('abort', none, { once: true });
+    return answer.finally(() => (clearTimeout(timer), stop.removeEventListener('abort', none)));
+  }
+  async answer(part: MediaPart, yes: boolean) {
+    const open = this.asking.get(part);
+    if (yes) await this.download(part, 'start');
+    open?.say(yes);
+    return this.view();
+  }
+  /** Waits until the model is there. Asks the user first where they can be asked. */
+  private async there(part: MediaPart, place: MediaPlace, stop: AbortSignal) {
+    if (this.can(part)) return;
+    if (!this.loading(part) && !(place.asks && (await this.mayFetch(part, stop)))) throw new Told('the model for it is not on this computer, and the user did not download it now.');
+    while (this.loading(part)) await new Promise((r) => setTimeout(r, 300)).then(() => stop.throwIfAborted());
+    if (!this.can(part)) throw new Told(`the download of the model ended early. ${this.model(part).view().error || ''}`.trim());
+  }
+  /** What can be downloaded for a tool that does not work yet. */
+  gets(): Record<string, { bytes: number; loading?: boolean }> {
+    return Object.fromEntries(Object.entries(MODEL_OF).flatMap(([tool, part]) => {
+      if (this.can(part) || this.blocked(part) || (part === 'drawing' && this.connected.length)) return [];
+      const { done, total } = this.model(part).view();
+      return [[tool, { bytes: Math.max(0, total - done), ...(this.loading(part) ? { loading: true } : {}) }]];
+    }));
+  }
+  isLoading(tool: string) {
+    return Boolean(MODEL_OF[tool]) && this.loading(MODEL_OF[tool]);
+  }
+  /** The user allowed the download from inside a project. */
+  async fetch(tool: string) {
+    if (MODEL_OF[tool]) await this.download(MODEL_OF[tool], 'start');
+  }
 
   private now() {
     return this.deps.now?.() ?? Date.now();
@@ -113,11 +232,15 @@ export class MediaService {
 
   async view(): Promise<MediaView> {
     const editor = this.deps.editor();
+    const card = await this.look();
     return {
       services: PICTURE_SERVICES.map(({ id }) => ({ id, connected: this.connected.includes(id) })),
       left: picturesIn(CLOUDFLARE_MOST - this.used),
       again: this.again().toISOString(),
-      speech: this.deps.speech.model.view(),
+      parts: Object.fromEntries(MEDIA_PARTS.map((p) => [p, { ...this.model(p).view(), blocked: this.blocked(p) }])) as MediaView['parts'],
+      card: card ? `${card.name}, ${Math.round(card.memory / 1024 ** 3)} GB` : '',
+      free: await this.deps.free().catch(() => null),
+      asks: [...this.asking.keys()],
       editor: { found: Boolean(editor), version: editor ? await ffmpegVersion(editor) : '' },
     };
   }
@@ -133,13 +256,29 @@ export class MediaService {
     await this.deps.secrets.remove(MEDIA, service);
     return this.view();
   }
-  speech(action: 'start' | 'cancel') {
-    if (action === 'start') this.deps.speech.model.start();
-    else this.deps.speech.model.cancel();
+  async download(part: MediaPart, action: 'start' | 'cancel') {
+    const model = this.model(part);
+    if (action === 'cancel') {
+      model.cancel();
+      return this.view();
+    }
+    await this.look();
+    if (this.blocked(part)) throw Error(this.blocked(part));
+    const { done, total } = model.view();
+    const free = await this.deps.free().catch(() => null);
+    // Windows and the user's own work need room too.
+    const need = total - done + Math.min(3 * GB, total);
+    if (free !== null && free < need) throw Error(`There is not enough free space on this disk. The download needs ${((total - done) / GB).toFixed(1)} GB, and Milo leaves some room for Windows. Make ${((need - free) / GB).toFixed(1)} GB free first.`);
+    if (model.ready || this.loading(part)) return this.view();
+    model.start();
+    this.asking.get(part)?.say(true);
+    this.deps.changed?.();
     return this.view();
   }
-  async removeSpeech() {
-    await this.deps.speech.remove();
+  async remove(part: MediaPart) {
+    if (part === 'speech') await this.deps.speech.remove();
+    else if (part === 'music') await this.deps.music.remove();
+    else await this.deps.painter.remove(part);
     return this.view();
   }
   async listen(voice: VoiceId) {
@@ -148,10 +287,14 @@ export class MediaService {
   }
   /** What does not work now, and what the user can do about it. */
   missing(): Record<string, string> {
+    // The user said yes to what is on its way.
+    const on = (part: MediaPart) => this.can(part) || this.loading(part);
     return {
-      ...(this.connected.length ? {} : { make_picture: 'Connect a service for pictures first, in Settings > AI & Agents.' }),
-      ...(this.deps.speech.model.ready ? {} : { speak: 'Download the speech model first, in Settings > AI & Agents.' }),
+      ...(this.connected.length || on('drawing') ? {} : { make_picture: 'Connect a service for pictures first, in Settings > AI & Agents.' }),
+      ...(on('speech') ? {} : { speak: 'Download the speech model first, in Settings > AI & Agents.' }),
       ...(this.deps.editor() ? {} : { edit_media: 'This needs FFmpeg on your computer. See Settings > AI & Agents.' }),
+      ...(on('video') ? {} : { make_video: this.blocked('video') || 'Download the video model first, in Settings > AI & Agents.' }),
+      ...(on('music') ? {} : { make_music: 'Download the music model first, in Settings > AI & Agents.' }),
     };
   }
 
@@ -194,8 +337,8 @@ export class MediaService {
     return program;
   }
   /** Sound is made as WAV, and becomes the type that was asked for. */
-  private async sound(root: string, file: string, samples: Float32Array, rate: number, signal: AbortSignal) {
-    const data = wav(samples, rate);
+  private async sound(root: string, file: string, samples: Float32Array, rate: number, signal: AbortSignal, channels = 1) {
+    const data = wav(samples, rate, channels);
     if (/\.wav$/i.test(file)) return this.save(file, data);
     const program = this.editor();
     const raw = path.join(path.dirname(file), `.${randomUUID().slice(0, 8)}.wav`);
@@ -207,10 +350,80 @@ export class MediaService {
     }
   }
 
+  // ------------------------------------------------------------- slow work
+
+  /** Starts it, waits a while, and leaves it running when it needs longer. */
+  private slow(turn: Turn, file: string, name: string, work: (signal: AbortSignal) => Promise<Content[]>): Promise<Content[]> {
+    const { place, owner } = turn;
+    if (this.mine(turn).length >= MOST_JOBS) throw new Told(`${MOST_JOBS} files are already being made. Call ${WAIT_TOOL} first.`);
+    const stop = new AbortController();
+    const end = work(stop.signal);
+    // Its end is read later, or never.
+    end.catch(() => {});
+    const job: Job = { owner, root: place.root, file, name, since: Date.now(), stop, end };
+    this.jobs.add(job);
+    return this.wait([job], turn);
+  }
+  private mine({ place, owner }: Turn) {
+    return [...this.jobs].filter((j) => j.root === place.root && j.owner === owner);
+  }
+  /** An agent that asks twice for the same file means the one that is being made. */
+  private already(turn: Turn, file: string) {
+    const job = [...this.jobs].find((j) => j.root === turn.place.root && j.file.toLowerCase() === file.toLowerCase());
+    if (job && job.owner !== turn.owner) throw new Told(`“${job.name}” is being made for somebody else right now. Choose another name.`);
+    return job && this.wait([job], turn);
+  }
+  private async wait(jobs: Job[], { signal, until }: Turn): Promise<Content[]> {
+    const stop = () => jobs.forEach((j) => (j.stop.abort(), this.jobs.delete(j)));
+    signal.addEventListener('abort', stop, { once: true });
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), Math.max(20, until - Date.now()))));
+      const first = await Promise.race([late, ...jobs.map((j) => j.end.then(() => j, () => j))]);
+      const left = jobs.filter((j) => j !== first);
+      const names = left.map((j) => `“${j.name}” (${Math.max(1, Math.round((Date.now() - j.since) / 1000))} seconds so far)`).join(', ');
+      const more = left.length ? `Still being made: ${names}. That is normal. Call ${WAIT_TOOL} now, and again until it is saved. Do not start it again. It is stopped when you end your turn before that.${this.why()}` : '';
+      if (!first) return [{ type: 'text', text: more }];
+      this.jobs.delete(first);
+      const made = await first.end.catch((e) => {
+        if (!more) throw e;
+        return [{ type: 'text' as const, text: (e as Error).message }];
+      });
+      return more ? [...made, { type: 'text', text: more }] : made;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', stop);
+    }
+  }
+  /** Why something takes longer now. */
+  private why() {
+    const parts = MEDIA_PARTS.filter((p) => this.asking.has(p) || this.loading(p));
+    return parts.map((p) => {
+      const { done, total } = this.model(p).view();
+      return this.asking.has(p) ? ` Milo asks the user whether it may download the model for ${MEDIA_WORDS[p].thing}.` : ` The model for ${MEDIA_WORDS[p].thing} is being downloaded: ${Math.floor((100 * done) / total)}%.`;
+    }).join('');
+  }
+  private async waiting(turn: Turn): Promise<Content[]> {
+    const jobs = this.mine(turn);
+    if (!jobs.length) throw new Told('Nothing is being made right now.');
+    return this.wait(jobs, turn);
+  }
+  /** The connection is closed: nobody waits for its work any more. */
+  private leave(owner: object) {
+    for (const j of this.jobs)
+      if (j.owner === owner) {
+        j.stop.abort();
+        this.jobs.delete(j);
+      }
+  }
+
   // ------------------------------------------------------------- tools
 
-  private async picture(place: MediaPlace, args: Record<string, any>, signal: AbortSignal): Promise<Content[]> {
+  private async picture(turn: Turn, args: Record<string, any>): Promise<Content[]> {
+    const { place, signal } = turn;
     const file = await this.file(place.root, args.file, PICTURE, true);
+    const running = this.already(turn, file);
+    if (running) return running;
     const prompt = String(args.prompt || '').trim();
     if (prompt.length < 3 || prompt.length > 2000) throw new Told('Describe the picture in 3 to 2,000 characters.');
     const size = (n: unknown) => Math.min(1920, Math.max(16, Math.round(Number(n) || 1024)));
@@ -251,17 +464,84 @@ export class MediaService {
         why.push(e.message);
       }
     }
+    const saved = async (data: Buffer, by: string, more = ''): Promise<Content[]> => {
+      const type: PictureType = /\.png$/i.test(file) ? 'png' : /\.webp$/i.test(file) ? 'webp' : 'jpeg';
+      await this.save(file, await shape(data, width, height, type));
+      return [
+        { type: 'text', text: `Saved ${String(args.file)} (${width} x ${height}), made by ${by}.${more} Look at it below before you use it.` },
+        { type: 'image', data: (await small(data, 512, 'jpeg')).toString('base64'), mimeType: 'image/jpeg' },
+      ];
+    };
+    const instead = 'Do not try again now. Draw something fitting yourself as SVG or with CSS, use that in the project instead, and name it in your report, so that the user can have the picture made later.';
+    if (!made && this.maybe('drawing', place)) {
+      if (shown.length) why.push('The model on this computer cannot look at other pictures. Without look_at it can make one.');
+      else
+        return this.slow(turn, file, String(args.file), async (stop) => {
+          const data = await this.there('drawing', place, stop).then(() => this.deps.painter.picture(prompt, width, height, stop)).catch((e: Error) => {
+            throw new Told(`No picture was made. ${[...why, e.message].join(' ')} ${instead}`);
+          });
+          stop.throwIfAborted();
+          return saved(data, 'the model on this computer');
+        });
+    }
     if (!made) {
       if (!why.length) why.push('No service for pictures is connected.');
-      throw new Told(`No picture was made. ${why.join(' ')} Do not try again now. Draw something fitting yourself as SVG or with CSS, use that in the project instead, and name it in your report, so that the user can have the picture made later.`);
+      throw new Told(`No picture was made. ${why.join(' ')} ${instead}`);
     }
-    const type: PictureType = /\.png$/i.test(file) ? 'png' : /\.webp$/i.test(file) ? 'webp' : 'jpeg';
-    await this.save(file, await shape(made.data, width, height, type));
-    const left = picturesIn(CLOUDFLARE_MOST - this.used);
-    return [
-      { type: 'text', text: `Saved ${String(args.file)} (${width} x ${height}), made by ${made.by}.${made.by === 'Cloudflare' ? ` About ${left} free pictures are left today.` : ''} Look at it below before you use it.` },
-      { type: 'image', data: (await small(made.data, 512, 'jpeg')).toString('base64'), mimeType: 'image/jpeg' },
-    ];
+    return saved(made.data, made.by, made.by === 'Cloudflare' ? ` About ${picturesIn(CLOUDFLARE_MOST - this.used)} free pictures are left today.` : '');
+  }
+  private async film(turn: Turn, args: Record<string, any>): Promise<Content[]> {
+    const { place } = turn;
+    const file = await this.file(place.root, args.file, VIDEO, true);
+    const running = this.already(turn, file);
+    if (running) return running;
+    const prompt = String(args.prompt || '').trim();
+    if (prompt.length < 3 || prompt.length > 2000) throw new Told('Describe the video in 3 to 2,000 characters.');
+    const instead = 'Go on without it, for example with a picture or an animation in CSS, and say so in your report.';
+    if (!this.maybe('video', place)) throw new Told(`No video was made: ${this.blocked('video') || 'the video model is not on this computer, and only the user can download it.'} Do not try again now. ${instead}`);
+    const plain = /\.webm$/i.test(file);
+    const program = this.deps.editor();
+    if (!plain && !program) throw new Told('FFmpeg is not on this computer, so only .webm videos can be made. Choose a name that ends in .webm.');
+    const form = VIDEO_SHAPES.find((s) => s === args.shape) || ('wide' as VideoShape);
+    const seconds = Math.min(MOST_VIDEO_SECONDS, Math.max(1, Number(args.seconds) || 3));
+    const [width, height] = VIDEO_SIZES[form];
+    const first = args.first_picture ? await shape(await readFile(await this.file(place.root, args.first_picture, PICTURE, false)), width, height, 'png') : null;
+    return this.slow(turn, file, String(args.file), (stop) =>
+      this.there('video', place, stop).then(() => this.deps.painter.film(prompt, form, seconds, first, plain ? 'webm' : 'avi', async (made): Promise<Content[]> => {
+        stop.throwIfAborted();
+        if (plain) await this.save(file, await readFile(made));
+        else await edit(program!, { action: 'convert', inputs: [made], output: file }, place.root, stop);
+        const still = path.join(path.dirname(made), 'still.jpg');
+        // The agent sees one picture from the middle. A video that cannot be shown is still a video.
+        const seen = program ? await edit(program, { action: 'cut', inputs: [made], output: still, start: seconds / 2, seconds: 1 }, place.root, stop).then(() => readFile(still)).then((d) => small(d, 512, 'jpeg')).catch(() => null) : null;
+        const about = `Saved ${String(args.file)} (${seconds} seconds, ${width} x ${height}, without sound), made by the model on this computer.`;
+        return seen ? [{ type: 'text', text: `${about} Below is a picture from its middle.` }, { type: 'image', data: seen.toString('base64'), mimeType: 'image/jpeg' }] : [{ type: 'text', text: about }];
+      }, stop)).catch((e: Error) => {
+        throw new Told(`No video was made: ${e.message} ${instead}`);
+      }));
+  }
+  private async tune(turn: Turn, args: Record<string, any>): Promise<Content[]> {
+    const { place } = turn;
+    const file = await this.file(place.root, args.file, AUDIO, true);
+    const running = this.already(turn, file);
+    if (running) return running;
+    const prompt = String(args.prompt || '').trim();
+    if (prompt.length < 3 || prompt.length > 1000) throw new Told('Describe the music in 3 to 1,000 characters.');
+    const instead = 'Go on without music, and say so in your report.';
+    if (!this.maybe('music', place)) throw new Told(`No music was made: the music model is not on this computer, and only the user can download it. Do not try again now. ${instead}`);
+    if (!/\.wav$/i.test(file)) this.editor();
+    const seconds = Math.min(MOST_MUSIC_SECONDS, Math.max(5, Math.round(Number(args.seconds) || 30)));
+    return this.slow(turn, file, String(args.file), async (stop) => {
+      try {
+        await this.there('music', place, stop);
+        const { samples, rate } = await this.deps.music.play(prompt, seconds, stop);
+        stop.throwIfAborted();
+        await this.sound(place.root, file, samples, rate, stop, 2);
+      } catch (e) {
+        throw new Told(`No music was made: ${(e as Error).message} ${instead}`);
+      }
+      return [{ type: 'text', text: `Saved ${String(args.file)} (${seconds} seconds of music), made by Stable Audio 3 Small on this computer. If the project has a page about its sources, write “Powered by Stability AI” there.` }];
+    });
   }
   private async ask(service: PictureService, access: { key: string; account: string }, wish: Wish, signal: AbortSignal) {
     const once = () => (service === 'cloudflare' ? askCloudflare(this.deps.fetch, access.key, access.account, wish, AbortSignal.any([signal, AbortSignal.timeout(45_000)])) : askNvidia(this.deps.fetch, access.key, wish, AbortSignal.any([signal, AbortSignal.timeout(45_000)])));
@@ -272,19 +552,29 @@ export class MediaService {
       return once();
     });
   }
-  private async speak(place: MediaPlace, args: Record<string, any>, signal: AbortSignal): Promise<Content[]> {
+  private async speak(turn: Turn, args: Record<string, any>): Promise<Content[]> {
+    const { place } = turn;
     const file = await this.file(place.root, args.file, AUDIO, true);
+    const running = this.already(turn, file);
+    if (running) return running;
     const words = String(args.text || '').trim();
     if (!words || words.length > MOST_SPOKEN) throw new Told(`Give a text of up to ${MOST_SPOKEN} characters. Split a longer one into several files.`);
-    if (!this.deps.speech.model.ready) throw new Told('Nothing was spoken: the speech model is not on this computer, and only the user can download it. Do not try again now. Go on without the voice, for example with the text on the screen, and say so in your report.');
+    const instead = 'Do not try again now. Go on without the voice, for example with the text on the screen, and say so in your report.';
+    if (!this.maybe('speech', place)) throw new Told(`Nothing was spoken: the speech model is not on this computer, and only the user can download it. ${instead}`);
     if (!/\.wav$/i.test(file)) this.editor();
     const voice = VOICES.find((v) => v.id === args.voice)?.id || VOICES[0].id;
-    const { samples, rate, guessed } = await this.deps.speech.say(words, voice, Math.min(1.6, Math.max(0.6, Number(args.speed) || 1)), signal);
-    if (!samples.length) throw new Told('The voice found nothing to say in this text. Write it in English words.');
-    await this.sound(place.root, file, samples, rate, signal);
-    return [{ type: 'text', text: `Saved ${String(args.file)} (${(samples.length / rate).toFixed(1)} seconds, voice “${voice}”).${guessed?.length ? ` The voice does not know these words and guessed how they sound: ${guessed.slice(0, 20).join(', ')}. To change one, write it as it sounds, such as “Vaysh-nav”, and speak the text again.` : ''}` }];
+    const say = async (signal: AbortSignal): Promise<Content[]> => {
+      const { samples, rate, guessed } = await this.deps.speech.say(words, voice, Math.min(1.6, Math.max(0.6, Number(args.speed) || 1)), signal);
+      if (!samples.length) throw new Told('The voice found nothing to say in this text. Write it in English words.');
+      await this.sound(place.root, file, samples, rate, signal);
+      return [{ type: 'text', text: `Saved ${String(args.file)} (${(samples.length / rate).toFixed(1)} seconds, voice “${voice}”).${guessed?.length ? ` The voice does not know these words and guessed how they sound: ${guessed.slice(0, 20).join(', ')}. To change one, write it as it sounds, such as “Vaysh-nav”, and speak the text again.` : ''}` }];
+    };
+    if (this.can('speech')) return say(turn.signal);
+    return this.slow(turn, file, String(args.file), (stop) => this.there('speech', place, stop).catch((e: Error) => {
+      throw new Told(`Nothing was spoken: ${e.message} ${instead}`);
+    }).then(() => say(stop)));
   }
-  private async effect(place: MediaPlace, args: Record<string, any>, signal: AbortSignal): Promise<Content[]> {
+  private async effect({ place, signal }: Turn, args: Record<string, any>): Promise<Content[]> {
     const file = await this.file(place.root, args.file, AUDIO, true);
     const kind = args.kind as SoundKind;
     if (!SOUND_KINDS.includes(kind)) throw new Told(`Choose one of these: ${SOUND_KINDS.join(', ')}.`);
@@ -293,7 +583,7 @@ export class MediaService {
     await this.sound(place.root, file, samples, SOUND_RATE, signal);
     return [{ type: 'text', text: `Saved ${String(args.file)} (${(samples.length / SOUND_RATE).toFixed(2)} seconds).` }];
   }
-  private async edited(place: MediaPlace, args: Record<string, any>, signal: AbortSignal): Promise<Content[]> {
+  private async edited({ place, signal }: Turn, args: Record<string, any>): Promise<Content[]> {
     const program = this.editor();
     const any = new RegExp([AUDIO, VIDEO, PICTURE].map((r) => r.source).join('|'), 'i');
     const inputs = await Promise.all((Array.isArray(args.inputs) ? args.inputs.slice(0, 12) : []).map((n: unknown) => this.file(place.root, n, any, false)));
@@ -308,12 +598,13 @@ export class MediaService {
       throw new Told((e as Error).message);
     }
   }
-  async call(place: MediaPlace, name: string, args: Record<string, any>, signal: AbortSignal): Promise<{ content: Content[]; isError?: boolean }> {
+  /** `owner` is the connection. Without one, slow work goes on until Milo is closed, for the user's own calls. */
+  async call(place: MediaPlace, name: string, args: Record<string, any>, signal: AbortSignal, owner: object | null = null): Promise<{ content: Content[]; isError?: boolean }> {
     if (!place.root) return { content: [{ type: 'text', text: 'Open a project first. These tools save into its folder.' }], isError: true };
-    const tool = { make_picture: this.picture, speak: this.speak, make_sound: this.effect, edit_media: this.edited }[name];
+    const tool = { make_picture: this.picture, speak: this.speak, make_sound: this.effect, edit_media: this.edited, make_video: this.film, make_music: this.tune, [WAIT_TOOL]: this.waiting }[name];
     if (!tool) return { content: [{ type: 'text', text: 'There is no such tool.' }], isError: true };
     try {
-      return { content: await tool.call(this, place, args, signal) };
+      return { content: await tool.call(this, { place, signal, owner, until: Date.now() + (this.deps.waitMs ?? WAIT_MS) }, args) };
     } catch (e) {
       if (!(e instanceof Told)) console.warn('Milo media:', (e as Error).message);
       return { content: [{ type: 'text', text: e instanceof Told ? e.message : `It did not work: ${String((e as Error).message).replaceAll(place.root, '').slice(0, 300)}` }], isError: true };
@@ -321,11 +612,15 @@ export class MediaService {
   }
 
   /** The other end of a plugin connection, inside Milo itself: no program is started, and no address is opened. */
-  async connection(place: MediaPlace) {
+  async connection(place: MediaPlace, stays = false) {
+    const owner = stays ? null : {};
     const [client, server] = InMemoryTransport.createLinkedPair();
     const calls = new Map<unknown, AbortController>();
     const send = (id: unknown, body: object) => server.send({ jsonrpc: '2.0', id, ...body } as JSONRPCMessage).catch(() => {});
-    server.onclose = () => calls.forEach((c) => c.abort());
+    server.onclose = () => {
+      calls.forEach((c) => c.abort());
+      if (owner) this.leave(owner);
+    };
     server.onmessage = (message) => {
       const m = message as { id?: unknown; method?: string; params?: Record<string, any> };
       if (m.method === 'notifications/cancelled') return calls.get(m.params?.requestId)?.abort();
@@ -336,13 +631,18 @@ export class MediaService {
       if (m.method !== 'tools/call') return void send(m.id, { error: { code: -32601, message: 'Method not found' } });
       const abort = new AbortController();
       calls.set(m.id, abort);
-      void this.call(place, String(m.params?.name), m.params?.arguments || {}, abort.signal).then((result) => (calls.delete(m.id), send(m.id, { result })));
+      void this.call(place, String(m.params?.name), m.params?.arguments || {}, abort.signal, owner).then((result) => (calls.delete(m.id), send(m.id, { result })));
     };
     await server.start();
     return client;
   }
   close() {
-    this.deps.speech.model.cancel();
+    for (const part of MEDIA_PARTS) this.model(part).cancel();
+    for (const a of [...this.asking.values()]) a.say(false);
+    for (const j of this.jobs) j.stop.abort();
+    this.jobs.clear();
     this.deps.speech.close();
+    this.deps.music.close();
+    this.deps.painter.close();
   }
 }

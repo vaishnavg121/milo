@@ -1,11 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AudioLines, ExternalLink, Play, RefreshCw } from 'lucide-react';
-import { PICTURE_SERVICES, VOICES, type MediaView, type PictureService, type VoiceId } from '../../../shared/media';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AudioLines, Download, ExternalLink, Play, RefreshCw, X } from 'lucide-react';
+import { MEDIA_PARTS, MEDIA_WORDS, PICTURE_SERVICES, VOICES, inBytes, type MediaPart, type MediaView, type PartView, type PictureService, type VoiceId } from '../../../shared/media';
 import { request } from '../state';
 import { SettingsGroup } from './SettingsControls';
 import { Button } from './ui';
-
-const mb = (bytes: number) => Math.round(bytes / 1e6);
 
 function Key({ service, done, cancel }: { service: PictureService; done: (view: MediaView) => void; cancel: () => void }) {
   const [key, setKey] = useState('');
@@ -44,9 +42,55 @@ function Key({ service, done, cancel }: { service: PictureService; done: (view: 
   );
 }
 
-function Speech({ view, act }: { view: MediaView['speech']; act: (work: Promise<MediaView>) => void }) {
+const PARTS: Record<MediaPart, { name: string; about: string }> = {
+  speech: { name: 'Spoken texts', about: 'English voices, on the processor. Kokoro 82M, Apache 2.0, prepared by sherpa-onnx.' },
+  music: { name: 'Music', about: 'Up to two minutes without singing, on the processor. Stable Audio 3 Small.' },
+  drawing: { name: 'Pictures without a service', about: 'Takes over when no service above can make a picture, also for private projects. Uses the graphics card. Z-Image-Turbo, Apache 2.0, run by stable-diffusion.cpp.' },
+  video: { name: 'Videos', about: 'Up to 5 seconds without sound. Uses the graphics card for several minutes. FastWan 2.2, Apache 2.0, run by stable-diffusion.cpp.' },
+};
+const busy = (view: PartView) => view.state === 'downloading' || view.state === 'checking';
+
+/** One model on this computer: why it cannot run here, its download, or that it is there. */
+function Part({ part, view, act, open, children }: { part: MediaPart; view: PartView; act: (work: Promise<MediaView>) => void; open: (page: 'music-licence') => void; children?: ReactNode }) {
+  const { name, about } = PARTS[part];
+  return (
+    <div className="free-source">
+      <div className="free-source-head">
+        <div>
+          <h3>{name}{view.state === 'ready' && !view.blocked && <span className="free-on">Ready</span>}</h3>
+          <p>{about}</p>
+          {part === 'music' && (
+            <p>
+              Powered by Stability AI. Free for people and companies below 1 million US dollars of income a year; whoever earns money with it has to register there, which costs nothing. Downloading it means that you accept its{' '}
+              <button type="button" className="media-link" onClick={() => open('music-licence')}>licence</button>. <small>This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved.</small>
+            </p>
+          )}
+          {view.blocked && <p><strong>Not on this computer.</strong> {view.blocked}</p>}
+        </div>
+        <div className="free-actions">
+          {view.state === 'missing' && !view.blocked && <Button aria-label={`Download ${name.toLowerCase()}`} onClick={() => act(request('media.download', { part, action: 'start' }))}>{view.done ? `Continue (${inBytes(view.total - view.done)} left)` : `Download (${inBytes(view.total)})`}</Button>}
+          {(view.state === 'ready' || (view.state === 'missing' && view.done > 0)) && <Button data-tone="destructive" aria-label={`Remove ${name.toLowerCase()}`} onClick={() => act(request('media.remove', { part }))}>Remove ({inBytes(view.done)})</Button>}
+        </div>
+      </div>
+      {busy(view) && <Progress part={part} view={view} act={act} />}
+      {view.state === 'ready' && !view.blocked && children}
+      {view.error && <p role="alert" className="inline-error">{view.error}</p>}
+    </div>
+  );
+}
+function Progress({ part, view, act }: { part: MediaPart; view: PartView; act: (work: Promise<MediaView>) => void }) {
+  return (
+    <div className="free-download">
+      <div role="status">{view.state === 'checking' ? 'Checking the file…' : `${inBytes(view.done)} of ${inBytes(view.total)}`}</div>
+      <progress aria-label={`Download of ${PARTS[part].name.toLowerCase()}`} max={view.total} value={view.done} />
+      <Button variant="ghost" onClick={() => act(request('media.download', { part, action: 'cancel' }))}>Pause</Button>
+    </div>
+  );
+}
+
+function Voices() {
   const [voice, setVoice] = useState<VoiceId>(VOICES[0].id);
-  const [busy, setBusy] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [error, setError] = useState('');
   const playing = useRef<AudioContext | null>(null);
   const stop = () => {
@@ -55,7 +99,7 @@ function Speech({ view, act }: { view: MediaView['speech']; act: (work: Promise<
   };
   useEffect(() => stop, []);
   const listen = async () => {
-    setBusy(true);
+    setSpeaking(true);
     setError('');
     try {
       const data = await request('media.listen', { voice });
@@ -68,68 +112,102 @@ function Speech({ view, act }: { view: MediaView['speech']; act: (work: Promise<
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setBusy(false);
+      setSpeaking(false);
     }
   };
-  const loading = view.state === 'downloading' || view.state === 'checking';
   return (
-    <div className="free-source">
-      <div className="free-source-head">
-        <div>
-          <h3>Spoken texts{view.state === 'ready' && <span className="free-on">Ready</span>}</h3>
-          <p>English voices that run on this computer, private and without limits. Kokoro 82M, Apache 2.0, prepared by sherpa-onnx.</p>
-        </div>
-        <div className="free-actions">
-          {view.state === 'missing' && <Button onClick={() => act(request('media.download', { action: 'start' }))}>{view.done ? `Continue (${mb(view.total - view.done)} MB left)` : `Download (${mb(view.total)} MB)`}</Button>}
-          {view.state === 'ready' && <Button data-tone="destructive" onClick={() => act(request('media.remove', undefined))}>Remove ({mb(view.total)} MB)</Button>}
-        </div>
+    <>
+      <div className="media-voice">
+        <select aria-label="Voice to hear" value={voice} onChange={(e) => setVoice(e.target.value as VoiceId)}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
+        <Button onClick={() => void listen()} disabled={speaking} aria-busy={speaking}><Play size={14} aria-hidden="true" /> {speaking ? 'Speaking…' : 'Listen'}</Button>
       </div>
-      {loading && (
-        <div className="free-download">
-          <div role="status">{view.state === 'checking' ? 'Checking the file…' : `${mb(view.done)} of ${mb(view.total)} MB`}</div>
-          <progress aria-label="Download of the voices" max={view.total} value={view.done} />
-          <Button variant="ghost" onClick={() => act(request('media.download', { action: 'cancel' }))}>Pause</Button>
-        </div>
-      )}
-      {view.state === 'ready' && (
-        <div className="media-voice">
-          <select aria-label="Voice to hear" value={voice} onChange={(e) => setVoice(e.target.value as VoiceId)}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
-          <Button onClick={() => void listen()} disabled={busy} aria-busy={busy}><Play size={14} aria-hidden="true" /> {busy ? 'Speaking…' : 'Listen'}</Button>
-        </div>
-      )}
-      {(error || view.error) && <p role="alert" className="inline-error">{error || view.error}</p>}
-    </div>
+      {error && <p role="alert" className="inline-error">{error}</p>}
+    </>
   );
 }
 
-/** Settings > AI & Agents > Pictures, voice and sound: what Milo's own media tools need, each only after a click. */
-export function MediaSettings() {
+/** Follows the downloads closely while one runs, and hears from the main process when something begins. */
+export function useMedia() {
   const [view, setView] = useState<MediaView | null>(null);
+  const loading = Boolean(view && Object.values(view.parts).some(busy));
+  useEffect(() => {
+    let live = true;
+    const read = () => void request('media.view', undefined).then((v) => live && setView(v)).catch(() => {});
+    read();
+    const off = window.milo?.onPush((p) => p.type === 'media' && read());
+    const timer = loading ? setInterval(read, 1000) : undefined;
+    return () => {
+      live = false;
+      off?.();
+      clearInterval(timer);
+    };
+  }, [loading]);
+  return [view, setView] as const;
+}
+
+/** In the sidebar: an agent in Work asks for a model, and how far an allowed download is. */
+export function MediaNews({ collapsed }: { collapsed: boolean }) {
+  const [view, setView] = useMedia();
+  const [error, setError] = useState('');
+  const settings = () => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#media' } }));
+  if (!view) return null;
+  const loading = MEDIA_PARTS.filter((p) => busy(view.parts[p]));
+  const [asked] = view.asks;
+  if (!asked && !loading.length) return null;
+  const percent = loading.length ? Math.floor((100 * loading.reduce((n, p) => n + view.parts[p].done, 0)) / loading.reduce((n, p) => n + view.parts[p].total, 0)) : 0;
+  if (!asked || collapsed)
+    return (
+      <button type="button" className="nav-item update-button" aria-label={asked ? `An agent asks for ${MEDIA_WORDS[asked].thing}` : 'Downloading a model'} title={asked ? `An agent asks for ${MEDIA_WORDS[asked].thing}` : `Downloading ${loading.map((p) => MEDIA_WORDS[p].model).join(', ')}`} onClick={settings}>
+        <Download size={18} />
+        <span>{asked ? `May I make ${MEDIA_WORDS[asked].thing}?` : `Downloading ${MEDIA_WORDS[loading[0]].model}`}</span>
+        {!asked && <small>{percent}%</small>}
+      </button>
+    );
+  const { total, done } = view.parts[asked];
+  const say = (yes: boolean) => {
+    setError('');
+    void request('media.answer', { part: asked, yes }).then(setView).catch((e: Error) => setError(e.message));
+  };
+  return (
+    <section className="update-popup" aria-label="An agent asks for a download">
+      <Download size={16} aria-hidden="true" />
+      <div>
+        <strong role="status">An agent wants to make {MEDIA_WORDS[asked].thing}</strong>
+        <small>{MEDIA_WORDS[asked].model}, {inBytes(total - done)}, once. It runs on this computer.{asked === 'music' ? ' Powered by Stability AI: downloading it accepts its licence, see Settings.' : ''}</small>
+      </div>
+      <button type="button" className="auto-popup-close" onClick={() => say(false)} aria-label="Dismiss"><X size={14} aria-hidden="true" /></button>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      <footer>
+        <Button variant="primary" onClick={() => say(true)}>Download</Button>
+        <Button variant="ghost" onClick={() => say(false)}>Not now</Button>
+        {asked === 'drawing' && <Button variant="ghost" onClick={settings}>Use a free service</Button>}
+      </footer>
+    </section>
+  );
+}
+
+/** Settings > AI & Agents > Pictures, voice and video: what Milo's own media tools need, each only after a click. */
+export function MediaSettings() {
+  const [view, setView] = useMedia();
   const [open, setOpen] = useState<PictureService | null>(null);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const act = useCallback((work: Promise<MediaView>) => {
     setError('');
     void work.then(setView).catch((e: Error) => setError(e.message));
-  }, []);
-  useEffect(() => act(request('media.view', undefined)), [act]);
-  const loading = view?.speech.state === 'downloading' || view?.speech.state === 'checking';
-  useEffect(() => {
-    if (!loading) return;
-    const timer = setInterval(() => void request('media.view', undefined).then(setView).catch(() => {}), 1000);
-    return () => clearInterval(timer);
-  }, [loading]);
+  }, [setView]);
+  const page = (to: PictureService | 'ffmpeg' | 'music-licence') => void request('media.page', { page: to }).catch((e: Error) => setError(e.message));
   const cloudflare = view?.services.find((s) => s.id === 'cloudflare')?.connected;
   return (
     <SettingsGroup
       id="media"
       icon={<AudioLines size={20} />}
-      title="Pictures, voice and sound"
+      title="Pictures, voice and video"
       description="What agents can make for a project with the plugin “Milo media”. In Milo mode a plan names it when a project needs it. For Work, allow it for your agents under Plugins."
     >
       <div className="free-part">
         <h3>Pictures</h3>
-        <p className="muted">Milo uses the first service that you connect here, and goes on to the next when its free pictures of the day are used up. Without one, agents draw with SVG and CSS.</p>
+        <p className="muted">Milo uses the first service that you connect here, and goes on to the next when its free pictures of the day are used up. Without one, agents use the model below, or draw with SVG and CSS.</p>
         {PICTURE_SERVICES.map((s) => {
           const connected = view?.services.find((x) => x.id === s.id)?.connected;
           return (
@@ -141,7 +219,7 @@ export function MediaSettings() {
                   {s.id === 'cloudflare' && cloudflare && view && <p>About {view.left} left today. Milo stops before they end, so a paid account is not charged for them. New ones come at {new Date(view.again).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</p>}
                 </div>
                 <div className="free-actions">
-                  <Button variant="ghost" onClick={() => void request('media.page', { page: s.id }).catch((e: Error) => setError(e.message))}><ExternalLink size={14} aria-hidden="true" /> Open {s.name}</Button>
+                  <Button variant="ghost" onClick={() => page(s.id)}><ExternalLink size={14} aria-hidden="true" /> Open {s.name}</Button>
                   {open !== s.id && <Button disabled={!view} aria-label={`${connected ? 'Change key for' : 'Connect'} ${s.name}`} onClick={() => setOpen(s.id)}>{connected ? 'Change key' : 'Connect'}</Button>}
                   {connected && <Button variant="ghost" aria-label={`Remove the key of ${s.name}`} onClick={() => act(request('media.forget', { service: s.id }))}>Remove</Button>}
                 </div>
@@ -156,7 +234,11 @@ export function MediaSettings() {
           <h3>On this computer</h3>
           <Button variant="ghost" onClick={() => (setNote(''), act(request('media.view', undefined)))}><RefreshCw size={14} aria-hidden="true" /> Check again</Button>
         </div>
-        {view && <Speech view={view.speech} act={act} />}
+        <p className="muted">
+          These run here, private and without limits. Each needs one download, which begins only when you choose it here or in a project that asks for it.
+          {view && ` ${view.card ? `Your graphics card: ${view.card}.` : 'Milo found no graphics card with memory of its own.'}${view.free === null ? '' : ` Free on this disk: ${inBytes(view.free)}.`}`}
+        </p>
+        {view && MEDIA_PARTS.map((p) => <Part key={p} part={p} view={view.parts[p]} act={act} open={page}>{p === 'speech' && <Voices />}</Part>)}
         <div className="free-source">
           <div className="free-source-head">
             <div>
@@ -173,7 +255,7 @@ export function MediaSettings() {
             </div>
             {view && !view.editor.found && (
               <div className="free-actions">
-                <Button variant="ghost" onClick={() => void request('media.page', { page: 'ffmpeg' }).catch((e: Error) => setError(e.message))}><ExternalLink size={14} aria-hidden="true" /> Its page</Button>
+                <Button variant="ghost" onClick={() => page('ffmpeg')}><ExternalLink size={14} aria-hidden="true" /> Its page</Button>
                 <Button onClick={() => void request('plugins.installDependency', { id: 'ffmpeg' }).then((r) => setNote(r.status === 'started' ? 'FFmpeg is being installed in a terminal tab. Choose “Check again” when it is done.' : '')).catch((e: Error) => setError(e.message))}>Install FFmpeg (120 MB)…</Button>
               </div>
             )}
