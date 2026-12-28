@@ -8,6 +8,7 @@
  * reference servers; "third-party" is never presented as endorsed. Listing is not installing:
  * nothing runs until you add it and confirm what it starts.
  */
+import { MEDIA, MEDIA_CHECKED } from './media';
 import type { PluginCapability, PluginSetting, PluginTransport, PluginTrust } from './plugins';
 
 export type CatalogCategory = 'development' | 'documentation' | 'browser' | 'research' | 'academic' | 'design' | 'database' | 'deployment' | 'productivity' | 'finance' | 'knowledge' | 'testing';
@@ -57,6 +58,7 @@ const INTENTS: [RegExp, string][] = [
   [/\bhugging ?face\b/i, 'huggingface'],
   [/\btodoist\b/i, 'todoist'],
   [/\bcanva\b/i, 'canva'],
+  [/\baudacity\b/i, 'audacity'],
 ];
 export function suggestPlugins(text: string, installed: Set<string | null>, limit = 2): CatalogEntry[] {
   const out: CatalogEntry[] = [];
@@ -93,6 +95,14 @@ const oauth2 = { at: AT2, how: 'Answered 401 with an OAuth challenge (resource_m
 const pypi = (pkg: string, version: string, license: string) => ({ at: AT2, how: `PyPI: ${pkg} ${version}, ${license}` });
 
 export const PLUGIN_CATALOG: CatalogEntry[] = [
+  {
+    id: MEDIA, name: 'Milo media', publisher: 'Milo', trust: 'official', category: 'design',
+    description: 'Pictures, spoken texts and small sounds for a project, and cutting, joining, mixing and converting its sounds and videos.',
+    homepage: 'https://github.com/vaishnavg121/Milo',
+    install: { transport: 'milo' },
+    auth: 'none', authNote: 'No account for sounds and speech. Pictures need a free key, and speech one download: Settings > AI & Agents > Pictures, voice and sound.',
+    capabilities: ['modify-files', 'network'], availability: 'available', verified: { at: MEDIA_CHECKED, how: 'Part of Milo, tested with it' },
+  },
   // ------------------------------------------------------------------ development
   {
     id: 'github', name: 'GitHub', publisher: 'GitHub', trust: 'official', category: 'development',
@@ -489,5 +499,15 @@ export const PLUGIN_CATALOG: CatalogEntry[] = [
     install: { transport: 'stdio', command: 'uvx', args: ['mcp-server-time@2026.11.27'] },
     auth: 'none', authNote: 'No account; nothing leaves this computer.',
     capabilities: [], requires: 'uv (uvx)', availability: 'available', verified: pypi('mcp-server-time', '2026.11.27', 'MIT'),
+  },
+  {
+    id: 'audacity', name: 'Audacity', publisher: 'Daniel Hodgetts (community)', trust: 'third-party', category: 'design',
+    description: 'Edit sound in the Audacity that is open on your computer: cut, clean up, effects, mastering and export.',
+    homepage: 'https://github.com/xDarkzx/Audacity-MCP', repository: 'https://github.com/xDarkzx/Audacity-MCP', license: 'Apache-2.0',
+    install: { transport: 'stdio', command: 'uvx', args: ['--from', 'audacity-mcp-server@0.1.23', 'audacity-mcp'] },
+    auth: 'none', authNote: 'No account. It can open and save any sound file of yours, so agents ask before each use.',
+    capabilities: ['read-files', 'modify-files'], requires: 'uv (uvx) and Audacity 3, open, with “mod-script-pipe” turned on in its Preferences > Modules. Audacity 4 has no such setting',
+    note: 'While “mod-script-pipe” is on, every program on your computer can control Audacity, so turn it off again afterwards. Milo media does simple cutting, joining and mixing without any of this.',
+    availability: 'available', verified: { at: MEDIA_CHECKED, how: 'PyPI: audacity-mcp-server 0.1.23, Apache-2.0. Its description was read; Milo has not run it with Audacity' },
   },
 ];

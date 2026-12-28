@@ -30,6 +30,7 @@ const operations: Operation[] = [
   'antigravity.credentials', 'antigravity.inspect',
   'free.view', 'free.plan', 'free.service', 'free.look', 'free.read', 'free.download', 'free.cancel', 'free.room', 'free.page',
   'update.view', 'update.act', 'update.automatic',
+  'media.view', 'media.connect', 'media.forget', 'media.page', 'media.download', 'media.remove', 'media.listen',
   'voice.view', 'voice.download', 'voice.remove', 'voice.warm', 'voice.start', 'voice.audio', 'voice.stop',
   'skills.chat', 'skills.search', 'skills.fetch', 'skills.use', 'skills.unuse', 'skills.view', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
   'memory.state', 'memory.page', 'memory.configure', 'memory.user', 'memory.main', 'memory.project', 'memory.answer', 'memory.saved',

@@ -36,6 +36,8 @@ To check a package, run `tests/desktop/files.spec.ts` against its executable.
 
 ## Voice typing
 
+`src/main/media/process.ts` (`out/main/speech.js`) speaks with the same package in a process of its own. The Kokoro model (Apache-2.0) is downloaded by the user and is not in the installer.
+
 `src/main/voice` turns speech into text in an Electron utility process of its own (`out/main/voice.js`) with sherpa-onnx-node (Apache-2.0). Its platform package (`sherpa-onnx-win-x64`) holds a native module and the DLLs it needs, so all of it is unpacked outside ASAR. The speech model, NVIDIA Parakeet TDT 0.6B v2 (CC BY 4.0), is not in the installer: Milo downloads it when the user asks for it, from one fixed revision, and compares every file with its checksum (`model.ts`). It lives in `voice` in the user data folder.
 
 `tests/desktop/voice.spec.ts` uses a stand-in for the download and the words. With `MILO_VOICE_MODEL` (the model's folder) and `MILO_VOICE_SOUND` (a 48 kHz WAV file of speech) it runs the real recognizer. Run that against a package too, because a missing DLL shows only there.

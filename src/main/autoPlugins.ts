@@ -109,6 +109,22 @@ export class AutoPlugins {
     }
     this.hooks.save(run);
   }
+  /** The user connected or downloaded something, so tools may work now that did not when the plan was made. */
+  async refresh(run: AutoRun, id: string) {
+    const service = this.service();
+    if (!service || run.awaiting !== 'approval' || !run.plugins?.some((p) => p.id === id && p.state === 'ready')) return;
+    const now = await service.describe(id).catch(() => null);
+    const plugin = run.plugins.find((p) => p.id === id);
+    if (!now || !plugin || run.awaiting !== 'approval') return;
+    for (const tool of plugin.tools) {
+      const why = now.tools.find((t) => t.name === tool.name && t.print === tool.print)?.blocked;
+      if (why === tool.blocked) continue;
+      tool.on = !why;
+      if (why) tool.blocked = why;
+      else delete tool.blocked;
+    }
+    this.hooks.save(run);
+  }
   /** The yes to the plan is the yes to what is on in it. */
   approve(run: AutoRun) {
     for (const p of run.plugins || []) if (p.on && (p.state !== 'ready' || (p.id !== WEB && !p.tools.some((t) => t.on)))) p.on = false;

@@ -11,7 +11,10 @@ export type PluginRuntime = CodingRuntime;
 export const PLUGIN_RUNTIMES: PluginRuntime[] = ['claude-code', 'codex', 'cursor', 'opencode', 'antigravity'];
 export const pluginRuntimeLabel: Record<PluginRuntime, string> = { 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity' };
 
-export type PluginTransport = 'stdio' | 'http';
+/** milo: a tool of Milo's own. It runs inside Milo, and agents reach it through Milo's gate. */
+export type PluginTransport = 'stdio' | 'http' | 'milo';
+/** Whether an agent that knows these can reach it. The gate speaks http. */
+export const reaches = (known: PluginTransport[], transport: PluginTransport) => known.includes(transport === 'milo' ? 'http' : transport);
 export type PluginTrust = 'official' | 'reference' | 'third-party' | 'community' | 'custom';
 export type PluginKind = 'mcp-server' | 'native-plugin' | 'skill' | 'connector';
 
@@ -254,7 +257,7 @@ export function validateDraft(d: PluginDraft): string[] {
     else if (!/^[A-Za-z]:\\/.test(cmd) && !KNOWN_LAUNCHERS.has(cmd.toLowerCase()) && !/^[A-Za-z0-9._-]+$/.test(cmd)) problems.push('Use a full path to the program, or a launcher such as npx, node, uvx or docker.');
     if ((d.args || []).some((a) => a.length > 1000 || /[\r\n\0]/.test(a))) problems.push('An argument is too long or contains a line break.');
     if ((d.args || []).length > 40) problems.push('At most 40 arguments.');
-  } else {
+  } else if (d.transport === 'http') {
     try {
       const u = new URL(d.url || '');
       if (u.protocol !== 'https:' && !(u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname))) problems.push('A remote server must use https (plain http only on this computer).');
@@ -337,7 +340,7 @@ export type ExternalServer = {
 };
 
 export type PluginDependency = {
-  id: 'node' | 'uv' | 'python' | 'docker' | 'git';
+  id: 'node' | 'uv' | 'python' | 'docker' | 'git' | 'ffmpeg';
   label: string;
   /** Launchers it provides. */
   provides: string[];
@@ -398,6 +401,6 @@ export interface PluginOperations {
   };
   /** Programs local servers need (Node.js, uv, Python, Docker): found or not, and how to get them. */
   'plugins.dependencies': { input: undefined; output: PluginDependency[] };
-  /** Install Node.js or uv with winget, in a terminal tab you can watch (after you confirm). */
-  'plugins.installDependency': { input: { id: 'node' | 'uv' }; output: { status: 'started' | 'cancelled' | 'present'; tabId: string | null } };
+  /** Install Node.js, uv or FFmpeg with winget, in a terminal tab you can watch (after you confirm). */
+  'plugins.installDependency': { input: { id: 'node' | 'uv' | 'ffmpeg' }; output: { status: 'started' | 'cancelled' | 'present'; tabId: string | null } };
 }

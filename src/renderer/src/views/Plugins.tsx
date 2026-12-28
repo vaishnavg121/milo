@@ -22,6 +22,7 @@ import {
   type PluginRuntime,
   type PluginToolCall,
   type RuntimeSupport,
+  reaches,
 } from '../../../shared/plugins';
 import { pluginGroup } from '../../../shared/miloPlugins';
 
@@ -122,7 +123,7 @@ function draftFrom(entry: CatalogEntry, workspace: { id: string; name: string } 
     headers: (entry.install.headers || []).map((s) => ({ name: s.name, secret: s.secret })),
     capabilities: entry.capabilities,
     catalogId: entry.id,
-    scope: workspace && entry.capabilities.some((c) => c === 'read-files' || c === 'modify-files') ? { kind: 'project', workspaceId: workspace.id, name: workspace.name } : { kind: 'global' },
+    scope: workspace && entry.install.transport !== 'milo' && entry.capabilities.some((c) => c === 'read-files' || c === 'modify-files') ? { kind: 'project', workspaceId: workspace.id, name: workspace.name } : { kind: 'global' },
   };
 }
 
@@ -224,7 +225,7 @@ function Discover({ installed, add }: { installed: Set<string | null>; add: (e: 
               <details className="plugin-more">
                 <summary>Details</summary>
                 <small className="muted">
-                  {catalogCategoryLabel[e.category]} · {e.install.transport === 'http' ? 'Remote' : 'Local'} · {authLabel[e.auth]}
+                  {catalogCategoryLabel[e.category]} · {e.install.transport === 'http' ? 'Remote' : e.install.transport === 'milo' ? 'Part of Milo' : 'Local'} · {authLabel[e.auth]}
                   {e.requires ? ` · Needs ${e.requires}` : ''}
                   {e.license ? ` · ${e.license}` : ''}
                 </small>
@@ -420,12 +421,12 @@ function SetupDialog({ entry, draft: initial, support, close, done }: { entry: C
           <div className="plugin-runtimes">
             {support.map((r) => (
               <label key={r.runtime} className="check-row" title={r.status === 'unsupported' ? r.applies : r.mechanism}>
-                <input type="checkbox" aria-label={`Allow ${pluginRuntimeLabel[r.runtime]}`} disabled={r.status === 'unsupported' || (draft.transport === 'http' && !r.transports.includes('http'))} checked={Boolean(draft.runtimes?.[r.runtime]) && r.status !== 'unsupported'} onChange={(e) => setDraft({ ...draft, runtimes: { ...draft.runtimes, [r.runtime]: e.target.checked } })} />
+                <input type="checkbox" aria-label={`Allow ${pluginRuntimeLabel[r.runtime]}`} disabled={r.status === 'unsupported' || !reaches(r.transports, draft.transport)} checked={Boolean(draft.runtimes?.[r.runtime]) && r.status !== 'unsupported'} onChange={(e) => setDraft({ ...draft, runtimes: { ...draft.runtimes, [r.runtime]: e.target.checked } })} />
                 <span>
                   {pluginRuntimeLabel[r.runtime]}
                   {r.status === 'experimental' ? <small className="muted"> · experimental</small> : null}
                   {r.status === 'unsupported' ? <small className="muted"> · not in this release</small> : null}
-                  {r.status !== 'unsupported' && draft.transport === 'http' && !r.transports.includes('http') ? <small className="muted"> · local servers only</small> : null}
+                  {r.status !== 'unsupported' && !reaches(r.transports, draft.transport) ? <small className="muted"> · local servers only</small> : null}
                 </span>
               </label>
             ))}
@@ -485,7 +486,7 @@ function Installed({ plugins, support, reload, focus }: { plugins: PluginRecord[
   return (
     <ul className="plugin-cards" aria-label="Installed plugins">
       {plugins.map((p) => (
-        <PluginCard key={p.id} p={p} support={support} reload={reload} open={focus === p.id || plugins.length === 1} />
+        <PluginCard key={p.id} p={p} support={support} reload={reload} open={focus === p.id || (p.transport !== 'milo' && plugins.filter((x) => x.transport !== 'milo').length === 1)} />
       ))}
     </ul>
   );
@@ -583,7 +584,7 @@ function PluginCard({ p, support, reload, open }: { p: PluginRecord; support: Ru
         <Badge tone={stateTone(p.enabled ? p.health.state : 'disabled')}>{stateLabel[p.enabled ? p.health.state : 'disabled']}</Badge>
         <Badge tone={p.trust === 'official' ? 'official' : 'neutral'}>{trustLabel[p.trust]}</Badge>
         <span className="muted plugin-card-meta">
-          {p.transport === 'http' ? p.url : [p.command?.split(/[\\/]/).pop(), ...p.args].join(' ')}
+          {p.transport === 'http' ? p.url : p.transport === 'milo' ? 'Part of Milo' : [p.command?.split(/[\\/]/).pop(), ...p.args].join(' ')}
           {p.version ? ` · ${p.version}` : ''} · {p.scope.kind === 'global' ? 'Every project' : `Only ${p.scope.name}`}
         </span>
         <span className="plugin-card-actions">
@@ -638,7 +639,7 @@ function PluginCard({ p, support, reload, open }: { p: PluginRecord; support: Ru
               <h4>Agents</h4>
               {support.map((r) => (
                 <label key={r.runtime} className="check-row" title={r.status === 'unsupported' ? r.applies : `${r.mechanism}. ${r.applies}.`}>
-                  <input type="checkbox" aria-label={`${p.name} for ${pluginRuntimeLabel[r.runtime]}`} disabled={r.status === 'unsupported' || (p.transport === 'http' && !r.transports.includes('http'))} checked={Boolean(view.runtimes[r.runtime]) && r.status !== 'unsupported'} onChange={(e) => void change({ runtimes: { [r.runtime]: e.target.checked } })} />
+                  <input type="checkbox" aria-label={`${p.name} for ${pluginRuntimeLabel[r.runtime]}`} disabled={r.status === 'unsupported' || !reaches(r.transports, p.transport)} checked={Boolean(view.runtimes[r.runtime]) && r.status !== 'unsupported'} onChange={(e) => void change({ runtimes: { [r.runtime]: e.target.checked } })} />
                   <span>
                     {pluginRuntimeLabel[r.runtime]}
                     {r.status === 'experimental' ? <small className="muted"> · experimental</small> : null}
@@ -839,7 +840,7 @@ function Updates({ plugins, reload }: { plugins: PluginRecord[] | null; reload: 
               <div className="plugin-row-main">
                 <strong>{p.name}</strong>
                 <small className="muted">
-                  {p.transport === 'http' ? 'Remote: updated by its publisher' : `Installed ${p.version || 'unpinned'} · verified ${verified || '—'}`} · checked {entry?.verified.at}
+                  {p.transport === 'http' ? 'Remote: updated by its publisher' : p.transport === 'milo' ? 'Updated with Milo' : `Installed ${p.version || 'unpinned'} · verified ${verified || '—'}`} · checked {entry?.verified.at}
                 </small>
               </div>
               <div className="plugin-row-actions">

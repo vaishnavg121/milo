@@ -52,6 +52,10 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   option. Milo mode makes full use of them (2026-12-28). Built in a.31 (Milo mode) and a.32 (Chat and Work).
 - Plugins that the user approves with a project's plan run in Milo mode without asking each time. What changes something outside the project, such as GitHub or
   Notion, still asks (2026-12-28). Built in a.33.
+- Pictures, voice and sound (a.34) come before the skill section (2026-12-28).
+- After Version 5 of the free models plan and before the skill section, changes to the look (2026-12-28): switches that squash when they flip; a highlight that glides
+  from one item to the next, also at Chat / Work / Milo; no gradients anywhere, only flat colours, with presets of two or three tones; the app's icon becomes the
+  same dinosaur logo as the phone app's, not a newly drawn one, and takes the colours of the chosen theme. Not built yet.
 - Models get a small test, scores, and are chosen from the scores.
 - Handoffs should cost little: a notebook that the next agent reads, instead of the whole old chat.
 
@@ -124,6 +128,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Chat and Work | up to 4 agents called with @; "@Codex-2" for a second one; no freely overlapping windows |
 | Free services | Mistral is left out, although the plan named it: its own page on usage limits says that the free mode has no use through a key. Agnes and FreeAI start switched off |
 | Work at a limit | Starts with "Stop and ask me"; at most four takeovers for one message; an hour until Milo offers to go back when the service names no time; free models only in the folder that is open in the tools |
+| Pictures, voice and sound | Milo media is added by itself, once; whoever removes it stays without it. Work counts as private. Milo stops 200 units before Cloudflare's free ones end. The plan's online voices (MeloTTS) were not built: the agent goes on without a voice. NVIDIA is only the second choice for pictures |
 | Skills | a yes for each new skill, at least 100 installs or 50 stars, grade B or better, 2 per step, 3 per conversation, online scripts off, no search in Quick or Chat |
 | Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user; pinned lines at most 8,000 characters for a project and 4,000 in the main notebook; deleting a conversation keeps its memory lines unless the box is ticked |
 | GitHub | uses Git's own sign-in or a token; new repositories private; files that look private stop a push |

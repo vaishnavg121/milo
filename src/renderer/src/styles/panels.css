@@ -425,6 +425,11 @@
   text-transform: none;
   letter-spacing: 0;
 }
+/* On the chosen tab the count takes the tab's own colour, which is readable there. */
+[role='tab'][aria-selected='true'] .hub-count {
+  background: transparent;
+  color: inherit;
+}
 .hub-row {
   display: flex;
   align-items: flex-start;

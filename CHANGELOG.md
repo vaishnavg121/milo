@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0-stage-a.34
+
+- **Milo media: pictures, voice and sound for your projects.** A new plugin that is part of Milo. In Milo mode the plan offers it when a project gains from it; in Work you allow it for an agent on the Plugins page. It saves only pictures, sounds and videos, and only inside the project.
+- **Pictures** come from your own free Cloudflare account, about 90 a day. Connect it in Settings > AI & Agents > Pictures, voice and sound. Milo counts and stops before the free ones end. NVIDIA can take over then, but never for a private project, because it may use what you send.
+- **Spoken texts** are made on your computer, in English, with seven voices to choose from and no limits. It is one download of 155 MB, only after your click. You can listen to the voices in Settings.
+- **Small sounds**, such as clicks, messages, coins and wind, are made by Milo itself. Nothing to download.
+- **Cutting and mixing** of sounds and videos works with FFmpeg, a free program. Milo offers to install it (120 MB) and shows the command first.
+- When something is missing or used up, the project goes on without it, and the plan says what you could set up.
+- **Audacity** is new on the Plugins page, for Work. It comes from someone outside the Audacity team, needs Audacity itself, and asks before each use.
+
 ## 0.11.0-stage-a.33
 
 - **Plugins in Milo mode.** The plan now names the plugins that a step needs, such as Context7 for current documentation, with the reason. You switch each one on or off and tick its tools. Approving the plan approves them for that project, and they run without asking each time. Free models can use them too.

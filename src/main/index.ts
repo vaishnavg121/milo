@@ -85,6 +85,10 @@ import { ExecutionLeases } from './executionLeases';
 import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
 import { PluginService, dependencyInstall } from './pluginService';
+import { findFfmpeg } from './media/ffmpeg';
+import { MediaService } from './media/service';
+import { KOKORO, Speech } from './media/speech';
+import { MEDIA, PICTURE_SERVICES } from '../shared/media';
 import { PluginRegistry } from './pluginRegistry';
 import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
 import type { CodingRuntime } from '../shared/antigravity';
@@ -345,6 +349,13 @@ let home: HomeService;
 let github: GitHubService;
 let fontLibrary: FontLibrary;
 let plugins: PluginService;
+let media: MediaService;
+/** What Milo's media tools can do changed: the Plugins page and plans that wait for a yes show it. */
+async function mediaChanged<T>(work: Promise<T>) {
+  const done = await work;
+  await auto?.pluginReady(MEDIA).catch(() => {});
+  return done;
+}
 let conversationProjects: ConversationProjects;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
@@ -1424,9 +1435,9 @@ async function dispatch(operation: Operation, input: any) {
     case 'plugins.registry': return plugins.registrySearch(input.query, input.cursor);
     case 'plugins.dependencies': return plugins.dependencies();
     case 'plugins.installDependency': {
-      // Node.js or uv from winget's official packages, after you confirm, in a terminal tab you can watch.
-      const label = input.id === 'node' ? 'Node.js (LTS)' : 'uv';
-      const present = (await plugins.dependencies()).find((d) => d.id === input.id)?.found;
+      // Node.js, uv or FFmpeg from winget's official packages, after you confirm, in a terminal tab you can watch.
+      const label = { node: 'Node.js (LTS)', uv: 'uv', ffmpeg: 'FFmpeg' }[input.id as 'node' | 'uv' | 'ffmpeg'];
+      const present = input.id === 'ffmpeg' ? Boolean(findFfmpeg()) : (await plugins.dependencies()).find((d) => d.id === input.id)?.found;
       if (present) return { status: 'present', tabId: null };
       const key = `plugin-dependency:${input.id}`;
       const existing = cliTabs.get(key);
@@ -1438,7 +1449,7 @@ async function dispatch(operation: Operation, input: any) {
         type: 'question',
         title: `Install ${label}?`,
         message: `Install ${label} with winget?`,
-        detail: `Milo runs this command in a terminal tab you can watch:\n\n${dependencyInstall[input.id as 'node' | 'uv']}\n\nIt installs the publisher’s official package from the winget repository. ${input.id === 'node' ? 'Windows may ask for administrator approval; you can decline there.' : 'It installs for your Windows user only.'} When it finishes, choose Check again in Milo.`,
+        detail: `Milo runs this command in a terminal tab you can watch:\n\n${dependencyInstall[input.id as 'node' | 'uv' | 'ffmpeg']}\n\nIt ${input.id === 'ffmpeg' ? 'downloads about 120 MB and ' : ''}installs the publisher’s official package from the winget repository. ${input.id === 'node' ? 'Windows may ask for administrator approval; you can decline there.' : 'It installs for your Windows user only.'} When it finishes, choose Check again in Milo.`,
         buttons: ['Cancel', 'Install'],
         defaultId: 0,
         cancelId: 0,
@@ -1448,7 +1459,7 @@ async function dispatch(operation: Operation, input: any) {
       await mkdir(cwd, { recursive: true });
       const shell = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
       // A fixed command only; never text from the renderer.
-      const terminal = terminals.startProgram(shell, ['-NoProfile', '-Command', dependencyInstall[input.id as 'node' | 'uv']], cwd, 120, 30, Object.fromEntries(['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PATHEXT', 'ComSpec', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'HOMEDRIVE', 'HOMEPATH', 'OS', 'PROCESSOR_ARCHITECTURE'].filter((k) => process.env[k]).map((k) => [k, process.env[k] as string])));
+      const terminal = terminals.startProgram(shell, ['-NoProfile', '-Command', dependencyInstall[input.id as 'node' | 'uv' | 'ffmpeg']], cwd, 120, 30, Object.fromEntries(['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PATHEXT', 'ComSpec', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'HOMEDRIVE', 'HOMEPATH', 'OS', 'PROCESSOR_ARCHITECTURE'].filter((k) => process.env[k]).map((k) => [k, process.env[k] as string])));
       const tabId = `terminal:plugin-dependency:${randomUUID()}`;
       cliTabs.set(key, { tabId, terminal });
       toolLaunches.add({ id: tabId, request: randomUUID(), kind: 'terminal', title: `Install ${label}`, profile: 'cli-install', terminal });
@@ -1515,6 +1526,13 @@ async function dispatch(operation: Operation, input: any) {
       // The popup and the settings show the same.
       push({ type: 'update' });
       return updater.view();
+    case 'media.view': return media.view();
+    case 'media.connect': return mediaChanged(media.connect(input.service, input.key, input.account));
+    case 'media.forget': return mediaChanged(media.forget(input.service));
+    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
+    case 'media.download': return media.speech(input.action);
+    case 'media.remove': return mediaChanged(media.removeSpeech());
+    case 'media.listen': return media.listen(input.voice);
     case 'voice.view': return voice.model.view();
     case 'voice.download':
       if (input.action === 'start') voice.model.start();
@@ -2239,6 +2257,19 @@ if (ownInstance)
         () => utilityProcess.fork(join(here, 'voice.js'), [], { serviceName: 'Milo voice typing', stdio: 'ignore', env: Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))) }),
         voiceTest?.words,
       );
+      // Tests bring services of their own and a small stand-in for the speech model.
+      const mediaTest = process.env.MILO_TEST_DATA && process.env.MILO_TEST_MEDIA ? JSON.parse(process.env.MILO_TEST_MEDIA) : null;
+      media = new MediaService({
+        repo: repository,
+        secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'media')),
+        fetch: (url, init) => net.fetch(mediaTest ? url.replace(/^https:\/\/[^/]+/, mediaTest.services) : url, init),
+        editor: () => (mediaTest && 'editor' in mediaTest ? mediaTest.editor : findFfmpeg()),
+        speech: new Speech(
+          new VoiceModel(join(app.getPath('userData'), 'voice', 'kokoro-82m-v1.0'), (url, init) => net.fetch(url, init), mediaTest?.source || KOKORO, () => void mediaChanged(Promise.resolve())),
+          () => utilityProcess.fork(join(here, 'speech.js'), [], { serviceName: 'Milo speech', stdio: 'ignore', env: Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))) }),
+          mediaTest?.spoken ? (text) => ({ samples: new Float32Array(text.length * 1200).map((_v, i) => Math.sin(i / 20) * 0.3), rate: 24_000 }) : undefined,
+        ),
+      });
       auto = new AutoService(repository, {
         skills,
         // Made after this one.
@@ -2289,6 +2320,7 @@ if (ownInstance)
         },
       });
       plugins = new PluginService(repository, {
+        media,
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'plugins')),
         grant: (chatId) => auto?.grant(chatId),
         conversationWorkspaceId: (chatId) => {
@@ -2310,6 +2342,7 @@ if (ownInstance)
         // Local servers Milo starts for a test get a minimal environment (no Milo secrets).
         baseEnv: () => Object.fromEntries(['PATH', 'Path', 'SystemRoot', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'HOMEDRIVE', 'HOMEPATH', 'PATHEXT', 'ComSpec', 'ProgramFiles', 'ProgramFiles(x86)', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS'].filter((k) => process.env[k]).map((k) => [k, process.env[k] as string])),
       });
+      void plugins.addOwn().catch((e) => console.warn('Milo media could not be added.', (e as Error).message));
       fontLibrary = new FontLibrary({
         userRoot: join(app.getPath('userData'), 'fonts'),
         bundledRoot: app.isPackaged ? join(process.resourcesPath, 'fonts') : join(app.getAppPath(), 'build', 'fonts'),
@@ -2611,6 +2644,7 @@ app.on('will-quit', () => {
   voice?.model.cancel();
   updater?.close();
   voice?.close();
+  media?.close();
   phone?.close();
   auto?.close();
   cliRuntimes?.close();
