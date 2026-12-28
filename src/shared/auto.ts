@@ -612,14 +612,22 @@ export interface AutoOperations {
 
 /**
  * Small slips of a model in otherwise good JSON: line breaks and quotes inside a text that are not escaped, and a
- * comma too many. Nothing is guessed about the content, and the result is checked like any other answer.
+ * comma too many, a closing bracket forgotten. Nothing is guessed about the content, and the result is checked like any other answer.
  */
 export function mendJson(text: string) {
   let out = '';
   let inside = false;
+  /** The closing brackets that are still to come, the nearest last. */
+  const open: string[] = [];
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (!inside) {
+      if (c === '{' || c === '[') open.push(c === '{' ? '}' : ']');
+      if (c === '}' || c === ']') {
+        if (!open.includes(c)) continue;
+        while (open.at(-1) !== c) out += open.pop();
+        open.pop();
+      }
       if (c === ',' && /^\s*[}\]]/.test(text.slice(i + 1, i + 200))) continue;
       if (c === '"') inside = true;
       out += c;
@@ -635,6 +643,7 @@ export function mendJson(text: string) {
       } else out += '\\"';
     } else out += c === '\n' ? '\\n' : c === '\r' ? '' : c === '\t' ? '\\t' : c;
   }
+  // Brackets that are open at the end stay open: such an answer was cut off, and something may be missing.
   return out;
 }
 

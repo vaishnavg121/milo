@@ -138,6 +138,15 @@ export function freeModels(models: AgentModel[], plans: string[] = [], allow: Al
  * session the user has open is never moved, and it ends with the run. It works only as a worker or tester:
  * its Chat mode has no tools, so it could not read a project as lead.
  */
+/**
+ * What a turn said. When a service breaks off in the middle, OpenCode asks again, and both the broken half and the whole
+ * answer stay: the half does not count once something came after it.
+ */
+export function answerOf(said: { state: string; content: string }[]) {
+  const last = said.findLastIndex((m) => m.state !== 'error' && m.content.trim());
+  return said.filter((m, i) => m.state !== 'error' || i > last).map((m) => m.content.trim()).filter(Boolean).join('\n\n');
+}
+
 export class AutoOpenCode {
   /** One OpenCode program per folder. An agent service follows one session, so each takes one turn at a time. */
   private slots: Slot[] = [];
@@ -536,7 +545,7 @@ export class AutoOpenCode {
 
   private result(s: ReturnType<AgentService['snapshot']>, before: Set<string>, stopped: string): TurnResult {
     const said = s.messages.filter((m) => m.role === 'assistant' && !before.has(m.id));
-    const text = said.map((m) => m.content.trim()).filter(Boolean).join('\n\n');
+    const text = answerOf(said);
     const usage = s.selected?.contextUsage;
     const limit = s.catalogue.models.find((m) => m.providerId === s.selected?.providerId && m.id === s.selected?.modelId)?.contextLimit ?? null;
     const state = s.selected?.state;
