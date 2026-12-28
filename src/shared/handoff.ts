@@ -125,7 +125,7 @@ export type ContextCheckpoint = {
   /** Answers the user gave when an agent asked (layer A). */
   decisions?: string[];
   /** The most recent plan a runtime reported (layer C). */
-  plan?: { text: string; status: 'pending' | 'in_progress' | 'completed' }[] | null;
+  plan?: import('./agentEvents').PlanStep[] | null;
   /** Commands the runtimes ran, with the exit codes they reported (layer E). */
   commands?: { runtime: string | null; command: string; exitCode: number | null }[];
   /** Files the runtimes reported changing (layer E). */

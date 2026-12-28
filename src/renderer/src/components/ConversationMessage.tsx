@@ -160,6 +160,15 @@ export function ConversationMessage({ message }: { message: Message }) {
         {/* What the agent did comes before its answer, as it did while it was working. */}
         <AgentSteps
           steps={message.toolEvents as AgentTool[]}
+          live={message.state === 'streaming'}
+          outcome={
+            message.state === 'error'
+              ? 'failed'
+              : /\bStopped by you\b|\bInterrupted:/i.test(message.content)
+                ? 'stopped'
+                : 'complete'
+          }
+          startedAt={Number.isFinite(Date.parse(message.createdAt)) ? Date.parse(message.createdAt) : null}
           render={(tool) =>
             // Runtime tools carry a kind (v0.10.2) and render by it; older OpenCode tool rows keep their plain view.
             tool.kind ? (

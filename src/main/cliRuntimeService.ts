@@ -38,6 +38,8 @@ import { cliAccountStatus, type AccountStatus } from '../shared/accounts';
 import { HandoffService } from './handoffService';
 import { ProjectIntelService } from './projectIntelService';
 import { AgentVersions } from './agentVersions';
+import { applyTaskToolUpdate, formatPlanText, normalizePlanSteps, parsePlanSteps, rebindTaskId, settlePlanSteps, type PlanStep } from '../shared/agentEvents';
+import { deriveTaskList } from '../shared/agentSteps';
 import type { TelemetryService } from './telemetryService';
 import type { ExecutionLeases } from './executionLeases';
 import type { ExecutionOutcome } from '../shared/telemetry';
@@ -112,6 +114,10 @@ type ChatRun = {
   request?: { messageId: string; body: string; workspaceId?: string; /** Pictures that go with the message. */ images: string[] };
   /** Steps of a long turn that left the live list; saved with the message. */
   earlierActivity?: CliActivity[];
+  /** Incremental tasks from Claude Code TaskCreate/TaskUpdate tools for this turn. */
+  claudeTasks?: PlanStep[];
+  /** Maps TaskCreate tool_use ID → temporary task ID so toolResult can rebind it. */
+  claudeTaskCreates?: Map<string, string>;
 };
 
 export type SecretStore = {
@@ -150,6 +156,8 @@ const savedTools = (activity: CliActivity[]) =>
     ...(a.paths ? { paths: a.paths.slice(0, 200) } : {}),
     ...(a.steps ? { steps: a.steps.slice(0, 100) } : {}),
     ...(a.image ? { image: a.image } : {}),
+    ...(typeof a.startedAt === 'number' ? { startedAt: a.startedAt } : {}),
+    ...(typeof a.endedAt === 'number' ? { endedAt: a.endedAt } : {}),
   }));
 const unchecked = (): CliAccount => ({ checked: false, checkedAt: null, signedIn: false, method: 'unknown', plan: null, error: '' });
 const issue = (kind: ConnectionIssue['kind'], title: string, message: string, resetAt: string | null = null): ConnectionIssue => ({
@@ -1210,6 +1218,8 @@ export class CliRuntimeService {
       throw e;
     }
     run.earlierActivity = [];
+    run.claudeTasks = [];
+    run.claudeTaskCreates = new Map();
     Object.assign(s, { phase: 'running', text: '', activity: [], error: '', issue: null, mode });
     const startedAt = Date.now();
     const queued = this.repo.setting<{ handoffId?: string } | null>(`chat.pendingContext/${chatId}/${runtime}`, null);
@@ -1378,9 +1388,53 @@ export class CliRuntimeService {
   private activity(run: ChatRun, item: CliActivity) {
     const list = run.state.activity;
     const i = list.findIndex((a) => a.id === item.id);
-    if (i >= 0) list[i] = { ...list[i], ...item, text: item.text || list[i].text };
-    else list.push(item);
+    if (i >= 0) {
+      const prev = list[i];
+      const startedAt = prev.startedAt ?? item.startedAt;
+      list[i] = { ...prev, ...item, text: item.text || prev.text, ...(startedAt !== undefined ? { startedAt } : {}) };
+    } else list.push(item);
     if (list.length > 200) (run.earlierActivity ||= []).push(...list.splice(0, list.length - 200));
+  }
+
+  /** Record the runtime's plan/to-do list in place (id: 'plan'), keeping its original start time. */
+  private setPlan(run: ChatRun, steps: PlanStep[]) {
+    if (!steps.length) {
+      run.state.activity = run.state.activity.filter((a) => a.id !== 'plan');
+      return;
+    }
+    const existing = run.state.activity.find((a) => a.id === 'plan');
+    this.activity(run, {
+      id: 'plan',
+      kind: 'plan',
+      title: 'Plan',
+      steps,
+      text: formatPlanText(steps),
+      startedAt: existing?.startedAt ?? run.state.clock.startedAt ?? Date.now(),
+    });
+  }
+
+  /** Stop spinning items honestly when a turn ends (complete, stopped or failed). */
+  private settleActivity(run: ChatRun, outcome: 'complete' | 'stopped' | 'failed', endedAt: number) {
+    const settle = (list: CliActivity[]) => {
+      for (let i = 0; i < list.length; i++) {
+        const item = list[i];
+        if (item.kind === 'plan' && item.steps) {
+          list[i] = { ...item, steps: settlePlanSteps(item.steps, outcome), endedAt };
+        } else if (item.status === 'running' || item.status === 'in_progress') {
+          list[i] = { ...item, status: outcome === 'failed' ? 'failed' : outcome === 'stopped' ? 'stopped' : 'pending', endedAt };
+        }
+      }
+    };
+    if (run.earlierActivity) settle(run.earlierActivity);
+    settle(run.state.activity);
+    // Record the turn's exact finish time on the last action when there is no plan event,
+    // so elapsed time survives restarts for no-plan replies too.
+    if (!run.state.activity.some((a) => a.kind === 'plan') && run.state.activity.length) {
+      const last = run.state.activity.length - 1;
+      const startedAt = run.state.activity[0].startedAt ?? run.state.clock.startedAt ?? undefined;
+      if (startedAt && !run.state.activity[0].startedAt) run.state.activity[0] = { ...run.state.activity[0], startedAt };
+      if (!run.state.activity[last].endedAt) run.state.activity[last] = { ...run.state.activity[last], endedAt };
+    }
   }
 
   private codexEvent(run: ChatRun, method: string, p: any) {
@@ -1471,12 +1525,16 @@ export class CliRuntimeService {
             ...(item.savedPath ? { image: { path: String(item.savedPath) } } : {}),
             status: item.failure ? 'failed' : String(item.status || 'completed'),
           });
+        if (item.type === 'plan' && item.text) {
+          const parsed = parsePlanSteps(String(item.text));
+          if (parsed?.length) this.setPlan(run, parsed);
+        }
         if (item.type === 'contextCompaction' && method === 'item/completed') this.compacted(run, String(item.id));
         break;
       }
       case 'turn/plan/updated': {
-        const steps = (p.plan || []).map((step: any) => ({ text: String(step.step || ''), status: step.status === 'completed' ? 'completed' : step.status === 'inProgress' || step.status === 'in_progress' ? 'in_progress' : 'pending' }));
-        this.activity(run, { id: 'plan', kind: 'plan', title: 'Plan', steps, text: (p.plan || []).map((step: any) => `${step.status}: ${step.step}`).join('\n') });
+        const steps = normalizePlanSteps(p.plan);
+        if (steps) this.setPlan(run, steps);
         break;
       }
       case 'turn/diff/updated':
@@ -1627,8 +1685,8 @@ export class CliRuntimeService {
         break;
       }
       case 'plan': {
-        const steps = (u.entries || []).map((e: any) => ({ text: String(e.content || ''), status: e.status === 'completed' ? 'completed' : e.status === 'in_progress' ? 'in_progress' : 'pending' }));
-        this.activity(run, { id: 'plan', kind: 'plan', title: 'Plan', steps, text: (u.entries || []).map((e: any) => `${e.status}: ${e.content}`).join('\n') });
+        const steps = normalizePlanSteps(u.entries);
+        if (steps) this.setPlan(run, steps);
         break;
       }
     }
@@ -1706,12 +1764,23 @@ export class CliRuntimeService {
             run.newParagraph = true;
             const input = event.input as Record<string, any>;
             const file = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
-            const todos = event.name === 'TodoWrite' && Array.isArray(input.todos) && input.todos.every((t: any) => typeof t?.content === 'string' && ['pending', 'in_progress', 'completed'].includes(t?.status)) ? input.todos : null;
+            const todos = event.name === 'TodoWrite' ? normalizePlanSteps(input.todos) : null;
             if (todos) {
-              // TodoWrite's own list, used as the plan only when it has exactly this shape.
-              this.activity(run, { id: 'plan', kind: 'plan', title: 'Plan', steps: todos.map((t: any) => ({ text: String(t.content), status: t.status })), text: todos.map((t: any) => `${t.status}: ${t.content}`).join('\n') });
+              // TodoWrite's own list, used as the plan only when it has valid entries.
+              this.setPlan(run, todos);
               break;
             }
+            if (event.name === 'TaskCreate' || event.name === 'TaskUpdate') {
+              const current = run.claudeTasks || [];
+              const updated = applyTaskToolUpdate(current, event.name, input, `task-${event.id}`);
+              if (updated) {
+                run.claudeTasks = updated.steps;
+                if (updated.createdId) (run.claudeTaskCreates ||= new Map()).set(event.id, updated.createdId);
+                this.setPlan(run, updated.steps);
+              }
+              break;
+            }
+            if (event.name === 'TaskList' || event.name === 'TaskGet' || event.name === 'TodoRead') break;
             const pluginCall = event.name.match(/^mcp__(milo-[a-z0-9-]+)__(.+)$/);
             if (pluginCall) {
               const plugin = this.deps.plugins?.()?.pluginForServer(pluginCall[1]);
@@ -1748,6 +1817,19 @@ export class CliRuntimeService {
             this.compacted(run, randomUUID());
             break;
           case 'toolResult': {
+            const tempTaskId = run.claudeTaskCreates?.get(event.id);
+            if (tempTaskId) {
+              run.claudeTaskCreates!.delete(event.id);
+              if (!event.isError) {
+                const rebound = rebindTaskId(run.claudeTasks || [], tempTaskId, event.text);
+                if (rebound !== run.claudeTasks) {
+                  run.claudeTasks = rebound;
+                  this.setPlan(run, rebound);
+                }
+              }
+              break;
+            }
+            if (/^(TodoWrite|TodoRead|TaskCreate|TaskUpdate|TaskList|TaskGet)$/.test(tools.get(event.id) || '')) break;
             // A result updates its call; it never changes what kind of call it was.
             const prev = s.activity.find((a) => a.id === event.id);
             const viewedImage = prev && /^Read: /.test(prev.title) && /\.(png|jpe?g|gif|webp|bmp)$/i.test(prev.paths?.[0] || '') && !event.isError;
@@ -2076,7 +2158,9 @@ export class CliRuntimeService {
     // The report for the project's memory is not part of the answer.
     const { text: answer, report } = splitMemory(s.text);
     s.text = answer;
+    const endedAt = Date.now();
     if (after.phase === 'error') {
+      this.settleActivity(run, 'failed', endedAt);
       let shown = problem || issue('runtime', `${runtimeLabel[s.runtime]} error`, `${runtimeLabel[s.runtime]} ended the turn without a result.`);
       if (tooLong(shown.message)) {
         const shorter = Boolean(run.carriesHandoff) && !s.text && HandoffService.shrink(this.repo, s.chatId, s.runtime);
@@ -2097,6 +2181,7 @@ export class CliRuntimeService {
       this.endTurn(run, accepted ? 'error' : 'refused', shown.kind);
       return;
     }
+    this.settleActivity(run, after.phase === 'stopped' ? 'stopped' : 'complete', endedAt);
     s.phase = 'ready';
     const note =
       after.phase === 'stopped' && run.stopReason
@@ -2268,14 +2353,20 @@ export class CliRuntimeService {
     return out;
   }
 
-  /** The unfinished reply in this conversation, for its Side Chat. */
+  /** The unfinished reply in this conversation, for its Side Chat, Team cards and Milo mode. */
   live(chatId: string) {
     const run = this.liveRun(chatId);
     if (!run) return null;
     const s = run.state;
     const step = [...s.activity].reverse().find((a) => a.kind === 'command' || a.kind === 'file' || a.kind === 'tool');
     const waiting = run.pending.size ? 'It is waiting for the user to approve a step.' : run.questions.size ? 'It is waiting for the user to answer a question.' : null;
-    return { runtime: s.runtime as string, text: withoutMemory(s.text), doing: waiting || (step ? `Its latest step: ${(step.command || step.title).slice(0, 300)}${step.status ? ` [${step.status}]` : ''}` : null) };
+    const taskList = deriveTaskList([...(run.earlierActivity || []), ...s.activity], { live: true, startedAt: s.clock.startedAt });
+    return {
+      runtime: s.runtime as string,
+      text: withoutMemory(s.text),
+      doing: waiting || (step ? `Its latest step: ${(step.command || step.title).slice(0, 300)}${step.status ? ` [${step.status}]` : ''}` : null),
+      ...(taskList ? { tasks: taskList.steps, taskSource: taskList.source, taskStartedAt: taskList.startedAt } : {}),
+    };
   }
 
   /** Why this conversation cannot switch runtime right now, or null. */

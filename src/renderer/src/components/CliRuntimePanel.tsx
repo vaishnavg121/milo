@@ -715,7 +715,13 @@ export function CliRuntimePanel({
           <article className="message agent-message cli-live" aria-label={`${name} is working`}>
             <div className="note-avatar"><AgentLogo runtime={runtime} size={34} busy /></div>
             <div className="message-body">
-              <AgentSteps steps={state!.activity} current={(item) => item.command || item.title} render={(item) => <ActivityCard item={item} runtime={runtime} />} />
+              <AgentSteps
+                steps={state!.activity}
+                live
+                startedAt={state!.clock.startedAt}
+                current={(item) => item.command || item.title}
+                render={(item) => <ActivityCard item={item} runtime={runtime} />}
+              />
               {state!.text ? (
                 <Suspense fallback={<p className="cli-stream">{state!.text}</p>}>
                   <div className="cli-stream">

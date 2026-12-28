@@ -405,7 +405,8 @@ export class AutoService {
   private doing(kept: Working): AutoLive {
     const { refused: _refused, parent: _parent, guide: _guide, drop: _drop, read: _read, ...live } = kept;
     const root = this.folder(live.chatId);
-    const now = nowDoing(this.deps.cli.live(live.chatId)?.doing, root) || 'Thinking';
+    const cliLive = this.deps.cli.live(live.chatId);
+    const now = nowDoing(cliLive?.doing, root) || 'Thinking';
     if (now !== kept.doing) {
       if (kept.doing && kept.doing !== 'Thinking') kept.before = [kept.doing, ...kept.before].slice(0, 5);
       kept.doing = now;
@@ -414,7 +415,14 @@ export class AutoService {
       kept.read = Date.now();
       void changedSince(root, Date.parse(kept.startedAt), 60).then((files) => void (kept.files = files.map((f) => f.replaceAll('\\', '/')))).catch(() => {});
     }
-    return { ...live, role: live.role as AutoLive['role'], doing: kept.doing, before: kept.before, files: kept.files };
+    return {
+      ...live,
+      role: live.role as AutoLive['role'],
+      doing: kept.doing,
+      before: kept.before,
+      files: kept.files,
+      ...(cliLive?.tasks?.length ? { tasks: cliLive.tasks, taskSource: cliLive.taskSource, taskStartedAt: cliLive.taskStartedAt } : {}),
+    };
   }
   private folder(chatId: string) {
     const project = this.deps.projects.get(chatId);

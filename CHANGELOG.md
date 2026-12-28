@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.29
+
+- Live task list in Chat, Work and Milo mode across Codex, Claude Code (`TodoWrite` and `TaskCreate`/`TaskUpdate`), OpenCode (`todowrite`), and Cursor in Chat, on both desktop and phone.
+- Appears automatically when an agent reports 2+ tasks (or 2+ real actions with no plan, grouped in plain words such as "Reads 4 files"), updates in place, shows a count and elapsed time, and folds to one line when finished. Quick replies stay clean.
+- Stopped and failed replies stop spinning and mark the active task honestly instead of showing it as done. Task lists and elapsed times persist across restarts, chat switches and phone reconnects.
+- Side-by-side `@` agent cards each show their own task list. Milo mode nests the working agent's own tasks inside its active step without duplicating the project steps list.
+
 ## 0.11.0-stage-a.28
 
 - Milo mode on Windows keeps the status, conversation and message box together when a panel opens. Project actions appear once and agent guidance fits the field.
