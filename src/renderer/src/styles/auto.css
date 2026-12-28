@@ -217,7 +217,6 @@
   .agent-now ol, .agent-card:only-child > .agent-facts { display: none; }
 }
 .agent-card:not(:only-child) .work-tool-list { top: auto; bottom: calc(100% + 6px); left: 0; right: auto; }
-@media (max-width: 1000px) { .auto-logins article { grid-template-columns: minmax(0, 1fr); } }
 @keyframes auto-arrive { from { transform: translateY(10px) scale(0.98); } }
 @keyframes auto-next { from { transform: translateY(8px); opacity: 0; } }
 @keyframes auto-breathe { 0%, 100% { transform: scale(0.96); opacity: 0.25; } 50% { transform: scale(1.04); opacity: 0.9; } }
@@ -230,6 +229,7 @@
 .auto-login-values label { display: grid; gap: 2px; font-size: var(--text-sm); }
 .auto-login-values label span { font-family: var(--font-mono); }
 .auto-login-values > small { grid-column: 1 / -1; }
+@media (max-width: 1000px) { .auto-logins article { grid-template-columns: minmax(0, 1fr); } }
 
 .auto-usage { display: grid; gap: var(--space-2); font-size: var(--text-sm); }
 .auto-usage > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--space-3); }

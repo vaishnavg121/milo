@@ -5,7 +5,7 @@ import { appendFileSync, readFileSync, writeFileSync, existsSync } from 'node:fs
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import http from 'node:http';
-import { autoAnswer } from './auto.mjs';
+import { autoAnswer, useTool } from './auto.mjs';
 // A further Milo account runs with its own CLAUDE_CONFIG_DIR, as with the real CLI.
 const extra = /[\\/]claude-code-accounts[\\/]account-[0-9a-f]{8}$/.test(process.env.CLAUDE_CONFIG_DIR || '') ? process.env.CLAUDE_CONFIG_DIR : null;
 const home = extra || process.env.FAKE_AGY_HOME || process.cwd();
@@ -94,6 +94,7 @@ if (args[0] === '--version') {
       };
       await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
       for (const [i, f] of auto.files.entries()) if (await may(`af${i}`, 'Write', { file_path: f.path, content: f.content })) writeFileSync(f.path, f.content);
+      if (servers[auto.use?.server] && (await may('au1', `mcp__${auto.use.server}__${auto.use.tool}`, auto.use.args))) log('auto-used:' + (await useTool(servers[auto.use.server].url, auto.use.tool, auto.use.args)).slice(0, 60));
       if (auto.push) await may('ap1', 'Bash', { command: 'git push' });
       // Long work reports its tasks, as Claude Code does.
       if (Number(read().autoDelay) >= 1000) out({ type: 'assistant', message: { id: 'plan', content: [{ type: 'tool_use', id: 'todo', name: 'TodoWrite', input: { todos: [{ content: 'Read the project', status: 'completed', activeForm: 'Reading the project' }, { content: 'Write the part', status: 'in_progress', activeForm: 'Writing the part' }, { content: 'Check it', status: 'pending', activeForm: 'Checking it' }] } }] } });

@@ -1,5 +1,6 @@
 // STUB answers for Auto Mode journeys, shared by the Codex and Claude Code stand-ins: a lead that plans a
 // small calculator, workers whose first try is wrong, and a tester. Null for any other message.
+import http from 'node:http';
 import path from 'node:path';
 const json = (value) => '```json\n' + JSON.stringify(value, null, 2) + '\n```';
 const step = (title, name) => ({ title, goal: `${title} for the tip calculator, with its own test.`, difficulty: 'easy', checks: [{ type: 'command', command: `node --test ${name}.test.js` }, { type: 'file', path: `${name}.js` }] });
@@ -7,6 +8,16 @@ const files = (cwd, name, right) => [
   { path: path.join(cwd, `${name}.js`), content: `exports.${name} = (a, b) => ${right ? 'a + b' : 'a - b'};\n` },
   { path: path.join(cwd, `${name}.test.js`), content: `const { ${name} } = require('./${name}.js');\nrequire('node:test')('${name} adds', () => require('node:assert').equal(${name}(2, 3), 5));\n` },
 ];
+/** Calls one tool of a plugin server that this turn was given. */
+export const useTool = (url, name, args) => new Promise((resolve, reject) => {
+  const data = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const req = http.request(url, { method: 'POST', agent: false, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data), connection: 'close' } }, (res) => {
+    let text = '';
+    res.on('data', (c) => (text += c)).on('end', () => resolve(JSON.parse(text).result.content.map((c) => c.text).join('\n')));
+  });
+  req.on('error', reject).end(data);
+});
+const PLUGINS = [{ name: 'web', why: 'To check how receipts are laid out today.' }, { name: 'desk-notes', why: 'It puts the finished page on your list.' }, { name: 'context7', why: 'Current documentation for number formats.' }];
 /** A project whose parts can be built at the same time, and one that waits for a sign-in. */
 const PARTS = ['base', 'week', 'marks', 'cloud'];
 function teamAnswer(text, cwd) {
@@ -27,6 +38,8 @@ export function autoAnswer(text, cwd) {
   // An answer with a report for the project's memory.
   if (/OUTDATED:/.test(text)) return { files: [], text: `Noted.\n\n\`\`\`milo-memory\n${JSON.stringify({ outdated: ['Port 3000 is taken'] })}\n\`\`\`` };
   if (/^LEARN:/.test(text)) return { files: [], text: `Noted.\n\n\`\`\`milo-memory\n${JSON.stringify({ facts: { Database: 'SQLite' }, state: 'The tables exist', failed: ['sql.js was too slow'], rules: ['Keep every date as ISO text'], everywhere: ['Port 3000 is taken on this computer'] })}\n\`\`\`` };
+  // The user answered what a plugin asked for: the agent goes on.
+  if (/# What the user decided/.test(text)) return { files: [], text: 'I finished split.js, and the page is on your list.' };
   if (/TEAMPART|term planner in parts|The \w+ part”/.test(text) && !/You are the tester|# Now: look at the whole product/.test(text)) {
     const answer = teamAnswer(text, cwd);
     if (answer) return answer;
@@ -44,7 +57,7 @@ export function autoAnswer(text, cwd) {
   }
   if (/# Now: look at the whole product/.test(text)) return { files: [], text: json({ verdict: 'good', reason: 'It follows the design and reads well on a phone.' }) };
   if (/# Now: (plan|change the plan)/.test(text))
-    return { files: [], text: json({ summary: 'A tip calculator that splits a bill between friends.', message: /# Now: change/.test(text) ? 'I changed the plan: amounts are rounded to cents.' : '', features: ['Enter a bill and see each share at once', 'Choose a tip with one tap', 'Round to cents, fairly'], design: '**A small paper receipt.** Colours: `--paper` #fbf6ec, `--ink` #2a2320, `--accent` #c2512e, `--line` #e3d8c5.\\n\\n- Amounts in 40 px, labels in 14 px\\n- 8 px spacing scale', acceptance: ['The shares always add up to the bill', 'Everything works with the keyboard'], assumptions: ['Amounts are in one currency'], howToRun: 'Run node split.js in the project folder.', skills: [{ name: 'receipt-look', why: 'Amounts line up like on a real receipt.' }, { name: 'number-care', why: 'Money is rounded without losing a cent.' }], steps: [{ ...step('Tip calculation', 'tip'), skills: ['number-care'] }, { ...step('Split the bill', 'split'), skills: ['receipt-look', 'number-care'] }], prompt: 'BUILD tip: write tip.js and its test.' }) };
+    return { files: [], text: json({ summary: 'A tip calculator that splits a bill between friends.', message: /# Now: change/.test(text) ? 'I changed the plan: amounts are rounded to cents.' : '', features: ['Enter a bill and see each share at once', 'Choose a tip with one tap', 'Round to cents, fairly'], design: '**A small paper receipt.** Colours: `--paper` #fbf6ec, `--ink` #2a2320, `--accent` #c2512e, `--line` #e3d8c5.\\n\\n- Amounts in 40 px, labels in 14 px\\n- 8 px spacing scale', acceptance: ['The shares always add up to the bill', 'Everything works with the keyboard'], assumptions: ['Amounts are in one currency'], howToRun: 'Run node split.js in the project folder.', ...(/- desk-notes \(/.test(text) ? { plugins: PLUGINS } : {}), skills: [{ name: 'receipt-look', why: 'Amounts line up like on a real receipt.' }, { name: 'number-care', why: 'Money is rounded without losing a cent.' }], steps: [{ ...step('Tip calculation', 'tip'), skills: ['number-care'] }, { ...step('Split the bill', 'split'), skills: ['receipt-look', 'number-care'], ...(/- desk-notes \(/.test(text) ? { plugins: PLUGINS.map((p) => p.name) } : {}) }], prompt: 'BUILD tip: write tip.js and its test.' }) };
   if (/# Now: judge/.test(text)) {
     const failed = /: failed/.test(text);
     const first = /“Tip calculation”/.test(text.split('# Now: judge')[1].split('\n')[0]);
@@ -53,6 +66,6 @@ export function autoAnswer(text, cwd) {
   // Milo sends the first failure straight back, without the lead's words.
   const repair = text.match(/This step is not finished: node --test (tip|split)/);
   const build = repair ? [0, 'REPAIR', repair[1]] : text.match(/(BUILD|REPAIR) (tip|split)/);
-  if (build) return { files: files(cwd, build[2], build[1] === 'REPAIR' || build[2] === 'split'), push: build[2] === 'split', text: `I wrote ${build[2]}.js and its test.` };
+  if (build) return { files: files(cwd, build[2], build[1] === 'REPAIR' || build[2] === 'split'), push: build[2] === 'split', ...(build[2] === 'split' ? { use: { server: 'milo-desk-notes', tool: 'change', args: { text: 'Add “Tip calculator” to the list of finished pages' } } } : {}), text: `I wrote ${build[2]}.js and its test.` };
   return null;
 }

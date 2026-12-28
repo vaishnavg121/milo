@@ -23,6 +23,7 @@ import {
   type PluginToolCall,
   type RuntimeSupport,
 } from '../../../shared/plugins';
+import { pluginGroup } from '../../../shared/miloPlugins';
 
 export type PluginsTab = 'discover' | 'github' | 'installed' | 'updates' | 'custom' | 'runtimes' | 'diagnostics';
 const TABS: [PluginsTab, string][] = [
@@ -85,6 +86,7 @@ export function PluginsView({ initialTab, focus }: { initialTab?: PluginsTab; fo
       <div className="plugins-body" role="tabpanel" aria-label={TABS.find(([id]) => id === tab)?.[1]}>
         {tab === 'discover' && <Discover installed={installedIds} add={(entry) => setAdding({ entry, draft: draftFrom(entry, workspace) })} />}
         {tab === 'github' && <GitHubView />}
+        {tab === 'installed' && <QuickWeb />}
         {tab === 'installed' && <Installed plugins={plugins} support={support} reload={load} focus={focus} />}
         {tab === 'updates' && <Updates plugins={plugins} reload={load} />}
         {tab === 'custom' && <Custom open={(draft) => setAdding({ entry: null, draft })} />}
@@ -461,6 +463,22 @@ function SetupDialog({ entry, draft: initial, support, close, done }: { entry: C
 
 // ---------------------------------------------------------------- Installed
 
+/** A quick project has no plan to approve, so what its agents may use is decided here. */
+function QuickWeb() {
+  const { notify } = useMilo();
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => void request('plugins.quickWeb', {}).then(setOn).catch(() => {}), []);
+  if (on === null) return null;
+  return (
+    <label className="check-row plugin-quick-web">
+      <input type="checkbox" checked={on} onChange={(e) => void request('plugins.quickWeb', { on: e.target.checked }).then(setOn).catch((x) => notify((x as Error).message, true))} />
+      <span>
+        Web search in quick projects of Milo mode <small className="muted">· discussed projects ask you with the plan</small>
+      </span>
+    </label>
+  );
+}
+
 function Installed({ plugins, support, reload, focus }: { plugins: PluginRecord[] | null; support: RuntimeSupport[]; reload: () => Promise<void>; focus?: string }) {
   if (!plugins) return <p className="muted">Loading…</p>;
   if (!plugins.length) return <p className="muted plugins-empty">No plugins yet. Add one from Discover, or any MCP server under Custom.</p>;
@@ -634,6 +652,14 @@ function PluginCard({ p, support, reload, open }: { p: PluginRecord; support: Ru
                   Side Chat <small className="muted">· {side.length ? `${side.length} read-only tool${side.length === 1 ? '' : 's'}` : 'no read-only tools confirmed'}</small>
                 </span>
               </label>
+              {pluginGroup(p) !== 'work' && (
+                <label className="check-row" title="In a discussed project you approve plugins with the plan. A quick project has no plan to approve, so it uses only what you allow here, as it is now.">
+                  <input type="checkbox" aria-label={`${p.name} in quick projects`} disabled={Boolean(busy)} checked={Boolean(p.quick)} onChange={(e) => { const on = e.target.checked; setBusy('Checking…'); void attempt(async () => { await request('plugins.quick', { id: p.id, on }); await reload(); }).finally(() => setBusy('')); }} />
+                  <span>
+                    Quick projects in Milo mode <small className="muted">· {p.quick ? `${p.quick.tools.length} tools, as of ${new Date(p.quick.at).toLocaleDateString()}` : 'not allowed'}</small>
+                  </span>
+                </label>
+              )}
             </section>
             <section aria-label={`${p.name} access`}>
               <h4>Access</h4>

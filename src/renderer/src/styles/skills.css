@@ -40,3 +40,22 @@
 .skill-search { display: flex; gap: var(--space-2); }
 .skill-search input { flex: 1; min-width: 0; }
 .skill-answer { display: flex; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-4); }
+
+/* Plugins in a plan, and what waits for the user's word about them. */
+.plan-plugins small code, .plugin-asks p code { font-size: .95em; overflow-wrap: anywhere; }
+.plan-skills .plan-plugin-note { color: var(--text); }
+.plan-plugin-tools summary { cursor: pointer; font-size: var(--text-sm); color: var(--secondary); padding: var(--space-1) 0; }
+.plan-plugin-tools > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 320px; overflow: auto; }
+.plan-plugin-tools li { display: grid; gap: 2px; }
+.plan-plugin-tools label { display: flex; align-items: flex-start; gap: var(--space-2); }
+.plan-plugin-tools label > span { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+.plan-plugin-tools em { font-style: normal; font-size: var(--text-sm); color: var(--secondary); }
+.plan-plugin-tools li > small { margin-left: 24px; color: var(--muted); overflow-wrap: anywhere; }
+.plugin-quick-web { margin-bottom: var(--space-3); }
+.plugin-asks { max-height: 50vh; overflow: auto; }
+.plugin-asks article > div { min-width: 0; }
+.plugin-click-args { margin: var(--space-2) 0 0; display: grid; gap: var(--space-1); }
+.plugin-click-args > div { display: grid; grid-template-columns: minmax(70px, auto) minmax(0, 1fr); gap: var(--space-3); font-size: var(--text-sm); }
+.plugin-click-args dt { opacity: .75; overflow-wrap: anywhere; }
+.plugin-click-args dd { margin: 0; max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .plugin-click-args > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }

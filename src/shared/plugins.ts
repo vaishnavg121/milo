@@ -84,6 +84,10 @@ export type DiscoveredTool = {
   /** Annotations as the server declared them: hints only, never trusted for permissions. */
   annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
   inputs: string[];
+  /** Changes with everything an agent reads of this tool. */
+  print?: string;
+  /** Its own words try to steer agents. */
+  orders?: string;
 };
 export type PluginDiscovery = {
   at: string;
@@ -136,6 +140,8 @@ export type PluginRecord = {
   /** Tools you confirmed as read-only (Side Chat may use only these). */
   readOnlyTools: string[];
   enabled: boolean;
+  /** Allowed for Milo mode projects without a plan, exactly as it was then. */
+  quick?: import('./miloPlugins').QuickPlugin | null;
   version: string | null;
   discovery: PluginDiscovery | null;
   health: PluginHealth;
@@ -379,6 +385,10 @@ export interface PluginOperations {
   /** Conversation scope: which installed plugins this conversation uses (default: all enabled for its runtime). */
   'plugins.forChat': { input: { chatId: string; runtime?: PluginRuntime }; output: { runtime: PluginRuntime; plugins: { id: string; name: string; state: PluginState; on: boolean; available: boolean; reason: string; tools: number; trust: PluginTrust }[]; applies: string; scope: string } };
   'plugins.setForChat': { input: { chatId: string; pluginId: string; on: boolean }; output: boolean };
+  /** Allow it for quick Milo mode projects, which have no plan to approve; or take that back. */
+  'plugins.quick': { input: { id: string; on: boolean }; output: PluginRecord };
+  /** The same for the agents' own web search. Without `on` it only says how it is. */
+  'plugins.quickWeb': { input: { on?: boolean }; output: boolean };
   /** Facts for future orchestration (no credentials). */
   'plugins.capabilities': { input: undefined; output: PluginCapabilityRecord[] };
   /** The official MCP Registry, searched live (community listings, not reviewed by Milo). */

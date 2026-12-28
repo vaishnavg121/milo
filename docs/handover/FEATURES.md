@@ -284,6 +284,13 @@ own servers, OAuth, and import from the agents' own files (read-only). Secrets l
 the user confirmed as reading only. Details: [PLUGIN_AND_MCP_ARCHITECTURE.md](../architecture/PLUGIN_AND_MCP_ARCHITECTURE.md). Files: `plugin*.ts`,
 `views/Plugins.tsx`.
 
+**In Milo mode** (a.33) the plan names plugins and web search for its steps; the user switches them, ticks their tools and approves them with the plan. Reading and
+working inside the project then run without asking. Each change outside the project waits for "Allow once" while other steps go on. Codex, Claude Code and the free models
+(OpenCode) all use them through Milo's gate, which refuses what was not approved, what changed, and answers that give orders. Quick uses only what is allowed for it on the
+Plugins page. Details: [AUTO_MODE.md](../architecture/AUTO_MODE.md). Files: `autoPlugins.ts`, `pluginGate.ts`, `miloPlugins.ts`, `MiloPlugins.tsx`. *Tested for real:* Context7,
+DeepWiki and Microsoft Learn through the gate, and the real programs of the three agents with a stand-in AI service. *Untested:* Playwright and Chrome DevTools, any plugin with an account,
+real models choosing plugins, Codex's real web search.
+
 ## 18. Running in the background
 
 Closing the window hides it; agents go on (`background.ts`). The icon by the clock shows who works or waits, opens conversations, looks for updates and quits

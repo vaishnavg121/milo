@@ -125,6 +125,8 @@ test('only saved signed-in choices and plan guides are offered on the phone', as
   await assert.rejects(phone.answer('auto.account', choice), /Sign in/);
   await assert.rejects(phone.answer('auto.account', { ...choice, route: 'api-key' }), /Invalid input/);
   await assert.rejects(phone.answer('auto.skill', { chatId: CHAT, id: 'layout', scripts: true }), /scripts/);
+  await assert.rejects(phone.answer('auto.plugin', { chatId: CHAT, id: 'playwright', add: true }), /on your computer/);
+  await assert.rejects(phone.answer('plugins.install', { draft: {} }), Error);
   await assert.rejects(phone.answer('auto.account', { ...choice, token: 'example' }), /Invalid input/);
   await assert.rejects(phone.answer('skills.text', { chatId: CHAT, id: 'layout' }), /plan/);
   await assert.rejects(phone.answer('auto.login', { chatId: CHAT, loginId: CHAT, action: 'open' }), /on your computer/);

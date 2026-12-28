@@ -49,6 +49,9 @@ export function codexPolicies(mode: CodexMode, cwd: string) {
   return { thread, turn };
 }
 
+/** Codex's own web search in one conversation. Left out: as Codex does it by itself. */
+type WebSearch = 'live' | 'cached' | 'disabled';
+
 /** Codex homes that Milo owns (an API key or an added account) start without the person's own Codex settings. */
 const ownHome = (route: RouteCredential['route']) => route !== 'subscription';
 
@@ -203,25 +206,25 @@ export class CodexAppServer {
     return String(result?.status || 'unknown');
   }
 
-  async startThread(root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}) {
+  async startThread(root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}, search?: WebSearch) {
     const { thread } = codexPolicies(mode, root);
-    const result: any = await this.peer().request('thread/start', { ...thread, model, config: this.threadConfig(plugins) }, 60000);
+    const result: any = await this.peer().request('thread/start', { ...thread, model, config: this.threadConfig(plugins, search) }, 60000);
     const id = String(result.thread.id);
     this.threads.set(id, { root, events, files: new Map() });
     return id;
   }
 
-  async resumeThread(id: string, root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}) {
+  async resumeThread(id: string, root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}, search?: WebSearch) {
     const { thread } = codexPolicies(mode, root);
-    await this.peer().request('thread/resume', { ...thread, threadId: id, model, excludeTurns: true, config: this.threadConfig(plugins) }, 60000);
+    await this.peer().request('thread/resume', { ...thread, threadId: id, model, excludeTurns: true, config: this.threadConfig(plugins, search) }, 60000);
     this.threads.set(id, { root, events, files: new Map() });
     return id;
   }
 
   /** Your own Codex MCP servers stay off; Milo's plugin servers for this conversation are added. */
-  private threadConfig(plugins: Record<string, unknown> = {}) {
+  private threadConfig(plugins: Record<string, unknown> = {}, search?: WebSearch) {
     if (!this.isolation) throw Error('Codex tool isolation is not ready.');
-    return { mcp_servers: { ...this.isolation.mcp_servers, ...plugins } };
+    return { mcp_servers: { ...this.isolation.mcp_servers, ...plugins }, ...(search ? { web_search: search } : {}) };
   }
 
   /** True when this app-server already has the thread open (no resume needed). */

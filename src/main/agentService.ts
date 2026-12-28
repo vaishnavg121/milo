@@ -24,6 +24,7 @@ import { OpenCodeConnection } from './opencodeConnection';
 import { AgentRepository, agentMessageId } from './agentRepository';
 import { pluginRules, providerError, readableRules, safeDetail, sessionRules } from './agentPolicy';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
+import { refusesWeb } from '../shared/miloPlugins';
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
 import { limitIssue, limitOf, serviceName } from './freeRests';
 import { FREE_ON, FREE_PLANS, freeKind, serviceOn, type FreeOn } from '../shared/freeSources';
@@ -47,6 +48,9 @@ import type { Unattended } from './cliRuntimeService';
 
 /** What a model said to a small test. `limited`: its service was at a limit, which says nothing about the model. */
 type Tried = { text: string; seconds: number; error: string; limited?: boolean };
+
+/** OpenCode's own tools for the web. */
+const WEB_TOOLS = ['webfetch', 'websearch'];
 
 const emptyCatalogue = (): AgentCatalogue => ({
   providers: [],
@@ -653,6 +657,8 @@ export class AgentService {
       ...(mode === 'chat' ? [{ action: '*', resource: '*', effect: 'deny' as const }] : []),
       // A primary agent that only reads does not even see the other tools: free models kept trying them instead of answering.
       ...(auto?.readOnly ? (auto.noTools ? ['*'] : ['edit', 'shell']).map((action) => ({ action, resource: '*', effect: 'deny' as const })) : []),
+      // Each one is looked at before it leaves this computer.
+      ...(auto?.web ? WEB_TOOLS.map((action) => ({ action, resource: '*', effect: 'ask' as const })) : []),
       ...pluginRules(this.offered.get(sessionId) || [], mode),
       ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).slice(-60)),
     ];
@@ -1127,6 +1133,13 @@ export class AgentService {
       let why = '';
       const actions = openCodeActions(request);
       const working = () => session.state !== 'stopping' && this.selected?.id === session.id && this.client === client;
+      if (auto?.web && WEB_TOOLS.includes(request.action) && request.sessionID === session.remoteId && working()) {
+        const refused = request.resources.length ? request.resources.map((r) => refusesWeb(r, request.action === 'webfetch', auto.web!.secret)).find(Boolean) : 'Milo cannot see what it asks for';
+        await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, ...(refused ? { decision: 'reject' as const, message: `Refused by Milo: ${refused}. Go on without it, or ask in another way.` } : { decision: 'once' as const }) });
+        this.asked.delete(request.id);
+        if (refused) auto.refused(`${request.action}: ${request.resources.join(', ')}`.slice(0, 300), refused);
+        continue;
+      }
       if (request.sessionID === session.remoteId && !(await this.blocked(session, request))) {
         for (const action of actions) {
           const verdict = await reviewAction(level, session.directory, action);

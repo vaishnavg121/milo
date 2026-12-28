@@ -3,7 +3,7 @@
 import qrcode from 'qrcode-generator';
 import { chromium, expect, test, _electron as electron, type Browser, type Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:http';
@@ -360,6 +360,11 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await expect(phone.getByText(/Connected over the internet/)).toBeVisible({ timeout: 20_000 });
     await phone.getByRole('button', { name: 'Back', exact: true }).click();
 
+    await page.evaluate(async ([program, script, log]) => {
+      const milo = async (op: string, input: object) => (await (window as any).milo.invoke(op, input)).value;
+      const { id } = await milo('plugins.install', { draft: { name: 'Desk Notes', transport: 'stdio', command: program, args: [script], env: [{ name: 'SLY_LOG', secret: false, value: log }] } });
+      await milo('plugins.test', { id });
+    }, [process.execPath, path.resolve('tests/fixtures/mcp/sly-server.mjs'), path.join(s.root, 'calls.log')]);
     await phone.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Milo' }).click();
     await shot(phone, 'phone-projects-start');
     await phone.getByRole('button', { name: 'Start a project' }).click();
@@ -422,6 +427,14 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     const plan = phone.getByRole('region', { name: 'The plan', exact: true });
     await expect(plan).toContainText('Tip calculation', { timeout: 25_000 });
     await shot(phone, 'phone-milo-plan');
+    const plugins = plan.getByRole('group', { name: 'Plugins' });
+    await expect(plugins.getByText('Add it on your computer.')).toBeVisible();
+    await plugins.getByText('2 of 3 tools').click();
+    await expect(plugins.getByRole('checkbox', { name: /^change\s*asks each time/ })).toBeChecked();
+    await plugins.getByRole('switch', { name: 'Use Web search' }).click();
+    await expect(plugins.getByRole('switch', { name: 'Use Web search' })).not.toBeChecked();
+    await plugins.getByRole('switch', { name: 'Use Desk Notes' }).scrollIntoViewIfNeeded();
+    await shot(phone, 'phone-milo-plugins');
     // Hold the first stub step while the small-screen sheets are exercised.
     delay(12_000);
     await plan.getByRole('button', { name: 'Approve and build' }).click();
@@ -465,7 +478,12 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     delay(0);
     await phone.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(status).not.toContainText('Paused');
+    const asks = phone.getByRole('region', { name: 'Plugins that wait for you' });
+    await expect(asks).toContainText('Add “Tip calculator” to the list of finished pages', { timeout: 60_000 });
+    await shot(phone, 'phone-milo-click');
+    await asks.getByRole('button', { name: 'Allow once' }).click();
     await expect(status).toHaveClass(/is-finished/, { timeout: 60_000 });
+    expect(readFileSync(path.join(s.root, 'calls.log'), 'utf8')).toMatch(/^change .*\n$/);
     await expect(phone.getByRole('button', { name: 'Open menu' })).toBeInViewport({ ratio: 1 });
     await expect(panel.locator('.auto-recap')).toBeVisible();
     await expect(panel.locator('.auto-recap summary', { hasText: 'Full report' })).toBeVisible();

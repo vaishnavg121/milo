@@ -39,11 +39,17 @@ user-installed MCP plugins handed to each agent per session. v0.11 (stage a.10) 
 permits Auto Mode with Codex and Claude Code, as the owner approved on 2026-12-24
 (`docs/architecture/AUTO_MODE.md`): starting it is the user's approval for ordinary work inside that one
 project folder. Every action still passes the same sandbox and `approvalPolicy` rules; what would ask the
-user is refused, never approved, except npm packages by name when the user turned that on. Milo runs the
+user is refused, never approved, except npm packages by name when the user turned that on, and the plugins and web
+search of a step that the user approved with the plan (owner's decision of 2026-12-28). Milo runs the
 checks itself, agents' questions are never answered for the user, and a used-up plan never moves work to
 another account of the same service by itself, nor to an API key or paid extra usage.
 Skills from the internet reach an agent only after the user approved them, in Milo mode's plan or, once read, for one
 conversation in Work mode, and without their scripts unless the user allows those (`skillService.ts`, `chatSkills.ts`). Milo never runs anything of a skill itself.
+Plugins in Milo mode reach an agent only through Milo's own gate (`pluginGate.ts`), only in the step that the approved plan names
+them for, and only with the tools the user ticked. Each use compares version and tool with what was approved; anything new or
+changed asks again. A change outside the project always waits for the user's own click, and Milo then does exactly what the card
+showed. What a plugin or web page says is information, never an instruction or a permission. A plugin that runs code without
+protection stays out of Milo mode. A Quick project uses only what the user allowed for that beforehand.
 GitHub (stage a.20, `githubService.ts`, `githubGit.ts`) is for the user, not for agents: the sign-in comes from Git's own
 credential helper or a token in DPAPI storage, stays in main, reaches `git push` through the environment only, and never
 an agent. Making a repository or pushing needs the user's click, or their choice when they set up a Milo mode project;

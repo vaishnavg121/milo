@@ -313,7 +313,8 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, panelOpen, c
           )}
         </aside>
       )}
-      {size && !talking && <div key={line} className={`milo-line${flip ? ' is-left' : ''}`} style={flip ? { right: Math.min(size.w - mouth, size.w - 296), ...above } : { left: mouth - 24, ...above }}>{line}{why && <small>{why}</small>}{run.status === 'finished' && !scene && ready}</div>}
+      {/* The panel beside it says the same, and the line would cover the buttons above Milo. */}
+      {size && !talking && !(panelOpen && run.status === 'finished') && <div key={line} className={`milo-line${flip ? ' is-left' : ''}`} style={flip ? { right: Math.min(size.w - mouth, size.w - 296), ...above } : { left: mouth - 24, ...above }}>{line}{why && <small>{why}</small>}{run.status === 'finished' && !scene && ready}</div>}
       {children}
       <div ref={milo} className="milo-walker"><Milo size={art} move={move} look={look} /></div>
     </section>

@@ -16,7 +16,7 @@ requests and the lessons.
 | 2026-12-25 | a.12: Discuss first, model scores, budget, parallel agents, free models, project memory. |
 | 2026-12-26 | a.13 to a.19: the redesign, files, skills, voice typing, summary, the moonlit look. a.19 published. |
 | 2026-12-27 | a.20: setup order, GitHub, memory about the user, Milo mode without Jev. a.21: notebook, widgets, skills in Work, local models, background running, new agent versions. a.22: phone app. a.23: Milo updates itself. a.24: layout pass, phone finds the computer again. a.25: agents with @ side by side, memory fixes from a review, this handover. a.26: phone app with a sidebar, files and settings, usable without the computer. a.27: choose who picks the agents, Jev or Milo. |
-| 2026-12-28 | a.28: Milo mode on a laptop, phone navigation, staged model selection, home widgets, Milo project controls, relay setup and reconnecting. Published `v0.11.0-stage-a.28` and `phone-v0.1.55` (signed via the main-only `phone-release` environment). a.29: live task list across Chat, Work, Milo mode, side-by-side `@` agents, desktop and phone. Published `v0.11.0-stage-a.29` and `phone-v0.1.59`. a.30: a check of a.29 found five faults in the task list, OpenCode's being the largest; all fixed. Published `v0.11.0-stage-a.30` and `phone-v0.1.65`. a.31: free models that do not stop at a limit, and two choices for each project. Published `v0.11.0-stage-a.31` and `phone-v0.1.69`. a.32: free models in Chat and at a limit in Work, and the first real runs with free models only. |
+| 2026-12-28 | a.28: Milo mode on a laptop, phone navigation, staged model selection, home widgets, Milo project controls, relay setup and reconnecting. Published `v0.11.0-stage-a.28` and `phone-v0.1.55` (signed via the main-only `phone-release` environment). a.29: live task list across Chat, Work, Milo mode, side-by-side `@` agents, desktop and phone. Published `v0.11.0-stage-a.29` and `phone-v0.1.59`. a.30: a check of a.29 found five faults in the task list, OpenCode's being the largest; all fixed. Published `v0.11.0-stage-a.30` and `phone-v0.1.65`. a.31: free models that do not stop at a limit, and two choices for each project. Published `v0.11.0-stage-a.31` and `phone-v0.1.69`. a.32: free models in Chat and at a limit in Work, and the first real runs with free models only. Published `v0.11.0-stage-a.32` and `phone-v0.1.72`. a.33: plugins and web search in Milo mode, approved with the plan. |
 
 ## Pull requests
 
@@ -51,6 +51,7 @@ requests and the lessons.
 | 42 | a.31: coding that does not stop at a limit | merged |
 | 43 | Update handover for published a.31 and `phone-v0.1.69` | merged |
 | 44 | a.32: free models everywhere, and what the real runs with free models taught | merged |
+| 45 | a.33: plugins in Milo mode | merged |
 
 Voice typing's branch was once force-pushed with the owner's yes. Never bring back `e55a4b0` or `9d225b1`.
 
@@ -60,6 +61,8 @@ Voice typing's branch was once force-pushed with the owner's yes. Never bring ba
   a model that repeated itself was given up without a word; a used-up limit locked a model for good; a leader kept calling tools it may not use, or looked into an empty folder again and again;
   and a finished plan was lost, because Milo read the messages just before the answer was stored and the "is it still working" just after (`reconcile`). OpenCode stores a text only when it is complete, so such an answer looked empty.
   Later runs got their plan, after a broken half was no longer put in front of the whole answer (`answerOf`) and a forgotten bracket was mended (`mendJson`).
+  The sixth run finished after 62 minutes, and Milo called the project ready. The test's own look from outside failed: `split.js` exported nothing and held its own tests, and the leader's check
+  (`node --test split.js`) could not see that. Now checks have to use the finished file from outside, with the names from the project statement (`CHECKS`). Not tried again with real models yet.
   A free leader thinks for four to eight minutes before it writes. Only NVIDIA and Google were connected and both may learn from what they see, so a private project had no free model at all.
 - **A live test that runs under `node --test` must delete `NODE_TEST_CONTEXT`**, or the agents' own `node --test` skips every test and looks as if it passed.
 

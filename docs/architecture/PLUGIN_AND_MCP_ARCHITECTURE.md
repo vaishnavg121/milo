@@ -52,6 +52,8 @@ Server names given to agents are `milo-<id>`, so tool calls (`mcp__milo-<id>__<t
 - **OAuth.** The service’s own sign-in page opens in the system browser; the result returns to a one-time `127.0.0.1` loopback address; the SDK performs discovery (protected-resource and authorization-server metadata), issuer checks, client registration and PKCE (S256); Milo checks `state`. Tokens are kept with DPAPI and passed to agents only as the per-turn `Authorization` header; a token that expires within a minute is renewed through a short connection first; Sign out deletes them.
 - Milo-run agents keep their existing restrictions (no `danger-full-access`, no `bypassPermissions`, no `--dangerously-*`, Cursor `--approve-mcps` stays forbidden).
 
+- **Milo mode** (a.33) hands out no server itself, only Milo's own gate, with the tools approved in the plan. See [AUTO_MODE.md](AUTO_MODE.md), "Plugins and web search". A plugin does not have to be allowed for an agent on the Plugins page for that.
+
 ## 6. Catalog verification (2026-11-28)
 
 - Live MCP connection and tool list with the SDK: Microsoft Learn, Cloudflare Docs, Context7, DeepWiki, Exa.
