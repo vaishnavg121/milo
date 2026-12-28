@@ -192,7 +192,7 @@ test('models are tried once on the tiny task, the costliest never, and the free 
     assert.equal(asked.length, 3);
   } finally {
     await f.close();
-    await rm(tryouts, { recursive: true, force: true });
+    await rm(tryouts, { recursive: true, force: true, maxRetries: 10 });
   }
 });
 
@@ -225,7 +225,7 @@ test('in Discuss first nobody but the primary agent works before the yes to the 
     assert.ok(roles.includes('tryout') && roles.indexOf('tryout') < roles.indexOf('worker'), 'the small tests come before the first step');
   } finally {
     await f.close();
-    await rm(tryouts, { recursive: true, force: true });
+    await rm(tryouts, { recursive: true, force: true, maxRetries: 10 });
   }
 });
 
@@ -261,7 +261,7 @@ test('work starts when two good free models are known; the others are tested bes
     assert.match(f.run().log.map((l) => l.text).join('\n'), /slow got 15 of 100 points \(no file was written\. Tools that failed: write: Permission denied\)/);
   } finally {
     await f.close();
-    await rm(tryouts, { recursive: true, force: true });
+    await rm(tryouts, { recursive: true, force: true, maxRetries: 10 });
   }
 });
 
@@ -372,6 +372,6 @@ test('a small test that ended by itself is done once more, alone; one bad step s
     assert.ok(!scores.due('codex', 'gpt-6.2-sol', later), 'but only once');
   } finally {
     await f.close();
-    await rm(tryouts, { recursive: true, force: true });
+    await rm(tryouts, { recursive: true, force: true, maxRetries: 10 });
   }
 });

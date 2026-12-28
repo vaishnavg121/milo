@@ -17,6 +17,8 @@ import { localModels } from './localModels';
 import { OpenCodeConnection } from './opencodeConnection';
 import { ProjectIntelService } from './projectIntelService';
 import { WorkspaceService } from './workspace';
+import { FreeRests, limitIssue, limitOf } from './freeRests';
+import { isListed, privacyOf } from '../shared/workModels';
 
 /** A turn in which nothing happens for this long is over: OpenCode repeats a refused request for ever. */
 const QUIET_MS = 6 * 60_000;
@@ -52,6 +54,10 @@ const MOST_LOCAL = 2;
 const MOST_PROGRAMS = 3;
 const MOST_ASKED = 40;
 const MOST_MODELS = 24;
+/** When every model was silent, they are asked again this much later. */
+const SILENCE_MS = 10 * 60_000;
+/** A service that refuses the same request so often because of its limit per minute gets a rest. */
+const REFUSALS = 3;
 /** So many models are asked for a sign of life at once: more run into the limits of a free service. */
 const AT_ONCE = 8;
 /** The tiny task takes a quick model half a minute. */
@@ -59,7 +65,15 @@ const TRYOUT_MS = 4 * 60_000;
 /** Models that look at pictures or judge texts, and do no work. */
 const NO_AGENT = /\b(safety|guard|embed(ding)?|rerank|reward|ocr|tts|asr|translate)\b/i;
 
-type Tried = { model: string; name: string; folder: string; text: string; seconds: number; error: string };
+type Tried = { model: string; name: string; folder: string; text: string; seconds: number; error: string; /** Its service was at its limit: that says nothing about the model. */ limited?: boolean };
+/** Whether a project may use this model (“service/model”) now. */
+export type Allow = (model: string, local: boolean) => boolean;
+/** No free model can work now. `until`: when it is worth asking again; null when only the user can change it. */
+export class NoFree extends Error {
+  constructor(message: string, readonly until: string | null) {
+    super(message);
+  }
+}
 type Slot = { folder: string; workspaceId: string; agent: AgentService; running: { chatId: string; stopped: string } | null; /** Listing its models. */ used: number };
 type Cli = Pick<CliRuntimeService, 'status' | 'models' | 'namedAccounts' | 'sendAndWait' | 'stop' | 'live'>;
 /** What Auto Mode and several agents in a chat need from any agent. Codex, Claude Code and Cursor answer through CliRuntimeService. */
@@ -67,7 +81,7 @@ export type AutoAgents = {
   namedAccounts: (runtime: TeamRuntime) => { route: CliRoute; name: string }[];
   status: (runtime: TeamRuntime, refresh: boolean, route: CliRoute) => Promise<Pick<Awaited<ReturnType<Cli['status']>>, 'rateLimits'> & { account: { signedIn: boolean; expired?: boolean }; gate: { executionEnabled: boolean; reason: string; workEnabled: boolean; workReason: string } }>;
   /** `chatId` is the Auto conversation: OpenCode lists models for its project folder. */
-  models: (runtime: TeamRuntime, route: CliRoute, chatId: string) => Promise<CliModel[]>;
+  models: (runtime: TeamRuntime, route: CliRoute, chatId: string, allow?: Allow) => Promise<CliModel[]>;
   sendAndWait: (runtime: TeamRuntime, chatId: string, text: string) => Promise<TurnResult>;
   stop: (chatId: string, reason: string) => Promise<unknown>;
   live: (chatId: string) => { doing: string | null; text?: string; tasks?: import('../shared/agentEvents').PlanStep[]; taskSource?: 'plan' | 'actions'; taskStartedAt?: number | null } | null;
@@ -84,7 +98,7 @@ const id = (m: { providerId: string; id: string }) => `${m.providerId}/${m.id}`;
  * list, or because they run on this computer, or because the user said that the service's key is on its free plan.
  * OpenCode also lists free models of its own service to everyone: they count only once the user connected it.
  */
-export function freeModels(models: AgentModel[], plans: string[] = []): AgentModel[] {
+export function freeModels(models: AgentModel[], plans: string[] = [], allow: Allow = () => true): AgentModel[] {
   // The copy that Milo set up to read more stands for its original.
   const copied = new Set(models.flatMap((m) => (m.local && roomOf(m.id)) || []));
   const free = (m: AgentModel) => freeKind(m, plans) && !(m.local && copied.has(m.id));
@@ -98,9 +112,12 @@ export function freeModels(models: AgentModel[], plans: string[] = []): AgentMod
     left.set(m.providerId, n - 1);
     return n > 0;
   };
-  const rank = (m: AgentModel) => (m.favorite ? 4 : 0) + (m.recentAt ? 2 : 0) + (m.readiness === 'VERIFIED' ? 2 : 0) + Math.min(1, (m.contextLimit || 0) / 1_000_000);
+  // A model whose limit was used up is still there: Milo knows itself when its service can go on.
+  const there = (m: AgentModel) => ['CONFIGURED', 'VERIFIED'].includes(m.readiness) || (m.readiness === 'UNAVAILABLE' && m.verification?.kind === 'quota');
+  const rank = (m: AgentModel) => (isListed(id(m)) ? 10 : 0) + (m.favorite ? 4 : 0) + (m.recentAt ? 2 : 0) + (m.readiness === 'VERIFIED' ? 2 : 0) + Math.min(1, (m.contextLimit || 0) / 1_000_000);
   return models
-    .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && free(m) && ['CONFIGURED', 'VERIFIED'].includes(m.readiness) && m.capabilities.tools === true && !NO_AGENT.test(`${m.id} ${m.name}`.replace(/[-_/]/g, ' ')) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
+    .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && free(m) && there(m) && m.capabilities.tools === true && !NO_AGENT.test(`${m.id} ${m.name}`.replace(/[-_/]/g, ' ')) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
+    .filter((m) => allow(id(m), Boolean(m.local)))
     .sort((a, b) => rank(b) - rank(a))
     .filter(room)
     .slice(0, MOST_ASKED);
@@ -117,6 +134,7 @@ export class AutoOpenCode {
   private asked = new Map<string, { at: number; answers: boolean; context?: number | null }>();
   /** One graphics card: models on this computer take turns. */
   private localBusy = false;
+  private rests: FreeRests;
 
   constructor(
     private repo: Repository,
@@ -129,10 +147,18 @@ export class AutoOpenCode {
       leases?: ExecutionLeases;
       local?: () => Promise<LocalState[]>;
     },
-  ) {}
+  ) {
+    this.rests = new FreeRests(repo);
+  }
 
-  private free(models: AgentModel[]) {
-    return freeModels(models, this.repo.setting<string[]>(FREE_PLANS, []));
+  private free(models: AgentModel[], allow?: Allow) {
+    return freeModels(models, this.repo.setting<string[]>(FREE_PLANS, []), allow);
+  }
+  /** The service of this model refused. Returns whether that was because of a limit. */
+  private refused(model: string, message: string) {
+    const limit = limitOf(message, Date.now(), model.split('/')[0]);
+    if (limit) this.rests.rest(model, limitIssue(message, limit));
+    return Boolean(limit);
   }
   /** The user changed what counts as free. */
   forget() {
@@ -195,34 +221,39 @@ export class AutoOpenCode {
   }
 
   /** What the models are does not depend on the folder: one list serves every copy of a project for a while. */
-  private listed: { at: number; free: AgentModel[]; providers: Map<string, string> } | null = null;
+  private listed: { at: number; models: AgentModel[]; providers: Map<string, string> } | null = null;
   private listing: Promise<unknown> = Promise.resolve();
-  models(chatId: string): Promise<CliModel[]> {
+  models(chatId: string, allow?: Allow): Promise<CliModel[]> {
     // Several steps may ask at the same moment: the second one finds the answer of the first.
-    const mine = this.listing.then(() => this.list(chatId), () => this.list(chatId));
+    const mine = this.listing.then(() => this.list(chatId, allow), () => this.list(chatId, allow));
     this.listing = mine.catch(() => {});
     return mine;
   }
-  private async list(chatId: string): Promise<CliModel[]> {
+  private async list(chatId: string, allow?: Allow): Promise<CliModel[]> {
     const key = id;
-    const fresh = (m: AgentModel) => Date.now() - (this.asked.get(key(m))?.at ?? 0) < ANSWER_VALID_MS;
-    if (!this.listed?.free.length || Date.now() - this.listed.at > ANSWER_VALID_MS || !this.listed.free.every(fresh)) {
+    const fresh = (m: AgentModel) => Date.now() - (this.asked.get(key(m))?.at ?? 0) < ANSWER_VALID_MS || (!m.local && Boolean(this.rests.until(key(m))));
+    // Which models may be used differs between projects; what each one answered counts for all of them.
+    let free = this.listed && Date.now() - this.listed.at < ANSWER_VALID_MS ? this.free(this.listed.models, allow) : [];
+    if (!free.length || !free.every(fresh)) {
       const slot = this.slot(chatId);
       slot.used++;
       try {
         const agent = await this.connect(slot);
         let { catalogue } = agent.snapshot(slot.workspaceId);
-        let free = this.free(catalogue.models);
-        for (let tries = 0; !free.length && tries < 4; tries++) {
+        // Without a filter: only a list that is still empty is worth waiting for.
+        for (let tries = 0; !this.free(catalogue.models).length && tries < 4; tries++) {
           await new Promise((r) => setTimeout(r, 1000));
           ({ catalogue } = await agent.connect(slot.workspaceId));
-          free = this.free(catalogue.models);
         }
+        free = this.free(catalogue.models, allow);
         const unknown = free.filter((m) => !fresh(m) && !m.local);
         for (let i = 0; i < unknown.length; i += AT_ONCE) {
-          const some = unknown.slice(i, i + AT_ONCE);
-          const quick = await agent.answering(slot.workspaceId, some, ANSWER_MS);
-          for (const m of some) this.asked.set(key(m), { at: Date.now(), answers: quick.has(key(m)) });
+          // Another model of the same service may just have heard that its limit is used up.
+          const some = unknown.slice(i, i + AT_ONCE).filter((m) => !allow || allow(key(m), false));
+          const limited = new Set<string>();
+          const quick = await agent.answering(slot.workspaceId, some, ANSWER_MS, (model, message) => void (this.refused(model, message) && limited.add(model)));
+          // One at its limit has said nothing about itself: it is asked again when its service goes on.
+          for (const m of some) this.asked.set(key(m), { at: limited.has(key(m)) ? 0 : Date.now(), answers: quick.has(key(m)) });
         }
         for (const m of free.filter((m) => m.local && !fresh(m))) {
           const done = await this.turn(() => false);
@@ -234,16 +265,23 @@ export class AutoOpenCode {
             done();
           }
         }
-        this.listed = { at: Date.now(), free, providers: new Map(catalogue.providers.map((p) => [p.id, p.name])) };
+        this.listed = { at: Date.now(), models: catalogue.models, providers: new Map(catalogue.providers.map((p) => [p.id, p.name])) };
       } finally {
         slot.used--;
       }
     }
-    if (!this.listed.free.length) throw Error('No free model with tools is connected. Settings > AI & Agents > Free models shows where to get some.');
-    const { providers } = this.listed;
-    const free = this.listed.free.filter((m) => this.asked.get(key(m))!.answers).slice(0, MOST_MODELS);
-    const small = this.listed.free.find((m) => m.local && (this.asked.get(key(m))!.context ?? LEAST_CONTEXT) < LEAST_CONTEXT);
-    if (!free.length) throw Error(small ? `${small.name} on this computer reads too little at once for an agent. Settings > AI & Agents > Free models shows what to change.` : 'None of the connected free models answered just now.');
+    if (!this.free(this.listed!.models).length) throw new NoFree('No free model with tools is connected. Settings > AI & Agents > Free models shows where to get some.', null);
+    const { providers } = this.listed!;
+    const offered = free;
+    free = offered.filter((m) => this.asked.get(key(m))?.answers && (!allow || allow(key(m), Boolean(m.local)))).slice(0, MOST_MODELS);
+    const small = offered.find((m) => m.local && (this.asked.get(key(m))!.context ?? LEAST_CONTEXT) < LEAST_CONTEXT);
+    if (!free.length) {
+      if (small) throw new NoFree(`${small.name} on this computer reads too little at once for an agent. Settings > AI & Agents > Free models shows what to change.`, null);
+      // Nothing was asked: this project may use none of them now, and it knows why.
+      if (!offered.length) return [];
+      for (const m of offered) this.asked.delete(key(m));
+      throw new NoFree('None of the connected free models answered just now.', new Date(Date.now() + SILENCE_MS).toISOString());
+    }
     return free.map((m) => ({
       id: `${m.providerId}/${m.id}`,
       name: m.name,
@@ -253,6 +291,7 @@ export class AutoOpenCode {
       verified: m.readiness === 'VERIFIED',
       images: false,
       contextWindow: this.asked.get(key(m))!.context ?? m.contextLimit,
+      privacy: privacyOf(key(m), Boolean(m.local)),
     })) as CliModel[];
   }
 
@@ -260,7 +299,7 @@ export class AutoOpenCode {
    * The tiny task for every free model that `due` names, each in a folder of its own under `base`. It uses a second
    * OpenCode program that ends with the test, so a project can go on meanwhile.
    */
-  async tryout(base: string, text: string, due: (model: string) => boolean, stop?: AbortSignal, each?: (done: Tried) => void, remind?: (folder: string) => Promise<string>): Promise<Tried[]> {
+  async tryout(base: string, text: string, due: (model: string) => boolean, stop?: AbortSignal, each?: (done: Tried) => void, remind?: (folder: string) => Promise<string>, more: { allow?: Allow; /** Fills the folder before the test. */ prepare?: (folder: string) => Promise<void>; /** The test is longer than the tiny one. */ times?: number } = {}): Promise<Tried[]> {
     const id = `auto-tryout-${createHash('sha256').update(base).digest('hex').slice(0, 16)}`;
     const state = { recent: [{ id, path: base, name: 'Model test', openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
     const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
@@ -272,24 +311,26 @@ export class AutoOpenCode {
         await new Promise((r) => setTimeout(r, 800));
         free = this.free((await agent.connect(id)).catalogue.models);
       }
-      const wanted = free.filter((m) => due(`${m.providerId}/${m.id}`));
+      const wanted = this.free(agent.snapshot(id).catalogue.models, more.allow).filter((m) => due(`${m.providerId}/${m.id}`));
       const jobs = await Promise.all(wanted.map(async (m, i) => {
         const folder = path.join(base, `model-${i + 1}`);
         await mkdir(folder, { recursive: true });
+        await more.prepare?.(folder);
         return { providerId: m.providerId, id: m.id, name: m.name, folder, local: Boolean(m.local) };
       }));
-      const tell = (model: string, one: { text: string; seconds: number; error: string }) => {
+      const tell = (model: string, one: Pick<Tried, 'text' | 'seconds' | 'error' | 'limited'>) => {
+        if (one.limited) this.refused(model, one.error);
         const j = jobs.find((x) => `${x.providerId}/${x.id}` === model)!;
         // It may have missed the short sign of life, when many are asked at once. Whoever does the task is there.
         if (one.text) this.asked.set(model, { ...this.asked.get(model), at: Date.now(), answers: true });
         each?.({ model, name: j.name, folder: j.folder, ...one });
       };
-      const online = agent.tryout(jobs.filter((j) => !j.local), text, TRYOUT_MS, stop, tell, remind);
-      const said = new Map<string, { text: string; seconds: number; error: string }>();
+      const online = agent.tryout(jobs.filter((j) => !j.local), text, TRYOUT_MS * (more.times || 1), stop, tell, remind);
+      const said = new Map<string, Pick<Tried, 'text' | 'seconds' | 'error' | 'limited'>>();
       for (const j of jobs.filter((j) => j.local)) {
         const done = await this.turn(() => Boolean(stop?.aborted));
         try {
-          const one = stop?.aborted ? null : (await agent.tryout([j], text, LOCAL_TRYOUT_MS, stop, undefined, remind)).get(`${j.providerId}/${j.id}`);
+          const one = stop?.aborted ? null : (await agent.tryout([j], text, LOCAL_TRYOUT_MS * (more.times || 1), stop, undefined, remind)).get(`${j.providerId}/${j.id}`);
           // With too little room it would fail for a reason that the user can change, so it gets no score.
           if (one && ((await this.context(j)) ?? LEAST_CONTEXT) >= LEAST_CONTEXT) {
             said.set(`${j.providerId}/${j.id}`, one);
@@ -370,6 +411,8 @@ export class AutoOpenCode {
       let got = 0;
       const old = new Set(session().activity.map((a) => a.id));
       const cuts = new Set<string>();
+      const refusals = new Set<string>();
+      const provider = chosen?.providerId || '';
       for (;;) {
         await new Promise((r) => setTimeout(r, 400));
         // This also answers the requests that wait for an approval.
@@ -383,6 +426,16 @@ export class AutoOpenCode {
         } else lost = 0;
         const fresh = s.messages.filter((m) => !before.has(m.id));
         for (const a of s.activity) if (a.type === 'session.retry.scheduled' && !old.has(a.id) && CUT_OFF.test(a.detail)) cuts.add(a.id);
+        // OpenCode repeats a refused request for a long time. When the limit is more than a short pause, another service goes on.
+        for (const a of s.activity) {
+          const limit = a.type === 'session.retry.scheduled' && !old.has(a.id) && !local ? limitOf(a.detail, Date.now(), provider) : null;
+          if (!limit || running.stopped) continue;
+          refusals.add(a.id);
+          if (limit.kind !== 'rate-limit' || refusals.size >= REFUSALS) {
+            await agent.stop(id, s.selected!.id).catch(() => {});
+            return { ...this.result(session(), before, ''), outcome: 'error', issue: limitIssue(a.detail, limit) };
+          }
+        }
         // Cut off inside a tool call, it comes back to the model as a tool that failed.
         const tools = fresh.flatMap((m) => (m.toolEvents as { id: string; name?: string; target?: string; status?: string; detail?: string }[]).map((t) => ({ ...t, id: `${m.id}/${t.id}` })));
         for (const t of tools) if (t.status === 'error' && !old.has(t.id) && /\bended without finish_reason/i.test(t.detail || '')) cuts.add(t.id);
@@ -394,8 +447,9 @@ export class AutoOpenCode {
         const arrived = tools.filter((t) => t.status === 'completed').length;
         if (arrived > got) {
           got = arrived;
-          for (const c of cuts) old.add(c);
+          for (const c of [...cuts, ...refusals]) old.add(c);
           cuts.clear();
+          refusals.clear();
         }
         if (cuts.size >= CUTS && !running.stopped) {
           await agent.stop(id, s.selected!.id).catch(() => {});
@@ -443,11 +497,13 @@ export class AutoOpenCode {
     const usage = s.selected?.contextUsage;
     const limit = s.catalogue.models.find((m) => m.providerId === s.selected?.providerId && m.id === s.selected?.modelId)?.contextLimit ?? null;
     const state = s.selected?.state;
+    const why = s.selected?.error || s.error || 'OpenCode ended without an answer.';
+    const refusal = limitOf(why, Date.now(), s.selected?.providerId || '');
     const outcome = stopped || state === 'interrupted' ? 'stopped' : state === 'idle' && text ? 'complete' : 'error';
     return {
       outcome,
       text,
-      issue: outcome === 'error' ? unusable(s.selected?.error || s.error || 'OpenCode ended without an answer.') : null,
+      issue: outcome === 'error' ? (refusal ? limitIssue(why, refusal) : unusable(why)) : null,
       usage: { inputTokens: null, outputTokens: null, totalTokens: null, contextTokens: usage?.used ?? null, contextWindow: limit },
       files: s.changes.map((c) => c.file),
     };
@@ -477,7 +533,7 @@ export function autoAgents(cli: Cli, openCode: AutoOpenCode): AutoAgents {
       const reason = !found.installed ? 'Not installed.' : !found.compatible ? `OpenCode ${found.version} is not supported.` : '';
       return { rateLimits: [], account: { signedIn: true }, gate: { executionEnabled: !reason, reason, workEnabled: !reason, workReason: reason } };
     },
-    models: (runtime, route, chatId) => (runtime === 'opencode' ? openCode.models(chatId) : cli.models(runtime, route)),
+    models: (runtime, route, chatId, allow) => (runtime === 'opencode' ? openCode.models(chatId, allow) : cli.models(runtime, route)),
     sendAndWait: (runtime, chatId, text) => (runtime === 'opencode' ? openCode.sendAndWait(chatId, text) : cli.sendAndWait(runtime, chatId, text)),
     stop: async (chatId, reason) => void (await Promise.all([openCode.stop(chatId, reason), cli.stop(chatId, reason)])),
     live: (chatId) => openCode.live(chatId) || cli.live(chatId),

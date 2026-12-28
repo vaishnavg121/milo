@@ -2,14 +2,16 @@ import type { Picker } from '../shared/jev';
 import { cp, lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Repository } from './database';
 import type { TurnResult, Unattended } from './cliRuntimeService';
 import type { AutoAgents } from './autoOpenCode';
-import { nowDoing } from './autoOpenCode';
+import { NoFree, nowDoing } from './autoOpenCode';
+import { FreeRests, isBusy, serviceName } from './freeRests';
+import { fewRequests, guessWork, privacyOf, rankOf, shortOnly, smallHere, type Privacy, type WorkKind } from '../shared/workModels';
 import { PROJECT_HOME, type ConversationProjects } from './conversationProjects';
-import { AutoRouter, costOf, describeModel, newest, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
-import { AutoScores, judge, noAnswer, reminder, TRYOUT, tryoutFolder } from './autoScores';
+import { AutoRouter, costOf, describeModel, newest, pointsOf, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
+import { AutoScores, HARD_TRYOUT, hardFolder, judge, judgeHard, noAnswer, reminder, TRYOUT, tryoutFolder } from './autoScores';
 import { costAfter, overBudget, reading, rise, spend, type TurnCost } from './autoBudget';
 import { projectMap } from './autoMap';
 import { changedSince, emptyTests, runCheck, withTests } from './autoChecks';
@@ -36,6 +38,9 @@ import {
   autoTalkSchema,
   autoTestSchema,
   checkText,
+  teamOf,
+  type AutoChoices,
+  type AutoTeam,
   readAnswer,
   type AutoAgent,
   type AutoAsk,
@@ -72,16 +77,18 @@ const BACK_MS = 20 * 60_000;
 const ENOUGH_MS = 5 * 60_000;
 /** With so many points in the small test, a free model can do real steps. */
 const GOOD_POINTS = 60;
+/** So many free models do the harder test when a project starts: it takes many requests. */
+const HARD_AT_ONCE = 4;
 /** So often a measured fault of the page is sent back. */
 const FAULT_TRIES = 3;
 
 type Deps = {
   cli: AutoAgents;
-  projects: Pick<ConversationProjects, 'get' | 'set'>;
-  /** Null without a Jev key, and when the user chose that Milo picks. */
+  projects: Pick<ConversationProjects, 'get' | 'set' | 'toolsPath'>;
+  /** Null without a Jev key. Whether he picks is the choice of each project. */
   jev: () => Evaluate | null;
-  /** The user's choice between Jev and Milo. */
-  picker?: { hasKey: () => boolean; choose: (picker: Picker) => unknown };
+  /** The user's usual choice between Jev and Milo, for projects that made none of their own. */
+  picker?: { usual: () => Picker; choose: (picker: Picker) => unknown };
   /** A run started or ended: the computer is kept awake meanwhile. */
   active?: (running: boolean) => void;
   /** Opens a finished web page and says what happened; null when the project has none. */
@@ -137,6 +144,8 @@ class Halt extends Error {
     super(message);
   }
 }
+/** No agent that this project may use can work: only another choice of the user changes that. */
+class NoAgent extends Halt {}
 /** The project used its share of the plan: the user decides how it goes on. */
 class Budget extends Halt {}
 /** Everything that is left waits for the user: a sign-in, or a step they paused. */
@@ -148,7 +157,12 @@ class Rest extends Halt {
 /** The user paused, stopped or closed Milo. */
 class Ended extends Error {}
 /** This agent could not take the turn; another pick may. */
-class Again extends Error {}
+class Again extends Error {
+  /** `limit`: its service is used up. `out`: this model rests. Neither says that something is wrong, and the choice gets smaller each time. */
+  constructor(message: string, readonly why: 'limit' | 'out' | '' = '') {
+    super(message);
+  }
+}
 /** The user changed the plan for this agent: its turn does not count. */
 class Dropped extends Error {}
 
@@ -220,10 +234,15 @@ export class AutoService {
   private reading: Promise<unknown> | null = null;
   private closed = false;
   private scores: AutoScores;
+  /** Free services whose limit is used up. */
+  private rests: FreeRests;
+  /** Who sees what each free model is given, as its list said last. A project of an earlier version did not save it. */
+  private privacy = new Map<string, Privacy>();
 
   constructor(private repo: Repository, private deps: Deps) {
     this.router = new AutoRouter(deps.jev);
     this.scores = new AutoScores(repo);
+    this.rests = new FreeRests(repo);
     // A run that was working when Milo closed does not start again by itself; a waiting one goes on waiting.
     for (const id of repo.setting<string[]>('auto.runs', [])) {
       const run = this.read(id);
@@ -391,14 +410,80 @@ export class AutoService {
       checking: [...this.checking.values()].filter((c) => c.chatId === chatId).map(({ chatId: _c, ...c }) => c),
       page: Boolean(run && this.page(chatId)),
       agents: this.agentsRead?.value || [],
-      jevKey: this.deps.picker?.hasKey() ?? Boolean(this.deps.jev()),
-      picker: this.deps.jev() ? 'jev' : 'milo',
+      jevKey: Boolean(this.deps.jev()),
+      picker: this.pickerOf(run?.options ?? this.choices(chatId)),
+      choices: run ? { team: teamOf(run.options), share: Boolean(run.options.share), picker: this.pickerOf(run.options) } : this.choices(chatId),
+      resting: this.rests.list(),
       parent: this.repo.setting<string | null>(`auto.parent/${chatId}`, null),
     };
   }
-  /** Who picks the agents from the next choice on. Agents at work stay. */
+  private jevPicks = (options: { picker?: Picker } | null) => (options?.picker ?? this.deps.picker?.usual() ?? 'jev') === 'jev';
+  private pickerOf = (options: { picker?: Picker } | null): Picker => (this.deps.jev() && this.jevPicks(options) ? 'jev' : 'milo');
+  /** Who picks the agents of this project from the next choice on. Agents at work stay. Without a project: in new ones. */
   picker(chatId: string, picker: Picker) {
-    this.deps.picker?.choose(picker);
+    const run = this.read(chatId);
+    if (run) {
+      run.options.picker = picker;
+      this.keepChoices(run);
+      this.log(run, `${picker === 'jev' ? 'Jev' : 'Milo'} picks the agents from the next choice on.`);
+    } else this.deps.picker?.choose(picker);
+    return this.view(chatId);
+  }
+  /** What the user chose belongs to the project folder: the next project in it starts with the same. */
+  private choicesKey(chatId: string) {
+    const project = this.deps.projects.get(chatId);
+    // Before it starts, a conversation without a project shows the open folder, which it will then take.
+    const root = this.folder(chatId) ?? (project.kind === 'none' && project.source === 'default' ? this.deps.projects.toolsPath() : null);
+    return root ? `auto.choices/${createHash('sha256').update(path.resolve(root).toLowerCase()).digest('hex').slice(0, 24)}` : null;
+  }
+  private choices(chatId: string): AutoChoices | null {
+    const key = this.choicesKey(chatId);
+    return key ? this.repo.setting<AutoChoices | null>(key, null) : null;
+  }
+  private keepChoices(run: AutoRun) {
+    const key = this.choicesKey(run.chatId);
+    if (key) this.repo.saveSetting(key, { team: teamOf(run.options), share: Boolean(run.options.share), picker: run.options.picker ?? this.deps.picker?.usual() ?? 'jev' } satisfies AutoChoices);
+  }
+  private privacyOf = (model: string): Privacy => this.privacy.get(model) ?? privacyOf(model);
+  /** Whether the project may give its work to this agent at all. Asked again directly before each turn. */
+  private allowed(run: AutoRun, p: Pick<AutoPick, 'runtime' | 'model'>) {
+    if (p.runtime !== 'opencode') return !run.options.free;
+    // Without Codex and Claude the steps may still go to free models only where the user has them on.
+    return Boolean(run.options.free || run.options.openCode) && (Boolean(run.options.share) || this.privacyOf(p.model) !== 'shared');
+  }
+  /** Which models work in this project, whether free services may learn from it, and whether a free model may lead meanwhile. */
+  choose(chatId: string, change: { team?: AutoTeam; share?: boolean; freeLead?: boolean }): AutoView {
+    const run = this.need(chatId);
+    const { options } = run;
+    const said: string[] = [];
+    if (change.team && change.team !== teamOf(options)) {
+      Object.assign(options, { free: change.team === 'free', openCode: change.team !== 'paid' });
+      said.push({ free: 'You chose to go on with free models only.', helped: 'Codex and Claude work, and free models help.', paid: 'Only Codex and Claude work from the next choice on.' }[change.team]);
+    }
+    if (change.share !== undefined && change.share !== Boolean(options.share)) {
+      options.share = change.share;
+      said.push(change.share ? 'You allow free services that may learn from this project.' : 'This project is private again: free services that may learn from it get nothing more.');
+    }
+    if (change.freeLead !== undefined && change.freeLead !== Boolean(options.freeLead)) {
+      options.freeLead = change.freeLead;
+      said.push(change.freeLead ? 'A free model may lead while Codex and Claude rest.' : 'Planning and the final look wait for Codex or Claude.');
+    }
+    if (!said.length) return this.view(chatId);
+    // Nothing that was chosen before goes around the new choice.
+    if (run.lead && !this.allowed(run, run.lead)) run.lead = null;
+    if (run.restingLead && !this.allowed(run, run.restingLead)) run.restingLead = null;
+    if (run.talk && !this.allowed(run, run.talk)) run.talk = null;
+    if (run.wantedLead && !this.allowed(run, run.wantedLead)) delete run.wantedLead;
+    for (const s of run.steps) if (s.wanted && !this.allowed(run, s.wanted)) delete s.wanted;
+    // What is private stays with nobody who may learn from it, also not until the end of a turn.
+    for (const live of this.working(chatId))
+      if (live.role !== 'tryout' && live.runtime === 'opencode' && !this.allowed(run, live)) {
+        live.drop = true;
+        void this.deps.cli.stop(live.chatId, 'This project is private now.');
+      }
+    this.agentsRead = null;
+    this.keepChoices(run);
+    this.wake(run, said.join(' '), Boolean(change.team || change.share || change.freeLead));
     return this.view(chatId);
   }
   /** What the working agent does, and what it did just before, as this screen has seen it. */
@@ -602,11 +687,12 @@ export class AutoService {
     const message = this.repo.addRuntimeMessage(chatId, 'user', statement, { runtime: 'milo:auto' });
     if (given) this.deps.attachments!.sentWith(chatId, message.id, given.refs);
     const run: AutoRun = {
-      version: 1, chatId, statement, options, accounts: {}, excluded: [], status: 'working', note: '', until: null, phase: options.discuss ? 'discuss' : 'plan', startedAt: at, updatedAt: at, clock: { ms: 0, since: null },
+      version: 1, chatId, statement, options: { ...options }, accounts: {}, excluded: [], status: 'working', note: '', until: null, phase: options.discuss ? 'discuss' : 'plan', startedAt: at, updatedAt: at, clock: { ms: 0, since: null },
       lead: null, summary: '', assumptions: [], howToRun: '', steps: [], current: null, prompt: '', feedback: [], instructions: [], notices: [], finalRounds: 0, turns: 0, issues: [], log: [],
       references: given?.files || [],
     };
     this.runs.set(chatId, run);
+    this.keepChoices(run);
     this.starts.delete(chatId);
     this.repo.saveSetting('auto.runs', [...this.others(chatId), chatId]);
     this.open(chatId, true);
@@ -724,16 +810,16 @@ export class AutoService {
   private async askTalk(run: AutoRun, signal: AbortSignal, heard: string[]) {
     let last = new Error('No agent is free.');
     for (let tries = 0; tries < 3; tries++) {
-      const all = await this.candidates(run, null);
+      const all = await this.candidates(run, null, true);
       if (signal.aborted) throw new Ended();
       const here = (p: AutoPick | null | undefined) => (p ? all.find((c) => c.runtime === p.runtime && c.route === p.route && c.model === p.model) : undefined);
       // The one that leads the project answers, in a conversation of its own, so that its work is not held up.
       const full = run.talk && this.repo.setting(`auto.context/${run.talk.chatId}`, 0) > LEAD_CONTEXT;
       const leads = here(run.lead);
       if (!run.talk || full || !here(run.talk) || (leads && key(leads) !== key(run.talk))) {
-        const pick: AutoPick = leads && run.lead ? { ...run.lead, effort: null } : { ...(await this.router.pick({ role: 'lead', title: 'Answer the user’s questions about this project', detail: run.statement, difficulty: 'normal', problems: [], builtBy: [] }, all)), effort: null };
+        const pick: AutoPick = leads && run.lead ? { ...run.lead, effort: null } : { ...(await this.router.pick({ role: 'lead', title: 'Answer the user’s questions about this project', detail: run.statement, difficulty: 'normal', problems: [], builtBy: [] }, all, this.jevPicks(run.options))), effort: null };
         if (signal.aborted) throw new Ended();
-        run.talk = { runtime: pick.runtime, route: pick.route, model: pick.model, modelName: pick.modelName, effort: null, cost: pick.cost, by: pick.by, why: pick.why, chatId: this.child(run, pick, 'Talk', 'chat'), briefed: false };
+        run.talk = { runtime: pick.runtime, route: pick.route, model: pick.model, modelName: pick.modelName, effort: null, cost: pick.cost, by: pick.by, why: pick.why, privacy: pick.privacy, chatId: this.child(run, pick, 'Talk', 'chat'), briefed: false };
       }
       const talk = run.talk;
       const earlier = talk.briefed ? '' : this.repo.chat(run.chatId).messages.slice(0, -heard.length).slice(-12).map((m) => `${m.role === 'user' ? 'User' : 'Milo'}: ${m.content.slice(0, 1500)}`).join('\n\n');
@@ -754,7 +840,7 @@ export class AutoService {
         }
         last = new Error('its answer could not be read.');
       } catch (e) {
-        if (signal.aborted || !(e instanceof Again)) throw e;
+        if (signal.aborted || !(e instanceof Again || e instanceof Dropped)) throw e;
         last = e;
       }
       run.talk = null;
@@ -823,7 +909,8 @@ export class AutoService {
     if (budget === 'free') {
       run.options.free = run.options.openCode = true;
       // A lead of a plan does not go on.
-      run.lead = null;
+      run.lead = run.restingLead = null;
+      this.keepChoices(run);
       this.log(run, 'You chose to go on with free models only.');
     } else {
       run.options.budget = budget;
@@ -866,9 +953,11 @@ export class AutoService {
       }
   }
   /** The loop looks again at what can go on; a run that rested because of this starts again. */
-  private wake(run: AutoRun, note: string) {
+  private wake(run: AutoRun, note: string, agents = false) {
     this.save(run);
     if (run.status === 'needs-you' && (run.awaiting === 'login' || run.awaiting === 'held')) this.go(run, note);
+    // Other models may work now, so what waited for one can go on.
+    else if (agents && (run.status === 'waiting' || (run.status === 'needs-you' && (run.noAgent || (run.awaiting === 'budget' && run.options.free))))) this.go(run, note);
     else {
       this.log(run, note);
       this.wakes.get(run.chatId)?.();
@@ -912,14 +1001,14 @@ export class AutoService {
   async models(chatId: string, stepId: string | null): Promise<AutoChoice[]> {
     const run = this.need(chatId);
     const all = await this.candidates(run, stepId ? this.stepOf(run, stepId) : null);
-    return all.map(({ runtime, route, model, modelName, efforts, cost, points, usedPercent }) => ({ runtime, route, model, modelName, efforts, cost, points, usedPercent }));
+    return all.map(({ runtime, route, model, modelName, efforts, cost, points, usedPercent, privacy }) => ({ runtime, route, model, modelName, efforts, cost, points, usedPercent, ...(privacy ? { privacy } : {}) }));
   }
   /** The user's own choice for one step, or for the primary agent. */
   async model(chatId: string, stepId: string | null, choice: { runtime: AutoRuntime; route: CliRoute; model: string; effort: string | null }): Promise<AutoView> {
     const run = this.need(chatId);
     const known = (await this.models(chatId, stepId)).find((m) => m.runtime === choice.runtime && m.route === choice.route && m.model === choice.model);
     if (!known) throw Error('This model is not available right now.');
-    const pick: AutoPick = { runtime: known.runtime, route: known.route, model: known.model, modelName: known.modelName, effort: choice.effort && known.efforts.includes(choice.effort) ? choice.effort : null, cost: known.cost, by: 'rules', why: 'Chosen by you.' };
+    const pick: AutoPick = { runtime: known.runtime, route: known.route, model: known.model, modelName: known.modelName, effort: choice.effort && known.efforts.includes(choice.effort) ? choice.effort : null, cost: known.cost, by: 'rules', why: 'Chosen by you.', ...(known.privacy ? { privacy: known.privacy } : {}) };
     if (stepId) {
       const step = this.stepOf(run, stepId);
       step.wanted = pick;
@@ -969,7 +1058,14 @@ export class AutoService {
       this.set(run, 'needs-you', WAITS[run.awaiting]);
       return this.view(chatId);
     }
-    if (run.status === 'needs-you') run.turns = 0;
+    if (run.status === 'needs-you') {
+      run.turns = 0;
+      // Free models that were left out for good get another chance too.
+      if (run.failures) run.excluded = run.excluded.filter((x) => !run.failures![x]);
+      delete run.failures;
+    }
+    // “Try now”: a service may be back before its time.
+    this.rests.tryNow();
     // The user wants another try at what could not be solved.
     for (const s of run.steps) if (s.kind === 'build' && s.status === 'failed') s.status = 'working';
     this.signedOut.clear();
@@ -1044,6 +1140,7 @@ export class AutoService {
   private go(run: AutoRun, note: string) {
     this.disarm(run.chatId);
     run.awaiting = null;
+    delete run.noAgent;
     run.questions = [];
     this.set(run, 'working', note);
     void this.drive(run.chatId);
@@ -1088,8 +1185,11 @@ export class AutoService {
           if (control.signal.aborted || e instanceof Ended) return;
           const run = this.read(chatId)!;
           this.interruptOpen(run);
+          // The user changed who may work: the next choice goes by that.
+          if (e instanceof Dropped) continue;
           if (e instanceof Again) {
             this.log(run, e.message);
+            if (e.why) continue;
             const failed = (this.starts.get(chatId) || 0) + 1;
             this.starts.set(chatId, failed);
             if (failed < 8) continue;
@@ -1109,6 +1209,7 @@ export class AutoService {
         const halt = e instanceof Halt ? e : new Halt(`Something went wrong in Milo: ${(e as Error).message}`, 'paused');
         if (halt instanceof Budget) run.awaiting = 'budget';
         if (halt instanceof Rest) run.awaiting = halt.why;
+        if (halt instanceof NoAgent) run.noAgent = true;
         this.set(run, halt.status, halt.message);
         this.news(run, 'needs-you', halt instanceof Rest ? 'Milo waits for you' : halt.status === 'needs-you' ? 'Milo needs you' : 'Milo paused', halt.message);
         if (!(halt instanceof Rest)) this.tell(run, halt.status === 'needs-you' ? `**Milo needs you.** ${halt.message}` : `**Milo paused.** ${halt.message}`);
@@ -1163,7 +1264,7 @@ export class AutoService {
     }
   }
 
-  private addSteps(run: AutoRun, steps: { title: string; goal: string; difficulty: AutoStep['difficulty']; checks: AutoStep['checks']; files?: string[] | null; after?: number[] | null; matters?: boolean | null; skills?: string[] | null; login?: Omit<AutoLogin, 'id' | 'state'> | null }[], replanned = 0, part: AutoStep['part'] = run.repairing ? 'repair' : 'build') {
+  private addSteps(run: AutoRun, steps: { title: string; goal: string; difficulty: AutoStep['difficulty']; checks: AutoStep['checks']; work?: WorkKind | null; files?: string[] | null; after?: number[] | null; matters?: boolean | null; skills?: string[] | null; login?: Omit<AutoLogin, 'id' | 'state'> | null }[], replanned = 0, part: AutoStep['part'] = run.repairing ? 'repair' : 'build') {
     // Only planned, never worked on: nothing of it has to be remembered.
     run.steps = run.steps.filter((s) => s.status !== 'waiting' || s.attempts.length);
     const ids = steps.map(() => randomUUID());
@@ -1181,7 +1282,7 @@ export class AutoService {
     };
     const plain = this.plainNode(run);
     const added = steps.map(({ files, after, matters, login, skills, ...s }, i): AutoStep => ({
-      id: ids[i], ...s, checks: withTests(s.checks, files || [], plain), ...(files?.length ? { files: files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')) } : {}), ...(matters ? { matters } : {}), ...this.skillsOf(run, skills), ...(login ? { login: signIn(login) } : {}),
+      id: ids[i], ...s, work: s.work || guessWork({ ...s, files }), checks: withTests(s.checks, files || [], plain), ...(files?.length ? { files: files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')) } : {}), ...(matters ? { matters } : {}), ...this.skillsOf(run, skills), ...(login ? { login: signIn(login) } : {}),
       // Only what stands before it can come before it. Without a word about it, that is everything.
       after: (after ? after.filter((n) => n <= i) : steps.slice(0, i).map((_s, n) => n + 1)).map((n) => ids[n - 1]), kind: 'build', part, replanned: i ? 0 : replanned, status: 'waiting', attempts: [], verdict: '',
     }));
@@ -1508,7 +1609,23 @@ export class AutoService {
       for (const s of left) s.after = [];
       return this.save(run);
     }
+    if (await this.lookAgain(run, signal)) return;
     this.commit(run, signal, { phase: this.polishes(run) ? 'polish' : 'test', current: null, prompt: '' });
+  }
+  /** Hard steps that a free model accepted while the plans rested are judged once more, by Codex or Claude, before the end. */
+  private async lookAgain(run: AutoRun, signal: AbortSignal) {
+    const due = run.steps.filter((s) => s.recheck && s.kind === 'build' && s.status === 'done');
+    if (!due.length) return false;
+    // The user wants no waiting: the look comes only when somebody can do it now.
+    const nobody = run.options.free || (run.options.freeLead && !(await this.agents(run)).some((a) => a.runtime !== 'opencode' && a.ready));
+    for (const s of due) {
+      delete s.recheck;
+      if (!nobody) Object.assign(s, { rechecking: true, status: 'working', phase: 'review' });
+    }
+    this.commit(run, signal, {});
+    if (nobody) return false;
+    this.log(run, `Codex or Claude looks again at what a free model accepted meanwhile: ${due.map((s) => `“${s.title}”`).join(', ')}.`);
+    return true;
   }
 
   /** One step from its first turn to its last check. */
@@ -1530,7 +1647,8 @@ export class AutoService {
         if (e instanceof Dropped) continue;
         if (!(e instanceof Again)) throw e;
         this.log(run, e.message);
-        if (++failed >= 8) throw new Halt(`The agents could not start several times in a row. ${e.message}`);
+        // One service less to choose from is no failure.
+        if (!e.why && ++failed >= 8) throw new Halt(`The agents could not start several times in a row. ${e.message}`);
       }
     }
   }
@@ -1664,6 +1782,7 @@ export class AutoService {
     this.commit(run, signal, { tried: true });
     const env = runtimeEnvironment('codex', { route: 'subscription' });
     const look = this.deps.look && ((folder: string) => this.deps.look!(folder, true));
+    const allow = this.allow(run).allow;
     const note = (name: string, points: number, why: string) => this.log(run, `Small test: ${name} got ${points} of 100 points${why ? ` (${why})` : ''}.`);
     const base = await tryoutFolder(path.join(tryouts, run.chatId)).catch(() => null);
     if (!base) return;
@@ -1683,6 +1802,8 @@ export class AutoService {
         await tryout(folder, TRYOUT, (model) => this.scores.due('opencode', model), signal, (d) => {
           line = line.then(async () => {
             if (signal.aborted) return;
+            // The limit of its service says nothing about the model: it is tested another time.
+            if (d.limited) return void this.log(run, `${d.name} is not tested now: its free limit is used up.`);
             const test = !d.text && !(await readdir(d.folder).catch(() => [])).length ? noAnswer(d.error.slice(0, 160)) : await judge(d.folder, d.text, d.seconds, { look, env, signal });
             // What it did explains the points better than its own words.
             if (d.error && d.text && test.points < GOOD_POINTS) test.note = `${test.note}. ${d.error}`.slice(0, 400);
@@ -1690,8 +1811,9 @@ export class AutoService {
             note(d.name, test.points, test.note);
             if (test.points >= GOOD_POINTS && ++good >= 2) start();
           }).catch((e: Error) => this.log(run, `${d.name} could not be scored: ${e.message.split('\n')[0].slice(0, 200)}`));
-        }, reminder);
+        }, reminder, { allow });
         await line;
+        await this.tryHard(run, signal, path.join(base, 'hard'), note);
         // Interrupted: what is missing is tested when the project goes on.
         if (signal.aborted) run.tried = false;
       })().catch((e: Error) => void (!signal.aborted && this.log(run, `The free models could not be tested: ${e.message.split('\n')[0].slice(0, 200)}`)));
@@ -1745,12 +1867,42 @@ export class AutoService {
     for (const one of again) await one();
   }
 
+  /**
+   * The harder test, for free models that did the small one well: a small project with faults to find and something to
+   * add. It runs beside the work, for a few models at a time, and never where a service counts its few requests a day.
+   */
+  private async tryHard(run: AutoRun, signal: AbortSignal, folder: string, note: (name: string, points: number, why: string) => void) {
+    let left = HARD_AT_ONCE;
+    const picked = new Map<string, boolean>();
+    const due = (model: string) => {
+      if (!picked.has(model)) picked.set(model, !fewRequests(model) && this.privacyOf(model) !== 'here' && this.scores.hardDue(model) && left-- > 0);
+      return picked.get(model)!;
+    };
+    if (signal.aborted || !this.scores.anyHardDue()) return;
+    await tryoutFolder(folder);
+    let line = Promise.resolve();
+    const env = runtimeEnvironment('codex', { route: 'subscription' });
+    await this.deps.cli.tryout!(folder, HARD_TRYOUT, due, signal, (d) => {
+      line = line.then(async () => {
+        if (signal.aborted || d.limited) return;
+        const test = await judgeHard(d.folder, d.text, d.seconds, { env, signal });
+        if (signal.aborted) return;
+        this.scores.hardTested(d.model, test);
+        note(`${d.name}, in the harder one,`, test.points, test.note);
+      }).catch((e: Error) => this.log(run, `${d.name} could not be scored: ${e.message.split('\n')[0].slice(0, 200)}`));
+    }, undefined, { allow: this.allow(run).allow, prepare: hardFolder, times: 2 });
+    await line;
+  }
+
   /** An attempt's results count for the model's score once, when they are final. */
   private score(run: AutoRun, step: AutoStep, attempt: AutoAttempt, passed: boolean) {
     // Its copy lacked what others finished meanwhile: that is no fault of the model.
     if (!passed && step.place && step.holds && run.steps.some((s) => s.kind === 'build' && s.status === 'done' && !step.holds!.includes(s.id))) return;
-    if (!attempt.interrupted && !attempt.byUser) this.scores.worked(attempt.pick.runtime, attempt.pick.model, passed, step.difficulty);
+    if (!attempt.interrupted && !attempt.byUser) this.scores.worked(attempt.pick.runtime, attempt.pick.model, passed, step.difficulty, this.workOf(step));
   }
+
+  /** The kind of work of a step; planned by an earlier version, it has none yet. */
+  private workOf = (step: AutoStep): WorkKind => (step.kind === 'test' ? 'review' : step.work || guessWork(step));
 
   /** One turn of a worker or tester on this step. */
   private async attempt(run: AutoRun, signal: AbortSignal, step: AutoStep, text: (since: number) => string): Promise<AutoAttempt> {
@@ -1761,24 +1913,25 @@ export class AutoService {
       title: step.title,
       detail: step.goal,
       difficulty: step.difficulty,
+      work: this.workOf(step),
       problems: counted.map((a) => a.problem || a.checks.filter((c) => c.status !== 'passed').map((c) => `${checkText(c.check)}: ${c.status}`).join('; ') || 'The lead asked for a fix.'),
       // A tester is someone else than every builder; a fix that did not help goes to someone else than who tried it.
       builtBy: [...new Set((step.kind === 'test' ? run.steps.filter((s) => s.kind === 'build') : [step]).flatMap((s) => s.attempts.filter((a) => !a.interrupted).map((a) => key(a.pick))))],
       matters: step.matters,
       joins: joinsParts(run.steps, step),
-      stuck: step.attempts.filter((a) => a.interrupted && a.pick.cost === 0).length > 1,
+      stuck: step.attempts.filter((a) => a.interrupted && !a.limit && a.pick.cost === 0).length > 1,
       costlyLeft: AUTO_LIMITS.costly - (run.costly || 0),
     };
     await this.enough.get(run.chatId);
     const all = await this.candidates(run, step);
     // Nobody tests their own work while another agent is there. Free models of unknown quality alone do not count.
     const others = step.kind === 'test' ? all.filter((c) => !task.builtBy.includes(key(c))) : all.filter((c) => !run.lead || key(c) !== key(run.lead));
-    const candidates = (step.kind === 'test' ? others.some((c) => c.runtime !== 'opencode' || (c.points ?? 0) >= 60) : others.length) ? others : all;
+    const candidates = (step.kind === 'test' ? others.some((c) => c.runtime !== 'opencode' || pointsOf(c) >= 60) : others.length) ? others : all;
     // The first fix is quickest for whoever did the work: it knows it already. After that, someone else takes over.
     const last = counted.at(-1);
     const same = step.kind === 'build' && counted.length === 1 && !last!.problem && didWork(step, last!) ? candidates.find((c) => c.runtime === last!.pick.runtime && c.route === last!.pick.route && c.model === last!.pick.model) : null;
     delete step.wanted;
-    const pick: AutoPick = wanted ? { ...wanted } : same ? { ...last!.pick, why: 'It did this step and repairs it.' } : await this.router.pick({ ...task, other: step.kind === 'build' && counted.length > 0 }, candidates);
+    const pick: AutoPick = wanted && this.allowed(run, wanted) && (wanted.runtime !== 'opencode' || all.some((c) => key(c) === key(wanted))) ? { ...wanted } : same ? { ...last!.pick, why: 'It did this step and repairs it.' } : await this.router.pick({ ...task, other: step.kind === 'build' && counted.length > 0 }, candidates, this.jevPicks(run.options));
     if (signal.aborted) throw new Ended();
     if (pick.cost === 4) run.costly = (run.costly || 0) + 1;
     // An agent that already knows this step goes on in the same conversation.
@@ -1791,7 +1944,16 @@ export class AutoService {
     };
     step.attempts.push(attempt);
     this.log(run, `“${step.title}” goes to ${agentName(pick)}. ${pick.why}`);
-    const { result, refused, used } = await this.turn(run, signal, pick, attempt.chatId, request, step.kind === 'test' ? 'tester' : 'worker', step.id, step.kind === 'build' ? { minutes: this.deps.enoughMinutes ?? AUTO_LIMITS.enoughMin[pick.runtime === 'opencode' ? 'free' : 'plan'][step.difficulty], there: () => this.written(run, step, Date.parse(attempt.startedAt)) } : null);
+    const { result, refused, used } = await this.turn(run, signal, pick, attempt.chatId, request, step.kind === 'test' ? 'tester' : 'worker', step.id, step.kind === 'build' ? { minutes: this.deps.enoughMinutes ?? AUTO_LIMITS.enoughMin[pick.runtime === 'opencode' ? 'free' : 'plan'][step.difficulty], there: () => this.written(run, step, Date.parse(attempt.startedAt)) } : null).catch(async (e: Error) => {
+      // Whoever takes over goes on from what this one left in the folder, so Milo writes down what that is and why it stopped.
+      if (!signal.aborted) {
+        const at = this.place(run, step);
+        const files = at ? (await changedSince(at, Date.parse(attempt.startedAt) - 1000).catch(() => [])).slice(0, 200) : [];
+        Object.assign(attempt, { endedAt: new Date().toISOString(), interrupted: true, files, problem: e instanceof Dropped ? 'You changed who works here.' : e.message, ...(e instanceof Again && e.why === 'limit' ? { limit: true } : {}) });
+        this.save(run);
+      }
+      throw e;
+    });
     const root = this.place(run, step);
     // File systems keep times less exactly than the clock does.
     const written = root ? await changedSince(root, Date.parse(attempt.startedAt) - 1000) : [];
@@ -1880,14 +2042,16 @@ export class AutoService {
     if (seen?.faults.length) this.log(run, `Milo used the page and found ${seen.faults.length} fault${seen.faults.length === 1 ? '' : 's'}.`);
     const changes = root && run.git?.on ? await changesSince(root, attempt.files).catch(() => '') : '';
     /** What Milo has to say about the answer before. */
-    let note = '';
+    let note = step.rechecking ? 'A free model accepted this step while Codex and Claude had no room in their plans. It is an important one, so look at the work itself now, in the project folder. Accept it only if you would have.' : '';
+    /** Who gave the answer: the lead may change before it is used. */
+    let judged = run.lead;
     // Steps that can start once this one is done, and that nobody has described yet.
     const freed = () => run.steps.filter((s) => s.kind === 'build' && s.status === 'waiting' && !s.prompt && (s.after || []).every((id) => id === step.id || this.accepted.has(id) || !run.steps.some((x) => x.id === id && !['done', 'replaced'].includes(x.status))));
     for (let round = 0; round < 3; round++) {
       // Read when the lead's turn begins: a step built beside this one may have been accepted while this one waited.
       let next: AutoStep[] = [];
-      const answer = await this.lead(run, signal, () => [note && `# From Milo\n- ${note}`, reviewRequest(run, step, attempt, left, seen?.text || null, changes, (next = freed()))].filter(Boolean).join('\n\n'), autoReviewSchema, (r) =>
-        r.ask ? '' : !r.verdict ? '"verdict" is missing.' : r.verdict === 'replan' && !r.steps?.length ? '"steps" is missing for "replan".' : r.verdict === 'fix' && left > 0 && !r.prompt ? '"prompt" is missing for "fix".' : '', undefined, key(attempt.pick));
+      const answer = await this.lead(run, signal, () => [note && `# From Milo\n- ${note}`, reviewRequest(run, step, attempt, left, seen?.text || null, changes, (next = freed()))].filter(Boolean).join('\n\n'), autoReviewSchema, (r) => ((judged = run.lead), '') ||
+        (r.ask ? '' : !r.verdict ? '"verdict" is missing.' : r.verdict === 'replan' && !r.steps?.length ? '"steps" is missing for "replan".' : r.verdict === 'fix' && left > 0 && !r.prompt ? '"prompt" is missing for "fix".' : ''), undefined, key(attempt.pick), !step.rechecking);
       run.assumptions = [...new Set([...run.assumptions, ...(answer.assumptions || [])])].slice(-40);
       if (answer.learned?.length) run.learned = [...new Set([...(run.learned || []), ...answer.learned])].slice(-10);
       if (answer.howToRun) run.howToRun = answer.howToRun;
@@ -1921,10 +2085,12 @@ export class AutoService {
         try {
           if (!(await this.inTurn(`join/${run.chatId}`, () => this.join(run, signal, step)))) return;
           step.status = 'done';
+          if (judged?.standIn && (step.difficulty === 'hard' || step.matters || step.work === 'hard')) step.recheck = true;
         } finally {
           this.accepted.delete(step.id);
         }
-        this.score(run, step, attempt, true);
+        if (!step.rechecking) this.score(run, step, attempt, true);
+        delete step.rechecking;
         if (!step.commit) await this.checkpoint(run, step);
         this.save(run);
         this.remember(run);
@@ -1941,6 +2107,11 @@ export class AutoService {
         }
         step.verdict = answer.reason;
         if (answer.reason) attempt.why = answer.reason.slice(0, 400);
+        // Accepted once already: what is repaired now is judged and saved like any other work.
+        if (step.rechecking) {
+          delete step.rechecking;
+          delete step.commit;
+        }
         this.score(run, step, attempt, false);
         this.move(run, signal, step, 'work', answer.prompt!);
         this.news(run, 'fix', step.title, `Goes back for a repair. ${answer.reason}`, step.id);
@@ -2068,6 +2239,7 @@ export class AutoService {
     run.finalRounds++;
     const fixAgain = issues.length > 0 && run.finalRounds <= AUTO_LIMITS.finalRounds;
     this.commit(run, signal, { current: null, phase: fixAgain ? 'plan' : 'finish', ...(fixAgain ? { repairing: true, because: `The final test found ${issues.length} problem${issues.length === 1 ? '' : 's'}` } : {}), issues: fixAgain ? [...issues, ...minor.map((m) => `Minor: ${m}`)] : [...issues, ...minor] });
+    if (attempt.pick.runtime === 'opencode') this.scores.did('opencode', attempt.pick.model, answer.ok, 'review');
     this.log(run, issues.length ? `The final test found ${issues.length} problem${issues.length === 1 ? '' : 's'}.` : answer.ok ? 'The final test passed.' : step.verdict);
   }
 
@@ -2127,9 +2299,29 @@ export class AutoService {
 
   // ---------- agents ----------
 
-  /** Every model of every signed-in account that can work now. Waits, or asks, when there is none. */
-  private async candidates(run: AutoRun, step: AutoStep | null): Promise<AutoCandidate[]> {
+  /** Which free models this project may use now, and what kept the others out. */
+  private allow(run: AutoRun) {
+    const kept = { shared: false, resting: [] as string[] };
+    const allow = (model: string, local: boolean) => {
+      this.privacy.set(model, privacyOf(model, local));
+      if (!run.options.share && privacyOf(model, local) === 'shared') return !(kept.shared = true);
+      const until = local ? null : this.rests.until(model);
+      if (until) kept.resting.push(until);
+      return !until;
+    };
+    return { allow, kept };
+  }
+
+  /**
+   * Every model of every signed-in account that can work now. Waits, or asks, when there is none.
+   * `judging`: while the plans rest, a free model may judge steps and answer the user.
+   */
+  private async candidates(run: AutoRun, step: AutoStep | null, judging = false): Promise<AutoCandidate[]> {
     this.letBack(run);
+    const work = step ? this.workOf(step) : 'hard';
+    /** On this computer and too small for this: only when nothing better will come back. */
+    const small: AutoCandidate[] = [];
+    let shared = false;
     const agents = await this.agents(run);
     this.agentsRead = { at: Date.now(), value: agents, key: JSON.stringify([run.accounts, run.options]) };
     const attempts = run.steps.filter((s) => s.kind === 'build').flatMap((s) => s.attempts).filter((a) => !a.interrupted);
@@ -2141,7 +2333,8 @@ export class AutoService {
     for (const agent of agents) {
       const { runtime } = agent;
       // Free models lead only where the user wants free models alone, or nobody else is signed in.
-      if (runtime === 'opencode' && !step && !this.freeLead(run, agents)) continue;
+      const paid = out.some((c) => c.runtime !== 'opencode');
+      if (runtime === 'opencode' && !step && !this.freeLead(run, agents) && !((judging || run.options.freeLead) && !paid)) continue;
       const skipped = (why: string) => {
         const key = `${run.chatId}/${runtime}`;
         if (why && this.leftOut.get(key) !== why) this.log(run, `${autoLabel[runtime]} is left out for now. ${why}`);
@@ -2162,8 +2355,20 @@ export class AutoService {
       // The same number for every account: how much one has left is no reason to choose it over another.
       const used = usable.map((a) => a.usedPercent).filter((n): n is number => n !== null);
       for (const { route } of usable) {
-        const models = await this.deps.cli.models(runtime, route, run.chatId).catch((e: Error) => ((problem = e.message), []));
+        const { allow, kept } = this.allow(run);
+        const models = await this.deps.cli.models(runtime, route, run.chatId, allow).catch((e: Error) => {
+          problem = e.message;
+          if (e instanceof NoFree && e.until) tight.push(e.until);
+          return [];
+        });
+        tight.push(...kept.resting);
+        shared ||= kept.shared;
         for (const m of newest(models)) {
+          if (runtime === 'opencode') {
+            if (m.privacy) this.privacy.set(m.id, m.privacy);
+            // Asked again here, so that no list can go around it.
+            if (!this.allowed(run, { runtime, model: m.id })) continue;
+          }
           const known = this.scores.get(runtime, m.id);
           // Listed, but it did not even do the tiny task: only for when nobody else is there. Real work counts more.
           const weak = runtime === 'opencode' && known.test?.points === 0 && !known.good && !this.scores.due(runtime, m.id);
@@ -2181,17 +2386,22 @@ export class AutoService {
           const good = own.filter((a) => a.checks.length && !a.problem && a.checks.every((c) => c.status === 'passed')).length;
           const since = this.knownBy(step, { runtime, route, model: m.id });
           const knows = since ? step!.attempts[since - 1] : null;
-          (weak ? reserve : out).push({
+          const tiny = runtime === 'opencode' && this.privacyOf(m.id) === 'here' && smallHere(m.id) && (!step || step.difficulty === 'hard' || work === 'hard');
+          (tiny ? small : weak || (runtime === 'opencode' && shortOnly(m.id)) ? reserve : out).push({
             runtime, route, model: m.id, modelName: m.name.replace(/ \(alias\)$/, ''), ...describeModel(runtime, m), efforts: m.efforts,
             usedPercent: used.length ? Math.max(...used) : null,
             contextWindow: m.contextWindow ?? this.repo.setting<number | null>(`cliRuntime.window/${runtime}/${m.id}`, null),
             session: knows ? { chatId: knows.chatId, contextPercent: this.repo.setting<number | null>(`auto.context/${knows.chatId}`, null) } : null,
             passed: good, failed: own.length - good, turnsHere: run.spent?.[runtime]?.turns || 0,
-            cost: costOf(runtime, m), points: this.scores.points(runtime, m.id), known: this.scores.words(runtime, m.id),
+            cost: costOf(runtime, m), points: this.scores.points(runtime, m.id, work), known: this.scores.words(runtime, m.id, work),
+            ...(runtime === 'opencode' ? { rank: rankOf(m.id, work), privacy: this.privacyOf(m.id) } : {}),
           });
         }
       }
-      skipped(out.length > before ? '' : problem || 'It offers no model that can do this.');
+      if (runtime === 'opencode')
+        // One that was silent comes back after a while.
+        for (const f of Object.entries(run.failures || {})) if (f[0].startsWith('opencode/') && f[1].times < 3 && run.excluded.includes(f[0])) tight.push(new Date(f[1].at + BACK_MS).toISOString());
+      skipped(out.length > before || small.length ? '' : problem || (runtime === 'opencode' && tight.length ? 'Every free service that this project may use is at its limit or does not answer.' : 'It offers no model that can do this.'));
     }
     // The ones that at least answered come first.
     const answered = (c: AutoCandidate) => Number(Boolean(this.scores.get(c.runtime, c.model).test?.seconds));
@@ -2200,8 +2410,13 @@ export class AutoService {
     if (over && !run.options.free && !out.some((c) => c.cost > 0)) throw new Budget(`This project has used the ${run.options.budget}% of a week’s plan that you allow for it. Allow more, or go on with free models only.`);
     if (out.length) return out;
     const resets = [...agents.map((a) => a.until), ...tight].filter((u): u is string => Boolean(u)).sort();
+    // A small model on this computer goes on while the others rest, with what it can handle.
+    if (small.length && (judging || !resets.length)) return small;
+    if (resets.length && run.options.free) throw new Wait(`Every free service that this project may use is at its limit. Your work is saved, and Milo goes on by itself ${clock(resets[0])}.`, resets[0]);
+    if (resets.length && !step && run.options.openCode && agents.some((a) => a.runtime !== 'opencode' && a.until)) throw new Wait(`Codex and Claude have no room in their plans now, and planning and the final look wait for them. Milo goes on by itself ${clock(resets[0])}. You can also let a free model lead meanwhile.`, resets[0]);
     if (resets.length) throw new Wait(`No agent is free right now: each one has reached a limit, is busy or could not start. Milo goes on by itself ${clock(resets[0])}.${agents.some((a) => a.until && a.accounts.filter((x) => x.signedIn).length > 1) ? ' You can also choose another account yourself.' : ''}`, resets[0]);
-    throw new Halt(`No agent can ${step ? 'work' : 'lead'} now. ${agents.map((a) => `${autoLabel[a.runtime]}: ${a.reason || 'no models offered'}`).join(' ')}`);
+    if (shared && !run.options.share) throw new NoAgent('The free models you connected belong to services that may learn from what they are given, and this project is private. Allow them for this project, or connect a private one: Settings > AI & Agents > Free models shows which ones are.');
+    throw new NoAgent(`No agent can ${step ? 'work' : 'lead'} now. ${agents.map((a) => `${autoLabel[a.runtime]}: ${a.reason || 'no models offered'}`).join(' ')}`);
   }
 
   private freeLead(run: AutoRun, agents: AutoAgent[]) {
@@ -2238,6 +2453,11 @@ export class AutoService {
     // On free models the answer to the user and the work share one OpenCode in the project folder.
     if (role !== 'talk' && pick.runtime === 'opencode') await this.answering.get(run.chatId)?.free;
     if (signal.aborted) throw new Ended();
+    // The last word before anything of the project is sent. The small tests hold nothing of it.
+    if (role !== 'tryout' && !this.allowed(run, pick)) {
+      if (run.lead?.chatId === chatId) run.lead = null;
+      throw new Again(`${agentName(pick)} may not work in this project any more.`, 'out');
+    }
     run.turns++;
     this.save(run);
     const live: Working = { parent: run.chatId, runtime: pick.runtime, model: pick.model, chatId, role, stepId: stepId || null, who: agentName(pick), startedAt: new Date().toISOString(), doing: '', before: [] as string[], refused: [] as string[], guide: '', drop: false, read: Date.now(), files: [], contextPercent: this.repo.setting<number | null>(`auto.context/${chatId}`, null) };
@@ -2301,7 +2521,10 @@ export class AutoService {
     const { usage, issue } = result;
     const held = usage?.contextTokens ?? null;
     if (held !== null && usage?.contextWindow) this.repo.saveSetting(`auto.context/${chatId}`, Math.min(100, (held / usage.contextWindow) * 100));
-    if (result.outcome === 'complete') return { result, refused: live.refused, used };
+    if (result.outcome === 'complete') {
+      if (pick.runtime === 'opencode') this.rests.works(pick.model, began);
+      return { result, refused: live.refused, used };
+    }
     if (wrapped && !live.drop && result.outcome === 'stopped') {
       this.log(run, `${agentName(pick)} had written its files and went on changing them, so Milo ended the turn after ${enough!.minutes} minutes and checks what is there.`);
       return { result: { ...result, outcome: 'complete', issue: null, text: `${result.text}\n\n(Milo ended this turn after ${enough!.minutes} minutes, because all files of the step were written.)`.trim() }, refused: live.refused, used };
@@ -2319,6 +2542,13 @@ export class AutoService {
       if (until) rest(until, 'the plan limit is reached.');
       throw new Halt('The agent was stopped from its own conversation.', 'paused');
     }
+    if (pick.runtime === 'opencode' && this.privacyOf(pick.model) !== 'here' && (issue?.kind === 'quota' || issue?.kind === 'billing' || issue?.kind === 'rate-limit')) {
+      // The limit counts for the whole service, and says nothing about how good the model is.
+      const until = this.rests.rest(pick.model, issue);
+      run.turns--;
+      this.save(run);
+      throw new Again(`The free limit of ${serviceName(pick.model.split('/')[0])} is used up, so it rests until ${clock(until)}.`, 'limit');
+    }
     switch (issue?.kind) {
       case 'quota': {
         const status = await this.deps.cli.status(pick.runtime, false, pick.route).catch(() => null);
@@ -2335,10 +2565,10 @@ export class AutoService {
         throw new Again(`${agentName(pick)} is not signed in any more.`);
       case 'unavailable':
         // The small test shows only that it can; a real step that it left undone shows that it does not.
-        if (role === 'worker' && pick.runtime === 'opencode') this.scores.worked(pick.runtime, pick.model, false, 'normal');
+        if (role === 'worker' && pick.runtime === 'opencode' && !isBusy(issue.message)) this.scores.worked(pick.runtime, pick.model, false, 'normal');
         this.leaveOut(run, `${pick.runtime}/${pick.route}/${pick.model}`);
         this.save(run);
-        throw new Again(pick.runtime === 'opencode' ? `${agentName(pick)}: ${issue.message}` : `${agentName(pick)} is not available on this account.`);
+        throw new Again(pick.runtime === 'opencode' ? `${agentName(pick)}: ${issue.message}` : `${agentName(pick)} is not available on this account.`, 'out');
     }
     // The program ended without doing anything: one more try before it counts against the model.
     const crash = `${run.chatId}/${stepId}/${key(pick)}`;
@@ -2360,20 +2590,41 @@ export class AutoService {
   }
 
   /** Ask the lead, choosing one first when there is none or it should not go on. */
-  private lead<T extends { ask?: AutoAsk | null }>(run: AutoRun, signal: AbortSignal, ...rest: [() => string, z.ZodType<T>, (answer: T) => string, ((text: string) => T | null)?, string?]): Promise<T> {
+  private lead<T extends { ask?: AutoAsk | null }>(run: AutoRun, signal: AbortSignal, ...rest: [() => string, z.ZodType<T>, (answer: T) => string, ((text: string) => T | null)?, string?, boolean?]): Promise<T> {
     // Several steps may be waiting for a word of the lead: it takes them one after another.
     return this.inTurn(`lead/${run.chatId}`, () => {
       if (signal.aborted) throw new Ended();
       return this.askLead(run, signal, ...rest);
     });
   }
-  private async askLead<T extends { ask?: AutoAsk | null }>(run: AutoRun, signal: AbortSignal, request: () => string, schema: z.ZodType<T>, wrong: (answer: T) => string, plain: (text: string) => T | null = () => null, builder = ''): Promise<T> {
+  /** While the plans rest, a free model judges for the primary agent. Its conversation is kept, and it goes on when it is back. */
+  private standIn(run: AutoRun, offered: AutoCandidate[]) {
+    const here = (p: AutoPick) => offered.some((c) => c.runtime === p.runtime && c.route === p.route && c.model === p.model);
+    if (offered.every((c) => c.runtime === 'opencode')) {
+      const paid = run.lead && run.lead.runtime !== 'opencode' && !run.options.free ? run.lead : null;
+      if (!paid || run.wantedLead) return;
+      run.restingLead = paid;
+      run.lead = null;
+      this.log(run, `The plan of ${agentName(paid)} has no room now, so a free model judges the work until it is back.`);
+    } else if (run.lead?.standIn || run.restingLead) {
+      const back = run.restingLead && here(run.restingLead) ? run.restingLead : null;
+      const meanwhile = run.lead?.standIn ? run.lead : null;
+      if (meanwhile) {
+        run.lead = back;
+        this.log(run, back ? `${agentName(back)} is back and leads again.` : 'Codex or Claude can lead again.');
+        if (back) run.notices.push(`Your plan had no room for a while. ${meanwhile.modelName} judged steps in your place. The project folder and the list of steps are as they are now, so read again what you rely on.`);
+      }
+      run.restingLead = null;
+    }
+  }
+  private async askLead<T extends { ask?: AutoAsk | null }>(run: AutoRun, signal: AbortSignal, request: () => string, schema: z.ZodType<T>, wrong: (answer: T) => string, plain: (text: string) => T | null = () => null, builder = '', judging = false): Promise<T> {
     // While the user talks the project through, nobody else is at work: the small tests come after the yes to the plan.
     // Free models are the exception, because many of them give no answer at all.
     if (!this.talking(run) || run.options.free) await this.tryModels(run, signal);
     if (run.options.free) await this.enough.get(run.chatId);
     for (let tries = 0; tries < 3; tries++) {
-      const offered = await this.candidates(run, null);
+      const offered = await this.candidates(run, null, judging);
+      this.standIn(run, offered);
       // Nobody judges their own work while someone else can.
       const all = offered.some((c) => key(c) !== builder) ? offered.filter((c) => key(c) !== builder) : offered;
       // One that could not lead still works as an agent.
@@ -2385,10 +2636,11 @@ export class AutoService {
       if (!run.lead || why) {
         const wanted = run.wantedLead;
         delete run.wantedLead;
-        const pick = wanted || await this.router.pick({ role: 'lead', title: 'Lead this project', detail: [run.statement, ...(run.discussion || []).map((t) => `${t.by === 'user' ? 'The user' : 'An earlier lead'}: ${t.text}`)].join('\n\n'), difficulty: 'hard', problems: [], builtBy: [] }, candidates);
+        const pick = wanted || await this.router.pick({ role: 'lead', title: 'Lead this project', detail: [run.statement, ...(run.discussion || []).map((t) => `${t.by === 'user' ? 'The user' : 'An earlier lead'}: ${t.text}`)].join('\n\n'), difficulty: 'hard', work: 'hard', problems: [], builtBy: [] }, candidates, this.jevPicks(run.options));
         if (signal.aborted) throw new Ended();
-        run.lead = { ...pick, chatId: this.child(run, pick, 'Lead', 'chat'), contextPercent: null, briefed: false };
-        this.log(run, `${agentName(pick)} is the primary agent. ${pick.why}`);
+        const standIn = Boolean(run.restingLead) && pick.runtime === 'opencode';
+        run.lead = { ...pick, chatId: this.child(run, pick, 'Lead', 'chat'), contextPercent: null, briefed: false, ...(standIn ? { standIn } : {}) };
+        this.log(run, `${agentName(pick)} ${standIn ? 'stands in for the primary agent' : 'is the primary agent'}. ${pick.why}`);
       }
       const lead = run.lead!;
       const heard = [...run.feedback];
@@ -2425,7 +2677,7 @@ export class AutoService {
         const problem = answer.ok ? wrong(answer.value) : answer.error;
         if (answer.ok && answer.value.ask) {
           const { reason, question } = answer.value.ask;
-          if (assumed || reason !== 'unclear' || (await this.router.needsUser(run.statement, question))) throw new Halt(reason === 'secret' ? `${question}\n\nDo not write the key in this chat. Put it where the project reads it, then tell me that it is there.` : question);
+          if (assumed || reason !== 'unclear' || (await this.router.needsUser(run.statement, question, this.jevPicks(run.options)))) throw new Halt(reason === 'secret' ? `${question}\n\nDo not write the key in this chat. Put it where the project reads it, then tell me that it is there.` : question);
           assumed = true;
           this.log(run, `The lead asked: ${question} It goes on with an assumption.`);
           text = goOn;
@@ -2440,6 +2692,7 @@ export class AutoService {
       }
       // Its answers cannot be used: someone else leads.
       this.log(run, `${agentName(lead)} gave no answer that Milo can use, so another primary agent takes over.`);
+      if (lead.runtime === 'opencode' && this.allowed(run, lead)) this.scores.did('opencode', lead.model, false, 'hard');
       run.excluded.push(`lead/${lead.runtime}/${lead.model}`);
       run.lead = null;
       this.save(run);

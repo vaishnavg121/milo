@@ -29,6 +29,14 @@ test('only a few models are tried where a free plan counts requests, and two on 
   assert.ok(ids.includes('liked'));
 });
 
+test('a used-up limit does not hide a model for good, and a private project’s few places go to models that it may use', () => {
+  const gone = (kind: string) => ({ ...free, readiness: 'UNAVAILABLE', verification: { kind } });
+  assert.deepEqual(freeModels([model('nvidia', 'limited', gone('quota')), model('nvidia', 'broken', gone('unavailable'))]).map((m) => m.id), ['limited']);
+  // OpenRouter gets three places. The ones that a project may not use must not take them.
+  const all = ['a', 'b', 'c', 'd', 'e'].map((id) => model('openrouter', `${id}:free`, { ...free, favorite: id < 'd' }));
+  assert.deepEqual(freeModels(all, [], (id) => /[de]:free$/.test(id)).map((m) => m.id), ['d:free', 'e:free']);
+});
+
 test('Milo knows a local model from one that runs in a cloud or behind another server', () => {
   const store = new Map<string, unknown>();
   const repo = { setting: (k: string, d: unknown) => store.get(k) ?? d, saveSetting: (k: string, v: unknown) => void store.set(k, v) };
