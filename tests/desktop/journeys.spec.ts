@@ -73,7 +73,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Sunset palette' }).click();
-    await openPage(page, 'Background and motion');
+    await openPage(page, 'Glass and motion');
     await page.getByLabel('Motion preference').selectOption('reduced');
     await page.getByRole('button', { name: 'General', exact: true }).click();
     await openPage(page, 'Conversation behavior');

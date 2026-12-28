@@ -56,7 +56,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - When a project needs a model that is not on the computer, Milo asks there, downloads it if the user allows it, and does the work (2026-12-29). Built in a.35.
 - After Version 5 of the free models plan and before the skill section, changes to the look (2026-12-28): switches that squash when they flip; a highlight that glides
   from one item to the next, also at Chat / Work / Milo; no gradients anywhere, only flat colours, with presets of two or three tones; the app's icon becomes the
-  same dinosaur logo as the phone app's, not a newly drawn one, and takes the colours of the chosen theme. Not built yet.
+  same dinosaur logo as the phone app's, not a newly drawn one, and takes the colours of the chosen theme. Built in a.36.
 - Then the skill section, in four versions, each tested and published before the next: real downloads, choose and check, every model, skills page (2026-12-28). While a project
   is planned, Milo looks for the skills that fit it and are rated best, checks that they are safe, drops a risky one for another, and every agent works with them, whoever they were
   written for. Quick projects may use new online skills without a question once every made-up bad test skill is dropped, and never run their scripts. One small real test with free
@@ -91,9 +91,10 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 
 - Google's Material You as the direction: round, calm, lively buttons, short movements. Approved: the pixel landscape
   ("Landscape" of the four mockups), pixel Milo, and one soft moonlight over the whole app ("don't overdo it").
-- **No rainbow or many-coloured effects.** One calm palette from the theme's colour. Only the agents' logos keep their colours.
+- **No gradients** (2026-12-28, built in a.36): "just colors and maybe dual or triple tones with presets". The moving backgrounds are gone; do not bring them back.
+- **No rainbow or many-coloured effects.** One calm palette of one, two or three tones. Only the agents' logos keep their colours.
 - Calm shapes behind agent logos, never spiky ones.
-- Flat, quiet background by default. The landscape is subtle by default and can be off or full.
+- Flat, quiet background. The landscape is subtle by default and can be off or full.
 - No visible scroll bars. No clutter: a click opens a page or popup with the details.
 - Nothing may overlap, be cut off or stick out, at **any** window size, zoom, font or arrangement of panels. The owner reports
   such faults often and dislikes them most. Every new screen goes into the layout check.
@@ -135,6 +136,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Work at a limit | Starts with "Stop and ask me"; at most four takeovers for one message; an hour until Milo offers to go back when the service names no time; free models only in the folder that is open in the tools |
 | Pictures, voice and sound | Milo media is added by itself, once; whoever removes it stays without it. Work counts as private. Milo stops 200 units before Cloudflare's free ones end. The plan's online voices (MeloTTS) were not built: the agent goes on without a voice. NVIDIA is only the second choice for pictures |
 | Music, video and 3D | stable-diffusion.cpp instead of ComfyUI, and Stable Audio 3 Small instead of ACE-Step: one small program and no Python on the user's computer. FastWan 2.2 5B, because the large Wan 2.2 does not fit on 8 GB. Without a word, a project goes on without the part. Blender through the Blender Lab's own server, DaVinci Resolve through a community one; both only in Work |
+| Look | One-tone presets beside the two- and three-tone ones. Lists are cut off at their ends instead of fading. The shading inside buttons went with the gradients; their edges and the shadow below stay. The icon's ground is always dark, as on the phone. The shortcuts to Milo change their icon with the theme, because Windows shows the shortcut's icon in the Start menu and for a pinned Milo |
 | Skills | a yes for each new skill, at least 100 installs or 50 stars, grade B or better, 2 per step, 3 per conversation, online scripts off, no search in Quick or Chat |
 | Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user; pinned lines at most 8,000 characters for a project and 4,000 in the main notebook; deleting a conversation keeps its memory lines unless the box is ticked |
 | GitHub | uses Git's own sign-in or a token; new repositories private; files that look private stop a push |

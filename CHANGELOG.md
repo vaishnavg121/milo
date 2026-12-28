@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0-stage-a.36
+
+- **Flat colours, no gradients.** Milo has no gradients any more: no moving background, no fades and no soft shading inside buttons. Every surface is one colour. If you had chosen a moving background, your colours stay and only the movement goes.
+- **Presets with one, two or three tones** in Settings > Appearance, 18 in all. The second and third colour can now really be seen: on what is selected, on labels and on Milo himself. With "Your own colours" you still pick one, two or three yourself.
+- **Switches squash and stretch.** The knob gets long on its way, is pressed together at the wall and turns round again.
+- **The highlight glides** from one choice to the next: at Chat, Work and Milo, in the sidebar, in the settings, on tabs and filters, and in the phone app.
+- **Milo's logo is the icon now**, the same waving dinosaur as in the phone app. It takes the colours of your theme: in the window and the taskbar, by the clock, in notifications, and on the shortcuts to Milo. The installer and the program file itself stay green.
+- When you or Windows ask for less motion, all of this is simply there without moving.
+
 ## 0.11.0-stage-a.35
 
 - **Milo asks for what a project needs.** When a project needs a voice, music, pictures or a video and the model for it is not on your computer, the plan says so with the size of the download. You choose "Download" or "Go on without". The project goes on meanwhile, and only the part that needs it waits. Quick projects and agents in Work ask in the same way, also on the phone for projects. If you allow it after a project is finished, Milo adds the part then.

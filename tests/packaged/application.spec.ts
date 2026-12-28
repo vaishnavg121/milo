@@ -32,7 +32,7 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
     await expect(
       page.getByRole('status').filter({ hasText: 'Saved on this device' }),
     ).toBeVisible();
-    await openPage(page, 'Background and motion');
+    await openPage(page, 'Glass and motion');
     await page.getByLabel('Motion preference').selectOption('reduced');
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Expand sidebar', exact: true })).toBeVisible();

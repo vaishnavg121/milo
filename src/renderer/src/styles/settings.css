@@ -657,33 +657,7 @@
 }
 
 .settings-page .control-value input[role='switch'] {
-  appearance: none;
-  width: 44px;
-  height: 28px;
   margin: 5px 2px;
-  background: var(--code-bg);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  position: relative;
-  cursor: pointer;
-}
-.settings-page .control-value input[role='switch']::before {
-  content: '';
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  left: 3px;
-  top: 3px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-.settings-page .control-value input[role='switch']:checked {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.settings-page .control-value input[role='switch']:checked::before {
-  left: 19px;
-  background: var(--on-accent);
 }
 @media (max-width: 780px) {
   .settings-page .control-row:has(button) {

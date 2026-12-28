@@ -112,11 +112,7 @@
 }
 .nav-item.active {
   color: var(--accent-text);
-  background: linear-gradient(
-    100deg,
-    color-mix(in srgb, var(--accent) 11.8%, transparent),
-    color-mix(in srgb, var(--accent) 3.1%, transparent)
-  );
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 7.1%, transparent);
 }
 .nav-item.active svg {
@@ -212,11 +208,7 @@
   align-items: center;
   gap: 9px;
   border: 1px solid color-mix(in srgb, var(--accent) 8.6%, transparent);
-  background: linear-gradient(
-    110deg,
-    color-mix(in srgb, var(--accent) 3.5%, transparent),
-    transparent
-  );
+  background: color-mix(in srgb, var(--accent) 2.5%, transparent);
   border-radius: var(--radius-sm);
   padding: 11px 9px;
   color: var(--secondary);

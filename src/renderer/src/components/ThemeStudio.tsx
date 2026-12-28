@@ -1,28 +1,19 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Check, Palette, RotateCcw, Sparkles, Waves } from 'lucide-react';
-import {
-  ambientDuration,
-  defaultStudio,
-  palettes,
-  type ThemeStudio,
-} from '../../../shared/appearance';
+import { defaultStudio, palettes, type ThemeStudio, type Tones } from '../../../shared/appearance';
 import { request, useMilo } from '../state';
 import { Button, Dialog } from './ui';
 import { SettingsGroup } from './SettingsControls';
 
+const TONES: [Tones, string, string][] = [
+  ['triple', 'Three tones', 'Three'],
+  ['dual', 'Two tones', 'Two'],
+  ['single', 'One tone', 'One'],
+];
 export function ThemeStudioView() {
   const { data, studio, updateStudio, themeSaving, themeError, attempt, refresh } = useMilo();
   const [reset, setReset] = useState(false);
-  const [systemReduced, setSystemReduced] = useState(
-    () => matchMedia('(prefers-reduced-motion: reduce)').matches,
-  );
-  useEffect(() => {
-    const query = matchMedia('(prefers-reduced-motion: reduce)');
-    const change = () => setSystemReduced(query.matches);
-    query.addEventListener('change', change);
-    return () => query.removeEventListener('change', change);
-  }, []);
-  const count = studio.accentMode === 'single' ? 1 : studio.accentMode === 'dual' ? 2 : 3;
+  const count = { single: 1, dual: 2, triple: 3 }[studio.accentMode];
   const update = <K extends keyof ThemeStudio>(key: K, value: ThemeStudio[K]) =>
     updateStudio({ [key]: value });
   return (
@@ -55,42 +46,54 @@ export function ThemeStudioView() {
       </fieldset>
       <fieldset className="studio-group">
         <legend>Theme presets</legend>
-        <div className="palette-options">
-          {palettes.map((palette) => (
+        {TONES.map(([tones, title], group) => (
+          <div key={tones} role="group" aria-label={title}>
+            <h4 className="palette-title">{title}</h4>
+            <div className="palette-options">
+              {palettes.filter((p) => p.tones === tones).map((palette) => (
+                <button
+                  key={palette.id}
+                  type="button"
+                  className={`palette-option ${studio.palette === palette.id ? 'selected' : ''}`}
+                  aria-label={`${palette.name} palette`}
+                  aria-pressed={studio.palette === palette.id}
+                  onClick={() => updateStudio({ palette: palette.id, colors: [...palette.colors], accentMode: tones })}
+                >
+                  <span className="palette-swatches">
+                    {palette.colors.slice(0, 3 - group).map((color) => (
+                      <i key={color} style={{ backgroundColor: color }} />
+                    ))}
+                  </span>
+                  <span>
+                    <strong>{palette.name}</strong>
+                    <small>{palette.description}</small>
+                  </span>
+                  {studio.palette === palette.id && <Check size={12} aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div role="group" aria-label="Your own">
+          <h4 className="palette-title">Your own</h4>
+          <div className="palette-options">
             <button
-              key={palette.id}
-              className={`palette-option ${studio.palette === palette.id ? 'selected' : ''}`}
-              aria-label={`${palette.name} palette`}
-              aria-pressed={studio.palette === palette.id}
-              onClick={() => updateStudio({ palette: palette.id, colors: [...palette.colors] })}
+              type="button"
+              className={`palette-option ${studio.palette === 'custom' ? 'selected' : ''}`}
+              aria-label="Custom palette"
+              aria-pressed={studio.palette === 'custom'}
+              onClick={() => update('palette', 'custom')}
             >
-              <span className="palette-swatches">
-                {palette.colors.map((color) => (
-                  <i key={color} style={{ backgroundColor: color }} />
-                ))}
+              <span className="palette-swatches custom-swatches">
+                <Sparkles size={16} aria-hidden="true" />
               </span>
               <span>
-                <strong>{palette.name}</strong>
-                <small>{palette.description}</small>
+                <strong>Custom</strong>
+                <small>Pick the colours below</small>
               </span>
-              {studio.palette === palette.id && <Check size={12} />}
+              {studio.palette === 'custom' && <Check size={12} aria-hidden="true" />}
             </button>
-          ))}
-          <button
-            className={`palette-option ${studio.palette === 'custom' ? 'selected' : ''}`}
-            aria-label="Custom palette"
-            aria-pressed={studio.palette === 'custom'}
-            onClick={() => update('palette', 'custom')}
-          >
-            <span className="palette-swatches custom-swatches">
-              <Sparkles size={16} />
-            </span>
-            <span>
-              <strong>Custom</strong>
-              <small>Your own point of view</small>
-            </span>
-            {studio.palette === 'custom' && <Check size={12} />}
-          </button>
+          </div>
         </div>
       </fieldset>
       <SettingsGroup
@@ -100,15 +103,16 @@ export function ThemeStudioView() {
         description="Choose one, two or three accent colours yourself."
       >
         <fieldset className="studio-group">
-          <legend>Accent configuration</legend>
+          <legend>Number of colours</legend>
           <div className="base-options">
-            {(['single', 'dual', 'triple'] as const).map((mode) => (
+            {[...TONES].reverse().map(([mode, , label]) => (
               <button
                 key={mode}
+                type="button"
                 aria-pressed={studio.accentMode === mode}
-                onClick={() => update('accentMode', mode)}
+                onClick={() => updateStudio({ accentMode: mode, palette: 'custom' })}
               >
-                {mode.charAt(0).toUpperCase() + mode.slice(1)}
+                {label}
               </button>
             ))}
           </div>
@@ -133,15 +137,10 @@ export function ThemeStudioView() {
             ))}
           </div>
           <p className="studio-help">
-            Foreground and button text adapt to keep custom accents readable.
+            Milo picks the text colours, so that everything stays readable.
           </p>
         </fieldset>
         <div className="theme-live-preview" aria-label="Live theme preview">
-          <div className="preview-atmosphere ambient-background" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </div>
           <h3>Live preview</h3>
           <div className="preview-sidebar">Sidebar · {studio.palette}</div>
           <div className="preview-composer">
@@ -151,15 +150,6 @@ export function ThemeStudioView() {
             </button>
           </div>
           <p>Readable text on your selected surface.</p>
-          <p role="status" className="studio-help">
-            {systemReduced || data.preferences.motion === 'reduced'
-              ? 'Reduced motion is active. The preview stays static for accessibility.'
-              : studio.background === 'solid'
-                ? 'Solid stays static.'
-                : studio.motion === 'off'
-                  ? 'Ambient motion is off.'
-                  : `Live ${ambientDuration(studio.animationSpeed)}s cycle · intensity ${studio.gradientIntensity}%.`}
-          </p>
           <div className="theme-sample-accent">
             <strong>Accent</strong>
             <span>Selected state</span>
@@ -171,41 +161,12 @@ export function ThemeStudioView() {
       </SettingsGroup>
       <SettingsGroup
         icon={<Waves size={20} />}
-        title="Background and motion"
-        id="background-motion"
-        description="A moving background, glass and how much things move."
+        title="Glass and motion"
+        id="glass-motion"
+        description="See-through panels, and how much things move."
       >
         <fieldset className="studio-group effects-controls">
-          <legend>Atmosphere & effects</legend>
-          <label>
-            Background
-            <select
-              aria-label="Background style"
-              value={studio.background}
-              onChange={(e) =>
-                updateStudio({
-                  background: e.target.value as ThemeStudio['background'],
-                  ...(studio.background === 'solid' &&
-                  e.target.value !== 'solid' &&
-                  studio.gradientIntensity === 0
-                    ? { gradientIntensity: 35 }
-                    : {}),
-                })
-              }
-            >
-              {[
-                ['solid', 'Solid'],
-                ['waves', 'Flowing Waves'],
-                ['aurora', 'Aurora'],
-                ['mesh', 'Mesh'],
-                ['radial', 'Radial'],
-              ].map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <legend>Effects</legend>
           <label>
             Glass intensity
             <select
@@ -216,19 +177,6 @@ export function ThemeStudioView() {
               <option value="off">Off</option>
               <option value="subtle">Subtle</option>
               <option value="frosted">Frosted</option>
-            </select>
-          </label>
-          <label>
-            Ambient motion
-            <select
-              aria-label="Ambient motion"
-              disabled={studio.background === 'solid'}
-              value={studio.motion}
-              onChange={(e) => update('motion', e.target.value as ThemeStudio['motion'])}
-            >
-              <option value="off">Off</option>
-              <option value="subtle">Subtle</option>
-              <option value="normal">Normal</option>
             </select>
           </label>
           <label>
@@ -249,34 +197,9 @@ export function ThemeStudioView() {
               <option value="reduced">Always reduce motion</option>
             </select>
           </label>
-          <label className="range-label">
-            Gradient intensity<output>{studio.gradientIntensity}%</output>
-            <input
-              type="range"
-              aria-label="Gradient intensity"
-              disabled={studio.background === 'solid'}
-              min={0}
-              max={100}
-              value={studio.gradientIntensity}
-              onChange={(e) => update('gradientIntensity', Number(e.target.value))}
-            />
-          </label>
-          <label className="range-label">
-            Animation speed<output>{ambientDuration(studio.animationSpeed)}s cycle</output>
-            <input
-              type="range"
-              aria-label="Animation speed"
-              disabled={studio.background === 'solid' || studio.motion === 'off'}
-              min={10}
-              max={100}
-              value={studio.animationSpeed}
-              onChange={(e) => update('animationSpeed', Number(e.target.value))}
-            />
-          </label>
         </fieldset>
         <p className="studio-help">
-          When Windows asks for reduced motion, Milo follows it. Backgrounds pause while the window
-          is hidden or inactive.
+          When Windows asks for reduced motion, Milo follows it.
         </p>
       </SettingsGroup>
       <div className="settings-actions">

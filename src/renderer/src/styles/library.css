@@ -129,11 +129,7 @@
 }
 .project-card {
   padding: 22px;
-  background: linear-gradient(
-    130deg,
-    color-mix(in srgb, var(--text) 1.6%, transparent),
-    transparent
-  );
+  background: color-mix(in srgb, var(--text) 1.2%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 11%, transparent);
   border-radius: var(--radius);
   text-align: left;
@@ -286,11 +282,7 @@
   font-size: 11px;
 }
 .workspace-preview {
-  background: linear-gradient(
-    130deg,
-    color-mix(in srgb, var(--accent) 3.5%, transparent),
-    transparent
-  );
+  background: color-mix(in srgb, var(--accent) 2.5%, transparent);
 }
 .workspace-preview:hover {
   border-color: color-mix(in srgb, var(--accent) 26.7%, transparent);

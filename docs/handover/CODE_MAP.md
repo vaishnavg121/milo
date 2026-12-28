@@ -77,7 +77,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `githubService.ts`, `githubGit.ts` GitHub · `homeService.ts` widgets · `hubService.ts` Workspace Hub · `telemetryService.ts` local numbers
 - `pluginService.ts`, `pluginRegistry.ts`, `pluginOAuth.ts`, `pluginSecrets.ts`, `pluginImport.ts` plugins
 - `workspace.ts` files · `terminal.ts` terminals · `browserPreview.ts` browser tabs · `attachments.ts` attached files
-- `background.ts` icon by the clock · `agentNews.ts` notifications · `updater.ts` Milo's updates
+- `background.ts` icon by the clock · `appIcon.ts` the icon in the theme's colours · `logo.ts` draws it · `agentNews.ts` notifications · `updater.ts` Milo's updates
 - `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,
   `pictures.ts`, `sheets.ts`, `words.ts`, `untyped.d.ts`
 - `media/`: `service.ts` Milo's own plugin (tools, slow jobs, asking for a download), `pictures.ts` Cloudflare and NVIDIA, `models.ts` what can be downloaded, `card.ts` the graphics card and
@@ -100,7 +100,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Milo mode: `auto.ts` types, limits and schemas, `autoProgress.ts` steps, times and reasons, `autoFacts.ts` where a project stands, `autoRecap.ts` summary, `miloPlugins.ts` which plugin may do what,
   `autoMode.ts`, `autoLab.ts`, `autoLabScenarios.ts` (old preview and simulator)
 - Other logic: `freeSources.ts` what is free, `workLimits.ts` the choices at a limit, `workModels.ts` kinds of work, the list of free models for each, and who may learn from what they see, `pluginCatalog.ts`, `contextView.ts`, `conversationProject.ts`, `conversationTitle.ts`, `dock.ts` tool layout,
-  `markdownText.ts` dollar signs, `appearance.ts` and `tones.ts` colours, `typography.ts`, `fontLibrary.ts`, `zoom.ts`
+  `markdownText.ts` dollar signs, `appearance.ts` and `tones.ts` colours, `logo.ts` Milo's logo, `typography.ts`, `fontLibrary.ts`, `zoom.ts`
 - Phone: `phone.ts`, `phoneChannel.ts` encryption, `phoneClient.ts` the phone's direct and relay connections, `phoneFind.ts` finding the computer, `phonePatch.ts` only what changed
 
 ## src/renderer/src
@@ -108,7 +108,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 **Frame**
 - `main.tsx`, `App.tsx`, `state.tsx` data and requests, `agentState.tsx` OpenCode's state, `workspaceState.ts` open files, `theme.ts`, `fontFaces.ts`,
   `settingsRegistry.ts`, `device.ts` (`onPhone`), `work.ts` who works now, `chatScope.ts`, `openFile.ts`, `openRepo.ts`, `openCodeDraft.ts`,
-  `composerGlide.ts`, `desk.ts` places of agent cards, `voiceCapture.ts`
+  `composerGlide.ts`, `highlightGlide.ts` the highlight on its way, `desk.ts` places of agent cards, `voiceCapture.ts`
 - `views/`: `Chat.tsx`, `Home.tsx`, `Library.tsx` (conversations and projects), `Project.tsx`, `Plugins.tsx`, `Settings.tsx`, `WorkingMode.tsx` (the tools)
 - `mascot/`: `Milo.tsx`, `sprite.ts`, `reactions.ts`, `Sitter.tsx` on the message box, `Landscape.tsx`, `Robot.tsx`, `PixelIcon.tsx`, `story.ts` scenes from the log
 
@@ -149,6 +149,6 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 
 ## scripts and settings of the project
 
-- `scripts/`: `brand.mjs` pictures of the logo, `bundle-fonts.mjs`, `verify-native.cjs` terminal module, `installer-smoke.ps1`
+- `scripts/`: `brand.ts` the icon and pictures of the logo, `bundle-fonts.mjs`, `verify-native.cjs` terminal module, `installer-smoke.ps1`
 - `electron-builder.yml` package and installer, `resources/installer.nsh` installer pages, `electron.vite.config.ts`, `playwright*.config.ts`,
   `.github/workflows/phone-app.yml`

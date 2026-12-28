@@ -1,6 +1,6 @@
 {
   "name": "milo-desktop",
-  "version": "0.11.0-stage-a.35",
+  "version": "0.11.0-stage-a.36",
   "private": true,
   "description": "Milo — a local home for your development ideas",
   "author": "Venkatanaga Vaishnav Gadamsetty",
@@ -14,7 +14,7 @@
     "dev": "electron-vite dev",
     "build": "pnpm native:verify && node scripts/bundle-fonts.mjs && electron-vite build",
     "start": "electron-vite preview",
-    "brand": "node scripts/brand.mjs",
+    "brand": "node --import tsx scripts/brand.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/unit/*.test.ts",
     "test:opencode": "node --import tsx --test --test-concurrency=1 tests/live/opencode.test.ts tests/live/variantWire.test.ts",

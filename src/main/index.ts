@@ -1,6 +1,7 @@
 import { AntigravityInstaller } from './antigravityInstaller';
 import { AntigravitySetup } from './antigravitySetup';
 import { RecoveryService } from './recoveryService';
+import { studioForLegacy, type ThemeStudio } from '../shared/appearance';
 import { zoomSteps } from '../shared/zoom';
 import {
   app,
@@ -9,6 +10,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeTheme,
   net,
   Notification,
   powerMonitor,
@@ -124,6 +126,7 @@ import { WorkLimits } from './workLimits';
 import { FreeWatch } from './freeWatch';
 import { FreeRests } from './freeRests';
 import { AutoScores } from './autoScores';
+import { AppIcon } from './appIcon';
 import { Background } from './background';
 import type { Push } from '../shared/push';
 import { HubService } from './hubService';
@@ -1376,6 +1379,7 @@ async function dispatch(operation: Operation, input: any) {
       const result = repository.updatePreferences(input as Partial<Preferences>);
       if (input.zoomFactor !== undefined) mainWindow?.webContents.setZoomFactor(result.zoomFactor!);
       if (input.keepRunning !== undefined) background.show(input.keepRunning);
+      if (input.themeStudio !== undefined) appIcon?.soon(iconTheme);
       return result;
     }
     case 'app.zoom':
@@ -1810,10 +1814,48 @@ async function dispatch(operation: Operation, input: any) {
 }
 
 /** Linux and macOS, where Milo is only developed, cannot show an .ico by the clock. */
-const miloIcon = () => {
+const ownIcon = () => {
   const file = process.platform === 'win32' ? 'milo.ico' : 'milo-32.png';
   return app.isPackaged ? join(process.resourcesPath, 'milo.ico') : join(app.getAppPath(), 'resources/brand', file);
 };
+let appIcon: AppIcon | undefined;
+const miloIcon = () => appIcon?.path || ownIcon();
+const iconTheme = (): [ThemeStudio, boolean] => {
+  const { theme, themeStudio } = repository.preferences();
+  return [studioForLegacy(theme, themeStudio), !nativeTheme.shouldUseDarkColors];
+};
+/** Milo's icon follows the theme. Tests and copies run from the source leave the shortcuts on this computer alone. */
+function dressMilo() {
+  if (process.platform !== 'win32') return;
+  // Windows cannot always name these folders, and Milo opens without them just as well.
+  const place = (name: 'appData' | 'desktop', inside = '') => {
+    try {
+      return [join(app.getPath(name), inside, 'Milo.lnk')];
+    } catch {
+      return [];
+    }
+  };
+  appIcon = new AppIcon({
+    folder: join(app.getPath('userData'), 'icon'),
+    own: ownIcon(),
+    use: (icon) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setIcon(icon);
+      background?.wear(icon);
+    },
+    ...(app.isPackaged && !process.env.MILO_TEST_DATA
+      ? {
+          shortcuts: {
+            files: [...place('appData', 'Microsoft/Windows/Start Menu/Programs'), ...place('appData', 'Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar'), ...place('desktop')],
+            program: process.execPath,
+            read: (file: string) => shell.readShortcutLink(file),
+            write: (file: string, icon: string) => void shell.writeShortcutLink(file, 'update', { target: process.execPath, icon, iconIndex: 0 }),
+          },
+        }
+      : {}),
+  });
+  appIcon.set(...iconTheme());
+  nativeTheme.on('updated', () => appIcon!.soon(iconTheme));
+}
 function createWindow() {
   const saved = restoreBounds(
     repository.setting<WindowState | null>('window', null),
@@ -2503,6 +2545,7 @@ if (ownInstance)
       // Tests and copies run from the source never look by themselves, unless a test brings its own page.
       if (testUpdates) updater.begin(0);
       else if (app.isPackaged && !process.env.MILO_TEST_DATA) updater.begin();
+      dressMilo();
       background = new Background({ icon: miloIcon(), open: openMilo, updates: () => {
         openMilo();
         push({ type: 'updates' });

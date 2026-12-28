@@ -65,8 +65,6 @@
   --syntax-string: #b4cfb2;
   --syntax-number: #e0c19d;
   --syntax-function: #acc8e0;
-  --gradient-opacity: 0.18;
-  --ambient-duration: 8s;
   background: var(--bg);
   color: var(--text);
 }

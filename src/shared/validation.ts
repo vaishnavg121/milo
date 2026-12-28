@@ -1,6 +1,7 @@
 import { REPO } from './github';
 import { WIDGETS } from './home';
 import { MEDIA_PARTS, VOICES } from './media';
+import { PALETTE_IDS } from './appearance';
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
 import { z } from 'zod';
@@ -82,31 +83,14 @@ const empty = z.undefined();
 /** `project-`: the tab for a page that agents built. */
 const previewId = z.string().max(60).regex(/^browser(?::(?:project-)?[a-f0-9-]{36})?$/);
 const projectId = id.nullable();
+const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const themeStudioSchema = z.strictObject({
-  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  version: z.literal(4),
   base: z.enum(['dark', 'light', 'black', 'system']),
-  palette: z.enum([
-    'milo',
-    'aurora',
-    'forest',
-    'oceanic',
-    'sunset',
-    'cosmic',
-    'arctic',
-    'obsidian',
-    'custom',
-  ]),
+  palette: z.enum(PALETTE_IDS),
   accentMode: z.enum(['single', 'dual', 'triple']),
-  colors: z.tuple([
-    z.string().regex(/^#[0-9a-fA-F]{6}$/),
-    z.string().regex(/^#[0-9a-fA-F]{6}$/),
-    z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  ]),
-  background: z.enum(['solid', 'waves', 'aurora', 'mesh', 'radial']),
+  colors: z.tuple([colour, colour, colour]),
   glass: z.enum(['off', 'subtle', 'frosted']),
-  motion: z.enum(['off', 'subtle', 'normal']),
-  gradientIntensity: z.number().int().min(0).max(100),
-  animationSpeed: z.number().int().min(10).max(100),
 });
 const workspaceLayoutSchema = z.strictObject({
   explorer: z.number().min(15).max(32),

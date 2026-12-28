@@ -362,7 +362,7 @@
   border: 1px solid var(--accent-line);
   padding: 16px 13px;
   border-radius: var(--radius);
-  background: linear-gradient(120deg, var(--accent-soft), transparent);
+  background: var(--accent-soft);
   color: var(--accent-text);
 }
 .theme-invitation > span {

@@ -94,9 +94,9 @@ export const settingsRegistry = [
   },
   {
     section: 'appearance',
-    label: 'Background and motion',
-    keywords: 'background effects glass ambient motion gradient animation speed',
-    selector: '#background-motion',
+    label: 'Glass and motion',
+    keywords: 'background effects glass motion animation reduced',
+    selector: '#glass-motion',
   },
   {
     section: 'models',
