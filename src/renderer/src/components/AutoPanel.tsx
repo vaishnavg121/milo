@@ -27,6 +27,7 @@ import { Milo } from '../mascot/Milo';
 import { readTyping, type Short } from '../mascot/reactions';
 import { MiloStage, type Job } from './MiloStage';
 import { AgentLogo } from './AgentLogo';
+import { LiveTaskList } from './AgentEventView';
 
 const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
 
@@ -417,7 +418,10 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
               <h3>Steps</h3>
               {run.steps.length ? (
                 <ol className="auto-steps">
-                  {run.steps.filter((s) => s.status !== 'replaced' || s.attempts.length).map((s, i, all) => <Step key={s.id} step={s} group={i && partOfStep(run, all[i - 1]) === partOfStep(run, s) ? '' : GROUP[partOfStep(run, s)]} skills={<StepSkills run={run} ids={s.skills} />} current={s.status === 'working' && run.status === 'working'} openChat={openChat} />)}
+                  {run.steps.filter((s) => s.status !== 'replaced' || s.attempts.length).map((s, i, all) => {
+                    const worker = s.status === 'working' && run.status === 'working' ? view.live.find((l) => l.role === 'worker' && l.stepId === s.id) : undefined;
+                    return <Step key={s.id} step={s} live={worker} group={i && partOfStep(run, all[i - 1]) === partOfStep(run, s) ? '' : GROUP[partOfStep(run, s)]} skills={<StepSkills run={run} ids={s.skills} />} current={s.status === 'working' && run.status === 'working'} openChat={openChat} />;
+                  })}
                 </ol>
               ) : (
                 <p className="auto-quiet">The plan appears here.</p>
@@ -631,7 +635,7 @@ function Looks({ chatId, at, open }: { chatId: string; at: string; open: () => v
 const ICON = { waiting: Circle, working: LoaderCircle, done: Check, failed: CircleAlert, replaced: Minus };
 const WORD = { waiting: 'Not started', working: 'In progress', done: 'Done', failed: 'Not solved', replaced: 'Planned differently' };
 
-function Step({ step, group, skills, current, openChat }: { step: AutoStep; /** The first of its kind names what follows. */ group: string; skills: React.ReactNode; current: boolean; openChat: (id: string) => void }) {
+function Step({ step, live, group, skills, current, openChat }: { step: AutoStep; live?: AutoView['live'][number]; /** The first of its kind names what follows. */ group: string; skills: React.ReactNode; current: boolean; openChat: (id: string) => void }) {
   const Icon = ICON[step.status];
   return (
     <>
@@ -640,6 +644,18 @@ function Step({ step, group, skills, current, openChat }: { step: AutoStep; /** 
       <Icon size={15} aria-label={WORD[step.status]} />
       <details open={current || step.status === 'failed' || undefined}>
         <summary>{step.title}</summary>
+        {live?.tasks && live.tasks.length >= 2 && (
+          <LiveTaskList
+            compact
+            label={live.taskSource === 'plan' ? 'Agent tasks' : 'Actions so far'}
+            view={{
+              source: live.taskSource || 'plan',
+              steps: live.tasks,
+              live: true,
+              startedAt: live.taskStartedAt ?? Date.parse(live.startedAt),
+            }}
+          />
+        )}
         {skills}
         {step.commit && <small className="auto-commit"><GitCommitHorizontal size={13} aria-hidden="true" /> Saved in Git as {step.commit}</small>}
         {step.verdict && <p>{step.verdict}</p>}

@@ -339,7 +339,7 @@ test('Auto Mode: several agents at once, and a sign-in that holds up only its ow
     const board = page.getByRole('region', { name: 'Working now' });
     const builders = board.getByRole('article', { name: /^Builder/ });
     await expect(builders).toHaveCount(1, { timeout: 30_000 });
-    delay(6000);
+    delay(15_000);
     await expect(builders).toHaveCount(2, { timeout: 40_000 });
     await expect(board).toContainText('The week part');
     await expect(board).toContainText('The marks part');

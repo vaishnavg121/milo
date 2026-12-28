@@ -326,7 +326,7 @@ export function workerRules(run: AutoRun, step: AutoStep, known = false, map = '
   return join(
     '---',
     section('The project folder now', map),
-    `Work thriftily: everything you read is sent again with each of your requests. Start from the map above, search for names, and read only the parts that you need, each one once. Make related edits together, and run the checks when the work is complete, not after every edit. Keep each file to one concern and below about 300 lines; a new part gets files of its own.`,
+    `Work thriftily: everything you read is sent again with each of your requests. Start from the map above, search for names, and read only the parts that you need, each one once. Make related edits together, and run the checks when the work is complete, not after every edit. Keep each file to one concern and below about 300 lines; a new part gets files of its own. If you have a planning or to-do tool, keep it updated as you work through multi-step tasks.`,
     own,
     page,
     run.options.free ? 'Write one file per answer and wait for its result: a long answer with several files is often cut off, and then nothing of it arrives.' : '',

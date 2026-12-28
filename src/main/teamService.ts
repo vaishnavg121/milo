@@ -106,7 +106,14 @@ export class TeamService {
           if (working.doing) working.before = [working.doing, ...working.before].slice(0, 4);
           working.doing = doing;
         }
-        return [{ id: h.id, doing: working.doing, text: (now?.text || '').slice(-SHOWN), before: working.before, contextPercent: this.repo.setting<number | null>(`auto.context/${h.id}`, null) }];
+        return [{
+          id: h.id,
+          doing: working.doing,
+          text: (now?.text || '').slice(-SHOWN),
+          before: working.before,
+          contextPercent: this.repo.setting<number | null>(`auto.context/${h.id}`, null),
+          ...(now?.tasks?.length ? { tasks: now.tasks, taskSource: now.taskSource, taskStartedAt: now.taskStartedAt } : {}),
+        }];
       }),
     };
   }

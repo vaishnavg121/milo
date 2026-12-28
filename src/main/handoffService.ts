@@ -645,7 +645,7 @@ export class HandoffService {
     if (c.projectNotes?.length) lines.push('', '## The user’s notes for this project (binding in every conversation here)', ...c.projectNotes.map((n) => `- ${n}`));
     if (c.decisions?.length) lines.push('', '## Decisions the user made when an agent asked (binding)', ...c.decisions.flatMap((d) => d.split('\n').map((l) => `- ${l}`)));
     if (c.ledger?.length) lines.push('', '## The record of this conversation', ...c.ledger);
-    if (c.plan?.length) lines.push('', '## Latest plan (as the agent reported it)', ...c.plan.map((s) => `- [${s.status === 'completed' ? 'x' : s.status === 'in_progress' ? '~' : ' '}] ${s.text}`));
+    if (c.plan?.length) lines.push('', '## Latest plan (as the agent reported it)', ...c.plan.map((s) => `- [${s.status === 'completed' ? 'x' : s.status === 'in_progress' ? '~' : s.status === 'failed' ? '!' : s.status === 'skipped' || s.status === 'stopped' ? '-' : ' '}] ${s.text}`));
     if (c.git) {
       lines.push('', `## Project state (checked just now)`, `Branch: ${c.git.branch || 'unknown'}. Last commit: ${c.git.head || 'unknown'}.`);
       lines.push(c.git.files.length ? 'Uncommitted changes (Git status; these may be the earlier work):' : 'Working tree clean.');

@@ -4,6 +4,7 @@ import type { TeamHelper, TeamLive } from '../../../shared/team';
 import { plainly } from '../../../shared/doing';
 import { GAP, LEAST, arrange, bringBack, hasRoom, moveDivider, onDesk, putAside, readDesk, shapeOf, shapesFor, shareKey, sharesOf, swap, type Axis, type Cell, type Desk, type Shape } from '../desk';
 import { AgentLogo } from './AgentLogo';
+import { LiveTaskList } from './AgentEventView';
 import { since } from './AgentCard';
 import { useBottomAnchor } from './ConversationFrame';
 import { MoreMenu } from './MoreMenu';
@@ -320,13 +321,23 @@ function TeamPane({ h, live, actions, openChat, desk, whoOf, cell, hidden, drag,
       </header>
       <p className="team-pane-task" title={h.task}>{h.task}</p>
       <PaneBody busy={busy} who={h.who}>
-        {words && <Suspense fallback={<p className="cli-stream">{words}</p>}><Markdown content={words} /></Suspense>}
-        {busy && (
+        {busy && live?.tasks && live.tasks.length >= 2 ? (
+          <LiveTaskList
+            compact
+            view={{
+              source: live.taskSource || 'plan',
+              steps: live.tasks,
+              live: true,
+              startedAt: live.taskStartedAt ?? Date.parse(h.startedAt),
+            }}
+          />
+        ) : busy ? (
           <ol className="team-pane-steps">
             {!words && steps.map((w, i) => <li key={`${w}${i}`}>{w}</li>)}
             <li className="is-now">{plainly(live?.doing || 'Thinking').words}</li>
           </ol>
-        )}
+        ) : null}
+        {words && <Suspense fallback={<p className="cli-stream">{words}</p>}><Markdown content={words} /></Suspense>}
         {matter && <p className="team-pane-matter">{matter}</p>}
         {h.refused.length > 0 && <details><summary>{h.refused.length} action{h.refused.length === 1 ? '' : 's'} not allowed</summary><ul>{h.refused.map((r, i) => <li key={i}>{r}</li>)}</ul></details>}
       </PaneBody>

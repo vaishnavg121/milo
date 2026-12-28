@@ -58,6 +58,7 @@ Contents: [1 Foundation](#1-foundation) · [2 Agents](#2-agents-and-accounts) ·
 - **Turns** (`src/shared/turnLifecycle.ts`) always end in exactly one way: complete, stopped or error. After a quiet time Milo says that
   no answer came. Stop counts only when confirmed, or after a time limit that is said openly.
 - **Rich answers.** Tables, formulas, diagrams (Mermaid), pictures, diffs, plans, steps folded into one list, and questions with choices.
+  A **live task list** (`LiveTaskList` in `AgentEventView.tsx`, `deriveTaskList` in `agentSteps.ts`) shows automatically whenever an agent reports 2+ tasks (Codex `turn/plan/updated`, Claude Code `TodoWrite` and `TaskCreate`/`TaskUpdate`, OpenCode `todowrite`, Cursor ACP `plan`) or performs 2+ real actions with no plan (grouped in plain words such as "Reads 4 files"), updates in place with count and elapsed time, stops spinning honestly on stop/failure, folds when finished, persists `startedAt`/`endedAt`, and renders independently on `@` Team cards, phone conversations, and nested inside Milo mode's active step. Quick replies stay clean.
   A question's answer goes back to the same request, once. Nothing from an agent is run as a page inside Milo.
 - *Untested:* a real Cursor on a new version, very long conversations with real agents, live Claude Code questions and plugins.
 

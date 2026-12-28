@@ -121,6 +121,56 @@ if (args[0] === '--version') {
         // Test modes: 'crash' ends the process mid-turn; 'silent' sends nothing more and ignores Stop.
         if (/crash/i.test(text)) { note('item/agentMessage/delta', { itemId: 'msg', delta: 'Starting… ' }); setTimeout(() => process.exit(9), 300); return; }
         if (/silent/i.test(text)) { turn.ignoreStop = true; return; }
+        if (/task plan/i.test(text)) {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          note('turn/plan/updated', { plan: [
+            { step: 'Read the files', status: 'completed' },
+            { step: 'Update the task list', status: 'inProgress' },
+            { step: 'Run the tests', status: 'pending' },
+            { step: 'Check the layout', status: 'pending' },
+          ] });
+          await wait(1200);
+          if (turn.interrupted) return note('turn/completed', { turn: { id: turnId, items: [], status: 'interrupted' } });
+          note('turn/plan/updated', { plan: [
+            { step: 'Read the files', status: 'completed' },
+            { step: 'Update the task list', status: 'completed' },
+            { step: 'Run the unit tests', status: 'inProgress' },
+          ] });
+          await wait(1200);
+          if (turn.interrupted) return note('turn/completed', { turn: { id: turnId, items: [], status: 'interrupted' } });
+          note('turn/plan/updated', { plan: [
+            { step: 'Read the files', status: 'completed' },
+            { step: 'Update the task list', status: 'completed' },
+            { step: 'Run the unit tests', status: 'completed' },
+          ] });
+          await say(['All planned tasks finished cleanly.']);
+          return note('turn/completed', { turn: { id: turnId, items: [], status: 'completed' } });
+        }
+        if (/task stop/i.test(text)) {
+          note('turn/plan/updated', { plan: [
+            { step: 'Inspect code', status: 'completed' },
+            { step: 'Edit component', status: 'inProgress' },
+            { step: 'Verify tests', status: 'pending' },
+          ] });
+          for (let i = 0; i < 60 && !turn.interrupted; i++) await new Promise((r) => setTimeout(r, 100));
+          return note('turn/completed', { turn: { id: turnId, items: [], status: 'interrupted' } });
+        }
+        if (/task fail/i.test(text)) {
+          note('turn/plan/updated', { plan: [
+            { step: 'Inspect code', status: 'completed' },
+            { step: 'Run failing step', status: 'inProgress' },
+            { step: 'Verify tests', status: 'pending' },
+          ] });
+          await new Promise((r) => setTimeout(r, 200));
+          return note('turn/completed', { turn: { id: turnId, items: [], status: 'failed', error: { message: 'Stub failure during step 2.' } } });
+        }
+        if (/task actions/i.test(text)) {
+          note('item/completed', { item: { type: 'commandExecution', id: 'a1', command: 'cat src/a.ts', cwd, status: 'completed', exitCode: 0, aggregatedOutput: 'ok' } });
+          note('item/completed', { item: { type: 'commandExecution', id: 'a2', command: 'cat src/b.ts', cwd, status: 'completed', exitCode: 0, aggregatedOutput: 'ok' } });
+          note('item/completed', { item: { type: 'commandExecution', id: 'a3', command: 'npm test', cwd, status: 'completed', exitCode: 0, aggregatedOutput: 'pass' } });
+          await say(['Checked two files and ran the tests.']);
+          return note('turn/completed', { turn: { id: turnId, items: [], status: 'completed' } });
+        }
         if (/edit/i.test(text)) {
           const change = { path: path.join(cwd, 'calc.py'), kind: { type: 'add' }, diff: '+def add(a, b):\n+    return a + b\n' };
           note('item/started', { item: { type: 'fileChange', id: 'fc1', status: 'inProgress', changes: [change] } });

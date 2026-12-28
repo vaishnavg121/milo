@@ -70,7 +70,7 @@ export type AutoAgents = {
   models: (runtime: TeamRuntime, route: CliRoute, chatId: string) => Promise<CliModel[]>;
   sendAndWait: (runtime: TeamRuntime, chatId: string, text: string) => Promise<TurnResult>;
   stop: (chatId: string, reason: string) => Promise<unknown>;
-  live: (chatId: string) => { doing: string | null; text?: string } | null;
+  live: (chatId: string) => { doing: string | null; text?: string; tasks?: import('../shared/agentEvents').PlanStep[]; taskSource?: 'plan' | 'actions'; taskStartedAt?: number | null } | null;
   /** The tiny test for free models. */
   tryout?: AutoOpenCode['tryout'];
   /** Nothing may hold this folder open any more. */
