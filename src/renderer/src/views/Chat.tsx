@@ -24,7 +24,7 @@ import { Milo, useHomeSize } from '../mascot/Milo';
 import { AutoPanel, useAuto } from '../components/AutoPanel';
 import { AgentPanel } from '../components/AgentPanel';
 import type { RuntimeControl } from '../components/SessionToolbar';
-import { ConversationMessage } from '../components/ConversationMessage';
+import { ConversationMessages } from '../components/ConversationMessage';
 import { request, useMilo } from '../state';
 export function ChatView({
   id,
@@ -541,7 +541,7 @@ export function ChatView({
           <>
             <div className="message-scroll">
               {messages.length ? (
-                messages.map((m) => <ConversationMessage key={m.id} message={m} />)
+                <ConversationMessages messages={messages} />
               ) : (
                 <div className="conversation-empty">
                   <Milo size={homeSize} move="plan" />

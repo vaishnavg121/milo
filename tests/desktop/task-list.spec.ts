@@ -7,6 +7,7 @@ import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { closeMilo, environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { stubOpenCode } from '../support/openCodeStub';
 
 test('live task list updates in place, folds when done, settles on stop/failure, and persists', async () => {
   test.setTimeout(120_000);
@@ -140,6 +141,56 @@ test('live task list updates in place, folds when done, settles on stop/failure,
       await page.waitForTimeout(250);
       await page.screenshot({ path: path.join(shots, 'task-list-all-light.png'), animations: 'disabled' });
     }
+  } finally {
+    await closeMilo(app);
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});
+
+test('OpenCode: one list for a reply of many messages, live, folded when done, and never empty words', async () => {
+  test.setTimeout(60_000);
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-tasklist-oc-'));
+  await mkdir(path.join(root, 'data'));
+  const repo = new Repository(path.join(root, 'data', 'milo.sqlite3'));
+  const chat = repo.createChat('OpenCode task list');
+  repo.saveSetting(`chat.runtime/${chat.id}`, 'opencode');
+  repo.close();
+  const app = await electron.launch({ args: ['.'], env: environment(path.join(root, 'data')) });
+  try {
+    const page = await app.firstWindow();
+    await stubOpenCode(app, root, { installed: true, phase: 'ready' });
+    await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
+    /** What the main process would tell: the messages so far, and whether the reply goes on. */
+    const tell = (state: string, parts: { tools: [string, string, string][]; text?: string; streaming?: boolean }[]) =>
+      app.evaluate((_, [chatId, folder, state, parts]) => {
+        const oc = (globalThis as any).oc.state;
+        const at = (i: number) => new Date(Date.UTC(2026, 11, 28, 10, 0, i)).toISOString();
+        const base = { chatId, accountId: null, contextRefs: [], modelId: 'fast', execution: null };
+        oc.selected = { id: 'oc-1', chatId, state, providerId: 'opencode', modelId: 'fast', agentId: 'build', variantId: null, directory: folder, workspaceId: oc.selected?.workspaceId || '', title: 'x', error: '', usage: null, createdAt: at(0), updatedAt: at(0), startedAt: at(0) };
+        oc.messages = [
+          { ...base, id: 'u', role: 'user', agentId: 'build', content: 'Tidy it', state: 'complete', toolEvents: [], createdAt: at(0) },
+          ...parts.map((p, i) => ({ ...base, id: `m${i}`, role: 'assistant', agentId: 'build', content: p.text || '', state: p.streaming ? 'streaming' : 'complete', createdAt: at(i + 1), toolEvents: p.tools.map(([name, target, status], n) => ({ id: `t${n}`, name, kind: name === 'shell' ? 'command' : name === 'edit' ? 'file-change' : 'tool', target, status, detail: '', ...(name === 'shell' ? { command: target } : {}) })) })),
+        ];
+        oc.revision++;
+      }, [chat.id, root, state, parts] as const);
+    const before: Parameters<typeof tell>[1] = [{ tools: [['read', 'src/a.ts', 'completed']] }, { tools: [['read', 'src/b.ts', 'completed'], ['grep', 'useState', 'completed']] }];
+    await tell('running', [...before, { tools: [['edit', 'src/a.ts', 'running']], streaming: true }]);
+    await page.getByRole('button', { name: /^OpenCode task list/ }).first().click();
+    const list = page.locator('.history-scroll .task-list');
+    await expect(list).toHaveCount(1, { timeout: 20_000 });
+    await expect(list).toHaveClass(/is-live/);
+    await expect(list.locator('.task-list-count')).toHaveText('2 of 3');
+    await expect(list.locator('li')).toHaveText([/Reads 2 files/, /Searches the files/, /Edits a\.ts/]);
+    // Between two messages it stays live.
+    await tell('running', [...before, { tools: [['edit', 'src/a.ts', 'completed']] }]);
+    await expect(list.locator('.task-list-count')).toHaveText('3 of 3');
+    await expect(list).toHaveClass(/is-live/);
+    await tell('idle', [...before, { tools: [['edit', 'src/a.ts', 'completed']] }, { tools: [], text: 'All tidy now.' }]);
+    await expect(page.locator('.history-scroll').getByText('All tidy now.')).toBeVisible();
+    await expect(list).toHaveCount(1);
+    await expect(list).not.toHaveClass(/is-live/);
+    await expect(list).not.toHaveAttribute('open', '');
+    await expect(list.locator('.task-list-current')).toHaveText('All done');
   } finally {
     await closeMilo(app);
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

@@ -16,7 +16,7 @@ requests and the lessons.
 | 2026-12-25 | a.12: Discuss first, model scores, budget, parallel agents, free models, project memory. |
 | 2026-12-26 | a.13 to a.19: the redesign, files, skills, voice typing, summary, the moonlit look. a.19 published. |
 | 2026-12-27 | a.20: setup order, GitHub, memory about the user, Milo mode without Jev. a.21: notebook, widgets, skills in Work, local models, background running, new agent versions. a.22: phone app. a.23: Milo updates itself. a.24: layout pass, phone finds the computer again. a.25: agents with @ side by side, memory fixes from a review, this handover. a.26: phone app with a sidebar, files and settings, usable without the computer. a.27: choose who picks the agents, Jev or Milo. |
-| 2026-12-28 | a.28: Milo mode on a laptop, phone navigation, staged model selection, home widgets, Milo project controls, relay setup and reconnecting. Published `v0.11.0-stage-a.28` and `phone-v0.1.55` (signed via the main-only `phone-release` environment). a.29: live task list across Chat, Work, Milo mode, side-by-side `@` agents, desktop and phone. Published `v0.11.0-stage-a.29` and `phone-v0.1.59`. |
+| 2026-12-28 | a.28: Milo mode on a laptop, phone navigation, staged model selection, home widgets, Milo project controls, relay setup and reconnecting. Published `v0.11.0-stage-a.28` and `phone-v0.1.55` (signed via the main-only `phone-release` environment). a.29: live task list across Chat, Work, Milo mode, side-by-side `@` agents, desktop and phone. Published `v0.11.0-stage-a.29` and `phone-v0.1.59`. a.30: a check of a.29 found five faults in the task list, OpenCode's being the largest; all fixed. |
 
 ## Pull requests
 
@@ -45,6 +45,7 @@ requests and the lessons.
 | 36 | Update `README.md` for a.28 and tighten phone certificate verification | merged |
 | 37 | Update handover for published a.28 and `phone-v0.1.55` | merged |
 | 38 | a.29: live task list across Chat, Work, Milo mode, and phone | merged |
+| 39 | Update handover for published a.29 and `phone-v0.1.59` | merged |
 
 Voice typing's branch was once force-pushed with the owner's yes. Never bring back `e55a4b0` or `9d225b1`.
 
@@ -84,6 +85,7 @@ Voice typing's branch was once force-pushed with the owner's yes. Never bring ba
   second home:** it changes the passwords of Windows users that the main Codex shares.
 - Codex refuses input above 1,048,576 characters, so a handoff stays below 900,000. Claude Code's search drops long lines, so
   records are wrapped at 400 characters. Codex reports the tokens of the whole conversation each time, so count only the rise.
+- OpenCode's one reply is many messages, one for each request to its model, each with a step or two. Anything about "the reply" must join them. A stop arrives as an error of the type `aborted`. Stand-ins that put a whole reply in one message hid both.
 - OpenCode: MCP tools need a session rule and `codemode: false`. `permission.list` fails while a search without a folder waits,
   so requests are also kept from the event stream. A price of 0 in its list does not always mean free.
 - Ollama gives a model only 4,096 tokens on most graphics cards, far too few for an agent.

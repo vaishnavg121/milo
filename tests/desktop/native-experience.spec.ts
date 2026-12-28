@@ -99,7 +99,7 @@ test('rich reply (FIXTURE events): Markdown, code, table, math, diagrams, image,
     await expect(history.locator('.event-image img')).toHaveCount(2, { timeout: 20000 });
     await expect(history.locator('.omitted-image')).toContainText('remote images are not loaded');
     // Activity: plan checklist, failing command with its exit code (ANSI removed), file change with its diff.
-    await expect(history.getByLabel('Plan')).toContainText('1 of 3 done');
+    await expect(history.locator('.task-list')).toContainText('1 of 3');
     await expect(history.locator('.event-exit.is-error')).toHaveText('exit 1');
     // The steps are folded into one line until opened.
     await expect(history.locator('.agent-steps-count')).toContainText('1 failed');
@@ -121,7 +121,7 @@ test('rich reply (FIXTURE events): Markdown, code, table, math, diagrams, image,
     // Reopen the conversation: the rich history comes back from storage.
     await page.getByRole('button', { name: 'New chat', exact: true }).first().click();
     await page.getByRole('button', { name: /Give me a rich reply/ }).first().click();
-    await expect(page.locator('.history-scroll').getByLabel('Plan')).toContainText('1 of 3 done', { timeout: 20000 });
+    await expect(page.locator('.history-scroll').locator('.task-list')).toContainText('1 of 3', { timeout: 20000 });
     await expect(page.locator('.history-scroll .event-exit.is-error')).toHaveText('exit 1');
     await expect(page.locator('.history-scroll .diagram-svg svg')).toHaveCount(2, { timeout: 20000 });
   } finally {

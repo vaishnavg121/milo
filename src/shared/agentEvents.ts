@@ -153,6 +153,8 @@ export function applyTaskToolUpdate(
   toolName: string,
   input: Record<string, unknown>,
   fallbackId: string,
+  /** The list as the session left it: a continued session goes on with its earlier tasks. */
+  known: PlanStep[] = [],
 ): { steps: PlanStep[]; createdId?: string } | null {
   if (toolName === 'TaskCreate') {
     const text = String(input.subject ?? input.content ?? input.title ?? '').trim();
@@ -184,13 +186,21 @@ export function applyTaskToolUpdate(
       };
       return { steps: current.map((s, idx) => (idx === i ? updated : s)) };
     }
-    if (!subject && !rawStatus) return null;
+    if (known.some((s) => s.id === taskId)) {
+      const open = known
+        .filter((s) => s.id === taskId || !(s.status === 'completed' || s.status === 'skipped'))
+        .filter((s) => !current.some((c) => c.id === s.id))
+        .map((s): PlanStep => (s.status === 'completed' || s.status === 'skipped' ? s : { id: s.id, text: s.text, status: 'pending' }));
+      return applyTaskToolUpdate([...open, ...current], toolName, input, fallbackId);
+    }
+    // A task nobody named is not shown under a made-up name.
+    if (!subject) return null;
     return {
       steps: [
         ...current,
         {
           id: taskId,
-          text: subject || `Task ${taskId}`,
+          text: subject,
           status: rawStatus ? normalizePlanStatus(rawStatus) : 'pending',
           ...(activeText ? { activeText } : {}),
         },

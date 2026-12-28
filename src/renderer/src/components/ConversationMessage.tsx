@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { AgentEventView } from './AgentEventView';
 import { AgentSteps } from './AgentSteps';
+import { replySteps, type ReplySteps } from '../../../shared/agentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
 import { ArrowLeftRight, Check } from 'lucide-react';
 import { Milo } from '../mascot/Milo';
@@ -99,7 +100,13 @@ function RememberButton({ message }: { message: Message }) {
   );
 }
 
-export function ConversationMessage({ message }: { message: Message }) {
+/** The messages of a conversation. OpenCode's reply is several of them, with one task list at the newest. */
+export function ConversationMessages({ messages, working = false }: { messages: Message[]; working?: boolean }) {
+  const replies = replySteps(messages, working);
+  return messages.map((m) => <ConversationMessage key={m.id} message={m} reply={replies.get(m.id)} />);
+}
+
+export function ConversationMessage({ message, reply }: { message: Message; reply?: ReplySteps | null }) {
   if (message.role === 'system' && message.agentId === 'milo:handoff') return <HandoffEvent message={message} />;
   const agent = message.role === 'assistant',
     connected = Boolean(message.agentId);
@@ -160,6 +167,7 @@ export function ConversationMessage({ message }: { message: Message }) {
         {/* What the agent did comes before its answer, as it did while it was working. */}
         <AgentSteps
           steps={message.toolEvents as AgentTool[]}
+          reply={reply}
           live={message.state === 'streaming'}
           outcome={
             message.state === 'error'

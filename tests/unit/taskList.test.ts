@@ -8,7 +8,8 @@ import {
   rebindTaskId,
   settlePlanSteps,
 } from '../../src/shared/agentEvents';
-import { actionsToTaskSteps, deriveTaskList, formatElapsed, isMetaTaskTool } from '../../src/shared/agentSteps';
+import { actionsToTaskSteps, deriveTaskList, formatElapsed, isMetaTaskTool, replySteps } from '../../src/shared/agentSteps';
+import { normalizeMessages } from '../../src/main/agentService';
 import { cliServiceFixture } from '../support/cliServiceFixture';
 
 test('normalizePlanSteps handles Codex, Claude Code, OpenCode, and Cursor shapes', () => {
@@ -216,6 +217,97 @@ test('Codex turn/plan/updated updates in place without duplicates', async () => 
     const plans = state.activity.filter((a) => a.kind === 'plan');
     assert.equal(plans.length, 1);
     assert.deepEqual(plans[0].steps, [{ text: 'One', status: 'completed' }, { text: 'Two renamed', status: 'completed' }]);
+  } finally {
+    await f.close();
+  }
+});
+
+// OpenCode 2 in the shape its real server answers: one message for each request to the model.
+const openCode = (list: { id: string; at: number; tools?: [string, string, Record<string, unknown>, string?][]; text?: string; open?: boolean; error?: string }[]) =>
+  normalizeMessages(
+    { id: 's', chatId: 'c', agentId: 'build', modelId: 'm', providerId: 'p', directory: 'C:\\w' } as never,
+    [
+      { id: 'u', type: 'user', text: 'Do it', time: { created: 500 } },
+      ...list.map((m) => ({
+        id: m.id, type: 'assistant', agent: 'build', model: { providerID: 'p', id: 'm' },
+        time: { created: m.at, ...(m.open ? {} : { completed: m.at + 100 }) },
+        ...(m.error ? { error: { type: m.error, message: 'Step interrupted' } } : {}),
+        content: [
+          ...(m.tools || []).map(([id, name, input, status = 'completed']) => ({ type: 'tool', id, name, state: { status, input, content: [], ...(status === 'error' ? { error: { type: m.error || 'unknown', message: 'x' } } : {}) } })),
+          ...(m.text ? [{ type: 'text', text: m.text }] : []),
+        ],
+      })),
+    ] as never,
+  );
+const listOf = (messages: ReturnType<typeof openCode>, working: boolean) => {
+  const all = [...replySteps(messages, working)];
+  return { shown: all.filter(([, r]) => r).length, at: all.at(-1)?.[0], view: deriveTaskList(all.at(-1)![1]!.steps, all.at(-1)![1]!) };
+};
+
+test('OpenCode: a reply of many messages has one list of its real actions, in plain words, at the newest message', () => {
+  const first = [
+    { id: 'a', at: 1000, tools: [['1', 'read', { path: 'C:\\w\\src\\a.ts' }]] },
+    { id: 'b', at: 2000, tools: [['2', 'read', { path: 'C:\\w\\src\\b.ts' }], ['3', 'grep', { pattern: 'useState' }]] },
+  ] as Parameters<typeof openCode>[0];
+  // Between two of its messages the reply is not finished.
+  const between = listOf(openCode(first), true);
+  assert.equal(between.view?.live, true);
+  assert.deepEqual(between.view?.steps.map((s) => [s.text, s.status]), [['Reads 2 files', 'completed'], ['Searches the files', 'completed']]);
+
+  const working = listOf(openCode([...first, { id: 'd', at: 3000, open: true, tools: [['1', 'edit', { path: 'C:\\w\\src\\a.ts' }, 'running']] }]), true);
+  assert.equal(working.shown, 1, 'one list, not one for each message');
+  assert.match(working.at!, /d/);
+  assert.deepEqual(working.view?.steps.map((s) => [s.text, s.status]), [['Reads 2 files', 'completed'], ['Searches the files', 'completed'], ['Edits a.ts', 'in_progress']]);
+  assert.equal(working.view?.startedAt, 1000);
+
+  const done = listOf(openCode([...first, { id: 'd', at: 3000, tools: [['4', 'shell', { command: 'npm test' }]] }, { id: 'e', at: 4000, text: 'Finished.' }]), false);
+  assert.equal(done.view?.live, false);
+  assert.equal(done.view?.current, 'All done');
+  assert.deepEqual([done.view?.done, done.view?.total, done.view?.elapsedMs], [3, 3, 3000]);
+});
+
+test('OpenCode: a stop is not a failure, and a to-do list stays in progress between messages', () => {
+  const stopped = listOf(openCode([{ id: 'a', at: 1000, tools: [['1', 'read', { path: 'a.ts' }]] }, { id: 'b', at: 2000, error: 'aborted', tools: [['2', 'shell', { command: 'npm test' }, 'error']] }]), false);
+  assert.deepEqual(stopped.view?.steps.map((s) => s.status), ['completed', 'stopped']);
+  const failed = listOf(openCode([{ id: 'a', at: 1000, tools: [['1', 'read', { path: 'a.ts' }]] }, { id: 'b', at: 2000, error: 'provider', tools: [['2', 'shell', { command: 'npm test' }, 'error']] }]), false);
+  assert.deepEqual(failed.view?.steps.map((s) => s.status), ['completed', 'failed']);
+
+  const todos = (a: string, b: string) => ({ todos: [{ content: 'A', status: a }, { content: 'B', status: b }] });
+  const plan = openCode([{ id: 'a', at: 1000, tools: [['1', 'todowrite', todos('in_progress', 'pending')]] }, { id: 'b', at: 2000, tools: [['2', 'read', { path: 'a.ts' }]] }]);
+  assert.deepEqual(listOf(plan, true).view?.steps.map((s) => s.status), ['in_progress', 'pending']);
+  assert.deepEqual(listOf(plan, false).view?.steps.map((s) => s.status), ['pending', 'pending'], 'nothing spins after the reply, and nothing is called done');
+});
+
+test('messages that are a reply of their own are left alone', () => {
+  const m = (id: string, agentId: string, role = 'assistant') => ({ id, role, agentId, content: '', createdAt: new Date(1000).toISOString(), toolEvents: [] });
+  assert.equal(replySteps([m('1', 'codex', 'user'), m('2', 'codex'), m('3', 'codex'), m('4', 'milo:team'), m('5', 'cursor'), m('6', 'build')]).size, 0);
+});
+
+test('Claude Code goes on with its tasks in the next message, and never shows a made-up name', async () => {
+  const f = await cliServiceFixture();
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.runtime/${id}`, 'claude-code');
+    f.repo.saveSetting(`chat.mode/${id}`, 'work');
+    (f.service as any).root = () => ({ root: 'C:\\w', workspaceId: 'ws' });
+    await f.service.send('claude-code', id, 'ws', 'Plan it.');
+    const first = f.claudes[0];
+    for (const [n, subject] of ['Read repo', 'Write patch', 'Run tests'].entries()) {
+      first.event({ type: 'tool', id: `c${n}`, name: 'TaskCreate', input: { subject } });
+      first.event({ type: 'toolResult', id: `c${n}`, text: `Task #${n + 1} created successfully`, isError: false });
+    }
+    first.event({ type: 'tool', id: 'u1', name: 'TaskUpdate', input: { taskId: '1', status: 'completed' } });
+    first.event({ type: 'tool', id: 'u2', name: 'TaskUpdate', input: { taskId: '2', status: 'in_progress' } });
+    first.event({ type: 'result', ok: true, text: 'Half way.', error: '', usage: { input: 1, output: 1, context: 1, contextWindow: 1000 } });
+    first.exit(0, true);
+
+    await f.service.send('claude-code', id, 'ws', 'Go on.');
+    const next = f.claudes[1];
+    next.event({ type: 'tool', id: 'x', name: 'TaskUpdate', input: { taskId: '77', status: 'completed' } });
+    assert.equal(f.service.live(id)?.tasks, undefined, 'a task that nobody named is not shown');
+    next.event({ type: 'tool', id: 'u3', name: 'TaskUpdate', input: { taskId: '2', status: 'completed' } });
+    next.event({ type: 'tool', id: 'u4', name: 'TaskUpdate', input: { taskId: '3', status: 'in_progress' } });
+    assert.deepEqual(f.service.live(id)?.tasks?.map((t) => [t.text, t.status]), [['Write patch', 'completed'], ['Run tests', 'in_progress']]);
   } finally {
     await f.close();
   }

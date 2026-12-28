@@ -31,7 +31,7 @@ import { launchNativeAuth } from './nativeAuth';
 import { relativePath } from '../shared/validation';
 import { PROJECT_HOME } from './conversationProjects';
 import { formatPlanText, normalizePlanSteps, settlePlanSteps } from '../shared/agentEvents';
-import { deriveTaskList } from '../shared/agentSteps';
+import { deriveTaskList, replySteps } from '../shared/agentSteps';
 import type { WorkspaceService } from './workspace';
 import type { AgentNewsKind } from './agentNews';
 import type { Repository } from './database';
@@ -94,6 +94,8 @@ export function normalizeMessages(
         : assistant && !assistant.time?.completed
           ? 'streaming'
           : 'complete';
+      // Stop ends OpenCode's message with an error of this type. That is not a failure.
+      const stopped = assistant?.error?.type === 'aborted';
       const timestamp = Number.isFinite(m.time?.created) ? m.time.created : Date.now();
       const completedAt = assistant && Number.isFinite(assistant.time?.completed) ? assistant.time.completed : undefined;
       let planTool: AgentTool | null = null;
@@ -112,7 +114,8 @@ export function normalizeMessages(
             if (parsed) {
               if (!parsed.length) planTool = null;
               else {
-                const steps = msgState === 'streaming' ? parsed : settlePlanSteps(parsed, msgState === 'error' ? 'failed' : 'complete');
+                // The reply goes on after this message; its list is settled where the whole reply is known.
+                const steps = msgState === 'error' ? settlePlanSteps(parsed, stopped ? 'stopped' : 'failed') : parsed;
                 planTool = {
                   id: 'plan',
                   name: 'Plan',
@@ -150,10 +153,12 @@ export function normalizeMessages(
           const rawStatus = String(state.status);
           const status =
             msgState !== 'streaming' && (rawStatus === 'running' || rawStatus === 'pending')
-              ? msgState === 'error'
+              ? msgState === 'error' && !stopped
                 ? 'failed'
                 : 'stopped'
-              : state.status;
+              : state.status === 'error' && state.error.type === 'aborted'
+                ? 'stopped'
+                : state.status;
           tools.push({
             id: p.id,
             name: safeDetail(toolName, 120),
@@ -281,7 +286,8 @@ export class AgentService {
     const tools = writing?.state === 'streaming' ? (writing.toolEvents as AgentTool[]) : [];
     const step = tools.filter((t) => t.kind !== 'plan').at(-1) || null;
     const startedAt = writing?.createdAt ? Date.parse(writing.createdAt) : null;
-    const taskList = deriveTaskList(tools, { live: true, startedAt: Number.isFinite(startedAt) ? startedAt : null });
+    const reply = [...replySteps(this.messages, true).values()].at(-1);
+    const taskList = reply ? deriveTaskList(reply.steps, { live: true, startedAt: reply.startedAt ?? (Number.isFinite(startedAt) ? startedAt : null) }) : null;
     return {
       runtime: 'opencode',
       text: writing?.state === 'streaming' ? writing.content : '',
@@ -1090,7 +1096,7 @@ export class AgentService {
         tool.name = `${plugin.name} · ${plugin.tool}`;
         tool.detail = redactPluginText(tool.detail);
         const known = this.calls.get(tool.id);
-        const status = tool.status === 'completed' ? 'ok' : tool.status === 'error' ? 'error' : 'running';
+        const status = tool.status === 'completed' ? 'ok' : ['error', 'failed', 'stopped'].includes(tool.status) ? 'error' : 'running';
         // Only calls seen running count: old ones are already in the list.
         if (known ? known.status === status : status !== 'running' && session.state !== 'running') continue;
         const at = known?.at || Date.now();

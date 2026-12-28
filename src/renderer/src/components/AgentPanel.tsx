@@ -28,7 +28,7 @@ import { PROJECT_CHANGED, ProjectInComposer, type ProjectView } from './ProjectP
 import { PluginControl } from './PluginControl';
 import { SkillControl } from './Skills';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
-import { ConversationMessage } from './ConversationMessage';
+import { ConversationMessages } from './ConversationMessage';
 function OpenCodePanel({
   chatId,
   initialChoice,
@@ -560,9 +560,7 @@ function OpenCodePanel({
       )}
       {chatId && ((mapped && !matches) || showSetup) && (
         <HistoryFrame label="Conversation">
-          {history.map((message) => (
-              <ConversationMessage key={message.id} message={message} />
-            ))}
+          <ConversationMessages messages={history} />
           {showSetup && !history.length && (
             <div className="conversation-welcome">
               <Sitter chatId={chatId} home className="milo-host" />
@@ -729,13 +727,14 @@ function OpenCodePanel({
               {state?.messages.length || archivedMessages.length ? (
                 // One conversation can involve several agents: show every recorded message,
                 // with OpenCode's live copies replacing their stored ones.
-                [
-                  ...new Map(
-                    [...archivedMessages.filter((m) => m.chatId === session.chatId), ...(state?.messages || []).filter((m) => m.chatId === session.chatId)].map((m) => [m.id, m]),
-                  ).values(),
-                ]
-                  .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-                  .map((message) => <ConversationMessage key={message.id} message={message} />)
+                <ConversationMessages
+                  working={Boolean(running)}
+                  messages={[
+                    ...new Map(
+                      [...archivedMessages.filter((m) => m.chatId === session.chatId), ...(state?.messages || []).filter((m) => m.chatId === session.chatId)].map((m) => [m.id, m]),
+                    ).values(),
+                  ].sort((a, b) => a.createdAt.localeCompare(b.createdAt))}
+                />
               ) : (
                 <div className="agent-empty">
                   <Sitter chatId={chatId} home className="milo-host" />
@@ -749,9 +748,7 @@ function OpenCodePanel({
           ) : (
             <div className="agent-message-scroll">
               {state?.messages.length ? (
-                state.messages
-                  .filter((m) => m.chatId === session.chatId)
-                  .map((message) => <ConversationMessage key={message.id} message={message} />)
+                <ConversationMessages working={Boolean(running)} messages={state.messages.filter((m) => m.chatId === session.chatId)} />
               ) : (
                 <div className="agent-empty">
                   <Brand size={32} />

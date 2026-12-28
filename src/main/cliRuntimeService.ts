@@ -118,6 +118,8 @@ type ChatRun = {
   claudeTasks?: PlanStep[];
   /** Maps TaskCreate tool_use ID → temporary task ID so toolResult can rebind it. */
   claudeTaskCreates?: Map<string, string>;
+  /** The tasks that this Claude Code session had when its last turn ended. */
+  claudeKnownTasks?: PlanStep[];
 };
 
 export type SecretStore = {
@@ -1396,6 +1398,14 @@ export class CliRuntimeService {
     if (list.length > 200) (run.earlierActivity ||= []).push(...list.splice(0, list.length - 200));
   }
 
+  /** Claude Code's tasks with their own numbers, from its last saved list in this conversation. */
+  private lastTasks(chatId: string): PlanStep[] {
+    const lists = this.repo.chat(chatId).messages
+      .filter((m) => m.agentId === 'claude-code')
+      .flatMap((m) => (Array.isArray(m.toolEvents) ? (m.toolEvents as { kind?: string; steps?: PlanStep[] }[]) : []).filter((t) => t?.kind === 'plan' && t.steps?.length));
+    return (lists.at(-1)?.steps || []).filter((s) => s.id && !s.id.startsWith('task-'));
+  }
+
   /** Record the runtime's plan/to-do list in place (id: 'plan'), keeping its original start time. */
   private setPlan(run: ChatRun, steps: PlanStep[]) {
     if (!steps.length) {
@@ -1735,6 +1745,7 @@ export class CliRuntimeService {
     s.nativeId = sessionId;
     this.repo.saveRuntimeSession({ chatId: s.chatId, runtime: 'claude-code', route: s.route, nativeId: sessionId, workspaceId, directory: root, model: s.model, effort: s.effort });
     const tools = new Map<string, string>();
+    run.claudeKnownTasks = resume ? this.lastTasks(s.chatId) : [];
     const make = this.deps.makeClaudeTurn || ((...args) => new ClaudeTurn(...args));
     const turn = make(
       detection.path!,
@@ -1772,7 +1783,7 @@ export class CliRuntimeService {
             }
             if (event.name === 'TaskCreate' || event.name === 'TaskUpdate') {
               const current = run.claudeTasks || [];
-              const updated = applyTaskToolUpdate(current, event.name, input, `task-${event.id}`);
+              const updated = applyTaskToolUpdate(current, event.name, input, `task-${event.id}`, run.claudeKnownTasks);
               if (updated) {
                 run.claudeTasks = updated.steps;
                 if (updated.createdId) (run.claudeTaskCreates ||= new Map()).set(event.id, updated.createdId);

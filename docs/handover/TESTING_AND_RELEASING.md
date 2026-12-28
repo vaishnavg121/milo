@@ -62,15 +62,17 @@ Useful for most work, but it is not proof for Windows.
 | `relay/test` | The relay in Cloudflare's own runtime |
 
 - **Layout check.** `tests/desktop/layout-pass.spec.ts` with `tests/support/layoutCheck.ts` opens the screens in many sizes and lists
-  overlaps, cut-off and squeezed parts. **Every new screen or panel goes in there.** `MILO_LAYOUT_SHOTS=<folder>` keeps pictures.
+  overlaps, cut-off and squeezed parts. **Every new screen or panel goes in there.** `MILO_LAYOUT_SHOTS=<folder>` keeps pictures;
+  the folder must exist, or every layout test fails at its end.
 - **Clicks that many tests share:** `pickAgent`, `closePicker`, `setUpMilo` in `tests/support/choices.ts`; `openPage`, `chatAction` in
   `tests/support/ui.ts`. Use them, because the screens move.
 - **Tests that end Milo** through the Close button must first set the preference `keepRunning` to false.
 - In Milo mode the line of steps always contains "Planning" and "Testing". Wait for `.auto-status.is-working` instead.
 - Never export `GIT_AUTHOR_*` in the shell that runs unit tests: two Git tests then fail.
 - Real programs without accounts: install the CLIs with npm and set `MILO_CODEX_BIN`, `MILO_CLAUDE_BIN`, `MILO_OPENCODE_BIN`. Then
-  `contextWire`, `openCodeTools`, `autoWire`, `autoOpenCode`, `autoTryout` and `agentVersions` in `tests/live` run them against a
-  stand-in AI service on this computer and cost nothing.
+  `contextWire`, `openCodeTools`, `openCodeTaskList`, `autoWire`, `autoOpenCode`, `autoTryout` and `agentVersions` in `tests/live` run them against a
+  stand-in AI service on this computer and cost nothing. On the owner's PC the program of OpenCode's npm package is
+  `node_modules\@opencode\cli\bin\opencode.exe` in npm's global folder; a neighbour named `.opencode-ai-…` is a broken leftover.
 - Real Milo mode run (owner's yes needed): `tests/live/autoMode.test.ts` with `MILO_LIVE_AUTO=1`, `MILO_LIVE_AUTO_CASES`
   (`tools-free`, `tools-plans`, `semester`, `semester-free`), `MILO_LIVE_AUTO_MINUTES` and `MILO_LIVE_AUTO_BUDGET`.
 - Voice with the real model: `MILO_VOICE_MODEL` (its folder) and `MILO_VOICE_SOUND` (a 48 kHz WAV file).
@@ -133,6 +135,10 @@ For a.28, build the phone first. The offline conversation test needs the refresh
   Never regenerate or replace `Documents\Milo phone key\key.txt` or `MILO_PHONE_KEY` if either already exists.
 - Publishing: run the workflow by hand on `main` with **Publish** ticked (`gh workflow run phone-app.yml --ref main -f publish=true`).
   It makes a pre-release `phone-v0.1.<build>` with `Milo-phone.apk`, GitHub's checksum, and the `Key:` line.
+- **Try an update for real, without a phone:** make a new Android emulator of your own (Google APIs image, `-no-window`, its own AVD folder;
+  leave the owner's AVD alone), `adb install` the older published `Milo-phone.apk`, open it and press **Update Milo**. Android asks once
+  to allow installs from Milo, then "Update this app?". Done on 2026-12-28: `phone-v0.1.55` updated itself to `phone-v0.1.59`.
+  The emulator was not paired, so whether the pairing and conversations stay is not shown by it. Delete the emulator's data after.
 - Containers usually cannot build it (Google's Android downloads are blocked) and may not reach GitHub's artifact storage.
 - The relay is `relay/`, a Cloudflare Worker. Its address goes into Settings > Phone. `MILO_RELAY` in `phoneService.ts` is the built-in
   one and is empty.
