@@ -101,7 +101,13 @@ jobs:
           "$tools/apksigner" sign --ks "$store" --ks-pass env:password --key-pass env:password --ks-key-alias "$alias" --out signed.apk Milo-phone.apk
           unset password
           "$tools/apksigner" verify --print-certs signed.apk > "$signed"
-          grep -Fx "Signer #1 certificate SHA-256 digest: $EXPECTED" "$signed"
+          cat "$signed"
+          count=$(grep -c 'certificate SHA-256 digest:' "$signed" || true)
+          actual=$(sed -n 's/.*certificate SHA-256 digest: \([0-9a-fA-F]\{64\}\).*/\1/p' "$signed" | head -1 | tr 'A-F' 'a-f')
+          if [ "$count" != "1" ] || [ "$actual" != "$EXPECTED" ]; then
+            echo "::error::Expected 1 signer with key $EXPECTED, got count=$count key=${actual:-none}."
+            exit 1
+          fi
           mv signed.apk Milo-phone.apk
           echo "KEY=$EXPECTED" >> "$GITHUB_ENV"
       - name: Publish it
