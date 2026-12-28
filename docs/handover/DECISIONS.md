@@ -124,4 +124,5 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | New projects | a `Milo Projects` folder in Documents, or the last place used |
 | Phone | Capacitor instead of React Native, because it reuses the desktop's own screens |
 | Phone | It opens normally without the computer (the owner's wish). For that it keeps up to 60 entries it has shown, such as conversations, in the app's own storage, until the phone is disconnected or removed |
+| Phone | Pair first, then set up a relay and check on mobile data. The owner deploys the relay. Reconnect keeps the pairing. A phone can ask the computer to confirm a relay session. Network settings stay with the owner. |
 | Phone | Home, Chat, Milo and Files. The phone opens on Chat. Home holds running projects and requests for attention. Milo starts projects and reopens them (a.28). The bar is hidden inside a conversation. A conversation can be deleted from the phone; the approval level, sign-ins, npm installs and new folders stay on the computer |

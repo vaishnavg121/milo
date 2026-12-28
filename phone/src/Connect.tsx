@@ -52,9 +52,9 @@ export function Connect({ back }: { back: () => void }) {
       <p>{refused ? WHY[refused] : 'Talk to your agents and steer your projects from here. Everything runs on your computer.'}</p>
       {!refused && (
         <ol className="phone-steps">
-          <li>Open Milo on your computer.</li>
+          <li>Join the same Wi-Fi as your computer, then open Milo there.</li>
           <li>Go to Settings, then Phone, and turn on phone access.</li>
-          <li>Choose “Show the code” and scan it here.</li>
+          <li>Choose “Show the code” and scan it here. Compare the six digits on both screens.</li>
         </ol>
       )}
       {error && <p className="inline-error" role="alert">{error}</p>}

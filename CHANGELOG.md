@@ -7,6 +7,7 @@
 - Choose the agent, then the model and its thinking level on separate phone screens. The message box shows the model icon, name, short level and reported context and plan balances.
 - Add and arrange GitHub, Projects, Plan usage and Agents at work on phone Home. Your phone keeps its own layout.
 - Open Team to guide a running agent on the phone. The project sheets fit smaller screens. Use saved, signed-in accounts and inspect the skills listed in the plan.
+- Pair on Wi-Fi in Settings > Phone, check a relay address, then test mobile data on the phone. Reconnect on either device starts a fresh connection and keeps the pairing.
 
 ## 0.11.0-stage-a.27
 

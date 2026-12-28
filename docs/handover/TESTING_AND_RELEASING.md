@@ -117,6 +117,8 @@ reading (pdfjs folder paths must end with `/`, also on Windows) and voice (the D
 
 ## The phone app
 
+For a.28, build the phone first. The offline conversation test needs the refreshed Work label in the menu before the computer goes away. The list is saved as a watched snapshot. The mobile data journey uses a local relay and a simulated Android route. On a device, check that Wi-Fi alone cannot pass the test, turn it off, then check the result on both screens. Reconnect on each device and check that the old result goes away.
+
 - The workflow **Phone app** builds `Milo-phone.apk` with each change to `phone/`, `src/renderer/src/` or `src/shared/`. The file hangs
   on the run as an artifact and needs a GitHub sign-in to download.
 - Without the secret `MILO_PHONE_KEY` each build has a throwaway key, and the old app has to be removed before a new one goes on.

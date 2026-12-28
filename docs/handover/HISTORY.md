@@ -16,6 +16,7 @@ requests and the lessons.
 | 2026-12-25 | a.12: Discuss first, model scores, budget, parallel agents, free models, project memory. |
 | 2026-12-26 | a.13 to a.19: the redesign, files, skills, voice typing, summary, the moonlit look. a.19 published. |
 | 2026-12-27 | a.20: setup order, GitHub, memory about the user, Milo mode without Jev. a.21: notebook, widgets, skills in Work, local models, background running, new agent versions. a.22: phone app. a.23: Milo updates itself. a.24: layout pass, phone finds the computer again. a.25: agents with @ side by side, memory fixes from a review, this handover. a.26: phone app with a sidebar, files and settings, usable without the computer. a.27: choose who picks the agents, Jev or Milo. |
+| 2026-12-28 | a.28: Milo mode on a laptop, phone navigation, staged model selection, home widgets, Milo project controls, relay setup and reconnecting. |
 
 ## Pull requests
 

@@ -48,13 +48,14 @@ const SAME = {
   'auto.stop': null, 'auto.budget': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'phone.chat', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
 const OWN = {
   'phone.chat': z.strictObject({ chatId: id, most: z.number().int().min(1).max(1000).optional() }),
   'phone.contributions': z.undefined().or(z.null()),
+  'phone.check': z.strictObject({ mobile: z.boolean() }),
   'phone.working': z.undefined().or(z.null()),
   'phone.catalog': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code', 'cursor', 'opencode']) }),
   'phone.agents': z.undefined().or(z.null()),
@@ -139,6 +140,7 @@ export class PhoneDesk implements Desk {
         if (!graph) throw new Error('Check the GitHub connection on your computer.');
         return { total: graph.total, weeks: graph.weeks };
       }
+      case 'phone.check': return true;
       case 'phone.working': return this.deps.working();
       case 'phone.agents': return this.agents();
       case 'phone.catalog': {

@@ -92,6 +92,14 @@ Windows keeps other devices away from a program in a public network, or when its
 
 The computer gets another address in another network. The phone keeps the last eight addresses, newest first, and while it has no connection it also asks everyone on its networks over UDP, on the port the computer listens on (`src/shared/phoneFind.ts`). The question and the answer carry a random number and a tag made with the computer's public key, which only paired phones know: others learn nothing and get no answer. An answer gives only an address; the encrypted connection proves who is there. Networks that keep devices apart also stop this, and the relay remains.
 
+## Using another network
+
+1. In Settings > Phone on the computer, pair once on the same Wi-Fi. Compare the six digits before confirming.
+2. Open Cloudflare setup from that page. The desktop opens the fixed deployment link in the system browser. The owner signs in and deploys the worker there, or uses an existing relay. Paste the worker's HTTPS origin and choose Save and check. The computer reports success after it received the challenge, answered it and got the relay's acknowledgement.
+3. Stay on Wi-Fi until Settings on the phone shows the address. The encrypted welcome updates it, including when the computer removes it. With Milo running and the computer awake, switch the phone to mobile data. Test mobile data checks the Android network, makes a new connection through the relay and asks the paired computer for a reply. The computer checks the actual route of that session. It relies on the app for the network type. The result ends with the session.
+
+Reconnect on the computer reopens the relay and drops established connections so phones can dial back. On the phone, Settings and the offline help can retry both routes and rediscover the computer. If both the address and the network changed before the phone heard, connect on the same Wi-Fi and scan again. Pairing, refusal of unknown phones and encryption apply to every route.
+
 ## When the computer does not answer
 
 The computer listens for searching phones by UDP on the same port number as its TCP door (47821, or the one it kept). Windows reserves blocks of UDP ports, so on a random port `NearDoor.open` tries others until both work. A known port is kept even without UDP, because phones have it in their addresses.

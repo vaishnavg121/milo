@@ -114,6 +114,15 @@ test('The phone is added with the code, chats, approves a change and goes on aft
   const shot = async (p: Page, name: string) => void (shots && (await p.screenshot({ path: path.join(shots, `${name}.png`) })));
   try {
     const link = await pairUp(page, phone, web.url, shot);
+    const relayField = page.getByLabel('Relay address');
+    await expect(page.getByText('2. Set up your relay')).toBeVisible();
+    await relayField.fill('https://example.invalid/bad/path');
+    await page.getByRole('button', { name: 'Save and check' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: /workers.dev/ })).toBeVisible();
+    await shot(page, 'desktop-relay-address');
+    await relayField.fill('');
+    await page.getByRole('button', { name: 'Reconnect', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: /A paired phone answered/ })).toBeVisible({ timeout: 15_000 });
     // The code works for one phone only.
     const other = await (await s.browser.newContext()).newPage();
     await other.goto(web.url);
@@ -148,6 +157,14 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await expect(picker.locator('small')).toHaveText('Low');
     await phone.setViewportSize({ width: 320, height: 475 });
     await expect.poll(() => picker.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
+    // Exercise the same light theme that the phone receives from its computer.
+    await page.evaluate(() => window.milo.invoke('preferences.update', {
+      themeStudio: {
+        version: 3, base: 'light', palette: 'milo', accentMode: 'single', colors: ['#3a8f5c', '#3a8f5c', '#3a8f5c'],
+        background: 'solid', glass: 'off', motion: 'subtle', gradientIntensity: 0, animationSpeed: 50,
+      },
+    }));
+    await expect(phone.locator('html')).toHaveAttribute('data-theme', 'light', { timeout: 15_000 });
     await shot(phone, 'phone-picker-small');
     await phone.setViewportSize({ width: 412, height: 915 });
     const box = phone.getByLabel('Message to Codex');
@@ -159,7 +176,9 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await shot(phone, 'phone-chat');
 
     // Work: the change waits for a yes, which comes from the phone.
-    await phone.getByRole('button', { name: 'Work', exact: true }).click();
+    const workMode = phone.getByRole('button', { name: 'Work', exact: true });
+    await workMode.click();
+    await expect(workMode).toHaveAttribute('aria-pressed', 'true');
     await phone.getByRole('button', { name: /^Project: / }).click();
     await shot(phone, 'phone-projects');
     await phone.getByRole('option', { name: /tip calculator/ }).click();
@@ -202,7 +221,8 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await shot(phone, 'phone-home');
     await phone.reload();
     await phone.getByRole('button', { name: 'Open menu' }).click();
-    await expect(phone.getByRole('region', { name: 'Conversations' })).toContainText('Say hello');
+    // Wait for the refreshed conversation list before taking the computer offline.
+    await expect(phone.getByRole('button', { name: /^Say hello.*Work$/ })).toBeVisible({ timeout: 15_000 });
     await page.getByRole('switch', { name: 'Phone access' }).click();
     await expect(phone.getByRole('status').filter({ hasText: 'is not connected' })).toBeVisible({ timeout: 15_000 });
     // Opened again without the computer: the conversations are there, and what is written is kept.
@@ -256,11 +276,30 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     // The computer's own address cannot be reached from here; only the relay can.
     let near = 0;
     await context.routeWebSocket(/\/milo$/, (socket) => (near++, socket.close()));
-    phone.setDefaultTimeout(10_000);
+    phone.setDefaultTimeout(20_000);
     delay(700);
     await pairUp(page, phone, web.url, async () => {});
     expect(near).toBeGreaterThan(0);
     await expect(page.locator('#phone-access')).toContainText('over the internet');
+    // The relay must reach the paired host. Merely saving an address or using Wi-Fi isn't a mobile test.
+    await expect(page.getByText('3. Try mobile data')).toBeVisible();
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await phone.getByRole('complementary', { name: 'Menu' }).getByRole('button', { name: /^Settings/ }).click();
+    const testMobile = phone.getByRole('button', { name: 'Test mobile data', exact: true });
+    await testMobile.click();
+    await expect(phone.getByText(/Android is using mobile data/)).toBeVisible();
+    await phone.evaluate(() => localStorage.setItem('milo.network', JSON.stringify({ mobile: true })));
+    await testMobile.click();
+    await expect(phone.getByText(/Mobile data test passed/)).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator('#phone-access')).toContainText('Mobile data test passed');
+    await shot(phone, 'phone-internet-test');
+    await shot(page, 'desktop-internet-test');
+    await page.getByRole('button', { name: 'Reconnect', exact: true }).click();
+    await expect(page.locator('#phone-access')).not.toContainText('Mobile data test passed');
+    await expect(page.locator('#phone-access')).toContainText('over the internet', { timeout: 20_000 });
+    await phone.getByRole('button', { name: 'Reconnect', exact: true }).click();
+    await expect(phone.getByText(/Connected over the internet/)).toBeVisible({ timeout: 20_000 });
+    await phone.getByRole('button', { name: 'Back', exact: true }).click();
 
     await phone.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Milo' }).click();
     await shot(phone, 'phone-projects-start');
@@ -270,6 +309,7 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await shot(phone, 'phone-milo-start');
     await phone.getByRole('button', { name: /^Discuss first/ }).click();
     const ask = phone.getByRole('dialog', { name: 'Set up your project' });
+    await expect(ask).toBeVisible();
     await ask.getByRole('button', { name: /^Project: / }).click();
     await phone.getByRole('option', { name: /tip calculator/ }).click();
     const plans = ask.getByRole('radio', { name: 'Only Codex and Claude' });
@@ -547,6 +587,8 @@ test('A newer phone app is found, downloaded and handed to Android', async () =>
       route.fulfill({ json: [{ tag_name: 'phone-v0.1.7', draft: false, body: `Key: ${key}`, assets: [{ name: 'Milo-phone.apk', size: 7_400_000, digest: `sha256:${'d'.repeat(64)}` }] }], headers: { 'access-control-allow-origin': '*' } }),
     );
     await pairUp(page, phone, web.url, async () => {});
+    await phone.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Home' }).click();
+    await expect(phone.getByRole('button', { name: 'Update Milo' })).toBeVisible();
     // Signed with another key: Android would refuse it, so Milo says what to do instead.
     await phone.getByRole('button', { name: 'Update Milo' }).click();
     await expect(phone.getByText('signed with another key')).toBeVisible();

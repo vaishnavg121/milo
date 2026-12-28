@@ -135,3 +135,12 @@ test('only saved signed-in choices and plan guides are offered on the phone', as
   const { phone: plan } = desk({ 'auto.state': { run: { skills: [{ id: 'layout' }], steps: [{ skills: ['layout'] }] } }, 'skills.text': { text: 'Use spacing' } });
   assert.deepEqual(await plan.answer('skills.text', { chatId: CHAT, id: 'layout' }), { text: 'Use spacing' });
 });
+
+test('connection checks cannot set addresses or reconfigure access', async () => {
+  const { phone, calls } = desk();
+  assert.equal(await phone.answer('phone.check', { mobile: false }), true);
+  await assert.rejects(phone.answer('phone.check', { mobile: true, way: 'relay' }), /Invalid input/);
+  for (const op of ['phone.configure', 'phone.deploy', 'phone.windows', 'phone.confirm', 'phone.remove'])
+    await assert.rejects(phone.answer(op, {}), /on your computer/);
+  assert.equal(calls.length, 0);
+});

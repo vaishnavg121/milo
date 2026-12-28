@@ -1163,3 +1163,18 @@ html,
     from { opacity: 0; translate: 0 16px; }
   }
 }
+
+.phone-internet {
+  display: grid;
+  gap: 10px;
+  line-height: 1.5;
+  padding: 16px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.phone-internet > :is(p, h3, ol) { margin: 0; font-size: 14px; }
+.phone-internet > :is(p, ol) { color: var(--secondary); }
+.phone-internet ol { padding-inline-start: 20px; }
+.phone-internet strong { color: var(--text); font-size: 13px; }
+.phone-internet p:empty { display: none; }
+.phone-internet .button { min-height: 46px; }

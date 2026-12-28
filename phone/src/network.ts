@@ -20,7 +20,11 @@ const native = registerPlugin<NetworkPlugin>('MiloNetwork', { web: () => import(
 export type Trouble = { why: 'permission' | 'mobile' | 'closed' | 'silent' | 'open'; vpn: boolean };
 const AGAIN_MS = 8000;
 
-/** Android's question, before the first try can work. */
+export async function usingMobileData() {
+  const { mobile, vpn } = await native.check();
+  return mobile && !vpn;
+}
+/** Android asks before the first connection. */
 export async function askForNetwork() {
   if ((await native.check()).allowed) return;
   if ((await native.allow()).allowed) retry();

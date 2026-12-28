@@ -95,7 +95,7 @@ export function scanAgain(text: string): boolean {
   if (!invite) return false;
   const { host } = place;
   if (host?.key !== invite.key) return Boolean(pair(text));
-  const known = { ...host, name: invite.host, relay: invite.relay || host.relay, near: addressBook(invite.near, host.near) };
+  const known = { ...host, name: invite.host, relay: invite.relay, near: addressBook(invite.near, host.near) };
   void vault.set(HOST, JSON.stringify(known));
   void call(known);
   return true;
@@ -123,6 +123,16 @@ export async function leave(removed = false) {
   for (const l of changed) l();
 }
 export const retry = () => link?.retry();
+export function reconnect(testRelay = false) {
+  if (!link || place.adding) return;
+  link.reconnect(testRelay);
+  if (testRelay) return;
+  const turn = calls;
+  const { key, near } = link.known;
+  void findComputer(key, near).then((address) => {
+    if (address && turn === calls) link?.found(address);
+  }).catch(() => {});
+}
 
 export async function ask<K extends keyof PhoneOperations>(op: K, input: PhoneOperations[K]['input']): Promise<PhoneOperations[K]['output']> {
   if (!link) throw new Error('Connect to your computer first.');

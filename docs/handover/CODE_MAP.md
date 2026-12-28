@@ -80,7 +80,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,
   `pictures.ts`, `sheets.ts`, `words.ts`, `untyped.d.ts`
 - `voice/`: `model.ts` download, `process.ts` recognizer, `service.ts`, `talk.ts` cutting speech into parts
-- `phone/`: `desk.ts` what a phone may do, `files.ts` the files of known projects for a phone, `phoneService.ts` pairing and sessions, `pipes.ts` server and relay line, `network.ts` Windows' network
+- `phone/`: `desk.ts` what a phone may do, `files.ts` the files of known projects for a phone, `phoneService.ts` pairing and sessions, `pipes.ts` server, relay handshake and reconnect, `network.ts` Windows' network
 
 ## src/preload
 
@@ -97,7 +97,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
   `autoMode.ts`, `autoLab.ts`, `autoLabScenarios.ts` (old preview and simulator)
 - Other logic: `freeSources.ts` what is free, `pluginCatalog.ts`, `contextView.ts`, `conversationProject.ts`, `conversationTitle.ts`, `dock.ts` tool layout,
   `markdownText.ts` dollar signs, `appearance.ts` and `tones.ts` colours, `typography.ts`, `fontLibrary.ts`, `zoom.ts`
-- Phone: `phone.ts`, `phoneChannel.ts` encryption, `phoneClient.ts` the phone's side, `phoneFind.ts` finding the computer, `phonePatch.ts` only what changed
+- Phone: `phone.ts`, `phoneChannel.ts` encryption, `phoneClient.ts` the phone's direct and relay connections, `phoneFind.ts` finding the computer, `phonePatch.ts` only what changed
 
 ## src/renderer/src
 

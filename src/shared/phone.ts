@@ -142,6 +142,8 @@ export const fileKind = (name: string): PhoneFileKind => KINDS.find(([, like]) =
 export interface PhoneOperations {
   'phone.chat': { input: { chatId: string; most?: number }; output: PhoneChat };
   'phone.contributions': { input: undefined; output: Pick<import('./home').GitHubGraph, 'total' | 'weeks'> };
+  /** A round trip on an authenticated connection. Mobile is reported by the phone. */
+  'phone.check': { input: { mobile: boolean }; output: boolean };
   'phone.working': { input: undefined; output: PhoneWork[] };
   'phone.catalog': { input: { chatId: string; runtime: CodingRuntime }; output: Pick<PhoneAgent, 'models' | 'reason'> };
   'phone.agents': { input: undefined; output: PhoneAgentChoice[] };
@@ -180,11 +182,12 @@ export type PhoneView = {
   };
   invite: { link: string; until: number } | null;
   asking: { id: string; name: string; check: string }[];
-  phones: { id: string; name: string; addedAt: string; seenAt: string; connected: 'near' | 'relay' | null }[];
+  phones: { id: string; name: string; addedAt: string; seenAt: string; mobileChecked?: boolean; connected: 'near' | 'relay' | null }[];
 };
 export interface PhoneSettingsOperations {
   'phone.view': { input: undefined; output: PhoneView };
-  'phone.configure': { input: { on?: boolean; relay?: string }; output: PhoneView };
+  'phone.configure': { input: { on?: boolean; relay?: string; reconnect?: true }; output: PhoneView };
+  'phone.deploy': { input: undefined; output: boolean };
   'phone.invite': { input: { cancel?: boolean } | undefined; output: PhoneView };
   'phone.confirm': { input: { id: string; yes: boolean }; output: PhoneView };
   'phone.remove': { input: { id: string }; output: PhoneView };
