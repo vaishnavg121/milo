@@ -380,6 +380,9 @@
 .free-source h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
 .free-source-head p, .free-hint { color: var(--muted); font-size: 13px; max-width: 62ch; }
 .free-actions { display: flex; flex-shrink: 0; gap: var(--space-2); }
+/* Who sees what a free service is given: beside its name, in words. */
+.free-label { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.free-label.is-private, .free-label.is-here { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
 .free-on { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
 .free-models { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .free-models li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 13px; }

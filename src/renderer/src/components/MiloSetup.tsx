@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { MessagesSquare, Zap } from 'lucide-react';
-import { AUTO_AGENTS, AUTO_BUDGET } from '../../../shared/auto';
+import { AUTO_AGENTS, AUTO_BUDGET, type AutoTeam } from '../../../shared/auto';
 import type { ConversationProjectView } from '../../../shared/conversationProject';
 import { onPhone } from '../device';
 import { request } from '../state';
@@ -16,20 +16,22 @@ export type { Short };
 export { readTyping };
 
 /** How a project in Milo mode is set up, filled in as last time. */
-export type Answers = { discuss: boolean; free: boolean; openCode: boolean; git: boolean; installs: boolean; findSkills: boolean; budget: number; together: number; github: GitHubChoice };
-export const USUAL: Answers = { discuss: true, free: false, openCode: true, git: true, installs: false, findSkills: true, budget: AUTO_BUDGET, together: AUTO_AGENTS, github: 'off' };
+export type Answers = { /** Free services that may learn from this project may work in it. */ share: boolean; discuss: boolean; free: boolean; openCode: boolean; git: boolean; installs: boolean; findSkills: boolean; budget: number; together: number; github: GitHubChoice };
+export const USUAL: Answers = { share: false, discuss: true, free: false, openCode: true, git: true, installs: false, findSkills: true, budget: AUTO_BUDGET, together: AUTO_AGENTS, github: 'off' };
 const KEPT = 'milo-start-answers';
 export function keptAnswers(): Answers {
   try {
     const saved = JSON.parse(localStorage.getItem(KEPT) || 'null');
     // Public is never the usual answer: it is chosen each time.
     if (saved && saved.github !== 'private') delete saved.github;
+    // Every new project starts private: only its own folder remembers this one.
+    if (saved) delete saved.share;
     return saved && typeof saved === 'object' ? { ...USUAL, ...Object.fromEntries(Object.entries(saved).filter(([k, v]) => k in USUAL && typeof v === typeof USUAL[k as keyof Answers])) } : USUAL;
   } catch {
     return USUAL;
   }
 }
-export const keepAnswers = (a: Answers) => localStorage.setItem(KEPT, JSON.stringify(a));
+export const keepAnswers = ({ share: _own, ...a }: Answers) => localStorage.setItem(KEPT, JSON.stringify(a));
 
 /** Conversations that are set up and wait for the project itself, for as long as Milo is open. */
 const ready = new Set<string>();
@@ -99,8 +101,15 @@ function useFolder(chatId: string) {
   return project && ((project.kind === 'folder' && project.available) || (project.kind === 'none' && project.source === 'default' && Boolean(project.toolsPath)));
 }
 
-/** Jev or Milo: a choice for every project, which can change at any time. */
-export function PickerChoice({ view, busy, choose }: { view: AutoView; busy: boolean; choose: (picker: Picker) => void }) {
+export const TEAM: Record<AutoTeam, { name: string; about: string }> = {
+  helped: { name: 'Codex and Claude, helped by free models', about: 'Codex and Claude plan and do the hard parts. Free models do small ones, and go on when a plan is used up.' },
+  free: { name: 'Only free models', about: 'Uses none of your plans, also not when every free limit is used up. It is slower, and results vary more.' },
+  paid: { name: 'Only Codex and Claude', about: 'Your work goes to no other provider. This uses more of your plan, and waits when it is used up.' },
+};
+export const SHARE = { name: 'Also use services that may learn from it', about: 'More and stronger free models, such as Kimi and GLM. Their providers may use your prompts and code to improve their models. Off: this project stays private.' };
+
+/** Jev or Milo: a choice of each project, which can change at any time. */
+export function PickerChoice({ view, busy, choose }: { view: Pick<AutoView, 'picker' | 'jevKey'>; busy: boolean; choose: (picker: Picker) => void }) {
   // A phone with an older Milo on the computer: there is no choice yet.
   if (!view.picker) return null;
   return (
@@ -115,7 +124,7 @@ export function PickerChoice({ view, busy, choose }: { view: AutoView; busy: boo
 }
 
 /** Everything Milo has to know before a project, in one place and filled in as last time. */
-export function SetupDialog({ chatId, a, set, hasOpenCode, picker, close, done }: { chatId: string; a: Answers; set: (next: Partial<Answers>) => void; hasOpenCode: boolean; /** The choice between Jev and Milo. */ picker: ReactNode; close: () => void; done: () => void }) {
+export function SetupDialog({ chatId, a, set, hasOpenCode, picker, shares, close, done }: { chatId: string; a: Answers; set: (next: Partial<Answers>) => void; hasOpenCode: boolean; /** The choice between Jev and Milo. */ picker: ReactNode; /** Milo on the computer knows the choice about privacy. */ shares: boolean; close: () => void; done: () => void }) {
   const free = a.free && hasOpenCode;
   const folder = useFolder(chatId);
   const [error, setError] = useState('');
@@ -142,18 +151,19 @@ export function SetupDialog({ chatId, a, set, hasOpenCode, picker, close, done }
           {error && <p className="inline-error" role="alert">{error}</p>}
           {hasOpenCode && (
             <fieldset className="start-group">
-              <legend>Who should build this?</legend>
+              <legend>Which models work?</legend>
               <div className="start-rows">
-                <Choice name="who" checked={!free && a.openCode} set={() => set({ free: false, openCode: true })} title="Everyone">Codex and Claude do the hard parts, free models do small ones and save your plan. The free models come through OpenCode, so their providers see your prompts and code.</Choice>
-                <Choice name="who" checked={!free && !a.openCode} set={() => set({ free: false, openCode: false })} title="Only Codex and Claude">Your code goes to no other provider. This uses more of your plan.</Choice>
-                <Choice name="who" checked={free} set={() => set({ free: true, openCode: true })} title="Only free models">Uses none of your plans. It is slower, and results vary more. The providers you connected in OpenCode see your prompts and code.</Choice>
+                <Choice name="who" checked={!free && a.openCode} set={() => set({ free: false, openCode: true })} title={TEAM.helped.name}>{TEAM.helped.about}</Choice>
+                <Choice name="who" checked={free} set={() => set({ free: true, openCode: true })} title={TEAM.free.name}>{TEAM.free.about}</Choice>
+                <Choice name="who" checked={!free && !a.openCode} set={() => set({ free: false, openCode: false })} title={TEAM.paid.name}>{TEAM.paid.about}</Choice>
+                {shares && a.openCode && <Switch checked={a.share} set={(share) => set({ share })} title={SHARE.name}>{SHARE.about}</Switch>}
               </div>
             </fieldset>
           )}
+          <div className="start-rows">{picker}</div>
           <details className="start-more">
             <summary>More settings</summary>
             <div className="start-rows">
-              {picker}
               {!free && (
                 <label className="start-row">
                   <span>How much of your plan it may use<small>Of each service. I ask before I go over.</small></span>
@@ -196,10 +206,10 @@ function Choice({ name, checked, set, title, children }: { name: string; checked
     </label>
   );
 }
-function Switch({ checked, set, title, children }: { checked: boolean; set: (on: boolean) => void; title: string; children: ReactNode }) {
+export function Switch({ checked, set, title, children, disabled = false }: { checked: boolean; set: (on: boolean) => void; title: string; children: ReactNode; disabled?: boolean }) {
   return (
     <label className="check-row auto-installs">
-      <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} />
+      <input type="checkbox" disabled={disabled} checked={checked} onChange={(e) => set(e.target.checked)} />
       <span>{title} <small>{children}</small></span>
     </label>
   );

@@ -155,6 +155,14 @@ in Milo. Read [AUTO_MODE.md](../architecture/AUTO_MODE.md) before you change it.
 
 - **Choosing models** (`autoRouter.ts`, `autoScores.ts`): each model does a tiny test and gets points; real steps change them. Jev, or Milo's own
   rules, choose from a short list by points, cost (0 free to 4 last resort), plan usage, what the model already knows, and the turns already used of that service.
+  The lead names the kind of work of each step (`WORK` in `workModels.ts`), and points are kept for each kind. Free models without points for a kind are
+  ordered by Milo's own list. The better free ones also do a harder test (`HARD_TRYOUT`): two small bugs and a new rule in a shop's code.
+- **Two choices for each project** (`auto.choices`, `MiloSetup.tsx`, `AutoControls.tsx`): which models work (`team`: helped, free, paid) and who picks (`picker`: Milo, Jev).
+  With free models there is also the privacy switch (`share`, off at first). They are kept for the project folder (`auto.choices/<hash>`), and Settings holds only who picks in new projects.
+- **When a limit is reached** (`freeRests.ts`, `lookAgain` and `standIn` in `autoService.ts`): the whole free service rests until its limit starts again, over a restart too, and the next allowed model
+  goes on in the same files with a handoff. It does not count against the model. *Only free:* a model on this computer goes on with easy and normal steps, else the
+  run waits with a time and goes on by itself; Codex and Claude never start without a click. *Helped:* free models go on with the planned steps, Codex or Claude looks at the hard
+  ones again when it is back, and planning and the final look wait unless `freeLead` is on. *Only paid:* it waits, and a button lets free models go on.
 - **Budget** (`autoBudget.ts`): 15% of a week for each service unless changed. At the limit the run asks, or goes on with free models.
 - **Steering:** talk to the primary agent at any time without stopping the work, guide or pause one step, take it over, change its model, change
   the budget, stop.
@@ -208,11 +216,14 @@ Scripts of online skills are left out unless allowed. Milo runs nothing of a ski
 - Settings > AI & Agents > Free models lists all sources with their limits (`src/shared/freeSources.ts`). They run through OpenCode.
 - A price of 0 counts as free only for services where that is true, or when the model's name says so. Google AI Studio, Groq and Cloudflare count only after
   the user confirms that the key is on the free plan. Ollama and LM Studio count when they run on this computer.
+- **Who may learn from what they see** (`privacyOf` in `src/shared/workModels.ts`): each model is "here" (this computer), "private" (the service says that it does not train on
+  it) or "shared" (it may, or nobody knows). A private project never reaches a shared one: Milo leaves them out of the list, asks again directly before each turn, and stops one at
+  work when the project becomes private. A service that Milo does not know counts as shared. Settings shows the label of each source. Checked with the providers' own pages on 2026-12-28.
 - `localSetup.ts` looks at the graphics card, offers fitting Ollama models, downloads only after a click, and makes a copy with a larger context
   (`…-32k`), which takes no extra space. Below 16,000 tokens a local model is not used in Milo mode, and Chat and Work say so.
 - In Milo mode `autoOpenCode.ts` runs a second OpenCode of its own, asks all free models for a sign of life first, and handles silent, circling and
   cut-off answers.
-- *Untested:* a real Ollama, real Z.ai and Kilo keys, finding the graphics card on Windows.
+- *Untested:* the real limits of real free services in Milo mode since a.31 (only stand-in services that copy their messages), a real Ollama, real Z.ai and Kilo keys, finding the graphics card on Windows.
 
 ## 12. Attached files
 
@@ -315,8 +326,8 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
 ## 23. Jev
 
 An optional service (TypeSafe, directly or through Vercel) that scores choices. It never writes or runs anything. In Milo mode it picks models from the list that
-Milo gives it. It gets no account names and no secrets. Without it Milo's own rules decide (`ruleScore`). The user chooses between the two (`jev.picker`, one choice
-for all projects) in the project setup, in a running project, on the phone and in Settings. Without a key it is always Milo; with one it is Jev until the user
+Milo gives it. It gets no account names and no secrets. Without it Milo's own rules decide (`ruleScore`). The user chooses between the two for each
+project, in the setup, in a running project and on the phone. Settings (`jev.picker`) holds what new projects start with. Without a key it is always Milo; with one it is Jev until the user
 chooses Milo, and the key stays saved. Its key lies in DPAPI storage. Settings has a playground
 and a journal. Files: `jevService.ts`, `src/shared/jev.ts`, `JevSettings.tsx`. The old simulator (`autoLab.ts`, `AutoModeLab.tsx`) and preview (`autoMode.ts`) still
 exist and never start an agent.

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, ExternalLink, RefreshCw, Gift } from 'lucide-react';
 import { LEAST_CONTEXT, LOCAL_PICKS, LOCAL_SOURCES, localPicks, ONLINE_SOURCES, SOURCES_CHECKED, roomName, roomOf, type FreeView, type LocalSource, type LocalState } from '../../../shared/freeSources';
+import { PRIVACY, privacyOf } from '../../../shared/workModels';
 import { useAgent } from '../agentState';
 import { request } from '../state';
 import { ProviderConnect } from './ProviderSetup';
@@ -157,14 +158,16 @@ export function FreeModels() {
           {!ready && <Button disabled={busy} aria-busy={busy} onClick={connectOpenCode}>Connect OpenCode</Button>}
         </div>
         <p className="muted">{ready ? 'You need a free key from the service. OpenCode stores it; Milo never keeps it.' : 'Connect OpenCode to add a key or see what is connected.'} Limits were checked on {new Date(SOURCES_CHECKED).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })} and can change.</p>
+        <p className="muted">Each project starts private: Milo mode then uses only services marked “{PRIVACY.private.name}”, and models on this computer. You allow the others for a project when you set it up. OpenCode’s own free models are marked one by one, because some of them may learn from what you send.</p>
         {ONLINE_SOURCES.map((s) => {
           const provider = ready ? state!.catalogue.providers.find((p) => p.id === s.id && p.integrationId) : undefined;
           const connected = provider?.auth === 'configured';
+          const label = privacyOf(`${s.id}/`);
           return (
             <div className="free-source" key={s.id}>
               <div className="free-source-head">
                 <div>
-                  <h3>{s.name}{connected && <span className="free-on">Connected</span>}</h3>
+                  <h3>{s.name}{connected && <span className="free-on">Connected</span>}<span className={`free-label is-${label}`} title={PRIVACY[label].about}>{PRIVACY[label].name}</span></h3>
                   <p>{s.limits} {s.data}</p>
                 </div>
                 <div className="free-actions">

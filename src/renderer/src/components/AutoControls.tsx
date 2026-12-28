@@ -1,16 +1,17 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Hand, MessageSquare, Pause, Play, Repeat, Send, ShieldCheck } from 'lucide-react';
-import { autoLabel, type AutoPick, type AutoRun, type AutoStep, type AutoView } from '../../../shared/auto';
+import { autoLabel, teamOf, type AutoPick, type AutoRun, type AutoStep, type AutoTeam, type AutoView } from '../../../shared/auto';
 import { plainly } from '../../../shared/doing';
 import { request } from '../state';
 import { AgentLogo } from './AgentLogo';
 import { ChooseModel, type Act } from './AutoLive';
+import { SHARE, Switch, TEAM } from './MiloSetup';
 import { Button } from './ui';
 
 const who = (p: AutoPick) => `${autoLabel[p.runtime]} ${p.modelName}${p.effort ? ` · ${p.effort}` : ''}`;
 
 /** Everything one can do about a project while it runs, in one place and in words. The agents' pills offer the same. */
-export function AutoControls({ chatId, view, run, busy, act, openChat, hasOpenCode }: { chatId: string; view: AutoView; run: AutoRun; busy: boolean; act: Act; openChat: (id: string) => void; hasOpenCode: boolean }) {
+export function AutoControls({ chatId, view, run, busy, act, openChat, hasOpenCode, picker }: { /** Who picks the agents. */ picker: ReactNode; chatId: string; view: AutoView; run: AutoRun; busy: boolean; act: Act; openChat: (id: string) => void; hasOpenCode: boolean }) {
   const [choosing, setChoosing] = useState<{ step: AutoStep | null } | null>(null);
   const over = ['finished', 'stopped'].includes(run.status);
   const step = (s: AutoStep, action: 'hold' | 'go' | 'take' | 'back') => act(() => request('auto.step', { chatId, stepId: s.id, action }));
@@ -18,8 +19,29 @@ export function AutoControls({ chatId, view, run, busy, act, openChat, hasOpenCo
   const open = over ? [] : run.steps.filter((s) => s.kind === 'build' && ['waiting', 'working'].includes(s.status));
   const free = Boolean(run.options.free);
   const budget = run.options.budget || 0;
+  const team = teamOf(run.options);
+  // A phone may be newer than the Milo on the computer.
+  const knows = view.choices !== undefined;
+  const choose = (change: { team?: AutoTeam; share?: boolean; freeLead?: boolean }) => void act(() => request('auto.choices', { chatId, ...change }));
   return (
     <div className="auto-controls">
+      <section aria-label="Who works here">
+        <h3>Who works here</h3>
+        <div className="start-rows">
+          {knows && (hasOpenCode || team !== 'paid') && (
+            <label className="start-row">
+              <span>Which models work<small>{TEAM[team].about}</small></span>
+              <select aria-label="Which models work" value={team} disabled={busy} onChange={(e) => choose({ team: e.target.value as AutoTeam })}>
+                {(['helped', 'free', 'paid'] as const).map((t) => <option key={t} value={t}>{TEAM[t].name}</option>)}
+              </select>
+            </label>
+          )}
+          {knows && team !== 'paid' && <Switch disabled={busy} checked={Boolean(run.options.share)} set={(share) => choose({ share })} title={SHARE.name}>{SHARE.about}</Switch>}
+          {knows && team === 'helped' && <Switch disabled={busy} checked={Boolean(run.options.freeLead)} set={(freeLead) => choose({ freeLead })} title="A free model may lead meanwhile">While Codex and Claude have no room in their plans, it also plans and takes the final look. Off: those two wait.</Switch>}
+          {picker}
+        </div>
+        {!over && <p className="auto-quiet">Agents at work finish their turn. A change counts from the next choice on; making the project private counts at once.</p>}
+      </section>
       <section aria-label="Limits">
         <h3>Limits</h3>
         {free ? (
@@ -33,7 +55,7 @@ export function AutoControls({ chatId, view, run, busy, act, openChat, hasOpenCo
                 <option value={0}>No limit</option>
               </select>
             </label>
-            {hasOpenCode && !over && <Button disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: 'free' }))}>Go on with free models only</Button>}
+            {hasOpenCode && !over && !knows && <Button disabled={busy} onClick={() => void act(() => request('auto.budget', { chatId, budget: 'free' }))}>Go on with free models only</Button>}
           </>
         )}
       </section>
