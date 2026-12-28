@@ -18,15 +18,15 @@ export type OnlineSource = {
   most: number;
 };
 
-export const SOURCES_CHECKED = '2026-12-26';
+export const SOURCES_CHECKED = '2026-12-28';
 export const ONLINE_SOURCES: readonly OnlineSource[] = [
   { id: 'nvidia', name: 'NVIDIA', limits: 'For trying things out. Limits differ by model.', data: 'NVIDIA may use what you send.', url: 'https://build.nvidia.com/settings/api-keys', free: 'price', most: 24 },
-  { id: 'zai', name: 'Z.ai', limits: 'Its GLM Flash models are free. Only a few requests run at the same time.', data: 'Z.ai says that it does not store what you send through its API.', url: 'https://z.ai/manage-apikey/apikey-list', free: 'price', most: 2 },
+  { id: 'zai', name: 'Z.ai', limits: 'Its GLM Flash models are free. Only a few requests run at the same time.', data: 'Z.ai says that it does not train on what you send unless you agree.', url: 'https://z.ai/manage-apikey/apikey-list', free: 'price', most: 2 },
   { id: 'openrouter', name: 'OpenRouter', limits: '20 requests a minute and 50 a day. An agent uses many requests for one step.', data: 'How your text is used depends on the service that runs each model.', url: 'https://openrouter.ai/settings/keys', free: 'price', most: 3 },
   { id: 'kilo', name: 'Kilo Gateway', limits: 'Its free models change often and share one limit, reported as about 200 requests an hour.', data: 'Some of its free models keep what you send to improve themselves.', url: 'https://kilo.ai/gateway', free: 'price', most: 3 },
   { id: 'google', name: 'Google AI Studio', limits: 'Limits differ by model and are shown in AI Studio.', data: 'Google may train on what you send, except in the EEA, the UK and Switzerland.', url: 'https://aistudio.google.com/apikey', free: 'plan', most: 4 },
   { id: 'groq', name: 'Groq', limits: 'Very fast, but only about 100 requests a day for each model, and 8,000 tokens a minute: enough for small steps only.', data: 'Groq does not train on what you send.', url: 'https://console.groq.com/keys', free: 'plan', most: 3 },
-  { id: 'cloudflare-workers-ai', name: 'Cloudflare Workers AI', limits: '10,000 units a day, shared by all its models.', data: 'See Cloudflare’s terms.', url: 'https://dash.cloudflare.com/profile/api-tokens', free: 'plan', most: 3 },
+  { id: 'cloudflare-workers-ai', name: 'Cloudflare Workers AI', limits: '10,000 units a day, shared by all its models.', data: 'Cloudflare says that it does not train on what you send.', url: 'https://dash.cloudflare.com/profile/api-tokens', free: 'plan', most: 3 },
 ];
 /** Services whose key the user said is on the free plan. */
 export const FREE_PLANS = 'free.plans';
@@ -89,3 +89,5 @@ export type FreeOperations = {
   /** Opens a source's own page for a key or a download, in the user's browser. */
   'free.page': { input: { source: string }; output: void };
 };
+/** A service whose free limit is used up for now. */
+export type RestingService = { id: string; name: string; until: string; why: string };
