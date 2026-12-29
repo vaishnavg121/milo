@@ -683,7 +683,7 @@ export class SkillService {
   async lookForNews(now: boolean) {
     const last = this.repo.setting<News | null>(NEWS, null);
     const mine = this.in(path.join(this.deps.root, 'approved'));
-    if (mine.length && (now || !last || Date.now() - Date.parse(last.at) > DAY)) {
+    if (mine.length && (now || !last || Date.now() - Date.parse(last.at) > (last.problem ? DAY / 24 : DAY))) {
       this.looking ??= this.lookAll(mine.map((s) => s.id), now).finally(() => (this.looking = null));
       await this.looking;
     }
@@ -693,10 +693,14 @@ export class SkillService {
     const list: SkillNews[] = [];
     let problem = '';
     const waiting = [...ids];
-    this.drop(NEWER);
+    const before = this.repo.setting<News | null>(NEWS, null)?.list || [];
     await Promise.all(Array.from({ length: 4 }, async () => {
       for (let id = waiting.shift(); id; id = waiting.shift()) {
-        const news = await this.newer(id, fresh).catch((e: Error) => ((problem = why(e)), null));
+        const news = await this.newer(id, fresh).catch((e: Error) => {
+          problem = why(e);
+          // What was found before still waits.
+          return before.find((n) => n.id === id && (n.state !== 'waiting' || existsSync(path.join(this.staged(NEWER, id!), MAIN)))) || null;
+        });
         if (news) list.push(news);
       }
     }));
@@ -718,7 +722,10 @@ export class SkillService {
     if (!now) return gone;
     const here = new Map(filesOf(dir).filter((f) => f.path !== 'milo.json').map((f) => [f.path, blobOf(readFileSync(path.join(dir, f.path)))]));
     const there = wantedOf(now.entries);
-    if (here.size === there.length && there.every((e) => here.get(e.path) === e.sha)) return null;
+    if (here.size === there.length && there.every((e) => here.get(e.path) === e.sha)) {
+      rmSync(this.staged(NEWER, id), { recursive: true, force: true });
+      return null;
+    }
     // The grade may have changed as well. Its page is known only by a search.
     const slug = saved.grade === undefined ? null : (await this.listGraded(id.replace(/-/g, ' '), signal).catch(() => [])).find((s) => s.id === id && s.source.toLowerCase() === saved.source!.toLowerCase())?.slug;
     this.found.set(id, { ...now, ...(saved.stars ? { stars: saved.stars } : {}), ...(saved.grade === undefined ? {} : { grade: slug ? await this.grade(slug, signal) : null }) });

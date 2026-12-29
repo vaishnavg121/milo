@@ -20,7 +20,7 @@ async function page(repos: Record<string, Record<string, string>>, more: Paramet
   const repo = settings();
   const titles = new Map([['c1', 'Marks page'], ['c2', 'Tip calculator']]);
   const make = () => new SkillService(repo, { root: path.join(base, 'data'), home: path.join(base, 'home'), fetch: net.fetch, titles: () => titles });
-  return { base, net, titles, make, skills: make(), kept: (f: string) => path.join(base, 'data', 'approved', 'dash', f), end: () => rm(base, { recursive: true, force: true }) };
+  return { base, net, repo, titles, make, skills: make(), kept: (f: string) => path.join(base, 'data', 'approved', 'dash', f), end: () => rm(base, { recursive: true, force: true }) };
 }
 const files = () => ({
   'ann/skills': {
@@ -89,6 +89,15 @@ test('a newer version is checked, shown beside the old one, and used only after 
     assert.equal(p.net.asked.length, asked);
     assert.deepEqual((await p.skills.lookForNews(true)).news, [{ id: 'dash', state: 'waiting', why: '' }]);
     assert.match(await readFile(p.kept('SKILL.md'), 'utf8'), /OLD RULE/);
+    // A site that is down now takes nothing away from what was found.
+    const all = repos['ann/skills'];
+    delete (repos as Record<string, unknown>)['ann/skills'];
+    p.net.fetch = async () => { throw Error('no network'); };
+    const down = new SkillService(p.repo, { root: path.join(p.base, 'data'), home: null, fetch: (url) => p.net.fetch(url) });
+    const still = await down.lookForNews(true);
+    assert.equal(still.news[0].state, 'waiting');
+    assert.match(still.looked!.problem, /no network/);
+    repos['ann/skills'] = all;
     // Also after a restart.
     const later = p.make();
     assert.equal(later.view().news.length, 1);
