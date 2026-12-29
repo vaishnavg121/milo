@@ -14,6 +14,7 @@ import type { CliRuntimeService, TurnResult, Unattended } from './cliRuntimeServ
 import type { ConversationProjects } from './conversationProjects';
 import type { ExecutionLeases } from './executionLeases';
 import type { PluginService } from './pluginService';
+import type { LocalCard } from './localCard';
 import { localModels } from './localModels';
 import { OpenCodeConnection } from './opencodeConnection';
 import { ProjectIntelService } from './projectIntelService';
@@ -166,6 +167,8 @@ export class AutoOpenCode {
       connection?: () => OpenCodeConnection;
       leases?: ExecutionLeases;
       local?: () => Promise<LocalState[]>;
+      /** Loads models of this computer when they are needed, and takes them out again. */
+      card?: () => LocalCard | null;
       /** Tests do not wait for minutes. */
       waits?: { quiet: number; silent: number; lead: number; think: number };
     },
@@ -231,6 +234,7 @@ export class AutoOpenCode {
     const state = { recent: [{ id, path: project.path, name: project.name, openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
     const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
     const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, this.deps.plugins, this.deps.remind, { unattended: (chat) => this.unattended(chat) }) };
+    slot.agent.card = this.deps.card?.() ?? null;
     this.slots.push(slot);
     return slot;
   }
@@ -334,6 +338,7 @@ export class AutoOpenCode {
     const state = { recent: [{ id, path: base, name: 'Model test', openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
     const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
     const agent = new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, undefined, { unattended: () => null });
+    agent.card = this.deps.card?.() ?? null;
     try {
       await agent.connect(id);
       let free: AgentModel[] = [];

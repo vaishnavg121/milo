@@ -138,8 +138,10 @@ export class LocalCard {
     this.watch();
   }
   private async ollama(model: string) {
-    const loaded = list((await ask(`${this.origin('ollama')}/api/ps`)).models);
-    if (loaded.some((m) => (m.model || m.name) === model)) return;
+    const now = await ask(`${this.origin('ollama')}/api/ps`).catch(() => null);
+    // It is not there: OpenCode says so better, with the message itself.
+    if (!now) return;
+    if (list(now.models).some((m) => (m.model || m.name) === model)) return;
     await this.room();
     // Ollama loads it with the first message, with the room it was set up for.
     this.add({ source: 'ollama', model, name: model, instance: model, context: 0 });

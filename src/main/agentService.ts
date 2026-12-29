@@ -2358,6 +2358,15 @@ export class AgentService {
     const allow = ['read', 'glob', 'grep', 'edit'].map((action) => ({ action, resource: '*', effect: 'allow' as const }));
     const outside = ['read', 'edit'].flatMap((action) => ['../*', '*/../*', '/*', '?:/*', '.git/*', '*.env', '*.env.*', 'opencode.json*', '.opencode/*'].map((resource) => ({ action, resource, effect: 'deny' as const })));
     const one = async (job: (typeof jobs)[number]) => {
+      let release = () => {};
+      try {
+        // Loading it does not count: the task measures the model.
+        release = await this.held(job);
+      } catch (e) {
+        const result: Tried = { text: '', seconds: 0, error: safeDetail((e as Error).message, 300) };
+        results.set(`${job.providerId}/${job.id}`, result);
+        return void (!stop?.aborted && each?.(`${job.providerId}/${job.id}`, result));
+      }
       const started = Date.now();
       const signal = AbortSignal.any([AbortSignal.timeout(limitMs), ...(stop ? [stop] : [])]);
       const end = (said: string, error: string, limited = false) => {
@@ -2424,6 +2433,7 @@ export class AgentService {
       } catch (e) {
         end('', signal.aborted ? 'It did not finish in time.' : (e as Error).message);
       } finally {
+        release();
         if (sessionID) {
           await client.session.interrupt({ sessionID, resume: false }).catch(() => {});
           await client.session.remove({ sessionID }).catch(() => {});

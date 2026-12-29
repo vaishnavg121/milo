@@ -115,6 +115,7 @@ import { OpenCodeConnection } from './opencodeConnection';
 import { planPlugin } from './planPlugin';
 import { handOver, OpenRouterSignIn } from './freeConnect';
 import type { VersionedAgent } from '../shared/agentVersions';
+import { LocalCard } from './localCard';
 import { localModels } from './localModels';
 import { LocalSetup } from './localSetup';
 import { usableModel } from '../shared/modelOrder';
@@ -229,6 +230,9 @@ const localSetup = new LocalSetup({
     void agents.expectModel('ollama', model);
   },
 });
+/** Tests have stand-ins for Ollama and LM Studio, or none: the real ones on this computer are never told to do anything. */
+let localCard: LocalCard | undefined;
+const cardInUse = () => (!process.env.MILO_TEST_DATA || process.env.MILO_TEST_CARD ? localCard ?? null : null);
 // The download is read first: once it is done, the list that comes after it has the model.
 /** The services with free models for the picker, kept so that they are there at once after a restart. */
 function freeServices(): { now: boolean; services: FreeServiceRow[] } {
@@ -250,7 +254,7 @@ function freeServices(): { now: boolean; services: FreeServiceRow[] } {
   if (found.length && JSON.stringify(found) !== JSON.stringify(repository.setting('free.services', []))) repository.saveSetting('free.services', found);
   return { now: true, services: found.map((s) => ({ ...s, rests: rests.until(`${s.id}/`) })) };
 }
-const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory(), keys: keyDates.all(), terms: termsWatch.news });
+const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels(), card: localCard!.view(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory(), keys: keyDates.all(), terms: termsWatch.news });
 const freeNotices = () => {
   const open = workspace.snapshot().activeId;
   const connected = open ? agents.snapshot(open).catalogue.providers.filter((p) => p.auth === 'configured').map((p) => p.id) : [];
@@ -1771,6 +1775,17 @@ async function dispatch(operation: Operation, input: any) {
     case 'free.room':
       await localSetup.room(input.model);
       return freeView();
+    case 'free.rest':
+      localCard!.setRest(input.rest);
+      return freeView();
+    case 'free.card':
+      await cardInUse()?.free();
+      return freeView();
+    case 'free.serve':
+      if (input.on) await cardInUse()?.serve();
+      localCard!.setServes(input.on);
+      autoOpenCode.forget();
+      return freeView();
     case 'free.notices': return freeNotices();
     case 'free.later':
       keyDates.later(input.service);
@@ -2434,7 +2449,8 @@ if (ownInstance)
           void records.dropAll('notebook', repository);
         },
       });
-      autoOpenCode = new AutoOpenCode(repository, { plugins: () => plugins, connection: openCodeConnection, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked, learns) => remind(chatId, undefined, 'opencode', queued, asked, learns) });
+      localCard = new LocalCard(repository, { memory: () => localSetup.memory(), ...(process.env.MILO_TEST_DATA ? { serve: async () => { throw Error('Tests do not start LM Studio.'); } } : {}) });
+      autoOpenCode = new AutoOpenCode(repository, { plugins: () => plugins, connection: openCodeConnection, card: cardInUse, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked, learns) => remind(chatId, undefined, 'opencode', queued, asked, learns) });
       team = new TeamService(repository, {
         agents: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
@@ -2648,6 +2664,9 @@ if (ownInstance)
         },
         (n) => agentNews.tell(n),
       );
+      agents.card = cardInUse();
+      // Without its server LM Studio offers no models at all.
+      if (localCard.serves) setTimeout(() => void cardInUse()?.serve().catch((e: Error) => console.warn('Milo:', e.message)), 4000).unref();
       setTimeout(() => void notebook.fill(repository.snapshot().chats.map((c) => c.id)), 8000).unref();
       const scores = new AutoScores(repository);
       workLimits = new WorkLimits(repository, {
@@ -2886,7 +2905,7 @@ app.on('before-quit', (event) => {
   session.defaultSession.flushStorageData();
   // Stopping services gets a limited time, so closing always goes on.
   const limit = new Promise((resolve) => setTimeout(resolve, SHUTDOWN_LIMIT_MS, 'late'));
-  void Promise.race([Promise.allSettled([agents?.disconnect(), autoOpenCode?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
+  void Promise.race([Promise.allSettled([agents?.disconnect(), autoOpenCode?.close(), cardInUse()?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
     .then((result) => {
       if (result === 'late') console.warn('Milo: services did not stop in time; closing anyway.');
       shutdownFinished = true;
