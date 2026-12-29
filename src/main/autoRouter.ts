@@ -50,6 +50,8 @@ export type AutoTask = {
   builtBy: string[];
   /** The step shapes the finished product, so a stronger model is worth its price. */
   matters?: boolean;
+  /** The user described something small in a few sentences: long thinking before the start costs more time than it saves. */
+  small?: boolean;
   /** It brings together what several agents built apart, which small free models rarely manage. */
   joins?: boolean;
   /** Free models began it several times and did not get through. */
@@ -151,13 +153,13 @@ function ruleReason(c: AutoCandidate, all: AutoCandidate[], work?: WorkKind) {
   return `Milo’s choice among ${all.length} options${work ? ` for “${WORK[work].name}”` : ''}: ${facts.join(', ')}.`;
 }
 
-const depthFor = (task: AutoTask): Depth => (task.role === 'lead' || task.difficulty === 'hard' || task.problems.length > 1 ? 'deep' : task.difficulty === 'easy' && !task.matters ? 'light' : 'normal');
+const depthFor = (task: AutoTask): Depth => ((task.role === 'lead' ? !task.small : task.difficulty === 'hard') || task.problems.length > 1 ? 'deep' : task.difficulty === 'easy' && !task.matters ? 'light' : 'normal');
 /** More thinking costs more, so simple work never gets the most. */
-const most = (task: AutoTask, depth: Depth): Depth => (depth === 'deep' && task.role === 'worker' && task.difficulty === 'easy' && !task.problems.length ? 'normal' : depth);
+const most = (task: AutoTask, depth: Depth): Depth => (depth === 'deep' && !task.problems.length && (task.role === 'lead' ? task.small : task.role === 'worker' && task.difficulty === 'easy') ? 'normal' : depth);
 
 /** The nearest thinking level this model really offers; null keeps its own default. */
-export function effortFor(c: Pick<AutoCandidate, 'efforts'>, depth: Depth): string | null {
-  const wanted = depth === 'light' ? ['low', 'minimal'] : depth === 'deep' ? ['high'] : [];
+export function effortFor(c: Pick<AutoCandidate, 'efforts'>, depth: Depth, /** Not its own default, which can be the longest thinking of all. */ medium = false): string | null {
+  const wanted = depth === 'light' ? ['low', 'minimal'] : depth === 'deep' ? ['high'] : medium ? ['medium'] : [];
   return wanted.find((e) => c.efforts.includes(e)) || null;
 }
 
@@ -195,7 +197,7 @@ export class AutoRouter {
     const candidates = shortlist(task, offered);
     if (!candidates.length) throw Error('No agent can take this right now.');
     const ranked = candidates.map((c, i) => ({ c, i, score: ruleScore(task, c) })).sort((a, b) => b.score - a.score || a.i - b.i);
-    const rules = (why = ruleReason(ranked[0].c, candidates, task.work)): AutoPick => this.result(ranked[0].c, effortFor(ranked[0].c, depthFor(task)), 'rules', why);
+    const rules = (why = ruleReason(ranked[0].c, candidates, task.work)): AutoPick => this.result(ranked[0].c, effortFor(ranked[0].c, depthFor(task), task.small), 'rules', why);
     const instead = (what: string) => rules(`${ruleReason(ranked[0].c, candidates, task.work)} ${what}`);
     if (candidates.length === 1) return rules(offered.length === 1 ? 'The only one available right now.' : 'The only one that fits this task at a sensible price.');
     const evaluate = jev ? this.evaluate() : null;
@@ -244,7 +246,7 @@ export class AutoRouter {
     const best = tie ? order[1] : order[0];
     const thinking = result.answers.thinking;
     const depth: Depth = thinking?.type === 'choice' && ['light', 'normal', 'deep'].includes(thinking.choice) ? (thinking.choice as Depth) : depthFor(task);
-    return this.result(best.c, effortFor(best.c, most(task, depth)), tie ? 'rules' : 'jev', tie ? `Jev saw almost no difference to ${name(order[0].c)}, so Milo chose.` : `Jev’s choice among ${candidates.length} options, ${Math.round(best.p * 100)}% sure.${order[1]?.p ? ` Next was ${name(order[1].c)}, ${Math.round(order[1].p * 100)}%.` : ''}`);
+    return this.result(best.c, effortFor(best.c, most(task, depth), task.small), tie ? 'rules' : 'jev', tie ? `Jev saw almost no difference to ${name(order[0].c)}, so Milo chose.` : `Jev’s choice among ${candidates.length} options, ${Math.round(best.p * 100)}% sure.${order[1]?.p ? ` Next was ${name(order[1].c)}, ${Math.round(order[1].p * 100)}%.` : ''}`);
   }
 
   private accountNumber(all: AutoCandidate[], c: AutoCandidate) {

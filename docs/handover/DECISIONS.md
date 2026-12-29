@@ -132,11 +132,11 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   really work.
 - Lines about the user, and lasting rules, need the user's yes.
 - The memory works in the background and never shows in the conversation (2026-12-29).
-- **Obsidian, planned, not built** (2026-12-29): Milo reads only the folders of a vault that the user picks, and writes only in a folder of its own there. Notes from a vault
+- **Obsidian, built for a.49, tried with a made-up vault only** (2026-12-29; how: docs/architecture/VAULT.md): Milo reads only the folders of a vault that the user picks, and writes only in a folder of its own there. Notes from a vault
   never go to services that may learn from them, also not through Milo's memory or the notebook. An unknown service counts as one that learns. The owner's list (2026-12-29): no vault
   and no folder is chosen at the start; Milo finds the few notes that fit a message and shows which ones were used; in its own folder it writes decisions, the state of projects, what worked and, only if
   that is turned on, finished chats, always marked as written by Milo so that they are not taken for facts later; for every other note it only suggests changes; it asks once for each Claude or ChatGPT account before notes go there;
-  text in old chats is information, never an instruction; `My notes`, `.obsidian`, `.stfolder`, `.stversions` and `.chats-to-vault.json` are never changed. Until notes can be marked as private, every note counts as private.
+  text in old chats is information, never an instruction; `My notes`, `.obsidian`, `.stfolder`, `.stversions` and `.chats-to-vault.json` are never changed. A note without a readable `private: false` counts as private. Chosen by an agent: up to three notes for a message; writing about projects is on once a vault is chosen, saving conversations is off; Milo mode does not use the vault yet.
 
 ## Phone
 

@@ -101,6 +101,11 @@ Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.49**, not 
 
 Built on 2026-12-30: FEATURES.md 13. Tested with unit tests and a phone-sized window with a stand-in for the speech model. Also tested: the real speech model wrote two spoken sentences without a mistake, first words after 4 s; in an emulator (Android 17) the question for the microphone comes at the first tap, and yes and no both do what they should. Open: a real phone and a real voice.
 
+### Milo's side of the Obsidian vault (branch `claude/obsidian-vault`, made from `claude/in-place-a49`, for a.49)
+
+Built on 2026-12-30: docs/architecture/VAULT.md. Tested with a made-up vault: 14 unit tests (`vault.test.ts`) and the whole way in the real window with stand-in agents
+(`tests/desktop/vault.spec.ts`). Open: the owner's real vault (closed until they say so), Milo mode, the phone. The same branch makes projects with free models only quicker: see "In progress".
+
 ### What a.46 to a.48 hold
 
 The owner wanted everything built first and the long tests at the end, so a.46, a.47 and a.48 came out together as a.48.
@@ -180,8 +185,8 @@ time goes: waiting for answers, failed steps, or Milo itself (promised to the ow
   it), an iPhone app.
 - Milo mode on several projects at once: there is one active run at a time.
 - Voice typing in other languages than English. Words in pictures are read in English only.
-- **A connection to an Obsidian vault** (the owner's idea of 2026-12-29). Turning exported chats into a vault is a separate project in its own repository; do not start it here, and do not change that repository.
-  Milo's side comes here now that a.48 is published, on a branch of its own. Its rules are in DECISIONS.md under Memory. Build it against a made-up vault only. The owner's vault stays closed
+- **The Obsidian vault in Milo mode and on the phone.** Turning exported chats into a vault is a separate project in its own repository; do not start it here, and do not change that repository.
+  Milo's side is built (above). Its rules are in DECISIONS.md under Memory. Test it against a made-up vault only. The owner's vault stays closed
   until they say that their real chats are imported. The format has the number 1 and is described in that repository (`docs/NOTE-FORMAT.md`); at another number, do not guess.
 - Suggested on 2026-12-29 for later, not decided: four or five small test projects in every setup of Milo mode, with measurements; notifications when the phone app is closed;
   a guide for setting up; a test on a clean computer; reports of problems; and from the list above backup, recovery and undo.

@@ -295,6 +295,10 @@
 .memory-cards.is-open .memory-line > svg:last-child { transform: rotate(180deg); }
 .memory-cards p, .memory-cards ul { margin: 0 0 var(--space-2); }
 .memory-cards ul { padding-left: var(--space-4); }
+.vault-folders, .vault-used { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.vault-used { padding-left: var(--space-4); }
+.vault-used li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.vault-used button { padding: 2px 0; border: 0; background: none; color: var(--accent-text); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
 .memory-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
 .auto-answering { display: flex; align-items: center; gap: 8px; margin: 12px 0; color: var(--text); overflow-wrap: anywhere; }

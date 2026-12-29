@@ -4,6 +4,7 @@ import { ABOUT_MOST, MEMORY_LABEL, PAST_LABEL, memoryLine, type MainChange, type
 import { request, useMilo } from '../state';
 import { NotebookSection } from './NotebookSection';
 import { RecipesSection } from './RecipesSection';
+import { VaultSettings } from './VaultSettings';
 import { Button } from './ui';
 import { SettingsGroup, SettingsRow } from './SettingsControls';
 
@@ -216,6 +217,7 @@ export function MemorySettings() {
         <Past all={page.main.past} restore={(id) => void main({ action: 'restore', id })} drop={(id) => void main({ action: 'drop', id })} />
       </SettingsGroup>
       <RecipesSection />
+      <VaultSettings />
       <h3 className="page-list-title" id="memory-projects" tabIndex={-1}>Projects</h3>
       <SettingsRow title="Remember what agents learn" description="For each project, and for all of them. Kept on this computer.">
         <input role="switch" type="checkbox" aria-label="Remember what agents learn about projects" checked={page.enabled} onChange={(e) => void act(request('memory.configure', { enabled: e.target.checked }))} />
@@ -254,7 +256,7 @@ export function MemorySettings() {
                         key={e.id}
                         text={memoryLine(e)}
                         value={e.text}
-                        about={`${e.by}, ${new Date(e.at).toLocaleDateString()}${e.edited ? ', changed by you' : ''}`}
+                        about={`${e.by}, ${new Date(e.at).toLocaleDateString()}${e.edited ? ', changed by you' : ''}${e.vault ? ', from a conversation with notes of your vault' : ''}`}
                         edit={(text) => void change({ action: 'edit', id: e.id, text })}
                         remove={() => void change({ action: 'remove', id: e.id })}
                         extra={pin(memoryLine(e), e.pinned, () => void change({ action: 'pin', id: e.id, pinned: !e.pinned }))}

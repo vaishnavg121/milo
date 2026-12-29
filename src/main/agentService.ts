@@ -984,6 +984,7 @@ export class AgentService {
     const able = this.modelCatalogue.get(session.providerId, session.modelId)?.capabilities;
     const attached = (attachmentIds.length && (await this.attachments?.promptFiles(session.chatId, attachmentIds, able?.input || [], able?.tools !== false))) || { files: [], refs: [], allowed: [] };
     preparation.signal.throwIfAborted();
+    this.guard?.(session.chatId, { providerId: session.providerId, modelId: session.modelId, local: Boolean(this.modelCatalogue.get(session.providerId, session.modelId)?.local) });
     const learns = this.learns(session);
     // In Milo mode and for helpers the project decides, and they get no more than its own notes there.
     if (learns && !this.background && holdsNotes(this.repo, session.chatId))
@@ -1850,6 +1851,8 @@ export class AgentService {
 
   /** Told when a service refuses its key while an agent works, and when it takes it again. */
   keyNews?: (providerId: string, works: boolean) => void;
+  /** Before a message goes out: throws when this conversation may not go to this service. */
+  guard?: (chatId: string, model: { providerId: string; modelId: string; local: boolean }) => void;
   private oauthAttempts = new Map<string, { integrationID: string; directory: string }>();
   /** OpenCode's browser sign-in. Milo opens OpenCode's authorization URL in the system browser; OpenCode stores the result. */
   async oauth(
@@ -2344,6 +2347,8 @@ export class AgentService {
             if (said.some((x) => x.content.some((p) => p.type === 'tool'))) return void quick.set(`${m.providerId}/${m.id}`, Date.now() - started);
             const why = this.refusals.get(sessionID) || (said.find((x) => x.error) ? providerError(said.find((x) => x.error)!.error) : '');
             if (why && limitOf(why, Date.now(), m.providerId)) return void refused?.(`${m.providerId}/${m.id}`, why);
+            // Nobody is there, such as a program on this computer that is off. OpenCode tries for almost a minute and a half more.
+            if (/connection ?refused|econnrefused/i.test(why)) return;
             if (said.some((x) => x.error || x.time.completed)) return;
             await new Promise((r) => setTimeout(r, 300));
           }

@@ -30,6 +30,24 @@ export function match(lines: string[], asked: string): Match[] {
   });
 }
 
+/**
+ * Rates passages that a full-text search brought up. `score`: how much of the question a passage has, from 0 to 1, where
+ * a rare word counts more. `clear`: it is not only one common word. `rare`: the words in common that few passages have.
+ * `total`: how many passages there are in all.
+ */
+export function rate(sets: Set<string>[], wanted: string[], total: number): { score: number; clear: boolean; hits: string[]; rare: string[] }[] {
+  const often = new Map(wanted.map((w) => [w, sets.filter((s) => s.has(w)).length]));
+  const weight = new Map(wanted.map((w) => [w, Math.log(1 + total / Math.max(1, often.get(w)!))]));
+  // A word that no passage has says nothing about which one is right, but the question is less covered.
+  const whole = wanted.reduce((n, w) => n + weight.get(w)!, 0);
+  return sets.map((set) => {
+    const hits = wanted.filter((w) => set.has(w));
+    const rare = hits.filter((w) => often.get(w)! <= 4);
+    // One word is enough when it is rare here.
+    return { score: hits.reduce((n, w) => n + weight.get(w)!, 0) / whole, clear: hits.length >= Math.min(2, wanted.length) || rare.length > 0, hits, rare };
+  });
+}
+
 /** Two lines that say nearly the same. Numbers and names in it must agree: "port 3000" is not "port 4000", and "Node 8" not "Node 9". */
 export function sameMeaning(a: string, b: string): boolean {
   const [x, y] = [words(a), words(b)];

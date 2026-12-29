@@ -206,6 +206,8 @@ nothing, and misses things that are said in other words.
 - **Record of a conversation** (`chatRecord.ts`): corrected, decided, turned down, still open. The next agent gets it. After a while away the
   conversation shows what was open.
 - **Recipes** (`recipes.ts`): how something the user liked was made, offered to the agent when a similar wish comes.
+- **The user's Obsidian vault** (a.49, `vault/`): Settings > Memory > Your vault. How it works, its rules and its limits: docs/architecture/VAULT.md. *Untested:* a real vault, and
+  notes in Obsidian itself. The owner's vault stays closed until they say so.
 - **Taking something back** (a.25): `ProjectMemory.revoke` runs after sharing is switched off, a line is changed, forgotten or restored, a project is
   cleared, the memory is switched off, or an undo. `ContextArchive.dropAll` takes `memory.md` and the leave to read it from every conversation; each gets
   a new file with its next message. A native session keeps what it already read: Milo can only tell it.

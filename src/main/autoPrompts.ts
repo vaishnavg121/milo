@@ -99,7 +99,7 @@ const PROMPTS = `Prompts decide the result. Each goes to another agent that know
 Real decisions instead of adjectives: not "modern and clean", but what goes where, how large, in which colour. A prompt for a screen is rarely shorter than 400 words. Milo adds the agreed design, the user’s files, the finished steps with their files and, for a fix, what was tried and the output of the failed checks, so do not repeat those. Leave the choice of model to Milo.`;
 
 /** Small models do well what is small and exact. */
-const FREE = `The agents of this project are free models: willing, but weaker and forgetful. Plan smaller steps, each about one or two files and one concern. Give exact file names, function signatures, element structure and values, and short code examples for the difficult parts. Never leave a decision to them.`;
+const FREE = `The agents of this project are free models: willing, but weaker and forgetful. Plan steps that a small model can hold in its head: about one to three files that belong together. But every step costs its own start, its own review and a part of small free limits, and the project waits when they are used up. So use as few as the work allows: a single page or a small tool is two or three steps, a small app with a few views four to six. What is always used together, such as a list with its form, its boxes and its count, is one step, and so are the page and its look. Give exact file names, function signatures, element structure and values, and short code examples for the difficult parts. Never leave a decision to them.`;
 
 /** What the lead may choose from. `search`: it may also ask Milo to look on the internet. */
 function skillsPart(run: AutoRun, offers: SkillOffer[], search: boolean) {

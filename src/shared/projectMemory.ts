@@ -22,6 +22,8 @@ export type MemoryEntry = {
   pinned?: boolean;
   /** The user wrote or changed it: agents and later runs leave it alone. */
   edited?: boolean;
+  /** From a conversation that got notes of the user's Obsidian vault: only agents that may read the vault get it. */
+  vault?: boolean;
   /** How often agents reported it, and how often it fitted what the user asked. Lines that were never of use go first. */
   seen?: number;
   used?: number;
@@ -68,6 +70,8 @@ export type MemoryReport = {
   outdated: string[];
   /** Only when Milo asked for it. */
   recipe?: RecipeReport;
+  /** Changes that the agent suggests for notes of the user's vault. */
+  vault?: { note: string; change: string }[];
 };
 export type MemoryView = {
   enabled: boolean;
@@ -148,9 +152,10 @@ function read(body: string): MemoryReport | null {
     : Object.entries(value.facts && typeof value.facts === 'object' ? value.facts : {}).map(([name, v]) => ({ name: text(name), value: text(v) }));
   const r = value.recipe && typeof value.recipe === 'object' && !Array.isArray(value.recipe) ? value.recipe : null;
   const recipe: RecipeReport | null = r && { goal: text(r.goal).slice(0, 400), ...(Object.fromEntries((['settings', 'steps', 'style', 'rejected'] as const).map((k) => [k, list(r[k]).slice(0, 14).map((l) => l.slice(0, 300))])) as Omit<RecipeReport, 'goal'>) };
+  const notes = (Array.isArray(value.vault) ? value.vault : []).map((v: any) => ({ note: text(v?.note), change: text(v?.change) })).filter((v: { note: string; change: string }) => v.note && v.change && v.change !== 'what should be corrected').slice(0, 5);
   // Small models sometimes send the example back as it is.
   const real = (s: string) => !MEMORY_BRIEF.includes(`"${s}"`) && !USER_BRIEF.includes(`"${s}"`);
-  return trimmed({ facts: facts.filter((f) => f.name && f.value && f.name !== 'name'), state: text(value.state), decided: list(value.decided), rejected: list(value.rejected), open: list(value.open), done: list(value.done), worked: list(value.worked), failed: list(value.failed), rules: list(value.rules), user: list(value.user), everywhere: list(value.everywhere), outdated: list(value.outdated), ...(recipe ? { recipe } : {}) }, real);
+  return trimmed({ facts: facts.filter((f) => f.name && f.value && f.name !== 'name'), state: text(value.state), decided: list(value.decided), rejected: list(value.rejected), open: list(value.open), done: list(value.done), worked: list(value.worked), failed: list(value.failed), rules: list(value.rules), user: list(value.user), everywhere: list(value.everywhere), outdated: list(value.outdated), ...(recipe ? { recipe } : {}), ...(notes.length ? { vault: notes } : {}) }, real);
 }
 const trimmed = (r: MemoryReport, real: (s: string) => boolean): MemoryReport => ({ ...r, state: real(r.state) ? r.state : '', decided: r.decided.filter(real), rejected: r.rejected.filter(real), open: r.open.filter(real), done: r.done.filter(real), worked: r.worked.filter(real), failed: r.failed.filter(real), rules: r.rules.filter(real), user: r.user.filter(real), everywhere: r.everywhere.filter(real), outdated: r.outdated.filter(real) });
 

@@ -27,7 +27,8 @@ type Deps = {
   /** Free models that answer now, among those that `allow` lets through. The ones with the most `points` are asked first. */
   free: (chatId: string, allow: Allow, points: (model: string) => number) => Promise<CliModel[]>;
   points: (model: string, work: WorkKind) => number | null;
-  accounts: (runtime: CliRuntimeId) => { route: CliRoute }[];
+  /** Those that this conversation may go to. Throws when it may go to none of them. */
+  accounts: (runtime: CliRuntimeId, chatId: string) => { route: CliRoute }[];
   status: (runtime: CliRuntimeId, route: CliRoute) => Promise<{ installed: boolean; signedIn: boolean; blocked: string; limits: CliRateLimit[] }>;
   /** Without asking an agent: what Milo last knew. */
   known: (runtime: CliRuntimeId) => { ready: boolean; reason: string };
@@ -195,7 +196,7 @@ export class WorkLimits {
     const name = runtimeLabel[runtime];
     if (from.runtime === runtime) throw Error(`${name} itself is at its limit.`);
     if (tried.has(runtime)) throw Error(`${name} had this message already.`);
-    const plans = this.deps.accounts(runtime).map((a) => a.route).filter(isPlanRoute);
+    const plans = this.deps.accounts(runtime, chatId).map((a) => a.route).filter(isPlanRoute);
     const now = this.deps.route(runtime, chatId);
     let route: CliRoute | null = null;
     let reason = `${name} is not signed in to a plan.`;

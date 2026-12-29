@@ -169,6 +169,7 @@ export class AutoOpenCode {
       plugins?: () => PluginService | null;
       /** The user's project notes and the project's memory, as Codex and Claude Code get them. */
       remind?: ConstructorParameters<typeof AgentService>[7];
+      guard?: AgentService['guard'];
       connection?: () => OpenCodeConnection;
       leases?: ExecutionLeases;
       local?: () => Promise<LocalState[]>;
@@ -242,6 +243,7 @@ export class AutoOpenCode {
     const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
     const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, this.deps.plugins, this.deps.remind, { unattended: (chat) => this.unattended(chat) }) };
     slot.agent.card = this.deps.card?.() ?? null;
+    slot.agent.guard = this.deps.guard;
     this.slots.push(slot);
     return slot;
   }
