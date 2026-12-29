@@ -301,6 +301,10 @@
 :root:has(.main-chat form :is(.composer-bottom, .composer-toolbar)) .toast {
   bottom: 176px;
 }
+/* Milo's box for a new project stands in the middle, so the place below it is free. */
+:root:has(.main-chat .auto-setup form) .toast {
+  bottom: 32px;
+}
 .toast-error {
   border-color: color-mix(in srgb, var(--accent) 33.3%, transparent);
 }

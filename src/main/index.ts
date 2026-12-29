@@ -840,7 +840,10 @@ async function leaveCopy(folder: string) {
 async function openCodePlace(chatId: string, quiet = false): Promise<string | null> {
   const p = conversationProjects.get(chatId);
   const { activeId } = workspace.snapshot();
-  if (p.kind === 'none' && p.source === 'default' && activeId) return activeId;
+  // A chat that went on without a project so far does not move into whichever one is open.
+  const { interfaceMode, messages } = repository.chat(chatId);
+  const began = interfaceMode !== 'work' && messages.some((m) => m.role === 'assistant');
+  if (p.kind === 'none' && p.source === 'default' && activeId && !began) return activeId;
   const project = conversationProjects.place(chatId, 'chat');
   if (project.kind !== 'folder' || !(await showInTools(project, quiet))) return null;
   return workspace.snapshot().activeId;

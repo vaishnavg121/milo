@@ -126,7 +126,9 @@ a link that starts Milo is told to the app twice, and the second use of its one-
 five widgets added in one go crash Google's own home app ("Can't find space to add the item"), which then loses them: `fitsNow` in `phone/src/homeScreen.ts` allows as many as one new page holds.
 **Side by side** with Codex and a free model works, and both changes reached the project. Fault fixed: some programs only tell their agent that a step was refused, so it gave up and was shown as finished; `teamService.turn` tells it why, once, and "Finished, but changed nothing" is said plainly.
 Test builds of the phone app from GitHub have a new signature each time: remove the old one from the emulator before installing the next.
-Open: a small Codex run in Milo mode.
+**Milo mode, Codex helped by free models** ("tip splitter"): finished in 12 min 36 s, nobody stepped in, checked in a browser. 3 of these minutes were Milo's fault: before a step it asked free models for a sign of life, two online ones (20 s) and then two local ones that it loaded for that (up to 3 minutes), while Codex was free. Now `AutoOpenCode.models(…, others)` waits 12 s at most, never loads a local model for the question, and asks the rest beside the work.
+**A real limit in Chat** (Claude): notice, "Show the free models", Ollama's `qwen3.5:4b-64k` answered after 11 s and left the graphics card. Fault fixed: the chat without a project was moved into the open one and its context was dropped (`openCodePlace`, `invalidateProjectContext(keep)`).
+Live tests with the real OpenCode (`autoOpenCode`, `autoTryout`, `localModels`, `localWork`) pass again: OpenCode had listed the owner's own running Ollama and LM Studio (`tests/support/localPrograms.ts` denies them now).
 
 **The phone's message box** (the owner's request of 2026-12-29) is one block with the sections: FEATURES.md 20. Tested in a
 phone-sized window, not on a phone.

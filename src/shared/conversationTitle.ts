@@ -14,6 +14,8 @@ export function conversationTitle(prompt: string, at = new Date()) {
     // Whom the user calls is no title.
     .replace(/^(?:@[a-z][\w-]*[\s,:]+(?:(?:and|und|&)\s+(?=@))?)+/i, '')
     .replace(/^(?:please\s+)?(?:help me\s+|can you\s+|could you\s+)/i, '')
+    // Nor is how long the answer may be.
+    .replace(/^(?:in|with|using)\s+(?:\S+\s+){1,3}(?:words?|sentences?|lines?|paragraphs?)\s*[:,]\s*(?=\S)/i, '')
     .replace(/^(?:explain|implement)\s+/i, '')
     .replace(/[.!?:;,]+$/g, '')
     .replace(/\s+/g, ' ')

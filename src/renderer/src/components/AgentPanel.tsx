@@ -311,8 +311,9 @@ function OpenCodePanel({
     submitting.current = true;
     const result = await run(async () => {
       let workspaceId = workspace.id;
-      // "No project" was chosen, and OpenCode never works without a folder: Milo makes one for this conversation.
-      if (chatId && project?.kind === 'none' && project.source === 'explicit') {
+      // OpenCode never works without a folder: the open one, or one that Milo makes when the user chose none or has
+      // talked with another agent without one so far.
+      if (chatId && project?.kind === 'none') {
         keepChoice.current = true;
         const own = await request('agent.place', { chatId });
         keepChoice.current = Boolean(own && own !== workspaceId);

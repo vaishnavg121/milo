@@ -215,9 +215,13 @@ export class ConversationProjects {
       /* a draft conversation is linked when it is saved */
     }
     if (changed) {
-      HandoffService.invalidateProjectContext(this.repo, chatId);
-      this.repo.saveSetting(`chat.readableFiles/${chatId}`, []);
-      this.deps.dropRecords?.(chatId);
+      // What was said without any project belongs to none: it goes along into the first one.
+      const first = before.kind === 'none';
+      HandoffService.invalidateProjectContext(this.repo, chatId, first);
+      if (!first) {
+        this.repo.saveSetting(`chat.readableFiles/${chatId}`, []);
+        this.deps.dropRecords?.(chatId);
+      }
       for (const id of sideChats) {
         HandoffService.invalidateProjectContext(this.repo, id);
         const key = `sidechat.config/${id}`;

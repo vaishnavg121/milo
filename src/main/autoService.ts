@@ -1858,6 +1858,8 @@ export class AutoService {
         await line;
         // The harder tests are beside the work too.
         start();
+        // Who answers is known before a step asks for it.
+        if (!run.options.free && !signal.aborted) void this.deps.cli.models('opencode', 'subscription', run.chatId, allow, (m) => this.scores.points('opencode', m) ?? 45, true).catch(() => {});
         await this.tryHard(run, signal, path.join(base, 'hard'), note);
         // Interrupted: what is missing is tested when the project goes on.
         if (signal.aborted) run.tried = false;
@@ -2403,7 +2405,7 @@ export class AutoService {
       const used = usable.map((a) => a.usedPercent).filter((n): n is number => n !== null);
       for (const { route } of usable) {
         const { allow, kept } = this.allow(run);
-        const models = await this.deps.cli.models(runtime, route, run.chatId, allow, (m) => this.scores.points('opencode', m) ?? 45).catch((e: Error) => {
+        const models = await this.deps.cli.models(runtime, route, run.chatId, allow, (m) => this.scores.points('opencode', m) ?? 45, paid).catch((e: Error) => {
           problem = e.message;
           if (e instanceof NoFree && e.until) tight.push(e.until);
           return [];

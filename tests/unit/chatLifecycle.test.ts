@@ -61,6 +61,7 @@ test('local titles handle opening instructions, markdown, multilingual input and
   assert.equal(conversationTitle('Add a file hours.html with a small table of our hours'), 'Add a file hours.html');
   assert.equal(conversationTitle('@Codex make a page about our shop. @Free make another'), 'Make a page about our shop');
   assert.equal(conversationTitle('@Codex and @Claude-2, compare both'), 'Compare both');
+  assert.equal(conversationTitle('In one sentence: why is the sky blue?'), 'Why is the sky blue');
   assert.equal(conversationTitle('Which day of the week was 1 January 2000?'), 'Which day of the week');
   assert(conversationTitle('a '.repeat(100)).length <= 64);
 });

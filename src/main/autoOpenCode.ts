@@ -57,6 +57,8 @@ const THINK_MS = 10 * 60_000;
 const QUIET_LEAD_MS = 3 * 60_000;
 /** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
 const ANSWER_MS = 20_000;
+/** While somebody else could start at once. */
+const PATIENCE_MS = 12_000;
 const ANSWER_VALID_MS = 30 * 60_000;
 /** A model on this computer has to be loaded first, and works more slowly. Only a few are tried, one at a time. */
 const LOCAL_ANSWER_MS = 2 * 60_000;
@@ -94,7 +96,7 @@ export type AutoAgents = {
   namedAccounts: (runtime: TeamRuntime) => { route: CliRoute; name: string }[];
   status: (runtime: TeamRuntime, refresh: boolean, route: CliRoute) => Promise<Pick<Awaited<ReturnType<Cli['status']>>, 'rateLimits'> & { account: { signedIn: boolean; expired?: boolean }; gate: { executionEnabled: boolean; reason: string; workEnabled: boolean; workReason: string } }>;
   /** `chatId` is the Auto conversation: OpenCode lists models for its project folder. */
-  models: (runtime: TeamRuntime, route: CliRoute, chatId: string, allow?: Allow, best?: (model: string) => number) => Promise<CliModel[]>;
+  models: (runtime: TeamRuntime, route: CliRoute, chatId: string, allow?: Allow, best?: (model: string) => number, /** Somebody else can do it at once: nobody waits long for the free ones. */ others?: boolean) => Promise<CliModel[]>;
   sendAndWait: (runtime: TeamRuntime, chatId: string, text: string) => Promise<TurnResult>;
   stop: (chatId: string, reason: string) => Promise<unknown>;
   live: (chatId: string) => { doing: string | null; text?: string; tasks?: import('../shared/agentEvents').PlanStep[]; taskSource?: 'plan' | 'actions'; taskStartedAt?: number | null } | null;
@@ -175,7 +177,7 @@ export class AutoOpenCode {
       /** A folder is about to go: Milo's own window lets go of it too. */
       left?: (folder: string) => Promise<void>;
       /** Tests do not wait for minutes. */
-      waits?: { quiet: number; silent: number; lead: number; think: number };
+      waits?: { quiet: number; silent: number; lead: number; think: number; patience?: number };
     },
   ) {
     this.rests = new FreeRests(repo);
@@ -265,20 +267,32 @@ export class AutoOpenCode {
   /**
    * `best`: somebody waits now, so the best by these points are asked first, and `most` answers are enough.
    * With 0 nobody is asked: the user chooses from all of them, except those that were silent just now.
+   * `others`: somebody else could start at once. Then no model of this computer is loaded only to hear whether it is
+   * there, and after a short while the list holds who answered so far; the rest is asked beside the work.
    */
-  models(chatId: string, allow?: Allow, best?: (model: string) => number, most = 1): Promise<CliModel[]> {
+  async models(chatId: string, allow?: Allow, best?: (model: string) => number, most = 1, others = false): Promise<CliModel[]> {
     // Several steps may ask at the same moment: the second one finds the answer of the first.
-    const mine = this.listing.then(() => this.list(chatId, allow, best, most), () => this.list(chatId, allow, best, most));
+    const list = () => this.list(chatId, allow, best, most, others);
+    const mine = this.listing.then(list, list);
     this.listing = mine.catch(() => {});
-    return mine;
+    if (!others) return mine;
+    let timer: ReturnType<typeof setTimeout>;
+    const soon = new Promise<CliModel[]>((r) => (timer = setTimeout(() => r(this.known(allow)), this.deps.waits?.patience ?? PATIENCE_MS)));
+    return Promise.race([mine, soon]).finally(() => clearTimeout(timer));
   }
-  private async list(chatId: string, allow?: Allow, best?: (model: string) => number, most = 1): Promise<CliModel[]> {
+  /** Who answered a moment ago, without asking anybody. */
+  private known(allow?: Allow) {
+    const free = this.listed ? this.free(this.listed.models, allow) : [];
+    return this.offers(free.filter((m) => { const a = this.asked.get(id(m)); return a?.answers && Date.now() - a.at < ANSWER_VALID_MS; }).slice(0, MOST_MODELS));
+  }
+  private async list(chatId: string, allow: Allow | undefined, best: ((model: string) => number) | undefined, most: number, others: boolean): Promise<CliModel[]> {
     const key = id;
     const fresh = (m: AgentModel) => Date.now() - (this.asked.get(key(m))?.at ?? 0) < ANSWER_VALID_MS || (!m.local && Boolean(this.rests.until(key(m))));
     // Which models may be used differs between projects; what each one answered counts for all of them.
     let free = this.listed && Date.now() - this.listed.at < ANSWER_VALID_MS ? this.free(this.listed.models, allow) : [];
     const enough = () => Boolean(best) && free.filter((m) => fresh(m) && this.asked.get(key(m))?.answers).length >= most;
-    if (!free.length || !(enough() || free.every(fresh))) {
+    const settled = (m: AgentModel) => fresh(m) || (others && Boolean(m.local));
+    if (!free.length || !(enough() || free.every(settled))) {
       const slot = this.slot(chatId, true);
       slot.used++;
       try {
@@ -303,7 +317,7 @@ export class AutoOpenCode {
           // One at its limit has said nothing about itself: it is asked again when its service goes on.
           for (const m of some) this.asked.set(key(m), { at: limited.has(key(m)) ? 0 : Date.now(), answers: quick.has(key(m)) });
         }
-        for (const m of free.filter((m) => m.local && !fresh(m))) {
+        for (const m of free.filter((m) => m.local && !settled(m))) {
           if (enough()) break;
           const done = await this.turn(() => false);
           try {
@@ -320,7 +334,6 @@ export class AutoOpenCode {
       }
     }
     if (!this.free(this.listed!.models).length) throw new NoFree('No free model with tools is connected. Settings > AI & Agents > Free models shows where to get some.', null);
-    const { providers } = this.listed!;
     const offered = free;
     if (best && !most) offered.sort((a, b) => best(key(b)) - best(key(a)));
     free = offered.filter((m) => (this.asked.get(key(m))?.answers ?? !most) && (!allow || allow(key(m), Boolean(m.local)))).slice(0, MOST_MODELS);
@@ -329,9 +342,15 @@ export class AutoOpenCode {
       if (small) throw new NoFree(`${plainName(small.name)} on this computer reads too little at once for an agent. Settings > AI & Agents > Free models shows what to change.`, null);
       // Nothing was asked: this project may use none of them now, and it knows why.
       if (!offered.length) return [];
-      for (const m of offered) this.asked.delete(key(m));
+      // While others do the work, the silent ones are left alone for a while.
+      if (!others) for (const m of offered) this.asked.delete(key(m));
       throw new NoFree('None of the connected free models answered just now.', new Date(Date.now() + SILENCE_MS).toISOString());
     }
+    return this.offers(free);
+  }
+  private offers(free: AgentModel[]): CliModel[] {
+    const key = id;
+    const providers = this.listed?.providers || new Map<string, string>();
     return free.map((m) => ({
       id: `${m.providerId}/${m.id}`,
       name: plainName(m.name),
@@ -384,9 +403,12 @@ export class AutoOpenCode {
         try {
           const one = stop?.aborted ? null : (await agent.tryout([j], text, LOCAL_TRYOUT_MS * (more.times || 1), stop, undefined, remind)).get(`${j.providerId}/${j.id}`);
           // With too little room it would fail for a reason that the user can change, so it gets no score.
-          if (one && ((await this.context(j)) ?? LEAST_CONTEXT) >= LEAST_CONTEXT) {
+          const context = one && (await this.context(j));
+          if (one && (context ?? LEAST_CONTEXT) >= LEAST_CONTEXT) {
             said.set(`${j.providerId}/${j.id}`, one);
             if (!stop?.aborted) tell(`${j.providerId}/${j.id}`, one);
+            const known = this.asked.get(`${j.providerId}/${j.id}`);
+            if (known) known.context = context;
           }
         } finally {
           done();
@@ -612,7 +634,7 @@ export function autoAgents(cli: Cli, openCode: AutoOpenCode, points: (model: str
       const reason = !found.installed ? 'Not installed.' : !found.compatible ? `OpenCode ${found.version} is not supported.` : '';
       return { rateLimits: [], account: { signedIn: true }, gate: { executionEnabled: !reason, reason, workEnabled: !reason, workReason: reason } };
     },
-    models: (runtime, route, chatId, allow, best) => (runtime === 'opencode' ? openCode.models(chatId, allow, best || points, best ? CHOICE : 0) : cli.models(runtime, route)),
+    models: (runtime, route, chatId, allow, best, others) => (runtime === 'opencode' ? openCode.models(chatId, allow, best || points, best ? CHOICE : 0, others) : cli.models(runtime, route)),
     sendAndWait: (runtime, chatId, text) => (runtime === 'opencode' ? openCode.sendAndWait(chatId, text) : cli.sendAndWait(runtime, chatId, text)),
     stop: async (chatId, reason) => void (await Promise.all([openCode.stop(chatId, reason), cli.stop(chatId, reason)])),
     live: (chatId) => openCode.live(chatId) || cli.live(chatId),

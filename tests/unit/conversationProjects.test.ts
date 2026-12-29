@@ -126,6 +126,25 @@ test('changing project is refused while the agent works; native sessions do not 
   }
 });
 
+test('what was said without a project goes along into the first one, and never from one project into another', async () => {
+  const { root, repo, projects } = await setup();
+  try {
+    const one = path.join(root, 'one'), two = path.join(root, 'two');
+    await mkdir(one);
+    await mkdir(two);
+    const id = repo.createChat('Sky').id;
+    const waits = () => repo.setting<{ handoffId: string } | null>(`chat.pendingContext/${id}/opencode`, null);
+    repo.saveSetting(`chat.pendingContext/${id}/opencode`, { handoffId: 'h' });
+    projects.set(id, { kind: 'path', path: one });
+    assert.ok(waits(), 'the next agent still gets the conversation');
+    projects.set(id, { kind: 'path', path: two });
+    assert.equal(waits(), null);
+  } finally {
+    repo.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('conversations from before v0.10.6 keep the folder their agent ran in; a missing folder is reported, not replaced', async () => {
   const { root, repo, projects } = await setup();
   try {
