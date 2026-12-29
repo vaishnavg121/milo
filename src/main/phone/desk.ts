@@ -7,12 +7,12 @@ import { plainly } from '../../shared/doing';
 import type { AutoView } from '../../shared/auto';
 import type { ChatDetail, Message, Operation, Operations, Preferences, Snapshot } from '../../shared/contracts';
 import { ATTACH_PART, type PhoneAgent, type PhoneAgentChoice, type PhoneChat, type PhoneOperations, type PhoneWork } from '../../shared/phone';
-import { runtimeLabel, type CliRuntimeId, type CliRuntimeState } from '../../shared/runtimes';
+import { isPlanRoute, runtimeLabel, type CliModel, type CliRoute, type CliRuntimeId, type CliRuntimeState } from '../../shared/runtimes';
 import { isLive } from '../../shared/turnLifecycle';
 import { serviceLimits } from '../../shared/freeSources';
 import { goodAt, PRIVACY, privacyOf } from '../../shared/workModels';
 import { FreeRests } from '../freeRests';
-import { relativePath, schemas } from '../../shared/validation';
+import { planRoute, relativePath, schemas } from '../../shared/validation';
 import { z } from 'zod';
 import { PhoneFileDesk } from './files';
 import type { Desk } from './phoneService';
@@ -68,14 +68,15 @@ const OWN = {
   'phone.contributions': z.undefined().or(z.null()),
   'phone.check': z.strictObject({ mobile: z.boolean() }),
   'phone.working': z.undefined().or(z.null()),
-  'phone.catalog': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code', 'cursor', 'opencode']) }),
+  'phone.catalog': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code', 'cursor', 'opencode']), route: planRoute.optional() }),
+  'phone.free': chatId,
   'phone.agents': z.undefined().or(z.null()),
   'phone.send': z.strictObject({ chatId: id, text: z.string().trim().min(1).max(60_000), attachments: z.array(id).max(MAX_ATTACHMENTS).optional() }),
   'phone.attach': z.strictObject({ chatId: id, file: id, name: z.string().min(1).max(300), size: z.number().int().min(0).max(MAX_ATTACHMENT_BYTES), at: z.number().int().min(0), base64: z.string().max(Math.ceil(ATTACH_PART / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/) }),
   'phone.stop': chatId,
   'phone.approve': z.strictObject({ chatId: id, approvalId: z.string().min(1).max(300), decision: z.enum(['accept', 'acceptForSession', 'decline']) }),
   'phone.answer': z.strictObject({ chatId: id, questionId: z.string().min(1).max(300), answers: z.record(z.string().max(300), z.array(z.string().max(4000)).max(50)).nullable() }),
-  'phone.choose': z.strictObject({ chatId: id, model: z.string().min(1).max(300).nullable(), effort: z.string().min(1).max(100).nullable() }),
+  'phone.choose': z.strictObject({ chatId: id, model: z.string().min(1).max(300).nullable(), effort: z.string().min(1).max(100).nullable(), route: planRoute.optional() }),
   'phone.switch': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code', 'cursor', 'opencode']) }),
   'phone.forget': chatId,
   'phone.files': z.strictObject({ project: folder.optional() }),
@@ -160,12 +161,20 @@ export class PhoneDesk implements Desk {
       case 'phone.agents': return this.agents();
       case 'phone.catalog': {
         // Preview the other agent without moving the conversation or changing its model.
-        const { chatId, runtime } = input;
+        const { chatId, runtime, route } = input;
         this.deps.chat(chatId);
+        if (route && isCli(runtime)) {
+          this.account(runtime, route);
+          const own = await this.deps.desktop('cliRuntime.state', { runtime, chatId });
+          if (own.route !== route) {
+            const { models, error } = await this.deps.desktop('cliRuntime.offer', { runtime, route });
+            return { models: models.map(cliModel), reason: error };
+          }
+        }
         const preview = isCli(runtime)
           ? cliAgent(await this.deps.desktop('cliRuntime.state', { runtime, chatId }))
           : this.openCodeAgent(chatId, this.deps.openCode(chatId)?.snapshot || null, null, false);
-        return { models: preview.models, reason: preview.reason };
+        return { models: preview.models, reason: preview.reason, ...(runtime === 'opencode' && this.startable(chatId) ? { startable: true as const } : {}) };
       }
       case 'phone.chat': return this.chat(input.chatId, input.most);
       case 'phone.send': return this.send(input.chatId, input.text, input.attachments || []);
@@ -194,7 +203,8 @@ export class PhoneDesk implements Desk {
         await this.deps.desktop('cliRuntime.answer', { runtime, chatId: input.chatId, questionId: input.questionId, answers: input.answers });
         return true;
       }
-      case 'phone.choose': return this.choose(input.chatId, input.model, input.effort);
+      case 'phone.choose': return this.choose(input.chatId, input.model, input.effort, input.route);
+      case 'phone.free': return this.free(input.chatId);
       case 'phone.switch': return this.change(input.chatId, input.runtime);
       case 'phone.forget':
         if (this.deps.working().some((w) => w.chatId === input.chatId && w.state !== 'paused')) throw new Error('An agent is working here. Stop it first.');
@@ -220,7 +230,8 @@ export class PhoneDesk implements Desk {
       const now = await this.deps.desktop('cliRuntime.status', { runtime }).catch(() => null);
       const signedIn = now?.account.signedIn || accounts.some((a) => a.runtime === runtime && a.state === 'signed-in');
       const reason = !now ? `${name} does not answer on your computer.` : !now.detection.installed ? `${name} is not installed on your computer.` : !signedIn ? `${name} is signed out. Sign in on your computer.` : now.gate.executionEnabled ? '' : now.gate.reason;
-      return { runtime, name, ready: !reason, reason };
+      const own = accounts.filter((a) => a.runtime === runtime && isPlanRoute(a.route) && a.state === 'signed-in');
+      return { runtime, name, ready: !reason, reason, accounts: own.map((a) => ({ route: a.route, name: a.name || a.accountType || 'Your plan', about: a.name ? a.accountType || '' : '' })) };
     });
     return [...(await Promise.all(cli)), { runtime: 'opencode', name: 'OpenCode', ready: true, reason: '' }];
   }
@@ -319,10 +330,29 @@ export class PhoneDesk implements Desk {
     const { providerId, modelId, variantId } = chosen as { providerId: string; modelId: string; variantId?: string | null };
     return { providerId, modelId, variantId: variantId || null, agentId };
   }
-  private async choose(chat: string, model: string | null, effort: string | null) {
+  /** Only a signed-in account of the user; the API key costs money for each request and stays a choice on the computer. */
+  private account(runtime: CodingRuntime, route: CliRoute) {
+    if (!this.deps.accounts().some((a) => a.runtime === runtime && a.route === route && a.state === 'signed-in')) throw new Error('This account is signed out. Sign in on your computer.');
+  }
+  /** Whether OpenCode can start here without closing anything on the computer. */
+  private startable(chat: string) {
+    const open = this.deps.openCode(chat);
+    return open ? !['ready', 'setup-required', 'connecting'].includes(open.snapshot.phase) && open.snapshot.installed !== false : !this.deps.toolsOpen?.();
+  }
+  private async free(chat: string) {
+    this.deps.chat(chat);
+    if (!this.startable(chat)) return true;
+    const workspaceId = this.deps.openCode(chat)?.workspaceId || (await this.deps.desktop('agent.place', { chatId: chat }));
+    if (!workspaceId) throw new Error('Your computer has another folder open. Close it there first.');
+    const { phase, error } = await this.deps.desktop('agent.connect', { workspaceId });
+    if (!['ready', 'setup-required'].includes(phase)) throw new Error(error || 'OpenCode did not start on your computer.');
+    return true;
+  }
+  private async choose(chat: string, model: string | null, effort: string | null, route?: CliRoute) {
     const runtime = this.runtime(chat);
     if (isCli(runtime)) {
-      await this.deps.desktop('cliRuntime.configure', { runtime, chatId: chat, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+      if (route) this.account(runtime, route);
+      await this.deps.desktop('cliRuntime.configure', { runtime, chatId: chat, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(route ? { route } : {}) });
       return true;
     }
     const open = this.deps.openCode(chat);
@@ -388,6 +418,7 @@ export class PhoneDesk implements Desk {
 
 const nobody = (runtime: CodingRuntime, name: string): PhoneAgent => ({ runtime, name, ready: false, reason: '', live: false, stopping: false, startedAt: null, model: null, modelName: '', effort: null, models: [], text: '', activity: [], approvals: [], questions: [], contextPercent: null, error: '' });
 
+const cliModel = (m: CliModel): PhoneAgent['models'][number] => ({ id: m.id, name: m.name, efforts: m.efforts, isDefault: m.isDefault });
 function cliAgent(s: CliRuntimeState): PhoneAgent {
   const name = runtimeLabel[s.runtime];
   const model = s.models.find((m) => m.id === s.model) || null;
@@ -397,9 +428,9 @@ function cliAgent(s: CliRuntimeState): PhoneAgent {
   const live = isLive(s.turn);
   const context = s.usage?.contextWindow ? s.usage.contextTokens ?? s.usage.inputTokens : null;
   return {
-    runtime: s.runtime, name, ready: !reason, reason, live, stopping: s.turn === 'stopping', startedAt: s.clock.startedAt,
+    runtime: s.runtime, name, ready: !reason, reason, live, stopping: s.turn === 'stopping', startedAt: s.clock.startedAt, route: s.route,
     model: s.model, modelName: model?.name || s.model || (usual ? usual.name : 'Default model'), effort: s.effort,
-    models: s.models.map((m) => ({ id: m.id, name: m.name, efforts: m.efforts, isDefault: m.isDefault })),
+    models: s.models.map(cliModel),
     text: live ? s.text : '',
     activity: live ? s.activity.map((a) => ({ ...a, text: a.text.slice(-4000), ...(a.diff ? { diff: a.diff.slice(0, 20_000) } : {}) })) : [],
     approvals: s.approvals, questions: s.questions,

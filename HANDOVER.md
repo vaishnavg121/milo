@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.41**. The newest published installer is a.41 (`v0.11.0-stage-a.41`), the newest phone app `phone-v0.1.93`.
+Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.42**. The newest published installer is a.41 (`v0.11.0-stage-a.41`), the newest phone app `phone-v0.1.93`.
 
 | | State |
 | --- | --- |
@@ -90,7 +90,7 @@ Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.41**. The 
 
 ### In progress
 
-**0.11.0-stage-a.38, files of any type** (the owner's request of 2026-12-29), is on `main` (PR 50) and published with `phone-v0.1.93`. **The owner's Start menu:** the packaged tests of a.37 and earlier had pointed the entry of Milo to a test copy. The installed Milo set it right by itself when it started on 2026-12-29 at 11:15; no agent changed it. The cause is removed (TESTING_AND_RELEASING.md). **a.39** is on `main` (PR 51) and published; the phone keeps its older picker for now. **a.40**, the whole plan at the start, is on `main` (PR 52) and published. **a.41**, all free services connected in one place, is on `main` (PR 53) and published. **Now:** the new model window on the phone (a.42, `claude/phone-picker`).
+**0.11.0-stage-a.38, files of any type** (the owner's request of 2026-12-29), is on `main` (PR 50) and published with `phone-v0.1.93`. **The owner's Start menu:** the packaged tests of a.37 and earlier had pointed the entry of Milo to a test copy. The installed Milo set it right by itself when it started on 2026-12-29 at 11:15; no agent changed it. The cause is removed (TESTING_AND_RELEASING.md). **a.39** is on `main` (PR 51) and published; the phone keeps its older picker for now. **a.40**, the whole plan at the start, is on `main` (PR 52) and published. **a.41**, all free services connected in one place, is on `main` (PR 53) and published. **Now:** the new model window on the phone (a.42, `claude/phone-picker`): written, with unit tests; window tests, installer, release and the phone app still to come.
 **Version 2 of the skill section** is half done on `claude/skills-v2`: checks, a model that reads each skill, replacement and Quick projects are written and pass their unit tests; a try with real sites and free models went well
 (16 skills taken, 4 dropped); its window tests, documents and some screens are missing. Do not run the installer on the owner's PC.
 
