@@ -216,6 +216,8 @@ const soon = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOS
 const SIGN_IN_RETRY = 15 * 60_000;
 const clock = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 const WAITS = { reply: 'Answer below, or ask for the plan.', approval: 'Read the plan. Approve it, or say what should change.', budget: 'This project has used its share of your plan. Allow more, or go on with free models.', login: 'The rest waits for a sign-in. It opens in Milo’s browser.', plugin: 'The rest waits for your word about a plugin.', held: 'What is left was paused by you.' };
+/** A few sentences, no pictures or files to follow, and nothing talked through: a page or a small tool. */
+const isSmall = (run: AutoRun) => run.statement.length <= 700 && !run.references?.length && !run.discussion?.length && !run.options.discuss && run.steps.filter((s) => s.kind === 'build').length <= 4;
 const agentName = (p: Pick<AutoPick, 'runtime' | 'modelName' | 'effort'>) => `${autoLabel[p.runtime]} ${p.modelName}${p.effort ? ` (${p.effort})` : ''}`;
 
 /** The screen reads this often: long reports and outputs are shortened here (the whole ones stay saved). */
@@ -2461,7 +2463,7 @@ export class AutoService {
     const resets = [...agents.map((a) => a.until), ...tight].filter((u): u is string => Boolean(u)).sort();
     // A small model on this computer goes on while the others rest, with what it can handle.
     if (small.length && (judging || !resets.length)) return small;
-    if (resets.length && run.options.free) throw new Wait(`Every free service that this project may use is at its limit or does not answer now. Your work is saved, and Milo goes on by itself ${clock(resets[0])}.`, resets[0]);
+    if (resets.length && run.options.free) throw new Wait(`Every free service that this project may use is at its limit or does not answer now. Your work is saved, and Milo goes on by itself ${clock(resets[0])}.${shared && !run.options.share ? ' More free services could help now: they may learn from this project, so they only do it when you allow them under Controls.' : ''}`, resets[0]);
     if (resets.length && !step && run.options.openCode && agents.some((a) => a.runtime !== 'opencode' && a.until)) throw new Wait(`Codex and Claude have no room in their plans now, and planning and the final look wait for them. Milo goes on by itself ${clock(resets[0])}. You can also let a free model lead meanwhile.`, resets[0]);
     if (resets.length) throw new Wait(`No agent is free right now: each one has reached a limit, is busy or could not start. Milo goes on by itself ${clock(resets[0])}.${agents.some((a) => a.until && a.accounts.filter((x) => x.signedIn).length > 1) ? ' You can also choose another account yourself.' : ''}`, resets[0]);
     if (shared && !run.options.share) throw new NoAgent('The free models you connected belong to services that may learn from what they are given, and this project is private. Allow them for this project, or connect a private one: Settings > AI & Agents > Free models shows which ones are.');
@@ -2686,7 +2688,7 @@ export class AutoService {
       if (!run.lead || why) {
         const wanted = run.wantedLead;
         delete run.wantedLead;
-        const pick = wanted || await this.router.pick({ role: 'lead', title: 'Lead this project', detail: [run.statement, ...(run.discussion || []).map((t) => `${t.by === 'user' ? 'The user' : 'An earlier lead'}: ${t.text}`)].join('\n\n'), difficulty: 'hard', work: 'hard', problems: [], builtBy: [] }, candidates, this.jevPicks(run.options));
+        const pick = wanted || await this.router.pick({ role: 'lead', title: 'Lead this project', detail: [run.statement, ...(run.discussion || []).map((t) => `${t.by === 'user' ? 'The user' : 'An earlier lead'}: ${t.text}`)].join('\n\n'), difficulty: 'hard', work: 'hard', problems: [], builtBy: [], small: isSmall(run) }, candidates, this.jevPicks(run.options));
         if (signal.aborted) throw new Ended();
         const standIn = Boolean(run.restingLead) && pick.runtime === 'opencode';
         run.lead = { ...pick, chatId: this.child(run, pick, 'Lead', 'chat'), contextPercent: null, briefed: false, ...(standIn ? { standIn } : {}) };

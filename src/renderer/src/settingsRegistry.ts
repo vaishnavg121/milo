@@ -32,6 +32,7 @@ export const settingsRegistry = [
   {section:'memory',label:'About you',keywords:'memory personal general context profile preferences remember me',selector:'#memory-user'},
   {section:'memory',label:'Useful in every project',keywords:'main notebook memory all projects everywhere general context',selector:'#memory-main'},
   {section:'memory',label:'Recipes',keywords:'recipe how it was made again similar liked repeat',selector:'#memory-recipes'},
+  {section:'memory',label:'Your vault',keywords:'obsidian vault notes folder markdown archive chats private read write suggestions',selector:'#memory-vault'},
   {section:'memory',label:'Project memory',keywords:'remember agents learned facts failed worked forget rules notes share other projects milo mode',selector:'#memory-projects'},
   {section:'models',label:'Jev (optional)',keywords:'jev who picks the agents milo typesafe vercel gateway api key playground auto mode evaluation decision journal',selector:'#jev-management'},
   {section:'models',label:'Antigravity setup',keywords:'agy executable API key authentication terminal models Google account sign out change login logout',selector:'#antigravity-management'},

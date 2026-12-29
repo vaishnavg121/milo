@@ -207,12 +207,23 @@ test('Free only: when every service is used up, Milo waits with a time, never ta
     const run = await f.until('waiting', 'needs-you', 'paused', 'finished');
     assert.equal(run.status, 'waiting', log(f));
     assert.match(run.note, /Every free service that this project may use is at its limit[\s\S]*goes on by itself/);
+    assert.doesNotMatch(run.note, /under Controls/);
     assert.ok(Date.parse(run.until!) - Date.now() > 4 * HOUR);
     assert.ok(f.turns.every((t) => t.runtime === 'opencode'), 'Codex and Claude are signed in, and are not used');
     open = true;
     f.auto.resume(f.chatId);
     assert.equal((await f.until('finished', 'needs-you', 'paused')).status, 'finished', log(f));
     assert.ok(f.turns.every((t) => t.runtime === 'opencode'));
+  });
+});
+
+test('Free only and private: the wait says that the user could allow more services', async () => {
+  await with_((t) => (t.role !== 'worker' ? usual(t) : limit), async (f) => {
+    connect(f, [DEEPSEEK, GLM, KIMI]);
+    f.auto.start(f.chatId, 'x', FREE);
+    const run = await f.until('waiting', 'needs-you', 'paused', 'finished');
+    assert.equal(run.status, 'waiting', log(f));
+    assert.match(run.note, /goes on by itself[\s\S]*only do it when you allow them under Controls/);
   });
 });
 

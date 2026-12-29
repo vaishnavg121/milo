@@ -6,7 +6,8 @@ import type { MemoryReport } from '../shared/projectMemory';
 import type { NotebookChange, NotebookConversation, NotebookHit, NotebookNote, NotebookPage } from '../shared/notebook';
 import { userInstructions } from './handoffService';
 import { redactSecrets } from './secretRedaction';
-import { words } from './memoryMatch';
+import { rate, words } from './memoryMatch';
+import type { VaultGate } from './vault/service';
 import { ChatRecord } from './chatRecord';
 
 const LABEL: Record<CodingRuntime, string> = { opencode: 'OpenCode', antigravity: 'Antigravity', codex: 'Codex', 'claude-code': 'Claude Code', cursor: 'Cursor' };
@@ -83,6 +84,7 @@ export class Notebook {
       place: (chatId: string) => string;
       /** A conversation of the user: not a side conversation, a helper or a step of Milo mode. */
       own: (chatId: string) => boolean;
+      vault?: VaultGate;
     },
   ) {
     this.record = new ChatRecord(repo, (s) => redactSecrets(s, deps.redact).text);
@@ -195,7 +197,11 @@ export class Notebook {
   // ---------- searching it ----------
 
   /** Conversations of a project that agents may look into, without the one they are in. */
-  private open = (project: string, but = '') => (project ? this.all<{ chatId: string }>('SELECT chatId FROM notebook_chats WHERE project=? AND out=0 AND chatId!=?', project, but).map((c) => c.chatId) : []);
+  private open = (project: string, but = '', strict = false) => {
+    const all = project ? this.all<{ chatId: string }>('SELECT chatId FROM notebook_chats WHERE project=? AND out=0 AND chatId!=?', project, but).map((c) => c.chatId) : [];
+    // Those with notes of the user's vault only for an agent that may read the vault, and never in a file.
+    return !strict && this.deps.vault?.allowed() ? all : all.filter((id) => !this.deps.vault?.has(id));
+  };
 
   /**
    * The passages that fit best, by rare words in common. `before`: only that conversation's messages up to then.
@@ -213,19 +219,9 @@ export class Notebook {
        WHERE notebook_text MATCH ? AND p.chatId IN (SELECT value FROM json_each(?)) ORDER BY bm25(notebook_text) LIMIT 400`,
       query, JSON.stringify(chats),
     ).filter((r) => !(o.before && r.chatId === o.before.chatId && r.at > o.before.at));
-    const sets = rows.map((r) => words(r.text));
-    const often = new Map(wanted.map((w) => [w, sets.filter((s) => s.has(w)).length]));
-    const weight = new Map(wanted.map((w) => [w, Math.log(1 + total / Math.max(1, often.get(w)!))]));
-    // A word that no passage has says nothing about which one is right, but the question is less covered.
-    const whole = wanted.reduce((n, w) => n + weight.get(w)!, 0);
-    const rated = rows.map((r, i) => {
-      const hits = wanted.filter((w) => sets[i].has(w));
-      const score = hits.reduce((n, w) => n + weight.get(w)!, 0) / whole;
-      // The user's own words count a little more than what an agent said about them.
-      // One word is enough when it is rare here.
-      const clear = hits.length >= Math.min(2, wanted.length) || hits.some((w) => often.get(w)! <= 4);
-      return { r, clear, score, rank: score * (r.role === 'user' ? 1.15 : 1) };
-    }).filter((x) => x.score >= o.sure && x.clear).sort((a, b) => b.rank - a.rank || b.r.at.localeCompare(a.r.at));
+    const rates = rate(rows.map((r) => words(r.text)), wanted, total);
+    // The user's own words count a little more than what an agent said about them.
+    const rated = rows.map((r, i) => ({ r, ...rates[i], rank: rates[i].score * (r.role === 'user' ? 1.15 : 1) })).filter((x) => x.score >= o.sure && x.clear).sort((a, b) => b.rank - a.rank || b.r.at.localeCompare(a.r.at));
     const out: Found[] = [];
     let left = o.most;
     const from = new Map<string, number>();
@@ -257,7 +253,9 @@ export class Notebook {
     const found = this.find(chats, asked, { most: Math.min(o.first ? FOUND_FIRST : FOUND_LATER, o.room ?? Infinity), sure: o.first ? 0.3 : 0.45, known: o.known, ...(o.own ? { before: { chatId, at: o.own } } : {}) });
     const open = RESUME.test(asked) ? this.record.openIn(others) : [];
     if (!pinned.length && !found.length && !open.length) return { text: '', ids: [] };
-    const titles = this.titles([...new Set([...pinned, ...found, ...open].map((f) => f.chatId))]);
+    const from = [...new Set([...pinned, ...found, ...open].map((f) => f.chatId))];
+    if (from.some((id) => id !== chatId && this.deps.vault?.has(id))) this.deps.vault!.mark();
+    const titles = this.titles(from);
     const stale = this.record.outdated(found.map((f) => f.id.split(':')[0]));
     const gone = (f: Found) => (stale.has(f.id.split(':')[0]) ? ` [No longer true: ${stale.get(f.id.split(':')[0])}]` : '');
     const place = (f: { chatId: string; n: number; at: string }) => `${f.chatId === chatId ? 'this conversation' : `“${cut(titles.get(f.chatId) || '', 60)}”`} #${f.n}, ${f.at.slice(0, 10)}`;
@@ -292,7 +290,7 @@ export class Notebook {
 
   /** All notes of a project in one file, for an agent that looks for more than it was given. */
   file(project: string, chatId: string): string | null {
-    const chats = this.open(project, chatId);
+    const chats = this.open(project, chatId, true);
     if (!chats.length) return null;
     const titles = this.titles(chats);
     const rows = this.all<Row>('SELECT * FROM notebook_notes WHERE chatId IN (SELECT value FROM json_each(?)) ORDER BY at DESC', JSON.stringify(chats));

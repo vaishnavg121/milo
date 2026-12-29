@@ -16,6 +16,7 @@ import { SPEAKERS, askAura, spokenUnits } from './aura';
 import { NoPicture, askCloudflare, askNvidia, checkKey, roomFor, shape, sizeFor, small, unitsFor, type Fetch, type PictureType, type Wish } from './pictures';
 import { SOUND_KINDS, SOUND_RATE, makeSound, wav, type SoundKind } from './sounds';
 import type { Speech, Tongues } from './speech';
+import { ASIDES, MOST_PITCH, asides, speedFor, voiced, voicing } from './voicing';
 
 type Deps = {
   repo: Pick<Repository, 'setting' | 'saveSetting'>;
@@ -60,6 +61,9 @@ const AGNES = 'media.agnes';
 const text = (about: string, more: object = {}) => ({ type: 'string', description: about, ...more });
 const count = (about: string, minimum: number, maximum: number, type = 'integer') => ({ type, description: about, minimum, maximum });
 const object = (properties: object, required: string[]) => ({ type: 'object' as const, properties, required, additionalProperties: false });
+const PITCH = count('Half tones higher or deeper. 0 if left out. Beyond 3 it no longer sounds natural, which can suit a creature or a robot.', -MOST_PITCH, MOST_PITCH, 'number');
+const VOLUME = count('Decibels louder or softer. 0 if left out.', -20, 12, 'number');
+const SOUNDS = `Between the words the voice can make these sounds: ${ASIDES.map((a) => `<${a}>`).join(', ')}. It has no other marks and no moods: choose words and punctuation that carry the feeling.`;
 /** These never change with what is connected: a changed tool would ask the user again. */
 export const MEDIA_TOOLS = [
   {
@@ -74,23 +78,23 @@ export const MEDIA_TOOLS = [
   },
   {
     name: 'speak', title: 'Speak a text', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-    description: 'Speaks an English text and saves it in the project, on this computer without a limit, or through Cloudflare for as long as the speech model is not here. No private details. A longer text needs several files.',
+    description: 'Speaks an English text and saves it in the project, on this computer without a limit, or through Cloudflare for as long as the speech model is not here. No private details. A longer text needs several files. ' + SOUNDS + ' For these it uses the voices for other languages.',
     inputSchema: object({
       text: text('What is said.', { minLength: 1, maxLength: MOST_SPOKEN }),
       file: text('Where to save it, inside the project, such as assets/welcome.wav. Ends in .wav, or .mp3 and .ogg where FFmpeg is there.', { maxLength: 200 }),
       voice: { type: 'string', enum: VOICES.map((v) => v.id), description: VOICES.map((v) => `${v.id}: ${v.name.split(', ')[1]}`).join('; ') },
-      speed: count('1 is normal.', 0.6, 1.6, 'number'),
+      speed: count('1 is normal.', 0.6, 1.6, 'number'), pitch: PITCH, volume: VOLUME,
     }, ['text', 'file']),
   },
   {
     name: 'speak_language', title: 'Speak a text in another language', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-    description: `Speaks a text in one of ${LANGUAGES.length} languages on this computer, without a limit, and saves it in the project. For English use speak. Write the text in the language itself, with its own letters, and amounts of money in words. A longer text needs several files.`,
+    description: `Speaks a text in one of ${LANGUAGES.length} languages on this computer, without a limit, and saves it in the project. For English use speak. Write the text in the language itself, with its own letters, and amounts of money in words. A longer text needs several files. ${SOUNDS}`,
     inputSchema: object({
       text: text('What is said, in that language.', { minLength: 1, maxLength: MOST_SPOKEN }),
       language: { type: 'string', enum: LANGUAGES.map((l) => l.id), description: LANGUAGES.map((l) => `${l.id}: ${l.name}`).join('; ') },
       file: text('Where to save it, inside the project, such as assets/welcome-hi.wav. Ends in .wav, or .mp3 and .ogg where FFmpeg is there.', { maxLength: 200 }),
       voice: { type: 'string', enum: VOICES.map((v) => v.id), description: 'heart, bella, nicole and emma are women; michael, fenrir and george are men.' },
-      speed: count('1 is normal.', 0.7, 1.5, 'number'),
+      speed: count('1 is normal.', 0.7, 1.5, 'number'), pitch: PITCH, volume: VOLUME,
     }, ['text', 'language', 'file']),
   },
   {
@@ -688,9 +692,13 @@ export class MediaService {
     if (!words || words.length > MOST_SPOKEN) throw new Told(`Give a text of up to ${MOST_SPOKEN} characters. Split a longer one into several files.`);
     const instead = 'Do not try again now. Go on without the voice, for example with the text on the screen, and say so in your report.';
     // The voice for other languages speaks English too, and stays on this computer.
-    if (!this.can('speech') && this.can('voices')) return this.tongue(turn, file, words, 'en', args);
+    // Only that one can laugh or sigh.
+    const marks = asides(words, false);
+    if (this.can('voices') && (marks.has || !this.can('speech'))) return this.tongue(turn, file, words, 'en', args);
+    const how = voicing(args);
+    const without = marks.left.length ? ` Left out: ${marks.left.map((m) => `<${m}>`).join(', ')}.${marks.has ? ' Such sounds need the voices for other languages, which the user can download in Settings > AI & Agents.' : ''}` : '';
     if (!this.can('speech') && this.cloudflare.connected()) {
-      const far = await this.farVoice(turn, args, file, words).catch((e: Error) => e);
+      const far = await this.farVoice(turn, args, file, marks.text, without).catch((e: Error) => e);
       if (!(far instanceof Error)) return far;
       turn.signal.throwIfAborted();
       if (!this.maybe('speech', place)) throw new Told(`Nothing was spoken: ${far.message} ${instead}`);
@@ -699,11 +707,11 @@ export class MediaService {
     if (!/\.wav$/i.test(file)) this.editor();
     const voice = VOICES.find((v) => v.id === args.voice)?.id || VOICES[0].id;
     const say = async (signal: AbortSignal): Promise<Content[]> => {
-      const { samples, rate, guessed } = await this.deps.speech.say(words, voice, Math.min(1.6, Math.max(0.6, Number(args.speed) || 1)), signal);
+      const { samples: plain, rate, guessed } = await this.deps.speech.say(marks.text, voice, speedFor(Number(args.speed) || 1, how, 0.5, 2), signal);
+      const samples = voiced(plain, how);
       if (!samples.length) throw new Told('The voice found nothing to say in this text. Write it in English words.');
       await this.sound(place.root, file, samples, rate, signal);
-      return [{ type: 'text', text: `Saved ${String(args.file)} (${(samples.length / rate).toFixed(1)} seconds, voice “${voice}”).${guessed?.length ? ` The voice does not know these words and guessed how they sound: ${guessed.slice(0, 20).join(', ')}. To change one, write it as it sounds, such as “Vaysh-nav”, and speak the text again.` : ''}` }];
-    };
+      return [{ type: 'text', text: `Saved ${String(args.file)} (${(samples.length / rate).toFixed(1)} seconds, voice “${voice}”).${guessed?.length ? ` The voice does not know these words and guessed how they sound: ${guessed.slice(0, 20).join(', ')}. To change one, write it as it sounds, such as “Vaysh-nav”, and speak the text again.` : ''}${without}` }];    };
     if (this.can('speech')) return say(turn.signal);
     return this.slow(turn, file, String(args.file), (stop) => this.there('speech', place, stop).catch((e: Error) => {
       throw new Told(`Nothing was spoken: ${e.message} ${instead}`);
@@ -729,14 +737,16 @@ export class MediaService {
   private async tongue({ place, signal }: Turn, file: string, words: string, language: LanguageId, args: Record<string, any>): Promise<Content[]> {
     if (!/\.wav$/i.test(file)) this.editor();
     const voice = VOICES.find((v) => v.id === args.voice)?.id || VOICES[0].id;
-    const { samples, rate } = await this.deps.voices.say(words, language, voice, Math.min(1.5, Math.max(0.7, Number(args.speed) || 1)), signal);
+    const how = voicing(args), marks = asides(words, true);
+    const { samples: plain, rate } = await this.deps.voices.say(marks.text, language, voice, speedFor(Number(args.speed) || 1, how, 0.6, 1.8), signal);
+    const samples = voiced(plain, how);
     if (!samples.length) throw new Told('The voice found nothing to say in this text. Write it in the language that you chose, with its own letters.');
     await this.sound(place.root, file, samples, rate, signal);
     const man = ['michael', 'fenrir', 'george'].includes(voice);
-    return [{ type: 'text', text: `Saved ${String(args.file)} (${(samples.length / rate).toFixed(1)} seconds, ${LANGUAGES.find((l) => l.id === language)!.name}, ${man ? 'a man' : 'a woman'}), made by Supertonic 3 on this computer.` }];
+    return [{ type: 'text', text: `Saved ${String(args.file)} (${(samples.length / rate).toFixed(1)} seconds, ${LANGUAGES.find((l) => l.id === language)!.name}, ${man ? 'a man' : 'a woman'}), made by Supertonic 3 on this computer.${marks.left.length ? ` Left out: ${marks.left.map((m) => `<${m}>`).join(', ')}. This voice knows only ${ASIDES.map((a) => `<${a}>`).join(', ')}.` : ''}` }];
   }
   /** The voice at Cloudflare, for as long as the model is not on this computer. */
-  private async farVoice({ place, signal }: Turn, args: Record<string, any>, file: string, words: string): Promise<Content[]> {
+  private async farVoice({ place, signal }: Turn, args: Record<string, any>, file: string, words: string, without = ''): Promise<Content[]> {
     if (!/\.wav$/i.test(file)) this.editor();
     const voice = VOICES.find((v) => v.id === args.voice)?.id || VOICES[0].id;
     const access = await this.key('cloudflare');
@@ -748,9 +758,10 @@ export class MediaService {
       else this.cloudflare.giveBack(units);
       throw e;
     });
-    await this.sound(place.root, file, spoken.samples, spoken.rate, signal);
+    const samples = voiced(spoken.samples, voicing(args));
+    await this.sound(place.root, file, samples, spoken.rate, signal);
     const speed = Number(args.speed) || 1;
-    return [{ type: 'text', text: `Saved ${String(args.file)} (${(spoken.samples.length / spoken.rate).toFixed(1)} seconds, voice “${voice}”), spoken by Cloudflare because the speech model is not on this computer.${speed === 1 ? '' : ' This voice has only its normal speed.'}` }];
+    return [{ type: 'text', text: `Saved ${String(args.file)} (${(samples.length / spoken.rate).toFixed(1)} seconds, voice “${voice}”), spoken by Cloudflare because the speech model is not on this computer.${speed === 1 ? '' : ' This voice has only its normal speed.'}${without}` }];
   }
   private async effect({ place, signal }: Turn, args: Record<string, any>): Promise<Content[]> {
     const file = await this.file(place.root, args.file, AUDIO, true);

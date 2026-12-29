@@ -71,7 +71,8 @@ import { AccountHub } from './accountHub';
 import { HandoffService } from './handoffService';
 import { ContextArchive } from './contextArchive';
 import { ASSUMED_WINDOW } from '../shared/handoff';
-import type { Reach } from '../shared/workModels';
+import { privacyOf, type Reach } from '../shared/workModels';
+import { modelTitle } from '../shared/modelNames';
 import { JevService } from './jevService';
 import { installCommand } from './cliDiscovery';
 import { assertSafeCursorArguments, cursorEnvironment } from './cursorAcp';
@@ -80,7 +81,8 @@ import { applicationURL, BROWSER_HOME } from './urlRouting';
 import { AgentService, holdsNotes } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
-import { ProjectMemory } from './projectMemory';
+import { ProjectMemory, smallShare } from './projectMemory';
+import { VaultService, type VaultReader } from './vault/service';
 import { Notebook } from './notebook';
 import { Recipes } from './recipes';
 import { redactSecrets } from './secretRedaction';
@@ -201,6 +203,7 @@ let recovery:RecoveryService;
 let handoffs: HandoffService;
 let records: ContextArchive;
 let notebook: Notebook;
+let vault: VaultService;
 let recipes: Recipes;
 let jev: JevService;
 let telemetry: TelemetryService;
@@ -256,9 +259,37 @@ function freeServices(): { now: boolean; services: FreeServiceRow[] } {
   return { now: true, services: found.map((s) => ({ ...s, rests: rests.until(`${s.id}/`) })) };
 }
 const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels({}, process.env.MILO_TEST_DATA ? () => Boolean(process.env.MILO_TEST_CARD) : undefined), card: localCard!.view(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory(), keys: keyDates.all(), terms: termsWatch.news });
-const freeNotices = () => {
+const connectedHere = () => {
   const open = workspace.snapshot().activeId;
-  const connected = open ? agents.snapshot(open).catalogue.providers.filter((p) => p.auth === 'configured').map((p) => p.id) : [];
+  return open ? agents.snapshot(open).catalogue.providers.filter((p) => p.auth === 'configured').map((p) => p.id) : [];
+};
+/** Services in OpenCode that the user reaches with a Claude or ChatGPT account of their own. */
+const PLAN_PROVIDERS: Record<string, string> = { anthropic: 'Claude', openai: 'ChatGPT' };
+/** The model that OpenCode is about to ask for a conversation. Until that is known, nothing of the vault goes there. */
+const openCodeAsks = new Map<string, { providerId: string; modelId: string; local: boolean }>();
+const vaultName = (runtime: 'codex' | 'claude-code', route: CliRoute) => {
+  const all = cliRuntimes.namedAccounts(runtime);
+  const own = all.find((a) => a.route === route)?.name;
+  return `${runtime === 'codex' ? 'ChatGPT' : 'Claude'}${route === 'api-key' ? ' with your API key' : all.length > 1 && own ? `, ${own}` : ''}`;
+};
+/** Who gets to see what Milo sends for this conversation. Whatever Milo does not know counts as a service that may learn. */
+function vaultReader(chatId: string, runtime: CodingRuntime, account?: CliRoute): VaultReader {
+  if (runtime === 'codex' || runtime === 'claude-code') {
+    const route = account ?? cliRuntimes.last(runtime, chatId).route;
+    return { kind: 'account', key: `${runtime}:${route}`, name: vaultName(runtime, route) };
+  }
+  const model = runtime === 'opencode' ? openCodeAsks.get(chatId) : null;
+  if (!model) return { kind: 'unknown', name: runtime === 'cursor' ? 'Cursor' : runtime === 'antigravity' ? 'Antigravity' : 'OpenCode' };
+  if (PLAN_PROVIDERS[model.providerId]) return { kind: 'account', key: `opencode:${model.providerId}`, name: `${PLAN_PROVIDERS[model.providerId]} in OpenCode` };
+  const privacy = privacyOf(`${model.providerId}/${model.modelId}`, model.local);
+  return { kind: privacy === 'shared' ? 'unknown' : privacy, name: modelTitle(model.modelId) };
+}
+const guardOpenCode = (chatId: string, model: { providerId: string; modelId: string; local: boolean }) => {
+  openCodeAsks.set(chatId, model);
+  vault.guard(chatId, 'opencode');
+};
+const freeNotices = () => {
+  const connected = connectedHere();
   return { keys: keyDates.notices(Date.now(), connected), terms: termsWatch.news };
 };
 const openRouterSignIn = new OpenRouterSignIn((url) => shell.openExternal(url));
@@ -924,6 +955,7 @@ async function removeChat(id: string, learnedToo: boolean) {
   workLimits.forget(id);
   await records.remove(id).catch(() => {});
   notebook.forget(id);
+  vault.drop(id);
   // Other conversations' copies of the notes hold those of this one.
   await records.dropAll('notebook', repository);
   const removed = repository.removeChat(id);
@@ -1318,7 +1350,7 @@ async function dispatch(operation: Operation, input: any) {
       case 'antigravity.connect': return antigravity.connect(input.workspaceId, input.chatId);
       case 'antigravity.authenticate': return antigravity.authenticate(input.workspaceId, input.chatId, input.methodId);
       case 'antigravity.configure': return antigravity.configure(input.workspaceId, input.chatId, input.values);
-      case 'antigravity.prompt': return antigravity.prompt(input.workspaceId, input.chatId, input.text);
+      case 'antigravity.prompt': vault.guard(input.chatId, 'antigravity'); return antigravity.prompt(input.workspaceId, input.chatId, input.text);
       case 'antigravity.cancel': return antigravity.cancel(input.workspaceId, input.chatId);
       case 'antigravity.permission': return antigravity.permission(input.workspaceId, input.chatId, input.requestId, input.optionId);
       case 'antigravity.disconnect': workspace.root(input.workspaceId); repository.chat(input.chatId); return antigravity.disconnect(input.chatId);
@@ -1661,10 +1693,16 @@ async function dispatch(operation: Operation, input: any) {
     case 'sidechat.configure': return sideChats.configure(input.id, { mode: input.mode, strategy: input.strategy, custom: input.custom }, sideWorkspace(input.id));
     case 'sidechat.inspect': return sideChats.inspect(input.id, sideWorkspace(input.id));
     case 'sidechat.prepare': return sideChats.prepare(input.id, sideWorkspace(input.id));
-    case 'sidechat.promote': return sideChats.promote(input.id);
+    case 'sidechat.promote': {
+      // On its own it still holds what its main conversation told it.
+      if (vault.has(input.id)) vault.mark(input.id, true);
+      return sideChats.promote(input.id);
+    }
     case 'auto.state': return auto.view(input.chatId);
     case 'auto.open': return auto.open(input.chatId, input.open);
-    case 'auto.start': return auto.start(input.chatId, input.statement, input.options, await auto.attach(input.chatId, input.attachments || [], input.statement));
+    case 'auto.start':
+      if (vault.has(input.chatId)) throw Error('This conversation holds notes from your vault, and Milo mode does not work with those yet. Start it in a new conversation.');
+      return auto.start(input.chatId, input.statement, input.options, await auto.attach(input.chatId, input.attachments || [], input.statement));
     case 'auto.say': return auto.say(input.chatId, input.text, await auto.attach(input.chatId, input.attachments || []));
     case 'auto.next': return auto.next(input.chatId);
     case 'auto.plugin': return auto.plugin(input.chatId, input.id, { on: input.on, tool: input.tool, add: input.add, get: input.get });
@@ -1848,6 +1886,18 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
+    case 'vault.view': return vault.view();
+    case 'vault.choose': {
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose your Obsidian vault', properties: ['openDirectory', 'dontAddToRecent'] });
+      return chosen.canceled || !chosen.filePaths[0] ? vault.view() : vault.choose(chosen.filePaths[0]);
+    }
+    case 'vault.forget': return vault.forget();
+    case 'vault.read': return vault.read(input.path, input.on);
+    case 'vault.write': return vault.write(input);
+    case 'vault.account': return vault.account(input.key, input.answer, input.chatId);
+    case 'vault.suggestion': return vault.away(input.id);
+    case 'vault.chat': return vault.chat(input.chatId);
+    case 'vault.open': return vault.open(input.id);
     case 'memory.state': return memory.viewOf(input.chatId);
     case 'memory.page': return memory.page();
     case 'memory.configure': memory.configure(input.enabled); await memory.revoke(); return memory.page();
@@ -1858,7 +1908,10 @@ async function dispatch(operation: Operation, input: any) {
       if (!['pin', 'answer', 'rule-add', 'rule-remove'].includes(input.change.action)) await memory.revoke();
       return memory.page();
     case 'memory.answer': memory.answer(input.chatId, input.id, input.yes); return memory.viewOf(input.chatId);
-    case 'recipe.make': notebook.sync(input.chatId); return recipes.make(input.chatId);
+    case 'recipe.make':
+      // Recipes go to agents in every project.
+      if (vault.has(input.chatId)) throw Error('This conversation holds notes from your vault, so Milo makes no recipe of it: recipes go to agents in all your projects.');
+      notebook.sync(input.chatId); return recipes.make(input.chatId);
     case 'recipe.list': return recipes.list();
     case 'recipe.change': return recipes.change(input);
     case 'record.points': notebook.sync(input.chatId); return notebook.record.points(input.chatId);
@@ -2294,7 +2347,34 @@ if (ownInstance)
         // A conversation that never chose a project has none, except OpenCode's, which works in the open folder.
         return project.kind === 'folder' ? project.path : project.source === 'default' && workspaceId && antigravity.runtime(chatId) === 'opencode' ? workspace.root(workspaceId) : null;
       };
+      vault = new VaultService(repository, {
+        file: join(app.getPath('userData'), 'vault-index.sqlite3'),
+        main: (chatId) => ['auto', 'team', 'sidechat'].map((k) => repository.setting<string | null>(`${k}.parent/${chatId}`, null)).find(Boolean) || chatId,
+        auto: (chatId) => Boolean(auto?.view(chatId).run),
+        reader: vaultReader,
+        accounts: () => [
+          ...(['claude-code', 'codex'] as const).flatMap((runtime) => [
+            ...cliRuntimes.namedAccounts(runtime).map((a) => ({ key: `${runtime}:${a.route}`, name: vaultName(runtime, a.route) })),
+            ...(accountHub.snapshot().accounts.some((a) => a.runtime === runtime && a.route === 'api-key' && a.state === 'signed-in') ? [{ key: `${runtime}:api-key`, name: vaultName(runtime, 'api-key') }] : []),
+          ]),
+          ...Object.entries(PLAN_PROVIDERS).filter(([id]) => connectedHere().includes(id)).map(([id, name]) => ({ key: `opencode:${id}`, name: `${name} in OpenCode` })),
+        ],
+        clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
+        label: (runtime) => runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode'),
+        projects: () => memory.page().projects.map((p) => ({ id: p.id, name: p.name, apart: !p.shared, rules: p.rules.map((r) => r.text), entries: p.entries })),
+        chats: (since, until) => repository.snapshot().chats.filter((c) => c.updatedAt > since && mainConversation(c.id) === c.id).flatMap((c) => {
+          const { messages } = repository.chat(c.id);
+          const last = messages.at(-1)?.createdAt || '';
+          if (last <= since || last > until) return [];
+          const root = projectRoot(c.id);
+          return [{ id: c.id, title: c.title, project: root ? projectName(root) : null, apart: Boolean(root && memory.apart(ProjectIntelService.key(root))), messages }];
+        }),
+        open: (url) => shell.openExternal(url),
+        changed: (chatId) => push({ type: 'vault', chatId }),
+        ...(process.env.MILO_TEST_DATA ? { writeMs: 300 } : {}),
+      });
       notebook = new Notebook(repository, {
+        vault: vault.gate,
         redact: (text) => antigravityCredentials.redact(text),
         place: (chatId) => {
           const root = projectRoot(chatId);
@@ -2314,6 +2394,7 @@ if (ownInstance)
         record: (chatId) => notebook.record.points(chatId),
       });
       memory = new ProjectMemory(repository, {
+        vault: vault.gate,
         notebook,
         recipes,
         root: projectRoot,
@@ -2343,7 +2424,8 @@ if (ownInstance)
         const reach = runtime === 'opencode' ? reachOf(chatId, learns) : 'all';
         // It could open what another agent of this conversation was given.
         if (reach !== 'all') await records.drop(chatId, ['memory', 'notebook'], repository);
-        return team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued, reach), asked, reach)));
+        const known = vault.during(chatId, runtime, () => memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued, reach), asked, reach));
+        return team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, vault.remind(chatId, runtime, known, asked, smallShare(runtime === 'opencode' ? agents?.contextWindowFor(chatId)?.tokens : null))));
       };
       versions = new AgentVersions(repository, { changed: (agent) => agent !== 'opencode' && cliRuntimes.versionChanged(agent) });
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
@@ -2371,11 +2453,13 @@ if (ownInstance)
           return { text: [own?.text || '[Milo context recovery: this is a new session.]', memory.again(chatId, workspaceId), await chatSkills.again(chatId, workspaceId, runtime), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
         unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
+        guard: (chatId, runtime) => vault.guard(chatId, runtime),
         remind,
         learn: (chatId, runtime, report, files) => {
           memory.learn(chatId, runtimeLabel[runtime], report, files);
           notebook.learn(chatId, report);
-          if (report?.recipe) recipes.learn(chatId, runtimeLabel[runtime], report.recipe);
+          vault.learn(chatId, runtimeLabel[runtime], report?.vault);
+          if (report?.recipe && !vault.has(chatId)) recipes.learn(chatId, runtimeLabel[runtime], report.recipe);
         },
         turn: (n) => agentNews.tell(n),
         ...(process.env.MILO_TEST_DATA && process.env.MILO_TEST_TURN_TIMING
@@ -2479,7 +2563,7 @@ if (ownInstance)
         },
       });
       localCard = new LocalCard(repository, { memory: () => localSetup.memory(), ...(process.env.MILO_TEST_DATA ? { serve: async () => (globalThis as { miloTestServe?: () => unknown }).miloTestServe?.() } : {}) });
-      autoOpenCode = new AutoOpenCode(repository, { left: leaveCopy, plugins: () => plugins, connection: openCodeConnection, card: cardInUse, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked, learns) => remind(chatId, undefined, 'opencode', queued, asked, learns) });
+      autoOpenCode = new AutoOpenCode(repository, { left: leaveCopy, plugins: () => plugins, connection: openCodeConnection, card: cardInUse, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, guard: guardOpenCode, remind: (chatId, _workspaceId, queued, asked, learns) => remind(chatId, undefined, 'opencode', queued, asked, learns) });
       team = new TeamService(repository, {
         agents: autoAgents(cliRuntimes, autoOpenCode, (model) => new AutoScores(repository).points('opencode', model) ?? 45),
         projects: conversationProjects,
@@ -2696,11 +2780,14 @@ if (ownInstance)
         (chatId, report, files) => {
           memory.learn(chatId, 'OpenCode', report, files);
           notebook.learn(chatId, report);
-          if (report?.recipe) recipes.learn(chatId, 'OpenCode', report.recipe);
+          vault.learn(chatId, 'OpenCode', report?.vault);
+          if (report?.recipe && !vault.has(chatId)) recipes.learn(chatId, 'OpenCode', report.recipe);
         },
         (n) => agentNews.tell(n),
       );
       agents.card = cardInUse();
+      agents.guard = guardOpenCode;
+      vault.begin();
       // Without its server LM Studio offers no models at all.
       if (localCard.serves) setTimeout(() => void cardInUse()?.serve().catch((e: Error) => console.warn('Milo:', e.message)), 4000).unref();
       setTimeout(() => void notebook.fill(repository.snapshot().chats.map((c) => c.id)), 8000).unref();
@@ -2726,7 +2813,11 @@ if (ownInstance)
           return models;
         },
         points: (model, work) => scores.points('opencode', model, work),
-        accounts: (runtime) => cliRuntimes.namedAccounts(runtime),
+        accounts: (runtime, chatId) => {
+          const own = cliRuntimes.namedAccounts(runtime).filter((a) => vault.goes(chatId, vaultReader(chatId, runtime, a.route)));
+          if (!own.length) throw Error(`This conversation holds notes from your vault, and ${runtimeLabel[runtime]} may not get them.`);
+          return own;
+        },
         status: async (runtime, route) => {
           const { detection, account, gate, rateLimits } = await cliRuntimes.status(runtime, false, route);
           return { installed: detection.installed, signedIn: account.signedIn, blocked: !gate.executionEnabled ? gate.reason : !gate.workEnabled ? gate.workReason : '', limits: rateLimits };
@@ -2738,8 +2829,9 @@ if (ownInstance)
           return { ready, reason: ready || own.some((a) => a.state === 'unchecked' || a.state === 'checking') ? '' : `${runtimeLabel[runtime]} is not signed in to a plan.` };
         },
         route: (runtime, chatId) => cliRuntimes.last(runtime, chatId).route,
-        shares: (chatId) => auto.shares(chatId),
-        holdsNotes: (chatId) => holdsNotes(repository, chatId),
+        // What came from the vault goes to no service that may learn from it, whatever the project allows.
+        shares: (chatId) => (vault.has(chatId) ? false : auto.shares(chatId)),
+        holdsNotes: (chatId) => vault.has(chatId) || holdsNotes(repository, chatId),
         share: (chatId, on) => auto.allowShare(chatId, on),
         switchTo: async (chatId, runtime, why) => {
           const preview = await handoffs.prepare(chatId, undefined, runtime);
@@ -2968,6 +3060,7 @@ app.on('will-quit', () => {
   preview.close();
   terminals.closeAll();
   notebook?.close();
+  void vault?.close();
   repository?.close();
 });
 app.on('quit', () => {

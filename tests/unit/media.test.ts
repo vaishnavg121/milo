@@ -430,6 +430,9 @@ test('sound effects and other languages come from their own models, and each say
     assert.equal(s.media.gets().speak, undefined);
     assert.match((await s.use('speak', { text: 'It costs $42.50.', file: 'en.wav' })).text, /English, a woman/);
     assert.match(s.said.at(-1)!, /^en: It costs forty two dollars and fifty cents\s*\.$/);
+    // Sounds between the words, a deeper voice and a louder one.
+    assert.match((await s.use('speak', { text: 'Oh no! <sigh> It costs $5. <angry>Again</angry>', file: 'sigh.wav', pitch: -4, volume: 6 })).text, /English, a woman.*Left out: <angry>.*knows only <laugh>, <sigh>, <breath>/);
+    assert.match(s.said.at(-1)!, /^en: Oh no! <sigh> It costs five dollars\. Again\s*\.?$/);
     assert.equal(s.asked.length, 0, 'nothing was sent anywhere');
     assert.equal(new Uint8Array(await s.media.listen('fenrir', 'ja')).length, 44 + 4410 * 2);
     assert.match(s.said.at(-1)!, /^ja: こんにちは/);

@@ -16,6 +16,7 @@ import { AttachmentTray, attachmentsChanged, takesFiles } from '../components/At
 import { AutoTextarea } from '../components/AutoTextarea';
 import { VoiceButton } from '../components/VoiceButton';
 import { MemoryCard } from '../components/MemoryCard';
+import { VaultCard } from '../components/VaultCard';
 import { ChatRecordDialog, UnfinishedCard } from '../components/ChatRecord';
 import { ComposerMentions, nameOf, useMentions } from '../components/Mentions';
 import { TeamSplit, TeamSwitch, useDesk } from '../components/TeamDesk';
@@ -503,6 +504,7 @@ export function ChatView({
             {pane.length > 1 && <TeamSwitch team={pane} desk={desk} split={isSplit} set={chooseSplit} main={mainWork ? { who: mainWork.who, asks: mainWork.state === 'asks' } : null} />}
             {isSplit ? <TeamSplit chatId={id} team={team} helpers={pane} desk={desk} openChat={opened} /> : <TeamBoard chatId={id} team={team} openChat={opened} />}
             <MemoryCard chatId={id} turn={messages.at(-1)?.id || ''} />
+            <VaultCard chatId={id} turn={messages.at(-1)?.id || ''} />
             {!auto.view?.parent && <UnfinishedCard chatId={id} turn={messages.at(-1)?.id || ''} goOn={(go) => setText((now) => (now.trim() ? `${now}\n\n${go}` : go))} showAll={() => setRecord(true)} />}
             <div
               className={`team-scope${isSplit ? ' is-split' : ''}`}

@@ -275,6 +275,8 @@ export class CliRuntimeService {
       recover?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, exclude: string) => Promise<{ text: string; files: string[] } | null>;
       /** Auto Mode is running this conversation without the user: what may run by itself, and where refusals go. */
       unattended?: (chatId: string) => Unattended | null;
+      /** Before a message goes out: throws when this conversation may not go to this account. */
+      guard?: (chatId: string, runtime: CliRuntimeId) => void;
       /** What the agent needs to hear again: instructions after its session was summarised, new project notes. */
       remind?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, queued: string | null, /** The user's message. */ asked: string) => ReturnType<HandoffService['remind']>;
       /** An answer ended: what it reports for the project's memory, and the files it changed. */
@@ -1162,6 +1164,7 @@ export class CliRuntimeService {
     const s = run.state;
     const busy = this.busy(chatId);
     if (busy) throw Error(busy);
+    this.deps.guard?.(chatId, runtime);
     const mode = this.mode(chatId);
     const { route, model, effort } = s;
     const activeRuntime = () => this.repo.setting<string | null>(`chat.activeRuntime/${chatId}`, null) || this.repo.setting<string | null>(`chat.runtime/${chatId}`, null);
