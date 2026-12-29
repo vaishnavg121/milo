@@ -56,7 +56,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
   `connectionProfiles.ts`
 
 **Context and memory**
-- `handoffService.ts` handoffs · `contextArchive.ts` record files · `recoveryService.ts` going on after a provider failed
+- `handoffService.ts` handoffs · `contextArchive.ts` record files · `storage.ts` how much room Milo takes (its names in `src/shared/storage.ts`) · `recoveryService.ts` going on after a provider failed
 - `projectMemory.ts`, `userMemory.ts`, `mainMemory.ts`, `memoryMatch.ts` memory · `notebook.ts` notes and search
 - `chatRecord.ts` decisions and open work · `recipes.ts` recipes · `projectIntelService.ts` facts about a folder
 
@@ -95,7 +95,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Contracts: `contracts.ts`, `validation.ts`, `push.ts`, `workspace.ts`, `tools.ts`, `browser.ts`, `attachments.ts`, `connections.ts`, `accounts.ts`,
   `recovery.ts`, `diagnostics.ts`, `update.ts`, `voice.ts`, `media.ts` services, models, voices and limits of Milo media, `github.ts`, `home.ts`, `hub.ts`, `skills.ts`, `nextMessages.ts`, `notebook.ts`, `projectMemory.ts`,
   `projectIntel.ts`, `telemetry.ts`, `executionEvents.ts`, `agentVersions.ts`, `antigravity.ts`, `plugins.ts`, `sideChat.ts`, `handoff.ts`, `jev.ts`, `team.ts`, `sentText.ts` (what stays in the message box after sending)
-- Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps, `planNote.ts` asks for the whole plan first,
+- Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps, `oneReply.ts` OpenCode's messages as one answer and a model that repeats itself, `elapsed.ts` how long something has taken, `planNote.ts` asks for the whole plan first,
   `turnLifecycle.ts`, `questions.ts`, `approvalLevels.ts`, `readiness.ts`, `modelOrder.ts`, `modelCost.ts` what a model costs in words and short names of thinking levels, `notices.ts`, `doing.ts` commands in plain words
 - Milo mode: `auto.ts` types, limits and schemas, `autoProgress.ts` steps, times and reasons, `autoFacts.ts` where a project stands, `autoRecap.ts` summary, `miloPlugins.ts` which plugin may do what,
   `autoMode.ts`, `autoLab.ts`, `autoLabScenarios.ts` (old preview and simulator)

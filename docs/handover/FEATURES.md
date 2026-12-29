@@ -64,6 +64,9 @@ Contents: [1 Foundation](#1-foundation) · [2 Agents](#2-agents-and-accounts) ·
 - **Rich answers.** Tables, formulas, diagrams (Mermaid), pictures, diffs, plans, steps folded into one list, and questions with choices.
   A **live task list** (`LiveTaskList` in `AgentEventView.tsx`, `deriveTaskList` in `agentSteps.ts`) shows automatically whenever an agent reports 2+ tasks (Codex `turn/plan/updated`, Claude Code `TodoWrite` and `TaskCreate`/`TaskUpdate`, Cursor ACP `plan`) or performs 2+ real actions with no plan (grouped in plain words such as "Reads 4 files"), updates in place with count and elapsed time, stops spinning honestly on stop/failure, folds when finished, persists `startedAt`/`endedAt`, and renders independently on `@` Team cards, phone conversations, and nested inside Milo mode's active step. Quick replies stay clean.
   OpenCode writes one message for each request to its model, so `replySteps` (`agentSteps.ts`) joins the messages of one reply; the list stands at the newest one. **The whole plan first (a.40):** `planNote.ts` asks for every step before the work starts and for honest ticks. Codex gets it as `developerInstructions` (after the user's own, read with `config/read`; if they cannot be read, nothing is written over them) and `tools.update_plan.enabled`, because Codex keeps its list off since 0.152. Claude Code gets it as `--append-system-prompt`, with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` and `CLAUDE_CODE_ENABLE_TASKS=0` (new models have no list otherwise; `TodoWrite` takes the whole list in one call); with an API key (`--bare`) there is no list, so `approvalMcp.ts` offers `todowrite`. Cursor gets it at the end of the message, in Work. OpenCode 2 offers its model no to-do tool, so `planPlugin.ts` writes a small OpenCode plugin into Milo's data folder; the tool is allowed only in Work, and the note goes along only where the tool is. Milo mode asks none of this, since the project has a plan of its own. Without a plan the list still comes from real actions ("Steps so far"); Milo never makes up a step. A continued Claude Code session names its tasks by number only; Milo takes their words from the last saved list and shows no task that it cannot name.
+  **One answer (a.46):** `answersOf` (`oneReply.ts`) also joins what those messages say and do into one answer in parts. An answer without a word says so.
+  `circling` finds a model that repeats one step with the same result; `agentService.ts` stops it outside Milo mode. `talks` (`workModels.ts`) leaves out models
+  that hold no conversation. **The live line** (`Says` in `Sitter.tsx`) stands beside the dinosaur: the current step in plain words, and the time after 3 seconds.
   *Tested* with stand-ins in every place, and OpenCode's list with the real program and a stand-in AI service. *Untested:* the lists of real Codex, Claude Code and Cursor accounts.
   A question's answer goes back to the same request, once. Nothing from an agent is run as a page inside Milo.
 - *Untested:* a real Cursor on a new version, very long conversations with real agents, live Claude Code questions and plugins.
@@ -190,7 +193,8 @@ nothing, and misses things that are said in other words.
 - **Project memory** (`projectMemory.ts`): facts, state, what worked, what failed. Agents add lines through a hidden `milo-memory` block at the end of
   an answer; Milo mode writes them from its own records. At most 80 facts, 30 states, 100 and 100. A message gets pinned lines, the main facts and what fits
   it, at most 4,000 characters, later up to three more lines. Agents that can open files also get a file with everything.
-- **Other projects:** up to three lines come along when they clearly fit or the project is named. Each project can keep to itself.
+- **Other projects:** up to three lines, and the notes file, come along only when the user names that project or speaks of their projects (`spokenOf`, a.46). Each project can keep to itself.
+- **Small windows** (a.46): below 32,000 tokens the notes take at most a tenth of the window, half from the memory and half from the notebook (`smallShare`).
 - **Main notebook** (`mainMemory.ts`): 60 lines above all projects, for what helps everywhere.
 - **Which service gets what** (a.45): `AgentService.learns` knows the free services that may learn. `Reach` (`workModels.ts`) is `all`, `own` (only this
   project's lines, once) or `none`; `reachOf` in `index.ts` decides, and `ContextArchive.drop` takes the files with notes away first. A conversation that
@@ -386,7 +390,7 @@ are listed in `desk.ts`, and desktop components need `onPhone` for what only a c
 real:* finding the computer again (a.24), the relay in the cloud, the update, and everything of the next paragraph.
 
 The app opens with an empty conversation. All others are in a sidebar (menu button, or a swipe to the right) with search, filter and settings. The bar at the
-bottom has Home (what needs an answer and running projects), Chat (only Chat and Work), Milo (start, pause or continue a project and reopen earlier ones) and Files: the newest files of all known projects, or folder by folder, with
+bottom has Home (Milo and the widgets, a.46; running work shows as a green dot in the side menu), Chat (only Chat and Work), Milo (start, pause or continue a project and reopen earlier ones) and Files: the newest files of all known projects, or folder by folder, with
 a preview for pictures, text and Markdown, and Download, Open and Share. A file that an agent names in an answer opens too. Settings hold the updates, the
 connection, the lock before approvals and plan usage. Files need a computer with a.26 or newer.
 
@@ -416,6 +420,7 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
 
 - Settings: General, Appearance, AI & Agents, Memory, Account Management, Usage & Limits, Workspace, Phone, Data & Privacy, Advanced, About & Legal. A row opens a
   page of its own. Every setting has an entry in `settingsRegistry.ts`, so search finds it.
+- Data & Privacy shows how much room Milo takes, by kind, and OpenCode's own history apart (`storage.ts`). It only looks.
 - Home is the first screen of a new conversation. Widgets (`HomeWidgets.tsx`, `homeService.ts`): GitHub contributions, recent projects, plan usage, agents at work.
   None until added.
 - Performance numbers (`telemetryService.ts`) stay on this computer and hold no text. Milo has no analytics.

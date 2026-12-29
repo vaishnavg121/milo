@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0-stage-a.46
+
+- **You always see that something is happening.** While an answer is on its way, Milo's dino says what the agent does right now, such as “Reads index.html”, and for how long.
+- **One question, one answer.** Models in OpenCode answered in many small pieces, one for each file they read. Now it is one answer: what was said, and one row with all steps.
+- **An empty answer is said plainly**, with what you can do, instead of showing nothing.
+- **Milo stops a model that goes round in circles** and says which step it repeated.
+- Models that cannot hold a conversation, such as those that only call tools or only rate texts, are no longer offered.
+- **Notes from your other projects come along only when you name one** or ask about your projects. Before, a few words in common were enough.
+- **Fixed:** a project whose steps were all done was noted as “not finished yet: 14 of 14 steps done”. Milo now notes it right, and corrects what it noted before.
+- Models with a small window, such as local ones, get shorter notes, so that there is room for your conversation.
+- **Settings, Data & Privacy shows how much room Milo takes** on your disk, and what for.
+- **On the phone,** Home shows only Milo and your widgets. Your conversations are in the side menu, where a green dot marks the ones at work.
+
 ## 0.11.0-stage-a.45
 
 - **Skills have a page of their own**, in the sidebar under Plugins. Browse yours by kind of work, search them, read them and switch them on or off.
