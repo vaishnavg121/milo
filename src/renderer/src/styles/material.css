@@ -2740,7 +2740,7 @@
   .milo-mode .auto-body {
     position: relative;
     display: flex;
-    gap: 14px;
+    gap: 24px;
     flex: 1;
     min-height: 0;
     padding: 0 24px 0;
@@ -2752,13 +2752,18 @@
     flex-direction: column;
     position: relative;
   }
-  /* Keep the column centred in the window until the panel needs the space. */
-  .auto-body.shows-progress {
-    --panel: 362px;
-  }
+  /* The column stands in the middle of the room that is free, with a panel open and without one, as in Chat and Work. */
   .milo-main {
-    --offset: clamp(0px, 100% - 480px, var(--panel, 0px));
-    --column: min(820px, 100% - var(--offset));
+    --column: min(820px, 100%);
+  }
+  /* Chat, Work and Milo stay above it: the buttons at the right take the panel's width (348px and its 24px gap) as well. */
+  .clean-conversation .chat-header > .chat-header-actions {
+    transition: flex-basis 320ms var(--out);
+  }
+  @container (min-width: 861px) {
+    .clean-conversation:has(.auto-body.shows-progress > .auto-side) .chat-header > .chat-header-actions {
+      flex-basis: 372px;
+    }
   }
   .milo-main > .composer-area {
     position: relative;
@@ -2766,7 +2771,7 @@
     width: 100%;
     max-width: none;
     margin: 0;
-    padding: 12px 0 16px var(--offset);
+    padding: 12px 0 16px;
   }
   .milo-main > .composer-area > * {
     width: min(820px, 100%);
@@ -2812,7 +2817,7 @@
   .milo-stage .auto-status {
     position: absolute;
     z-index: 3;
-    inset: 18px 0 auto var(--offset);
+    inset: 18px 0 auto;
     width: var(--column);
     margin-inline: auto;
     display: flex;
@@ -2883,6 +2888,87 @@
     gap: 8px;
     flex: 0 1 auto;
     min-width: 0;
+  }
+  .auto-actions:empty {
+    display: none;
+  }
+  /*
+   * The buttons that are always there: round at the left edge, and as wide as their name when they are pointed at.
+   * That moves nothing else. In a low window they are one row below the card.
+   */
+  .milo-rail {
+    position: absolute;
+    z-index: 6;
+    top: var(--card, 84px);
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    pointer-events: none;
+  }
+  .milo-rail > div {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .is-railed > .milo-rail,
+  .is-railed > .milo-rail > div {
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .is-railed > .milo-rail {
+    right: auto;
+  }
+  .milo-rail .button {
+    pointer-events: auto;
+    display: inline-grid;
+    grid-template-columns: 40px 0fr;
+    gap: 0;
+    align-items: center;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    border-radius: 20px;
+    white-space: nowrap;
+    transition: grid-template-columns 300ms var(--out), background-color 160ms var(--out), scale var(--motion-press) var(--out);
+  }
+  .milo-rail .button > svg {
+    justify-self: center;
+  }
+  .milo-rail .button > span {
+    min-width: 0;
+    overflow: hidden;
+    text-align: left;
+    opacity: 0;
+    transition: opacity 160ms var(--out);
+  }
+  .milo-rail .button > span::after {
+    content: '';
+    display: inline-block;
+    width: 16px;
+  }
+  .is-railed > .milo-rail .button:is(:hover, :focus-visible) {
+    grid-template-columns: 40px 1fr;
+  }
+  .is-railed > .milo-rail .button:is(:hover, :focus-visible) > span {
+    opacity: 1;
+  }
+  .milo-rail .button {
+    background: var(--highest);
+    color: var(--text);
+  }
+  .milo-rail .button-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .milo-rail .button[aria-pressed='true'] {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+  }
+  .milo-rail .is-stop {
+    background: var(--danger-container);
+    color: var(--on-danger-container);
   }
   .auto-actions .button,
   .auto-actions .icon-button {
@@ -2976,6 +3062,21 @@
   .milo-line > .button {
     display: flex;
     margin-top: 10px;
+  }
+  :is(.milo-line, .agent-says) > p {
+    margin: 0;
+  }
+  .milo-line:is([data-fit='short'], [data-fit='brief']) > small {
+    display: none;
+  }
+  :is(.milo-line, .agent-says)[data-fit='brief'] > p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+  :is(.milo-line, .stage-agent > .agent-says)[data-fit='none'] {
+    display: none;
   }
   .auto-talk .auto-try {
     position: sticky;
@@ -3351,7 +3452,7 @@
   /* You talk: everything makes room, and only movement and opacity change. */
   .milo-stage .auto-talk {
     position: absolute;
-    inset: var(--head, 84px) 0 0 var(--offset);
+    inset: var(--head, 84px) 0 0;
     width: var(--column);
     margin-inline: auto;
     display: flex;
@@ -3363,6 +3464,9 @@
       opacity 180ms var(--out),
       translate 420ms var(--out),
       visibility 0s 200ms;
+  }
+  .milo-stage.is-railed .auto-talk {
+    width: min(820px, 100% - 104px);
   }
   .milo-stage.is-talking .auto-talk {
     opacity: 1;
@@ -3837,6 +3941,12 @@
     padding: 0;
     border: 0;
   }
+  .start-group > .start-rows + .start-rows {
+    margin-top: 10px;
+  }
+  .start-rows input {
+    accent-color: var(--accent);
+  }
   .start-group > legend,
   .start-more > summary {
     padding: 0 4px 8px;
@@ -3956,16 +4066,13 @@
       justify-content: flex-start;
     }
     /* Here the panel lies over the conversation. */
-    .auto-body.shows-progress {
-      --panel: 0px;
-    }
     .milo-mode .auto-side {
       position: absolute;
       inset: var(--head, 84px) 24px 16px;
       z-index: 8;
     }
-    .auto-actions .button svg + * {
-      display: none;
+    .milo-main:has(> .is-railed) ~ .auto-side {
+      left: 76px;
     }
   }
 }

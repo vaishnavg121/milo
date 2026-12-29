@@ -74,12 +74,12 @@ test('Auto Mode, Discuss first: talk with a file, a plan to approve, the live te
     await shot('auto-talk');
     await page.getByRole('button', { name: 'Controls', exact: true }).click();
     await expect(page.locator('.auto-side')).toBeVisible();
-    await expect(page.locator('.auto-actions .is-stop')).toHaveCount(1);
+    await expect(page.locator('.milo-rail .is-stop')).toHaveCount(1);
     await expect(page.locator('.milo-side')).toHaveCount(0);
     // The composer glides into place when the panel opens.
     await expect.poll(() => page.evaluate(() => {
       const bounds = ['.auto-status', '.auto-talk', '.milo-main form'].map((selector) => document.querySelector(selector)!.getBoundingClientRect());
-      return Math.max(...bounds.map((box) => Math.max(Math.abs(box.left - bounds[0].left), Math.abs(box.right - bounds[0].right))));
+      return Math.max(...bounds.map((box) => Math.abs(box.left + box.right - bounds[0].left - bounds[0].right) / 2), Math.abs(bounds[2].width - bounds[0].width));
     })).toBeLessThan(2);
     await shot('discussion-controls');
     await page.getByRole('button', { name: 'Close controls' }).click();
@@ -347,6 +347,7 @@ test('Auto Mode: several agents at once, and a sign-in that holds up only its ow
     await expect(board).toContainText('The marks part');
     // What the user said about themselves is only suggested, also in the middle of the work.
     const about = page.getByRole('region', { name: 'Memory' });
+    await about.getByRole('button', { name: /suggestion/ }).click({ timeout: 40_000 });
     await expect(about).toContainText('Plans everything by the week');
     await shot('auto-memory');
     await about.getByRole('button', { name: 'Remember it' }).click();

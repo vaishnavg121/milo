@@ -554,6 +554,7 @@ test('the approval level answers safe OpenCode requests, and only those (mock)',
         request('edit', 'edit', ['test.ts']), request('test', 'shell', ['node --test']), request('delete', 'shell', ['rm test.ts']),
         request('secret', 'edit', ['.env']), request('pattern', 'shell', ['git *']),
         request('look', 'read', ['.']), request('words', 'grep', ['lamp']), request('hidden', 'read', ['.env']),
+        request('folder', 'edit', ['new/deep/page.ts']), request('missing', 'read', ['nowhere/page.ts']),
       ]);
       await f.service.reconcile(true);
       await f.service.reconcile(true);
@@ -562,10 +563,11 @@ test('the approval level answers safe OpenCode requests, and only those (mock)',
         waiting: f.service.snapshot(f.workspaceId).permissions,
       };
     };
-    assert.deepEqual((await settle('ask')).answered, ['look:once', 'words:once']);
-    assert.deepEqual((await settle('commands')).answered, ['edit:once', 'look:once', 'words:once']);
+    assert.deepEqual((await settle('ask')).answered, ['look:once', 'words:once', 'missing:once']);
+    // A new file may come with its folder: until a.48 it was refused as a file outside the project.
+    assert.deepEqual((await settle('commands')).answered, ['edit:once', 'look:once', 'words:once', 'folder:once', 'missing:once']);
     const serious = await settle('serious');
-    assert.deepEqual(serious.answered, ['edit:once', 'test:once', 'look:once', 'words:once']);
+    assert.deepEqual(serious.answered, ['edit:once', 'test:once', 'look:once', 'words:once', 'folder:once', 'missing:once']);
     assert.deepEqual(serious.waiting.map((p) => p.id), ['delete', 'secret', 'pattern', 'hidden']);
     assert.match(serious.waiting[0].message!, /deletes/);
     assert.equal(serious.waiting[1].blocked, true);

@@ -81,7 +81,7 @@ const COMMANDS: [RegExp, (rest: string, all: string) => string][] = [
   [/^(?:rg|grep|findstr|Select-String|sls|ag)\b(?!\s+--files)/i, () => 'Searches the files'],
   [/^(?:rg\s+--files|ls|dir|tree|find|Get-ChildItem|gci|Test-Path|pwd|Get-Location|where|which|Get-Command)\b/i, () => 'Looks through the folder'],
   [/^(?:cat|type|head|tail|less|more|sed\s+-n|nl|Get-Content|gc|wc|Get-Item|stat|\[System\.IO\.File\]::Read\w*)\b/i, (rest) => of('Reads', fileIn(rest), 'Reads a file')],
-  [/^(?:sed\s+-i|tee|Set-Content|Add-Content|Out-File|New-Item|touch|echo\s.*>|cat\s*>|cat\s*<<|apply_patch|mkdir|md|cp|copy|mv|move|Copy-Item|Move-Item)\b/i, (rest) => of('Writes', fileIn(rest), 'Changes files')],
+  [/^(?:sed\s+-i|tee|Set-Content|Add-Content|Out-File|New-Item|touch|apply_patch|mkdir|md|cp|copy|mv|move|Copy-Item|Move-Item)\b|^echo\s[^;&|]*[^2&]>(?!\s*(?:\/dev\/null|\$null))|^cat\s*(?:>|<<)/i, (rest) => of('Writes', fileIn(rest), 'Changes files')],
   [/^(?:rm|del|rmdir|Remove-Item|ri)\b/i, (rest) => of('Removes', fileIn(rest), 'Removes files')],
   [/^(?:curl|wget|Invoke-WebRequest|iwr|Invoke-RestMethod|irm)\b/i, () => 'Fetches something from the web'],
   [/^(?:pdftotext|pdftoppm|pdfinfo|pdfplumber|tesseract|mutool)\b/i, (rest) => of('Reads', fileIn(rest), 'Reads a document')],

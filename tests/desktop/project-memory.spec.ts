@@ -59,8 +59,12 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     await open('Pick a database');
     await call('cliRuntime.send', { runtime: 'codex', chatId: first, text: 'LEARN: which database?' });
     const cards = page.getByRole('region', { name: 'Memory' });
-    await expect(cards).toContainText('Saved to this project’s memory', { timeout: 15_000 });
-    await cards.getByText('4 things').click();
+    // It works in the background: one quiet line, and everything else after a click.
+    await expect(cards).toContainText('1 suggestion for Milo to remember · 4 things noted', { timeout: 15_000 });
+    await expect(cards).not.toContainText('Database: SQLite');
+    expect((await cards.boundingBox())!.height).toBeLessThan(40);
+    await cards.getByRole('button', { name: /4 things noted/ }).click();
+    await expect(cards).toContainText('Saved to this project’s memory');
     await expect(cards).toContainText('Database: SQLite');
     await expect(cards).toContainText('For every project: Port 3000 is taken on this computer');
     expect(received(fakes.codexDir)).toContain('milo-memory');
@@ -97,7 +101,7 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     await content.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(content.getByText('My weeks start on Monday')).toBeVisible();
     if (shots) await page.screenshot({ path: path.join(shots, 'memory-about-you.png') });
-    await call('cliRuntime.send', { runtime: 'codex', chatId: plain, text: 'USERLINE: hello' });
+    await call('cliRuntime.send', { runtime: 'codex', chatId: plain, text: 'USERLINE: hello, which database does my term planner use?' });
     await expect.poll(() => received(fakes.codexDir), { timeout: 15_000 }).toContain('USERLINE');
     for (const s of ['I study physics.', '- My weeks start on Monday', '- Port 3000 is taken on this computer', '- term planner: Database: SQLite']) expect(received(fakes.codexDir)).toContain(s);
     // An agent only suggests something about the user.
@@ -167,7 +171,7 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     const copy = path.join(data, 'conversation-records', plain, 'memory.md');
     // The changes above took its file away. The next message brings a new one, and the corrected line.
     expect(existsSync(copy)).toBe(false);
-    await call('cliRuntime.send', { runtime: 'codex', chatId: plain, text: 'GOON: next' });
+    await call('cliRuntime.send', { runtime: 'codex', chatId: plain, text: 'GOON: next, which database does my term planner use now?' });
     await expect.poll(() => received(fakes.codexDir), { timeout: 15_000 }).toContain('GOON: next');
     expect(readFileSync(copy, 'utf8')).toContain('SQLite 3');
     await expect.poll(async () => (await call('cliRuntime.state', { runtime: 'codex', chatId: plain })).phase, { timeout: 15_000 }).toBe('ready');

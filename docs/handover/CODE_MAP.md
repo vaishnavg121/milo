@@ -116,7 +116,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Frame: `Shell.tsx`, `SidebarMenu.tsx`, `SearchDialog.tsx`, `ui.tsx`, `useMenu.ts`, `MoreMenu.tsx`, `AnchoredPopover.tsx`, `ComposerPopover.tsx`, `ChoiceSelect.tsx`,
   `NumberSetting.tsx`, `Hints.tsx`, `ResizeHandle.tsx`, `RightDock.tsx`, `KeyboardShortcuts.tsx`, `ReadyDot.tsx`
 - Conversation: `ConversationFrame.tsx`, `ConversationMessage.tsx`, `CliRuntimePanel.tsx`, `AgentPanel.tsx`, `AutoTextarea.tsx`, `AttachmentTray.tsx`, `Markdown.tsx`,
-  `AgentEventView.tsx`, `AgentSteps.tsx`, `QuestionCard.tsx`, `ChatNotice.tsx`, `ChatKind.tsx`, `ChatRecord.tsx`, `NextMessages.tsx`, `MemoryCard.tsx`,
+  `AgentEventView.tsx`, `AgentSteps.tsx`, `QuestionCard.tsx`, `AgentApproval.tsx` and `ApprovalCard.tsx` (what an agent asks), `ChatNotice.tsx`, `ChatKind.tsx`, `ChatRecord.tsx`, `NextMessages.tsx`, `MemoryCard.tsx`,
   `VoiceButton.tsx`, `VoiceDownload.tsx`
 - Choosing agents: `ModelSteps.tsx` the window that goes provider, account, model, thinking, and the button of the free models, `SessionToolbar.tsx` its buttons for OpenCode, `FreeList.tsx` what a free model is good at, `ModelFacts.tsx` (thinking, context, plan), `ContextIndicator.tsx`, `ModelPicker.tsx` the list for checking a model in Settings,
   `RuntimeSwitch.tsx`, `HandoffPanel.tsx`, `AgentLogo.tsx`, `ProviderSetup.tsx`, `CliConnect.tsx`, `AccountPanel.tsx`, `RuntimeAccounts.tsx`, `AgentVersion.tsx`

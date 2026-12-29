@@ -72,6 +72,8 @@ const SILENCE_MS = 10 * 60_000;
 const REFUSALS = 3;
 /** So many models are asked for a sign of life at once: more run into the limits of a free service. */
 const AT_ONCE = 8;
+/** So many that answer are a real choice for a project: the others need not be waited for. */
+const CHOICE = 6;
 /** The tiny task takes a quick model half a minute. */
 const TRYOUT_MS = 4 * 60_000;
 
@@ -91,7 +93,7 @@ export type AutoAgents = {
   namedAccounts: (runtime: TeamRuntime) => { route: CliRoute; name: string }[];
   status: (runtime: TeamRuntime, refresh: boolean, route: CliRoute) => Promise<Pick<Awaited<ReturnType<Cli['status']>>, 'rateLimits'> & { account: { signedIn: boolean; expired?: boolean }; gate: { executionEnabled: boolean; reason: string; workEnabled: boolean; workReason: string } }>;
   /** `chatId` is the Auto conversation: OpenCode lists models for its project folder. */
-  models: (runtime: TeamRuntime, route: CliRoute, chatId: string, allow?: Allow) => Promise<CliModel[]>;
+  models: (runtime: TeamRuntime, route: CliRoute, chatId: string, allow?: Allow, best?: (model: string) => number) => Promise<CliModel[]>;
   sendAndWait: (runtime: TeamRuntime, chatId: string, text: string) => Promise<TurnResult>;
   stop: (chatId: string, reason: string) => Promise<unknown>;
   live: (chatId: string) => { doing: string | null; text?: string; tasks?: import('../shared/agentEvents').PlanStep[]; taskSource?: 'plan' | 'actions'; taskStartedAt?: number | null } | null;
@@ -257,19 +259,19 @@ export class AutoOpenCode {
   /** What the models are does not depend on the folder: one list serves every copy of a project for a while. */
   private listed: { at: number; models: AgentModel[]; providers: Map<string, string> } | null = null;
   private listing: Promise<unknown> = Promise.resolve();
-  /** `best`: somebody waits for one model now, so the best by these points are asked first, and the first answers are enough. */
-  models(chatId: string, allow?: Allow, best?: (model: string) => number): Promise<CliModel[]> {
+  /** `best`: somebody waits now, so the best by these points are asked first, and `most` answers are enough. */
+  models(chatId: string, allow?: Allow, best?: (model: string) => number, most = 1): Promise<CliModel[]> {
     // Several steps may ask at the same moment: the second one finds the answer of the first.
-    const mine = this.listing.then(() => this.list(chatId, allow, best), () => this.list(chatId, allow, best));
+    const mine = this.listing.then(() => this.list(chatId, allow, best, most), () => this.list(chatId, allow, best, most));
     this.listing = mine.catch(() => {});
     return mine;
   }
-  private async list(chatId: string, allow?: Allow, best?: (model: string) => number): Promise<CliModel[]> {
+  private async list(chatId: string, allow?: Allow, best?: (model: string) => number, most = 1): Promise<CliModel[]> {
     const key = id;
     const fresh = (m: AgentModel) => Date.now() - (this.asked.get(key(m))?.at ?? 0) < ANSWER_VALID_MS || (!m.local && Boolean(this.rests.until(key(m))));
     // Which models may be used differs between projects; what each one answered counts for all of them.
     let free = this.listed && Date.now() - this.listed.at < ANSWER_VALID_MS ? this.free(this.listed.models, allow) : [];
-    const enough = () => Boolean(best) && free.some((m) => fresh(m) && this.asked.get(key(m))?.answers);
+    const enough = () => Boolean(best) && free.filter((m) => fresh(m) && this.asked.get(key(m))?.answers).length >= most;
     if (!free.length || !(enough() || free.every(fresh))) {
       const slot = this.slot(chatId, true);
       slot.used++;
@@ -600,7 +602,7 @@ export function autoAgents(cli: Cli, openCode: AutoOpenCode): AutoAgents {
       const reason = !found.installed ? 'Not installed.' : !found.compatible ? `OpenCode ${found.version} is not supported.` : '';
       return { rateLimits: [], account: { signedIn: true }, gate: { executionEnabled: !reason, reason, workEnabled: !reason, workReason: reason } };
     },
-    models: (runtime, route, chatId, allow) => (runtime === 'opencode' ? openCode.models(chatId, allow) : cli.models(runtime, route)),
+    models: (runtime, route, chatId, allow, best) => (runtime === 'opencode' ? openCode.models(chatId, allow, best, CHOICE) : cli.models(runtime, route)),
     sendAndWait: (runtime, chatId, text) => (runtime === 'opencode' ? openCode.sendAndWait(chatId, text) : cli.sendAndWait(runtime, chatId, text)),
     stop: async (chatId, reason) => void (await Promise.all([openCode.stop(chatId, reason), cli.stop(chatId, reason)])),
     live: (chatId) => openCode.live(chatId) || cli.live(chatId),

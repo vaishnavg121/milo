@@ -86,6 +86,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   take over and change the model.
 - A finished project ends with a summary: what is done, what is open, what could come next as things to tick, and how to try it.
 - Work after a failed test is called **repairing**. Building, repairing and polishing are kept apart. No row of stages at the bottom.
+- **Controls, Progress, Conversation, Pause and Stop are expandable pills at one side** (2026-12-29: "it just looks too cluttered"). Card and message box
+  stand in the middle of the free space in every window size; this came up twice, so a test measures it.
 - "Finished" may be said only when nothing is known to be missing. Documents the user gave must be read as a whole.
 
 ## Several agents in a conversation

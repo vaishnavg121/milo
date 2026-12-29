@@ -10,7 +10,10 @@
 - **Questions in plain words.** When an agent wants to run a command or change files, Milo shows just that command or those files, in the conversation. Free models no longer ask before each look at a file of the project.
 - **A finished answer lists its steps once**, with the right time.
 - The font is only in Settings, Appearance, Typography.
-- **Fixed:** the tabs on the phone jumped up and down when you changed them. After a restart you had to resume a conversation by hand. The model's name was cut off in the message box. An overloaded free model stayed silent for a long time and offered no way on.
+- **Milo mode is tidier.** Controls, Progress, Conversation, Pause and Stop are round buttons at the left edge, which stretch to show their name. The card, the message box and Chat, Work and Milo stand in the middle of the free space, also with a panel open. The dino's bubble never covers a button.
+- **A project with free models starts sooner.** Milo asks the best models first who should lead, and stops when enough have answered.
+- What Milo remembers takes one quiet line in the conversation. A click opens it.
+- **Fixed:** free models could not create a file in a new folder, because Milo took it for one outside the project. The tabs on the phone jumped up and down when you changed them. After a restart you had to resume a conversation by hand. The model's name was cut off in the message box. An overloaded free model stayed silent for a long time and offered no way on.
 
 ## 0.11.0-stage-a.47
 

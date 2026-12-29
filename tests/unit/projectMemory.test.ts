@@ -241,6 +241,7 @@ test('memory about the user: only with their yes, in every project and without o
   assert.equal(await memory.remind(none, undefined, 'codex', Promise.resolve(null), 'Begin'), null);
   // Known or refused lines are not suggested again.
   memory.learn(a, 'Codex', report({ user: ['Weeks start on Monday for the user', 'Likes purple buttons'] }));
+  memory.learn(a, 'Codex', report({ user: ['create comprehensive lamp catalogue with advanced filtering'] }));
   const like = memory.viewOf(a).proposals;
   assert.equal(like.length, 1);
   memory.answer(a, like[0].id, false);

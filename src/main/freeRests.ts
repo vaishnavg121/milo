@@ -44,6 +44,8 @@ export function limitOf(message: string, now = Date.now(), provider = ''): Limit
 }
 /** The service is overloaded: no limit, and no fault of the model. */
 export const isBusy = (message: string) => /\b50[23]\b|overloaded|high demand|temporarily unavailable|at capacity|no instances? available/i.test(message);
+/** Nobody was there to answer, such as a local program that is switched off, or a model that the service does not give out now. That says nothing about the model either. */
+export const isAway = (message: string) => /connection ?refused|unable to connect|econn(?:refused|reset)|enotfound|fetch failed|network error|provider returned error|not found for account|no (?:allowed )?(?:endpoints|providers) (?:found|available)/i.test(message);
 
 export function limitIssue(message: string, limit: Limit): ConnectionIssue {
   return { kind: limit.kind, title: limit.kind === 'rate-limit' ? 'Request rate limited' : 'Free limit reached', message, status: null, retryAfterSeconds: null, resetAt: limit.until ? new Date(limit.until).toISOString() : null };

@@ -65,6 +65,7 @@ Useful for most work, but it is not proof for Windows.
 - **Layout check.** `tests/desktop/layout-pass.spec.ts` with `tests/support/layoutCheck.ts` opens the screens in many sizes and lists
   overlaps, cut-off and squeezed parts. **Every new screen or panel goes in there.** `MILO_LAYOUT_SHOTS=<folder>` keeps pictures;
   the folder must exist, or every layout test fails at its end.
+- **Where things stand:** `tests/desktop/middle.spec.ts` measures the message box and the card against the middle of the free space in Chat, Work and Milo.
 - **Clicks that many tests share:** `pickAgent`, `closePicker`, `setUpMilo` in `tests/support/choices.ts`; `openPage`, `chatAction` in
   `tests/support/ui.ts`. Use them, because the screens move.
 - **The Start menu.** Before its first notification, and already when `Notification.isSupported()` is called, Electron points the Start menu's `Milo.lnk` to the program

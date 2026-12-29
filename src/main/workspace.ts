@@ -110,7 +110,8 @@ export class WorkspaceService {
       throw new Error('Workspace location changed. Select the folder again.');
     return root;
   }
-  async resolve(id: string, relative: string, allowMissing = false): Promise<string> {
+  /** `allowMissing`: the last part may be new; with 'folders' the folders on the way to it may be too. */
+  async resolve(id: string, relative: string, allowMissing: boolean | 'folders' = false): Promise<string> {
     relativePath.parse(relative);
     const root = this.root(id);
     let candidate = root;
@@ -130,10 +131,10 @@ export class WorkspaceService {
       } catch (error) {
         if (
           allowMissing &&
-          i === parts.length - 1 &&
+          (allowMissing === 'folders' || i === parts.length - 1) &&
           (error as NodeJS.ErrnoException).code === 'ENOENT'
         )
-          return candidate;
+          return path.join(candidate, ...parts.slice(i + 1));
         throw fileError(error);
       }
     }

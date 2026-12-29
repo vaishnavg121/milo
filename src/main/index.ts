@@ -780,7 +780,7 @@ function sideWorkspace(chatId: string) {
 /** Where a new project's folder goes unless the user picks another place. */
 function newProjectLocation() {
   const last = repository.setting<string>('projects.location', '');
-  return last && existsSync(last) ? last : join(app.getPath('documents'), 'Milo Projects');
+  return last && existsSync(last) ? last : ownFolders();
 }
 /** Where Milo makes a folder for a conversation that needs one while the user chose none: always the same place. */
 const ownFolders = () => join(process.env.MILO_TEST_DATA ? join(process.env.MILO_TEST_DATA, 'Documents') : app.getPath('documents'), 'Milo Projects');

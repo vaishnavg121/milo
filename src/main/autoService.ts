@@ -7,7 +7,7 @@ import type { Repository } from './database';
 import type { TurnResult, Unattended } from './cliRuntimeService';
 import type { AutoAgents } from './autoOpenCode';
 import { NoFree, nowDoing } from './autoOpenCode';
-import { FreeRests, isBusy, serviceName } from './freeRests';
+import { FreeRests, isAway, isBusy, serviceName } from './freeRests';
 import { fewRequests, guessWork, privacyOf, rankOf, shortOnly, smallHere, type Privacy, type WorkKind } from '../shared/workModels';
 import { PROJECT_HOME, type ConversationProjects } from './conversationProjects';
 import { AutoRouter, costOf, describeModel, newest, pointsOf, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
@@ -1838,6 +1838,7 @@ export class AutoService {
             // The limit of its service says nothing about the model: it is tested another time.
             if (d.limited) return void this.log(run, `${d.name} is not tested now: its free limit is used up.`);
             if (!d.text && isBusy(d.error)) return void this.log(run, `${d.name} is not tested now: its service has too much to do.`);
+            if (!d.text && isAway(d.error)) return void this.log(run, `${d.name} is not tested now: its service does not offer it at the moment.`);
             const test = !d.text && !(await readdir(d.folder).catch(() => [])).length ? noAnswer(d.error.slice(0, 160)) : await judge(d.folder, d.text, d.seconds, { look, env, signal });
             // What it did explains the points better than its own words.
             if (d.error && d.text && test.points < GOOD_POINTS) test.note = `${test.note}. ${d.error}`.slice(0, 400);
@@ -1918,7 +1919,7 @@ export class AutoService {
     const env = runtimeEnvironment('codex', { route: 'subscription' });
     await this.deps.cli.tryout!(folder, HARD_TRYOUT, due, signal, (d) => {
       line = line.then(async () => {
-        if (signal.aborted || d.limited || (!d.text && isBusy(d.error))) return;
+        if (signal.aborted || d.limited || (!d.text && (isBusy(d.error) || isAway(d.error)))) return;
         const test = await judgeHard(d.folder, d.text, d.seconds, { env, signal });
         if (signal.aborted) return;
         this.scores.hardTested(d.model, test);
@@ -2391,7 +2392,7 @@ export class AutoService {
       const used = usable.map((a) => a.usedPercent).filter((n): n is number => n !== null);
       for (const { route } of usable) {
         const { allow, kept } = this.allow(run);
-        const models = await this.deps.cli.models(runtime, route, run.chatId, allow).catch((e: Error) => {
+        const models = await this.deps.cli.models(runtime, route, run.chatId, allow, (m) => this.scores.points('opencode', m) ?? 45).catch((e: Error) => {
           problem = e.message;
           if (e instanceof NoFree && e.until) tight.push(e.until);
           return [];

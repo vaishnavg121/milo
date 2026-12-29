@@ -1323,11 +1323,8 @@ export class AgentService {
         )
           return true;
         try {
-          await this.workspaces.resolve(
-            session.workspaceId,
-            relative,
-            permission.action === 'edit',
-          );
+          // A new file often comes with its folder, and a file that is not there is the agent's own mistake to hear about.
+          await this.workspaces.resolve(session.workspaceId, relative, 'folders');
         } catch {
           return true;
         }

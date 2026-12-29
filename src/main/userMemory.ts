@@ -11,6 +11,10 @@ const PROPOSALS = 8;
 /** Lines that go with a message, besides what the user wrote about themselves. */
 const LINES_MOST = 1200;
 
+/** What a small model takes for a wish about everything is often only the task it was just given: "create a catalogue with filters". */
+const TASK = /^(?:please )?(?:create|build|implement|develop|generate|fix|add|update|design|refactor)\b/i;
+const LASTING = /\b(?:always|never|every|each|all|any|prefers?|wants?|likes?|usually)\b/i;
+
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** What Milo knows about the user in every project. Agents can only suggest lines: nothing gets in without the user. */
@@ -72,7 +76,7 @@ export class UserMemory {
     const fresh: MemoryProposal[] = [];
     for (const raw of texts.slice(0, 3)) {
       const text = this.clean(raw, 240);
-      if (!text || s.refused.some((r) => r === plain(text) || sameMeaning(r, text)) || known.some((k) => plain(k).includes(plain(text)) || sameMeaning(k, text))) continue;
+      if (!text || (TASK.test(text) && !LASTING.test(text)) || s.refused.some((r) => r === plain(text) || sameMeaning(r, text)) || known.some((k) => plain(k).includes(plain(text)) || sameMeaning(k, text))) continue;
       known.push(text);
       fresh.push({ id: `user-${randomUUID().slice(0, 12)}`, text, at: new Date().toISOString(), by, chatId, about: 'user' });
     }

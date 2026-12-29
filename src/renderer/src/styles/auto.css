@@ -73,7 +73,7 @@
 .auto-step.is-current > svg { color: var(--accent-text); animation: auto-turn 1.6s linear infinite; }
 .auto-step.is-replaced { opacity: 0.75; }
 @keyframes auto-turn { to { transform: rotate(360deg); } }
-.auto-panel summary { cursor: pointer; overflow-wrap: anywhere; }
+.auto-panel summary { cursor: pointer; overflow-wrap: anywhere; border-radius: 10px; }
 .auto-step p { margin: var(--space-1) 0; color: var(--secondary); font-size: var(--text-sm); line-height: 1.5; }
 .auto-attempt { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border); display: grid; gap: var(--space-1); }
 .auto-attempt > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
@@ -286,6 +286,12 @@
 .team-diff .is-removed { color: var(--danger); }
 .team-diff .is-place { color: var(--muted); }
 .memory-cards { display: grid; gap: var(--space-2); max-height: 34vh; overflow: auto; margin: var(--space-3) auto 0; width: calc(100% - 56px); flex-shrink: 0; }
+/* Closed it is one quiet line, so that the conversation keeps its room. */
+.memory-cards > .memory-line { display: flex; align-items: center; gap: var(--space-2); justify-self: start; max-width: 100%; min-height: 28px; padding: 2px var(--space-2); border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.memory-cards > .memory-line:hover { background: var(--raised); color: var(--text); }
+.memory-line > svg { flex: none; }
+.memory-line > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memory-cards.is-open .memory-line > svg:last-child { transform: rotate(180deg); }
 .memory-cards p, .memory-cards ul { margin: 0 0 var(--space-2); }
 .memory-cards ul { padding-left: var(--space-4); }
 .memory-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

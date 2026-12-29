@@ -19,6 +19,8 @@ const said: [string, string][] = [
   ['Edit: src/pages/exam.tsx', 'Edits exam.tsx'],
   ['WebSearch', 'Searches the web'],
   ['write index.html', 'Writes index.html'],
+  ['Bash: echo hi > note.txt', 'Writes note.txt'],
+  ['Bash: echo start && cat .git 2>/dev/null', 'Runs a command'],
   ['grep timetable', 'Searches the files'],
   ['src/grid.ts', 'Edits grid.ts'],
   ['src/grid.ts, src/clash.ts', 'Edits 2 files'],

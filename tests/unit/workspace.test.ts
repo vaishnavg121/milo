@@ -143,6 +143,9 @@ test('workspace traversal, alternate streams, absolute paths, reserved names and
     );
     for (const p of ['junction', 'junction/preserved.txt'])
       await assert.rejects(() => f.service.resolve(f.id, p), /Links and junctions/);
+    await assert.rejects(() => f.service.resolve(f.id, 'junction/new/file.txt', 'folders'), /Links and junctions/);
+    await assert.rejects(() => f.service.resolve(f.id, 'new/deep/file.txt', true));
+    assert.equal(await f.service.resolve(f.id, 'new/deep/file.txt', 'folders'), path.join(f.root, 'new', 'deep', 'file.txt'));
     assert.equal(await fs.readFile(path.join(outside, 'preserved.txt'), 'utf8'), 'untouched');
     await assert.rejects(() => f.service.resolve('00000000-0000-4000-8000-000000000000', ''));
   } finally {
