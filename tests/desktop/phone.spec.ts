@@ -4,7 +4,7 @@ import qrcode from 'qrcode-generator';
 import { createHash } from 'node:crypto';
 import { chromium, expect, test, _electron as electron, type Browser, type Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:http';
@@ -63,7 +63,7 @@ async function setup(prefix: string, extra: Record<string, string> = {}, openCod
   }, project);
   await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
   const web = await serve();
-  const browser = await chromium.launch({ args: ['--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'], ...(process.env.MILO_CHROMIUM ? { executablePath: process.env.MILO_CHROMIUM } : process.platform === 'win32' ? { channel: 'msedge' } : {}) });
+  const browser = await chromium.launch({ args: ['--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...(process.env.MILO_VOICE_SOUND ? [`--use-file-for-fake-audio-capture=${process.env.MILO_VOICE_SOUND}`] : [])], ...(process.env.MILO_CHROMIUM ? { executablePath: process.env.MILO_CHROMIUM } : process.platform === 'win32' ? { channel: 'msedge' } : {}) });
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: shots ? 2 : 1, hasTouch: true, isMobile: true });
   const phone = await context.newPage();
   const faults: string[] = [];
@@ -1123,6 +1123,32 @@ test('Speaking a message on the phone: the computer writes it down, and nothing 
   } finally {
     server.close();
     await context.close().catch(() => {});
+    await end(s);
+  }
+});
+
+test('Speaking a message on the phone: the real model on the computer writes it', async () => {
+  const model = process.env.MILO_VOICE_MODEL;
+  test.skip(!model || !process.env.MILO_VOICE_SOUND, 'Needs MILO_VOICE_MODEL and MILO_VOICE_SOUND, see voice.spec.ts.');
+  test.setTimeout(120_000);
+  const files = readdirSync(model!).map((name) => ({ name, bytes: statSync(path.join(model!, name)).size, sha256: '' }));
+  const s = await setup('milo-phone-real-voice-', { MILO_TEST_VOICE_MODEL: model!, MILO_TEST_VOICE: JSON.stringify({ source: { base: '', files } }) });
+  const { page, phone, web, faults } = s;
+  try {
+    await phone.addInitScript(() => localStorage.setItem('milo.agent', 'codex'));
+    await pairUp(page, phone, web.url, async () => {});
+    const box = phone.getByRole('textbox', { name: /^Message to/ });
+    const clicked = Date.now();
+    await phone.getByRole('button', { name: 'Speak your message' }).click();
+    await expect(box).toHaveValue(/\w+ \w+/, { timeout: 40_000 });
+    console.log(`first words after ${Date.now() - clicked} ms`);
+    await phone.waitForTimeout(Number(process.env.MILO_VOICE_SECONDS || 10) * 1000);
+    const stopped = Date.now();
+    await phone.getByRole('button', { name: 'Stop voice typing' }).click();
+    await expect(phone.getByRole('button', { name: 'Speak your message' })).toBeEnabled({ timeout: 30_000 });
+    console.log(`last words after ${Date.now() - stopped} ms\n${await box.inputValue()}`);
+    expect(faults).toEqual([]);
+  } finally {
     await end(s);
   }
 });
