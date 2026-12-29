@@ -267,8 +267,12 @@ export function CliRuntimePanel({
   }, [state?.turn]);
 
   const running = live && state ? state : null;
-  const last = running?.activity.at(-1);
-  const steps = running ? running.activity.map((a) => a.command || a.title).filter(Boolean) : [];
+  // What Milo adds itself about the turn is no step of the agent, except that it tries again.
+  const did = running ? running.activity.filter((a) => a.kind !== 'notice' || /retry/.test(a.id)) : [];
+  const last = did.at(-1);
+  const steps = did.map((a) => a.command || a.title).filter(Boolean);
+  // Agents say something, do the next step and go on: then the step is what happens now.
+  const writes = Boolean(running?.text) && !/^(running|pending|in_?progress|started)$/i.test(last?.status || '');
   useReportWork(
     control.chatId,
     running
@@ -276,9 +280,9 @@ export function CliRuntimePanel({
           runtime,
           who: running.models.find((m) => m.id === running.model)?.name || name,
           mode: running.mode,
-          state: running.turn === 'stopping' ? 'stopping' : running.approvals.length || running.questions.length ? 'asks' : running.text ? 'answering' : last ? 'working' : 'thinking',
-          doing: running.approvals.length ? 'Waits for your approval' : running.questions.length ? 'Waits for your answer' : running.text ? 'Writing its answer' : steps.at(-1) || 'Thinking',
-          before: (running.text ? steps : steps.slice(0, -1)).slice(-2).reverse(),
+          state: running.turn === 'stopping' ? 'stopping' : running.approvals.length || running.questions.length ? 'asks' : writes ? 'answering' : last ? 'working' : 'thinking',
+          doing: running.approvals.length ? 'Waits for your approval' : running.questions.length ? 'Waits for your answer' : writes ? 'Writing its answer' : steps.at(-1) || 'Thinking',
+          before: (writes ? steps : steps.slice(0, -1)).slice(-2).reverse(),
           files: [...new Set(running.activity.flatMap((a) => (a.kind === 'file' ? a.paths || [] : [])))],
           startedAt: running.clock.startedAt ? new Date(running.clock.startedAt).toISOString() : undefined,
           contextPercent: running.usage?.contextWindow && running.usage.contextTokens ? (running.usage.contextTokens / running.usage.contextWindow) * 100 : null,
