@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { inspectSkill, isCode, isDisguised, readSkill, skillId, SKILL_LIMITS, type DroppedSkill, type PlanSkill, type Skill, type SkillsView, type SkillText } from '../shared/skills';
 import type { Repository } from './database';
 import { borrowedName, checkFiles, knownMaker, type SkillFile } from './skillCheck';
+import { blocksOf, chosenBlocks, cutByRules, LONG, shortRequest, textOf, type Block } from './skillForm';
 import { needOf, type ReaderNote } from './skillReader';
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -18,7 +19,13 @@ export type SkillOffer = Skill & { /** Its sections, so it can be judged without
 /** Has a model read a skill. Null: no model that can be trusted with it is there. */
 export type ReadSkill = (skill: { name: string; files: SkillFile[] }, need: string) => Promise<{ note: ReaderNote; by: string } | null>;
 /** What an agent gets of a skill. */
-export type GivenSkill = { id: string; name: string; path: string; text: string; files: string[]; leftOut: boolean };
+export type GivenSkill = {
+  id: string; name: string; path: string; text: string; files: string[];
+  /** Files that this agent does not get, such as scripts. */
+  leftOut: string[];
+  /** The same guide with parts left out, for a small or free model. Only of a long one. */
+  short?: string;
+};
 
 const DIRECTORY = 'https://skills.sh';
 /** Its open list, made for tools and without a key. The security grade stands only on each skill's own page. */
@@ -34,6 +41,8 @@ const TRUSTED = 'skills.trusted';
 const QUICK = 'skills.quick';
 /** The files of each approved skill, as they were when the user said yes. */
 const HASHES = 'skills.hashes';
+/** Which parts of a long guide stay for a small model, by the hash of its text. */
+const SHORTER = 'skills.shorter';
 const USED = 'skills.used';
 const MAIN = 'SKILL.md';
 /** One search takes no longer than this in all: a plan never waits for a slow site. */
@@ -74,6 +83,8 @@ const CHANGED = 'changed while Milo read it';
 /** Only plain names inside the skill's own folder, also on Windows. */
 const safe = (file: string) =>
   file.length < 200 && !/[\\:*?"<>|\u0000-\u001f]/.test(file) && file.split('/').every((p) => p && p !== '.' && p !== '..' && !/[ .]$/.test(p) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(p) && !/^\.(git|env)/i.test(p));
+type Shorter = Record<string, { keep: number[]; by: string }>;
+const shortKey = (body: string) => createHash('sha256').update(body).digest('hex').slice(0, 32);
 const why = (e: Error) => (e.name === 'TimeoutError' || e.name === 'AbortError' ? 'it took too long' : e.message.split('\n')[0].slice(0, 160));
 /** Who made it counts most, then how many people use it, roughly: a list with a few more is not better. */
 const worth = (s: Pick<Skill, 'source' | 'installs' | 'stars'>) => (knownMaker(s.source) ? 100 : 0) + Math.floor(Math.log10(1 + Math.max(s.installs ?? 0, s.stars ?? 0)));
@@ -278,7 +289,37 @@ export class SkillService {
     if (!dir) return null;
     const read = readSkill(start(path.join(dir, MAIN), MOST.text));
     const cut = read.body.length > most;
-    return { id, name: read.name || id, path: '', text: cut ? `${read.body.slice(0, most)}\n[It goes on, and was cut here.]` : read.body, files: [], leftOut: filesOf(dir).some((f) => ![MAIN, 'milo.json'].includes(f.path)) };
+    const short = this.shorter(read.body);
+    return { id, name: read.name || id, path: '', text: cut ? `${read.body.slice(0, most)}\n[It goes on, and was cut here.]` : read.body, files: [], leftOut: filesOf(dir).map((f) => f.path).filter((f) => ![MAIN, 'milo.json'].includes(f)), ...(short ? { short: textOf(short.blocks, short.stays) } : {}) };
+  }
+  /**
+   * The shorter version of a long guide: only what a model chose to keep, or Milo's rules where none did. Null for a
+   * guide that is short already.
+   */
+  private shorter(body: string): { blocks: Block[]; stays: boolean[]; by: string | null } | null {
+    if (body.length <= LONG) return null;
+    const blocks = blocksOf(body);
+    const known = this.repo.setting<Shorter>(SHORTER, {})[shortKey(body)];
+    const stays = known && chosenBlocks(blocks, known.keep);
+    return stays ? { blocks, stays, by: known.by } : { blocks, stays: cutByRules(blocks), by: null };
+  }
+  /** What a model has to be asked, once for each text, so that this skill has a shorter version. Null: nothing. */
+  shorten(id: string, project: string | null, chatId: string | null): { request: (mark: string) => string; take: (keep: number[], by: string) => boolean } | null {
+    const dir = this.dir(id, project, chatId);
+    if (!dir) return null;
+    const read = readSkill(start(path.join(dir, MAIN), MOST.text));
+    const key = shortKey(read.body);
+    if (read.body.length <= LONG || this.repo.setting<Shorter>(SHORTER, {})[key]) return null;
+    const blocks = blocksOf(read.body);
+    return {
+      request: (mark) => shortRequest(read.name || id, blocks, mark),
+      take: (keep, by) => {
+        if (!chosenBlocks(blocks, keep)) return false;
+        const all = Object.entries(this.repo.setting<Shorter>(SHORTER, {})).slice(-199);
+        this.repo.saveSetting(SHORTER, { ...Object.fromEntries(all), [key]: { keep, by } } satisfies Shorter);
+        return true;
+      },
+    };
   }
   /** Only Milo's own copy: a skill in a folder of the user's is never deleted. */
   remove(id: string) {
@@ -297,7 +338,13 @@ export class SkillService {
     const dir = this.dir(id, project, chatId);
     if (!dir) throw Error('This skill is not there any more.');
     const text = start(path.join(dir, MAIN), MOST.text);
-    return { name: readSkill(text).name || id, text, files: filesOf(dir).filter((f) => f.path !== 'milo.json').map((f) => ({ ...f, code: isCode(f.path) })) };
+    const { name, body } = readSkill(text);
+    const short = this.shorter(body);
+    return {
+      name: name || id, text,
+      short: short && { parts: short.blocks.map((b, i) => ({ text: b.text, stays: short.stays[i] })), by: short.by, length: textOf(short.blocks, short.stays).length },
+      files: filesOf(dir).filter((f) => f.path !== 'milo.json').map((f) => ({ ...f, code: isCode(f.path) })),
+    };
   }
 
   // ---------- skills on the internet ----------
@@ -780,6 +827,7 @@ export class SkillService {
       await writeFile(file, await readFile(path.join(dir, f.path)));
     }
     const read = readSkill(await readFile(path.join(dir, MAIN), 'utf8'));
-    return { id: skill.id, name: read.name || skill.id, path: `.milo/skills/${skill.id}`, text: read.body, files: files.map((f) => f.path).filter((f) => f !== MAIN), leftOut: files.length < all.length };
+    const short = this.shorter(read.body);
+    return { id: skill.id, name: read.name || skill.id, path: `.milo/skills/${skill.id}`, text: read.body, files: files.map((f) => f.path).filter((f) => f !== MAIN), leftOut: all.filter((f) => !files.includes(f)).map((f) => f.path), ...(short ? { short: textOf(short.blocks, short.stays) } : {}) };
   }
 }

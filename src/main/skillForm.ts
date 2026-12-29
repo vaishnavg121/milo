@@ -16,10 +16,11 @@ export const SHORT = 5000;
 export function blocksOf(body: string): Block[] {
   const lines = body.match(/[^\n]*\n|[^\n]+$/g) || [];
   const blocks: Block[] = [];
-  let open: Block | null = null;
   let fence = '';
-  const start = (text: string, kind: Block['kind'], level = 0) => void blocks.push((open = { text, kind, level }));
+  const start = (text: string, kind: Block['kind'], level = 0) => void blocks.push({ text, kind, level });
   for (const line of lines) {
+    const open = blocks.at(-1);
+    const ended = open && /\n\s*\n$/.test(open.text);
     const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence) {
       open!.text += line;
@@ -38,8 +39,8 @@ export function blocksOf(body: string): Block[] {
     else if (!line.trim()) {
       if (open) open.text += line;
       else start(line, 'text');
-    } else if (open && (open as Block).kind === 'item' && (/^\s{2,}/.test(line) || !/\n\s*\n$/.test((open as Block).text))) open.text += line;
-    else if (open && (open as Block).kind === 'text' && !/\n\s*\n$/.test((open as Block).text)) open.text += line;
+    } else if (open && open.kind === 'item' && (/^\s{2,}/.test(line) || !ended)) open.text += line;
+    else if (open && open.kind === 'text' && !ended) open.text += line;
     else start(line, 'text');
   }
   return blocks;

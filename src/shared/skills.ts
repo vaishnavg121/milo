@@ -70,7 +70,13 @@ export type PlanSkill = Skill & {
   /** What the user saw is what gets used. */
   hash: string;
 };
-export type SkillText = { name: string; text: string; files: { path: string; size: number; code: boolean }[] };
+export type SkillText = {
+  name: string;
+  text: string;
+  files: { path: string; size: number; code: boolean }[];
+  /** A long guide in its parts, and which of them stay for a small or free model. Together they are the whole guide. */
+  short?: { parts: { text: string; stays: boolean }[]; /** The model that chose. Null: Milo's rules did. */ by: string | null; length: number } | null;
+};
 export type SkillsView = {
   folders: { path: string; count: number }[];
   skills: (Skill & { on: boolean })[];
