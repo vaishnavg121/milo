@@ -69,15 +69,14 @@ test('live task list updates in place, folds when done, settles on stop/failure,
       await page.screenshot({ path: path.join(shots, 'task-list-done-open-dark.png'), animations: 'disabled' });
     }
 
-    // 2. No-plan actions reply -> "Steps so far" with grouped reads + test command
+    // 2. No plan: one folded line with grouped reads and the test command, and no second list that says the same
     await box.fill('task actions');
     await box.press('Enter');
-    const actionList = page.locator('.message .task-list').nth(1);
-    await expect(actionList).toBeVisible({ timeout: 20_000 });
-    await expect(actionList.locator('.task-list-title')).toHaveText('Steps so far');
-    await actionList.locator('summary').click();
-    await expect(actionList).toContainText('Reads 2 files');
-    await expect(actionList).toContainText('Runs the tests');
+    const actions = page.locator('.message').filter({ hasText: 'Checked two files and ran the tests.' });
+    await expect(actions).toHaveCount(1, { timeout: 20_000 });
+    await expect(actions).toContainText('Reads 2 files');
+    await expect(actions).toContainText('Runs the tests');
+    await expect(actions.locator('.task-list')).toHaveCount(0);
 
     // 3. Stopped reply -> in_progress becomes stopped (never spinning, never completed)
     await box.fill('task stop');

@@ -30,7 +30,7 @@ export function ContextIndicator({
     <>
       <button
         type="button"
-        className="context-chip"
+        className="usage-chip cli-usage"
         aria-label="Context usage"
         title={`${label}. Last-response estimate; not historical usage or account quota.`}
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
@@ -50,7 +50,7 @@ export function ContextIndicator({
             />
           )}
         </svg>
-        {percent !== null && <span>Context {percentLabel}</span>}
+        {percent !== null && <span><span className="usage-name">Context </span>{percentLabel}</span>}
       </button>
       {anchor && (
         <ComposerPopover anchor={anchor} close={() => setAnchor(null)} title="Context usage">

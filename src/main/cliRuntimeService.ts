@@ -1978,7 +1978,7 @@ export class CliRuntimeService {
       id: randomUUID(),
       kind: command ? 'command' : /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(toolName) ? 'file' : 'tool',
       title: command ? `Run: ${command}` : `${toolName}${paths.length ? `: ${paths.join(', ')}` : ''}`,
-      detail: command ? `${toolName} in ${root}. Claude Code has no Windows sandbox: approve only commands you trust.` : String(input.description || ''),
+      detail: command ? 'Claude Code runs it without a sandbox: approve only commands you trust.' : String(input.description || ''),
       paths,
       choices: ['accept', 'decline'],
     }, command && !input.run_in_background && !input.dangerouslyDisableSandbox ? { text: command, shell: toolName === 'Bash' ? 'bash' : 'powershell', root } : undefined);

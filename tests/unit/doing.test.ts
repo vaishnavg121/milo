@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { plainly } from '../../src/shared/doing';
+import { plainly, shellInner } from '../../src/shared/doing';
 
 const said: [string, string][] = [
   [String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command 'Get-Content -Raw docs\timetable.txt'`, 'Reads timetable.txt'],
@@ -33,4 +33,18 @@ test('words that are already plain stay as they are', () => {
 test('the exact command stays available', () => {
   assert.equal(plainly('npm test').exact, 'npm test');
   assert.equal(plainly('Bash: npm test').exact, 'npm test');
+});
+
+test('a command is shown whole, only without the shell that every command runs in', () => {
+  const ps = '"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -Command ';
+  assert.equal(shellInner(`${ps}'Get-Content lamps.html'`), 'Get-Content lamps.html');
+  // The program quotes as a POSIX shell would: 'a'"'"'b' is a'b.
+  assert.equal(shellInner(`${ps}'$p = '"'"'lamps.html'"'"'; rm $p'`), "$p = 'lamps.html'; rm $p");
+  assert.equal(shellInner('bash -lc "echo \\"hi\\" && ls"'), 'echo "hi" && ls');
+  // Anything that is not surely only a shell and its command stays as it is.
+  for (const line of ['rm notes.txt', 'python -m unittest', `${ps}'open`, 'powershell -ExecutionPolicy Bypass -Command ls', 'bash script.sh now']) assert.equal(shellInner(line), line);
+});
+
+test('a file that is built first and written at the end is said by its name', () => {
+  assert.equal(plainly("$ @'\n<h1>Lamps</h1>\n'@ | Set-Content lamps.html").words, 'Writes lamps.html');
 });

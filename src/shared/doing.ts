@@ -1,9 +1,38 @@
 /** What an agent does, in plain words. `exact` is the command or tool line behind them, when it says more. */
 export type Doing = { words: string; exact?: string };
 
+/** The words of a command line as a POSIX shell reads them; null when a quote stays open. */
+function shellWords(line: string): string[] | null {
+  const words: string[] = [];
+  let word = '', quote = '', any = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote) quote = '';
+      else if (quote === '"' && ch === '\\' && /["\\$`]/.test(line[i + 1] || '')) word += line[++i];
+      else word += ch;
+    } else if (ch === '"' || ch === "'") (quote = ch), (any = true);
+    else if (ch === '\\' && i + 1 < line.length) word += line[++i];
+    else if (/\s/.test(ch)) {
+      if (word || any) words.push(word);
+      (word = ''), (any = false);
+    } else word += ch;
+  }
+  if (quote) return null;
+  if (word || any) words.push(word);
+  return words;
+}
+/** All that runs inside the shell a program starts for each command, word for word; the line as it is when that is not sure. */
+export function shellInner(line: string) {
+  const words = shellWords(line);
+  if (!words || words.length < 3 || !/(?:^|[\\/])(?:pwsh|powershell|bash|sh|zsh|cmd)(?:\.exe)?$/i.test(words[0])) return line;
+  const flags = words.slice(1, -1);
+  if (!/^(?:-Command|-l?c|\/c)$/i.test(flags.at(-1)!) || flags.slice(0, -1).some((f) => !/^-(?:NoProfile|NoLogo|NonInteractive)$/i.test(f))) return line;
+  return words.at(-1)!;
+}
 /** Agents wrap what they run in a shell; the user wants to know what runs inside it. */
 function unwrap(line: string) {
-  let c = line.trim();
+  let c = shellInner(line.trim()).trim();
   for (let i = 0; i < 3; i++) {
     const m =
       /^["']?(?:[^"'\s]*[\\/])?(?:pwsh|powershell)(?:\.exe)?["']?\s+(?:-(?:NoProfile|NoLogo|NonInteractive|ExecutionPolicy\s+\S+)\s+)*-(?:Command|c)\s+(.+)$/is.exec(c) ||
@@ -38,6 +67,8 @@ function fileIn(rest: string) {
 const of = (word: string, file: string, without: string) => (file ? `${word} ${file}` : without);
 
 const COMMANDS: [RegExp, (rest: string, all: string) => string][] = [
+  // Built first and written at the end of the line.
+  [/^.*[|;]\s*(?:Set-Content|Add-Content|Out-File)\b/is, (rest) => of('Writes', fileIn(rest), 'Writes a file')],
   [/^(?:npm|pnpm|yarn|bun)(?:\.cmd)?\s+(?:run\s+)?(?:test|t)\b|^(?:npx\s+)?(?:playwright\s+test|vitest|jest|mocha|pytest|cypress)\b|^node\s+(?:\S+\s+)*--test\b|^(?:python3?|py)\s+-m\s+(?:pytest|unittest)\b|^(?:cargo|go|dotnet|mvn|gradle|\.\/gradlew)\s+test\b/i, () => 'Runs the tests'],
   [/^(?:npm|pnpm|yarn|bun)(?:\.cmd)?\s+(?:run\s+)?build\b|^(?:npx\s+)?(?:vite|next|electron-vite|webpack|rollup|esbuild)\s+build\b|^(?:cargo|go|dotnet|gradle|mvn)\s+(?:build|compile|package)\b/i, () => 'Builds the project'],
   [/^(?:npm|pnpm|yarn|bun)(?:\.cmd)?\s+(?:run\s+)?(?:lint|typecheck|check|format)\b|^(?:npx\s+)?(?:tsc|eslint|prettier|ruff|mypy|biome)\b|^node\s+--check\b/i, () => 'Checks the code for mistakes'],

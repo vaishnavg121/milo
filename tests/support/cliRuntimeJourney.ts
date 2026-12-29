@@ -82,8 +82,8 @@ export async function cliRuntimeJourney(
   await draft.fill('Please edit calc.py to add an add function.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   const approval = page.getByRole('region', { name: 'Codex approval request' });
-  await expect(approval.getByText('Edit files')).toBeVisible({ timeout: 20000 });
-  await expect(approval.getByText(path.join(project, 'calc.py'))).toBeVisible();
+  await expect(approval.getByText('Change this file?')).toBeVisible({ timeout: 20000 });
+  await expect(approval.getByText('calc.py', { exact: true })).toBeVisible();
   await shot(page, 'codex-approval.png');
   await approval.getByRole('button', { name: 'Approve once', exact: true }).click();
   await expect(page.getByText('Done with the request.')).toBeVisible({ timeout: 20000 });
@@ -99,7 +99,7 @@ export async function cliRuntimeJourney(
   // A denied command does not run.
   await draft.fill('Now run tests please.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(approval.getByText('Run: python -m unittest')).toBeVisible({ timeout: 20000 });
+  await expect(approval.getByText('python -m unittest')).toBeVisible({ timeout: 20000 });
   await approval.getByRole('button', { name: 'Deny', exact: true }).click();
   await expect.poll(log, { timeout: 20000 }).toContain('command-decision:decline');
 

@@ -166,7 +166,9 @@ export function deriveTaskList(
   const planEvent = [...activity].reverse().find((s) => s.kind === 'plan' && s.steps && s.steps.length >= 2) || null;
   const latestEnded = activity.reduce<number | null>((max, s) => (typeof s.endedAt === 'number' && (max === null || s.endedAt > max) ? s.endedAt : max), null);
   const earliestStarted = activity.reduce<number | null>((min, s) => (typeof s.startedAt === 'number' && (min === null || s.startedAt < min) ? s.startedAt : min), null);
-  const startedAt = options.startedAt ?? planEvent?.startedAt ?? earliestStarted ?? null;
+  // A finished answer may carry the time of its end; its first step was before that.
+  const starts = [options.startedAt ?? planEvent?.startedAt, earliestStarted].filter((t): t is number => typeof t === 'number');
+  const startedAt = starts.length ? Math.min(...starts) : null;
   const endedAt = live ? null : options.endedAt ?? planEvent?.endedAt ?? latestEnded ?? null;
   const now = options.now ?? Date.now();
   const elapsedMs = live

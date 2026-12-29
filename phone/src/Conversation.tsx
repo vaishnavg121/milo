@@ -5,11 +5,12 @@ import { normalizeToolEvent } from '../../src/shared/agentEvents';
 import type { Message } from '../../src/shared/contracts';
 import type { PhoneAgent, PhoneChat } from '../../src/shared/phone';
 import { pluginRuntimeLabel } from '../../src/shared/plugins';
-import type { CliActivity, CliApproval } from '../../src/shared/runtimes';
+import type { CliActivity } from '../../src/shared/runtimes';
 import { ChatScope } from '../../src/renderer/src/chatScope';
 import { AgentEventView } from '../../src/renderer/src/components/AgentEventView';
 import { AgentLogo } from '../../src/renderer/src/components/AgentLogo';
 import { AgentSteps } from '../../src/renderer/src/components/AgentSteps';
+import { ApprovalCard } from '../../src/renderer/src/components/ApprovalCard';
 import { AttachmentTray, attachmentsChanged } from '../../src/renderer/src/components/AttachmentTray';
 import { AutoPanel, useAuto } from '../../src/renderer/src/components/AutoPanel';
 import { AutoTextarea } from '../../src/renderer/src/components/AutoTextarea';
@@ -261,7 +262,7 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
           <QuestionCard key={q.id} question={q} agent={agent.name} onAnswer={async (answers) => void (await ask('phone.answer', { chatId: id, questionId: q.id, answers }))} />
         ))}
         {agent.approvals.map((a) => (
-          <Approval key={a.id} approval={a} agent={agent.name} busy={busy || away} decide={(decision) => void act(async () => {
+          <ApprovalCard key={a.id} approval={a} agent={agent.name} chatId={id} busy={busy || away} decide={(decision) => void act(async () => {
             if (decision !== 'decline') await confirmOwner(a.title);
             await ask('phone.approve', { chatId: id, approvalId: a.id, decision });
           })} />
@@ -330,22 +331,5 @@ function Live({ agent }: { agent: PhoneAgent }) {
         )}
       </div>
     </article>
-  );
-}
-
-/** What the agent wants to do, word for word. An answer counts only for this one request. */
-function Approval({ approval: a, agent, busy, decide }: { approval: CliApproval; agent: string; busy: boolean; decide: (decision: 'accept' | 'acceptForSession' | 'decline') => void }) {
-  return (
-    <section className="permission-content cli-approval" aria-label={`${agent} approval request`}>
-      <h3>{a.title}</h3>
-      {a.detail && <p>{a.detail}</p>}
-      {a.why && <p className="approval-why">{a.why}</p>}
-      {a.paths.length > 0 && <pre>{a.paths.join('\n')}</pre>}
-      <div className="settings-actions">
-        {a.choices.includes('accept') && <Button variant="primary" disabled={busy} onClick={() => decide('accept')}>Approve once</Button>}
-        {a.choices.includes('acceptForSession') && <Button disabled={busy} onClick={() => decide('acceptForSession')}>Approve for this session</Button>}
-        <Button disabled={busy} onClick={() => decide('decline')}>Deny</Button>
-      </div>
-    </section>
   );
 }

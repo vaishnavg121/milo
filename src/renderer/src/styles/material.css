@@ -1854,10 +1854,8 @@
     order: -1;
   }
   .has-history-frame .composer-bottom .button,
-  .composer-bottom .model-chip,
-  .composer-bottom .context-chip {
+  .composer-bottom .model-chip {
     border: 0;
-    padding-inline: 5px 10px;
     min-height: 36px;
     border-radius: 12px;
     background: var(--highest);

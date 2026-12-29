@@ -202,6 +202,16 @@
     background: var(--highest);
     color: var(--text);
   }
+  /* With little room the model's name comes first: the ring and its number stay. */
+  @container message-box (max-width: 860px) {
+    .cli-usage .usage-name {
+      display: none;
+    }
+    /* One button more while an agent works: everything stays in its one row. */
+    .composer-bottom:has(.composer-next) :is(.plan-usage .usage-name, .free-chip) {
+      display: none;
+    }
+  }
   .usage-chip .context-ring {
     flex: none;
     width: 17px;

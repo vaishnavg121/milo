@@ -33,7 +33,8 @@ export function AgentSteps<T extends Step & { id: string }>({
   const rest = steps.filter((s) => !(s.kind === 'plan' && (reply === undefined ? taskList?.planEventId === s.id : (s.steps?.length ?? 0) > 1)) && !isMetaTaskTool(s));
   return (
     <>
-      {taskList && <LiveTaskList view={taskList} />}
+      {/* A finished list of plain steps says the same as the folded steps below it. An agent's own plan stays. */}
+      {taskList && (taskList.live || taskList.source === 'plan' || taskList.done < taskList.total) && <LiveTaskList view={taskList} />}
       {groupSteps(rest).map((group, i, all) => {
         if (!group.folded) return group.steps.map((step) => <Fragment key={step.id}>{render(step)}</Fragment>);
         // What it does now, or in few words what it did.

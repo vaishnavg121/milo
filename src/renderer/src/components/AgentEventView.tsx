@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Circle, CircleAlert, CircleDot, Copy, Info, ListChecks, Maximize2, Minus, X } from 'lucide-react';
 import type { AgentEvent, PlanStep, PlanStepStatus } from '../../../shared/agentEvents';
 import { formatElapsed, type TaskListView } from '../../../shared/agentSteps';
+import { shellInner } from '../../../shared/doing';
 import { request } from '../state';
 import { useAgent } from '../agentState';
 import { relativeTo, useChatScope, useConversationRoot } from '../chatScope';
@@ -261,7 +262,7 @@ export function AgentEventView({ event }: { event: AgentEvent }) {
       <summary>
         <span className="event-title">
           {event.kind === 'command' && <code className="event-prompt">$</code>}
-          {event.kind === 'reasoning' ? 'Reasoning summary' : event.kind === 'file-change' && event.paths?.length ? event.paths.map(relative).join(', ') : event.command || event.title}
+          {event.kind === 'reasoning' ? 'Reasoning summary' : event.kind === 'file-change' && event.paths?.length ? event.paths.map(relative).join(', ') : (event.command && shellInner(event.command)) || event.title}
         </span>
         <span className="event-badges">
           {exit !== null && (
@@ -269,7 +270,7 @@ export function AgentEventView({ event }: { event: AgentEvent }) {
               exit {exit}
             </small>
           )}
-          {event.status && <small>{event.status}</small>}
+          {event.status && <small>{/^in.?progress$/i.test(event.status) ? 'running' : event.status}</small>}
         </span>
       </summary>
       {event.paths?.length && event.kind !== 'file-change' ? <p className="event-paths">{event.paths.map(relative).join(' · ')}</p> : null}

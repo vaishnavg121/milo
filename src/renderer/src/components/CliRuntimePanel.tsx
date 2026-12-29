@@ -8,6 +8,7 @@ import type { CodingRuntime } from '../../../shared/antigravity';
 import type { Message } from '../../../shared/contracts';
 import { useAgent } from '../agentState';
 import { request, useMilo } from '../state';
+import { ApprovalCard } from './ApprovalCard';
 import { approvalLevelText } from '../../../shared/approvalLevels';
 import { MentionsInComposer } from './Mentions';
 import { AutoTextarea } from './AutoTextarea';
@@ -427,27 +428,7 @@ export function CliRuntimePanel({
           />
         ))}
         {state?.approvals.map((a) => (
-          <section key={a.id} className="permission-content cli-approval" aria-label={`${name} approval request`}>
-            <h3>{a.title}</h3>
-            {a.detail && <p>{a.detail}</p>}
-            {a.why && <p className="approval-why">{a.why}</p>}
-            {Boolean(a.paths.length) && <pre>{a.paths.join('\n')}</pre>}
-            <div className="settings-actions">
-              {a.choices.includes('accept') && (
-                <Button variant="primary" disabled={busy} onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'accept' }))}>
-                  Approve once
-                </Button>
-              )}
-              {a.choices.includes('acceptForSession') && (
-                <Button disabled={busy} onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'acceptForSession' }))}>
-                  Approve for this session
-                </Button>
-              )}
-              <Button disabled={busy} onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'decline' }))}>
-                Deny
-              </Button>
-            </div>
-          </section>
+          <ApprovalCard key={a.id} approval={a} agent={name} chatId={control.chatId} busy={busy} decide={(decision) => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision }))} />
         ))}
         <LimitNotice chatId={control.chatId} work={(interfaceMode || state?.mode) === 'work'} live={live} beat={`${state?.turn}/${state?.issue?.message || ''}`} pick={() => pickFree(control.chatId)}
           said={state?.issue && !archivedMessages.at(-1)?.content.includes(state.issue.message) ? state.issue.message : undefined} />
