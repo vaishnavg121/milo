@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import type { Repository } from './database';
 import type { WorkspaceService } from './workspace';
 import { isGoOn } from '../shared/workLimits';
+import type { Reach } from '../shared/workModels';
 import type { CodingRuntime } from '../shared/antigravity';
 import {
   HANDOFF_LAYERS,
@@ -944,8 +945,8 @@ export class HandoffService {
    * conversation in the folder, or notes that changed since). `queued` is a package that goes with the
    * same message; what it already says is not repeated. Null when there is nothing to say.
    */
-  async remind(chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null): Promise<{ text: string | null; files: string[]; delivered: () => void } | null> {
-    const known = this.deps.projectNotes?.(chatId, workspaceId) ?? null;
+  async remind(chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, /** What may go to this service. */ reach: Reach = 'all'): Promise<{ text: string | null; files: string[]; delivered: () => void } | null> {
+    const known = reach === 'none' ? null : this.deps.projectNotes?.(chatId, workspaceId) ?? null;
     const notes = (known || []).map((n) => redactSecrets(n, this.deps.redact).text);
     const compactedKey = `chat.compacted/${chatId}/${runtime}`;
     const notesKey = `chat.notesSent/${chatId}/${runtime}`;
@@ -963,7 +964,7 @@ export class HandoffService {
       const body = notes.length ? notes.map((n) => `- ${n}`).join('\n') : '- (The user removed the notes; the earlier ones no longer apply.)';
       return { text: `[Milo context: the user’s notes for this project. They are binding in every conversation here, and this list replaces any earlier one.]\n${body}`, files: [], delivered };
     }
-    const { checkpoint, record, files } = await this.capture(chatId, workspaceId, runtime, 'maximum', ['objective', 'checkpoint', 'project'], REMINDER_BUDGET, {}, { reminder: true });
+    const { checkpoint, record, files } = await this.capture(chatId, workspaceId, runtime, 'maximum', reach === 'none' ? ['objective', 'checkpoint'] : ['objective', 'checkpoint', 'project'], REMINDER_BUDGET, {}, { reminder: true });
     if (record) {
       await this.deps.archive!.write(record.file, record.text);
       files.push(record.file);

@@ -121,6 +121,15 @@ export class ContextArchive {
     return left;
   }
 
+  /** The same for one conversation, before a service gets it that must not see these notes. An agent that may see them gets new files. */
+  async drop(chatId: string, names: string[], repo: Pick<Repository, 'setting' | 'saveSetting'>) {
+    const gone = names.map((n) => this.file(chatId, n));
+    const key = `chat.readableFiles/${chatId}`;
+    const files = repo.setting<string[]>(key, []);
+    if (files.some((f) => gone.includes(f))) repo.saveSetting(key, files.filter((f) => !gone.includes(f)));
+    for (const file of gone) await rm(file, { force: true, maxRetries: 3, retryDelay: 100 }).catch(() => truncate(file));
+  }
+
   async remove(chatId: string) {
     await rm(this.folder(chatId), { recursive: true, force: true });
   }

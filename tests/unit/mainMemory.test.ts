@@ -48,7 +48,7 @@ test('main notebook: agents send up what helps everywhere, and every project get
   const b = chat('/work/shop');
   assert.match(await told(b, 'Start the server'), /\[Milo main notebook: [^\n]+\]\n- Port 3000 is taken/);
   assert.doesNotMatch(await told(b, 'Which port does this computer use?'), /Port 3000/, 'told once');
-  assert.match(await told(chat(null), 'Hello'), /Port 3000 is taken/);
+  assert.match(await told(chat(null), 'Begin'), /Port 3000 is taken/);
   // Also from a conversation without a project, and taken back.
   const c = chat(null);
   memory.learn(c, 'Codex', report({ everywhere: ['Docker is not installed on this computer'] }));
@@ -115,7 +115,7 @@ test('tidied out, never thrown away: outdated, replaced and unused lines can be 
 test('projects at a glance: without a project, or when the user asks about their projects', async () => {
   const { memory, chat, told } = make();
   memory.learn(chat('/work/planner'), 'Codex', report({ facts: [{ name: 'What it does', value: 'Plans the term' }], state: 'Printing is left' }));
-  assert.match(await told(chat(null), 'Hi'), /the user’s projects[^\n]+\n- planner: Plans the term\. Now: “A chat”: Printing is left/);
+  assert.match(await told(chat(null), 'Begin'), /the user’s projects[^\n]+\n- planner: Plans the term\. Now: “A chat”: Printing is left/);
   assert.doesNotMatch(await told(chat('/work/shop'), 'Fix the button'), /user’s projects, for/);
   assert.match(await told(chat('/work/shop'), 'Which of my projects are unfinished?'), /- planner: Plans the term/);
 });

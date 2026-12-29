@@ -192,6 +192,10 @@ nothing, and misses things that are said in other words.
   it, at most 4,000 characters, later up to three more lines. Agents that can open files also get a file with everything.
 - **Other projects:** up to three lines come along when they clearly fit or the project is named. Each project can keep to itself.
 - **Main notebook** (`mainMemory.ts`): 60 lines above all projects, for what helps everywhere.
+- **Which service gets what** (a.45): `AgentService.learns` knows the free services that may learn. `Reach` (`workModels.ts`) is `all`, `own` (only this
+  project's lines, once) or `none`; `reachOf` in `index.ts` decides, and `ContextArchive.drop` takes the files with notes away first. A conversation that
+  holds more (`holdsNotes`) refuses such a model. A greeting (`isGreeting`) takes nothing along. OpenCode keeps the notes in the user's message, so
+  `withoutContext` cuts them for display, and `Repository.ownWords` cleaned what was stored before.
 - **Tidying** moves outdated, replaced or unused lines out of use (`memory_past`). They stay searchable and can be brought back.
 - **Notebook** (`notebook.ts`): a short note for each answer and a full-text index of all conversations, made from Milo's records without an agent.
   It feeds the Notebook handoff and adds fitting older passages to messages.

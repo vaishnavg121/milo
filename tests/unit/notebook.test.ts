@@ -111,7 +111,7 @@ test('a new conversation finds what others in the project said, unless one is ke
     assert.match(note.text, /week starts on Sunday/);
     x.notebook.change(old, { action: 'edit', id: note.id, text: 'The week starts on Monday after all.' });
     x.notebook.change(old, { action: 'pin', id: note.id, pinned: true });
-    const second = await say(x, x.chat([], 'claude-code'), 'Hello.');
+    const second = await say(x, x.chat([], 'claude-code'), 'Begin.');
     assert.match(second, /#41, [\d-]+\) The week starts on Monday after all\./);
     x.notebook.keep(old, true);
     const third = await say(x, x.chat([], 'claude-code'), ask);

@@ -161,7 +161,8 @@ export const HANDOFF_MARKER = '\n\n---\n\nThe user’s message:\n';
 export const withContext = (context: string, message: string) => `${context}${HANDOFF_MARKER}${message}`;
 /** For display: the user's own words, without a delivered context block. */
 export function withoutContext(text: string): { message: string; hadContext: boolean } {
-  const i = text.startsWith('[Milo context') ? text.indexOf(HANDOFF_MARKER) : -1;
+  // What stands before it always begins differently, and an earlier message quoted there can hold the marker too.
+  const i = /^\[(?:From )?Milo\b/.test(text) ? text.lastIndexOf(HANDOFF_MARKER) : -1;
   return i < 0 ? { message: text, hadContext: false } : { message: text.slice(i + HANDOFF_MARKER.length), hadContext: true };
 }
 
