@@ -6,7 +6,9 @@ import { ABOUT, Agents, Calendar, PlanUsage } from '../../src/renderer/src/compo
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
 import { request, useMilo } from '../../src/renderer/src/state';
 import { useWatch } from './bridge';
+import { HOME_SCREEN, recentProjects, type HomeScreenKind } from './homeScreen';
 import type { Page } from './pages';
+import { addWidget, usePlaced } from './homeScreenApp';
 
 const key = 'milo.phone.widgets';
 function saved(): HomeWidget[] {
@@ -34,10 +36,7 @@ function Recent({ go }: { go: (page: Page) => void }) {
     return () => { live = false; };
   }, []);
   if (!choices) return <p className="home-quiet">{error || 'Looking for projects…'}</p>;
-  const last = new Map(data.projects.map((p) => [p.id, p.updatedAt]));
-  for (const c of data.chats) if (c.projectId && c.messageCount && c.updatedAt > (last.get(c.projectId) || '')) last.set(c.projectId, c.updatedAt);
-  const projects = [...choices.projects].sort((a, b) => (last.get(b.id) || '').localeCompare(last.get(a.id) || ''));
-  const recent = [...projects, ...choices.folders].slice(0, 4);
+  const recent = recentProjects(choices, data);
   return recent.length ? (
     <ul className="home-rows">
       {recent.map((p) => (
@@ -49,6 +48,23 @@ function Recent({ go }: { go: (page: Page) => void }) {
       ))}
     </ul>
   ) : <p className="home-quiet">Open a project folder on your computer to see it here.</p>;
+}
+
+const ON_ANDROID: Record<HomeScreenKind, string> = { milo: 'Milo, with New chat', agents: ABOUT.agents.name, usage: ABOUT.usage.name, projects: ABOUT.projects.name, github: ABOUT.github.name };
+/** The same ones for Android's own home screen. */
+function OnHomeScreen() {
+  const { attempt } = useMilo();
+  const placed = usePlaced();
+  if (!placed) return null;
+  return (
+    <section className="phone-android" aria-label="On your phone’s home screen">
+      <h3>On your phone’s home screen</h3>
+      <p className="home-quiet">{placed.canAdd ? 'They show no titles or words of your conversations. Hold one there to move it or change its size.' : 'Hold an empty place on your home screen, choose Widgets, and look for Milo.'}</p>
+      {placed.canAdd && HOME_SCREEN.map((kind) => (
+        <Button key={kind} onClick={() => void attempt(() => addWidget(kind))}>{kind === 'milo' ? <LayoutGrid size={17} aria-hidden="true" /> : ABOUT[kind].icon} Add {ON_ANDROID[kind]}</Button>
+      ))}
+    </section>
+  );
 }
 
 export function Widgets({ go, open, connected }: { go: (page: Page) => void; open: (id: string) => void; connected: boolean }) {
@@ -89,6 +105,7 @@ export function Widgets({ go, open, connected }: { go: (page: Page) => void; ope
               );
             })}
             {add.map((kind) => <Button key={kind} onClick={() => change([...items, { kind, wide: false }])}>{ABOUT[kind].icon} Add {ABOUT[kind].name}</Button>)}
+            <OnHomeScreen />
             <Button variant="primary" onClick={() => setEditing(false)}>Done</Button>
           </div>
         </Dialog>

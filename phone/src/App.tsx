@@ -9,13 +9,14 @@ import { Connect, Scan } from './Connect';
 import { Conversation } from './Conversation';
 import { FilePage, Files } from './Files';
 import { barsFor, leaveApp, onPhoneEvents } from './native';
-import { usePages } from './pages';
+import { usePages, type Page } from './pages';
 import { Projects } from './Projects';
 import { Settings } from './Settings';
 import { Skills } from './Skills';
 import { Sidebar } from './Sidebar';
 import { Home, Start, useUnsent } from './Start';
 import { look } from './update';
+import { forgetWidgets, useHomeScreen } from './homeScreenApp';
 
 export function App() {
   const { host, adding, link } = usePlace();
@@ -29,15 +30,20 @@ export function App() {
   const at = page.page;
   const ready = link.at === 'ready';
   const start = useUnsent('milo.start', false, Boolean(host), ready && at === 'start');
-  const latest = useRef({ back, first, go, menu, connecting });
-  latest.current = { back, first, go, menu, connecting };
+  const latest = useRef({ back, first, go, menu, connecting, setMenu });
+  latest.current = { back, first, go, menu, connecting, setMenu };
+  useHomeScreen();
   useEffect(watchGroups, []);
   useEffect(() => {
     const file = (e: Event) => latest.current.go({ page: 'file', file: (e as CustomEvent<PhoneFile>).detail });
     // The name above a block of code in an answer.
     const named = (e: Event) => void attempt(async () => void (await request('link.open', { url: (e as CustomEvent<{ path: string }>).detail.path })));
     window.addEventListener('milo:phone-file', file);
+    // A tap on a widget of the home screen.
+    const place = (e: Event) => (latest.current.setMenu(false), latest.current.go((e as CustomEvent<Page>).detail));
     window.addEventListener('milo:open-file', named);
+    window.addEventListener('milo:open-place', place);
+    window.addEventListener('milo:forget', forgetWidgets);
     void look();
     onPhoneEvents({
       front: () => {
@@ -60,6 +66,8 @@ export function App() {
     return () => {
       window.removeEventListener('milo:phone-file', file);
       window.removeEventListener('milo:open-file', named);
+      window.removeEventListener('milo:open-place', place);
+      window.removeEventListener('milo:forget', forgetWidgets);
     };
   }, []);
   useEffect(() => setMenu(false), [page]);

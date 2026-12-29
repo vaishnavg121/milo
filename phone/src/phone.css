@@ -1197,3 +1197,14 @@ html,
 .phone-skills .skill-kinds { flex-wrap: nowrap; overflow-x: auto; margin: 0 -18px; padding: 0 18px; scrollbar-width: none; }
 .phone-skills .skill-kinds button { flex: none; min-height: 40px; }
 .phone-skills .skills-search { min-height: 44px; font-size: 16px; }
+
+.phone-android {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.phone-android h3 {
+  margin: 0;
+  font-size: 14px;
+}
