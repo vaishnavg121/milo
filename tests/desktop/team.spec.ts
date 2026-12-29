@@ -121,14 +121,14 @@ test('several agents at once in a conversation: called with @ in the message box
     expect(await app.evaluate(() => (globalThis as any).askedFor.includes('opencode'))).toBe(false);
     await page.keyboard.type(' @op');
     await page.keyboard.press('Tab');
-    const free = page.getByRole('dialog', { name: 'Model of OpenCode' });
-    await expect(free.getByRole('status')).toContainText('Trying its free models');
+    const free = page.getByRole('dialog', { name: 'Model of Free models' });
+    await expect(free.getByRole('status')).toContainText('Trying the free models');
     await app.evaluate(() => (globalThis as any).answerOpenCode());
     await free.getByRole('button', { name: 'Second account' }).click();
-    await expect(chips.getByRole('button', { name: /^OpenCode:/ })).toContainText('Second account · Free Model');
+    await expect(chips.getByRole('button', { name: /^Free models:/ })).toContainText('Second account · Free Model');
     await shot('mention-accounts');
     await page.keyboard.press('Escape');
-    await chips.getByRole('button', { name: 'Leave OpenCode out' }).click();
+    await chips.getByRole('button', { name: 'Leave Free models out' }).click();
     await expect(box).toHaveValue('@Codex TEAMPART week. @claude TEAMPART marks. ');
     await shot('mention-ready');
     // The choice outlives a look at another page.

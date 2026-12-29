@@ -146,7 +146,7 @@ test('accounts: one status everywhere, sign-out confirmed and verified, change a
     await openPicker(page.locator('.conversation-agent .model-chip').first());
     await toProviders(picker);
     await picker.getByRole('button', { name: 'Codex', exact: true }).click();
-    await expect(picker).toContainText('Codex is not signed in.');
+    await expect(picker).toContainText('is not signed in.');
     await expect(picker.getByRole('button', { name: 'Connect Codex', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
 

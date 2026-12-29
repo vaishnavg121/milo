@@ -51,7 +51,7 @@ export async function agentConnectionJourney(
   }).toPass({ timeout: 5000 });
   await expect(picker).toBeInViewport({ ratio: 1 });
 
-  await picker.getByRole('group', { name: 'Free', exact: true }).getByRole('button', { name: 'NVIDIA', exact: true }).click();
+  await picker.getByRole('group', { name: 'Free models', exact: true }).getByRole('button', { name: 'NVIDIA', exact: true }).click();
   await picker.locator(`[role=option][data-model="${model.id}"]`).click();
   await mkdir(evidence, { recursive: true });
   await page.screenshot({ path: `${evidence}/model-selector.png`, animations: 'disabled' });
@@ -94,7 +94,7 @@ export async function agentConnectionJourney(
   await disconnect(page);
   await connected.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
   // The open picker starts OpenCode again by itself.
-  await expect(page.getByRole('dialog', { name: 'Choose model', exact: true }).getByRole('group', { name: 'Free', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Choose model', exact: true }).getByRole('group', { name: 'Free models', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await connected.getByRole('button', { name: 'Resume saved session', exact: true }).click();
   try {

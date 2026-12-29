@@ -20,7 +20,7 @@ import { SkillControl } from './Skills';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { suggestPlugins } from '../../../shared/pluginCatalog';
 import type { RuntimeControl } from './SessionToolbar';
-import { ModelChip, ModelSteps } from './ModelSteps';
+import { FreeButton, ModelChip, ModelSteps } from './ModelSteps';
 import { ContextChip, PlanChip } from './ModelFacts';
 import { QuestionCard } from './QuestionCard';
 import { AgentEventView } from './AgentEventView';
@@ -92,6 +92,7 @@ function CliPicker({ state, control, onConfigure, onConnected, disabled }: { sta
   const name = runtimeLabel[runtime];
   const [open, setOpen] = useState<'steps' | 'free' | null>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const freeButton = useRef<HTMLButtonElement>(null);
   // After a limit the free services are shown, and the user chooses.
   useEffect(() => {
     const show = (e: Event) => (e as CustomEvent<{ chatId: string }>).detail?.chatId === control.chatId && setOpen('free');
@@ -115,17 +116,18 @@ function CliPicker({ state, control, onConfigure, onConnected, disabled }: { sta
         className="model-chip"
         aria-label={`Choose ${name} model`}
         aria-haspopup="dialog"
-        aria-expanded={Boolean(open)}
+        aria-expanded={open === 'steps'}
         title={cliChipLabel(name, state)}
         disabled={disabled}
         data-unavailable={state?.modelUnavailable || undefined}
-        onClick={() => setOpen((now) => (now ? null : 'steps'))}
+        onClick={() => setOpen((now) => (now === 'steps' ? null : 'steps'))}
       >
         <ModelChip runtime={runtime} model={used} effort={effort} />
       </button>
+      {!control.unavailable?.opencode && <FreeButton disabled={disabled} open={open === 'free'} at={freeButton} onClick={() => setOpen((now) => (now === 'free' ? null : 'free'))} />}
       {open && button.current && (
         <ModelSteps
-          anchor={button.current} close={() => setOpen(null)} chatId={control.chatId} control={control} runtime={runtime} live={state ? isLive(state.turn) : false} freeFirst={open === 'free'}
+          anchor={(open === 'free' && freeButton.current?.offsetWidth && freeButton.current) || button.current} close={() => setOpen(null)} chatId={control.chatId} control={control} runtime={runtime} live={state ? isLive(state.turn) : false} freeFirst={open === 'free'}
           inUse={{ id: model?.id || state?.model || null, name: state ? used : '', effort: effort || null }}
           onUse={({ id, effort, route }) => onConfigure({ model: id, effort, ...(route ? { route } : {}) })} onConnected={onConnected}
         />

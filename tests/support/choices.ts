@@ -94,7 +94,7 @@ export async function pickAgent(picker: Locator, name: string, handoff = false) 
   await expect(picker).toBeVisible();
   const chip = page.getByRole('button', { name: `Choose ${name} model`, exact: true }).first();
   await toProviders(picker);
-  const agent = name === 'OpenCode' ? picker.getByRole('group', { name: 'Free', exact: true }).locator('.step-row').first() : picker.getByRole('button', { name, exact: true });
+  const agent = name === 'OpenCode' ? picker.getByRole('group', { name: 'Free models', exact: true }).locator('.step-row').first() : picker.getByRole('button', { name, exact: true });
   if ((await agent.getAttribute('aria-current')) !== 'true') {
     if (name === 'Antigravity') await picker.getByRole('button', { name: 'Other providers' }).click();
     await agent.click({ timeout: 20_000 });

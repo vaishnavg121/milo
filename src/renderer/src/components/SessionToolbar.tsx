@@ -6,7 +6,7 @@ import type { ModelChoice } from '../modelChoice';
 import { request, useMilo } from '../state';
 import { AntigravityConnect } from './AntigravityConnect';
 import { PICK_FREE } from './LimitControl';
-import { ModelChip, ModelSteps, type Native } from './ModelSteps';
+import { FreeButton, ModelChip, ModelSteps, type Native } from './ModelSteps';
 
 export type SessionChoice = {
   providerId: string;
@@ -69,6 +69,7 @@ export function SessionToolbar({ value, change, disabled, live = false, runtimeC
   const [localBusy, setLocalBusy] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const freeButton = useRef<HTMLButtonElement>(null);
   const current = state?.catalogue.models.find((m) => m.providerId === value.providerId && m.id === value.modelId);
   const nativeModel = antigravity?.options.find((o) => o.category === 'model');
   const nativeEffort = antigravity?.options.find((o) => o.category === 'thought_level');
@@ -163,19 +164,20 @@ export function SessionToolbar({ value, change, disabled, live = false, runtimeC
         className="model-chip"
         aria-label={native ? 'Choose Antigravity model' : 'Choose OpenCode model'}
         aria-haspopup="dialog"
-        aria-expanded={Boolean(open)}
+        aria-expanded={open === 'steps'}
         title={[native ? 'Antigravity' : current && state?.catalogue.providers.find((p) => p.id === current.providerId)?.name, model, effort && variantLabel(effort)].filter(Boolean).join(' · ')}
         data-provider={value.providerId}
         data-model={value.modelId}
         data-agent={value.agentId}
         data-variant={value.variantId || ''}
-        onClick={() => setOpen((now) => (now ? null : 'steps'))}
+        onClick={() => setOpen((now) => (now === 'steps' ? null : 'steps'))}
       >
         {native || value.modelId ? <ModelChip runtime={native ? 'antigravity' : 'opencode'} model={model} effort={effort} /> : <span className="model-choice-label">Choose model</span>}
       </button>
+      <FreeButton disabled={disabled} open={open === 'free'} at={freeButton} onClick={() => setOpen((now) => (now === 'free' ? null : 'free'))} />
       {open && button.current && (
         <ModelSteps
-          anchor={button.current} close={() => setOpen(null)} chatId={chat} control={runtimeControl} runtime={native ? 'antigravity' : 'opencode'} live={live} native={nativeList} freeFirst={open === 'free'}
+          anchor={(open === 'free' && freeButton.current?.offsetWidth && freeButton.current) || button.current} close={() => setOpen(null)} chatId={chat} control={runtimeControl} runtime={native ? 'antigravity' : 'opencode'} live={live} native={nativeList} freeFirst={open === 'free'}
           inUse={native ? { id: nativeModel?.currentValue || null, name: activeOption(nativeModel) || '', effort: nativeEffort?.currentValue || null } : { id: value.modelId || null, providerId: value.providerId, name: value.modelId ? model : '', effort: value.variantId }}
           onUse={async (choice) => (native ? takeNative(choice) : takeOpenCode(choice))}
         />

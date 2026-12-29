@@ -196,6 +196,11 @@
   .step-list p {
     padding: 4px 12px;
   }
+  .step-list .step-about {
+    margin: -4px 0 0;
+    color: var(--secondary);
+    font-size: 12.5px;
+  }
   .step-row {
     display: flex;
     align-items: center;
@@ -350,6 +355,43 @@
     flex: none;
     font-size: 12px;
     opacity: 0.8;
+  }
+
+  /* The free models' own button. Where there is little room it is only its picture, and then the model comes first: the
+     same list stands in the model's window. */
+  :is(.composer-bottom, .composer-toolbar):has(.free-chip) {
+    container: message-box / inline-size;
+  }
+  .composer-bottom .session-toolbar > .free-chip,
+  .session-toolbar > .free-chip {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--secondary);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .session-toolbar > .free-chip:is(:hover:not(:disabled), [aria-expanded='true']) {
+    background: var(--highest);
+    color: var(--text);
+  }
+  @container message-box (max-width: 760px) {
+    .session-toolbar > .free-chip span {
+      display: none;
+    }
+  }
+  @container message-box (max-width: 600px) {
+    .composer-bottom .session-toolbar > .free-chip,
+    .session-toolbar > .free-chip {
+      display: none;
+    }
   }
 
   /* ---------- In the message box ---------- */

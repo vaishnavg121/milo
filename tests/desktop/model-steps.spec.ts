@@ -33,14 +33,23 @@ test('the model picker goes provider, account, model, thinking; only the last cl
       oc.free = [['nvidia', 'nemotron-3-ultra', null], ['nvidia', 'kimi-k3.1', null], ['google', 'gemini-3.5-flash', new Date(Date.now() + 3_600_000).toISOString()]];
     });
     const chip = page.locator('.conversation-agent .model-chip').first();
-    const picker = await openPicker(chip);
+    // The free models have a button of their own beside it. One click in an empty conversation is enough: it gets a
+    // folder, OpenCode starts, and they are listed. Going back shows everybody else.
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
+    const freeButton = page.getByRole('button', { name: 'Free models', exact: true });
+    await shot('steps-0-buttons');
+    await freeButton.click();
+    const free = picker.getByRole('group', { name: 'Free models', exact: true });
+    await expect(free.locator('.step-row strong')).toHaveText(['NVIDIA', 'Google']);
+    await expect(picker.getByRole('group', { name: 'Agents', exact: true })).toHaveCount(0);
+    await shot('steps-0-free');
+    await freeButton.click();
+    await expect(picker).toBeHidden();
+    await freeButton.click();
     await toProviders(picker);
     // First only who offers models: the agents, and right below them the free services. No model, no level yet.
     await expect(picker.getByRole('group', { name: 'Agents', exact: true }).locator('.step-row strong')).toHaveText(['Codex', 'Claude Code', 'Cursor']);
     await expect(picker.getByRole('option')).toHaveCount(0);
-    // No folder is open. A click is enough: the conversation gets one of its own, and OpenCode starts.
-    const free = picker.getByRole('group', { name: 'Free', exact: true });
-    await free.getByRole('button', { name: 'Look for free models' }).click();
     await expect(free.locator('.step-row strong')).toHaveText(['NVIDIA', 'Google']);
     await expect(free.getByRole('button', { name: 'NVIDIA' })).toContainText('2 models');
     await expect(free.getByRole('button', { name: 'Google' })).toContainText('Its free limit is used up until');

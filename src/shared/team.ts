@@ -14,6 +14,9 @@ export type TeamRuntime = AutoRuntime | 'cursor';
 export const TEAM_RUNTIMES = ['codex', 'claude-code', 'opencode', 'cursor'] as const satisfies readonly TeamRuntime[];
 export const teamLabel: Record<TeamRuntime, string> = { ...autoLabel, cursor: 'Cursor' };
 
+/** What a person sees when calling one: the free models are found under what they are, not under the program that runs them. */
+export const callLabel: Record<TeamRuntime, string> = { ...teamLabel, opencode: 'Free models' };
+
 export type TeamTask = { runtime: TeamRuntime; text: string; route?: CliRoute; model?: string; effort?: string | null };
 export type TeamHelper = {
   /** Its own conversation. */
@@ -75,9 +78,9 @@ export type TeamOperations = {
   'team.dismiss': { input: { chatId: string; helper: string }; output: TeamView };
 };
 
-const NAMES: Record<string, TeamRuntime> = { codex: 'codex', claude: 'claude-code', 'claude-code': 'claude-code', claudecode: 'claude-code', opencode: 'opencode', cursor: 'cursor' };
+const NAMES: Record<string, TeamRuntime> = { codex: 'codex', claude: 'claude-code', 'claude-code': 'claude-code', claudecode: 'claude-code', opencode: 'opencode', free: 'opencode', cursor: 'cursor' };
 /** What Milo writes into the message for an agent. */
-export const TOKEN: Record<TeamRuntime, string> = { codex: '@Codex', 'claude-code': '@Claude', opencode: '@OpenCode', cursor: '@Cursor' };
+export const TOKEN: Record<TeamRuntime, string> = { codex: '@Codex', 'claude-code': '@Claude', opencode: '@Free', cursor: '@Cursor' };
 
 export type Mention = { /** As it stands in the message: "@Codex", or "@Codex-2" for a second one. */ token: string; runtime: TeamRuntime; /** Its task; empty while the user has not written it yet. */ text: string };
 
@@ -87,7 +90,7 @@ export type Mention = { /** As it stands in the message: "@Codex", or "@Codex-2"
  */
 export function mentionsIn(message: string): Mention[] {
   // Not a package (@claude/sdk), an address (me@codex.example) or a longer word.
-  const found = [...message.matchAll(/(^|[\s(])(@(claude-code|claudecode|claude|codex|opencode|cursor)(?:-[2-9])?)(?=$|[\s,:;.!?)])(?!\.\w)/gi)];
+  const found = [...message.matchAll(/(^|[\s(])(@(claude-code|claudecode|claude|codex|opencode|free|cursor)(?:-[2-9])?)(?=$|[\s,:;.!?)])(?!\.\w)/gi)];
   if (!found.length) return [];
   const intro = message.slice(0, found[0].index).trim();
   const mentions: Mention[] = [];
@@ -108,12 +111,15 @@ export function readMentions(message: string): TeamTask[] | null {
   return mentions.length && mentions.every((m) => m.text) ? mentions.map(({ runtime, text }) => ({ runtime, text })) : null;
 }
 
+/** Whether the beginning of a name, "op" or "free", means this one. */
+export const isCalled = (r: TeamRuntime, query: string) => [callLabel[r], teamLabel[r], r].some((name) => name.toLowerCase().startsWith(query));
+
 /** The "@…" that is being written right before the cursor, and where it starts. */
 export function mentionAt(message: string, cursor: number): { start: number; query: string } | null {
   const m = /(^|[\s(])@([a-z][a-z -]{0,11})?$/i.exec(message.slice(0, cursor));
   if (!m) return null;
   const query = (m[2] || '').toLowerCase();
-  if (/^[a-z]/.test(message.slice(cursor)) || !TEAM_RUNTIMES.some((r) => teamLabel[r].toLowerCase().startsWith(query) || TOKEN[r].slice(1).toLowerCase() === query)) return null;
+  if (/^[a-z]/.test(message.slice(cursor)) || !TEAM_RUNTIMES.some((r) => isCalled(r, query) || TOKEN[r].slice(1).toLowerCase() === query)) return null;
   return { start: m.index + m[1].length, query };
 }
 /** The name for one more agent: a second Codex is "@Codex-2", so that each keeps its own model. */

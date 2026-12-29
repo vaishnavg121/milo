@@ -134,15 +134,15 @@ test('Chat lists the free models by service, with what each is good at, who sees
       (globalThis as any).oc.free = [
         ['opencode', 'deepseek-v4.1-flash-free', null],
         ['nvidia', 'moonshotai/kimi-k3.1-pro', new Date(Date.now() + 3_600_000).toISOString()],
-        ['nvidia', 'someone/new', null],
+        ['nvidia', 'someone/new', new Date(Date.now() + 3_600_000).toISOString()],
       ];
       (globalThis as any).oc.refresh();
     });
     await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    const free = picker.getByRole('group', { name: 'Free', exact: true });
-    await expect(free.getByRole('button', { name: 'NVIDIA' })).toContainText('2 models');
+    const free = picker.getByRole('group', { name: 'Free models', exact: true });
+    await expect(free.getByRole('button', { name: 'NVIDIA' })).toContainText('Its free limit is used up until');
     await free.getByRole('button', { name: 'OpenCode Zen' }).click();
     await expect(picker.getByRole('option')).toHaveCount(1);
     await expect(picker).toContainText('Good at:');

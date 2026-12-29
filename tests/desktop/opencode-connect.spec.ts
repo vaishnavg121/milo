@@ -28,7 +28,7 @@ test('OpenCode not checked yet: never shown as missing; opening the picker start
     await stub(app, root, { installed: null, phase: 'disconnected' });
     const picker = await openPicker(page);
     await expect(picker).not.toContainText('Set up OpenCode');
-    await expect(picker.getByText('No free service is connected yet.')).toBeVisible({ timeout: 15000 });
+    await expect(picker.getByText(/^None is connected yet/)).toBeVisible({ timeout: 15000 });
     expect((await calls(app))[0]).toBe('connect');
     expect(await inSettings(page)).toBe(0);
   } finally {
@@ -51,7 +51,7 @@ test('OpenCode initialized: providers connect inline from the picker (key, failu
     // Connected provider's models are selectable; disconnected providers are listed with Connect.
     await picker.getByRole('button', { name: 'Other providers' }).click();
     await expect(picker.getByRole('group', { name: 'Others' }).getByRole('button', { name: 'OpenCode Zen' })).toContainText('1 model');
-    await expect(picker).not.toContainText('NVIDIA');
+    await expect(picker.getByRole('button', { name: 'NVIDIA' })).toHaveCount(0);
     await picker.getByRole('button', { name: 'Connect another provider' }).click();
     const waiting = picker.getByRole('list', { name: 'Providers' });
     await expect(waiting).toContainText('NVIDIA');

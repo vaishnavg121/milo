@@ -55,6 +55,10 @@ Contents: [1 Foundation](#1-foundation) · [2 Agents](#2-agents-and-accounts) ·
 - **Account status** has one source (`accountHub.ts`) that all screens read. "Signed in" comes only from the CLI's own answer.
 - **Models, thinking levels and limits** come from the agents. Choices are kept for each conversation and agent, with favorites and recent
   ones. Usage and context are shown only when the agent reports them; Claude Code reports its limits only after an answer.
+- **Choosing a model** (`ModelSteps.tsx`, a.39) goes in steps, in the look of the `@` window: who offers it (Codex, Claude Code, Cursor, "Free models"; paid
+  OpenCode providers and Antigravity are folded under "Other providers"), then the account if there is more than one, the model, and how hard it thinks. All of it is a draft:
+  only the last click changes the conversation, Back and Escape change nothing. The button in the message box shows the logo, the name and a short level. An agent with
+  messages from another one still gets a handoff that is looked at first. The phone still has its older picker.
 - **Turns** (`src/shared/turnLifecycle.ts`) always end in exactly one way: complete, stopped or error. After a quiet time Milo says that
   no answer came. Stop counts only when confirmed, or after a time limit that is said openly.
 - **Rich answers.** Tables, formulas, diagrams (Mermaid), pictures, diffs, plans, steps folded into one list, and questions with choices.
@@ -117,11 +121,13 @@ room. Files: `sideChatService.ts`, `SideChatPanel.tsx`, `AskSideSelection.tsx`.
 
 ## 7. Several agents with @
 
-- Type `@` in the message box, choose Codex, Claude Code, OpenCode (free models) or, in Chat mode, Cursor, then account, model and thinking
+- Type `@` in the message box, choose Codex, Claude Code, the free models (`@Free`, before a.39 `@OpenCode`, which still works) or, in Chat mode, Cursor, then account, model and thinking
   level in a popup, then write the task. Up to four in one message. `@Codex-2` is a second Codex. Words before the first name are for all.
 - The same account, model and level goes on with what that helper knows. Any other choice starts a new one.
 - **Side by side** (`TeamDesk.tsx`, `desk.ts`): cards with live output, changed files and a line to answer. Zoom one with tabs, drag to swap,
   drag the edges, four arrangements, put aside. Kept for each conversation in the window's local storage. "Conversation" brings the chat back.
+  Agents that were called one after another can stand side by side too (`sideBySide` in `TeamStrip.tsx`): the switch is there once two have answered, the conversation is what one
+  sees first, and the choice stays for that conversation (`milo.cards/<id>`).
 - In Work mode each works in its own full copy of the project (`teamCopy.ts`), uncommitted work included. **Add to project** brings its
   changes in as uncommitted ones, all or none. Files it deleted are only named.
 - The main agent hears the others' answers with its next turn.
@@ -227,7 +233,7 @@ gone is remembered too, and the next skill takes its place. Scripts of online sk
   sees no tools for changes, and none at all in an empty folder.
 - **Services can be switched off** (`free.on`, `serviceOn`): then nothing of them counts as free, and `allowedService` in `agentService.ts` refuses a prompt to them in an open conversation too.
   Agnes and FreeAI start off. OpenCode does not know FreeAI, so Milo describes it when it starts OpenCode (`extraProviders`, `withProviders`); the user's own OpenCode settings win.
-- **Chat only offers** (`FreeList.tsx`, `SessionToolbar.tsx`, `OtherAgent.tsx`): the list "Free" is grouped by service, with what each model is good at (`goodAt`), its privacy and until when its service rests.
+- **Chat only offers** (`ModelSteps.tsx`): "Free models" is a button of its own beside the model (a.39), and a group in the model's window. It lists the services, and in each its models with what they are good at (`goodAt`), their privacy and until when the service rests. The services are remembered (`free.services`), and Milo starts OpenCode by itself. In an empty conversation without a folder one click is enough; in one with messages Milo asks for a second click, because the conversation gets a folder then.
 - **Still free?** (`freeWatch.ts`): once a day the public list of models.dev is compared with the free models seen in OpenCode. One that is gone or has a price now is told once and stays in Settings until read.
   Changed terms in words are not noticed.
 - **When a limit is reached, in Work** (`src/main/workLimits.ts`, `src/shared/workLimits.ts`, `LimitControl.tsx`): stop and ask (the start), free models, or free models and ticked agents in an order. Each conversation can differ (`limits.chat/<id>`,
@@ -258,7 +264,9 @@ only when the user sends. The sound is neither saved nor sent. A sherpa stream t
 
 ## 14. Projects
 
-A project is a folder with a name. Every conversation has its own project or none (`conversationProjects.ts`); without one it works in a private folder. One
+A project is a folder with a name. Every conversation has its own project or none (`conversationProjects.ts`); without one it works in a private folder. When an agent
+needs a real folder and none was chosen (Work, a project in Milo mode, OpenCode), `place` makes one in `Documents/Milo Projects`, named after the task or the date; looking around makes none, and
+an existing folder is never taken. One
 picker (`ProjectPicker.tsx`) creates and chooses them in every mode. An OpenCode conversation stays in its folder, so choosing another project opens a
 new conversation. Removing a project never removes files. `projectIntelService.ts` reads languages, commands and structure from fixed files, without an agent.
 

@@ -87,6 +87,14 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - Called with **@** in the normal message box, then a popup for account, model and thinking level, then the task. No separate
   window for it.
 - They stand side by side as cards and behave like windows on a desktop: zoom in, swap, resize, arrange, put aside.
+- Agents that are called one after another can be seen as cards too, when the user wants that.
+- The whole plan of a task is to be shown at the start and ticked off, for every agent where that is possible (2026-12-29). Steps are never invented.
+
+## Choosing a model and a folder
+
+- First the provider, then the account, then the model, then the effort. Not all at once, and no huge window. Like the window of `@`.
+- The free models have a place of their own with a clear name, beside the model button and in the `@` list. Nobody has to know what OpenCode is to find them.
+- Without a chosen folder Milo makes one in an organised place instead of stopping.
 
 ## Look
 

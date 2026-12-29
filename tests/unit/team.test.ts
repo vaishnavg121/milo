@@ -84,6 +84,13 @@ for (const withGit of [true, false])
     }
   });
 
+test('the free models are called by what they are, and the older name still works', () => {
+  assert.equal(freeToken('', 'opencode'), '@Free');
+  assert.deepEqual(readMentions('@Free write tests. @OpenCode check them'), [{ runtime: 'opencode', text: 'write tests.' }, { runtime: 'opencode', text: 'check them' }]);
+  for (const typed of ['@fr', '@free models', '@open']) assert.ok(mentionAt(typed, typed.length), typed);
+  assert.equal(mentionsIn('It is @freely given').length, 0);
+});
+
 test('copies: a clash writes nothing at all; a renewed copy holds both sides with marks', async () => {
   const { root, project, put, read, close } = await folders();
   try {

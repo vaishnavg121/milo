@@ -6,7 +6,7 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { stubOpenCode } from '../support/openCodeStub';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
-import { openCliModelPicker, openPicker, pickAgent } from '../support/choices';
+import { openCliModelPicker, openPicker, pickAgent, toProviders } from '../support/choices';
 
 const out = 'evidence/local/0100/picker-readiness';
 
@@ -97,8 +97,9 @@ test('picker → Settings → back: the conversation, its draft and the picker c
     await page.keyboard.press('Escape');
     const draft = page.getByLabel('Codex draft message');
     await draft.fill('Keep this draft while I check something.');
-    await chip.click();
-    await picker.getByRole('button', { name: 'Get more free models' }).click();
+    await openPicker(chip);
+    await toProviders(picker);
+    await picker.getByRole('button', { name: /^(Get more|Connect) free models$/ }).click();
     await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
     const back = page.getByRole('button', { name: 'Back to conversation', exact: true });
     await expect(back).toBeVisible();

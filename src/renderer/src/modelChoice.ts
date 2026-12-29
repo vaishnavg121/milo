@@ -13,3 +13,7 @@ export async function applyChoice(chatId: string, runtime: CodingRuntime, choice
   if (isCli(runtime)) await request('cliRuntime.configure', { runtime, chatId, model: choice.id, effort: choice.effort, ...(choice.route ? { route: choice.route } : {}) });
   else if (runtime === 'opencode' && choice.providerId) draftChoices.set(chatId, { providerId: choice.providerId, modelId: choice.id, agentId: draftChoices.get(chatId)?.agentId || '', variantId: choice.effort || null });
 }
+
+/** The part of the settings where free services are connected, with a way back to this conversation. */
+export const getFreeModels = (runtime: string) =>
+  void window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#free-models', returnToConversation: true, runtime } }));

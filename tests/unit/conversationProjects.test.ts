@@ -342,6 +342,43 @@ test('a chat started from a project works in its folder; an explicit choice is k
   }
 });
 
+test('work without a chosen folder gets one with the name of the task; a chat keeps its private one, and nobody’s folder is taken over', async () => {
+  const { root, repo, projects, state } = await setup();
+  try {
+    const place = path.join(root, 'Documents', 'Milo Projects');
+    const told: string[] = [];
+    // Without a place for them nothing is made.
+    assert.throws(() => projects.place(repo.createChat('Nowhere').id, 'work'), /Choose a project folder first/);
+    Object.assign((projects as any).deps, { ownPlace: () => place, placed: (id: string) => told.push(id) });
+    const chat = repo.createChat('New chat').id;
+    assert.equal(existsSync(place), false, 'looking around makes no folder');
+    const project = projects.place(chat, 'work', '@Codex Build a tip calculator\nwith three buttons');
+    assert.equal(project.kind === 'folder' && project.path, path.join(place, 'Build a tip calculator'));
+    assert.deepEqual(told, [chat]);
+    // The same one again, whoever asks.
+    assert.deepEqual(projects.place(chat, 'chat', 'Something else'), project);
+    assert.equal(readdirSync(place).length, 1);
+    const same = projects.place(repo.createChat('New chat').id, 'work', 'Build a tip calculator');
+    assert.equal(same.kind === 'folder' && path.basename(same.path), 'Build a tip calculator 2');
+    const unnamed = projects.place(repo.createChat('Untitled conversation').id, 'chat');
+    assert.match(unnamed.kind === 'folder' ? path.basename(unnamed.path) : '', /^Chat \d{4}-\d\d-\d\d$/);
+    // A folder that is open in the tools is the one for work, as it says on the screen.
+    state.tools = path.join(root, 'open');
+    await mkdir(state.tools);
+    const open = projects.place(repo.createChat('New chat').id, 'work', 'Fix it');
+    assert.equal(open.kind === 'folder' && open.path, state.tools);
+    state.tools = null;
+    // What an agent made in its private folder stays in its reach.
+    const busy = repo.createChat('Notes').id;
+    await writeFile(path.join(projects.root(busy).root, 'notes.md'), 'x');
+    assert.equal(projects.placeForWork(busy, 'Go on'), null);
+    assert.equal(projects.placeForWork(repo.createChat('New chat').id, 'A list')?.kind, 'folder');
+  } finally {
+    repo.close();
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 test('folder names that Windows accepts', () => {
   assert.equal(projectFolderName('  My   app  '), 'My app');
   assert.equal(projectFolderName('a/b\\c:d*'), 'a b c d');

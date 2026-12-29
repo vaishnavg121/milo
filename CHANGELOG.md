@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.39
+
+- **Free models have a button of their own**, right beside the model button in Chat and Work. It lists NVIDIA, Google and the other free services, with nothing to start or set up first. If none is connected yet, it shows where to connect one. In the @ list they are called "Free models" too, and `@Free` calls one.
+- **Choosing a model goes step by step**: first the provider, then the account if you have several, then the model, then how hard it thinks. Only the last click changes something, so you can go back or close it at any time. The button shows the logo, the model and its thinking level in short.
+- **No folder chosen? Milo makes one.** When an agent needs a folder and you chose none, Milo creates one in Documents > Milo Projects, named after your task. You can still choose your own.
+- **Side by side also for agents that you call one after another.** As soon as two agents have answered in a conversation, you can switch between "Conversation" and "Side by side". Milo remembers your choice for each conversation.
+
 ## 0.11.0-stage-a.38
 
 - **Every type of file can be added**, on the computer and from the phone: programs, archives, HTML, code, music, videos, fonts, databases and anything else, up to 100 MB each. Nothing is refused because of its ending any more, and a damaged or protected document goes along as it is.

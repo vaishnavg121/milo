@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowLeft, ChevronDown, ChevronRight, Plus, Star } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { ArrowLeft, ChevronDown, ChevronRight, Gift, Plus, Star } from 'lucide-react';
 import { variantLabel, type AgentModel } from '../../../shared/agent';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import { serviceLimits, type FreeServiceRow } from '../../../shared/freeSources';
@@ -7,8 +7,8 @@ import { COST, costOf, costOfPrice, newest, shortEffort } from '../../../shared/
 import { compareModels, usableModel } from '../../../shared/modelOrder';
 import { isPlanRoute, runtimeLabel, type CliModel, type CliRoute, type CliRuntimeId, type CliRuntimeState } from '../../../shared/runtimes';
 import { useAgent } from '../agentState';
-import { applyChoice, isCli, type ModelChoice } from '../modelChoice';
-import { request } from '../state';
+import { applyChoice, getFreeModels, isCli, type ModelChoice } from '../modelChoice';
+import { request, useMilo } from '../state';
 import { useAccounts } from './AccountPanel';
 import { AgentLogo } from './AgentLogo';
 import { AnchoredPopover } from './AnchoredPopover';
@@ -48,12 +48,24 @@ export function ModelChip({ runtime, model, effort }: { runtime: CodingRuntime; 
   );
 }
 
+/** The free models have a button of their own beside the model, so that nobody has to know where they come from. */
+export function FreeButton({ at, disabled, open, onClick }: { at: RefObject<HTMLButtonElement | null>; disabled?: boolean; open: boolean; onClick: () => void }) {
+  return (
+    <button ref={at} type="button" className="free-chip" aria-label="Free models" aria-haspopup="dialog" aria-expanded={open} title="Models that cost nothing: NVIDIA, Google and more" disabled={disabled} onClick={onClick}>
+      <Gift size={16} aria-hidden="true" />
+      <span>Free models</span>
+    </button>
+  );
+}
+
 /** The services with free models. OpenCode offers them, and Milo starts it by itself when a folder is open. */
-function useFreeServices(chatId: string | undefined, off: boolean) {
+function useFreeServices(chatId: string | undefined, off: boolean, /** The free models were asked for by their name. */ wanted: boolean) {
   const { state, workspace, refresh } = useAgent();
   const [found, setFound] = useState<{ now: boolean; services: FreeServiceRow[] } | null>(null);
   const [starting, setStarting] = useState(false);
   const [problem, setProblem] = useState('');
+  // Whoever opens the free models in an empty conversation needs no further click: its folder is made and OpenCode starts.
+  const empty = !useMilo().data.chats.find((c) => c.id === chatId)?.messageCount;
   const tried = useRef(false);
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
@@ -84,8 +96,8 @@ function useFreeServices(chatId: string | undefined, off: boolean) {
     if (!off) void read().catch(() => {});
   }, [off, state?.phase, state?.catalogue.revision]);
   useEffect(() => {
-    if (!off && !tried.current && workspace && state && state.installed !== false && ['disconnected', 'error'].includes(state.phase)) void start();
-  }, [off, workspace?.id, state?.phase, state?.installed]);
+    if (!off && !tried.current && (workspace ? state && state.installed !== false && ['disconnected', 'error'].includes(state.phase) : wanted && empty && found && !found.services.length)) void start();
+  }, [off, workspace?.id, state?.phase, state?.installed, wanted, empty, found]);
   return { services: found?.services || [], known: Boolean(found), ready: ['ready', 'setup-required'].includes(state?.phase || ''), starting: starting || state?.phase === 'connecting', problem, start, missing: state?.installed === false };
 }
 type Free = ReturnType<typeof useFreeServices>;
@@ -114,7 +126,7 @@ function pageKeys(e: KeyboardEvent<HTMLElement>, back?: () => void) {
  * Choosing a model step by step, in the same look as the "@" window: who offers it, then the account, the model and how
  * hard it thinks. Everything on the way is a draft: only the last click changes the conversation.
  */
-export function ModelSteps({ anchor, close, chatId, control, runtime, inUse, live, native, freeFirst = false, onUse, onConnected }: {
+export function ModelSteps({ anchor, close: shut, chatId, control, runtime, inUse, live, native, freeFirst = false, onUse, onConnected }: {
   anchor: HTMLElement;
   close: () => void;
   chatId?: string;
@@ -123,21 +135,28 @@ export function ModelSteps({ anchor, close, chatId, control, runtime, inUse, liv
   inUse: InUse;
   live: boolean;
   native?: Native;
-  /** After a limit: straight to the free services. */
+  /** The window of the free models alone: from their own button, and after a limit. */
   freeFirst?: boolean;
   /** The same agent with another choice. */
   onUse: (choice: ModelChoice) => Promise<void>;
   onConnected?: () => void;
 }) {
+  // The keyboard goes on where the window was opened, unless the user has clicked somewhere else.
+  const close = (why?: 'escape' | 'outside') => {
+    shut();
+    if (why !== 'outside') requestAnimationFrame(() => anchor.isConnected && anchor.focus({ preventScroll: true }));
+  };
   const blocked = control?.unavailable?.opencode;
   const [page, setPage] = useState<Page | null>(null);
+  const [freeOnly, setFreeOnly] = useState(freeFirst);
+  useEffect(() => setFreeOnly(freeFirst), [freeFirst]);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [handoff, setHandoff] = useState<{ runtime: CodingRuntime; choice: ModelChoice | null } | null>(null);
   const [connecting, setConnecting] = useState<CliRuntimeId | null>(null);
-  const free = useFreeServices(chatId, Boolean(blocked));
+  const free = useFreeServices(chatId, Boolean(blocked), freeOnly);
   const body = useRef<HTMLDivElement>(null);
-  const shown = handoff ? 'handoff' : JSON.stringify(page);
+  const shown = handoff ? 'handoff' : JSON.stringify([page, freeOnly]);
   // Each page starts at its own first control, or at what is in use.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -181,7 +200,7 @@ export function ModelSteps({ anchor, close, chatId, control, runtime, inUse, liv
       <CliConnect
         runtime={connecting}
         chatId={chatId}
-        close={close}
+        close={() => close()}
         onReady={() => {
           setPage({ agent: connecting });
           setConnecting(null);
@@ -207,7 +226,7 @@ export function ModelSteps({ anchor, close, chatId, control, runtime, inUse, liv
             }}
           />
         ) : !page ? (
-          <Providers runtime={runtime} inUse={inUse} free={free} freeFirst={freeFirst} blocked={blocked} agents={Boolean(control)} antigravity={Boolean(control && !control.unavailable?.antigravity)} open={go} setup={control?.setup && (() => { close(); control.setup!('opencode', true); })} />
+          <Providers runtime={runtime} inUse={inUse} free={free} freeOnly={freeOnly} everyone={() => setFreeOnly(false)} blocked={blocked} agents={Boolean(control)} antigravity={Boolean(control && !control.unavailable?.antigravity)} open={go} setup={control?.setup && (() => { close(); control.setup!('opencode', true); })} />
         ) : 'connect' in page ? (
           <>
             <Heading title="Connect a provider" back={back} />
@@ -248,18 +267,27 @@ function Step({ logo, title, about, current, dim, disabled, onClick }: { logo: R
 }
 
 /** The first step: who offers the model. */
-function Providers({ runtime, inUse, free, freeFirst, blocked, agents, antigravity, open, setup }: { runtime: CodingRuntime; inUse: InUse; free: Free; freeFirst: boolean; blocked?: string; agents: boolean; antigravity: boolean; open: (page: Page) => void; setup?: () => void }) {
+function Providers({ runtime, inUse, free, freeOnly, everyone, blocked, agents, antigravity, open, setup }: { runtime: CodingRuntime; inUse: InUse; free: Free; freeOnly: boolean; /** Shows the others too. */ everyone: () => void; blocked?: string; agents: boolean; antigravity: boolean; open: (page: Page) => void; setup?: () => void }) {
   const availability = useRuntimeAvailability();
-  const { snapshot } = useAccounts();
+  const { snapshot, refresh } = useAccounts();
   const { state } = useAgent();
-  const freeGroup = useRef<HTMLDivElement>(null);
+  // Whether someone is signed in is known only from the program itself, so those that were never asked are asked now.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!agents || !snapshot || asked.current) return;
+    asked.current = true;
+    for (const a of snapshot.accounts) if (a.runtime !== 'antigravity' && isPlanRoute(a.route) && a.installed && a.state === 'unchecked') void refresh(a.runtime, a.route).catch(() => {});
+  }, [snapshot, agents]);
   const [others, setOthers] = useState(false);
   const using = [inUse.name, inUse.effort && cap(inUse.effort)].filter(Boolean).join(' · ');
   const about = (id: CliRuntimeId) => {
     if (availability[id].problem) return availability[id].problem;
     if (id === runtime && using) return using;
     const plans = (snapshot?.accounts || []).filter((a) => a.runtime === id && isPlanRoute(a.route) && a.state === 'signed-in');
-    return plans.length > 1 ? `${plans.length} accounts` : plans[0]?.accountType || (snapshot ? 'Ready' : 'Checking…');
+    if (plans.length > 1) return `${plans.length} accounts`;
+    if (plans.length) return plans[0].accountType || 'Ready';
+    const others = (snapshot?.accounts || []).filter((a) => a.runtime === id);
+    return others.some((a) => a.route === 'api-key' && a.keyPresent) ? 'API key' : !snapshot || others.some((a) => a.busy === 'checking' || a.state === 'checking') ? 'Checking…' : 'Not checked yet';
   };
   const paid = useMemo(() => {
     const seen = new Map<string, number>();
@@ -269,20 +297,18 @@ function Providers({ runtime, inUse, free, freeFirst, blocked, agents, antigravi
   const current = runtime === 'opencode' ? inUse.providerId : null;
   const isFree = (id: string) => Boolean(state?.catalogue.models.find((m) => m.providerId === id && m.id === inUse.id)?.free);
   const unfolded = others || runtime === 'antigravity' || Boolean(current && paid.some((p) => p.id === current) && !isFree(current));
-  useEffect(() => {
-    if (freeFirst) freeGroup.current?.scrollIntoView({ block: 'start' });
-  }, [freeFirst, free.known]);
   return (
     <>
-      <Heading title="Choose a provider" />
+      <Heading title={freeOnly ? 'Free models' : 'Choose a provider'} back={freeOnly && agents ? everyone : undefined} />
       <div className="step-list">
-        {agents && (
+        {agents && !freeOnly && (
           <div role="group" aria-label="Agents">
             {(['codex', 'claude-code', 'cursor'] as const).map((id) => <Step key={id} logo={<AgentLogo runtime={id} size={32} />} title={runtimeLabel[id]} about={about(id)} current={id === runtime} dim={Boolean(availability[id].problem)} onClick={() => open({ agent: id })} />)}
           </div>
         )}
-        <div role="group" aria-label="Free" ref={freeGroup}>
-          <h4>Free</h4>
+        <div role="group" aria-label="Free models">
+          {!freeOnly && <h4>Free models</h4>}
+          <p className="step-about">They cost nothing. Each service has its own limit.</p>
           {blocked ? <p>{blocked}</p> : (
             <>
               {free.services.map((s) => (
@@ -296,16 +322,16 @@ function Providers({ runtime, inUse, free, freeFirst, blocked, agents, antigravi
                 : free.problem ? <><p role="alert">{free.problem}</p><button type="button" className="step-more" onClick={() => void free.start()}>Try again</button></>
                 : free.starting ? <p role="status">Looking for your free models…</p>
                 : free.known && !free.ready ? <button type="button" className="step-more" onClick={() => void free.start()}>Look for free models</button>
-                : free.known && !free.services.length ? <p>No free service is connected yet.</p> : null}
-              <button type="button" className="step-more" onClick={() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#free-models', returnToConversation: true, runtime } }))}><Plus size={15} aria-hidden="true" /> Get more free models</button>
+                : free.known && !free.services.length ? <p>None is connected yet. It takes a free key from one of the services, such as NVIDIA or Google.</p> : null}
+              <button type="button" className="step-more" onClick={() => getFreeModels(runtime)}><Plus size={15} aria-hidden="true" /> {free.services.length ? 'Get more free models' : 'Connect free models'}</button>
             </>
           )}
         </div>
         {/* What few people use stays folded, so that the window is small. */}
-        {(paid.length > 0 || antigravity || free.ready) && !unfolded && (
+        {!freeOnly && (paid.length > 0 || antigravity || free.ready) && !unfolded && (
           <button type="button" className="step-more" aria-expanded={false} onClick={() => setOthers(true)}><ChevronDown size={15} aria-hidden="true" /> Other providers</button>
         )}
-        {unfolded && (
+        {!freeOnly && unfolded && (
           <div role="group" aria-label="Others">
             <h4>Others</h4>
             {paid.map((p) => <Step key={p.id} logo={<AgentLogo runtime="opencode" model={p.name} size={32} />} title={p.name} current={current === p.id && !isFree(p.id)} about={current === p.id && !isFree(p.id) && using ? using : `${p.models} model${p.models === 1 ? '' : 's'}, billed by ${p.name}`} onClick={() => open({ service: p.id, free: false })} />)}
@@ -473,6 +499,10 @@ function Service({ page, free, inUse, live, busy, back, runtime, use }: Common &
     () => (free.ready ? state?.catalogue.models || [] : []).filter((m) => m.providerId === page.service && Boolean(m.free) === page.free && usableModel(m)).sort((a, b) => Number(b.favorite) - Number(a.favorite) || compareModels(a, b)),
     [free.ready, state?.catalogue.revision, page.service, page.free],
   );
+  // The services are remembered from last time; their models are there once OpenCode runs.
+  useEffect(() => {
+    if (!free.ready && !free.starting && !free.problem && !free.missing) void free.start();
+  }, [free.ready, free.missing]);
   const mine = runtime === 'opencode' && inUse.providerId === page.service ? inUse : null;
   const cost = (m: AgentModel) => (page.free ? null : costOfPrice(m.outputCost));
   return (

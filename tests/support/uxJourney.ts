@@ -120,7 +120,8 @@ export async function uxJourney(
     }, folder);
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
-    // OpenCode starts by itself while the picker is open; its providers appear in place.
+    // One click starts OpenCode, in a folder that Milo makes; its providers appear in place.
+    await picker.getByRole('button', { name: 'Look for free models' }).click({ timeout: 15_000 });
     await picker.getByRole('button', { name: 'Other providers' }).click({ timeout: 15_000 });
     await picker.getByRole('button', { name: 'Fixture provider', exact: true }).click();
     await page.screenshot({ path: `${evidence}/quick-model-picker.png` });

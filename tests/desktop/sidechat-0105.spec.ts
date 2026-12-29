@@ -88,7 +88,7 @@ test('Side Chat: Build with Milo welcome, shared composer, own runtime, linked c
     if ((await chip.getAttribute('aria-label')) !== 'Choose Claude Code model') {
       await chip.click();
       const p = page.getByRole('dialog', { name: 'Choose model' });
-      await expect(p.getByRole('group', { name: 'Free', exact: true }).getByRole('button')).toHaveCount(0);
+      await expect(p.getByRole('group', { name: 'Free models', exact: true }).getByRole('button')).toHaveCount(0);
       await pickAgent(p, 'Claude Code');
       await expect(side.getByRole('button', { name: 'Choose Claude Code model', exact: true })).toBeVisible({ timeout: 20000 });
       for (let i = 0; i < 3 && (await p.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
