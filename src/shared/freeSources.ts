@@ -7,8 +7,9 @@ export type OnlineSource = {
   /** What the free plan allows, and what the service may do with the text. Checked on the date below. */
   limits: string;
   data: string;
-  /** Where the user gets a key. */
+  /** Where the user gets a key, and what to press and copy there. */
   url: string;
+  steps: string;
   /**
    * `price`: OpenCode's price list marks the free models, so nothing else can be used by mistake.
    * `plan`: the same key costs money on a paid account, so the user has to say that theirs is on the free plan.
@@ -24,16 +25,16 @@ export type OnlineSource = {
 
 export const SOURCES_CHECKED = '2026-12-28';
 export const ONLINE_SOURCES: readonly OnlineSource[] = [
-  { id: 'nvidia', name: 'NVIDIA', limits: 'For trying things out. Limits differ by model.', data: 'NVIDIA may use what you send.', url: 'https://build.nvidia.com/settings/api-keys', free: 'price', most: 24 },
-  { id: 'zai', name: 'Z.ai', limits: 'Its GLM Flash models are free. Only a few requests run at the same time.', data: 'Z.ai says that it does not train on what you send unless you agree.', url: 'https://z.ai/manage-apikey/apikey-list', free: 'price', most: 2 },
-  { id: 'openrouter', name: 'OpenRouter', limits: '20 requests a minute and 50 a day. An agent uses many requests for one step.', data: 'How your text is used depends on the service that runs each model.', url: 'https://openrouter.ai/settings/keys', free: 'price', most: 3 },
-  { id: 'kilo', name: 'Kilo Gateway', limits: 'Its free models change often and share one limit, reported as about 200 requests an hour.', data: 'Some of its free models keep what you send to improve themselves.', url: 'https://kilo.ai/gateway', free: 'price', most: 3 },
-  { id: 'google', name: 'Google AI Studio', limits: 'Limits differ by model and are shown in AI Studio.', data: 'Google may train on what you send, except in the EEA, the UK and Switzerland.', url: 'https://aistudio.google.com/apikey', free: 'plan', most: 4 },
-  { id: 'groq', name: 'Groq', limits: 'Very fast, but only about 100 requests a day for each model, and 8,000 tokens a minute: enough for small steps only.', data: 'Groq does not train on what you send.', url: 'https://console.groq.com/keys', free: 'plan', most: 3 },
-  { id: 'cloudflare-workers-ai', name: 'Cloudflare Workers AI', limits: '10,000 units a day, shared by all its models.', data: 'Cloudflare says that it does not train on what you send.', url: 'https://dash.cloudflare.com/profile/api-tokens', free: 'plan', most: 3 },
-  { id: 'agnes', name: 'Agnes', limits: 'Its Flash models cost nothing for now, with about 20 requests a minute.', data: 'Milo found no clear word on whether it learns from what you send.', url: 'https://platform.agnes-ai.com', free: 'price', most: 2, startsOff: true },
+  { id: 'nvidia', name: 'NVIDIA', limits: 'For trying things out. Limits differ by model.', data: 'NVIDIA may use what you send.', url: 'https://build.nvidia.com/settings/api-keys', steps: 'Make an API key there, with any name, and copy it. It starts with nvapi-.', free: 'price', most: 24 },
+  { id: 'zai', name: 'Z.ai', limits: 'Its GLM Flash models are free. Only a few requests run at the same time.', data: 'Z.ai says that it does not train on what you send unless you agree.', url: 'https://z.ai/manage-apikey/apikey-list', steps: 'Make a standard API key, with any name, and copy it. Not one for the Coding Plan, which costs money.', free: 'price', most: 2 },
+  { id: 'openrouter', name: 'OpenRouter', limits: '20 requests a minute and 50 a day. An agent uses many requests for one step.', data: 'How your text is used depends on the service that runs each model.', url: 'https://openrouter.ai/settings/keys', steps: '“Sign in” here is easiest: say yes in the browser, and there is nothing to copy. If it asks for a credit limit, choose the smallest. Free models use none of it.', free: 'price', most: 3 },
+  { id: 'kilo', name: 'Kilo Gateway', limits: 'Its free models change often and share one limit, reported as about 200 requests an hour.', data: 'Some of its free models keep what you send to improve themselves.', url: 'https://app.kilo.ai/profile', steps: 'Under “Personal access tokens” press “New token”, type any name, press “Create token”, and copy what starts with kilo_pat_.', free: 'price', most: 3 },
+  { id: 'google', name: 'Google AI Studio', limits: 'Limits differ by model and are shown in AI Studio.', data: 'Google may train on what you send, except in the EEA, the UK and Switzerland.', url: 'https://aistudio.google.com/apikey', steps: 'Press “Create API key” and copy the key. Leave billing off, so that it stays free.', free: 'plan', most: 4 },
+  { id: 'groq', name: 'Groq', limits: 'Very fast, but only about 100 requests a day for each model, and 8,000 tokens a minute: enough for small steps only.', data: 'Groq does not train on what you send.', url: 'https://console.groq.com/keys', steps: 'Press “Create API Key”, type any name, and copy the key. It starts with gsk_.', free: 'plan', most: 3 },
+  { id: 'cloudflare-workers-ai', name: 'Cloudflare Workers AI', limits: '10,000 units a day, shared by all its models.', data: 'Cloudflare says that it does not train on what you send.', url: 'https://dash.cloudflare.com/?to=/:account/ai/workers-ai', steps: 'Press “Use REST API”, then “Create a Workers AI API Token” and “Create API Token”. Copy the token and, below it, the account ID, and paste both here.', free: 'plan', most: 3 },
+  { id: 'agnes', name: 'Agnes', limits: 'Its Flash models cost nothing for now, with about 20 requests a minute.', data: 'Milo found no clear word on whether it learns from what you send.', url: 'https://platform.agnes-ai.com', steps: 'Open “API Keys” there, make a key and copy it. It starts with sk-, so Milo asks which service it is from.', free: 'price', most: 2, startsOff: true },
   {
-    id: 'freeai', name: 'FreeAI', limits: 'No limit of its own. It passes each request to a free model of another service, so the model can change from one answer to the next.', data: 'Some of the services behind it may train on what you send.', url: 'https://www.freeai.com/settings/api', free: 'price', most: 1, startsOff: true,
+    id: 'freeai', name: 'FreeAI', limits: 'No limit of its own. It passes each request to a free model of another service, so the model can change from one answer to the next.', data: 'Some of the services behind it may train on what you send.', url: 'https://www.freeai.com/settings/api', steps: 'Make an API key there and copy it. Milo may ask which service it is from.', free: 'price', most: 1, startsOff: true,
     provider: {
       name: 'FreeAI', env: ['FREEAI_API_KEY'], package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: 'https://www.freeai.com/api/v1' },
       models: { 'auto/coding:free': { modelID: 'auto/coding:free', name: 'FreeAI Auto', cost: { input: 0, output: 0 }, limit: { context: 128_000, output: 16_000 }, capabilities: { tools: true, input: ['text'], output: ['text'] } } },

@@ -43,6 +43,10 @@ test('all free services in one place: keys pasted at once are sorted, tried and 
     await all.getByRole('button', { name: /^Open NVIDIA’s key page/ }).click();
     expect(await app.evaluate(() => (globalThis as any).opened.length)).toBe(1);
 
+    // Each open service says what to do on its page.
+    await expect(all.locator('.connect-free-steps')).toHaveCount(9);
+    await expect(row('Kilo')).toContainText('copy what starts with kilo_pat_');
+
     // Several keys in one go: each to its own service, one refused, one that Milo cannot place.
     await app.evaluate(() => void ((globalThis as any).oc.says = { groq: 'refused' }));
     await box.fill(`nvapi-${'a'.repeat(64)}\ngsk_${'b'.repeat(52)}\n${'Zz9'.repeat(16)}`);

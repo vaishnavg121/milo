@@ -12,6 +12,7 @@ const sorted = (text: string) => Object.fromEntries(readKeys(text).keys.map((k) 
 test('keys on lines of their own are sorted by how they look', () => {
   assert.deepEqual(sorted(Object.values(KEYS).reverse().join('\n')), KEYS);
   assert.deepEqual(readKeys(Object.values(KEYS).join(' ')).unknown, []);
+  for (const kind of ['pat', 'bot']) assert.deepEqual(sorted(`kilo_${kind}_${n(40)}`), { kilo: `kilo_${kind}_${n(40)}` }, 'Kilo’s newer keys');
   assert.deepEqual(sorted(`AQ.Ab${n(40)}`), { google: `AQ.Ab${n(40)}` }, 'Google’s newer keys');
 });
 

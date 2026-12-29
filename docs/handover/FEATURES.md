@@ -245,7 +245,8 @@ Files: `skillService.ts`, `skillForm.ts`, `autoSkills.ts`, `chatSkills.ts`, `Ski
 - Settings > AI & Agents > Free models lists all sources with their limits (`src/shared/freeSources.ts`). They run through OpenCode.
 - **Connect all** (`ConnectFree.tsx`, a.41; also behind "Connect free models" in the model picker): one window that goes through all online services in order. Keys are pasted one by one or all at once
   (`freeKeys.ts` sorts them by form or by the name beside them; unclear ones are asked about, paid ones left out). `freeConnect.ts` asks each service whether it knows the key: refused means not kept,
-  no clear answer means kept with a note. OpenCode stores the keys (`agent.connectKey`), Milo none. OpenRouter also connects by its own sign-in (PKCE, a callback on this computer). Kilo's sign-in gives only
+  no clear answer means kept with a note. Each service says what to press and copy (`steps` in `freeSources.ts`, from the services' own documents where they say it; the pages of
+  NVIDIA, Z.ai, Agnes and FreeAI were not seen). Kilo has two kinds of key: a personal access token (`kilo_pat_`), asked at `gateway/models`, and the old one, asked at `profile`. OpenCode stores the keys (`agent.connectKey`), Milo none. OpenRouter also connects by its own sign-in (PKCE, a callback on this computer). Kilo's sign-in gives only
   short-lived keys, so its key is pasted. Cloudflare needs the account number too, which Milo reads itself when the token may see exactly one account. One switch says that the keys of Google, Groq and Cloudflare are on free plans.
 - A price of 0 counts as free only for services where that is true, or when the model's name says so. Google AI Studio, Groq and Cloudflare count only after
   the user confirms that the key is on the free plan. Ollama and LM Studio count when they run on this computer.

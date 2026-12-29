@@ -10,7 +10,7 @@ type Ask = { url: string; headers: Record<string, string>; body?: object };
 const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 /**
  * The smallest question that a service answers only with a key of its own, and none that uses up a free request. Tried with
- * made-up keys on 2026-12-29: each said no. NVIDIA and Kilo list their models to everyone, so they are asked in another way.
+ * made-up keys on 2026-12-29: each said no. NVIDIA lists its models to everyone, so it is asked in another way.
  */
 function question(service: string, key: string, account: string | undefined, model: string | undefined): Ask | null {
   switch (service) {
@@ -18,7 +18,8 @@ function question(service: string, key: string, account: string | undefined, mod
     case 'groq': return { url: 'https://api.groq.com/openai/v1/models', headers: bearer(key) };
     case 'google': return { url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', headers: { 'x-goog-api-key': key } };
     case 'zai': return { url: 'https://api.z.ai/api/paas/v4/models', headers: bearer(key) };
-    case 'kilo': return { url: 'https://api.kilo.ai/api/profile', headers: bearer(key) };
+    // Its list of models says no to a wrong token, but not to a wrong old key. Its profile says no to every token.
+    case 'kilo': return { url: `https://api.kilo.ai/api/${key.startsWith('eyJ') ? 'profile' : 'gateway/models'}`, headers: bearer(key) };
     case 'agnes': return { url: 'https://apihub.agnes-ai.com/v1/models', headers: bearer(key) };
     case 'freeai': return { url: 'https://www.freeai.com/api/v1/models', headers: bearer(key) };
     case 'cloudflare-workers-ai': return account ? { url: `https://api.cloudflare.com/client/v4/accounts/${account}/ai/models/search?per_page=1`, headers: bearer(key) } : null;
@@ -35,7 +36,8 @@ export async function checkKey(o: { service: string; key: string; account?: stri
   try {
     const r = await fetcher(ask.url, { method: ask.body ? 'POST' : 'GET', headers: ask.headers, ...(ask.body ? { body: JSON.stringify(ask.body) } : {}), redirect: 'error', signal: AbortSignal.timeout(15_000) });
     const text = (await r.text().catch(() => '')).slice(0, 4000);
-    if (r.status === 401 || r.status === 403 || /api key not valid|invalid api key/i.test(text)) return 'refused';
+    // Kilo says 403 to a token that is real but may not read this.
+    if (r.status === 401 || (r.status === 403 && o.service !== 'kilo') || /api key not valid|invalid api key/i.test(text)) return 'refused';
     if (r.ok || r.status === 429) return 'works';
     // Here a complaint about the empty message means that the key was taken.
     return o.service === 'nvidia' && (r.status === 400 || r.status === 422) ? 'works' : 'unsure';
