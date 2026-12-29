@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.45**. The newest published installer is a.45 (`v0.11.0-stage-a.45`), the newest phone app `phone-v0.1.110`.
+Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.45**. The newest published installer is a.45 (`v0.11.0-stage-a.45`), the newest phone app `phone-v0.1.131`.
 
 | | State |
 | --- | --- |
@@ -105,9 +105,9 @@ can first"). So a.46, a.47 and a.48 are **written** and are tested and published
 
 | Part | What it holds | What is open |
 | --- | --- | --- |
-| a.46 | A live line beside the dino while an agent works; one answer instead of a row of blocks; empty answers said plainly; a model that repeats the same step is stopped; models that cannot chat are not offered; other projects' notes only when the user names the project; shorter notes for small windows; "Room on the disk"; the phone's Home with only the mascot and the widgets | The window with the really connected agents in all three modes, with switches between them (a first message to Codex worked and showed two faults, both repaired) |
+| a.46 | A live line beside the dino while an agent works; one answer instead of a row of blocks; empty answers said plainly; a model that repeats the same step is stopped; models that cannot chat are not offered; other projects' notes only when the user names the project; shorter notes for small windows; "Room on the disk"; the phone's Home with only the mascot and the widgets | The window with the really connected agents in all three modes, with switches between them (Codex answered with a table and code, two faults were repaired, and the switch to Claude Code opened its window; next: press Continue there and go on) |
 | Android widgets | Milo with New chat, Agents at work, Plan usage, Projects, GitHub. No titles or texts of chats on them, last known data when the computer is away | Never seen on a phone or in the emulator |
-| a.47 | Notices before a key runs out and when a free service changes its terms, voice typing and a voice online, no websites or commands that only a skill asks for, local models that load when they are used and leave the graphics card afterwards | The check with the real OpenCode program (`tests/live/localWork.test.ts`, alone) and with the owner's LM Studio, which they allowed. Two window specs are in `private-handover/tools/` |
+| a.47 | Notices before a key runs out and when a free service changes its terms, voice typing and a voice online, no websites or commands that only a skill asks for, local models that load when they are used and leave the graphics card afterwards | The check with the real OpenCode program (`tests/live/localWork.test.ts`, alone) and with the owner's LM Studio, which they allowed. Its window tests passed |
 | a.48 | Videos at Agnes, sound effects, voices for 31 languages | The last two ran with the real models outside of Milo; Agnes only with a stand-in |
 
 Then: all unit, window and packaged tests, the release, and real projects: with Codex until 31 December, with free models only
