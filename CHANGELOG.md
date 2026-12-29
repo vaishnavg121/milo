@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0-stage-a.41
+
+- **Connect all free services in one place.** Settings > AI & Agents > Free models > "Connect all" goes through all nine services one after another. Open a service's page, copy your key and paste it. You can also paste all your keys at once, or a whole list with names.
+- **Milo sorts the keys.** It sees which service a key belongs to by how it looks or by the name beside it, and asks you when it cannot tell. Keys that cost money for each request are left out, with the reason.
+- **Every key is tried first.** Milo asks the service itself whether it knows the key. A refused key is not kept. The others go to OpenCode, which stores them; Milo keeps none.
+- **OpenRouter connects without a key to copy**: say yes on its page in your browser.
+- "Connect free models" in the model picker opens this window directly. You make the accounts yourself, and any service can be skipped.
+
 ## 0.11.0-stage-a.40
 
 - **The whole plan at the start.** For a task with more than two steps, Codex, Claude Code, Cursor and the free models are asked to write down every step before they begin. You see all of them right away, and each one is ticked off when it is done.

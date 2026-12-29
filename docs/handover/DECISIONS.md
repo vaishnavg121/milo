@@ -89,6 +89,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - They stand side by side as cards and behave like windows on a desktop: zoom in, swap, resize, arrange, put aside.
 - Agents that are called one after another can be seen as cards too, when the user wants that.
 - The whole plan of a task is to be shown at the start and ticked off, for every agent where that is possible (2026-12-29). Steps are never invented.
+- All free services are connected in one place: the user gives everything there, and Milo connects to all of them (2026-12-29). Milo never makes accounts and never holds passwords; accounts and keys are the user's own step.
 
 ## Choosing a model and a folder
 

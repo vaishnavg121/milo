@@ -64,6 +64,20 @@ export async function stubOpenCode(app: ElectronApplication, root: string, initi
         refresh();
         return { ok: true, value: state };
       }
+      // Settings > Free models > Connect all: `f.says` answers for the services.
+      if (op === 'free.connect' || op === 'free.signIn') {
+        const service = op === 'free.signIn' ? 'openrouter' : input.service;
+        f.calls.push(op === 'free.signIn' ? 'signIn' : `free:${service}:${input.key}${input.account ? `:${input.account}` : ''}`);
+        if (op === 'free.signIn') await new Promise((r) => setTimeout(r, 300));
+        const said = (service === 'cloudflare-workers-ai' && !input.account && 'account') || f.says?.[service] || 'connected';
+        if (said === 'connected') {
+          const known = providers.find((p) => p.id === service);
+          if (known) known.auth = 'configured';
+          else providers.push({ id: service, name: service, integrationId: service, inProject: true, enabled: true, connected: true, auth: 'configured', methods: [], profiles: [] });
+          refresh();
+        }
+        return { ok: true, value: { state: said, sure: true, view: (await original(e, 'free.view', {})).value } };
+      }
       if (op === 'agent.oauth') {
         f.calls.push(`oauth:${input.action}:${input.providerId}`);
         if (input.action === 'start') return { ok: true, value: { attemptId: 'att-1', status: 'pending', url: 'https://accounts.example.invalid/o', instructions: '', mode: 'auto' } };

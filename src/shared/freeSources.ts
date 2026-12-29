@@ -105,6 +105,10 @@ export const roomOf = (id: string) => /^(.+)-\d+k$/.exec(id)?.[1] ?? null;
 export type LocalDownload = { model: string; name: string; /** 0 to 1, null while the size is not known yet. */ part: number | null; state: 'loading' | 'done' | 'stopped' | 'failed'; error: string };
 export type LocalState = { id: LocalSource; running: boolean; models: LocalModel[] };
 export type FreeView = { local: LocalState[]; /** Services whose key the user said is on the free plan. */ plans: string[]; /** Services that are on. */ on: string[]; /** Free models that are gone or cost something now. */ news: FreeNews[]; /** When Milo last looked. */ looked: string | null; /** Memory of the graphics card in GB. */ memory: number | null; download: LocalDownload | null };
+/** What a service said about a key. `unsure`: it could not be asked, or gave no clear answer. */
+export type KeyCheck = 'works' | 'refused' | 'unsure';
+/** `refused`: the key was not kept. `account`: Cloudflare also needs the number of the account. */
+export type FreeConnected = { state: 'connected' | 'refused' | 'account'; /** The service itself said that the key works. */ sure: boolean; view: FreeView };
 /** A service with free models that are ready to use, as the model picker shows it. */
 export type FreeServiceRow = { id: string; name: string; models: number; /** It runs on this computer. */ local: boolean; /** Its limit is used up until then. */ rests: string | null };
 export type FreeOperations = {
@@ -123,6 +127,11 @@ export type FreeOperations = {
   'free.cancel': { input: Record<string, never>; output: FreeView };
   /** Sets an Ollama model up to read enough at once for an agent. */
   'free.room': { input: { model: string }; output: FreeView };
+  /** Asks the service whether it knows the key, then hands it to OpenCode. Milo keeps nothing. */
+  'free.connect': { input: { workspaceId: string; service: string; key: string; account?: string }; output: FreeConnected };
+  /** OpenRouter's own sign-in in the user's browser. Answers when the user is done there. */
+  'free.signIn': { input: { workspaceId: string }; output: FreeConnected };
+  'free.signInCancel': { input: Record<string, never>; output: void };
   /** Opens a source's own page for a key or a download, in the user's browser. */
   'free.page': { input: { source: string }; output: void };
 };
