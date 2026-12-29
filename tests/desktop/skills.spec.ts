@@ -106,7 +106,8 @@ test('skills: found while talking, read and switched in the plan, given to the r
     const prompts = [fakes.codexDir, fakes.claudeDir].map((d) => path.join(d, 'inputs.txt')).filter(existsSync).flatMap((f) => readFileSync(f, 'utf8').split(/^=== .*$/m));
     expect(prompts.filter((p) => p.includes('RECEIPT GUIDE') && p.includes('BUILD split')).length).toBeGreaterThan(0);
     expect(prompts.filter((p) => p.includes('RECEIPT GUIDE') && p.includes('BUILD tip'))).toHaveLength(0);
-    expect(prompts.filter((p) => p.includes('NUMBER GUIDE'))).toHaveLength(0);
+    // The one that was switched off is read by the checker, and by no agent that builds.
+    expect(prompts.filter((p) => p.includes('NUMBER GUIDE') && !p.includes('# Your task: read '))).toHaveLength(0);
 
     await page.getByRole('button', { name: 'Close progress' }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).first().click();

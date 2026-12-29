@@ -9,6 +9,7 @@
 - **In Chat** you can add one of your skills for the agent to read.
 - **Your own skill folders are looked at too.** A skill with something suspicious in it stays off until you switch it on.
 - A skill cannot have packages installed that nobody else asked for.
+- **Fixed:** in Settings, Phone, the buttons that open Windows' network and firewall settings did nothing.
 
 ## 0.11.0-stage-a.42
 

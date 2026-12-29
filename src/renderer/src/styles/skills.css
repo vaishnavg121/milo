@@ -29,7 +29,7 @@
 .skill-grade { display: flex; align-items: center; gap: var(--space-1); }
 /* What Milo's checks said about a skill, and those that were left out. */
 .skill-checks summary, .skill-dropped summary, .run-skills summary { cursor: pointer; font-size: var(--text-sm); color: var(--secondary); padding: var(--space-1) 0; }
-.skill-checks summary svg, .run-skills summary svg { vertical-align: -2px; }
+.skill-checks summary svg, .run-skills summary svg { display: inline-block; vertical-align: -2px; }
 .skill-checks ul, .skill-dropped ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--secondary); }
 .skill-checks p { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--muted); }
 .skill-dropped li > span { display: block; }
