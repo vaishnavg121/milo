@@ -954,7 +954,7 @@ test('Skills on the phone: read and switched there, and one with a doubt is swit
     const list = phone.getByRole('list', { name: 'Your skills' });
     await expect(list).toContainText('How our forms check what people enter.');
     await expect(list.getByRole('switch', { name: 'Agents may use odd-one' })).toBeDisabled();
-    await expect(list).toContainText('Switch it on on your computer.');
+    await expect(list).toContainText('This one can be switched on at your computer.');
     // Nothing here to add, approve or remove, and no scripts to allow.
     await expect(phone.getByRole('button', { name: /^(Find more|Remove|Look now|See what is new)/ })).toHaveCount(0);
     await shot(phone, 'phone-skills');

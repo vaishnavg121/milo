@@ -77,10 +77,7 @@ function Mine({ view, act, more }: { view: SkillsView; act: (work: Promise<Skill
       {doubtful.length > 0 && (
         <p role="note" className="skill-doubt"><TriangleAlert size={15} aria-hidden="true" /> <span>{doubtful.length === 1 ? 'One skill on your computer is off' : `${doubtful.length} skills on your computer are off`} in Milo, because something in {doubtful.length === 1 ? 'it' : 'them'} could be harmful. The reasons are below.</span></p>
       )}
-      <label className="skills-search">
-        <Search size={15} aria-hidden="true" />
-        <input type="search" aria-label="Search your skills" placeholder="Search your skills" value={query} onChange={(e) => setQuery(e.target.value)} />
-      </label>
+      <input type="search" className="skills-search" aria-label="Search your skills" placeholder="Search your skills" value={query} onChange={(e) => setQuery(e.target.value)} />
       {kinds.length > 1 && <Kinds kinds={kinds} value={kind} change={setKind} />}
       {!shown.length && <p className="muted" role="status">None of your skills fits.</p>}
       <ul className="skill-list skills-mine" aria-label="Your skills">
@@ -104,7 +101,7 @@ function Row({ skill: s, act, read }: { skill: Listed; act: (work: Promise<Skill
         <Grade skill={s} />
         <Checks skill={s} />
         {s.doubts && <ul className="skill-notes is-risky">{s.doubts.map((d) => <li key={d}><TriangleAlert size={14} aria-hidden="true" />{d}</li>)}</ul>}
-        {there && <small>Switch it on on your computer.</small>}
+        {there && <small>This one can be switched on at your computer.</small>}
         {s.places ? <Places skill={s} places={s.places} /> : <small>{helped(s) || 'Not used yet.'}</small>}
       </div>
       <span className="skill-actions">

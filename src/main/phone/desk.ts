@@ -130,7 +130,7 @@ export class PhoneDesk implements Desk {
     }
     if (op === 'skills.set' && input.on) {
       const skill = (await this.deps.desktop('skills.view', {})).skills.find((s) => s.id === input.id);
-      if (!skill || skill.doubts?.length) throw new Error('Switch this one on on your computer, where you see what Milo found in it.');
+      if (!skill || skill.doubts?.length) throw new Error('This one can be switched on at your computer, where you see what Milo found in it.');
     }
     if (op === 'auto.skill' && input.scripts) throw new Error('Allow scripts on your computer.');
     if (op === 'auto.plugin' && input.add) throw new Error('Add plugins on your computer.');
