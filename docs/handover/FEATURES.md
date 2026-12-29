@@ -225,9 +225,13 @@ skills.sh and Skills Directory.
 - **On the PC:** the fixed rules also look at the user's own folders. A skill with a doubt is off until the user switches it on, and off again when its files change.
 - **Limits.** Files never change by themselves. Scripts of online skills are left out unless allowed. A package that only a skill asks for is refused in Milo mode
   (`approvalPolicy.ts`). Milo runs nothing of a skill itself. A site that is down, slow or changed never stops a project.
+- **Every model** (a.44, `skillForm.ts`). The files of a skill stay as they are; what differs is what the prompt says. A note explains words that belong to another agent (tool names, `$ARGUMENTS`,
+  its skill folder, “Claude”), and names left-out scripts with what to do instead. Free and local models get a guide over 8,000 characters in about 5,000: the guide is split into parts,
+  and the model that reads skills names the parts that stay, once for each text (`skills.shorter`). It writes none of it, so nothing can be added. A heading and an “Avoid:” stay with
+  what follows them. Without an answer, and in Work, rules choose (`cutByRules`). The reading window shows both. An agent that takes over a step gets the skills again in its own form.
 - What GitHub says about a repository is kept for a day in `skills/looked`, because it answers only 60 questions an hour without a sign-in.
 
-Files: `skillService.ts`, `autoSkills.ts`, `chatSkills.ts`, `Skills.tsx`. *Tested:* 28 made-up bad skills, all dropped (`tests/support/badSkills.ts`). *For real, opt-in:*
+Files: `skillService.ts`, `skillForm.ts`, `autoSkills.ts`, `chatSkills.ts`, `Skills.tsx`. *Tested:* 28 made-up bad skills, all dropped (`tests/support/badSkills.ts`). *For real, opt-in:*
 `skills-real.spec.ts` (downloads) and `tests/live/skillReader.test.ts` (free models as readers).
 
 ## 11. Free and local models
