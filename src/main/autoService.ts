@@ -20,7 +20,7 @@ import { LOOKS, prototypePage, type PageLook } from './pageLook';
 import { changesSince, openGit, saveStep } from './autoGit';
 import { canCopy, closePlace, joinPlace, openPlace, refreshPlace } from './autoPlaces';
 import { addSettings } from './autoSettings';
-import type { SkillOffer, SkillService } from './skillService';
+import { AutoSkills, type SkillUse } from './autoSkills';
 import { AutoPlugins } from './autoPlugins';
 import type { PluginService } from './pluginService';
 import type { PluginGrant } from '../shared/miloPlugins';
@@ -99,6 +99,8 @@ type Deps = {
   look?: (folder: string, quick?: boolean) => Promise<PageLook | null>;
   /** Where models are tried on a tiny task, outside every project. Without it, nothing is tested. */
   tryouts?: string;
+  /** Where the empty folders are in which a model reads a skill. Without it, none is read. */
+  reads?: string;
   /** For tests: another limit than `AUTO_LIMITS.enoughMin`. */
   enoughMinutes?: number;
   /** Where the copies of a project are kept that several agents work in. Without it, they work one after another. */
@@ -110,7 +112,7 @@ type Deps = {
   /** Copies attached files into the project folder and lists them on the user's message. */
   attachments?: { read?: (name: string, data: Buffer) => Promise<string>; copyInto: (chatId: string, ids: string[], root: string) => Promise<{ files: AutoReference[]; refs: { id: string }[] }>; sentWith: (chatId: string, messageId: string, refs: any[]) => void };
   /** Guides that make agents better at one kind of work. */
-  skills?: Pick<SkillService, 'list' | 'search' | 'propose' | 'keep' | 'drop' | 'give'>;
+  skills?: SkillUse;
   /** Tools beyond an agent's own, approved with the plan. */
   plugins?: Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
   /** The run finished, stopped or needs the user: the project's memory takes down what it learned. */
@@ -137,6 +139,11 @@ type Working = Omit<AutoLive, 'role'> & {
   /** When its changed files were last read. */
   read: number;
 };
+
+/** Longer than this no model needs for one part of a skill. */
+const READ_MS = 4 * 60_000;
+/** What reading a skill is, for the choice of a model. */
+const READING: AutoStep = { id: 'reading', title: 'Read a skill', goal: 'Say what a guide teaches and whether it can be trusted.', kind: 'test', difficulty: 'normal', checks: [], attempts: [], status: 'waiting' } as unknown as AutoStep;
 
 /** The run waits and goes on by itself. */
 class Wait extends Error {
@@ -369,6 +376,39 @@ export class AutoService {
     folder: (run, step) => this.place(run, step),
     talking: (run) => this.talking(run),
   });
+  private skills = new AutoSkills(() => this.deps.skills, () => this.repo, {
+    log: (run, text) => this.log(run, text),
+    folder: (chatId) => this.folder(chatId),
+    place: (run, step) => this.place(run, step),
+    talking: (run) => this.talking(run),
+    readers: async (run) => (this.deps.reads ? (await this.candidates(run, READING)).sort((a, b) => a.cost - b.cost || pointsOf(b) - pointsOf(a)) : []),
+    ask: (run, signal, pick, wrong, text, lane) => this.askReader(run, signal, pick, wrong, text, lane),
+  });
+  /** A model reads a skill: in an empty folder, without any tool, and without a word about the project. */
+  private async askReader(run: AutoRun, signal: AbortSignal, pick: AutoPick, wrong: (answer: string) => string | null, text: string, lane: number) {
+    // Not emptied first: a program of the reader before may still rest in it, and nothing is ever written there.
+    const folder = path.join(this.deps.reads!, run.chatId, String(lane));
+    await mkdir(folder, { recursive: true });
+    const chat = this.child(run, pick, 'Reads a skill', 'chat', folder);
+    const timer = setTimeout(() => void this.deps.cli.stop(chat, 'Milo ended this turn: reading took too long.'), READ_MS);
+    timer.unref();
+    try {
+      let message: string | null = text;
+      for (let i = 0; i < 2 && message; i++) {
+        const { result } = await this.turn(run, signal, pick, chat, message, 'reader');
+        if (result.outcome !== 'complete') return null;
+        message = wrong(result.text);
+        if (!message) return result.text;
+      }
+      return null;
+    } catch (e) {
+      if (signal.aborted) throw new Ended();
+      this.log(run, `${agentName(pick)} could not read a skill: ${(e as Error).message.split('\n')[0].slice(0, 200)}`);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   /** Something that this plugin needs was set up or taken away: plans that wait for a yes show it. */
   async pluginReady(id: string) {
     await Promise.all([...this.runs.values()].map((run) => this.plugins.refresh(run, id)));
@@ -393,7 +433,8 @@ export class AutoService {
   /** For CliRuntimeService: this conversation is being run by Auto Mode right now. */
   unattended(chatId: string): Unattended | null {
     const live = this.live.get(chatId);
-    return live ? { ...(['lead', 'talk'].includes(live.role) ? {} : { web: this.webFor(live) ? { secret: !this.read(live.parent)?.options.share } : null }), installs: ['worker', 'tester'].includes(live.role) && Boolean(this.read(live.parent)?.options.installs), ...(['lead', 'talk'].includes(live.role) ? { readOnly: true } : {}), refused: (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`) } : null;
+    const at = live && this.stepAt(live);
+    return live ? { ...(at ? { onlySkill: (packages: string[]) => this.skills.onlyAsked(at.run, at.step, packages) } : {}), ...(live.role === 'reader' ? { readOnly: true, noTools: true } : {}), ...(['lead', 'talk'].includes(live.role) ? {} : { web: this.webFor(live) ? { secret: !this.read(live.parent)?.options.share } : null }), installs: ['worker', 'tester'].includes(live.role) && Boolean(this.read(live.parent)?.options.installs), ...(['lead', 'talk'].includes(live.role) ? { readOnly: true } : {}), refused: (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`) } : null;
   }
   private working(chatId: string) {
     return [...this.live.values()].filter((l) => l.parent === chatId);
@@ -908,7 +949,7 @@ export class AutoService {
       run.phase = 'plan';
       this.go(run, 'The primary agent writes the plan.');
     } else {
-      this.keepSkills(run);
+      this.skills.approve(run);
       this.plugins.approve(run);
       run.approved = true;
       run.turns = 0;
@@ -943,27 +984,6 @@ export class AutoService {
   click(chatId: string, id: string, allow: boolean): AutoView {
     void this.plugins.answer(this.need(chatId), id, allow);
     return this.view(chatId);
-  }
-  /** The yes to the plan is the yes to its skills: from here on they are the user's, for later projects too. */
-  private keepSkills(run: AutoRun) {
-    for (const s of run.skills || []) {
-      if (!s.on || s.origin !== 'online') continue;
-      try {
-        this.deps.skills!.keep(run.chatId, s.id, s.hash);
-        s.origin = 'approved';
-      } catch (e) {
-        s.on = false;
-        this.log(run, `The skill “${s.name}” is left out: ${(e as Error).message}.`);
-      }
-    }
-    this.dropSkills(run);
-    const on = (run.skills || []).filter((s) => s.on);
-    if (on.length) this.log(run, `Skills you approved: ${on.map((s) => s.name).join(', ')}.`);
-  }
-  private dropSkills(run: AutoRun) {
-    try {
-      this.deps.skills?.drop(run.chatId);
-    } catch {}
   }
 
   /** More of the plan, or on without it. */
@@ -1179,7 +1199,7 @@ export class AutoService {
     await this.end(chatId, 'stopped', 'Stopped: the conversation was deleted.').catch(() => {});
     await Promise.all(this.working(chatId).map((l) => this.deps.cli.stop(l.chatId, 'The conversation was deleted.').catch(() => {})));
     await this.dropPlaces(this.read(chatId)!);
-    this.dropSkills(this.read(chatId)!);
+    this.skills.drop(this.read(chatId)!);
     const children = this.repo.setting<string[]>(`auto.children/${chatId}`, []);
     this.repo.saveSetting('auto.all', this.repo.setting<string[]>('auto.all', []).filter((id) => !children.includes(id)));
     this.repo.saveSetting('auto.runs', this.repo.setting<string[]>('auto.runs', []).filter((id) => id !== chatId));
@@ -1345,83 +1365,12 @@ export class AutoService {
     };
     const plain = this.plainNode(run);
     const added = steps.map(({ files, after, matters, login, skills, plugins, ...s }, i): AutoStep => ({
-      id: ids[i], ...s, work: s.work || guessWork({ ...s, files }), checks: withTests(s.checks, files || [], plain), ...(files?.length ? { files: files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')) } : {}), ...(matters ? { matters } : {}), ...this.skillsOf(run, skills), ...this.plugins.of(run, plugins), ...(login ? { login: signIn(login) } : {}),
+      id: ids[i], ...s, work: s.work || guessWork({ ...s, files }), checks: withTests(s.checks, files || [], plain), ...(files?.length ? { files: files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')) } : {}), ...(matters ? { matters } : {}), ...this.skills.of(run, skills), ...this.plugins.of(run, plugins), ...(login ? { login: signIn(login) } : {}),
       // Only what stands before it can come before it. Without a word about it, that is everything.
       after: (after ? after.filter((n) => n <= i) : steps.slice(0, i).map((_s, n) => n + 1)).map((n) => ids[n - 1]), kind: 'build', part, replanned: i ? 0 : replanned, status: 'waiting', attempts: [], verdict: '',
     }));
     run.steps.push(...added);
     return added;
-  }
-
-  /** Of the skills that a step names, those that the plan really has. */
-  private skillsOf(run: AutoRun, names: string[] | null | undefined): { skills?: string[] } {
-    const ids = [...new Set((names || []).map(skillId))].filter((id) => run.skills?.some((s) => s.id === id)).slice(0, SKILL_LIMITS.perStep);
-    return ids.length ? { skills: ids } : {};
-  }
-  /** Whether Milo may look for skills on the internet now: only while the user still has to say yes to what it finds. */
-  private maySearch(run: AutoRun) {
-    return Boolean(this.deps.skills && run.options.findSkills && this.talking(run));
-  }
-  private async skillOffers(run: AutoRun, signal: AbortSignal): Promise<{ offers: SkillOffer[]; problem: string }> {
-    const { skills } = this.deps;
-    if (!skills) return { offers: [], problem: '' };
-    const own = skills.list(this.folder(run.chatId));
-    if (!this.maySearch(run) || !run.skillWords?.length) return { offers: own, problem: '' };
-    const { offers, problem } = await skills.search(run.skillWords, own.map((s) => s.id));
-    if (signal.aborted) throw new Ended();
-    this.log(run, problem ? `Milo could not look for skills: ${problem}. The plan goes on without them.` : `Milo looked for skills (${run.skillWords.join(', ')}) and found ${offers.length || 'none'} that it did not have.`);
-    return { offers: [...own, ...offers], problem };
-  }
-  /** Takes the skills that the steps of a plan name into the plan, with everything the user has to know about them. */
-  private async planSkills(run: AutoRun, signal: AbortSignal, plan: AutoPlan, offers: SkillOffer[], first: boolean) {
-    const { skills } = this.deps;
-    const before = run.skills || [];
-    if (!skills || !plan.steps?.length) return;
-    const wanted = [...new Set(plan.steps.flatMap((s) => (s.skills || []).slice(0, SKILL_LIMITS.perStep).map(skillId)))].slice(0, SKILL_LIMITS.perPlan);
-    const chosen: PlanSkill[] = [];
-    for (const id of wanted) {
-      const was = before.find((s) => s.id === id);
-      const why = plan.skills?.find((s) => skillId(s.name) === id)?.why || was?.why || '';
-      const offer = offers.find((o) => o.id === id);
-      if (was && (!offer || offer.origin === 'online')) {
-        // Already downloaded, and what the user said about it stays.
-        chosen.push({ ...was, why });
-        continue;
-      }
-      if (!offer) continue;
-      const { parts: _parts, ...skill } = offer;
-      if (offer.origin !== 'online') {
-        chosen.push({ ...skill, why, on: was?.on ?? true, scripts: was?.scripts ?? offer.origin === 'own', hash: '' });
-        continue;
-      }
-      try {
-        const got = await skills.propose(run.chatId, id);
-        // What tells an agent to break rules is shown, but the user has to switch it on.
-        chosen.push({ ...skill, ...got, why, on: !got.risky, scripts: false });
-      } catch (e) {
-        this.log(run, `The skill “${skill.name}” is left out: ${(e as Error).message.split('\n')[0].slice(0, 200)}.`);
-      }
-      if (signal.aborted) throw new Ended();
-    }
-    // What the user switched off is remembered, so a changed plan does not bring it back.
-    const kept = before.filter((s) => (!first || !s.on) && !chosen.some((c) => c.id === s.id));
-    run.skills = [...chosen, ...kept];
-  }
-  /** Puts the skills of a step where its agent works. */
-  private async giveSkills(run: AutoRun, step: AutoStep) {
-    const { skills } = this.deps;
-    const place = this.place(run, step);
-    if (!skills || !place || !step.skills?.length) return '';
-    const given = [];
-    for (const id of step.skills) {
-      const skill = run.skills?.find((s) => s.id === id && s.on);
-      if (!skill) continue;
-      const got = await skills.give(skill, this.folder(run.chatId), place).catch((e: Error) => (this.log(run, `The skill “${skill.name}” could not be given to “${step.title}”: ${e.message.split('\n')[0].slice(0, 200)}`), undefined));
-      if (got) given.push(got);
-      else if (got === null) this.log(run, `The skill “${skill.name}” is not there any more, so “${step.title}” is built without it.`);
-    }
-    if (given.length) this.log(run, `“${step.title}” is built with ${given.length === 1 ? 'the skill' : 'the skills'} ${given.map((s) => s.name).join(' and ')}.`);
-    return skillsGiven(given);
   }
 
   /** It is the user's turn: the run rests until they answer. */
@@ -1467,10 +1416,9 @@ export class AutoService {
     const text = [talk.message, talk.questions.map((q, i) => `${i + 1}. ${q.question}`).join('\n')].filter(Boolean).join('\n\n');
     (run.discussion ||= []).push({ by: 'lead', text });
     this.tell(run, text);
-    if (talk.findSkills.length && this.maySearch(run) && !run.skillWords?.length) {
+    if (talk.findSkills.length && this.skills.maySearch(run) && !run.skillWords?.length) {
       run.skillWords = talk.findSkills;
-      // While the user reads and answers. The plan waits for the same search.
-      void this.deps.skills!.search(talk.findSkills, []).catch(() => {});
+      this.skills.begin(talk.findSkills);
     }
     if (talk.ready && run.discussion.some((t) => t.by === 'user')) {
       this.commit(run, signal, { phase: 'plan' });
@@ -1507,11 +1455,11 @@ export class AutoService {
     const first = !run.steps.some((s) => s.attempts.length);
     let asked = false;
     const most = run.options.agents ?? AUTO_AGENTS;
-    let { offers, problem } = await this.skillOffers(run, signal);
+    let { offers, problem } = await this.skills.offers(run, signal);
     /** The conversation in which the lead asked Milo to look for skills. */
     let searched = '';
-    const looks = (p: AutoPlan) => !searched && this.maySearch(run) && p.findSkills.length > 0 && !p.steps?.length;
-    const request = () => (searched && searched === run.lead?.chatId ? foundRequest(run, offers, problem) : planRequest(run, offers, !searched && this.maySearch(run), this.plugins.offers(run)));
+    const looks = (p: AutoPlan) => !searched && this.skills.maySearch(run) && p.findSkills.length > 0 && !p.steps?.length;
+    const request = () => (searched && searched === run.lead?.chatId ? foundRequest(run, offers, problem) : planRequest(run, offers, !searched && this.skills.maySearch(run), this.plugins.offers(run)));
     const answer = () => this.lead(run, signal, request, autoPlanSchema, (p) => {
       if (looks(p)) return '';
       if (first && !p.steps?.length && !p.ask) return '"steps" is missing.';
@@ -1528,12 +1476,13 @@ export class AutoService {
       searched = run.lead!.chatId;
       await this.keepFindings(run, plan.findings);
       this.commit(run, signal, { skillWords: [...new Set([...plan.findSkills, ...(run.skillWords || [])])].slice(0, SKILL_LIMITS.words) });
-      ({ offers, problem } = await this.skillOffers(run, signal));
+      ({ offers, problem } = await this.skills.offers(run, signal));
       plan = await answer();
     }
     this.aboutUser(run, plan.aboutUser);
     await this.keepFindings(run, plan.findings);
-    await this.planSkills(run, signal, plan, offers, first);
+    if (signal.aborted) throw new Ended();
+    this.skills.plan(run, plan, offers, first);
     await this.plugins.plan(run, signal, plan, first);
     if (signal.aborted) throw new Ended();
     // A plan that only fixes problems describes the fix. The user still gets the description of the whole result.
@@ -1754,7 +1703,7 @@ export class AutoService {
     // The lead may describe a fault in its own words; whoever repairs it gets the measured facts as well.
     const bad = step.attempts.at(-1)?.checks.filter((c) => c.status !== 'passed' && !prompt.includes(c.detail.slice(-300))) || [];
     const facts = (since: number) => (since === step.attempts.length && bad.length ? `What did not pass:\n${bad.map((c) => `- ${checkText(c.check)}: ${c.detail.slice(-2500)}`).join('\n')}` : '');
-    const skills = await this.giveSkills(run, step);
+    const skills = await this.skills.give(run, step);
     const plugins = await this.plugins.ready(run, step, signal);
     if (signal.aborted) throw new Ended();
     // One of them changed: the step waits for the user's word.
@@ -2162,6 +2111,7 @@ export class AutoService {
           continue;
         }
         step.verdict = answer.reason;
+        this.skills.judged(run, step, answer.skills);
         const only = answer.prompt && next.length === 1 ? next[0] : null;
         if (only) only.prompt = answer.prompt!;
         for (const s of next) s.prompt ||= answer.prompts?.[String(run.steps.filter((x) => x.kind === 'build' && x.status !== 'replaced').indexOf(s) + 1)] || '';
@@ -2538,7 +2488,7 @@ export class AutoService {
     if (role !== 'talk' && pick.runtime === 'opencode') await this.answering.get(run.chatId)?.free;
     if (signal.aborted) throw new Ended();
     // The last word before anything of the project is sent. The small tests hold nothing of it.
-    if (role !== 'tryout' && !this.allowed(run, pick)) {
+    if (!['tryout', 'reader'].includes(role) && !this.allowed(run, pick)) {
       if (run.lead?.chatId === chatId) run.lead = null;
       throw new Again(`${agentName(pick)} may not work in this project any more.`, 'out');
     }

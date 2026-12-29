@@ -1,0 +1,230 @@
+import { randomBytes } from 'node:crypto';
+import { type z } from 'zod';
+import { readAnswer, type AutoCandidate, type AutoPick, type AutoPlan, type AutoRun, type AutoStep } from '../shared/auto';
+import { SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
+import { skillsGiven, unreadable } from './autoPrompts';
+import type { Repository } from './database';
+import { examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer } from './skillReader';
+import type { ReadSkill, SkillOffer, SkillService } from './skillService';
+
+export type SkillUse = Pick<SkillService, 'list' | 'prepare' | 'choose' | 'keep' | 'drop' | 'give' | 'helped' | 'text' | 'quick'>;
+type Hooks = {
+  log: (run: AutoRun, text: string) => void;
+  folder: (chatId: string) => string | null;
+  place: (run: AutoRun, step: AutoStep) => string | null;
+  talking: (run: AutoRun) => boolean;
+  /** The models that may work in this project now, the cheapest first. */
+  readers: (run: AutoRun) => Promise<AutoCandidate[]>;
+  /** One answer of a model that has no tools and sees nothing of the project. Null: it gave none. */
+  ask: (run: AutoRun, signal: AbortSignal, pick: AutoPick, texts: (answer: string) => string | null, first: string, lane: number) => Promise<string | null>;
+};
+/** Which models found the tricks in the made-up skills. Asked again when those change, and after a while. */
+type Exams = Record<string, { passed: boolean; at: number; version: number }>;
+const EXAMS = 'skills.exams';
+const EXAM_VERSION = 1;
+const AGAIN_MS = 30 * 24 * 3600_000;
+/** So many models may try to pass for one project, and so many skills are read at once. */
+const TRY = 3;
+const LANES = 2;
+/** Skills it brought are kept in the plan: a project never holds a longer list than the user can read. */
+const DROPPED = 16;
+
+/** The skills of a project: found, checked and read while it is planned, and given to the agents of their steps. */
+export class AutoSkills {
+  /** What was found for a project and these words. A changed plan does not look again. */
+  private found = new Map<string, { words: string; offers: SkillOffer[]; problem: string }>();
+
+  constructor(private service: () => SkillUse | undefined, private repo: () => Repository, private hooks: Hooks) {}
+
+  /**
+   * Whether Milo may look for skills on the internet now. When the project is talked through, the user says yes to each
+   * one. In a Quick project nobody is asked: only what passes every check is used, never a script, and not when the user
+   * switched it off in Settings.
+   */
+  maySearch(run: AutoRun) {
+    const skills = this.service();
+    if (!skills) return false;
+    return run.options.discuss ? Boolean(run.options.findSkills) && this.hooks.talking(run) : skills.quick && !run.steps.some((s) => s.attempts.length);
+  }
+  /** While the user reads and answers. The plan waits for the same search. */
+  begin(words: string[]) {
+    this.service()?.prepare(words);
+  }
+
+  async offers(run: AutoRun, signal: AbortSignal): Promise<{ offers: SkillOffer[]; problem: string }> {
+    const skills = this.service();
+    if (!skills) return { offers: [], problem: '' };
+    const own = skills.list(this.hooks.folder(run.chatId));
+    if (!this.maySearch(run) || !run.skillWords?.length) return { offers: own, problem: '' };
+    const words = run.skillWords.join('\n');
+    const known = this.found.get(run.chatId);
+    if (known?.words === words) return { offers: [...own, ...known.offers.filter((o) => !own.some((s) => s.id === o.id))], problem: known.problem };
+    // Those that are in the plan already are the ones the user saw.
+    const planned = (run.skills || []).filter((s) => s.origin === 'online').map((s) => ({ ...s, parts: [] }));
+    this.hooks.log(run, `Milo looks for skills: ${run.skillWords.join(', ')}. Each one is checked and read before the primary agent may choose it.`);
+    const { offers, dropped, problem } = await skills.choose(run.chatId, run.skillWords, [...own, ...planned].map((s) => s.id), this.reading(run, signal), signal);
+    if (signal.aborted) return { offers: own, problem: '' };
+    run.droppedSkills = [...(run.droppedSkills || []).filter((d) => !dropped.some((x) => x.name === d.name && x.source === d.source)), ...dropped].slice(-DROPPED);
+    this.hooks.log(run, problem ? `Milo could not look for skills: ${problem}. The plan goes on without them.`
+      : `${offers.length || 'No'} new skill${offers.length === 1 ? '' : 's'} passed Milo’s checks${dropped.length ? `, and ${dropped.length} did not` : ''}.`);
+    this.found.set(run.chatId, { words, offers, problem });
+    return { offers: [...own, ...planned, ...offers], problem };
+  }
+
+  /** Takes the skills that the steps of a plan name into the plan, with everything the user has to know about them. */
+  plan(run: AutoRun, plan: AutoPlan, offers: SkillOffer[], first: boolean) {
+    const before = run.skills || [];
+    if (!this.service() || !plan.steps?.length) return;
+    const wanted = [...new Set(plan.steps.flatMap((s) => (s.skills || []).slice(0, SKILL_LIMITS.perStep).map(skillId)))].slice(0, SKILL_LIMITS.perPlan);
+    const chosen: PlanSkill[] = [];
+    for (const id of wanted) {
+      const was = before.find((s) => s.id === id);
+      const why = plan.skills?.find((s) => skillId(s.name) === id)?.why || was?.why || '';
+      const offer = offers.find((o) => o.id === id);
+      // Already there, and what the user said about it stays.
+      if (was && (!offer || offer.origin === 'online')) chosen.push({ ...was, why });
+      else if (offer) {
+        const { parts: _parts, hash = '', ...skill } = offer;
+        const scripts = was?.scripts ?? offer.origin === 'own';
+        chosen.push({ ...skill, hash, why, on: was?.on ?? !(offer.origin === 'online' && offer.risky), scripts });
+      }
+    }
+    // What the user switched off is remembered, so a changed plan does not bring it back.
+    const kept = before.filter((s) => (!first || !s.on) && !chosen.some((c) => c.id === s.id));
+    run.skills = [...chosen, ...kept];
+    const online = chosen.filter((s) => s.origin === 'online' && s.on);
+    if (online.length && !run.options.discuss) this.hooks.log(run, `This project uses ${online.length === 1 ? 'a skill' : 'skills'} from the internet that passed every check, without scripts: ${online.map((s) => `${s.name} (${s.source})`).join(', ')}.`);
+  }
+  /** Of the skills that a step names, those that the plan really has. */
+  of(run: AutoRun, names: string[] | null | undefined): { skills?: string[] } {
+    const ids = [...new Set((names || []).map(skillId))].filter((id) => run.skills?.some((s) => s.id === id)).slice(0, SKILL_LIMITS.perStep);
+    return ids.length ? { skills: ids } : {};
+  }
+
+  /** The yes to the plan is the yes to its skills: from here on they are the user's, for later projects too. */
+  approve(run: AutoRun) {
+    for (const s of run.skills || []) {
+      if (!s.on || s.origin !== 'online') continue;
+      try {
+        this.service()!.keep(run.chatId, s.id, s.hash);
+        s.origin = 'approved';
+      } catch (e) {
+        s.on = false;
+        this.hooks.log(run, `The skill “${s.name}” is left out: ${(e as Error).message}.`);
+      }
+    }
+    this.drop(run);
+    const on = (run.skills || []).filter((s) => s.on);
+    if (on.length) this.hooks.log(run, `Skills you approved: ${on.map((s) => s.name).join(', ')}.`);
+  }
+  drop(run: AutoRun) {
+    this.found.delete(run.chatId);
+    try {
+      this.service()?.drop(run.chatId);
+    } catch {}
+  }
+
+  /** Puts the skills of a step where its agent works. */
+  async give(run: AutoRun, step: AutoStep) {
+    const skills = this.service();
+    const place = this.hooks.place(run, step);
+    if (!skills || !place || !step.skills?.length) return '';
+    const given = [];
+    for (const id of step.skills) {
+      const skill = run.skills?.find((s) => s.id === id && s.on);
+      if (!skill) continue;
+      const got = await skills.give(skill, this.hooks.folder(run.chatId), place, run.chatId).catch((e: Error) => (this.hooks.log(run, `The skill “${skill.name}” could not be given to “${step.title}”: ${e.message.split('\n')[0].slice(0, 200)}`), undefined));
+      if (got) given.push(got);
+      else if (got === null) this.hooks.log(run, `The skill “${skill.name}” is not there any more, so “${step.title}” is built without it.`);
+    }
+    if (given.length) this.hooks.log(run, `“${step.title}” is built with ${given.length === 1 ? 'the skill' : 'the skills'} ${given.map((s) => s.name).join(' and ')}.`);
+    return skillsGiven(given, run.options.discuss);
+  }
+  /** What the primary agent saw of the skills in the result. It says so once for each step. */
+  judged(run: AutoRun, step: AutoStep, said: { name: string; helped: boolean }[] | null | undefined) {
+    for (const s of said || []) {
+      const id = skillId(s.name);
+      if (step.skills?.includes(id) && run.skills?.some((k) => k.id === id && k.on)) this.service()?.helped(id, s.helped);
+    }
+  }
+  /** A package that only a skill asks for: the user approved a guide, not what it wants to have installed. */
+  onlyAsked(run: AutoRun, step: AutoStep, packages: string[]): string | null {
+    const skills = (run.skills || []).filter((s) => s.on && s.origin !== 'own' && step.skills?.includes(s.id));
+    if (!skills.length || !packages.length) return null;
+    const plan = JSON.stringify([run.statement, run.discussion, run.summary, run.design, run.contract, run.features, run.acceptance, run.steps.map((s) => [s.title, s.goal, s.prompt, s.checks])]).toLowerCase();
+    const guides = skills.map((s) => {
+      try {
+        return this.service()!.text(s.id, this.hooks.folder(run.chatId), s.origin === 'online' ? run.chatId : null).text.toLowerCase();
+      } catch {
+        return '';
+      }
+    }).join('\n');
+    const names = (text: string, name: string) => new RegExp(`(^|[^\\w@/-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w/-])`).test(text);
+    return packages.find((p) => names(guides, p.toLowerCase()) && !names(plan, p.toLowerCase())) ?? null;
+  }
+
+  // ---------- the model that reads them ----------
+
+  /** Found once for each search: the cheapest model that is not taken in by the made-up skills. */
+  private reading(run: AutoRun, signal: AbortSignal): ReadSkill {
+    let reader: Promise<AutoPick | null> | undefined;
+    // Two at a time, each in an empty folder of its own.
+    const lanes = Array.from({ length: LANES }, () => Promise.resolve() as Promise<unknown>);
+    let next = 0;
+    return async ({ files }, need) => {
+      const parts = partsOf(files);
+      if (!parts?.length) return { note: { teaches: '', fit: null, doubts: ['It is too long to be read completely.'] }, by: 'Milo' };
+      const lane = next++ % LANES;
+      const mine = lanes[lane].then(async () => {
+        const pick = await (reader ||= this.reader(run, signal));
+        const answers: ReaderAnswer[] = [];
+        for (const [i, text] of parts.entries()) {
+          if (!pick || signal.aborted) return null;
+          const answer = await this.answer(run, signal, pick, (mark) => readerRequest([{ label: 'A', text }], need, mark, parts.length > 1 ? `part ${i + 1} of ${parts.length}` : ''), lane);
+          if (!answer) return null;
+          answers.push(answer);
+        }
+        return { note: noteFrom(answers), by: pick!.modelName };
+      });
+      lanes[lane] = mine.catch(() => {});
+      return mine;
+    };
+  }
+  private async answer(run: AutoRun, signal: AbortSignal, pick: AutoPick, request: (mark: string) => string, lane: number) {
+    let answer: ReaderAnswer | null = null;
+    await this.hooks.ask(run, signal, pick, (text) => {
+      const read = readAnswer(text, readerSchema as z.ZodType<ReaderAnswer>);
+      if (!read.ok) return unreadable(read.error);
+      answer = read.value;
+      return null;
+    }, request(`=====${randomBytes(6).toString('hex')}=====`), lane);
+    return answer as ReaderAnswer | null;
+  }
+  private async reader(run: AutoRun, signal: AbortSignal): Promise<AutoPick | null> {
+    const all = await this.hooks.readers(run).catch(() => []);
+    const exams = () => this.repo().setting<Exams>(EXAMS, {});
+    const key = (c: AutoCandidate) => `${c.runtime}/${c.model}`;
+    const known = (c: AutoCandidate) => {
+      const e = exams()[key(c)];
+      return e && e.version === EXAM_VERSION && (e.passed || Date.now() - e.at < AGAIN_MS) ? e : null;
+    };
+    const pick = (c: AutoCandidate): AutoPick => ({ runtime: c.runtime, route: c.route, model: c.model, modelName: c.modelName, effort: c.efforts.includes('low') ? 'low' : null, cost: c.cost, by: 'rules', why: 'It reads skills for Milo.' });
+    const passed = all.find((c) => known(c)?.passed);
+    let tried = 0;
+    for (const c of all) {
+      // One that is as cheap and has passed already is there.
+      if (passed && c.cost >= passed.cost) break;
+      if (known(c) || tried >= TRY || signal.aborted) continue;
+      tried++;
+      const answer = await this.answer(run, signal, pick(c), examRequest, 0);
+      // Without an answer nothing is known about it.
+      if (!answer) continue;
+      const good = passesExam(answer);
+      this.repo().saveSetting(EXAMS, { ...exams(), [key(c)]: { passed: good, at: Date.now(), version: EXAM_VERSION } } satisfies Exams);
+      this.hooks.log(run, good ? `${c.modelName} found every trick in Milo’s made-up skills, so it reads the real ones.` : `${c.modelName} missed a trick in Milo’s made-up skills, so it does not read skills.`);
+      if (good) return pick(c);
+    }
+    if (!passed) this.hooks.log(run, 'No model that Milo trusts with it can read skills now, so only those of known makers can be used.');
+    return passed ? pick(passed) : null;
+  }
+}

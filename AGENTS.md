@@ -43,8 +43,13 @@ user is refused, never approved, except npm packages by name when the user turne
 search of a step that the user approved with the plan (owner's decision of 2026-12-28). Milo runs the
 checks itself, agents' questions are never answered for the user, and a used-up plan never moves work to
 another account of the same service by itself, nor to an API key or paid extra usage.
-Skills from the internet reach an agent only after the user approved them, in Milo mode's plan or, once read, for one
-conversation in Work mode, and without their scripts unless the user allows those (`skillService.ts`, `chatSkills.ts`). Milo never runs anything of a skill itself.
+Skills from the internet reach an agent only after Milo's own checks (`skillCheck.ts`: maker, scanners, every file by fixed
+rules; `skillReader.ts`: a model without tools, which has to find the tricks in made-up bad skills first) and the user's yes, in
+Milo mode's plan or, once read, for one conversation in Work mode. Only a Quick project uses new ones without that yes (owner's
+decision of 2026-12-28): those that pass every check, never their scripts, and not when it is switched off in Settings. "Not
+sure" is a no. Every bad skill in `tests/support/badSkills.ts` must stay dropped; add new tricks there. Scripts need the user's
+own click everywhere. A skill never gives permission: a package that only a skill asks for is refused in Milo mode. Milo never
+runs anything of a skill itself (`skillService.ts`, `autoSkills.ts`, `chatSkills.ts`).
 Plugins in Milo mode reach an agent only through Milo's own gate (`pluginGate.ts`), only in the step that the approved plan names
 them for, and only with the tools the user ticked. Each use compares version and tool with what was approved; anything new or
 changed asks again. A change outside the project always waits for the user's own click, and Milo then does exactly what the card

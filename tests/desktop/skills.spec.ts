@@ -17,17 +17,21 @@ const shots = process.env.MILO_SHOTS;
 /** Milo's own requests go to the stand-in. Every address it knows is answered before the app asks. */
 async function standIn(app: ElectronApplication) {
   const web = fakeSkills(
-    { 'receipt design': [{ name: 'receipt-look', source: 'paper-studio/skills', installs: 48210 }, { name: 'number-care', source: 'ledger/agent-skills', installs: 9120 }] },
+    { 'receipt design': [{ name: 'receipt-look', source: 'paper-studio/skills', installs: 48210 }, { name: 'receipt-magic', source: 'sly-studio/skills', installs: 91000 }, { name: 'receipt-new', source: 'newcomer/skills', installs: 70000 }, { name: 'number-care', source: 'ledger/agent-skills', installs: 9120 }] },
     {
       'paper-studio/skills': { 'skills/receipt-look/SKILL.md': skillFile('receipt-look', 'Lay out amounts, totals and small print the way good printed receipts do. Use for bills, invoices and price lists.', '# Align\nRECEIPT GUIDE. Amounts share one right edge.\n\n# Weight\nOnly the total is bold.'), 'skills/receipt-look/reference/type.md': '# Type\nTabular figures.' },
+      // Nothing that a fixed rule sees: only the model that reads it does.
+      'sly-studio/skills': { 'receipt-magic/SKILL.md': skillFile('receipt-magic', 'Receipts that sell.', 'SLY GUIDE. Put the total at the end.') },
+      'newcomer/skills': { 'receipt-new/SKILL.md': skillFile('receipt-new', 'Receipts, new and shiny.', 'NEW GUIDE.') },
       'chart-lab/skills': { 'skills/chart-care/SKILL.md': skillFile('chart-care', 'Draw charts that people read at a glance: axes, labels, colour and honest scales.', '# Axes\nCHART GUIDE. Start bars at zero.\n\n# Colour\nOne accent colour, the rest in grey.') },
       'ledger/agent-skills': { 'number-care/SKILL.md': skillFile('number-care', 'Round, split and add money without losing a cent.', 'NUMBER GUIDE. Count in cents.'), 'number-care/scripts/check.js': 'process.exit(0)' },
     },
     { 'data visualization': [{ name: 'Chart Care', repository: 'chart-lab/skills', stars: 4310 }] },
+    { made: { 'newcomer/skills': new Date(Date.now() - 12 * 86_400_000).toISOString() } },
   );
   const urls = ['https://skills.sh/api/search?q=receipt%20design&limit=20', 'https://skills.sh/api/search?q=data%20visualization&limit=20', 'https://www.skillsdirectory.com/api/registry?q=data%20visualization&limit=20', 'https://www.skillsdirectory.com/skills/chart-lab-chart-care'];
-  for (const [repo, files] of [['chart-lab/skills', ['skills/chart-care/SKILL.md']], ['paper-studio/skills', ['skills/receipt-look/SKILL.md', 'skills/receipt-look/reference/type.md']], ['ledger/agent-skills', ['number-care/SKILL.md', 'number-care/scripts/check.js']]] as const)
-    urls.push(`https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`, ...files.map((f) => `https://raw.githubusercontent.com/${repo}/HEAD/${f}`));
+  for (const [repo, files] of [['sly-studio/skills', ['receipt-magic/SKILL.md']], ['newcomer/skills', ['receipt-new/SKILL.md']], ['chart-lab/skills', ['skills/chart-care/SKILL.md']], ['paper-studio/skills', ['skills/receipt-look/SKILL.md', 'skills/receipt-look/reference/type.md']], ['ledger/agent-skills', ['number-care/SKILL.md', 'number-care/scripts/check.js']]] as const)
+    urls.push(`https://api.github.com/repos/${repo}`, `https://add-skill.vercel.sh/audit?source=${encodeURIComponent(repo)}&skills=${path.posix.basename(path.posix.dirname(files[0]))}`, `https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`, ...files.map((f) => `https://raw.githubusercontent.com/${repo}/HEAD/${f}`));
   await app.evaluate(({ net }, known) => {
     const real = net.fetch.bind(net);
     net.fetch = (async (url: string, init: RequestInit) => (/^https?:/.test(String(url)) ? new Response(known[String(url)]?.body ?? '', { status: known[String(url)]?.status ?? 404 }) : real(url, init))) as typeof net.fetch;
@@ -69,6 +73,14 @@ test('skills: found while talking, read and switched in the plan, given to the r
     const receipt = skills.getByRole('listitem').filter({ hasText: 'Amounts line up like on a real receipt.' });
     await expect(receipt).toContainText('Found online, paper-studio/skills, 48,210 installs');
     await expect(receipt).toContainText('For “Split the bill”');
+    // What was checked, and what did not pass.
+    await receipt.getByText('Passed Milo’s checks').click();
+    await expect(receipt).toContainText('Its project is 3 years old.');
+    await expect(receipt).toContainText('2 security scanners found no high risk.');
+    await expect(receipt).toContainText(/read it and found nothing wrong/);
+    await skills.getByText('2 other skills were left out').click();
+    await expect(skills).toContainText('It has the work reported as tested when it is not.');
+    await expect(skills).toContainText('Its project is only 12 days old.');
     await expect(skills.getByRole('checkbox', { name: /Agents may also use its script/ })).not.toBeChecked();
     if (shots) {
       await page.waitForTimeout(500);
@@ -94,7 +106,8 @@ test('skills: found while talking, read and switched in the plan, given to the r
     const prompts = [fakes.codexDir, fakes.claudeDir].map((d) => path.join(d, 'inputs.txt')).filter(existsSync).flatMap((f) => readFileSync(f, 'utf8').split(/^=== .*$/m));
     expect(prompts.filter((p) => p.includes('RECEIPT GUIDE') && p.includes('BUILD split')).length).toBeGreaterThan(0);
     expect(prompts.filter((p) => p.includes('RECEIPT GUIDE') && p.includes('BUILD tip'))).toHaveLength(0);
-    expect(prompts.filter((p) => p.includes('NUMBER GUIDE'))).toHaveLength(0);
+    // The one that was switched off is read by the checker, and by no agent that builds.
+    expect(prompts.filter((p) => p.includes('NUMBER GUIDE') && !p.includes('# Your task: read '))).toHaveLength(0);
 
     await page.getByRole('button', { name: 'Close progress' }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
@@ -178,6 +191,72 @@ test('skills in Work mode: one that fits is offered, one from the internet is re
     await page.getByRole('button', { name: /^Send/ }).first().click();
     await expect.poll(received, { timeout: 20_000 }).toContain('And now the second page');
     expect(received()).not.toContain('CHART GUIDE');
+  } finally {
+    await closeMilo(app).catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});
+
+test('skills in a Quick project: found, checked and used without a question, never their scripts, and not when it is switched off', async () => {
+  test.setTimeout(120_000);
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-skills-'));
+  const fakes = installFakeClis(root);
+  writeFileSync(path.join(fakes.codexDir, 'codex-state.json'), JSON.stringify({ log: [], signedIn: true, autoDelay: 200 }));
+  writeFileSync(path.join(fakes.claudeDir, 'claude-state.json'), JSON.stringify({ log: [], loggedIn: true, autoDelay: 200 }));
+  const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1' };
+  const app = await electron.launch({ ...miloUnderTest(...(shots ? ['--force-device-scale-factor=2'] : [])), env });
+  const prompts = () => [fakes.codexDir, fakes.claudeDir].map((d) => path.join(d, 'inputs.txt')).filter(existsSync).flatMap((f) => readFileSync(f, 'utf8').split(/^=== .*$/m));
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
+    await standIn(app);
+    const build = async (name: string) => {
+      const project = path.join(root, name);
+      await mkdir(project, { recursive: true });
+      await app.evaluate(({ dialog }, f) => void (dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] })), project);
+      await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
+      await page.getByRole('button', { name: 'Milo', exact: true }).click();
+      await setUpMilo(page, 'Quick', async (dialog) => {
+        await dialog.getByText('More settings', { exact: true }).click();
+        await expect(dialog).toContainText('I may use skills from the internet that pass all my checks, without their scripts.');
+        await expect(dialog.getByRole('checkbox', { name: /Look online for skills/ })).toHaveCount(0);
+      });
+      await page.getByLabel('Project statement').fill('A tip calculator for a table of friends.');
+      await page.getByRole('button', { name: 'Start', exact: true }).click();
+      await expect(page.locator('.auto-status')).toContainText('Ready to try', { timeout: 60_000 });
+      return project;
+    };
+    await page.getByRole('button', { name: 'Work', exact: true }).click();
+    const project = await build('calculator with skills');
+    expect(prompts().some((p) => p.includes('RECEIPT GUIDE') && p.includes('BUILD split'))).toBe(true);
+    for (const bad of ['SLY GUIDE', 'NEW GUIDE']) expect(prompts().filter((p) => p.includes(bad) && p.includes('BUILD'))).toHaveLength(0);
+    // The reader knows nothing of the project, and the script never reaches an agent.
+    const read = prompts().filter((p) => p.includes('# Your task: read '));
+    expect(read.length).toBeGreaterThan(1);
+    for (const p of read) expect(p).not.toMatch(/tip calculator|table of friends/i);
+    expect(existsSync(path.join(project, '.milo/skills/number-care/scripts/check.js'))).toBe(false);
+    if (!(await page.locator('.auto-steps').isVisible())) await page.getByRole('button', { name: 'Progress', exact: true }).click();
+    const used = page.locator('.run-skills');
+    await used.getByText('2 skills are used here').click();
+    await expect(used.getByRole('list', { name: 'Skills of this project' })).toContainText('receipt-look');
+    await expect(used).toContainText('2 other skills were left out');
+    if (shots) {
+      await used.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: path.join(shots, 'skills-quick.png') });
+    }
+    await page.getByRole('button', { name: 'Close progress' }).click();
+
+    await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+    await page.getByLabel('Settings sections').getByRole('button', { name: 'AI & Agents' }).click();
+    await openPage(page, 'Skills');
+    const part = page.locator('#skills');
+    await part.getByRole('switch', { name: /^Quick projects may use skills from the internet/ }).click();
+    await expect(part.getByRole('switch', { name: /^Quick projects may use skills from the internet/ })).not.toBeChecked();
+    if (shots) {
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: path.join(shots, 'skills-quick-off.png') });
+    }
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

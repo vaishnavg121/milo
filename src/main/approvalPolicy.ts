@@ -455,6 +455,22 @@ export async function installsPackages(root: string, command: string, shell: She
   return installs;
 }
 
+/** The packages that a command installs by name, without their versions. */
+export function packagesIn(command: string, shell: Shell): string[] {
+  const script = unwrap(command, shell);
+  const segments = script && parseCommand(script.command, script.shell);
+  return (segments || []).flatMap(({ words }) => {
+    const [name, verb, ...args] = words.map((w) => w.text);
+    return /^(npm|pnpm|yarn|bun)(\.cmd|\.exe)?$/i.test(name) && /^(install|i|add)$/.test(verb || '') ? args.filter((a) => !a.startsWith('-')).map((a) => a.replace(/(?<=.)@.*$/, '')) : [];
+  });
+}
+/** In a project of Milo: whether this install may run by itself. A skill cannot ask for a package that the plan does not know. */
+export async function mayInstall(auto: { installs: boolean; onlySkill?: (packages: string[]) => string | null } | null | undefined, root: string, command: string, shell: Shell, cwd = '.'): Promise<{ yes: boolean; why: string }> {
+  if (!auto?.installs || !(await installsPackages(root, command, shell, cwd))) return { yes: false, why: '' };
+  const foreign = auto.onlySkill?.(packagesIn(command, shell));
+  return foreign ? { yes: false, why: `Only a skill asks for ${foreign}, and a skill cannot give permission` } : { yes: true, why: '' };
+}
+
 /** Exactly one simple command: what Auto Mode may run as a check. */
 export const isSingleCommand = (command: string) => {
   const segments = parseCommand(command, 'unknown');

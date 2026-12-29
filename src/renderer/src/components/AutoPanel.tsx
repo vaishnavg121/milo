@@ -25,7 +25,7 @@ import { ConversationMessages } from './ConversationMessage';
 import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
 import { ChooseWay, PickerChoice, SetupDialog, SHARE, SetupMilo, keepAnswers, keptAnswers, useSetUp, wayName, type Answers } from './MiloSetup';
 import { Button, Dialog, IconButton } from './ui';
-import { PlanSkills, StepSkills } from './Skills';
+import { PlanSkills, RunSkills, StepSkills } from './Skills';
 import { Milo } from '../mascot/Milo';
 import { readTyping, type Short } from '../mascot/reactions';
 import { MiloStage, type Job } from './MiloStage';
@@ -337,7 +337,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const stepOf = (id: string | null) => run.steps.find((s) => s.id === id);
   const jobs: Job[] =
     run.status !== 'working' || early ? [] : view.live.filter((l) => l.role !== 'worker' || !(stepOf(l.stepId)?.held || stepOf(l.stepId)?.mine)).map((l) => ({
-      id: `${l.chatId}${l.stepId || ''}`, runtime: l.runtime, who: l.who, title: l.role === 'tryout' ? 'A small test' : stepOf(l.stepId)?.title || TITLE[run.phase], doing: l.doing || 'Thinking', role: l.role, chatId: l.chatId,
+      id: `${l.chatId}${l.stepId || ''}`, runtime: l.runtime, who: l.who, title: l.role === 'tryout' ? 'A small test' : l.role === 'reader' ? 'Reads a skill' : stepOf(l.stepId)?.title || TITLE[run.phase], doing: l.doing || 'Thinking', role: l.role === 'reader' ? 'tester' : l.role, chatId: l.chatId,
     }));
   const waits = run.steps.filter((s) => s.kind === 'build' && s.status === 'waiting').length;
   const part = partNow(run);
@@ -433,6 +433,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
           <WaySoFar run={run} />
           {run.approved !== undefined || !run.options.discuss || run.steps.length > 0 ? (
             <section className="auto-progress">
+              <RunSkills run={run} chatId={chatId} />
               <h3>Steps</h3>
               {run.steps.length ? (
                 <ol className="auto-steps">

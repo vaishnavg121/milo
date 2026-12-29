@@ -1669,6 +1669,7 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'skills.removeFolder': return skills.removeFolder(input.path);
     case 'skills.set': return skills.set(input.id, input.on);
+    case 'skills.quick': return skills.setQuick(input.on);
     case 'skills.remove': return skills.remove(input.id);
     case 'skills.text': {
       const project = input.chatId ? conversationProjects.get(input.chatId) : null;
@@ -2388,7 +2389,7 @@ if (ownInstance)
       chatSkills = new ChatSkills(repository, {
         skills,
         place: (chatId, workspaceId) => {
-          if (repository.chat(chatId).interfaceMode !== 'work') return { blocked: 'Skills are for Work mode, where agents build something.' };
+          if (repository.chat(chatId).interfaceMode !== 'work') return { reading: true };
           const root = projectRoot(chatId, workspaceId || workspace.snapshot().activeId || undefined);
           return root ? { root } : { blocked: 'Choose a project first. Milo puts the skills there for the agent.' };
         },
@@ -2441,6 +2442,7 @@ if (ownInstance)
         github: (root, visibility) => github.finished(root, visibility),
         aboutUser: (chatId, by, lines) => memory.user.propose(chatId, by, lines),
         tryouts: join(app.getPath('userData'), 'model-tests'),
+        reads: join(app.getPath('userData'), 'skill-reading'),
         places: join(app.getPath('userData'), 'auto-work'),
         // The user's own browser session, which agents never see or control.
         signIn: (url) => {

@@ -2,14 +2,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Repository } from './database';
 import type { CodingRuntime } from '../shared/antigravity';
-import { SKILL_LIMITS, type ChatSkillsView, type FetchedSkill, type Skill } from '../shared/skills';
-import { skillsChosen } from './autoPrompts';
+import { SKILL_LIMITS, type DroppedSkill, type ChatSkillsView, type FetchedSkill, type Skill } from '../shared/skills';
+import { skillsChosen, skillsToRead } from './autoPrompts';
 import type { HandoffService } from './handoffService';
 import { match, words as wordsOf } from './memoryMatch';
 import type { GivenSkill, SkillOffer, SkillService } from './skillService';
 
 type Chosen = { id: string; name: string; scripts: boolean };
 type Sent = { place: string; skills: { id: string; name: string }[] };
+/** Of a guide that is only to be read, more than this would crowd out the conversation. */
+const READ_IN_CHAT = 30_000;
 type Remind = ReturnType<HandoffService['remind']>;
 
 /**
@@ -52,8 +54,8 @@ export class ChatSkills {
     private repo: Repository,
     private deps: {
       skills: SkillService;
-      /** The project folder of a conversation in Work mode; otherwise why there is none. */
-      place: (chatId: string, workspaceId?: string) => { root: string } | { blocked: string };
+      /** The project folder of a conversation in Work mode; otherwise why there is none. In Chat a skill is only something to read. */
+      place: (chatId: string, workspaceId?: string) => { root: string } | { blocked: string } | { reading: true };
     },
   ) {}
 
@@ -77,8 +79,9 @@ export class ChatSkills {
 
   view(chatId: string, draft = '', fresh = false): ChatSkillsView {
     const place = this.deps.place(chatId);
-    if ('blocked' in place) return { blocked: place.blocked, on: [], known: [], fit: null, words: '' };
-    const all = this.list(place.root, fresh).map(({ parts: _parts, ...s }): Skill => s);
+    if ('blocked' in place) return { blocked: place.blocked, reading: false, on: [], known: [], fit: null, words: '' };
+    const reading = 'reading' in place;
+    const all = this.list(reading ? null : place.root, fresh).map(({ parts: _parts, ...s }): Skill => s);
     const chosen = this.chosen(chatId);
     const on = chosen.flatMap((c) => {
       const s = all.find((x) => x.id === c.id);
@@ -89,28 +92,30 @@ export class ChatSkills {
     const order = others.map((s, i) => ({ s, ...rated[i] })).sort((a, b) => b.score - a.score);
     const asked = wordsOf(draft);
     // Offered by itself only when the message names what the skill is called after, and one more thing about it.
-    const fit = on.length < SKILL_LIMITS.perChat ? order.find((x) => !x.s.risky && x.shared >= 2 && [...wordsOf(x.s.name)].some((w) => asked.has(w))) : undefined;
-    return { blocked: '', on, known: order.map((x) => x.s), fit: fit?.s.id ?? null, words: suggestWords(place.root, draft) };
+    const fit = !reading && on.length < SKILL_LIMITS.perChat ? order.find((x) => !x.s.risky && x.shared >= 2 && [...wordsOf(x.s.name)].some((w) => asked.has(w))) : undefined;
+    return { blocked: '', reading, on, known: order.map((x) => x.s), fit: fit?.s.id ?? null, words: reading ? '' : suggestWords(place.root, draft) };
   }
 
-  async search(chatId: string, words: string): Promise<{ skills: Skill[]; problem: string }> {
+  async search(chatId: string, words: string): Promise<{ skills: Skill[]; dropped: DroppedSkill[]; problem: string }> {
     const place = this.deps.place(chatId);
     if ('blocked' in place) throw Error(place.blocked);
+    if ('reading' in place) throw Error('Milo looks for skills online in Work mode.');
     // Also those that are switched off: a search must not bring back or replace what the user has.
     const known = [...this.deps.skills.view().skills, ...this.list(place.root)].map((s) => s.id);
-    const { offers, problem } = await this.deps.skills.search([words], known);
-    return { skills: offers.map(({ parts: _parts, ...s }) => s), problem };
+    const { offers, dropped, problem } = await this.deps.skills.search([words], known);
+    return { skills: offers.map(({ parts: _parts, ...s }) => s), dropped, problem };
   }
   async fetch(chatId: string, id: string): Promise<FetchedSkill> {
-    const skill = this.deps.skills.offered(id);
-    if (!skill) throw Error('Search for this skill again.');
-    const got = await this.deps.skills.propose(this.stage(chatId), id);
-    return { skill: { ...skill, code: got.code, notes: got.notes, risky: got.risky }, hash: got.hash, text: this.deps.skills.text(id, null, this.stage(chatId)) };
+    // The same checks as in Milo mode. The user reads it themselves here, so no model of theirs has to.
+    const { hash: _hash, ...got } = await this.deps.skills.fetch(this.stage(chatId), id);
+    const skill = this.deps.skills.offered(id)!;
+    return { skill: { ...skill, ...got }, hash: _hash, text: this.deps.skills.text(id, null, this.stage(chatId)) };
   }
 
   use(chatId: string, id: string, hash: string | null, scripts: boolean): ChatSkillsView {
     const root = this.root(chatId);
     const before = this.chosen(chatId).filter((c) => c.id !== id);
+    if (before.length && 'reading' in this.deps.place(chatId)) throw Error('In Chat, one skill at a time. Take the other one out first.');
     if (before.length >= SKILL_LIMITS.perChat) throw Error(`At most ${SKILL_LIMITS.perChat} skills in one conversation: each of them is read by the agent and uses some of your plan.`);
     if (hash) {
       this.deps.skills.keep(this.stage(chatId), id, hash);
@@ -130,12 +135,12 @@ export class ChatSkills {
     this.deps.skills.drop(this.stage(chatId));
   }
 
-  private async give(chosen: Chosen[], root: string) {
+  private async give(chosen: Chosen[], root: string | null) {
     // Switched off in Settings means off everywhere.
     const allowed = this.list(root, true).map((s) => s.id);
     const given: GivenSkill[] = [];
     for (const c of chosen) {
-      const got = allowed.includes(c.id) ? await this.deps.skills.give(c, root, root).catch(() => null) : null;
+      const got = allowed.includes(c.id) ? await (root ? this.deps.skills.give(c, root, root) : Promise.resolve().then(() => this.deps.skills.guide(c.id, READ_IN_CHAT))).catch(() => null) : null;
       if (got) given.push(got);
     }
     return given;
@@ -151,21 +156,22 @@ export class ChatSkills {
     const key = this.sentKey(chatId, runtime);
     const sent = this.repo.setting<Sent | null>(key, null);
     if ('blocked' in place || (!chosen.length && !sent?.skills.length)) return known;
-    const had = sent?.place === place.root ? sent.skills : [];
+    const root = 'reading' in place ? null : place.root;
+    const had = sent?.place === (root || '') ? sent.skills : [];
     const left = compacted ? [] : had.filter((s) => chosen.some((c) => c.id === s.id));
     const gone = compacted ? [] : had.filter((s) => !chosen.some((c) => c.id === s.id));
-    const given = await this.give(chosen.filter((c) => !left.some((s) => s.id === c.id)), place.root);
+    const given = await this.give(chosen.filter((c) => !left.some((s) => s.id === c.id)), root);
     if (!given.length && !gone.length) return known;
     const text = [
       known?.text,
-      given.length ? skillsChosen(given) : '',
+      given.length ? (root ? skillsChosen(given) : skillsToRead(given)) : '',
       gone.length ? `[Milo context: the user took ${gone.map((s) => `the skill “${s.name}”`).join(' and ')} out of this conversation. Do not follow ${gone.length === 1 ? 'it' : 'them'} any more.]` : '',
     ].filter(Boolean).join('\n\n');
     return {
       text, files: known?.files || [],
       delivered: () => {
         known?.delivered();
-        this.repo.saveSetting(key, { place: place.root, skills: [...left, ...given.map((g) => ({ id: g.id, name: g.name }))] } satisfies Sent);
+        this.repo.saveSetting(key, { place: root || '', skills: [...left, ...given.map((g) => ({ id: g.id, name: g.name }))] } satisfies Sent);
       },
     };
   }
@@ -174,7 +180,7 @@ export class ChatSkills {
     const place = this.deps.place(chatId, workspaceId);
     const sent = this.repo.setting<Sent | null>(this.sentKey(chatId, runtime), null);
     if ('blocked' in place || !sent) return '';
-    const given = await this.give(this.chosen(chatId).filter((c) => sent.skills.some((s) => s.id === c.id)), place.root);
-    return given.length ? skillsChosen(given) : '';
+    const given = await this.give(this.chosen(chatId).filter((c) => sent.skills.some((s) => s.id === c.id)), 'reading' in place ? null : place.root);
+    return given.length ? ('reading' in place ? skillsToRead(given) : skillsChosen(given)) : '';
   }
 }

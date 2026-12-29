@@ -187,6 +187,7 @@ export function SetupDialog({ chatId, a, set, hasOpenCode, picker, shares, close
               {a.discuss && <Switch checked={a.findSkills} set={(on) => set({ findSkills: on })} title="Look online for skills that fit">I search with a few general words and show you what I found in the plan. Agents get it only after your yes.</Switch>}
             </div>
             {onPhone && <p className="auto-quiet">Use your computer for new folders, sign-ins, keys, approval levels, terminal commands, npm installs and GitHub publishing.</p>}
+            {!a.discuss && <p className="auto-quiet">I may use skills from the internet that pass all my checks, without their scripts. You can switch that off in Settings, under Skills.</p>}
             <p className="auto-quiet">Agents never delete files, push to GitHub or use paid extras.</p>
           </details>
         </div>

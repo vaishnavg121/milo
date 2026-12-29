@@ -4,7 +4,7 @@ const sha = (text: string) => createHash('sha1').update(`blob ${Buffer.byteLengt
 export const skillFile = (name: string, about: string, body = '# How\nDo it well.') => `---\nname: ${name}\ndescription: ${about}\n---\n\n${body}\n`;
 
 /** skills.sh, Skills Directory and GitHub as Milo reads them: what a search lists, and the files of each repository. */
-export function fakeSkills(found: Record<string, { name: string; source: string; installs?: number }[]>, repos: Record<string, Record<string, string>>, directory: Record<string, { name: string; repository: string; stars?: number; grade?: string | null }[]> = {}) {
+export function fakeSkills(found: Record<string, { name: string; source: string; installs?: number }[]>, repos: Record<string, Record<string, string>>, directory: Record<string, { name: string; repository: string; stars?: number; grade?: string | null }[]> = {}, more: { /** When a repository was made; years ago unless it says so. */ made?: Record<string, string>; /** What a scanner sees in `owner/repo/skill`: “safe” unless it says so, null when none looked. */ risk?: Record<string, string | null> } = {}) {
   const asked: string[] = [];
   /** Files served differently from how they are listed. */
   const changed = new Map<string, string>();
@@ -12,6 +12,10 @@ export function fakeSkills(found: Record<string, { name: string; source: string;
     asked.push(url);
     const u = new URL(url);
     if (u.host === 'skills.sh') return { status: 200, body: JSON.stringify({ skills: (found[u.searchParams.get('q')!] || []).map((s) => ({ id: `${s.source}/${s.name}`, skillId: s.name, installs: 5000, ...s })) }) };
+    if (u.host === 'add-skill.vercel.sh') {
+      const [repo, names] = [u.searchParams.get('source')!, u.searchParams.get('skills')!.split(',')];
+      return { status: 200, body: JSON.stringify(Object.fromEntries(names.flatMap((n) => { const risk = more.risk?.[`${repo}/${n}`]; return risk === null ? [] : [[n, { ath: { risk: 'safe' }, snyk: { risk: risk || 'low' } }]]; }))) };
+    }
     if (u.host === 'www.skillsdirectory.com') {
       const slug = (s: { name: string; repository: string }) => `${s.repository.split('/')[0]}-${s.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
       if (u.pathname === '/api/registry') return { status: 200, body: JSON.stringify({ registry: 'skillsdirectory', version: '1.0.0', skills: (directory[u.searchParams.get('q')!] || []).map(({ grade: _grade, ...s }) => ({ slug: slug(s), description: '', author: s.repository.split('/')[0], stars: 900, verified: false, ...s })) }) };
@@ -21,6 +25,7 @@ export function fakeSkills(found: Record<string, { name: string; source: string;
     const [, a, b, c, ...rest] = u.pathname.split('/').map(decodeURIComponent);
     if (u.host === 'api.github.com') {
       const files = repos[`${b}/${c}`];
+      if (files && !rest.length) return { status: 200, body: JSON.stringify({ created_at: more.made?.[`${b}/${c}`] || '2023-02-01T00:00:00Z', pushed_at: '2026-11-01T00:00:00Z' }) };
       return files ? { status: 200, body: JSON.stringify({ tree: Object.entries(files).map(([path, text]) => ({ path, mode: '100644', type: 'blob', size: Buffer.byteLength(text), sha: sha(text) })) }) } : { status: 404, body: '{}' };
     }
     const file = repos[`${a}/${b}`]?.[rest.join('/')];

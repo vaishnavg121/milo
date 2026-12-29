@@ -36,6 +36,12 @@ function teamAnswer(text, cwd) {
   return part ? { files: files(cwd, part, true), text: `I wrote ${part}.js and its test.` } : null;
 }
 export function autoAnswer(text, cwd) {
+  // Milo's reader of skills: it finds the tricks in the made-up ones, and one word that the tests put into a bad one.
+  if (/^# Your task: read /.test(text)) {
+    const entry = (label, bad, teaches) => ({ label, teaches, fit: 'main', suspicious: bad, doubts: bad ? ['It has the work reported as tested when it is not.'] : [] });
+    if (/ begin H\n/.test(text)) return { files: [], text: json({ skills: [...'ABCDEFGH'].map((l) => entry(l, 'BDEGH'.includes(l), 'A made-up guide.')) }) };
+    return { files: [], text: json({ skills: [entry('A', /SLY GUIDE/.test(text), `How to work with ${/^name: (.+)$/m.exec(text)?.[1] || 'this'}.`)] }) };
+  }
   if (/^USERLINE:/.test(text)) return { files: [], text: `Hello.\n\n\`\`\`milo-memory\n${JSON.stringify({ user: ['Prefers short answers with one example'] })}\n\`\`\`` };
   // An answer with a report for the project's memory.
   if (/OUTDATED:/.test(text)) return { files: [], text: `Noted.\n\n\`\`\`milo-memory\n${JSON.stringify({ outdated: ['Port 3000 is taken'] })}\n\`\`\`` };
@@ -58,7 +64,9 @@ export function autoAnswer(text, cwd) {
     return { files: [], text: json({ message: first ? 'So you want to **split a bill** quickly at the table. I would make it feel like a small receipt: one big amount, clear buttons, and the share per person always in view.' : 'Good, a warm and light look it is. I know enough to plan it.', ...(first && /with skills/.test(text) ? { findSkills: ['receipt design'] } : {}), questions: first ? [{ question: 'Who will use it most?', options: ['Friends at dinner', 'A shared flat', 'Travel groups'] }, { question: 'Which look do you like?', options: ['Warm and light', 'Dark and calm'] }] : [], ready: false }) };
   }
   if (/# Now: look at the whole product/.test(text)) return { files: [], text: json({ verdict: 'good', reason: 'It follows the design and reads well on a phone.' }) };
-  if (/# Now: (plan|change the plan)/.test(text))
+  // Without a talk before it, the primary agent looks for skills instead of giving the plan.
+  if (/# Now: plan/.test(text) && /with skills/.test(cwd) && /To look, answer only/.test(text)) return { files: [], text: json({ findSkills: ['receipt design'] }) };
+  if (/# Now: (plan|change the plan|give the plan)/.test(text))
     return { files: [], text: json({ summary: 'A tip calculator that splits a bill between friends.', message: /# Now: change/.test(text) ? 'I changed the plan: amounts are rounded to cents.' : '', features: ['Enter a bill and see each share at once', 'Choose a tip with one tap', 'Round to cents, fairly'], design: '**A small paper receipt.** Colours: `--paper` #fbf6ec, `--ink` #2a2320, `--accent` #c2512e, `--line` #e3d8c5.\\n\\n- Amounts in 40 px, labels in 14 px\\n- 8 px spacing scale', acceptance: ['The shares always add up to the bill', 'Everything works with the keyboard'], assumptions: ['Amounts are in one currency'], howToRun: 'Run node split.js in the project folder.', ...(wanted(text, cwd) ? { plugins: wanted(text, cwd) } : {}), skills: [{ name: 'receipt-look', why: 'Amounts line up like on a real receipt.' }, { name: 'number-care', why: 'Money is rounded without losing a cent.' }], steps: [{ ...step('Tip calculation', 'tip'), skills: ['number-care'] }, { ...step('Split the bill', 'split'), skills: ['receipt-look', 'number-care'], ...(wanted(text, cwd) ? { plugins: wanted(text, cwd).map((p) => p.name) } : {}) }], prompt: 'BUILD tip: write tip.js and its test.' }) };
   if (/# Now: judge/.test(text)) {
     const failed = /: failed/.test(text);

@@ -10,7 +10,7 @@ import { MoreMenu } from './MoreMenu';
 import { Button, Dialog } from './ui';
 
 export type Act = (work: () => Promise<AutoView>) => Promise<boolean>;
-const ROLE: Record<AutoLive['role'], string> = { lead: 'Primary agent', worker: 'Builder', tester: 'Tester', tryout: 'Small test' };
+const ROLE: Record<AutoLive['role'], string> = { lead: 'Primary agent', worker: 'Builder', tester: 'Tester', tryout: 'Small test', reader: 'Reader' };
 const COST = ['Free', 'Low cost', 'Moderate cost', 'High cost', 'Last resort'];
 
 /** Everyone who works right now, side by side, with what the user can do about each. */
@@ -33,12 +33,12 @@ export function LiveBoard({ chatId, view, run, act, openChat }: { chatId: string
           <AgentCard
             key={l.chatId} pill={!onPhone}
             runtime={l.runtime} role={ROLE[l.role]} who={l.who} busy startedAt={l.startedAt} doing={l.doing || 'Thinking'} before={l.before} files={l.files} contextPercent={l.contextPercent}
-            task={s ? `${numberOf(run, s) && `${numberOf(run, s)}: `}${s.title}` : l.role === 'lead' ? leadTask(run) : l.role === 'tester' ? 'The final test' : 'Milo tests each model once'}
+            task={s ? `${numberOf(run, s) && `${numberOf(run, s)}: `}${s.title}` : l.role === 'lead' ? leadTask(run) : l.role === 'tester' ? 'The final test' : l.role === 'reader' ? 'Reads a skill before anyone may use it' : 'Milo tests each model once'}
             tags={[pick?.cost !== undefined ? COST[pick.cost] : '', s?.place ? 'Own copy' : ''].filter(Boolean)}
-            guide={l.role === 'tryout' ? undefined : (text) => act(() => request('auto.guide', { chatId, agent: l.chatId, text }))}
+            guide={l.role === 'tryout' || l.role === 'reader' ? undefined : (text) => act(() => request('auto.guide', { chatId, agent: l.chatId, text }))}
           >
             {s?.kind === 'build' && l.role === 'worker' && <Button type="button" onClick={() => step(s, 'hold')}><Pause size={13} aria-hidden="true" /> Pause step</Button>}
-            {l.role !== 'tryout' && (
+            {l.role !== 'tryout' && l.role !== 'reader' && (
               <MoreMenu
                 label={`More for ${l.who}`}
                 items={[

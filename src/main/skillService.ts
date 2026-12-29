@@ -3,24 +3,38 @@ import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFi
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { inspectSkill, isCode, isDisguised, readSkill, skillId, SKILL_LIMITS, type PlanSkill, type Skill, type SkillsView, type SkillText } from '../shared/skills';
+import { inspectSkill, isCode, isDisguised, readSkill, skillId, SKILL_LIMITS, type DroppedSkill, type PlanSkill, type Skill, type SkillsView, type SkillText } from '../shared/skills';
 import type { Repository } from './database';
+import { borrowedName, checkFiles, knownMaker, type SkillFile } from './skillCheck';
+import { needOf, type ReaderNote } from './skillReader';
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 type Entry = { path: string; size: number; sha: string };
 /** A skill that a search found. Only its SKILL.md is read until the primary agent chooses it. */
 export type FoundSkill = Skill & { text: string; repo: string; dir: string; entries: Entry[] };
-export type SkillOffer = Skill & { /** Its sections, so it can be judged without reading all of it. */ parts: string[] };
+/** One line of a public list. Nothing of the skill itself is loaded yet. */
+type Listed = Pick<Skill, 'id' | 'name' | 'source' | 'installs' | 'stars' | 'grade'> & { /** Its page in Skills Directory, which names the grade. */ slug?: string };
+export type SkillOffer = Skill & { /** Its sections, so it can be judged without reading all of it. */ parts: string[]; /** Exactly the files that were checked. Only for one from the internet. */ hash?: string };
+/** Has a model read a skill. Null: no model that can be trusted with it is there. */
+export type ReadSkill = (skill: { name: string; files: SkillFile[] }, need: string) => Promise<{ note: ReaderNote; by: string } | null>;
 /** What an agent gets of a skill. */
 export type GivenSkill = { id: string; name: string; path: string; text: string; files: string[]; leftOut: boolean };
 
 const DIRECTORY = 'https://skills.sh';
 /** Its open list, made for tools and without a key. The security grade stands only on each skill's own page. */
 const GRADED = 'https://www.skillsdirectory.com';
+/** What the security scanners of skills.sh said. Made for its own installer, open and without a key. */
+const AUDITS = 'https://add-skill.vercel.sh/audit';
 const API = 'https://api.github.com';
 const RAW = 'https://raw.githubusercontent.com';
 const FOLDERS = 'skills.folders';
 const OFF = 'skills.off';
+/** Skills with doubts that the user switched on all the same, with the files as they were then. */
+const TRUSTED = 'skills.trusted';
+const QUICK = 'skills.quick';
+/** The files of each approved skill, as they were when the user said yes. */
+const HASHES = 'skills.hashes';
+const USED = 'skills.used';
 const MAIN = 'SKILL.md';
 /** One search takes no longer than this in all: a plan never waits for a slow site. */
 const SEARCH_MS = 25_000;
@@ -28,12 +42,16 @@ const MOST = { text: 200_000, file: 300_000, files: 60, bytes: 1_500_000, ownFil
 /** Skills hardly anybody uses are not worth a stranger's instructions in the project. */
 const LEAST_INSTALLS = 100;
 const LEAST_STARS = 50;
-/** From each place for one search: GitHub answers only 60 questions an hour. */
-const EACH = 4;
+/** From each place for one search, with some in reserve for those that do not pass. GitHub answers only 60 questions an hour. */
+const EACH = 6;
 /** So many are tried for that: lists still name repositories that are gone. */
-const TRIED = 8;
+const TRIED = 10;
 /** How long Milo goes by what GitHub last said about a repository. */
 const DAY = 24 * 3600_000;
+/** Finding, checking and reading together take no longer than this. What is not done by then is not used. */
+const CHOOSE_MS = 5 * 60_000;
+/** Notes of a model are read again when what it is asked changes. */
+const NOTES = 1;
 /** From the internet Milo takes texts, data and code to read, and nothing that is only a program. */
 const TEXT = /\.(md|mdx|txt|json|jsonc|ya?ml|toml|csv|tsv|html?|css|scss|svg|xml|glsl|frag|vert|sql|graphql|m?[jt]sx?|cjs|cts|vue|svelte|py|sh|bash|ps1|rb|go|rs|lua)$|(^|\/)(license|notice)$/i;
 const REPO = /^[A-Za-z0-9][\w-]{0,38}\/[\w.-]{1,100}$/;
@@ -44,6 +62,9 @@ const results = z.object({ skills: z.array(z.object({ id: z.string().max(400).ca
 const graded = z.object({ skills: z.array(z.object({ name: z.string().max(200), slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,250}$/), repository: z.string().max(200), stars: z.number().nullish().catch(null) }).nullable().catch(null)) });
 const tree = z.object({ tree: z.array(z.object({ path: z.string(), mode: z.string(), type: z.string(), sha: z.string(), size: z.number().optional() })) });
 
+const about = z.object({ created_at: z.string(), pushed_at: z.string().nullish().catch(null) });
+type About = { at: number; created: string; pushed: string | null };
+const audits = z.record(z.string(), z.record(z.string(), z.object({ risk: z.string() }).nullable().catch(null)).catch({}));
 type Files = z.infer<typeof tree>['tree'];
 /** What GitHub said about a repository; `tree` is null when it is gone. */
 type Looked = { at: number; tree: Files | null };
@@ -53,6 +74,9 @@ const CHANGED = 'changed while Milo read it';
 /** Only plain names inside the skill's own folder, also on Windows. */
 const safe = (file: string) =>
   file.length < 200 && !/[\\:*?"<>|\u0000-\u001f]/.test(file) && file.split('/').every((p) => p && p !== '.' && p !== '..' && !/[ .]$/.test(p) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(p) && !/^\.(git|env)/i.test(p));
+const why = (e: Error) => (e.name === 'TimeoutError' || e.name === 'AbortError' ? 'it took too long' : e.message.split('\n')[0].slice(0, 160));
+/** Who made it counts most, then how many people use it, roughly: a list with a few more is not better. */
+const worth = (s: Pick<Skill, 'source' | 'installs' | 'stars'>) => (knownMaker(s.source) ? 100 : 0) + Math.floor(Math.log10(1 + Math.max(s.installs ?? 0, s.stars ?? 0)));
 const parts = (body: string) => [...body.replace(/```[\s\S]*?```/g, '').matchAll(/^#{1,3}\s+(.{2,70})$/gm)].map((m) => m[1].trim()).slice(0, 8);
 
 /** Every file of a skill on this computer, links left out. */
@@ -100,6 +124,7 @@ function start(file: string, max: number) {
  */
 export class SkillService {
   private searches = new Map<string, Promise<FoundSkill[]>>();
+  private listings = new Map<string, Promise<Listed[]>>();
   private repos = new Map<string, { at: number; tree: Promise<Files> }>();
   private found = new Map<string, FoundSkill>();
   /** Until then GitHub answers no more questions about repositories. */
@@ -151,7 +176,8 @@ export class SkillService {
       if (origin !== 'own') saved = JSON.parse(readFileSync(path.join(dir, 'milo.json'), 'utf8'));
       return {
         id, name: name || id, about, origin, source: saved.source || source, url: saved.url || null, installs: saved.installs ?? null, ...(saved.stars ? { stars: saved.stars } : {}), ...(saved.grade !== undefined ? { grade: saved.grade } : {}),
-        code: filesOf(dir).filter((f) => isCode(f.path)).length, ...inspectSkill(text), parts: parts(body),
+        code: filesOf(dir).filter((f) => isCode(f.path)).length, ...inspectSkill(text), parts: parts(body), ...this.used(id),
+        ...(saved.checks ? { checks: saved.checks } : {}), ...(saved.teaches ? { teaches: saved.teaches } : {}), ...(saved.reader !== undefined ? { reader: saved.reader } : {}),
       };
     } catch {
       return null;
@@ -161,17 +187,72 @@ export class SkillService {
     return this.repo.setting<string[]>(FOLDERS, []);
   }
 
+  private looked = new Map<string, { mark: string; doubts: string[] }>();
+  /** What the fixed rules find in a skill on this computer. Read again only when a file changed. */
+  private doubts(dir: string): { mark: string; doubts: string[] } {
+    try {
+      return this.readAll(dir);
+    } catch {
+      return { mark: '', doubts: ['Milo could not read all of it.'] };
+    }
+  }
+  private readAll(dir: string) {
+    const files = filesOf(dir).filter((f) => f.path !== 'milo.json');
+    const mark = createHash('sha256').update(JSON.stringify(files.map((f) => [f.path, f.size, statSync(path.join(dir, f.path)).mtimeMs]))).digest('hex').slice(0, 24);
+    const known = this.looked.get(dir);
+    if (known?.mark === mark) return known;
+    let left = MOST.bytes;
+    const texts = files.sort((a, b) => Number(b.path === MAIN) - Number(a.path === MAIN) || a.size - b.size).map((f): SkillFile => {
+      const take = TEXT.test(f.path) && f.size <= MOST.file && f.size <= left;
+      if (take) left -= f.size;
+      return { ...f, text: take ? readFileSync(path.join(dir, f.path), 'utf8') : null };
+    });
+    const now = { mark, doubts: checkFiles(texts) };
+    this.looked.set(dir, now);
+    return now;
+  }
+  /** Off by the user's word, or because of what Milo found in it, until they switch it on. */
+  private isOn(id: string, dir: string) {
+    if (this.repo.setting<string[]>(OFF, []).includes(id)) return false;
+    const { mark, doubts } = this.doubts(dir);
+    return !doubts.length || this.repo.setting<string[]>(TRUSTED, []).includes(`${id}:${mark}`);
+  }
+  private used(id: string) {
+    const used = this.repo.setting<Record<string, { times: number; helped: number }>>(USED, {})[id];
+    return used ? { used } : {};
+  }
+  /** The primary agent judged a step that was built with this skill. */
+  helped(id: string, yes: boolean) {
+    const all = this.repo.setting<Record<string, { times: number; helped: number }>>(USED, {});
+    const was = all[id] || { times: 0, helped: 0 };
+    this.repo.saveSetting(USED, { ...all, [id]: { times: was.times + 1, helped: was.helped + Number(yes) } });
+  }
+  get quick() {
+    return this.repo.setting<boolean>(QUICK, true);
+  }
+  setQuick(on: boolean) {
+    this.repo.saveSetting(QUICK, on);
+    return this.view();
+  }
+
   /** Skills that agents may use here without a search. */
   list(project: string | null): SkillOffer[] {
-    const off = this.repo.setting<string[]>(OFF, []);
-    return [...this.all(project).values()].filter((s) => !off.includes(s.id)).map((s) => this.describe(s.id, s.dir, s.origin, s.source)).filter((s) => s !== null);
+    // Those that helped before come first.
+    const helped = (s: SkillOffer) => s.used?.helped || 0;
+    return [...this.all(project).values()].map((s) => (this.isOn(s.id, s.dir) ? this.describe(s.id, s.dir, s.origin, s.source) : null)).filter((s) => s !== null).sort((a, b) => helped(b) - helped(a));
   }
 
   view(): SkillsView {
-    const off = this.repo.setting<string[]>(OFF, []);
     return {
+      quick: this.quick,
       folders: this.folders().map((f) => ({ path: f, count: new Set(this.places(f).flatMap((p) => this.in(p)).map((s) => s.id)).size })),
-      skills: [...this.all(null).values()].map((s) => this.describe(s.id, s.dir, s.origin, s.source)).filter((s) => s !== null).map(({ parts: _parts, ...s }) => ({ ...s, on: !off.includes(s.id) })),
+      skills: [...this.all(null).values()].flatMap((s) => {
+        const skill = this.describe(s.id, s.dir, s.origin, s.source);
+        if (!skill) return [];
+        const { parts: _parts, ...rest } = skill;
+        const { doubts } = this.doubts(s.dir);
+        return [{ ...rest, ...(doubts.length ? { doubts } : {}), on: this.isOn(s.id, s.dir) }];
+      }),
     };
   }
   addFolder(folder: string) {
@@ -186,7 +267,18 @@ export class SkillService {
   set(id: string, on: boolean) {
     const off = this.repo.setting<string[]>(OFF, []).filter((x) => x !== id);
     this.repo.saveSetting(OFF, on ? off : [...off, id]);
+    const dir = this.all(null).get(id)?.dir;
+    const trusted = this.repo.setting<string[]>(TRUSTED, []).filter((x) => !x.startsWith(`${id}:`));
+    this.repo.saveSetting(TRUSTED, on && dir && this.doubts(dir).doubts.length ? [...trusted, `${id}:${this.doubts(dir).mark}`] : trusted);
     return this.view();
+  }
+  /** The guide alone, for a conversation without a folder: something to read. */
+  guide(id: string, most: number): GivenSkill | null {
+    const dir = this.usable({ id }, null, null);
+    if (!dir) return null;
+    const read = readSkill(start(path.join(dir, MAIN), MOST.text));
+    const cut = read.body.length > most;
+    return { id, name: read.name || id, path: '', text: cut ? `${read.body.slice(0, most)}\n[It goes on, and was cut here.]` : read.body, files: [], leftOut: filesOf(dir).some((f) => ![MAIN, 'milo.json'].includes(f.path)) };
   }
   /** Only Milo's own copy: a skill in a folder of the user's is never deleted. */
   remove(id: string) {
@@ -305,34 +397,222 @@ export class SkillService {
     return null;
   }
 
-  /** Skills for these words that Milo does not have yet. A search that fails is no reason to stop: the plan goes on. */
-  async search(words: string[], known: string[]): Promise<{ offers: SkillOffer[]; problem: string }> {
+  /** When a repository was made and last changed. */
+  private async about(repo: string, signal: AbortSignal): Promise<About> {
+    const kept = path.join(this.deps.root, 'looked', `${repo.toLowerCase().replace('/', '__')}.about.json`);
+    const before = (await readFile(kept, 'utf8').then(JSON.parse).catch(() => null)) as About | null;
+    // The day it was made does not change; when it was last changed only helps to choose.
+    if (before && (Date.now() - before.at < 7 * DAY || this.shut > Date.now())) return before;
+    if (this.shut > Date.now()) throw this.closed(this.shut);
+    const said = about.parse(JSON.parse((await this.get(`${API}/repos/${repo}`, 200_000, signal)).toString('utf8')));
+    const now: About = { at: Date.now(), created: said.created_at, pushed: said.pushed_at ?? null };
+    await mkdir(path.dirname(kept), { recursive: true }).then(() => writeFile(kept, JSON.stringify(now))).catch(() => {});
+    return now;
+  }
+  /** The scanners of skills.sh that looked at a skill, with the risk each one sees. */
+  private async audits(repo: string, id: string, signal: AbortSignal) {
+    const said = audits.parse(JSON.parse((await this.get(`${AUDITS}?source=${encodeURIComponent(repo)}&skills=${encodeURIComponent(id)}`, 500_000, signal)).toString('utf8')));
+    return Object.entries(said[id] || {}).flatMap(([name, a]) => (a ? [{ name, risk: a.risk.toLowerCase() }] : []));
+  }
+
+  /**
+   * Who made a skill and what the sites say about it, before anything of it is loaded: GitHub answers only 60 questions
+   * an hour, and most of those that are dropped are dropped here. `wrong`: why it is not taken.
+   */
+  private async known(s: Listed) {
+    const signal = AbortSignal.timeout(SEARCH_MS);
+    const owner = s.source.split('/')[0];
+    const known = knownMaker(s.source);
+    const wrong: string[] = [];
+    const checks: string[] = [];
+    // 1: who made it.
+    const real = borrowedName(s.id, s.source);
+    if (real) wrong.push(`It has the name of a well-known skill by ${real}, and comes from somebody else.`);
+    let pushed = '';
+    if (known) checks.push(`${owner} is a known maker.`);
+    else if (!real) {
+      let full = '';
+      const said = await this.about(s.source, signal).catch((e: Error) => ((full = 'shut' in e ? e.message : ''), null));
+      const days = said ? Math.floor((Date.now() - Date.parse(said.created)) / DAY) : NaN;
+      pushed = said?.pushed || '';
+      if (Number.isNaN(days)) wrong.push(`Milo could not find out how old its project is${full && `, because ${full}`}.`);
+      else if (days < SKILL_LIMITS.young) wrong.push(`Its project is only ${days === 1 ? 'one day' : `${days} days`} old.`);
+      else checks.push(`Its project is ${days < 730 ? `${Math.floor(days / 30)} months` : `${Math.floor(days / 365)} years`} old.`);
+    }
+    // 2: what the sites say.
+    const grade = s.grade === undefined && s.slug && !wrong.length ? await this.grade(s.slug, signal) : s.grade;
+    if (grade && !['A', 'B'].includes(grade)) wrong.push(`Skills Directory gives it the security grade ${grade}.`);
+    const scans = wrong.length ? [] : await this.audits(s.source, s.id, signal).catch(() => []);
+    const high = scans.filter((a) => !['safe', 'low', 'medium', 'none', 'unknown'].includes(a.risk));
+    const clear = scans.filter((a) => ['safe', 'low', 'medium', 'none'].includes(a.risk));
+    if (high.length) wrong.push(`${high.length === 1 ? 'A security scanner sees' : `${high.length} security scanners see`} a high risk in it (${high.map((a) => a.name).join(', ')}).`);
+    else if (clear.length) checks.push(`${clear.length === 1 ? 'A security scanner' : `${clear.length} security scanners`} found no high risk.`);
+    else if (!wrong.length && !known && !grade) wrong.push('No security scanner has looked at it.');
+    return { wrong, checks, pushed, grade };
+  }
+  /** Loads all of it and looks through every file, by fixed rules. */
+  private async whole(chatId: string, s: FoundSkill) {
+    const got = await this.propose(chatId, s.id, s);
+    const files = this.filesFor(this.staged(chatId, s.id), (this.found.get(s.id) || s).entries);
+    return { wrong: checkFiles(files), check: `Milo looked through ${files.length === 1 ? 'its one file' : `all ${files.length} files`}.`, files, got };
+  }
+  /** What was downloaded, and by name what was not. */
+  private filesFor(dir: string, entries: Entry[]): SkillFile[] {
+    const here = new Set(filesOf(dir).map((f) => f.path));
+    return entries.map((e) => ({ path: e.path, size: e.size, text: here.has(e.path) ? readFileSync(path.join(dir, e.path), 'utf8') : null }));
+  }
+  private noteFile = (hash: string) => path.join(this.deps.root, 'notes', `${hash}.json`);
+  /** What a model said about exactly these files before. */
+  private async noted(hash: string, need: string): Promise<{ note: ReaderNote; by: string } | null> {
+    const kept = await readFile(this.noteFile(hash), 'utf8').then(JSON.parse).catch(() => null);
+    return kept?.version === NOTES ? { note: { teaches: kept.teaches, doubts: kept.doubts, fit: kept.fits?.[needOf(need)] ?? null }, by: kept.by } : null;
+  }
+
+  /**
+   * The skills that the primary agent may choose from: the best for each kind of work, each one checked and read. One
+   * that does not pass gives its place to the next. Nothing here can stop a project: without a good one it goes on.
+   */
+  async choose(chatId: string, words: string[], known: string[], read: ReadSkill, stop: AbortSignal): Promise<{ offers: SkillOffer[]; dropped: DroppedSkill[]; problem: string }> {
+    const { lists, problem } = await this.lists(words, (w) => this.listed(w));
+    const taken = new Set(known);
+    const offers: { offer: SkillOffer; pushed: string }[] = [];
+    const dropped: DroppedSkill[] = [];
+    const end = Date.now() + CHOOSE_MS;
+    await Promise.all(lists.map(async ({ need, skills }, i) => {
+      // Each kind of work gets its share, so one with many results does not crowd out the others.
+      const wanted = Math.min(SKILL_LIMITS.perNeed, Math.floor(SKILL_LIMITS.offers / lists.length) + Number(i < SKILL_LIMITS.offers % lists.length));
+      let tries = wanted + SKILL_LIMITS.replace;
+      const one = async () => {
+        while (tries > 0 && Date.now() < end && !stop.aborted) {
+          const s = skills.find((x) => !taken.has(x.id));
+          if (!s) return;
+          taken.add(s.id);
+          tries--;
+          const drop = (why: string) => void dropped.push({ name: s.name, source: s.source, why });
+          try {
+            const { wrong, checks, pushed, grade } = await this.known(s);
+            if (wrong.length) {
+              drop(wrong.join(' '));
+              continue;
+            }
+            const loaded = await this.look(s.source, s.name, s.installs, AbortSignal.timeout(SEARCH_MS));
+            if (!loaded) {
+              drop('Milo did not find a usable guide where the list says it is.');
+              continue;
+            }
+            this.found.set(s.id, { ...loaded, ...(s.stars ? { stars: s.stars } : {}), ...(grade !== undefined ? { grade } : {}) });
+            const { wrong: bad, check, files, got } = await this.whole(chatId, this.found.get(s.id)!);
+            if (bad.length) {
+              drop(bad.join(' '));
+              continue;
+            }
+            checks.push(check);
+            const said = (await this.noted(got.hash, need)) || (await read({ name: s.name, files }, need).catch(() => null));
+            if (stop.aborted) return;
+            if (said) {
+              const before = await readFile(this.noteFile(got.hash), 'utf8').then(JSON.parse).catch(() => null);
+              const fits = { ...(before?.version === NOTES ? before.fits : {}), ...(said.note.fit ? { [needOf(need)]: said.note.fit } : {}) };
+              await mkdir(path.join(this.deps.root, 'notes'), { recursive: true });
+              await writeFile(this.noteFile(got.hash), JSON.stringify({ version: NOTES, teaches: said.note.teaches, doubts: said.note.doubts, fits, by: said.by, at: new Date().toISOString() }));
+            }
+            // "Not sure" is a no. Only for a known maker the fixed rules and the scanners are enough.
+            if (!said && !knownMaker(s.source)) {
+              drop('No model that Milo trusts with it could read it now.');
+              continue;
+            }
+            if (said?.note.doubts.length) {
+              drop(`${said.by} read it and had doubts: ${said.note.doubts.join(' ')}`);
+              continue;
+            }
+            const { text, repo: _repo, dir: _dir, entries: _entries, ...skill } = this.found.get(s.id)!;
+            const more = { checks: [...checks, ...(said ? [`${said.by} read it and found nothing wrong.`] : ['No model could read it now.'])], reader: said?.by ?? null, ...(said?.note.teaches ? { teaches: said.note.teaches } : {}), ...(said?.note.fit ? { fit: said.note.fit } : {}) };
+            this.sign(this.staged(chatId, s.id), more);
+            offers.push({ offer: { ...skill, ...got, ...more, parts: parts(readSkill(text).body) }, pushed });
+            return;
+          } catch (e) {
+            drop(`Milo could not load it: ${why(e as Error)}.`);
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: wanted }, one));
+    }));
+    const fit = (s: Skill) => ({ main: 2, part: 1, little: 0 })[s.fit || 'part'];
+    offers.sort((a, b) => fit(b.offer) - fit(a.offer) || worth(b.offer) - worth(a.offer) || b.pushed.localeCompare(a.pushed));
+    return { offers: offers.map((o) => o.offer), dropped, problem: offers.length || dropped.length ? '' : problem };
+  }
+  /** Kept with the files, for the pages that show them later. */
+  private sign(dir: string, more: Partial<Skill>) {
+    const file = path.join(dir, 'milo.json');
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...more }));
+  }
+  /** One that the user chose to read. Whatever does not pass is not shown to them as something to use. */
+  async fetch(chatId: string, id: string) {
+    const s = this.found.get(id);
+    if (!s) throw Error('Search for this skill again.');
+    const { wrong, checks } = await this.known(s);
+    const loaded = wrong.length ? null : await this.whole(chatId, s);
+    if (loaded) wrong.push(...loaded.wrong);
+    if (loaded) checks.push(loaded.check);
+    const got = loaded?.got;
+    const said = got && (await this.noted(got.hash, ''));
+    if (said?.note.doubts.length) wrong.push(`${said.by} read it and had doubts: ${said.note.doubts.join(' ')}`);
+    if (wrong.length || !got) {
+      this.found.delete(id);
+      throw Error(`Milo does not use this skill. ${wrong.join(' ')}`);
+    }
+    const more = { checks: [...checks, ...(said ? [`${said.by} read it and found nothing wrong.`] : [])], ...(said ? { teaches: said.note.teaches, reader: said.by } : {}) };
+    this.sign(this.staged(chatId, id), more);
+    return { ...got, ...more };
+  }
+
+  /** What the searches found, for each kind of work the best first. */
+  private async lists<T extends Listed>(words: string[], look: (need: string) => Promise<T[]>) {
     const wanted = [...new Set(words.map((w) => w.trim().replace(/\s+/g, ' ')).filter((w) => w.length > 1))].slice(0, SKILL_LIMITS.words);
     let problem = '';
-    const lists = await Promise.all(wanted.map((w) => this.one(w).catch((e: Error) => ((problem = e.name === 'TimeoutError' || e.name === 'AbortError' ? 'it took too long' : e.message.split('\n')[0].slice(0, 160)), []))));
+    const lists = await Promise.all(wanted.map(async (need) => ({ need, skills: [...(await look(need).catch((e: Error) => ((problem = why(e)), [])))].sort((a, b) => worth(b) - worth(a)) })));
+    return { lists: lists.filter((l) => l.skills.length), problem };
+  }
+  /** Skills for these words that Milo does not have yet. A search that fails is no reason to stop: the plan goes on. */
+  async search(words: string[], known: string[]): Promise<{ offers: SkillOffer[]; dropped: DroppedSkill[]; problem: string }> {
+    const { lists, problem } = await this.lists(words, (w) => this.one(w));
     const offers = new Map<string, FoundSkill>();
+    const dropped: DroppedSkill[] = [];
     // Each search gets its turn, so one with many results does not crowd out the others.
-    for (let i = 0; i < 10; i++) for (const list of lists) if (list[i] && !known.includes(list[i].id) && !offers.has(list[i].id) && offers.size < SKILL_LIMITS.offers) offers.set(list[i].id, list[i]);
+    for (let i = 0; i < 10; i++)
+      for (const s of lists.flatMap((l) => l.skills[i] || [])) {
+        if (known.includes(s.id) || offers.has(s.id) || dropped.some((d) => d.name === s.name && d.source === s.source) || offers.size >= SKILL_LIMITS.offers) continue;
+        const real = borrowedName(s.id, s.repo);
+        // The guide alone shows some of it already. All files are looked at when the user opens it.
+        const wrong = [...(real ? [`It has the name of a well-known skill by ${real}, and comes from somebody else.`] : []), ...checkFiles([{ path: MAIN, size: s.text.length, text: s.text }])];
+        if (wrong.length) dropped.push({ name: s.name, source: s.source, why: wrong.join(' ') });
+        else offers.set(s.id, s);
+      }
     for (const s of offers.values()) this.found.set(s.id, s);
-    return { offers: [...offers.values()].map(({ text, repo: _repo, dir: _dir, entries: _entries, ...s }) => ({ ...s, parts: parts(readSkill(text).body) })), problem: offers.size ? '' : problem };
+    return { offers: [...offers.values()].map(({ text, repo: _repo, dir: _dir, entries: _entries, ...s }) => ({ ...s, parts: parts(readSkill(text).body) })), dropped, problem: offers.size || dropped.length ? '' : problem };
   }
   /** skills.sh: what people install. */
-  private async installed(words: string, signal: AbortSignal) {
+  private async listInstalled(words: string, signal: AbortSignal): Promise<Listed[]> {
     const answer = results.parse(JSON.parse((await this.get(`${DIRECTORY}/api/search?q=${encodeURIComponent(words)}&limit=20`, 2_000_000, signal)).toString('utf8')));
-    const listed = answer.skills.filter((s) => s !== null).map((s) => ({ ...s, source: s.source || s.id.split('/').slice(0, -1).join('/') })).filter((s) => fromGitHub(s.source) && skillId(s.name) && (s.installs ?? 0) >= LEAST_INSTALLS).slice(0, TRIED);
-    return this.read(listed.map((s) => () => this.look(s.source, s.skillId || s.name, s.installs ?? null, signal)));
+    return answer.skills.filter((s) => s !== null).map((s) => ({ ...s, name: s.skillId || s.name, source: s.source || s.id.split('/').slice(0, -1).join('/') })).filter((s) => fromGitHub(s.source) && skillId(s.name) && (s.installs ?? 0) >= LEAST_INSTALLS).slice(0, TRIED)
+      .map((s) => ({ id: skillId(s.name), name: s.name, source: s.source, installs: s.installs ?? null }));
   }
   /** Skills Directory: scanned for what could harm. Whatever it grades below B is not offered. */
-  private async graded(words: string, signal: AbortSignal) {
+  private async listGraded(words: string, signal: AbortSignal): Promise<Listed[]> {
     const answer = graded.parse(JSON.parse((await this.get(`${GRADED}/api/registry?q=${encodeURIComponent(words)}&limit=20`, 2_000_000, signal)).toString('utf8')));
-    const listed = answer.skills.filter((s) => s !== null).filter((s) => fromGitHub(s.repository) && skillId(s.name) && (s.stars ?? 0) >= LEAST_STARS)
+    return answer.skills.filter((s) => s !== null).filter((s) => fromGitHub(s.repository) && skillId(s.name) && (s.stars ?? 0) >= LEAST_STARS)
       // A collection that has the words everywhere must not fill the whole list.
-      .filter((s, i, all) => all.slice(0, i).filter((x) => x.repository === s.repository).length < 2).slice(0, TRIED);
-    return this.read(listed.map((s) => async () => {
-      const grade = await this.grade(s.slug, signal);
+      .filter((s, i, all) => all.slice(0, i).filter((x) => x.repository === s.repository).length < 2).slice(0, TRIED)
+      .map((s) => ({ id: skillId(s.name), name: s.name, source: s.repository, installs: null, stars: s.stars ?? null, slug: s.slug }));
+  }
+  private async installed(words: string, signal: AbortSignal) {
+    return this.read((await this.listInstalled(words, signal)).map((s) => () => this.look(s.source, s.name, s.installs, signal)));
+  }
+  private async graded(words: string, signal: AbortSignal) {
+    return this.read((await this.listGraded(words, signal)).map((s) => async () => {
+      const grade = await this.grade(s.slug!, signal);
       if (grade && !['A', 'B'].includes(grade)) return null;
-      const skill = await this.look(s.repository, s.name, null, signal);
-      return skill && { ...skill, stars: s.stars ?? null, grade };
+      const skill = await this.look(s.source, s.name, null, signal);
+      return skill && { ...skill, stars: s.stars, grade };
     }));
   }
   /** The first few that can be read: in place of one that is gone or does not fit, the next is tried. */
@@ -354,28 +634,44 @@ export class SkillService {
     const page = await this.get(`${GRADED}/skills/${slug}`, 2_000_000, signal).catch(() => null);
     return /<title>[^<]*\(Grade ([A-F])\)/.exec(page?.toString('utf8') || '')?.[1] ?? null;
   }
-  private one(words: string) {
+  /** Both lists as one. A place that does not answer is left out, unless nothing is left then. */
+  private async both<T extends Listed>(words: string, most: number, ...lists: ((words: string, signal: AbortSignal) => Promise<T[]>)[]) {
+    const signal = AbortSignal.timeout(SEARCH_MS);
+    const places = await Promise.allSettled(lists.map((l) => l(words, signal)));
+    const good = places.map((p) => (p.status === 'fulfilled' ? p.value : []));
+    const all: T[] = [];
+    for (let i = 0; i < most; i++) for (const s of good.flatMap((list) => list[i] || [])) {
+      const twin = all.find((x) => x.id === s.id);
+      if (!twin) all.push(s);
+      // Two with one name: the better known one, never the one that borrowed it.
+      else if (twin.source.toLowerCase() !== s.source.toLowerCase()) worth(s) > worth(twin) && all.splice(all.indexOf(twin), 1, s);
+      // Both places list the same skill: what each knows about it is worth showing.
+      else Object.assign(twin, { installs: twin.installs ?? s.installs, stars: twin.stars ?? s.stars, grade: twin.grade ?? s.grade, ...(s.slug ? { slug: s.slug } : {}) });
+    }
+    const failed = places.find((p) => p.status === 'rejected');
+    if (!all.length && failed) throw failed.reason;
+    return all;
+  }
+  private once<T>(kept: Map<string, Promise<T>>, words: string, look: () => Promise<T>) {
     const key = words.toLowerCase();
-    const known = this.searches.get(key);
+    const known = kept.get(key);
     if (known) return known;
-    const searching = (async () => {
-      const signal = AbortSignal.timeout(SEARCH_MS);
-      const places = await Promise.allSettled([this.installed(words, signal), this.graded(words, signal)]);
-      const good = places.map((p) => (p.status === 'fulfilled' ? p.value : []));
-      const all: FoundSkill[] = [];
-      for (let i = 0; i < EACH; i++) for (const s of good.flatMap((list) => list[i] || [])) {
-        const twin = all.find((x) => x.id === s.id);
-        if (!twin) all.push(s);
-        // Both places list the same skill: what each knows about it is worth showing.
-        else if (twin.source.toLowerCase() === s.source.toLowerCase()) Object.assign(twin, { installs: twin.installs ?? s.installs, stars: twin.stars ?? s.stars, grade: twin.grade ?? s.grade });
-      }
-      const failed = places.find((p) => p.status === 'rejected');
-      if (!all.length && failed) throw failed.reason;
-      return all;
-    })();
-    this.searches.set(key, searching);
-    searching.catch(() => this.searches.delete(key));
+    const searching = look();
+    kept.set(key, searching);
+    searching.catch(() => kept.delete(key));
     return searching;
+  }
+  /** Loaded from GitHub already, for a list that the user looks at. */
+  private one(words: string) {
+    return this.once(this.searches, words, () => this.both(words, EACH, (w, s) => this.installed(w, s), (w, s) => this.graded(w, s)));
+  }
+  /** Only what the lists say. */
+  private listed(words: string) {
+    return this.once(this.listings, words, () => this.both(words, TRIED, (w, s) => this.listInstalled(w, s), (w, s) => this.listGraded(w, s)));
+  }
+  /** Asks the lists already, while the user reads and answers. */
+  prepare(words: string[]) {
+    void this.lists(words, (w) => this.listed(w)).catch(() => {});
   }
 
   /** What a search found under this name, without its text. */
@@ -387,8 +683,7 @@ export class SkillService {
   }
 
   /** Downloads a chosen skill, so that the user sees exactly what would be used. Nothing of it reaches an agent yet. */
-  async propose(chatId: string, id: string): Promise<{ hash: string; code: number; notes: string[]; risky: boolean }> {
-    const s = this.found.get(id);
+  async propose(chatId: string, id: string, s = this.found.get(id)): Promise<{ hash: string; code: number; notes: string[]; risky: boolean }> {
     if (!s) throw Error('it was not found again');
     const signal = AbortSignal.timeout(SEARCH_MS);
     return this.download(chatId, s, signal).catch(async (e: Error) => {
@@ -441,15 +736,31 @@ export class SkillService {
     cpSync(from, next, { recursive: true });
     rmSync(to, { recursive: true, force: true });
     renameSync(next, to);
+    this.repo.saveSetting(HASHES, { ...this.repo.setting<Record<string, string>>(HASHES, {}), [id]: hash });
   }
   /** What was proposed in this conversation and not approved. */
   drop(chatId: string) {
     rmSync(path.dirname(this.staged(chatId, 'x')), { recursive: true, force: true });
   }
 
+  /**
+   * The folder of a skill that an agent may get, with exactly the files that were checked or approved. A Quick project
+   * uses one from the internet without keeping it for others: it stays in the place of its conversation.
+   */
+  private usable(skill: Pick<PlanSkill, 'id'> & Partial<Pick<PlanSkill, 'origin' | 'hash'>>, project: string | null, chatId: string | null) {
+    const online = chatId && skill.origin === 'online';
+    const dir = online ? this.staged(chatId, skill.id) : this.dir(skill.id, project, null);
+    if (!dir || !existsSync(path.join(dir, MAIN))) return null;
+    const hashes = this.repo.setting<Record<string, string>>(HASHES, {});
+    const now = online || dir === this.kept(skill.id) ? hashOf(dir) : '';
+    if (now && now !== (online ? skill.hash : hashes[skill.id] || now)) throw Error('its files changed after they were checked');
+    // One from before Milo kept this.
+    if (now && !online && !hashes[skill.id]) this.repo.saveSetting(HASHES, { ...hashes, [skill.id]: now });
+    return dir;
+  }
   /** Copies a skill to where an agent works. `.milo` ignores itself in Git and is never part of the product. */
-  async give(skill: Pick<PlanSkill, 'id' | 'scripts'>, project: string | null, place: string): Promise<GivenSkill | null> {
-    const dir = this.dir(skill.id, project, null);
+  async give(skill: Pick<PlanSkill, 'id' | 'scripts'> & Partial<Pick<PlanSkill, 'origin' | 'hash'>>, project: string | null, place: string, chatId: string | null = null): Promise<GivenSkill | null> {
+    const dir = this.usable(skill, project, chatId);
     if (!dir) return null;
     const all = filesOf(dir).filter((f) => f.path !== 'milo.json');
     let size = 0;

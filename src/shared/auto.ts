@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { PlanPlugin, PluginClick } from './miloPlugins';
 import type { Picker } from './jev';
 import type { CliRoute } from './runtimes';
-import { SKILL_LIMITS, type PlanSkill } from './skills';
+import { SKILL_LIMITS, type DroppedSkill, type PlanSkill } from './skills';
 import type { RestingService } from './freeSources';
 import { WORK_KINDS, type Privacy, type WorkKind } from './workModels';
 
@@ -172,6 +172,8 @@ export const autoReviewSchema = tidy(z.object({
   assumptions: z.array(line(600)).max(20).nullish(),
   /** For the project's memory. Never a reason to refuse an answer. */
   learned: z.array(line(400)).max(20).nullish().catch(null),
+  /** Whether the result shows what each skill of the step teaches. */
+  skills: z.array(z.object({ name: line(100), helped: z.boolean() })).nullish().catch(null),
   howToRun: z.string().trim().max(2000).nullish(),
 }));
 /** The lead's look at the whole prototype before the final test. */
@@ -432,6 +434,8 @@ export type AutoRun = {
   logins?: AutoLogin[];
   /** Skills of the plan. Agents get those that are on, for the steps that name them. */
   skills?: PlanSkill[];
+  /** Skills that Milo looked at for this project and did not take, and why. */
+  droppedSkills?: DroppedSkill[];
   /** Plugins of the plan. Approving it approves those that are on, for the steps that name them. */
   plugins?: PlanPlugin[];
   /** Changes outside the project that agents asked for. Each waits for the user's click. */
@@ -538,7 +542,7 @@ export type AutoAgent = {
 export type AutoLive = {
   runtime: AutoRuntime;
   chatId: string;
-  role: 'lead' | 'worker' | 'tester' | 'tryout';
+  role: 'lead' | 'worker' | 'tester' | 'tryout' | 'reader';
   model: string;
   /** The step it works on. */
   stepId: string | null;

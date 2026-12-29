@@ -13,7 +13,7 @@ const used = (run: AutoRun) =>
 const works = (run: AutoRun, live: AutoLive[]) =>
   live.map((l) => {
     const step = run.steps.find((s) => s.id === l.stepId);
-    const on = step ? `on “${step.title}”` : l.role === 'lead' ? 'as the primary agent' : l.role === 'tryout' ? 'on a small test' : 'on the final test';
+    const on = step ? `on “${step.title}”` : l.role === 'lead' ? 'as the primary agent' : l.role === 'tryout' ? 'on a small test' : l.role === 'reader' ? 'reading a skill before anyone may use it' : 'on the final test';
     return `${l.who} ${on}${l.doing ? `: ${cut(l.doing, 160)}` : ''}`;
   });
 const waits = (run: AutoRun) => (run.logins || []).filter((l) => l.state === 'open').map((l) => `The user’s sign-in to ${l.service}`);

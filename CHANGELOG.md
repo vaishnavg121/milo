@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0-stage-a.43
+
+- **Milo chooses skills for your project and checks them first.** While a project is planned, it looks for the best guides for each kind of work in it, checks who made them, what security scanners say and every file, and has a model without any tools read them. One that does not pass is dropped, and the next one takes its place.
+- **The plan shows it all:** which skills the team gets, why, what was checked, and which ones were left out and why. One yes covers the plan and its skills.
+- **Quick projects use skills too**, without a question. Only those that pass every check, never their scripts. The project lists them, and Settings, Skills has a switch to turn it off.
+- **Milo remembers whether a skill helped**, and prefers those that did.
+- **In Chat** you can add one of your skills for the agent to read.
+- **Your own skill folders are looked at too.** A skill with something suspicious in it stays off until you switch it on.
+- A skill cannot have packages installed that nobody else asked for.
+- **Fixed:** in Settings, Phone, the buttons that open Windows' network and firewall settings did nothing.
+
 ## 0.11.0-stage-a.42
 
 - **Choosing a model on the phone goes step by step**, as on the computer: first who offers it, then the account if you have several, then the model, then how hard it thinks. Only the last tap changes something, and Back takes one step away.

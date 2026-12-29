@@ -27,6 +27,21 @@
 
 /* What Skills Directory's scan said. */
 .skill-grade { display: flex; align-items: center; gap: var(--space-1); }
+/* What Milo's checks said about a skill, and those that were left out. */
+.skill-checks summary, .skill-dropped summary, .run-skills summary { cursor: pointer; font-size: var(--text-sm); color: var(--secondary); padding: var(--space-1) 0; }
+.skill-checks summary svg, .run-skills summary svg { display: inline-block; vertical-align: -2px; }
+.skill-checks ul, .skill-dropped ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--secondary); }
+.skill-checks p { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--muted); }
+.skill-dropped li > span { display: block; }
+.skill-dropped li { overflow-wrap: anywhere; }
+.plan-skills > .skill-dropped { margin-top: var(--space-3); }
+.run-skills { margin-bottom: var(--space-3); }
+.skill-list .skill-notes { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: grid; gap: 2px; font-size: var(--text-sm); }
+.skill-quick { display: flex; align-items: flex-start; gap: var(--space-3); }
+.skill-quick > span { display: grid; gap: 2px; min-width: 0; }
+.skill-quick small { color: var(--secondary); }
+.skill-doubt { display: flex; gap: var(--space-2); margin: 0; color: var(--danger); }
+.skill-doubt svg { flex: none; margin-top: 3px; }
 /* In the message box of Work mode, and its dialog. */
 .composer-skills.has-fit { color: var(--accent-text); }
 .composer-skills span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }

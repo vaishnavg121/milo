@@ -688,6 +688,7 @@ export const schemas = {
   'skills.addFolder': z.strictObject({}),
   'skills.removeFolder': z.strictObject({ path: z.string().min(1).max(1000) }),
   'skills.set': z.strictObject({ id: skill, on: z.boolean() }),
+  'skills.quick': z.strictObject({ on: z.boolean() }),
   'skills.remove': z.strictObject({ id: skill }),
   'skills.text': z.strictObject({ id: skill, chatId: id.nullable() }),
   'auto.preview': z.strictObject({ chatId: id }),
