@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agentsWidget, gather, gitHubWidget, miloWidget, placeOf, projectsWidget, readPlace, usageWidget } from '../../phone/src/homeScreen';
+import { agentsWidget, fitsNow, gather, gitHubWidget, miloWidget, placeOf, projectsWidget, readPlace, usageWidget } from '../../phone/src/homeScreen';
 
 const agent = (o: object) => ({ chatId: 'c1', key: 'c1', title: 'My secret plan', runtime: 'codex', who: 'Codex', doing: 'Reads salary.xlsx', asks: false, ...o }) as never;
 
@@ -21,6 +21,11 @@ test('home screen: Milo says who needs the user, and a tap leads there', () => {
   assert.equal(one.text, 'Codex needs you');
   assert.deepEqual(readPlace(one.go!), { page: 'chat', id: 'a b' });
   assert.deepEqual(readPlace(miloWidget([agent({ asks: true }), agent({ asks: true })]).go!), { page: 'home' });
+});
+
+test('home screen: never more at once than one new page holds', () => {
+  assert.ok(fitsNow([], 'usage') && fitsNow(['milo'], 'usage') && fitsNow(['usage'], 'github'));
+  assert.ok(!fitsNow(['usage', 'github'], 'milo') && !fitsNow(['milo', 'agents'], 'usage'));
 });
 
 test('home screen: links open pages and nothing else', () => {

@@ -17,5 +17,6 @@
     <string name="widget_quiet">All quiet</string>
     <string name="widget_new">New chat</string>
     <string name="widget_open">Open Milo once to fill this.</string>
+    <string name="widget_github_open">Check the GitHub connection on your computer.</string>
     <string name="widget_looking">Looking…</string>
 </resources>

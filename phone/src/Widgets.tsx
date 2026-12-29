@@ -6,7 +6,7 @@ import { ABOUT, Agents, Calendar, PlanUsage } from '../../src/renderer/src/compo
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
 import { request, useMilo } from '../../src/renderer/src/state';
 import { useWatch } from './bridge';
-import { HOME_SCREEN, recentProjects, type HomeScreenKind } from './homeScreen';
+import { fitsNow, HOME_SCREEN, recentProjects, type HomeScreenKind } from './homeScreen';
 import { isApp } from './native';
 import type { Page } from './pages';
 import { addWidget, usePlaced } from './homeScreenApp';
@@ -57,12 +57,14 @@ function OnHomeScreen() {
   const { attempt } = useMilo();
   const placed = usePlaced();
   if (!placed) return null;
+  const full = placed.canAdd && HOME_SCREEN.some((kind) => !fitsNow(placed.waiting, kind));
   return (
     <section className="phone-android" aria-label="On your phone’s home screen">
       <h3>On your phone’s home screen</h3>
       <p className="home-quiet">{placed.canAdd ? 'They show no titles or words of your conversations. Hold one there to move it or change its size.' : 'Hold an empty place on your home screen, choose Widgets, and look for Milo.'}</p>
+      {full && <p role="status">Look at your home screen once, so that the new ones find their place. Then add more here.</p>}
       {placed.canAdd && HOME_SCREEN.map((kind) => (
-        <Button key={kind} onClick={() => void attempt(() => addWidget(kind))}>{kind === 'milo' ? <LayoutGrid size={17} aria-hidden="true" /> : ABOUT[kind].icon} Add {ON_ANDROID[kind]}</Button>
+        <Button key={kind} disabled={!fitsNow(placed.waiting, kind)} onClick={() => void attempt(() => addWidget(kind))}>{kind === 'milo' ? <LayoutGrid size={17} aria-hidden="true" /> : ABOUT[kind].icon} Add {ON_ANDROID[kind]}</Button>
       ))}
     </section>
   );

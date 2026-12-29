@@ -11,6 +11,8 @@ export function conversationTitle(prompt: string, at = new Date()) {
     .replace(/https?:\/\/\S+/g, '')
     .replace(/(?:[A-Za-z]:\\|\/)[^\s]+/g, '')
     .replace(/[#*`_<>]/g, '')
+    // Whom the user calls is no title.
+    .replace(/^(?:@[a-z][\w-]*[\s,:]+(?:(?:and|und|&)\s+(?=@))?)+/i, '')
     .replace(/^(?:please\s+)?(?:help me\s+|can you\s+|could you\s+)/i, '')
     .replace(/^(?:explain|implement)\s+/i, '')
     .replace(/[.!?:;,]+$/g, '')

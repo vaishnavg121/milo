@@ -120,9 +120,13 @@ steps after 36, one improvement after 48, then the test; one step and one lead f
 Slow parts: single answers of up to 8 minutes from the free services, and a helper that wrote its commands with a wrong folder again and again (`autoPrompts.ts` POLICY says it more plainly now), and a second test round that was Milo's fault: the tester gave its list as objects, and Milo read them as nothing (`autoTestSchema`, fixed; its report files are removed too, `dropReports`).
 Codex in Work: asks before each change, a second message waits its turn and goes by itself. Faults found in this round and fixed: a page with the word "remove" was taken for deleting a file (`approvalPolicy.takesAway`);
 Milo's own copy of a project was offered as the project of a new conversation and could not be removed (`workspace.passing`, `leaveCopy` in `index.ts`); at a limit Side Chat offered free models that cannot answer there.
-**The phone app in an emulator** (own AVD, own adb server on port 5038, because another one was running): connecting with the number check, choosing Codex and a real answer work.
-Faults found there and fixed: widgets stayed empty until the app was opened again, the project's name was missing when the app started from a widget (`ProjectChip` tries again now).
-Open: Side by side, Work with approvals on the phone, a small Codex run in Milo mode.
+**The phone app in an emulator** (own AVD, own adb server on port 5038, because another one was running): connecting with the number check, a real answer from Codex, and Work from the widget ("Codex needs you") over the approval to the finished file work.
+Faults found there and fixed: widgets stayed empty until the app was opened again, the project's name was missing when the app started from a widget (`ProjectChip` tries again now);
+a link that starts Milo is told to the app twice, and the second use of its one-time code was refused (the computer now lets the same phone come again with it until the user decides: `phoneService.spent`);
+five widgets added in one go crash Google's own home app ("Can't find space to add the item"), which then loses them: `fitsNow` in `phone/src/homeScreen.ts` allows as many as one new page holds.
+**Side by side** with Codex and a free model works, and both changes reached the project. Fault fixed: some programs only tell their agent that a step was refused, so it gave up and was shown as finished; `teamService.turn` tells it why, once, and "Finished, but changed nothing" is said plainly.
+Test builds of the phone app from GitHub have a new signature each time: remove the old one from the emulator before installing the next.
+Open: a small Codex run in Milo mode.
 
 **The phone's message box** (the owner's request of 2026-12-29) is one block with the sections: FEATURES.md 20. Tested in a
 phone-sized window, not on a phone.

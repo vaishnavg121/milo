@@ -80,7 +80,7 @@ export function useTeamActions(chatId: string, team: Team) {
     ),
   };
 }
-export const roleOf = (h: TeamHelper) => (h.status === 'working' ? (h.mode === 'work' ? 'Working' : 'Answering') : h.status === 'done' ? 'Finished' : h.status === 'failed' ? 'Did not finish' : 'Stopped');
+export const roleOf = (h: TeamHelper) => (h.status === 'working' ? (h.mode === 'work' ? 'Working' : 'Answering') : h.status === 'done' ? (h.mode === 'work' && h.refused.length && !h.files.length ? 'Finished, but changed nothing' : 'Finished') : h.status === 'failed' ? 'Did not finish' : 'Stopped');
 /** What stands between its changes and the project, or why there is nothing. Empty when all is well. */
 export const matterOf = (h: TeamHelper) =>
   h.conflicts.length ? `Nothing was added yet. The project changed on the same lines in ${h.conflicts.join(', ')}.`

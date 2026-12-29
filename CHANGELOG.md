@@ -14,8 +14,10 @@
 - **A project with free models starts sooner.** Milo asks the best models first who should lead, and stops when enough have answered.
 - **The list of conversations shows who is at work.** A small dot means an agent works there, another colour means it waits for you.
 - **One notice at a limit**, with a way on that works where you are. Side Chat offers your other agents, because free models cannot answer there.
-- With @, the free models are in the list at once.
+- With @, the free models are in the list at once, with the service each comes from, and an agent whose plan is used up says until when.
+- **An agent that was refused a step gets a second chance.** Milo tells it why. When it still changed nothing, Milo says so instead of only “Finished”.
 - What Milo remembers takes one quiet line in the conversation. A click opens it.
+- **Fixed on the phone:** the code from your computer was called used when its link opened Milo. Adding several widgets in one go could crash Android's home screen, so Milo offers only as many as fit at a time. The GitHub widget says when your computer has no GitHub sign-in.
 - **Fixed:** free models could not create a file in a new folder, because Milo took it for one outside the project. The tabs on the phone jumped up and down when you changed them. After a restart you had to resume a conversation by hand. The model's name was cut off in the message box. An overloaded free model stayed silent for a long time and offered no way on. A page with the word “remove” in it was taken for deleting a file. After a look at an agent of Milo mode, a new conversation offered Milo's own temporary copy as your project. A short note covered the buttons of the message box.
 
 ## 0.11.0-stage-a.47

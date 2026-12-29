@@ -59,6 +59,8 @@ test('local titles handle opening instructions, markdown, multilingual input and
   assert.equal(conversationTitle('Hi! Which day is it'), 'Hi! Which day is it');
   assert.equal(conversationTitle('A small page for one person that counts glasses of water'), 'A small page for one person');
   assert.equal(conversationTitle('Add a file hours.html with a small table of our hours'), 'Add a file hours.html');
+  assert.equal(conversationTitle('@Codex make a page about our shop. @Free make another'), 'Make a page about our shop');
+  assert.equal(conversationTitle('@Codex and @Claude-2, compare both'), 'Compare both');
   assert.equal(conversationTitle('Which day of the week was 1 January 2000?'), 'Which day of the week');
   assert(conversationTitle('a '.repeat(100)).length <= 64);
 });

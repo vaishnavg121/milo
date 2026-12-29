@@ -62,6 +62,8 @@ export class PhoneService {
   private relay: RelayLink | null = null;
   private relayUrl = '';
   private code: { bytes: Buffer; until: number; link: string } | null = null;
+  /** The code that one phone has shown, and which one. Until the user decides, only that phone may come again with it: its connection can break while it waits. */
+  private spent: { id: string; bytes: Buffer; until: number } | null = null;
   private asking = new Map<string, { name: string; check: string; decide: (yes: boolean) => void }>();
   private sessions = new Set<Session>();
   private error = '';
@@ -147,6 +149,7 @@ export class PhoneService {
   /** A new QR code. The one before it stops working. */
   async invite(cancel = false) {
     this.code = null;
+    this.spent = null;
     if (cancel) return this.view();
     if (!this.on) throw new Error('Turn on phone access first.');
     await this.open();
@@ -157,6 +160,7 @@ export class PhoneService {
     return this.view();
   }
   confirm(id: string, yes: boolean) {
+    if (!yes) this.spent = null;
     this.asking.get(id)?.decide(yes);
     return this.view();
   }
@@ -178,6 +182,7 @@ export class PhoneService {
   }
   private shut() {
     this.code = null;
+    this.spent = null;
     this.relay?.close();
     this.relay = null;
     this.relayUrl = '';
@@ -252,24 +257,30 @@ export class PhoneService {
     if (!known) {
       if (code === undefined) return { t: 'refused', why: 'unknown' };
       const given = Buffer.from(code, 'base64url');
-      const good = this.code && this.code.until > this.now() && given.length === this.code.bytes.length && timingSafeEqual(given, this.code.bytes);
-      if (!good) return { t: 'refused', why: 'code' };
-      // Spent, whatever the user says next.
-      this.code = null;
+      const fits = (one: { bytes: Buffer; until: number } | null) => Boolean(one && one.until > this.now() && given.length === one.bytes.length && timingSafeEqual(given, one.bytes));
+      const again = this.spent?.id === id && fits(this.spent);
+      if (!again && !fits(this.code)) return { t: 'refused', why: 'code' };
+      // Spent for every other phone, whatever the user says next.
+      if (!again) this.spent = { id, bytes: this.code!.bytes, until: this.code!.until };
+      if (!again) this.code = null;
+      // Its connection from before shows another number and is no longer asked about.
+      this.asking.get(id)?.decide(false);
       wait();
+      const mine = { name, check, decide: (_: boolean) => {} };
       const yes = await new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => resolve(false), CONFIRM_MS);
+        const timer = setTimeout(() => mine.decide(false), CONFIRM_MS);
         timer.unref();
-        const decide = (value: boolean) => {
+        mine.decide = (value: boolean) => {
           clearTimeout(timer);
+          if (this.asking.get(id) === mine) this.asking.delete(id);
           resolve(value);
         };
-        gone.addEventListener('abort', () => decide(false), { once: true });
-        this.asking.set(id, { name, check, decide });
+        gone.addEventListener('abort', () => mine.decide(false), { once: true });
+        this.asking.set(id, mine);
         this.deps.asked?.(name);
       });
-      this.asking.delete(id);
       if (!yes || !this.on) return { t: 'refused', why: 'declined' };
+      this.spent = null;
     }
     const at = new Date(this.now()).toISOString();
     this.deps.store.set(PHONES, [...this.phones.filter((p) => p.id !== id), { id, name, addedAt: known?.addedAt || at, seenAt: at }]);

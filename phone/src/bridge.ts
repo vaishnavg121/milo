@@ -102,11 +102,15 @@ export function scanAgain(text: string): boolean {
   void call(known);
   return true;
 }
+let linked = '';
 /** A link can come from any web page: it never replaces the computer this phone already belongs to. */
 export async function fromLink(url: string) {
   const to = readPlace(url);
   if (to) return void window.dispatchEvent(new CustomEvent('milo:open-place', { detail: to }));
   await started;
+  // Android tells of the link that started Milo twice, and its code works once.
+  if (place.adding && url === linked && place.link.at !== 'refused') return;
+  linked = url;
   if (!place.host || place.adding) pair(url);
 }
 /** The user's conversations as they were when the computer was last here. */

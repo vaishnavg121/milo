@@ -5,7 +5,7 @@ import { nowDoing, type AutoAgents } from './autoOpenCode';
 import type { TurnResult, Unattended } from './cliRuntimeService';
 import type { AttachmentService } from './attachments';
 import { HandoffService } from './handoffService';
-import { costOf, newest } from './autoRouter';
+import { costOf, newest, serviceUsage } from './autoRouter';
 import { addCopy, changesIn, closeCopy, diffOf, openCopy, renewCopy } from './teamCopy';
 import type { CliRoute } from '../shared/runtimes';
 import { TEAM_MOST, TEAM_RUNTIMES, teamLabel, type TeamAgent, type TeamHelper, type TeamRuntime, type TeamTask, type TeamView } from '../shared/team';
@@ -131,12 +131,12 @@ export class TeamService {
         if (!status.gate.executionEnabled) return { ...out, ready: false, reason: status.gate.reason };
         const list = await agents.models(runtime, route, chatId);
         const offered = runtime === 'codex' ? newest(list) : list;
-        const models = offered.map((m) => ({ id: m.id, name: m.name, efforts: m.efforts, cost: runtime === 'cursor' ? null : costOf(runtime, m) }));
+        const models = offered.map((m) => ({ id: m.id, name: m.name, efforts: m.efforts, cost: runtime === 'cursor' ? null : costOf(runtime, m), ...(m.service ? { service: m.service } : {}) }));
         if (!models.length) return { ...out, ready: false, reason: 'It offers no models right now.' };
         // What the user works with here; otherwise a sensible one at a moderate price.
         const own = this.repo.setting<{ model?: string } | null>(`cliRuntime.choice/${chatId}/${runtime}`, null)?.model;
         const usual = models.find((m) => m.id === own) || models.find((m) => m.cost === 2) || (runtime === 'cursor' && models[0]) || [...models].sort((a, b) => (a.cost ?? 2) - (b.cost ?? 2))[0];
-        return { ...out, ready: true, reason: '', models, usual: usual.id };
+        return { ...out, ready: true, reason: '', full: serviceUsage(status.rateLimits).until, models, usual: usual.id };
       } catch (e) {
         return { ...out, ready: false, reason: (e as Error).message.split('\n')[0].slice(0, 200) };
       }
@@ -234,6 +234,7 @@ export class TeamService {
           ? '- You work in your own copy of the project. The user looks at your changes and adds them to the project, so do the task completely, without asking first.'
           : '- You read and answer, and change nothing.',
         others.length ? `- Others work at the same time and do not see your work, nor you theirs: ${others.map((o) => `${o.who} on “${o.task.replace(/\s+/g, ' ').slice(0, 300)}”`).join('; ')}. Keep to your own task. ${h.mode === 'work' ? 'Leave files that clearly belong to theirs alone, and change shared files as little as possible.' : 'Do not answer theirs.'}` : '',
+        h.mode === 'work' && h.place ? '- Commands and file tools already start in your copy. Use short paths from there (index.html, src/app.js), never a full path: a mistyped one leads outside and is refused.' : '',
         '- Nobody can approve anything while you work. When something is refused, find another way or name it at the end.',
         h.mode === 'work' ? '- Check your work with the project’s own tests or by running it. End with a short report: what you changed, how you checked it, and what is left open.' : '- Give the answer itself, short and complete.',
       ];
@@ -250,10 +251,21 @@ export class TeamService {
     this.live.set(id, working);
     let result: TurnResult | null = null;
     let problem = '';
+    let toldWhy = false;
     try {
       for (let message = text; ; ) {
         if (working.stopped) break;
         result = await this.deps.agents.sendAndWait(h.runtime, id, message);
+        // Some programs only tell their agent that a step was refused, and it gives up. It hears why, once.
+        const refused = this.read(parent).find((x) => x.id === id)?.refused || [];
+        if (!working.guide && !working.stopped && !toldWhy && result.outcome === 'complete' && h.mode === 'work' && h.place && refused.length) {
+          const { files, removed } = await changesIn(h.place);
+          if (!files.length && !removed.length && !working.stopped) {
+            toldWhy = true;
+            message = `You changed nothing yet, and Milo refused:\n${refused.slice(-5).map((r) => `- ${r}`).join('\n')}\nNobody can allow it, and you do not need it: commands and file tools already start in your copy of the project, so use short paths from there and one simple command at a time. Now do your task that way. If it needs no change, or truly cannot be done, say so in one sentence.`;
+            continue;
+          }
+        }
         if (!working.guide || working.stopped || result.outcome === 'error') break;
         message = `The user interrupts with this. It comes before what you were told so far:\n${working.guide}\n\nGo on with your task from where you are, following it.`;
         working.guide = '';

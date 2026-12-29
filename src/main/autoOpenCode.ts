@@ -335,6 +335,7 @@ export class AutoOpenCode {
     return free.map((m) => ({
       id: `${m.providerId}/${m.id}`,
       name: plainName(m.name),
+      service: m.local ? 'On this computer' : providers.get(m.providerId) || m.providerId,
       description: `${m.local ? `Runs on this computer in ${providers.get(m.providerId) || m.providerId}: private and without limits, but slow, and only one at a time` : `Free, from ${providers.get(m.providerId) || m.providerId}`}. It uses no Codex or Claude plan; how well it works is less certain.`,
       efforts: m.variants,
       defaultEffort: null,

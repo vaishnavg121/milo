@@ -17,6 +17,7 @@ export const MentionsInComposer = () => useContext(ComposerMentions);
 type Pick = { route: TeamAgent['route']; model: string; effort: string };
 type Picks = Record<string, Pick>;
 const LAST = 'milo.mention.last';
+const restsUntil = (at: string) => `At its limit until ${new Date(at).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`;
 const COST = ['Free', 'Low cost', 'Moderate cost', 'High cost', 'Very high cost'];
 /** "Claude" however it was written, "Codex 2" for a second one. */
 export const nameOf = (m: Mention) => (m.runtime === 'opencode' ? callLabel.opencode : TOKEN[m.runtime].slice(1)) + (/-([2-9])$/.test(m.token) ? ` ${m.token.at(-1)}` : '');
@@ -206,7 +207,7 @@ export function useMentions({ chatId, mode, text, setText, scope, off }: { chatI
                     <AgentLogo runtime={r} size={32} />
                     <span>
                       <strong>{callLabel[r]}</strong>
-                      <small>{agent ? [model!.name, effort && cap(effort)].filter(Boolean).join(' · ') : reason || (r === 'opencode' ? 'NVIDIA, Google and more. No plan needed' : mine.length ? '' : 'Looking for its models…')}</small>
+                      <small>{agent?.full ? restsUntil(agent.full) : agent ? [model!.name, effort && cap(effort)].filter(Boolean).join(' · ') : reason || (r === 'opencode' ? 'NVIDIA, Google and more. No plan needed' : mine.length ? '' : 'Looking for its models…')}</small>
                     </span>
                   </button>
                 );
@@ -284,12 +285,13 @@ function Chooser({ anchor, runtime, asking, mine, agent, model, effort, reason, 
             {ready.map((a) => <button key={a.route} type="button" aria-pressed={a.route === agent.route} onClick={() => choose({ route: a.route })}>{a.account}</button>)}
           </div>
         )}
+        {agent?.full && <p role="status">{restsUntil(agent.full)}. Better call another one.</p>}
         {agent ? (
           <div className="mention-models" role="listbox" aria-label="Model" ref={models} onKeyDown={modelKeys}>
             {sorted.map((m) => (
               <button key={m.id} type="button" role="option" aria-selected={m.id === model!.id} data-first={m.id === model!.id || undefined} onClick={() => choose({ model: m.id, effort: m.efforts.includes(effort) ? effort : '' })}>
                 <span>{m.name}</span>
-                {m.cost !== null && <small>{COST[m.cost]}</small>}
+                {m.service ? <small>{m.service}</small> : m.cost !== null && <small>{COST[m.cost]}</small>}
               </button>
             ))}
           </div>

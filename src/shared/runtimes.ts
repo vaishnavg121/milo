@@ -68,6 +68,8 @@ export type CliModel = {
   /** The thinking level the runtime fixes for this model when it cannot be changed (Cursor). */
   fixedEffort?: string | null;
   contextWindow?: number | null;
+  /** Who runs a free model: the same one is often offered by several. */
+  service?: string;
   /** Who sees what a free model is given. */
   privacy?: import('./workModels').Privacy;
 };

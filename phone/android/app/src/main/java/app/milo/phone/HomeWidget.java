@@ -140,7 +140,8 @@ public abstract class HomeWidget extends AppWidgetProvider {
         JSONArray rows = data == null ? null : data.optJSONArray("rows");
         if (rows == null || rows.length() == 0) {
             RemoteViews row = new RemoteViews(context.getPackageName(), R.layout.widget_row);
-            row.setTextViewText(R.id.text, data == null ? context.getString(R.string.widget_open) : data.optString("small"));
+            // Milo filled the others, so only the computer's sign-in can be missing.
+            row.setTextViewText(R.id.text, data == null ? context.getString(look.has("ground") && KINDS[kind].equals("github") ? R.string.widget_github_open : R.string.widget_open) : data.optString("small"));
             row.setTextColor(R.id.text, quiet);
             view.addView(R.id.body, row);
             return view;

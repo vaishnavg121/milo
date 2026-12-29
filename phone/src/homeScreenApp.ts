@@ -19,7 +19,7 @@ export interface WidgetsPlugin {
   clear(): Promise<void>;
 }
 const native = registerPlugin<WidgetsPlugin>('MiloWidgets');
-const EVERY_MS = 60_000, LOOK_MS = 4000;
+const EVERY_MS = 60_000, LOOK_MS = 1500;
 
 /** Any colour that CSS knows, as six digits. */
 function hex(css: string) {
@@ -66,19 +66,30 @@ export async function addWidget(kind: HomeScreenKind) {
   await Promise.race([fill([kind]).catch(() => {}), new Promise((done) => setTimeout(done, 2500))]);
   await native.add({ kind });
 }
-/** Null in a browser. */
+/** What stood on the home screen when the user last came from there. */
+let settled: HomeScreenKind[] | null = null;
+/** Null in a browser. `waiting`: added since then. */
 export function usePlaced() {
-  const [state, setState] = useState<Awaited<ReturnType<WidgetsPlugin['state']>> | null>(null);
+  const [state, setState] = useState<(Awaited<ReturnType<WidgetsPlugin['state']>> & { waiting: HomeScreenKind[] }) | null>(null);
   useEffect(() => {
     if (!isApp) return;
-    const read = () => void (document.visibilityState === 'visible' && native.state().then((next) => setState((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next)), () => {}));
+    const read = () => void (document.visibilityState === 'visible' && native.state().then((now) => {
+      settled ??= now.kinds;
+      const next = { ...now, waiting: now.kinds.filter((k) => !settled!.includes(k)) };
+      setState((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+    }, () => {}));
+    // Milo was away, so the home screen was there.
+    const back = () => {
+      settled = null;
+      read();
+    };
     read();
-    document.addEventListener('visibilitychange', read);
+    document.addEventListener('visibilitychange', back);
     // Android's own question lies over Milo, which stays visible under it.
     const t = setInterval(read, LOOK_MS);
     return () => {
       clearInterval(t);
-      document.removeEventListener('visibilitychange', read);
+      document.removeEventListener('visibilitychange', back);
     };
   }, []);
   return state;

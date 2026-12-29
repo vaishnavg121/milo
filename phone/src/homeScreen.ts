@@ -9,6 +9,12 @@ import { runtimeLabel } from '../../src/shared/runtimes';
  */
 export const HOME_SCREEN = ['milo', 'agents', 'usage', 'projects', 'github'] as const;
 export type HomeScreenKind = (typeof HOME_SCREEN)[number];
+/**
+ * Whether one more can be added before the user looks at the home screen. Android places them only then, all at once,
+ * and Google's home app crashes and loses them when they need more than one new page (seen on Android 17).
+ * A page has four rows or more; Milo takes one, the others two.
+ */
+export const fitsNow = (waiting: HomeScreenKind[], kind: HomeScreenKind) => [...waiting, kind].reduce((rows, k) => rows + (k === 'milo' ? 1 : 2), 0) <= 4;
 export type HomeRow = {
   text: string;
   small?: string;

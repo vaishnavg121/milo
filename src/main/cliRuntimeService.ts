@@ -2040,7 +2040,7 @@ export class CliRuntimeService {
       const why = install.why || approval.why || 'This tool always asks.';
       const files = approval.kind === 'file' ? approval.paths.map((p) => path.basename(p)).join(', ') : '';
       auto.refused(files ? `${approval.title}: ${files}` : approval.title, why);
-      this.activity(run, { id: randomUUID(), kind: 'notice', title: `Refused in Milo mode: ${approval.title}`.slice(0, 300), text: why });
+      this.activity(run, { id: randomUUID(), kind: 'notice', title: `Not allowed without you: ${approval.title}`.slice(0, 300), text: why });
       return 'decline';
     }
     // Stopped while the request was being checked: nobody is left to answer it.
