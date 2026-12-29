@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { InMemoryTransport, type JSONRPCMessage } from '@modelcontextprotocol/client';
 import type { Repository } from '../database';
 import type { PluginSecrets } from '../pluginSecrets';
-import { CLOUDFLARE_MOST, MEDIA, MEDIA_PARTS, MOST_MUSIC_SECONDS, MOST_SPOKEN, MOST_VIDEO_SECONDS, MEDIA_WORDS, MODEL_OF, PICTURE_SERVICES, VIDEO_SHAPES, VOICES, WAIT_TOOL, picturesIn, type MediaPart, type MediaView, type PictureService, type VideoShape, type VoiceId } from '../../shared/media';
+import { CLOUDFLARE_MOST, LANGUAGES, MEDIA, MEDIA_PARTS, MOST_EFFECT_SECONDS, MOST_MUSIC_SECONDS, MOST_SPOKEN, MOST_VIDEO_SECONDS, MEDIA_WORDS, MODEL_OF, PICTURE_SERVICES, VIDEO_SHAPES, VOICES, WAIT_TOOL, picturesIn, type LanguageId, type MediaPart, type MediaView, type PictureService, type VideoShape, type VoiceId } from '../../shared/media';
 import type { CloudflareDay } from '../voice/online';
 import { tooSmall, type Card } from './card';
 import { AUDIO, EDITS, PICTURE, VIDEO, edit, ffmpegVersion, type Edit } from './edit';
@@ -15,14 +15,16 @@ import { AgnesVideo } from './agnes';
 import { SPEAKERS, askAura, spokenUnits } from './aura';
 import { NoPicture, askCloudflare, askNvidia, checkKey, roomFor, shape, sizeFor, small, unitsFor, type Fetch, type PictureType, type Wish } from './pictures';
 import { SOUND_KINDS, SOUND_RATE, makeSound, wav, type SoundKind } from './sounds';
-import type { Speech } from './speech';
+import type { Speech, Tongues } from './speech';
 
 type Deps = {
   repo: Pick<Repository, 'setting' | 'saveSetting'>;
   secrets: Pick<PluginSecrets, 'set' | 'get' | 'remove'>;
   fetch: Fetch;
   speech: Speech;
+  voices: Tongues;
   music: Music;
+  effects: Music;
   painter: Painter;
   card: () => Promise<Card | null>;
   /** Free bytes where the models go. */
@@ -81,6 +83,17 @@ export const MEDIA_TOOLS = [
     }, ['text', 'file']),
   },
   {
+    name: 'speak_language', title: 'Speak a text in another language', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    description: `Speaks a text in one of ${LANGUAGES.length} languages on this computer, without a limit, and saves it in the project. For English use speak. Write the text in the language itself, with its own letters, and amounts of money in words. A longer text needs several files.`,
+    inputSchema: object({
+      text: text('What is said, in that language.', { minLength: 1, maxLength: MOST_SPOKEN }),
+      language: { type: 'string', enum: LANGUAGES.map((l) => l.id), description: LANGUAGES.map((l) => `${l.id}: ${l.name}`).join('; ') },
+      file: text('Where to save it, inside the project, such as assets/welcome-hi.wav. Ends in .wav, or .mp3 and .ogg where FFmpeg is there.', { maxLength: 200 }),
+      voice: { type: 'string', enum: VOICES.map((v) => v.id), description: 'heart, bella, nicole and emma are women; michael, fenrir and george are men.' },
+      speed: count('1 is normal.', 0.7, 1.5, 'number'),
+    }, ['text', 'language', 'file']),
+  },
+  {
     name: 'make_sound', title: 'Make a sound', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     description: 'Makes a short sound for a button, a message or a game and saves it in the project. Free and without a limit.',
     inputSchema: object({
@@ -118,6 +131,15 @@ export const MEDIA_TOOLS = [
       prompt: text('The kind of music, its instruments, mood and speed, in English, such as “calm piano and soft strings, 80 BPM”. No names of artists.', { minLength: 3, maxLength: 1000 }),
       file: text('Where to save it, inside the project, such as assets/theme.wav. Ends in .wav, or .mp3 and .ogg where FFmpeg is there.', { maxLength: 200 }),
       seconds: count('How long it is. 30 if left out.', 5, MOST_MUSIC_SECONDS),
+    }, ['prompt', 'file']),
+  },
+  {
+    name: 'make_effect', title: 'Make a sound effect', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    description: `Makes a real sound from a description, such as a creaking door, steps on gravel or thunder, on this computer, and saves it in the project. When the answer says that it is still being made, call ${WAIT_TOOL} until it is saved. For clicks and simple sounds of a game use make_sound, for music use make_music.`,
+    inputSchema: object({
+      prompt: text('What is heard, in English: the thing, what it does and where, such as “heavy wooden door creaks open and shuts, in a stone hall”. No music, no speech.', { minLength: 3, maxLength: 1000 }),
+      file: text('Where to save it, inside the project, such as assets/door.wav. Ends in .wav, or .mp3 and .ogg where FFmpeg is there.', { maxLength: 200 }),
+      seconds: count('How long it is. 3 if left out.', 0.5, MOST_EFFECT_SECONDS, 'number'),
     }, ['prompt', 'file']),
   },
   {
@@ -168,7 +190,7 @@ export class MediaService {
     return (this.card ??= await this.deps.card().catch(() => null));
   }
   private model(part: MediaPart) {
-    return { speech: this.deps.speech.model, music: this.deps.music.model, drawing: this.deps.painter.drawing, video: this.deps.painter.video }[part];
+    return { speech: this.deps.speech.model, voices: this.deps.voices.model, music: this.deps.music.model, effects: this.deps.effects.model, drawing: this.deps.painter.drawing, video: this.deps.painter.video }[part];
   }
   private blocked(part: MediaPart) {
     return this.card === undefined ? '' : tooSmall(part, this.card);
@@ -218,7 +240,7 @@ export class MediaService {
   /** What can be downloaded for a tool that does not work yet. */
   gets(): Record<string, { bytes: number; loading?: boolean }> {
     return Object.fromEntries(Object.entries(MODEL_OF).flatMap(([tool, part]) => {
-      if (this.can(part) || this.blocked(part) || (part === 'drawing' && this.connected.length) || (part === 'speech' && this.cloudflare.connected())) return [];
+      if (this.can(part) || this.blocked(part) || (part === 'drawing' && this.connected.length) || (part === 'speech' && (this.can('voices') || this.cloudflare.connected()))) return [];
       const { done, total } = this.model(part).view();
       return [[tool, { bytes: Math.max(0, total - done), ...(this.loading(part) ? { loading: true } : {}) }]];
     }));
@@ -317,12 +339,14 @@ export class MediaService {
   }
   async remove(part: MediaPart) {
     if (part === 'speech') await this.deps.speech.remove();
-    else if (part === 'music') await this.deps.music.remove();
+    else if (part === 'voices') await this.deps.voices.remove();
+    else if (part === 'music' || part === 'effects') await this.deps[part].remove();
     else await this.deps.painter.remove(part);
     return this.view();
   }
-  async listen(voice: VoiceId) {
-    const { samples, rate } = await this.deps.speech.say('Hello. This is how I sound in your projects.', voice, 1, AbortSignal.timeout(60_000));
+  async listen(voice: VoiceId, language?: LanguageId) {
+    const end = AbortSignal.timeout(60_000);
+    const { samples, rate } = language ? await this.deps.voices.say(LANGUAGES.find((l) => l.id === language)!.hello, language, voice, 1, end) : await this.deps.speech.say('Hello. This is how I sound in your projects.', voice, 1, end);
     return new Uint8Array(wav(samples, rate));
   }
   /** What does not work now, and what the user can do about it. */
@@ -331,10 +355,12 @@ export class MediaService {
     const on = (part: MediaPart) => this.can(part) || this.loading(part);
     return {
       ...(this.connected.length || on('drawing') ? {} : { make_picture: 'Connect a service for pictures first, in Settings > AI & Agents.' }),
-      ...(on('speech') || this.cloudflare.connected() ? {} : { speak: 'Download the speech model or connect Cloudflare first, in Settings > AI & Agents.' }),
+      ...(on('speech') || on('voices') || this.cloudflare.connected() ? {} : { speak: 'Download the speech model or connect Cloudflare first, in Settings > AI & Agents.' }),
+      ...(on('voices') ? {} : { speak_language: 'Download the voices for other languages first, in Settings > AI & Agents.' }),
       ...(this.deps.editor() ? {} : { edit_media: 'This needs FFmpeg on your computer. See Settings > AI & Agents.' }),
       ...(on('video') || this.films ? {} : { make_video: this.blocked('video') || 'Download the video model first, in Settings > AI & Agents.' }),
       ...(on('music') ? {} : { make_music: 'Download the music model first, in Settings > AI & Agents.' }),
+      ...(on('effects') ? {} : { make_effect: 'Download the model for sound effects first, in Settings > AI & Agents.' }),
     };
   }
 
@@ -618,6 +644,30 @@ export class MediaService {
       return [{ type: 'text', text: `Saved ${String(args.file)} (${seconds} seconds of music), made by Stable Audio 3 Small on this computer. If the project has a page about its sources, write “Powered by Stability AI” there.` }];
     });
   }
+  /** A sound effect. */
+  private async noise(turn: Turn, args: Record<string, any>): Promise<Content[]> {
+    const { place } = turn;
+    const file = await this.file(place.root, args.file, AUDIO, true);
+    const running = this.already(turn, file);
+    if (running) return running;
+    const prompt = String(args.prompt || '').trim();
+    if (prompt.length < 3 || prompt.length > 1000) throw new Told('Describe the sound in 3 to 1,000 characters.');
+    const instead = `Do not try again now. Use a sound of make_sound that comes close (${SOUND_KINDS.join(', ')}), or go on without it, and say so in your report.`;
+    if (!this.maybe('effects', place)) throw new Told(`No sound was made: the model for sound effects is not on this computer, and only the user can download it. ${instead}`);
+    if (!/\.wav$/i.test(file)) this.editor();
+    const seconds = Math.min(MOST_EFFECT_SECONDS, Math.max(0.5, Number(args.seconds) || 3));
+    return this.slow(turn, file, String(args.file), async (stop) => {
+      try {
+        await this.there('effects', place, stop);
+        const { samples, rate } = await this.deps.effects.play(prompt, seconds, stop);
+        stop.throwIfAborted();
+        await this.sound(place.root, file, samples, rate, stop, 2);
+      } catch (e) {
+        throw new Told(`No sound was made: ${(e as Error).message} ${instead}`);
+      }
+      return [{ type: 'text', text: `Saved ${String(args.file)} (${seconds} seconds), made by Stable Audio 3 Small SFX on this computer. You cannot hear it, so say in your report that the user should. If the project has a page about its sources, write “Powered by Stability AI” there.` }];
+    });
+  }
   private async ask(service: PictureService, access: { key: string; account: string }, wish: Wish, signal: AbortSignal) {
     const once = () => (service === 'cloudflare' ? askCloudflare(this.deps.fetch, access.key, access.account, wish, AbortSignal.any([signal, AbortSignal.timeout(45_000)])) : askNvidia(this.deps.fetch, access.key, wish, AbortSignal.any([signal, AbortSignal.timeout(45_000)])));
     return once().catch(async (e) => {
@@ -635,6 +685,8 @@ export class MediaService {
     const words = String(args.text || '').trim();
     if (!words || words.length > MOST_SPOKEN) throw new Told(`Give a text of up to ${MOST_SPOKEN} characters. Split a longer one into several files.`);
     const instead = 'Do not try again now. Go on without the voice, for example with the text on the screen, and say so in your report.';
+    // The voice for other languages speaks English too, and stays on this computer.
+    if (!this.can('speech') && this.can('voices')) return this.tongue(turn, file, words, 'en', args);
     if (!this.can('speech') && this.cloudflare.connected()) {
       const far = await this.farVoice(turn, args, file, words).catch((e: Error) => e);
       if (!(far instanceof Error)) return far;
@@ -654,6 +706,32 @@ export class MediaService {
     return this.slow(turn, file, String(args.file), (stop) => this.there('speech', place, stop).catch((e: Error) => {
       throw new Told(`Nothing was spoken: ${e.message} ${instead}`);
     }).then(() => say(stop)));
+  }
+  private async speakIn(turn: Turn, args: Record<string, any>): Promise<Content[]> {
+    const { place } = turn;
+    const file = await this.file(place.root, args.file, AUDIO, true);
+    const running = this.already(turn, file);
+    if (running) return running;
+    const words = String(args.text || '').trim();
+    if (!words || words.length > MOST_SPOKEN) throw new Told(`Give a text of up to ${MOST_SPOKEN} characters. Split a longer one into several files.`);
+    const language = LANGUAGES.find((l) => l.id === args.language);
+    if (!language) throw new Told(`Choose one of these languages: ${LANGUAGES.map((l) => `${l.id} (${l.name})`).join(', ')}. No other one can be spoken, so show such a text on the screen instead.`);
+    const instead = 'Do not try again now. Go on without the voice, for example with the text on the screen, and say so in your report.';
+    if (!this.maybe('voices', place)) throw new Told(`Nothing was spoken: the model for other languages is not on this computer, and only the user can download it. ${instead}`);
+    if (!/\.wav$/i.test(file)) this.editor();
+    if (this.can('voices')) return this.tongue(turn, file, words, language.id, args);
+    return this.slow(turn, file, String(args.file), (stop) => this.there('voices', place, stop).catch((e: Error) => {
+      throw new Told(`Nothing was spoken: ${e.message} ${instead}`);
+    }).then(() => this.tongue({ ...turn, signal: stop }, file, words, language.id, args)));
+  }
+  private async tongue({ place, signal }: Turn, file: string, words: string, language: LanguageId, args: Record<string, any>): Promise<Content[]> {
+    if (!/\.wav$/i.test(file)) this.editor();
+    const voice = VOICES.find((v) => v.id === args.voice)?.id || VOICES[0].id;
+    const { samples, rate } = await this.deps.voices.say(words, language, voice, Math.min(1.5, Math.max(0.7, Number(args.speed) || 1)), signal);
+    if (!samples.length) throw new Told('The voice found nothing to say in this text. Write it in the language that you chose, with its own letters.');
+    await this.sound(place.root, file, samples, rate, signal);
+    const man = ['michael', 'fenrir', 'george'].includes(voice);
+    return [{ type: 'text', text: `Saved ${String(args.file)} (${(samples.length / rate).toFixed(1)} seconds, ${LANGUAGES.find((l) => l.id === language)!.name}, ${man ? 'a man' : 'a woman'}), made by Supertonic 3 on this computer.` }];
   }
   /** The voice at Cloudflare, for as long as the model is not on this computer. */
   private async farVoice({ place, signal }: Turn, args: Record<string, any>, file: string, words: string): Promise<Content[]> {
@@ -699,7 +777,7 @@ export class MediaService {
   /** `owner` is the connection. Without one, slow work goes on until Milo is closed, for the user's own calls. */
   async call(place: MediaPlace, name: string, args: Record<string, any>, signal: AbortSignal, owner: object | null = null): Promise<{ content: Content[]; isError?: boolean }> {
     if (!place.root) return { content: [{ type: 'text', text: 'Open a project first. These tools save into its folder.' }], isError: true };
-    const tool = { make_picture: this.picture, speak: this.speak, make_sound: this.effect, edit_media: this.edited, make_video: this.film, make_music: this.tune, [WAIT_TOOL]: this.waiting }[name];
+    const tool = { make_picture: this.picture, speak: this.speak, speak_language: this.speakIn, make_effect: this.noise, make_sound: this.effect, edit_media: this.edited, make_video: this.film, make_music: this.tune, [WAIT_TOOL]: this.waiting }[name];
     if (!tool) return { content: [{ type: 'text', text: 'There is no such tool.' }], isError: true };
     try {
       return { content: await tool.call(this, { place, signal, owner, until: Date.now() + (this.deps.waitMs ?? WAIT_MS) }, args) };
@@ -740,7 +818,9 @@ export class MediaService {
     for (const j of this.jobs) j.stop.abort();
     this.jobs.clear();
     this.deps.speech.close();
+    this.deps.voices.close();
     this.deps.music.close();
+    this.deps.effects.close();
     this.deps.painter.close();
   }
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AudioLines, Download, ExternalLink, Play, RefreshCw, X } from 'lucide-react';
-import { MEDIA_PARTS, MEDIA_WORDS, PICTURE_SERVICES, VOICES, inBytes, type MediaPart, type MediaView, type PartView, type PictureService, type VoiceId } from '../../../shared/media';
+import { LANGUAGES, LICENCE_NOTE, MEDIA_PARTS, MEDIA_WORDS, PICTURE_SERVICES, VOICES, inBytes, type LanguageId, type MediaPart, type MediaView, type PartView, type PictureService, type VoiceId } from '../../../shared/media';
 import { request } from '../state';
 import { SettingsGroup } from './SettingsControls';
 import { Button } from './ui';
@@ -87,14 +87,18 @@ function Films({ view, setView, page }: { view: MediaView; setView: (view: Media
 
 const PARTS: Record<MediaPart, { name: string; about: string }> = {
   speech: { name: 'Spoken texts', about: 'English voices, on the processor. Kokoro 82M, Apache 2.0, prepared by sherpa-onnx.' },
+  voices: { name: 'Other languages', about: `Voices for ${LANGUAGES.length} languages, among them Hindi, Spanish, Arabic and Japanese, on the processor. Supertonic 3, prepared by sherpa-onnx.` },
   music: { name: 'Music', about: 'Up to two minutes without singing, on the processor. Stable Audio 3 Small.' },
+  effects: { name: 'Sound effects', about: 'Real sounds from a description, such as a creaking door or thunder, up to 30 seconds, on the processor. Stable Audio 3 Small SFX. It shares files with the music model, so the second of the two is a smaller download.' },
   drawing: { name: 'Pictures without a service', about: 'Takes over when no service above can make a picture, also for private projects. Uses the graphics card. Z-Image-Turbo, Apache 2.0, run by stable-diffusion.cpp.' },
   video: { name: 'Videos', about: 'Up to 5 seconds without sound. Uses the graphics card for several minutes. FastWan 2.2, Apache 2.0, run by stable-diffusion.cpp.' },
 };
+/** The model for other languages has voices of its own. */
+const PEOPLE: [VoiceId, string][] = [['heart', 'A woman'], ['bella', 'A woman, higher'], ['nicole', 'A woman, lower'], ['michael', 'A man'], ['george', 'A man, higher'], ['fenrir', 'A man, lower']];
 const busy = (view: PartView) => view.state === 'downloading' || view.state === 'checking';
 
 /** One model on this computer: why it cannot run here, its download, or that it is there. */
-function Part({ part, view, act, open, children }: { part: MediaPart; view: PartView; act: (work: Promise<MediaView>) => void; open: (page: 'music-licence') => void; children?: ReactNode }) {
+function Part({ part, view, act, open, children }: { part: MediaPart; view: PartView; act: (work: Promise<MediaView>) => void; open: (page: 'music-licence' | 'voices-licence') => void; children?: ReactNode }) {
   const { name, about } = PARTS[part];
   return (
     <div className="free-source">
@@ -102,7 +106,8 @@ function Part({ part, view, act, open, children }: { part: MediaPart; view: Part
         <div>
           <h3>{name}{view.state === 'ready' && !view.blocked && <span className="free-on">Ready</span>}</h3>
           <p>{about}</p>
-          {part === 'music' && (
+          {part === 'voices' && <p>You may also use it to earn money, but not to harm or deceive anybody. Downloading it means that you accept its <button type="button" className="media-link" onClick={() => open('voices-licence')}>licence</button> (OpenRAIL-M).</p>}
+          {(part === 'music' || part === 'effects') && (
             <p>
               Powered by Stability AI. Free for people and companies below 1 million US dollars of income a year; whoever earns money with it has to register there, which costs nothing. Downloading it means that you accept its{' '}
               <button type="button" className="media-link" onClick={() => open('music-licence')}>licence</button>. <small>This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved.</small>
@@ -131,7 +136,8 @@ function Progress({ part, view, act }: { part: MediaPart; view: PartView; act: (
   );
 }
 
-function Voices() {
+function Voices({ tongues = false }: { tongues?: boolean }) {
+  const [language, setLanguage] = useState<LanguageId>(LANGUAGES[0].id);
   const [voice, setVoice] = useState<VoiceId>(VOICES[0].id);
   const [speaking, setSpeaking] = useState(false);
   const [error, setError] = useState('');
@@ -145,7 +151,7 @@ function Voices() {
     setSpeaking(true);
     setError('');
     try {
-      const data = await request('media.listen', { voice });
+      const data = await request('media.listen', { voice, ...(tongues ? { language } : {}) });
       stop();
       const audio = (playing.current = new AudioContext());
       const sound = audio.createBufferSource();
@@ -161,8 +167,9 @@ function Voices() {
   return (
     <>
       <div className="media-voice">
-        <select aria-label="Voice to hear" value={voice} onChange={(e) => setVoice(e.target.value as VoiceId)}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
-        <Button onClick={() => void listen()} disabled={speaking} aria-busy={speaking}><Play size={14} aria-hidden="true" /> {speaking ? 'Speaking…' : 'Listen'}</Button>
+        {tongues && <select aria-label="Language to hear" value={language} onChange={(e) => setLanguage(e.target.value as LanguageId)}>{LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
+        <select aria-label="Voice to hear" value={voice} onChange={(e) => setVoice(e.target.value as VoiceId)}>{tongues ? PEOPLE.map(([id, name]) => <option key={id} value={id}>{name}</option>) : VOICES.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
+        <Button aria-label={tongues ? 'Listen to this language' : undefined} onClick={() => void listen()} disabled={speaking} aria-busy={speaking}><Play size={14} aria-hidden="true" /> {speaking ? 'Speaking…' : 'Listen'}</Button>
       </div>
       {error && <p role="alert" className="inline-error">{error}</p>}
     </>
@@ -216,7 +223,7 @@ export function MediaNews({ collapsed }: { collapsed: boolean }) {
       <Download size={16} aria-hidden="true" />
       <div>
         <strong role="status">An agent wants to make {MEDIA_WORDS[asked].thing}</strong>
-        <small>{MEDIA_WORDS[asked].model}, {inBytes(total - done)}, once. It runs on this computer.{asked === 'music' ? ' Powered by Stability AI: downloading it accepts its licence, see Settings.' : ''}</small>
+        <small>{MEDIA_WORDS[asked].model}, {inBytes(total - done)}, once. It runs on this computer.{LICENCE_NOTE[asked]}</small>
       </div>
       <button type="button" className="auto-popup-close" onClick={() => say(false)} aria-label="Dismiss"><X size={14} aria-hidden="true" /></button>
       {error && <p className="inline-error" role="alert">{error}</p>}
@@ -239,7 +246,7 @@ export function MediaSettings() {
     setError('');
     void work.then(setView).catch((e: Error) => setError(e.message));
   }, [setView]);
-  const page = (to: PictureService | 'agnes' | 'ffmpeg' | 'music-licence') => void request('media.page', { page: to }).catch((e: Error) => setError(e.message));
+  const page = (to: PictureService | 'agnes' | 'ffmpeg' | 'music-licence' | 'voices-licence') => void request('media.page', { page: to }).catch((e: Error) => setError(e.message));
   const cloudflare = view?.services.find((s) => s.id === 'cloudflare')?.connected;
   return (
     <SettingsGroup
@@ -282,7 +289,7 @@ export function MediaSettings() {
           These run here, private and without limits. Each needs one download, which begins only when you choose it here or in a project that asks for it.
           {view && ` ${view.card ? `Your graphics card: ${view.card}.` : 'Milo found no graphics card with memory of its own.'}${view.free === null ? '' : ` Free on this disk: ${inBytes(view.free)}.`}`}
         </p>
-        {view && MEDIA_PARTS.map((p) => <Part key={p} part={p} view={view.parts[p]} act={act} open={page}>{p === 'speech' && <Voices />}</Part>)}
+        {view && MEDIA_PARTS.map((p) => <Part key={p} part={p} view={view.parts[p]} act={act} open={page}>{p === 'speech' ? <Voices /> : p === 'voices' && <Voices tongues />}</Part>)}
         <div className="free-source">
           <div className="free-source-head">
             <div>

@@ -92,12 +92,12 @@ import { FontLibrary } from './fontLibrary';
 import { PluginService, dependencyInstall } from './pluginService';
 import { findFfmpeg } from './media/ffmpeg';
 import { MediaService } from './media/service';
-import { KOKORO, Speech } from './media/speech';
+import { KOKORO, SUPERTONIC, Speech, Tongues } from './media/speech';
 import { findCard } from './media/card';
-import { DRAWING, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
-import { Music } from './media/music';
+import { DRAWING, EFFECTS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
+import { EFFECTS, Music } from './media/music';
 import { Painter } from './media/painter';
-import { MEDIA, PICTURE_SERVICES } from '../shared/media';
+import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
 import { PluginRegistry } from './pluginRegistry';
 import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
 import type { CodingRuntime } from '../shared/antigravity';
@@ -1682,11 +1682,11 @@ async function dispatch(operation: Operation, input: any) {
     case 'media.connect': return mediaChanged(media.connect(input.service, input.key, input.account));
     case 'media.video': return mediaChanged(media.connectVideo(input.key));
     case 'media.forget': return mediaChanged(media.forget(input.service));
-    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : input.page === 'music-licence' ? 'https://stability.ai/community-license-agreement' : input.page === 'agnes' ? ONLINE_SOURCES.find((s) => s.id === 'agnes')!.url : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
+    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : input.page === 'music-licence' ? 'https://stability.ai/community-license-agreement' : input.page === 'voices-licence' ? 'https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE' : input.page === 'agnes' ? ONLINE_SOURCES.find((s) => s.id === 'agnes')!.url : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
     case 'media.download': return media.download(input.part, input.action);
     case 'media.answer': return media.answer(input.part, input.yes);
     case 'media.remove': return mediaChanged(media.remove(input.part));
-    case 'media.listen': return media.listen(input.voice);
+    case 'media.listen': return media.listen(input.voice, input.language);
     case 'voice.view': return voiceSetup();
     case 'voice.online':
       onlineVoice.choose(input.use, input.language);
@@ -2506,9 +2506,14 @@ if (ownInstance)
       );
       // Tests bring services of their own and a small stand-in for the speech model.
       const mediaTest = process.env.MILO_TEST_DATA && process.env.MILO_TEST_MEDIA ? JSON.parse(process.env.MILO_TEST_MEDIA) : null;
-      const mediaModel = (folder: string, part: 'speech' | 'music' | 'drawing' | 'video', source: ModelSource) =>
-        new VoiceModel(join(app.getPath('userData'), part === 'speech' ? 'voice' : 'media', folder), (url, init) => net.fetch(url, init), mediaTest?.sources?.[part] || source, () => mediaMoved());
+      const mediaModel = (folder: string, part: MediaPart, source: ModelSource) =>
+        new VoiceModel(join(app.getPath('userData'), ['speech', 'voices'].includes(part) ? 'voice' : 'media', folder), (url, init) => net.fetch(url, init), mediaTest?.sources?.[part] || source, () => mediaMoved());
       const mediaProcess = (file: string, serviceName: string) => () => utilityProcess.fork(join(here, file), [], { serviceName, stdio: 'ignore', env: Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))) });
+      const [tuneModel, effectModel] = [mediaModel('stable-audio-3-small', 'music', MUSIC_MODEL), mediaModel('stable-audio-3-small-sfx', 'effects', EFFECTS_MODEL)];
+      // They share the part that reads words and the part that writes sound.
+      tuneModel.near = [effectModel];
+      effectModel.near = [tuneModel];
+      const humming = (words: string, rate: number) => ({ samples: new Float32Array(words.length * 1200).map((_v, i) => Math.sin(i / 20) * 0.3), rate });
       media = new MediaService({
         repo: repository,
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'media')),
@@ -2517,9 +2522,11 @@ if (ownInstance)
         speech: new Speech(
           mediaModel('kokoro-82m-v1.0', 'speech', KOKORO),
           mediaProcess('speech.js', 'Milo speech'),
-          mediaTest?.spoken ? (text) => ({ samples: new Float32Array(text.length * 1200).map((_v, i) => Math.sin(i / 20) * 0.3), rate: 24_000 }) : undefined,
+          mediaTest?.spoken ? (text) => humming(text, 24_000) : undefined,
         ),
-        music: new Music(mediaModel('stable-audio-3-small', 'music', MUSIC_MODEL), mediaProcess('music.js', 'Milo music')),
+        voices: new Tongues(mediaModel('supertonic-3', 'voices', SUPERTONIC), mediaProcess('speech.js', 'Milo speech'), mediaTest?.spoken ? (text) => humming(text, 44_100) : undefined),
+        music: new Music(tuneModel, mediaProcess('music.js', 'Milo music')),
+        effects: new Music(effectModel, mediaProcess('music.js', 'Milo sound effects'), undefined, EFFECTS),
         painter: new Painter(mediaModel('z-image-turbo', 'drawing', DRAWING), mediaModel('fastwan-2.2-5b', 'video', VIDEO_MODEL), mediaTest?.painter && [process.execPath, mediaTest.painter]),
         changed: () => mediaMoved(),
         card: async () => (mediaTest && 'card' in mediaTest ? mediaTest.card : findCard()),

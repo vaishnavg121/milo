@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { ready } from './words';
 
 export type SpeechJob = { folder: string; threads: number; text: string; speaker: number; speed: number; british: boolean };
+export type TongueJob = { folder: string; threads: number; text: string; speaker: number; speed: number; language: string };
 export type SpeechAnswer = { samples: Float32Array; rate: number; guessed: string[]; /** This process ends now: the next text needs a new one. */ last?: boolean } | { error: string };
 type Model = { generate: (o: object) => { samples: Float32Array; sampleRate: number } };
 
@@ -47,9 +48,23 @@ function modelFor(job: SpeechJob, extra: Map<string, string>) {
     rmSync(more, { force: true });
   }
 }
-process.parentPort.on('message', ({ data: job }: { data: SpeechJob }) => {
+type Tongue = { generate: (o: object) => { samples: Float32Array; sampleRate: number } };
+let tongue: Tongue | null = null;
+/** Other languages. The model reads the text itself, without word lists. */
+function speak(job: TongueJob): SpeechAnswer {
+  const { OfflineTts, GenerationConfig } = createRequire(import.meta.url)('sherpa-onnx-node');
+  const file = (name: string) => join(job.folder, name);
+  tongue ||= new OfflineTts({
+    model: { supertonic: { durationPredictor: file('duration_predictor.int8.onnx'), textEncoder: file('text_encoder.int8.onnx'), vectorEstimator: file('vector_estimator.int8.onnx'), vocoder: file('vocoder.int8.onnx'), ttsJson: file('tts.json'), unicodeIndexer: file('unicode_indexer.bin'), voiceStyle: file('voice.bin') }, numThreads: job.threads, provider: 'cpu', debug: false },
+    maxNumSentences: 1,
+  }) as Tongue;
+  const { samples, sampleRate } = tongue.generate({ text: job.text, enableExternalBuffer: false, generationConfig: new GenerationConfig({ sid: job.speaker, speed: job.speed, numSteps: 8, extra: { lang: job.language } }) });
+  return { samples: samples || new Float32Array(), rate: sampleRate || 44_100, guessed: [] };
+}
+process.parentPort.on('message', ({ data: job }: { data: SpeechJob | TongueJob }) => {
   let answer: SpeechAnswer;
   try {
+    if ('language' in job) return process.parentPort.postMessage(speak(job));
     const { text, extra, guessed } = ready(job.text, known(job.folder, job.british), job.british);
     const { samples, sampleRate } = text ? modelFor(job, extra).generate({ text, sid: job.speaker, speed: job.speed, enableExternalBuffer: false }) : { samples: new Float32Array(), sampleRate: 24_000 };
     // Each opened model stays in memory until this process ends.

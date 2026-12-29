@@ -1,6 +1,6 @@
 import { REPO } from './github';
 import { WIDGETS } from './home';
-import { MEDIA_PARTS, VOICES } from './media';
+import { LANGUAGES, MEDIA_PARTS, VOICES } from './media';
 import { PALETTE_IDS } from './appearance';
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
@@ -708,11 +708,11 @@ export const schemas = {
   'media.connect': z.strictObject({ service: z.enum(['cloudflare', 'nvidia']), key: z.string().trim().min(10).max(400).regex(/^[\x21-\x7e]+$/, 'This is not a key.'), account: z.string().trim().max(40).optional() }),
   'media.forget': z.strictObject({ service: z.enum(['cloudflare', 'nvidia']) }),
   'media.video': z.strictObject({ key: z.string().trim().min(10).max(400).regex(/^[\x21-\x7e]+$/, 'This is not a key.').nullable() }),
-  'media.page': z.strictObject({ page: z.enum(['cloudflare', 'nvidia', 'agnes', 'ffmpeg', 'music-licence']) }),
+  'media.page': z.strictObject({ page: z.enum(['cloudflare', 'nvidia', 'agnes', 'ffmpeg', 'music-licence', 'voices-licence']) }),
   'media.download': z.strictObject({ part: z.enum(MEDIA_PARTS), action: z.enum(['start', 'cancel']) }),
   'media.answer': z.strictObject({ part: z.enum(MEDIA_PARTS), yes: z.boolean() }),
   'media.remove': z.strictObject({ part: z.enum(MEDIA_PARTS) }),
-  'media.listen': z.strictObject({ voice: z.enum(VOICES.map((v) => v.id)) }),
+  'media.listen': z.strictObject({ voice: z.enum(VOICES.map((v) => v.id)), language: z.enum(LANGUAGES.map((l) => l.id)).optional() }),
   'free.services': z.strictObject({}),
   'free.view': z.strictObject({}),
   'free.plan': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
