@@ -105,7 +105,11 @@ export const roomOf = (id: string) => /^(.+)-\d+k$/.exec(id)?.[1] ?? null;
 export type LocalDownload = { model: string; name: string; /** 0 to 1, null while the size is not known yet. */ part: number | null; state: 'loading' | 'done' | 'stopped' | 'failed'; error: string };
 export type LocalState = { id: LocalSource; running: boolean; models: LocalModel[] };
 export type FreeView = { local: LocalState[]; /** Services whose key the user said is on the free plan. */ plans: string[]; /** Services that are on. */ on: string[]; /** Free models that are gone or cost something now. */ news: FreeNews[]; /** When Milo last looked. */ looked: string | null; /** Memory of the graphics card in GB. */ memory: number | null; download: LocalDownload | null };
+/** A service with free models that are ready to use, as the model picker shows it. */
+export type FreeServiceRow = { id: string; name: string; models: number; /** It runs on this computer. */ local: boolean; /** Its limit is used up until then. */ rests: string | null };
 export type FreeOperations = {
+  /** The services with free models. `now` is false while OpenCode is not connected: then they are the ones of last time. */
+  'free.services': { input: Record<string, never>; output: { now: boolean; services: FreeServiceRow[] } };
   'free.view': { input: Record<string, never>; output: FreeView };
   'free.plan': { input: { provider: string; on: boolean }; output: FreeView };
   /** Off: nothing of this service is offered or used as a free model any more. */

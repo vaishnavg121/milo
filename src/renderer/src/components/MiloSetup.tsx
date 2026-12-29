@@ -84,7 +84,7 @@ export function ChooseWay({ choose }: { choose: (discuss: boolean) => void }) {
   );
 }
 
-/** The folder this project will use, or null while none is chosen. The folder open in the tools counts, as in Work mode. */
+/** Whether the project has its folder: the chosen one, or the one open in the tools, as in Work mode. "new": Milo makes one when the project starts. Null: not known yet. */
 function useFolder(chatId: string) {
   const [project, setProject] = useState<ConversationProjectView | null>(null);
   useEffect(() => {
@@ -98,7 +98,9 @@ function useFolder(chatId: string) {
       window.removeEventListener(PROJECT_CHANGED, changed);
     };
   }, [chatId]);
-  return project && ((project.kind === 'folder' && project.available) || (project.kind === 'none' && project.source === 'default' && Boolean(project.toolsPath)));
+  if (!project) return null;
+  if (project.kind === 'folder') return project.available;
+  return project.source === 'default' && project.toolsPath ? true : 'new';
 }
 
 export const TEAM: Record<AutoTeam, { name: string; about: string }> = {
@@ -144,8 +146,8 @@ export function SetupDialog({ chatId, a, set, hasOpenCode, picker, shares, close
         <div className="start-page">
           <div className="start-rows">
             <div className="start-row">
-              <span>Project folder<small>Agents work only inside it.</small></span>
-              {folder === false && !onPhone ? <Button type="button" variant="primary" onClick={() => void chooseFolder()}>Choose a folder</Button> : <ProjectChip chatId={chatId} mode="work" />}
+              <span>Project folder<small>{folder === 'new' ? 'I make a new one in Documents > Milo Projects, named after your project. Agents work only inside it.' : 'Agents work only inside it.'}</small></span>
+              {folder !== true && folder !== null && !onPhone ? <Button type="button" variant={folder === 'new' ? undefined : 'primary'} onClick={() => void chooseFolder()}>Choose a folder</Button> : <ProjectChip chatId={chatId} mode="work" />}
             </div>
           </div>
           {error && <p className="inline-error" role="alert">{error}</p>}

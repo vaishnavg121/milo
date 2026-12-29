@@ -88,7 +88,7 @@ const FAULT_TRIES = 3;
 
 type Deps = {
   cli: AutoAgents;
-  projects: Pick<ConversationProjects, 'get' | 'set' | 'toolsPath'>;
+  projects: Pick<ConversationProjects, 'get' | 'set' | 'toolsPath' | 'place'>;
   /** Null without a Jev key. Whether he picks is the choice of each project. */
   jev: () => Evaluate | null;
   /** The user's usual choice between Jev and Milo, for projects that made none of their own. */
@@ -707,29 +707,30 @@ export class AutoService {
   // ---------- what the user does ----------
 
   /** Why a new project cannot start here, as an error; the project folder otherwise. */
-  private startable(chatId: string) {
+  private startable(chatId: string, idea: string) {
     const before = this.read(chatId);
     if (before && ['working', 'waiting', 'needs-you', 'paused'].includes(before.status)) throw Error('Milo already has a project in this conversation. Stop it first, or start a new conversation.');
-    const project = this.deps.projects.get(chatId);
+    if (this.others(chatId).some((id) => ['working', 'waiting'].includes(this.read(id)?.status || ''))) throw Error('Milo is already working in another conversation. One project at a time.');
+    // Last, because it makes a folder when the user chose none.
+    const project = this.deps.projects.place(chatId, 'work', idea);
     if (project.kind !== 'folder') throw Error('Choose a project folder first. Milo works only inside that folder.');
     if (!project.available) throw Error(project.error);
-    if (this.others(chatId).some((id) => ['working', 'waiting'].includes(this.read(id)?.status || ''))) throw Error('Milo is already working in another conversation. One project at a time.');
     return project.path;
   }
   private others(chatId: string) {
     return this.repo.setting<string[]>('auto.runs', []).filter((id) => id !== chatId);
   }
   /** Files for the next message: copied into the project, where every agent can read them. */
-  async attach(chatId: string, ids: string[]) {
+  async attach(chatId: string, ids: string[], idea = '') {
     if (!ids.length || !this.deps.attachments) return null;
     const run = this.read(chatId);
-    const root = run && run.status !== 'stopped' && run.status !== 'finished' ? this.folder(chatId) : run ? this.folder(chatId) : this.startable(chatId);
+    const root = run && run.status !== 'stopped' && run.status !== 'finished' ? this.folder(chatId) : run ? this.folder(chatId) : this.startable(chatId, idea);
     if (!root) throw Error('The project folder is not available any more.');
     return this.deps.attachments.copyInto(chatId, ids, root);
   }
 
   start(chatId: string, statement: string, options: AutoOptions, given: Awaited<ReturnType<AutoService['attach']>> = null): AutoView {
-    this.startable(chatId);
+    this.startable(chatId, statement);
     const at = new Date().toISOString();
     const message = this.repo.addRuntimeMessage(chatId, 'user', statement, { runtime: 'milo:auto' });
     if (given) this.deps.attachments!.sentWith(chatId, message.id, given.refs);

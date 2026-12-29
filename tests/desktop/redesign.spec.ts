@@ -62,7 +62,9 @@ test('Milo reacts, the working agent is a pill that opens, settings open as page
     await page.getByRole('group', { name: 'How Milo starts' }).getByRole('button', { name: 'Discuss first' }).click();
     const ask = page.getByRole('dialog', { name: 'Set up your project' });
     const go = ask.getByRole('button', { name: 'Continue', exact: true });
-    await expect(go).toBeDisabled();
+    // Nobody has to choose one: Milo says where it makes it.
+    await expect(ask).toContainText('Documents > Milo Projects');
+    await expect(go).toBeEnabled();
     await ask.getByRole('button', { name: 'Choose a folder', exact: true }).click();
     await expect(ask.getByRole('alert')).toHaveCount(0);
     await go.click();

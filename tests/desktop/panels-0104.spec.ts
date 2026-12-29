@@ -50,12 +50,6 @@ async function mainCodexWork(page: Page) {
   const picker = page.getByRole('dialog', { name: 'Choose model' });
   await pickAgent(picker, 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true }).first();
-  const option = picker.getByRole('option', { name: /Stub Model/ }).first();
-  for (let i = 0; i < 60 && !(await option.isVisible().catch(() => false)); i++) {
-    if (!(await picker.isVisible().catch(() => false)) && (await chip.isVisible().catch(() => false))) await chip.click();
-    await page.waitForTimeout(500);
-  }
-  await option.click({ timeout: 60000 });
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   const work = page.locator('.chat-view').getByRole('button', { name: 'Work', exact: true });
@@ -103,7 +97,7 @@ test('Side Chat (D, E, G, H): another agent answers about the running Main Chat,
     await expect(main.getByRole('button', { name: 'Choose Codex model', exact: true })).toBeVisible();
     await side.getByRole('button', { name: 'Choose Claude Code model', exact: true }).click();
     const sidePicker = page.getByRole('dialog', { name: 'Choose model' });
-    await expect(sidePicker.getByRole('button', { name: 'OpenCode', exact: true })).toBeDisabled();
+    await expect(sidePicker.getByRole('group', { name: 'Free models', exact: true }).getByRole('button')).toHaveCount(0);
     await capture(app, 'E-02-side-model-picker');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');

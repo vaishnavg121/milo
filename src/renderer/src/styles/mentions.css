@@ -145,6 +145,268 @@
     justify-content: flex-end;
   }
 
+  /* ---------- Choosing a model step by step ---------- */
+  .model-steps {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .mention-chooser.model-steps > .quick-picker {
+    align-content: start;
+    min-height: 0;
+    max-height: 480px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .model-steps header {
+    min-height: 32px;
+  }
+  .model-steps:has(.step-list) > .quick-picker {
+    margin-inline: -6px;
+    padding-inline: 6px;
+  }
+  .step-back {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-left: -4px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--text);
+  }
+  .step-list,
+  .step-list > [role='group'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .step-list {
+    gap: 10px;
+  }
+  .step-list h4 {
+    margin: 0;
+    padding: 4px 12px;
+    color: var(--secondary);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .step-list p {
+    padding: 4px 12px;
+  }
+  .step-list .step-about {
+    margin: -4px 0 0;
+    color: var(--secondary);
+    font-size: 12.5px;
+  }
+  .step-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    color: var(--text);
+    text-align: left;
+  }
+  .step-row > span:not(.agent-logo) {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+  .step-row :is(strong, small) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .step-row strong {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .step-row small {
+    color: var(--secondary);
+    font-size: 12.5px;
+  }
+  .step-row > svg {
+    flex: none;
+    color: var(--secondary);
+  }
+  .step-row.is-away .agent-logo {
+    opacity: 0.55;
+  }
+  .step-row[aria-current] {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+  }
+  .step-row[aria-current] :is(small, svg) {
+    color: inherit;
+  }
+  :is(.step-row, .step-back, .step-more, .step-star):hover:not(:disabled, [aria-current]) {
+    background: color-mix(in srgb, var(--highest) 55%, transparent);
+  }
+  :is(.step-row, .step-more):focus-visible {
+    outline-offset: -3px;
+  }
+  .step-more {
+    display: flex;
+    align-items: center;
+    justify-self: start;
+    gap: 8px;
+    min-height: 36px;
+    padding: 4px 12px;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+    color: var(--accent-text);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+  }
+  .model-steps .mention-models {
+    max-height: min(330px, 38vh);
+  }
+  .step-model {
+    display: flex;
+    align-items: center;
+    border-radius: 14px;
+  }
+  .step-model > [role='option'] {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+    color: var(--text);
+    font-size: 13.5px;
+    text-align: left;
+  }
+  .step-model > [role='option'] > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .step-model > [role='option'] > span > small {
+    display: block;
+    font-weight: 400;
+    line-height: 1.35;
+  }
+  .step-model:hover:not(:has([aria-selected='true'])) {
+    background: color-mix(in srgb, var(--highest) 55%, transparent);
+  }
+  .step-model:has([aria-selected='true']) {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+  }
+  .step-model > [aria-selected='true'] {
+    color: inherit;
+    font-weight: 600;
+  }
+  .step-model > [aria-selected='true'] small {
+    color: inherit;
+  }
+  .step-star {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin-right: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--secondary);
+    opacity: 0;
+  }
+  .step-star[aria-pressed='true'] {
+    color: inherit;
+  }
+  :is(.step-star:focus-visible, .step-star[aria-pressed='true'], .step-model:is(:hover, :focus-within) > .step-star) {
+    opacity: 1;
+  }
+  .model-steps footer {
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 4px;
+  }
+  .model-steps footer > .button-ghost {
+    margin-right: auto;
+  }
+  .model-steps footer:empty {
+    display: none;
+  }
+  .model-steps footer > .button-primary {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .model-chip > small {
+    flex: none;
+    font-size: 12px;
+    opacity: 0.8;
+  }
+
+  /* The free models' own button. Where there is little room it is only its picture, and then the model comes first: the
+     same list stands in the model's window. */
+  :is(.composer-bottom, .composer-toolbar):has(.free-chip) {
+    container: message-box / inline-size;
+  }
+  .composer-bottom .session-toolbar > .free-chip,
+  .session-toolbar > .free-chip {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--secondary);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .session-toolbar > .free-chip:is(:hover:not(:disabled), [aria-expanded='true']) {
+    background: var(--highest);
+    color: var(--text);
+  }
+  /* The model's name keeps the room it has without this button. */
+  .has-history-frame .composer-bottom > .session-toolbar:has(> .free-chip) {
+    flex-basis: 236px;
+    min-width: 236px;
+  }
+  @container message-box (max-width: 860px) {
+    .session-toolbar > .free-chip span {
+      display: none;
+    }
+    .has-history-frame .composer-bottom > .session-toolbar:has(> .free-chip) {
+      flex-basis: 142px;
+      min-width: 142px;
+    }
+  }
+  @container message-box (max-width: 680px) {
+    .has-history-frame .composer-bottom > .session-toolbar:has(> .free-chip) {
+      flex-basis: 96px;
+      min-width: 96px;
+    }
+    .composer-bottom .session-toolbar > .free-chip,
+    .session-toolbar > .free-chip {
+      display: none;
+    }
+  }
+
   /* ---------- In the message box ---------- */
   .mention-bar {
     display: flex;

@@ -110,6 +110,7 @@ test('live: API-key connection loads its own models with explicit authentication
     });
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
+    await picker.getByRole('button', { name: 'Other providers' }).click();
     await picker.getByRole('button', { name: 'Antigravity', exact: true }).click();
     await picker.getByRole('button', { name: 'Connect Antigravity', exact: true }).click();
     // The environment key is the legacy connection: Milo connects without asking again.
@@ -148,6 +149,7 @@ test('live: real CLI opens in a Work tools tab in the open folder and reaches it
     const page = await app.firstWindow();
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
+    await picker.getByRole('button', { name: 'Other providers' }).click();
     await picker.getByRole('button', { name: 'Antigravity', exact: true }).click();
     await picker.getByRole('button', { name: 'Connect Antigravity', exact: true }).click();
     const connect = page.getByRole('dialog', { name: 'Connect Antigravity' });

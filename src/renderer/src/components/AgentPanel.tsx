@@ -5,7 +5,6 @@ import type { CodingRuntime } from '../../../shared/antigravity';
 import { AntigravityPanel } from './AntigravityPanel';
 import { CliRuntimePanel } from './CliRuntimePanel';
 import type { RuntimeControl } from './SessionToolbar';
-import { contextView } from '../../../shared/contextView';
 import { draftChoices } from '../openCodeDraft';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ArrowUp, ExternalLink, Square, RefreshCw } from 'lucide-react';
@@ -270,9 +269,19 @@ function OpenCodePanel({
       return;
     if (submitting.current) return;
     submitting.current = true;
-    const result = await run(() =>
-      request('agent.create', {
-        workspaceId: workspace.id,
+    const result = await run(async () => {
+      let workspaceId = workspace.id;
+      // "No project" was chosen, and OpenCode never works without a folder: Milo makes one for this conversation.
+      if (chatId && project?.kind === 'none' && project.source === 'explicit') {
+        keepChoice.current = true;
+        const own = await request('agent.place', { chatId });
+        keepChoice.current = Boolean(own && own !== workspaceId);
+        if (!own) return undefined;
+        if (own !== workspaceId) await request('agent.connect', { workspaceId: own });
+        workspaceId = own;
+      }
+      return request('agent.create', {
+        workspaceId,
         projectId: projectId || null,
         providerId,
         modelId,
@@ -282,8 +291,8 @@ function OpenCodePanel({
         ...(chatId ? { chatId } : {}),
         title: `OpenCode · ${workspace.name}`,
         ...(chatId ? { firstPrompt: prompt } : {}),
-      }),
-    );
+      });
+    });
     submitting.current = false;
     await refresh();
     if (result) {
@@ -291,7 +300,7 @@ function OpenCodePanel({
       if (chatId && prompt.trim()) {
         const sent = await run(() =>
           request('agent.prompt', {
-            workspaceId: workspace.id,
+            workspaceId: result.workspaceId,
             id: result.id,
             text: prompt,
             attachments: attachmentIds,
@@ -399,8 +408,8 @@ function OpenCodePanel({
         disabled={(!workspace && !chatId) || busy}
         onClick={() =>
           void run(async () => {
-            let id = workspace?.id;
-            if (!id) id = (await request('workspace.open', {}))?.activeId || undefined;
+            // Without an open folder a conversation gets one of its own.
+            const id = workspace?.id || (await request('agent.place', { chatId: chatId! }));
             if (id) return request('agent.connect', { workspaceId: id });
           })
         }
@@ -435,9 +444,7 @@ function OpenCodePanel({
               variantId: session?.variantId || null,
             }
       }
-      context={matches ? contextView(session, selectedModel, ready, false).usage : null}
       disabled={busy || Boolean(running)}
-      openSettings={openSettings ? () => openSettings('opencode', false) : undefined}
       change={(v) => {
         if (showSetup) {
           setProvider(v.providerId);
@@ -923,7 +930,7 @@ export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reope
   }), [props.chatId, refresh]);
   const control: RuntimeControl | undefined = props.chatId ? {
     runtime, chatId: props.chatId, setup:props.openSettings,
-    select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); setShowPicker(true); window.dispatchEvent(new CustomEvent('milo:runtime-selected', { detail: { chatId: props.chatId, runtime: selected } })); },
+    select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); if (next === 'antigravity') setShowPicker(true); window.dispatchEvent(new CustomEvent('milo:runtime-selected', { detail: { chatId: props.chatId, runtime: selected } })); },
     adopt: next => { setRuntime(next); void refresh(); },
     continueTask: () => props.onDraft?.('Continue the unfinished task. Start by checking the current state of the project and what is already done.'),
     beforeSend: props.beforeSend,

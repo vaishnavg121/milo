@@ -50,7 +50,8 @@ test('at a limit Work hands over as it was set, with the same conversation, and 
     await expect(notice).toContainText('In Chat, Milo never changes the model by itself.');
     if (shots) await page.screenshot({ path: path.join(shots, 'limit-chat.png') });
     await notice.getByRole('button', { name: 'Show the free models' }).click();
-    await expect(picker.getByRole('button', { name: 'OpenCode', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(picker.getByRole('group', { name: 'Free models', exact: true })).toBeVisible();
+    await expect(picker.getByRole('group', { name: 'Agents', exact: true })).toHaveCount(0);
     await closePicker(picker);
     await expect(codex).toBeVisible();
     expect(claudeLog()).not.toMatch(/prompt:/);

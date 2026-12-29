@@ -1,4 +1,4 @@
-import { choose, closePicker, openCliModelPicker, openConfiguration } from './choices';
+import { choose, closePicker, openCliModelPicker, openConfiguration, takeModel } from './choices';
 import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -118,13 +118,14 @@ export async function uxJourney(
         return r;
       });
     }, folder);
+    await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
-    // 0.9.1: OpenCode connects inside the picker; the models appear in place.
-    await picker.getByRole('button', {name:'Connect OpenCode', exact:true}).click();
-    await expect(picker.getByLabel('Search models')).toBeVisible();
+    // With a folder OpenCode starts by itself while the picker is open; its providers appear in place.
+    await picker.getByRole('button', { name: 'Other providers' }).click({ timeout: 15_000 });
+    await picker.getByRole('button', { name: 'Fixture provider', exact: true }).click();
     await page.screenshot({ path: `${evidence}/quick-model-picker.png` });
-    await picker.getByRole('option', { name: 'fixture/balanced', exact: true }).click();
+    await takeModel(picker, 'Balanced model');
     await closePicker(picker);
     const conversation = page.locator('.conversation-agent');
     await choose(conversation, 'OpenCode thinking effort', 'thinking');
@@ -133,8 +134,8 @@ export async function uxJourney(
     await page.screenshot({ path: `${evidence}/effort-picker.png` });
     await page.keyboard.press('Escape');
     const chip = conversation.getByRole('button', {name:'Choose OpenCode model'});
-    await chip.click();
-    await picker.getByRole('option', {name:'fixture/simple',exact:true}).click();
+    await openCliModelPicker(chip);
+    await picker.getByRole('option', {name:'Simple model',exact:true}).click();
     await expect(chip).toHaveAttribute('data-variant','');
     await openCliModelPicker(chip);
     await expect(picker.getByRole('listbox', {name:'Thinking level'})).toHaveCount(0);

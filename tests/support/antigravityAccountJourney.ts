@@ -135,13 +135,15 @@ export async function antigravityAccountJourney(
     expect(fake.state().signedIn).toBe('consumer');
 
     // Work account: the CLI's browser step completes and Milo returns to the picker with models.
-    await page.getByRole('button', { name: 'Choose Antigravity model', exact: true }).click();
+    const native = page.getByRole('button', { name: 'Choose Antigravity model', exact: true });
+    await openCliModelPicker(native);
     await picker.getByRole('button', { name: 'Connect Antigravity', exact: true }).click();
     await connect.getByRole('tab', { name: 'Work account' }).click();
     await connect.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
     await expect.poll(() => fake.state().log.includes('browser-opened'), { timeout: 20000 }).toBe(true);
     fake.set('business');
     await expect(connect).toBeHidden({ timeout: 20000 });
+    await openCliModelPicker(native);
     await picker.getByRole('option', { name: /Gemini 4 Hydrogen/ }).click();
     await expect.poll(() => fake.state().log.includes('set:model=gemini-4-hydrogen')).toBe(true);
     await expect(page.getByLabel('Antigravity draft message')).toHaveValue(draft);

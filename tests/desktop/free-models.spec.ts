@@ -134,21 +134,24 @@ test('Chat lists the free models by service, with what each is good at, who sees
       (globalThis as any).oc.free = [
         ['opencode', 'deepseek-v4.1-flash-free', null],
         ['nvidia', 'moonshotai/kimi-k3.1-pro', new Date(Date.now() + 3_600_000).toISOString()],
-        ['nvidia', 'someone/new', null],
+        ['nvidia', 'someone/new', new Date(Date.now() + 3_600_000).toISOString()],
       ];
+      (globalThis as any).oc.refresh();
     });
     await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('group', { name: 'Model list' }).getByRole('button', { name: 'Free', exact: true }).click();
-    const zen = picker.getByRole('group', { name: 'OpenCode Zen' });
-    const nvidia = picker.getByRole('group', { name: 'NVIDIA' });
-    await expect(zen.getByRole('option')).toHaveCount(1);
-    await expect(zen).toContainText('Good at:');
-    await expect(nvidia.getByRole('option')).toHaveCount(2);
-    await expect(nvidia).toContainText('Its free limit is used up until');
-    await expect(nvidia).toContainText('May learn');
-    await expect(nvidia).toContainText('Not on Milo’s list of the best yet.');
+    const free = picker.getByRole('group', { name: 'Free models', exact: true });
+    await expect(free.getByRole('button', { name: 'NVIDIA' })).toContainText('Its free limit is used up until');
+    await free.getByRole('button', { name: 'OpenCode Zen' }).click();
+    await expect(picker.getByRole('option')).toHaveCount(1);
+    await expect(picker).toContainText('Good at:');
+    await picker.getByRole('button', { name: 'Back', exact: true }).click();
+    await free.getByRole('button', { name: 'NVIDIA' }).click();
+    await expect(picker.getByRole('option')).toHaveCount(2);
+    await expect(picker).toContainText('Its free limit is used up until');
+    await expect(picker).toContainText('May learn');
+    await expect(picker).toContainText('Not on Milo’s list of the best yet.');
     if (shots) await page.screenshot({ path: path.join(shots, 'free-list.png') });
   } finally {
     await closeMilo(app);

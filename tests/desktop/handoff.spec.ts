@@ -38,10 +38,6 @@ test('one conversation: Codex → Claude Code (reviewed handoff) → back to Cod
     const picker = page.getByRole('dialog', { name: 'Choose model' });
     await pickAgent(picker, 'Codex');
     const codexChip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
-    await codexChip.click();
-    await picker.getByRole('option', { name: /Stub Model/ }).click();
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Work', exact: true }).click();
 
     // 1. Codex does the first part (edit with approval).

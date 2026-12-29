@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { ChevronDown, X } from 'lucide-react';
-import { TEAM_RUNTIMES, TOKEN, freeToken, mentionAt, mentionsIn, teamLabel, type Mention, type TeamAgent, type TeamRuntime, type TeamTask } from '../../../shared/team';
+import { ChevronDown, Plus, X } from 'lucide-react';
+import { TEAM_RUNTIMES, TOKEN, callLabel, freeToken, isCalled, mentionAt, mentionsIn, teamLabel, type Mention, type TeamAgent, type TeamRuntime, type TeamTask } from '../../../shared/team';
 import { request } from '../state';
 import { AgentLogo } from './AgentLogo';
 import { AnchoredPopover } from './AnchoredPopover';
 import { ThinkingLevels } from './ModelFacts';
+import { getFreeModels } from '../modelChoice';
 import { modelKeys } from './SessionToolbar';
 import { Button } from './ui';
 
@@ -18,7 +19,7 @@ type Picks = Record<string, Pick>;
 const LAST = 'milo.mention.last';
 const COST = ['Free', 'Low cost', 'Moderate cost', 'High cost', 'Very high cost'];
 /** "Claude" however it was written, "Codex 2" for a second one. */
-export const nameOf = (m: Mention) => TOKEN[m.runtime].slice(1) + (/-([2-9])$/.test(m.token) ? ` ${m.token.at(-1)}` : '');
+export const nameOf = (m: Mention) => (m.runtime === 'opencode' ? callLabel.opencode : TOKEN[m.runtime].slice(1)) + (/-([2-9])$/.test(m.token) ? ` ${m.token.at(-1)}` : '');
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const kept = (key: string): Picks => {
   try {
@@ -86,7 +87,7 @@ export function useMentions({ chatId, mode, text, setText, scope, off }: { chatI
     if (names) ask([...new Set(names.split(',') as TeamRuntime[])]);
   }, [open, names, ask, mode]);
 
-  const rows = list ? TEAM_RUNTIMES.filter((r) => teamLabel[r].toLowerCase().startsWith(list.query) || r.startsWith(list.query)).filter((r) => r !== 'cursor' || mode === 'chat') : [];
+  const rows = list ? TEAM_RUNTIMES.filter((r) => isCalled(r, list.query)).filter((r) => r !== 'cursor' || mode === 'chat') : [];
   const chosen = (token: string, runtime: TeamRuntime) => settle(agents, runtime, picks[token.toLowerCase()] || kept(LAST)[runtime]);
 
   const change = (next: string, to: number) => {
@@ -204,8 +205,8 @@ export function useMentions({ chatId, mode, text, setText, scope, off }: { chatI
                   <button key={r} type="button" role="option" aria-selected={i === at} onMouseDown={(e) => e.preventDefault()} onMouseMove={() => i !== at && setAt(i)} onClick={() => pick(r)}>
                     <AgentLogo runtime={r} size={32} />
                     <span>
-                      <strong>{teamLabel[r]}</strong>
-                      <small>{agent ? [model!.name, effort && cap(effort)].filter(Boolean).join(' · ') : reason || (r === 'opencode' ? 'Free models' : mine.length ? '' : 'Looking for its models…')}</small>
+                      <strong>{callLabel[r]}</strong>
+                      <small>{agent ? [model!.name, effort && cap(effort)].filter(Boolean).join(' · ') : reason || (r === 'opencode' ? 'NVIDIA, Google and more. No plan needed' : mine.length ? '' : 'Looking for its models…')}</small>
                     </span>
                   </button>
                 );
@@ -256,7 +257,7 @@ function Chooser({ anchor, runtime, asking, mine, agent, model, effort, reason, 
   }, [agent?.route]);
   const sorted = agent ? [...agent.models].sort((a, b) => (a.cost ?? 0) - (b.cost ?? 0)) : [];
   return (
-    <AnchoredPopover anchor={anchor} close={(why) => close(why === 'escape')} label={`Model of ${teamLabel[runtime]}`} width={400} align="start" className="mention-chooser">
+    <AnchoredPopover anchor={anchor} close={(why) => close(why === 'escape')} label={`Model of ${callLabel[runtime]}`} width={400} align="start" className="mention-chooser">
       <div
         className="quick-picker"
         onKeyDown={(e) => {
@@ -277,7 +278,7 @@ function Chooser({ anchor, runtime, asking, mine, agent, model, effort, reason, 
           }
         }}
       >
-        <header><AgentLogo runtime={runtime} size={30} /><strong>{teamLabel[runtime]}</strong></header>
+        <header><AgentLogo runtime={runtime} size={30} /><strong>{callLabel[runtime]}</strong></header>
         {agent && ready.length > 1 && (
           <div className="mention-accounts" role="group" aria-label="Account">
             {ready.map((a) => <button key={a.route} type="button" aria-pressed={a.route === agent.route} onClick={() => choose({ route: a.route })}>{a.account}</button>)}
@@ -293,8 +294,9 @@ function Chooser({ anchor, runtime, asking, mine, agent, model, effort, reason, 
             ))}
           </div>
         ) : (
-          <p role="status">{asking ? (runtime === 'opencode' ? 'Trying its free models, which can take a minute. You can write its task meanwhile.' : 'Looking for its models…') : reason}</p>
+          <p role="status">{asking ? (runtime === 'opencode' ? 'Trying the free models, which can take a minute. You can write the task meanwhile.' : 'Looking for its models…') : reason}</p>
         )}
+        {runtime === 'opencode' && !agent && !asking && <button type="button" className="step-more" onClick={() => { close(false); getFreeModels(runtime); }}><Plus size={15} aria-hidden="true" /> Connect free models</button>}
         {model && model.efforts.length > 0 && <ThinkingLevels levels={[{ id: '', name: 'Default' }, ...model.efforts.map((e) => ({ id: e, name: cap(e) }))]} value={effort} disabled={false} choose={(id) => choose({ effort: id })} />}
         <footer><Button type="button" variant="primary" onClick={() => close(true)}>Write its task</Button></footer>
       </div>

@@ -53,16 +53,6 @@ async function codexWork(page: Page) {
   const picker = page.getByRole('dialog', { name: 'Choose model' });
   await pickAgent(picker, 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
-  const option = picker.getByRole('option', { name: /Stub Model/ }).first();
-  // Choosing a runtime may close the picker (with an exit animation): reopen it once it has settled.
-  for (let i = 0; i < 60 && !(await option.isVisible().catch(() => false)); i++) {
-    if (!(await picker.isVisible().catch(() => false)) && (await chip.isVisible().catch(() => false))) await chip.click();
-    await page.waitForTimeout(500);
-  }
-  await option.click({ timeout: 60000 }).catch(async (e) => {
-    await page.screenshot({ path: `${out}/failure-picker-${Date.now()}.png` }).catch(() => {});
-    throw e;
-  });
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   const work = page.getByRole('button', { name: 'Work', exact: true });
