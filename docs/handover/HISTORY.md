@@ -61,6 +61,7 @@ requests and the lessons.
 | 52 | a.40: the whole plan at the start | merged |
 | 53 | a.41: all free services connected in one place | merged |
 | 54 | a.42: choosing a model on the phone step by step | merged |
+| 55 | a.43: Version 2 of the skills, chosen and checked | merged |
 
 Voice typing's branch was once force-pushed with the owner's yes. Never bring back `e55a4b0` or `9d225b1`.
 
