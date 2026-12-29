@@ -28,7 +28,7 @@ const operations: Operation[] = [
   'accounts.status',
   'cliRuntime.state', 'cliRuntime.configure', 'cliRuntime.send', 'cliRuntime.stop', 'cliRuntime.approve', 'cliRuntime.answer', 'cliRuntime.login', 'cliRuntime.logout', 'cliRuntime.saveKey', 'cliRuntime.removeKey', 'cliRuntime.executable', 'agents.version', 'cliRuntime.terminal',
   'antigravity.credentials', 'antigravity.inspect',
-  'free.services', 'free.view', 'free.plan', 'free.service', 'free.look', 'free.connect', 'free.signIn', 'free.signInCancel', 'free.read', 'free.download', 'free.cancel', 'free.room', 'free.page', 'free.notices', 'free.later', 'free.keyEnds',
+  'free.services', 'free.view', 'free.plan', 'free.service', 'free.look', 'free.connect', 'free.signIn', 'free.signInCancel', 'free.read', 'free.download', 'free.cancel', 'free.room', 'free.rest', 'free.card', 'free.serve', 'free.page', 'free.notices', 'free.later', 'free.keyEnds',
   'update.view', 'update.act', 'update.automatic',
   'media.view', 'media.connect', 'media.forget', 'media.page', 'media.download', 'media.answer', 'media.remove', 'media.listen',
   'voice.view', 'voice.online', 'voice.groq', 'voice.download', 'voice.remove', 'voice.warm', 'voice.start', 'voice.audio', 'voice.stop',

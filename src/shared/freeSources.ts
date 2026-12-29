@@ -108,8 +108,13 @@ export function localPicks(memory: number | null) {
 export const roomName = (id: string, context: number) => `${id.includes(':') ? id : `${id}:latest`}-${Math.round(context / 1000)}k`;
 export const roomOf = (id: string) => /^(.+)-\d+k$/.exec(id)?.[1] ?? null;
 export type LocalDownload = { model: string; name: string; /** 0 to 1, null while the size is not known yet. */ part: number | null; state: 'loading' | 'done' | 'stopped' | 'failed'; error: string };
-export type LocalState = { id: LocalSource; running: boolean; models: LocalModel[] };
-export type FreeView = { local: LocalState[]; /** Services whose key the user said is on the free plan. */ plans: string[]; /** Services that are on. */ on: string[]; /** Free models that are gone or cost something now. */ news: FreeNews[]; /** When Milo last looked. */ looked: string | null; /** Memory of the graphics card in GB. */ memory: number | null; download: LocalDownload | null; /** When the keys run out, where that is known. */ keys: KeyDate[]; terms: TermsNews[] };
+export type LocalState = { id: LocalSource; running: boolean; models: LocalModel[]; /** Why it does not answer, where Milo can tell. `off`: it is installed, but is closed or has its server off. `locked`: it wants a token. */ why?: 'off' | 'locked' };
+/** When Milo takes a model of this computer out of memory after its last use. */
+export const CARD_REST = ['now', 'five', 'keep'] as const;
+export type CardRest = (typeof CARD_REST)[number];
+/** `loaded`: only what Milo loaded itself. `serves`: Milo turns LM Studio's server on by itself. */
+export type CardView = { rest: CardRest; serves: boolean; loaded: { source: LocalSource; name: string; busy: boolean }[] };
+export type FreeView = { local: LocalState[]; card: CardView; /** Services whose key the user said is on the free plan. */ plans: string[]; /** Services that are on. */ on: string[]; /** Free models that are gone or cost something now. */ news: FreeNews[]; /** When Milo last looked. */ looked: string | null; /** Memory of the graphics card in GB. */ memory: number | null; download: LocalDownload | null; /** When the keys run out, where that is known. */ keys: KeyDate[]; terms: TermsNews[] };
 /** What a service said about a key. `unsure`: it could not be asked, or gave no clear answer. */
 export type KeyCheck = 'works' | 'refused' | 'unsure';
 /** `refused`: the key was not kept. `account`: Cloudflare also needs the number of the account. */
@@ -132,6 +137,11 @@ export type FreeOperations = {
   'free.cancel': { input: Record<string, never>; output: FreeView };
   /** Sets an Ollama model up to read enough at once for an agent. */
   'free.room': { input: { model: string }; output: FreeView };
+  'free.rest': { input: { rest: CardRest }; output: FreeView };
+  /** Takes everything out of memory that Milo loaded and nobody uses now. */
+  'free.card': { input: Record<string, never>; output: FreeView };
+  /** LM Studio's server: Milo turns it on now and from now on by itself, or leaves it alone. */
+  'free.serve': { input: { on: boolean }; output: FreeView };
   /** Asks the service whether it knows the key, then hands it to OpenCode. Milo keeps nothing. */
   'free.connect': { input: { workspaceId: string; service: string; key: string; account?: string }; output: FreeConnected };
   /** OpenRouter's own sign-in in the user's browser. Answers when the user is done there. */

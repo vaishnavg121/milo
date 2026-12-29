@@ -29,6 +29,7 @@ import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCat
 import { limitIssue, limitOf, serviceName } from './freeRests';
 import { FREE_ON, FREE_PLANS, freeKind, serviceOn, type FreeOn } from '../shared/freeSources';
 import type { ConnectionIssue } from '../shared/connections';
+import type { LocalCard } from './localCard';
 import { localModels } from './localModels';
 import { LEAST_CONTEXT, type LocalState } from '../shared/freeSources';
 import { launchNativeAuth } from './nativeAuth';
@@ -988,7 +989,26 @@ export class AgentService {
     this.roomNotice = '';
     this.limited = null;
     this.refusedNow = 0;
-    if (this.modelCatalogue.get(session.providerId, session.modelId)?.local) void this.checkRoom(this.selected!);
+    const local = this.modelCatalogue.get(session.providerId, session.modelId);
+    if (local?.local && this.card) {
+      const now = this.selected!;
+      const wait = `Loading ${local.name} on this computer…`;
+      now.error = [this.providerNotice, wait].filter(Boolean).join(' ');
+      this.bump();
+      try {
+        await this.card.hold(session.providerId, session.modelId, () => this.running && this.selected === now);
+      } catch (error) {
+        now.state = 'error';
+        now.error = `${(error as Error).message} Nothing was sent.`;
+        this.store.save(now, this.messages);
+        this.bump();
+        return false;
+      }
+      if (this.selected !== now || (now.state as string) !== 'running') return false;
+      now.error = this.providerNotice;
+      this.bump();
+    }
+    if (local?.local) void this.checkRoom(this.selected!);
     // An approved handoff rides along with this message.
     const handoff = HandoffService.consume(this.repo, session.chatId, 'opencode');
     const context = [handoff, reminder?.text].filter(Boolean).join('\n\n');
@@ -1018,6 +1038,12 @@ export class AgentService {
       this.bump();
       return false;
     }
+  }
+  /** Loads local models when they are needed, and takes them out again. */
+  card: LocalCard | null = null;
+  /** The same for a model that is only asked something. */
+  private held(m: { providerId: string; id: string }) {
+    return this.card && this.modelCatalogue.get(m.providerId, m.id)?.local ? this.card.hold(m.providerId, m.id) : Promise.resolve(() => {});
   }
   /** Asked for what local models really read at once. */
   localModels: () => Promise<LocalState[]> = localModels;
@@ -2051,7 +2077,9 @@ export class AgentService {
         variantId: input.variantId,
       });
       let stream: AbortController | null = null;
+      let release = () => {};
       try {
+        release = await this.held({ providerId: input.providerId, id: input.modelId });
         const remote = await client.session.create(
           {
             location: { directory },
@@ -2228,6 +2256,7 @@ export class AgentService {
             this.bump();
           } else await client.session.remove({ sessionID: remoteId }).catch(() => {});
         }
+        release();
         this.testing = false;
         this.testAbort = null;
       }
@@ -2251,6 +2280,8 @@ export class AgentService {
     this.asking++;
     await Promise.all(
       models.map(async (m) => {
+        const release = await this.held(m).catch(() => null);
+        if (!release) return;
         const started = Date.now(),
           signal = AbortSignal.timeout(limitMs);
         let sessionID = '';
@@ -2275,6 +2306,7 @@ export class AgentService {
             await client.session.remove({ sessionID }).catch(() => {});
             this.refusals.delete(sessionID);
           }
+          release();
         }
       }),
     ).finally(() => this.asking--);
