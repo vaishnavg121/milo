@@ -1975,22 +1975,6 @@
   .milo-says b:nth-child(3) {
     animation-delay: 0.3s;
   }
-  @keyframes says-in {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-  }
-  @keyframes says-dot {
-    0%,
-    60%,
-    100% {
-      opacity: 0.3;
-    }
-    30% {
-      opacity: 1;
-    }
-  }
   /* The agent goes on with the same answer: no new name, and less room above. */
   .clean-conversation .message.agent-message.is-more {
     margin-top: -14px;
@@ -3987,6 +3971,22 @@
   }
 }
 
+@keyframes says-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes says-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+  }
+  30% {
+    opacity: 1;
+  }
+}
 @keyframes fade {
   from {
     opacity: 0;
