@@ -73,6 +73,7 @@ export class TeamService {
     const helper = this.read(working.parent).find((h) => h.id === chatId);
     return {
       installs: false,
+      plan: true,
       ...(helper?.mode === 'work' ? {} : { readOnly: true }),
       refused: (action, why) => {
         const now = this.read(working.parent).find((h) => h.id === chatId);
