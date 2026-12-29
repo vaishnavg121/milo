@@ -119,6 +119,8 @@ export function mentionAt(message: string, cursor: number): { start: number; que
   const m = /(^|[\s(])@([a-z][a-z -]{0,11})?$/i.exec(message.slice(0, cursor));
   if (!m) return null;
   const query = (m[2] || '').toLowerCase();
+  // "@Free " and "@Claude " are finished, although "free models" and "claude code" begin like that.
+  if (query.endsWith(' ') && NAMES[query.trim()]) return null;
   if (/^[a-z]/.test(message.slice(cursor)) || !TEAM_RUNTIMES.some((r) => isCalled(r, query) || TOKEN[r].slice(1).toLowerCase() === query)) return null;
   return { start: m.index + m[1].length, query };
 }

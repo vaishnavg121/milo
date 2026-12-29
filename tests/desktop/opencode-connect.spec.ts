@@ -86,7 +86,7 @@ test('OpenCode initialized: providers connect inline from the picker (key, failu
     expect(await inSettings(page)).toBe(0);
     expect(await calls(app)).toEqual(['key:nvidia', 'key:nvidia', 'oauth:start:google', 'oauth:status:google']);
     // The settings open only when asked for, and the way back keeps the draft.
-    await picker.getByRole('button', { name: 'Get more free models' }).click();
+    await picker.getByRole('button', { name: /^(Get more|Connect) free models$/ }).click();
     await expect(page.locator('.settings-page')).toHaveCount(1);
     await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
     await page.keyboard.press('Escape');

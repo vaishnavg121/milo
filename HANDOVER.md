@@ -91,6 +91,8 @@ Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.39**. The 
 button beside the model and `@Free` in the `@` list, OpenCode started by Milo itself, a folder of its own in `Documents\Milo Projects` when none was chosen (also in Milo mode), and side by side for agents that were called
 one after another. **Tested so far with stand-ins:** type checks, unit tests, a first round of all window test files (most failures were tests of the old picker; they are changed).
 **Next:** the second round (`seamless`, `perf-*`, `adversarial`, `native-experience` have not run at all with the new picker, because the owner used the PC), the packaged tests, the installer, merge, publish. The phone keeps its older picker for now.
+**Version 2 of the skill section** is half done on `claude/skills-v2`: checks, a model that reads each skill, replacement and Quick projects are written and pass their unit tests; a try with real sites and free models went well
+(16 skills taken, 4 dropped); its window tests, documents and some screens are missing. Do not run the installer on the owner's PC.
 
 ### What is next
 

@@ -382,12 +382,25 @@
     background: var(--highest);
     color: var(--text);
   }
-  @container message-box (max-width: 760px) {
+  /* The model's name keeps the room it has without this button. */
+  .has-history-frame .composer-bottom > .session-toolbar:has(> .free-chip) {
+    flex-basis: 236px;
+    min-width: 236px;
+  }
+  @container message-box (max-width: 860px) {
     .session-toolbar > .free-chip span {
       display: none;
     }
+    .has-history-frame .composer-bottom > .session-toolbar:has(> .free-chip) {
+      flex-basis: 142px;
+      min-width: 142px;
+    }
   }
-  @container message-box (max-width: 600px) {
+  @container message-box (max-width: 680px) {
+    .has-history-frame .composer-bottom > .session-toolbar:has(> .free-chip) {
+      flex-basis: 96px;
+      min-width: 96px;
+    }
     .composer-bottom .session-toolbar > .free-chip,
     .session-toolbar > .free-chip {
       display: none;

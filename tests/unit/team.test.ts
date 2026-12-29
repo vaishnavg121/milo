@@ -27,7 +27,7 @@ test('mentions while they are written: names without a task yet, a second agent 
   assert.deepEqual(mentionAt('Hello @', 7), { start: 6, query: '' });
   assert.deepEqual(mentionAt('@Co fix', 3), { start: 0, query: 'co' });
   assert.deepEqual(mentionAt('@claude c', 9), { start: 0, query: 'claude c' });
-  for (const [text, at] of [['me@co', 5], ['@codex ', 7], ['@nobody', 7], ['@codex', 3], ['no', 2]] as const) assert.equal(mentionAt(text, at), null, text);
+  for (const [text, at] of [['me@co', 5], ['@codex ', 7], ['@claude ', 8], ['@Free ', 6], ['@nobody', 7], ['@codex', 3], ['no', 2]] as const) assert.equal(mentionAt(text, at), null, text);
 });
 
 async function folders() {

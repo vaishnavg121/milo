@@ -232,7 +232,8 @@ export async function seamlessJourney(
     const option = (id: string) => pop.locator(`[role=option][data-model="${id}"]`);
     await expect(conversation.locator('.session-toolbar .model-chip')).toHaveCount(1);
     await chip.click();
-    // OpenCode starts by itself while the picker is open; a failure is shown in place, with another try.
+    // One click starts OpenCode; a failure is shown in place, with another try.
+    await pop.getByRole('button', { name: 'Look for free models' }).click();
     await expect(pop.getByText('Fixture connection failure',{exact:true})).toBeVisible();
     await pop.getByRole('button',{name:'Try again',exact:true}).click();
     await pop.getByRole('button',{name:'Other providers'}).click();
