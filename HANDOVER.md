@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.48**. The newest published installer is a.48 (`v0.11.0-stage-a.48`), the newest phone app `phone-v0.1.149`.
+Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.49**, not published yet. The newest published installer is a.48 (`v0.11.0-stage-a.48`), the newest phone app `phone-v0.1.149`.
 
 | | State |
 | --- | --- |
