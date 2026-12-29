@@ -3,6 +3,8 @@
 ## 0.11.0-stage-a.48
 
 - **Videos without a download.** With your own free Agnes key, agents can have short videos made online when the video model is not on your computer. Agnes may train on what you send, so private projects and Work never use it. Milo reads Agnes’ price page first and stops when videos there no longer cost nothing.
+- **Real sound effects.** Agents describe a sound, such as a creaking door, steps on gravel or thunder, and your computer makes it, up to 30 seconds long. One download of 0.7 GB, or 0.4 GB when the music model is already there (Stable Audio 3 Small SFX, powered by Stability AI). Free for people and companies below 1 million US dollars of income a year.
+- **Voices for 31 languages**, among them Hindi, Spanish, Arabic and Japanese, on your computer. One download of 145 MB (Supertonic 3). You can hear each language in Settings, AI & Agents, Pictures, voice and video. Telugu is not one of them.
 
 ## 0.11.0-stage-a.47
 

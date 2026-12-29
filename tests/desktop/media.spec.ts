@@ -32,6 +32,8 @@ async function setup(name = 'tip calculator with pictures') {
   const image = picture.toBuffer('image/png').toString('base64');
   const said = { asked: [] as string[], used: false, slow: true, held: [] as (() => void)[] };
   const song = tinyMusic();
+  // The model for sound effects shares every file with the music but this one.
+  const effects = { ...song, 'tokenizer.json': Buffer.from(`${song['tokenizer.json']} `) };
   const voices = ['tokens.txt', 'model.onnx'];
   const body = (name: string) => Buffer.alloc(name.startsWith('model') ? 3_000_000 : 1000, name);
   const server = createServer((q, r) => {
@@ -49,6 +51,7 @@ async function setup(name = 'tip calculator with pictures') {
       r.writeHead(200, { 'content-length': data.length });
       return void (said.slow && url.includes('decoder') ? said.held.push(() => r.end(data)) : r.end(data));
     }
+    if (url.startsWith('/effects/')) return void r.end(effects[url.slice(9) as keyof typeof effects]);
     if (url.startsWith('/video/')) return void r.end(Buffer.alloc(2_000_000, 1));
     said.asked.push(url);
     const wrong = q.headers.authorization !== 'Bearer good-key-1234';
@@ -64,6 +67,8 @@ async function setup(name = 'tip calculator with pictures') {
   const sources = {
     speech,
     music: { base: `${services}/music/`, files: Object.entries(song).map(([file, data]) => ({ name: file, bytes: data.length, sha256: sum(data) })) },
+    voices: { base: `${services}/video/`, files: [{ name: 'model.onnx', bytes: 2_000_000, sha256: sum(Buffer.alloc(2_000_000, 1)) }] },
+    effects: { base: `${services}/effects/`, files: Object.entries(effects).map(([file, data]) => ({ name: file, bytes: data.length, sha256: sum(data) })) },
     drawing: { base: `${services}/video/`, files: [{ name: 'model.gguf', bytes: 3_000_000, sha256: '0'.repeat(64) }] },
     video: { base: `${services}/video/`, files: [{ name: 'model.gguf', bytes: 2_000_000, sha256: sum(Buffer.alloc(2_000_000, 1)) }] },
   };
@@ -108,7 +113,7 @@ test('pictures: a plan says what is missing, the key is connected, the project g
     const media = page.getByRole('region', { name: 'The plan' }).getByRole('group', { name: 'Plugins' }).getByRole('listitem').filter({ hasText: 'A picture of the receipt' });
     await expect(media).toContainText('This project wants pictures', { timeout: 30_000 });
     await expect(media.getByRole('button', { name: 'Connect a free service' })).toBeVisible();
-    await media.getByText('2 of 7 tools').click();
+    await media.getByText('2 of 9 tools').click();
     await expect(media.getByRole('checkbox', { name: 'make_picture' })).toBeDisabled();
     await media.scrollIntoViewIfNeeded();
     await shoot('media-plan');
@@ -129,7 +134,7 @@ test('pictures: a plan says what is missing, the key is connected, the project g
     await shoot('media-settings');
 
     await page.getByRole('button', { name: /tip calculator/i }).first().click();
-    await media.getByText('3 of 7 tools').click();
+    await media.getByText('3 of 9 tools').click();
     await expect(media.getByRole('checkbox', { name: 'make_picture' })).toBeChecked();
     await page.getByRole('button', { name: 'Approve and build' }).click();
     await expect(page.locator('.auto-status')).toContainText('Ready to try', { timeout: 60_000 });
@@ -190,6 +195,42 @@ test('voices: downloaded once after a click, heard in the settings, and used for
     expect((await call({ text: 'Hello.', file: 'assets/hello.mp3' })).content[0].text).toContain('only .wav');
     await page.getByRole('button', { name: 'Remove spoken texts' }).click();
     await expect(page.getByRole('button', { name: 'Download spoken texts' })).toBeVisible();
+  } finally {
+    await end();
+  }
+});
+
+test('other languages and sound effects: each its own download, heard in the settings, and made for a project', async () => {
+  test.skip(Boolean(real), 'The stand-in journey.');
+  test.setTimeout(120_000);
+  const { page, project, shoot, invoke, settings, end } = await setup();
+  try {
+    await invoke('workspace.open', {});
+    await settings();
+    await page.getByRole('button', { name: 'Download other languages' }).click();
+    await expect(page.getByRole('button', { name: 'Remove other languages' })).toBeVisible();
+    await page.getByLabel('Language to hear').selectOption({ label: 'Japanese' });
+    await page.getByLabel('Voice to hear').selectOption({ label: 'A man, lower' });
+    await page.getByRole('button', { name: 'Listen to this language' }).click();
+    await expect(page.getByRole('button', { name: 'Listen to this language' })).toBeEnabled({ timeout: 30_000 });
+    await expect(page.locator('#media').getByRole('alert')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Remove other languages' }).scrollIntoViewIfNeeded();
+    await shoot('media-languages');
+    const call = (tool: string, args: object) => invoke('plugins.call', { id: 'media', tool, args, confirmWrite: true }) as Promise<{ isError: boolean; content: { text: string }[] }>;
+    const hindi = await call('speak_language', { text: 'आपका ऑर्डर मंगलवार को पहुँचेगा।', language: 'hi', file: 'assets/hindi.wav' });
+    expect(hindi.content[0].text).toMatch(/^Saved assets\/hindi\.wav \(.* seconds, Hindi, a woman\)/);
+    const door = call('make_effect', { prompt: 'a wooden door creaks', file: 'assets/door.wav', seconds: 0.5 });
+    const card = page.getByRole('region', { name: 'An agent asks for a download' });
+    await expect(card).toContainText('An agent wants to make sound effects');
+    await expect(card).toContainText('Powered by Stability AI');
+    await card.getByRole('button', { name: 'Download' }).click();
+    const made = await door;
+    expect(made.isError, made.content[0].text).toBe(false);
+    // The real runtime plays the tiny models here: half a second out of two whole ones.
+    const wav = readFileSync(path.join(project, 'assets', 'door.wav'));
+    expect([wav.readUInt16LE(22), wav.readUInt32LE(24), wav.length]).toEqual([2, 44_100, 44 + 0.5 * 44_100 * 4]);
+    // The music model is there but for one file.
+    await expect.poll(async () => ((await invoke('media.view')) as { parts: { music: { total: number } } }).parts.music.total).toBeLessThan(200);
   } finally {
     await end();
   }

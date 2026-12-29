@@ -352,7 +352,7 @@ DeepWiki and Microsoft Learn through the gate, and the real programs of the thre
 real models choosing plugins, Codex's real web search.
 
 **Milo media** (a.34, more in a.35) is a plugin inside Milo (transport `milo`, server `milo-media`), there from the start. Tools: `make_picture`, `speak`, `make_sound`, `edit_media`, and since a.35
-`make_video`, `make_music`, `wait_for_media`. In Work it goes through the same gate and asks before each use, except for waiting; Chat never gets it. Setup in Settings > AI & Agents > "Pictures, voice and
+`make_video`, `make_music`, `wait_for_media`, and since a.48 `speak_language` and `make_effect`. In Work it goes through the same gate and asks before each use, except for waiting; Chat never gets it. Setup in Settings > AI & Agents > "Pictures, voice and
 video" (computer only).
 
 | What | With | Needs |
@@ -361,6 +361,8 @@ video" (computer only).
 | Speech | Kokoro 82M through sherpa-onnx, English, 800 characters at a time; unknown words are derived or guessed and named to the agent | 155 MB. Without it (a.47): Deepgram Aura 1 at the user's Cloudflare account, about 7,000 characters a day together with the pictures, no speed setting |
 | Music | Stable Audio 3 Small through onnxruntime-node, up to 120 seconds, no singing | 0.7 GB; its licence is free below 1 million US dollars of income a year |
 | Videos | FastWan 2.2 5B, up to 5 seconds, no sound, wide, tall or square | 9.3 GB, a card with 8 GB, 16 GB of memory; .mp4 needs FFmpeg. Without it (a.48): Agnes Video 2.5 Flash (`agnes.ts`), only for shared projects, 4 to 12 seconds there and cut to length with FFmpeg, never from a picture of the project |
+| Sound effects (a.48) | Stable Audio 3 Small SFX in a 4-bit form, 0.5 to 30 seconds. `music.ts` with `EFFECTS`: the same process as the music. The model knows only whole seconds, so Milo makes at least two and cuts (`strike`); an effect begins where it is heard | 0.7 GB, or 0.4 GB beside the music: the parts that both use are linked, not downloaded twice (`near` in `voice/model.ts`). The same licence as the music |
+| Other languages (a.48) | Supertonic 3 through sherpa-onnx, 31 languages without Telugu, three women and three men of its ten voices (`Tongues` in `speech.ts`). It also speaks English when Kokoro is not there, before Cloudflare is asked; amounts of money are written out for it | 145 MB; OpenRAIL-M: free also for work, but not to harm or deceive |
 | Small sounds | computed (`sounds.ts`) | nothing |
 | Cutting and mixing | FFmpeg | FFmpeg |
 

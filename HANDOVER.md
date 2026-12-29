@@ -96,21 +96,23 @@ Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.45**. The 
 
 **0.11.0-stage-a.38, files of any type** (the owner's request of 2026-12-29), is on `main` (PR 50) and published with `phone-v0.1.93`. **The owner's Start menu:** the packaged tests of a.37 and earlier had pointed the entry of Milo to a test copy. The installed Milo set it right by itself when it started on 2026-12-29 at 11:15; no agent changed it. The cause is removed (TESTING_AND_RELEASING.md). **a.39** is on `main` (PR 51) and published; the phone keeps its older picker for now. **a.40**, the whole plan at the start, is on `main` (PR 52) and published. **a.41**, all free services connected in one place, is on `main` (PR 53) and published. **a.42**, the new model window on the phone, is on `main` (PR 54) and published. **a.43**, Version 2 of the skill section, is on `main` (PR 55) and published. **a.44**, Version 3, "Every model", is on `main` (PR 56) and published. **a.45**, Version 4, the Skills page, is on `main` (PR 58) and published: the skill section is complete. **Now:** a.46 (`claude/context-a46`), what the chat window shows and what context goes along: see the branches below. Do not run the installer on the owner's PC.
 
-### Branches that are not on `main` yet (2026-12-29, 19:30 IST)
+### Branches that are not on `main` yet (2026-12-29, 21:00 IST)
 
-The owner wants all of it done, one tested version after the other, without waiting for them ("Let's first finish all of this
-stuff overnight completely"). The names of the branches are older than the order. All are pushed. `package.json` says
-a.45 on all of them; raise it when the version's turn comes.
+The owner wants everything built first and the long tests at the end ("keep testing to the last if possible build everything u
+can first"). So a.46, a.47 and a.48 are **written** and are tested and published **together as a.48**, from
+`claude/in-place-a47`, which holds all of it. The other branches (`claude/context-a46`, `claude/android-widgets`,
+`claude/in-place-a46`) are contained in it. `package.json` still says a.45; raise it before the package is built.
 
-| Order | Branch | What it holds | What is open |
-| --- | --- | --- | --- |
-| 1. a.46 | `claude/context-a46` | A live line beside the dino while an agent works; one answer instead of a row of blocks; empty answers said plainly; a model that repeats the same step is stopped; models that cannot chat are not offered; other projects' notes only when the user names the project; shorter notes for small windows; "Room on the disk" in Settings; the phone's Home with only the mascot and the widgets | All unit tests together, `phone.spec.ts` (it still opens a project from Home), window and packaged tests. Before that, a test of the window with the really connected agents in all three modes, with switches between them, and the repair of what it finds: a few short messages only |
-| 2. with a.46 or right after | `claude/android-widgets` (on top of 1) | Five widgets for Android's home screen: Milo with New chat, Agents at work, Plan usage, Projects, GitHub. No titles or texts of chats on them, last known data when the computer is away | It builds on GitHub. Never seen on a phone or in the emulator |
-| 3. a.47 | `claude/in-place-a46` (on top of 2) | Notices before a key runs out and when a free service changes its terms, voice typing and a voice online, no websites or commands that only a skill asks for. And models of this computer that load when they are used and leave the graphics card afterwards (LM Studio, Ollama) | The check with the real OpenCode program (`tests/live/localWork.test.ts`), window tests. The two new window specs are in `private-handover/tools/` |
-| 4. a.48 | `claude/in-place-a47` (on an earlier state of 3) | Videos at Agnes | Sound effects on the computer (Stable Audio 3 Small SFX) and a second voice (Supertonic 3): the owner said yes to both test downloads and their licences; delete them after the tests. Its documents still call this a.47 |
+| Part | What it holds | What is open |
+| --- | --- | --- |
+| a.46 | A live line beside the dino while an agent works; one answer instead of a row of blocks; empty answers said plainly; a model that repeats the same step is stopped; models that cannot chat are not offered; other projects' notes only when the user names the project; shorter notes for small windows; "Room on the disk"; the phone's Home with only the mascot and the widgets | The window with the really connected agents in all three modes, with switches between them (a first message to Codex worked and showed two faults, both repaired) |
+| Android widgets | Milo with New chat, Agents at work, Plan usage, Projects, GitHub. No titles or texts of chats on them, last known data when the computer is away | Never seen on a phone or in the emulator |
+| a.47 | Notices before a key runs out and when a free service changes its terms, voice typing and a voice online, no websites or commands that only a skill asks for, local models that load when they are used and leave the graphics card afterwards | The check with the real OpenCode program (`tests/live/localWork.test.ts`, alone) and with the owner's LM Studio, which they allowed. Two window specs are in `private-handover/tools/` |
+| a.48 | Videos at Agnes, sound effects, voices for 31 languages | The last two ran with the real models outside of Milo; Agnes only with a stand-in |
 
-After that: a small real project with free models only, with and without skills (the last one stopped after 76 minutes, probably
-because the disk was full; find out first), and a short list for the owner of what only they can try for real.
+Then: all unit, window and packaged tests, the release, and real projects: with Codex until 31 December, with free models only
+from 1 January (the last free run stopped after 76 minutes, probably because the disk was full; find out first). And a short
+list for the owner of what only they can try for real.
 
 ### What is next
 

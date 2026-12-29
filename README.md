@@ -28,7 +28,7 @@
 - **Side Chat** (Ctrl+Shift+J). Ask a second question about the main conversation without interrupting it.
 - **Workspace Hub** (Ctrl+Shift+B). See Git, agents, terminals and anything waiting for you.
 - **Plugins.** Add an MCP server once and allow it for OpenCode, Codex, Claude Code or Cursor. In Milo mode you approve them, and web search, together with the plan; changes outside the project still wait for your click.
-- **Pictures, voice, music and video.** Agents can make pictures with your own free Cloudflare account or your graphics card, and speech, music, short videos and small sounds on your computer. Milo asks before it downloads a model.
+- **Pictures, voice, music and video.** Agents can make pictures with your own free Cloudflare account or your graphics card, and speech in 31 languages, music, sound effects and short videos on your computer. Milo asks before it downloads a model.
 - **Themes and fonts.** Presets, custom palettes and separate font settings.
 
 ## What works with each agent
