@@ -88,6 +88,11 @@ test('OpenCode initialized: providers connect inline from the picker (key, failu
     // The settings open only when asked for, and the way back keeps the draft.
     await picker.getByRole('button', { name: /^(Get more|Connect) free models$/ }).click();
     await expect(page.locator('.settings-page')).toHaveCount(1);
+    // It opens with the window for all keys, which is closed first.
+    const all = page.getByRole('dialog', { name: 'Connect all free services' });
+    await expect(all).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(all).toHaveCount(0);
     await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('textbox').first()).toHaveValue('A draft that must survive provider setup.');

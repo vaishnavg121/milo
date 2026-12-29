@@ -2268,16 +2268,15 @@ export class CliRuntimeService {
     this.activity(run, { id: 'retry', kind: 'notice', title: `Trying again (${of ? `${attempt} of ${of}` : attempt}).`, text: `${why} ${runtimeLabel[run.state.runtime]} retries by itself; your message is not lost.` });
   }
 
-  /** Which plugins this turn really has, also when it has none although some are installed. */
+  /** The message names a plugin that this turn does not have. What it has shows when the agent uses it. */
   private pluginNotice(run: ChatRun, included: { id: string }[]) {
     const service = this.deps.plugins?.();
     if (!service) return;
     const s = run.state;
-    const names = included.map((p) => service.pluginForServer(p.id)?.name || p.id);
-    if (names.length)
-      this.activity(run, { id: 'plugins', kind: 'notice', title: `Plugins: ${names.join(', ')}.`, text: s.mode === 'chat' ? 'Read-only tools only.' : this.unattended(run) ? 'You approved them for this step.' : 'Milo asks you before each plugin tool.' });
-    else if (service.forChat(s.chatId, s.runtime, false).plugins.length)
-      this.activity(run, { id: 'plugins', kind: 'notice', title: 'Plugins: none in this message.', text: `${runtimeLabel[s.runtime]} got no plugin tools. It may still answer from what it knows or from the web.` });
+    const asked = ` ${(run.request?.body || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+    const named = service.forChat(s.chatId, s.runtime, false).plugins.filter((p) => !included.some((i) => i.id === p.id) && asked.includes(` ${p.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `));
+    if (named.length)
+      this.activity(run, { id: 'plugins', kind: 'notice', title: `Without ${named.map((p) => p.name).join(' and ')}.`, text: `${runtimeLabel[s.runtime]} cannot use ${named.length > 1 ? 'them' : 'it'} in this message. ${[...new Set(named.map((p) => p.reason || (p.on ? (s.mode === 'chat' ? 'Chat mode has only tools that read. Work mode has them all.' : '') : 'Switched off for this conversation.')).filter(Boolean))].join(' ')}`.trim() });
   }
 
   private releaseLease(run: ChatRun) {

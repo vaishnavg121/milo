@@ -437,7 +437,10 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await expect(phone.getByRole('group', { name: 'Mode', exact: true }).getByRole('button')).toHaveCount(2);
     const bar = phone.locator('.phone-bar');
     await expect(bar.getByRole('button')).toHaveCount(4);
+    // Home holds only Milo and the widgets. Running projects stand under Milo.
     await bar.getByRole('button', { name: 'Home' }).click();
+    await expect(phone.locator('.phone-work')).toHaveCount(0);
+    await bar.getByRole('button', { name: /^Milo/ }).click();
     const projectCard = phone.locator('.phone-work').first();
     await expect(projectCard).toContainText('calculator');
     await phone.setViewportSize({ width: 320, height: 660 });
