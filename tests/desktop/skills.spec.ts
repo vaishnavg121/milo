@@ -126,7 +126,7 @@ test('skills: found while talking, read and switched in the plan, given to the r
     const long = page.getByRole('dialog', { name: 'house-style' });
     await long.getByRole('switch', { name: /Show what free models get/ }).click();
     await expect(long.locator('pre')).toContainText('HOUSE RULE 12.');
-    await expect(long.locator('del').first()).toContainText('Long ago, page 1 looked different.');
+    await expect(long.locator('del').last()).toContainText('Long ago, page 12 looked different.');
     await expect(long.locator('del').filter({ hasText: 'HOUSE RULE' })).toHaveCount(0);
     if (shots) await page.waitForTimeout(600);
     if (shots) await page.screenshot({ path: path.join(shots, 'skills-short.png') });

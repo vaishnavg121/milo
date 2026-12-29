@@ -1,4 +1,5 @@
 import { Component, useEffect, useRef, type ReactNode, type ButtonHTMLAttributes } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, ArrowRight, X } from 'lucide-react';
 import { LOGO, LOGO_FIXED, LOGO_HEIGHT, LOGO_WIDTH } from '../../../shared/logo';
 export function Button({
@@ -110,7 +111,8 @@ export function Dialog({
       dialog.close();
     };
   }, []);
-  return (
+  // At the end of the page: inside a settings page its own margins would push the dialog into a corner.
+  return createPortal(
     <dialog
       ref={ref}
       className={`dialog ${wide ? 'dialog-wide' : ''}`}
@@ -128,7 +130,8 @@ export function Dialog({
         </IconButton>
       </div>
       {children}
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 export function SectionHeading({ title, children }: { title: string; children?: ReactNode }) {
