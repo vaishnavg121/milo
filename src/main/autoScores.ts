@@ -77,6 +77,10 @@ export class AutoScores {
     const { test, hard } = this.get('opencode', model);
     return (test?.points ?? 0) >= 60 && (!hard || now - hard.at > (hard.points < 40 ? AGAIN.hardFailed : AGAIN.hard));
   }
+  /** Free models that did the small test at least this well, in this project or an earlier one. */
+  good(points: number) {
+    return Object.entries(this.all()).filter(([k, s]) => k.startsWith('opencode/') && (s.test?.points ?? 0) >= points).map(([k]) => k.slice('opencode/'.length));
+  }
   anyHardDue() {
     return Object.keys(this.all()).some((k) => k.startsWith('opencode/') && this.hardDue(k.slice('opencode/'.length)));
   }

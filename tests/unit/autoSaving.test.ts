@@ -267,6 +267,27 @@ test('work starts when two good free models are known; the others are tested bes
   }
 });
 
+test('good free models from an earlier project lead at once, before any small test is done', async () => {
+  const tryouts = await mkdtemp(path.join(os.tmpdir(), 'milo-tryouts-'));
+  const f = await autoFixture((t) => (t.role === 'lead' ? lead(t, 'one') : t.role === 'tester' ? works : pass(t)), null, { tryouts });
+  try {
+    f.state.accounts.opencode = ['subscription'];
+    f.state.signedIn = { codex: false, 'claude-code': false, opencode: true };
+    f.state.models = (r) => (r === 'opencode' ? ['x/one', 'x/two', 'x/new'].map((id) => ({ id, name: id, efforts: [] })) : []);
+    const test = { at: Date.now(), points: 90, logic: 90, page: 90, tools: 90, answer: 90, seconds: 5, note: '' };
+    f.repo.saveSetting('auto.scores', { 'opencode/x/one': { test }, 'opencode/x/two': { test } });
+    let last = () => {};
+    f.state.tryout = async () => void (await new Promise<void>((r) => (last = r)));
+    f.auto.start(f.chatId, 'x', { installs: false, free: true, openCode: true, share: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
+    last();
+  } finally {
+    await f.close();
+    await rm(tryouts, { recursive: true, force: true, maxRetries: 10 });
+  }
+});
+
 test('a builder that goes on changing finished files is ended, and the checks decide', async () => {
   const f = await autoFixture(async (t) => {
     if (t.role === 'lead') return lead(t, 'one');

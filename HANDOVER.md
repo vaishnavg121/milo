@@ -114,7 +114,7 @@ can first"). So a.46, a.47 and a.48 are **written** and are tested and published
 model to Cursor, and each knew what was said. In Work both real limits were met: Claude's weekly one (until 1 January) and Codex's 5-hour one in the
 middle of a page; a free model took over each time and finished. Tried too: Stop, a waiting message, a picture and a table file, a
 long text, a restart. Every fault found there is fixed (CHANGELOG a.48). In Milo mode free models alone needed 14 minutes for the plan of one small page: 5 to choose who leads
-(now the best are asked first, six answers are enough) and 8 for the lead's own thinking at its highest level (open; a lower level for small projects comes after the release).
+(now the best are asked first, six answers are enough, and models known from an earlier project lead at once: 25 seconds) and 8 for the lead's own thinking at its highest level (open; a lower level for small projects comes after the release).
 The first try of a step failed because Milo refused every new file in a new folder (`agentService.blocked`; fixed). Open: that run again, Side by side, the phone with real agents.
 
 **The phone's message box** (the owner's request of 2026-12-29) is one block with the sections: FEATURES.md 20. Tested in a

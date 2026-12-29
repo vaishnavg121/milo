@@ -1826,6 +1826,8 @@ export class AutoService {
       limit.unref();
       this.enough.set(run.chatId, new Promise<void>((r) => (start = r)));
       signal.addEventListener('abort', () => start(), { once: true });
+      // Who did well in an earlier project need not be waited for: the tests of the others run beside the plan.
+      if (this.scores.good(GOOD_POINTS).filter((m) => allow(m, false)).length >= 2) start();
       const free = (async () => {
         const folder = path.join(base, 'free');
         await tryoutFolder(folder);
@@ -1848,6 +1850,8 @@ export class AutoService {
           }).catch((e: Error) => this.log(run, `${d.name} could not be scored: ${e.message.split('\n')[0].slice(0, 200)}`));
         }, reminder, { allow });
         await line;
+        // The harder tests are beside the work too.
+        start();
         await this.tryHard(run, signal, path.join(base, 'hard'), note);
         // Interrupted: what is missing is tested when the project goes on.
         if (signal.aborted) run.tried = false;
