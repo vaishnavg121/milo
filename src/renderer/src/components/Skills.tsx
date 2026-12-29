@@ -1,5 +1,5 @@
 import { onPhone } from '../device';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ExternalLink, FolderPlus, GraduationCap, Search, ShieldCheck, TriangleAlert } from 'lucide-react';
 import type { AutoRun, AutoView } from '../../../shared/auto';
@@ -58,6 +58,8 @@ function SkillReader({ skill, chatId, close }: { skill: Skill; chatId: string | 
 }
 function SkillText({ skill, read, error: failed }: { skill: Skill; read: SkillText | null; error: string }) {
   const [error, setError] = useState('');
+  const [small, setSmall] = useState(false);
+  const short = read?.short;
   return (
     <div className="skill-reader">
       <p>{from(skill)}. This is the exact text that agents get.</p>
@@ -66,7 +68,15 @@ function SkillText({ skill, read, error: failed }: { skill: Skill; read: SkillTe
       <Checks skill={skill} />
       {skill.notes.length > 0 && <Notes skill={skill} />}
       {(failed || error) && <p className="inline-error" role="alert">{failed || error}</p>}
-      {read && <pre tabIndex={0}>{read.text}</pre>}
+      {short && (
+        <label className="skill-short">
+          <input type="checkbox" role="switch" checked={small} onChange={(e) => setSmall(e.target.checked)} />
+          <span><strong>Show what free models get</strong><small>This guide is long, so free and local models get its most important parts, {short.length.toLocaleString('en-US')} of {read.text.length.toLocaleString('en-US')} characters. {short.by ? `${short.by} chose them` : 'Milo chooses them by rules, until a model has done it'}. No word is changed or added.</small></span>
+        </label>
+      )}
+      {read && (short && small
+        ? <pre tabIndex={0} aria-label="The parts that free models get, and the ones left out">{short.parts.map((p, i) => (p.stays ? <Fragment key={i}>{p.text}</Fragment> : <del key={i}>{p.text}</del>))}</pre>
+        : <pre tabIndex={0}>{read.text}</pre>)}
       {read && read.files.length > 1 && (
         <details>
           <summary>{read.files.length} files</summary>

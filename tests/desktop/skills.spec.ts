@@ -45,7 +45,7 @@ test('skills: found while talking, read and switched in the plan, given to the r
   const mine = path.join(root, 'my skills');
   await mkdir(project, { recursive: true });
   await mkdir(path.join(mine, 'house-style'), { recursive: true });
-  await writeFile(path.join(mine, 'house-style', 'SKILL.md'), skillFile('house-style', 'How our own pages look.'));
+  await writeFile(path.join(mine, 'house-style', 'SKILL.md'), skillFile('house-style', 'How our own pages look.', `# House style\n\n${Array.from({ length: 12 }, (_, i) => `## Page ${i + 1}\nHOUSE RULE ${i + 1}. One idea on each page.\n\n${`Long ago, page ${i + 1} looked different. `.repeat(22)}\n`).join('\n')}`));
   const fakes = installFakeClis(root);
   writeFileSync(path.join(fakes.codexDir, 'codex-state.json'), JSON.stringify({ log: [], signedIn: true, autoDelay: 200 }));
   writeFileSync(path.join(fakes.claudeDir, 'claude-state.json'), JSON.stringify({ log: [], loggedIn: true, autoDelay: 200 }));
@@ -121,6 +121,16 @@ test('skills: found while talking, read and switched in the plan, given to the r
     await expect(part.getByRole('list', { name: 'Yours' })).toContainText('How our own pages look.');
     if (shots) await page.waitForTimeout(600);
     if (shots) await page.screenshot({ path: path.join(shots, 'skills-settings.png') });
+    // A long guide: which parts free models get, beside the ones that are left out.
+    await part.getByRole('button', { name: 'Read house-style' }).click();
+    const long = page.getByRole('dialog', { name: 'house-style' });
+    await long.getByRole('switch', { name: /Show what free models get/ }).click();
+    await expect(long.locator('pre')).toContainText('HOUSE RULE 12.');
+    await expect(long.locator('del').last()).toContainText('Long ago, page 12 looked different.');
+    await expect(long.locator('del').filter({ hasText: 'HOUSE RULE' })).toHaveCount(0);
+    if (shots) await page.waitForTimeout(600);
+    if (shots) await page.screenshot({ path: path.join(shots, 'skills-short.png') });
+    await page.keyboard.press('Escape');
     await part.getByRole('switch', { name: 'Agents may use house-style' }).click();
     await expect(part.getByRole('switch', { name: 'Agents may use house-style' })).not.toBeChecked();
     await part.getByRole('button', { name: 'Remove receipt-look' }).click();

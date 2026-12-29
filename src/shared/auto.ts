@@ -666,12 +666,37 @@ export function mendJson(text: string) {
   return out;
 }
 
+/** Of an answer that gives its object twice, one after the other, the last one. Null when that one is not complete. */
+function lastObject(text: string): string | null {
+  let last: string | null = null;
+  for (let from = text.indexOf('{'); from >= 0; ) {
+    let depth = 0;
+    let inside = false;
+    let end = -1;
+    for (let i = from; i < text.length && end < 0; i++) {
+      const c = text[i];
+      if (inside) {
+        if (c === '\\') i++;
+        else if (c === '"') inside = false;
+      } else if (c === '"') inside = true;
+      else if (c === '{' || c === '[') depth++;
+      else if ((c === '}' || c === ']') && --depth === 0) end = i + 1;
+    }
+    if (end < 0) return null;
+    last = text.slice(from, end);
+    from = text.indexOf('{', end);
+  }
+  return last;
+}
+
 /** The last JSON object in an agent's answer, checked against what was asked for. */
 export function readAnswer<T>(text: string, schema: z.ZodType<T>): { ok: true; value: T } | { ok: false; error: string } {
   const blocks = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n\s*```/g)].map((m) => m[1]).reverse();
   const from = text.indexOf('{');
   // Prompts inside the JSON can hold code fences of their own, so the whole span is tried as well.
   if (from >= 0) blocks.push(text.slice(from, text.lastIndexOf('}') + 1));
+  const last = from >= 0 && lastObject(text);
+  if (last && !blocks.includes(last)) blocks.push(last);
   let error = 'There was no JSON object in the answer.';
   for (const block of blocks) {
     let value: unknown;

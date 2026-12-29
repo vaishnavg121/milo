@@ -1703,7 +1703,7 @@ export class AutoService {
     // The lead may describe a fault in its own words; whoever repairs it gets the measured facts as well.
     const bad = step.attempts.at(-1)?.checks.filter((c) => c.status !== 'passed' && !prompt.includes(c.detail.slice(-300))) || [];
     const facts = (since: number) => (since === step.attempts.length && bad.length ? `What did not pass:\n${bad.map((c) => `- ${checkText(c.check)}: ${c.detail.slice(-2500)}`).join('\n')}` : '');
-    const skills = await this.skills.give(run, step);
+    const skills = await this.skills.give(run, step, signal);
     const plugins = await this.plugins.ready(run, step, signal);
     if (signal.aborted) throw new Ended();
     // One of them changed: the step waits for the user's word.
@@ -1711,7 +1711,7 @@ export class AutoService {
     const decided = this.plugins.results(run, step);
     // Its agent only waited for the user, and goes on where it was.
     const onward = decided.text ? 'Go on with this step from where you are, and finish it.' : '';
-    const attempt = await this.attempt(run, signal, step, (since) => [since ? '' : skills, since && onward ? '' : prompt, since ? '' : plugins, decided.text, onward, signedIn, facts(since), handoff(run, step, since, agentName), workerRules(run, step, since > 0, map)].filter(Boolean).join('\n\n'));
+    const attempt = await this.attempt(run, signal, step, (since, pick) => [since ? '' : skills(pick), since && onward ? '' : prompt, since ? '' : plugins, decided.text, onward, signedIn, facts(since), handoff(run, step, since, agentName), workerRules(run, step, since > 0, map)].filter(Boolean).join('\n\n'));
     this.log(run, `${agentName(attempt.pick)} worked on “${step.title}”.`);
     decided.read();
     if (this.plugins.asked(run, step)) {
@@ -1938,7 +1938,7 @@ export class AutoService {
   private workOf = (step: AutoStep): WorkKind => (step.kind === 'test' ? 'review' : step.work || guessWork(step));
 
   /** One turn of a worker or tester on this step. */
-  private async attempt(run: AutoRun, signal: AbortSignal, step: AutoStep, text: (since: number) => string): Promise<AutoAttempt> {
+  private async attempt(run: AutoRun, signal: AbortSignal, step: AutoStep, text: (since: number, pick: AutoPick) => string): Promise<AutoAttempt> {
     const counted = step.attempts.filter((a) => !a.interrupted);
     const wanted = step.wanted;
     const task: AutoTask = {
@@ -1970,7 +1970,7 @@ export class AutoService {
     // An agent that already knows this step goes on in the same conversation.
     const since = this.knownBy(step, pick);
     const known = since ? step.attempts[since - 1] : null;
-    const request = text(since);
+    const request = text(since, pick);
     if (known && !wanted) pick.effort = known.pick.effort;
     const attempt: AutoAttempt = {
       pick, chatId: known?.chatId || this.child(run, pick, step.title, 'work', this.place(run, step)), startedAt: new Date().toISOString(), endedAt: null, report: '', files: [], refused: [], problem: '', interrupted: false, checks: [],

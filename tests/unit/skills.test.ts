@@ -71,7 +71,7 @@ test('a search offers known, used skills once, and proposes exactly what GitHub 
     s.skills.drop('chat-1');
     assert.deepEqual(s.skills.list(null).map((x) => [x.id, x.origin, x.source]), [['dash', 'approved', 'ann/skills']]);
     const given = await s.skills.give({ id: 'dash', scripts: false }, s.project, s.project);
-    assert.deepEqual([given!.files, given!.leftOut], [['refs/type.md'], true]);
+    assert.deepEqual([given!.files, given!.leftOut], [['refs/type.md'], ['scripts/run.js']]);
     assert.ok(!existsSync(path.join(s.project, '.milo/skills/dash/scripts')));
     assert.equal(await readFile(path.join(s.project, '.milo/.gitignore'), 'utf8'), '*\n');
     s.skills.remove('dash');
@@ -150,7 +150,7 @@ test('the user’s folders, their home and the project are read, never changed, 
     assert.deepEqual(s.skills.list(null).map((x) => x.id), ['animate']);
     assert.throws(() => s.skills.remove('animate'), /folder of yours/);
     const given = await s.skills.give({ id: 'animate', scripts: true }, null, s.project);
-    assert.deepEqual([given!.files, given!.leftOut], [['scripts/a.js'], false]);
+    assert.deepEqual([given!.files, given!.leftOut], [['scripts/a.js'], []]);
     if (process.platform !== 'win32') {
       const other = path.join(s.base, 'other');
       await mkdir(other);

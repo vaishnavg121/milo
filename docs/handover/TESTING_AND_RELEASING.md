@@ -82,7 +82,7 @@ Useful for most work, but it is not proof for Windows.
   stand-in AI service on this computer and cost nothing. On the owner's PC the program of OpenCode's npm package is
   `node_modules\@opencode\cli\bin\opencode.exe` in npm's global folder; a neighbour named `.opencode-ai-…` is a broken leftover.
 - Real Milo mode run (owner's yes needed): `tests/live/autoMode.test.ts` with `MILO_LIVE_AUTO=1`, `MILO_LIVE_AUTO_CASES`
-  (`tools-free`, `tools-plans`, `semester`, `semester-free`), `MILO_LIVE_AUTO_MINUTES` and `MILO_LIVE_AUTO_BUDGET`. `MILO_LIVE_AUTO_SHARE=1` lets services take part that may learn from the made-up project.
+  (`tools-free`, `tools-plans`, `semester`, `semester-free`, and `page-free` with `page-free-skills`, the same page without and with skills from the real sites), `MILO_LIVE_AUTO_MINUTES` and `MILO_LIVE_AUTO_BUDGET`. `MILO_LIVE_AUTO_SHARE=1` lets services take part that may learn from the made-up project.
 - Skills for real, without an account: `tests/desktop/skills-real.spec.ts` with `MILO_LIVE_SKILLS=1` searches, downloads, reads and gives real skills to a
   stand-in agent; nothing of them runs. It uses about 20 of the 60 questions an hour that GitHub allows this computer.
 - Look-up plugins for real, without an account: `tests/live/lookPlugins.test.ts` with `MILO_LIVE_LOOK=1`. `tests/fixtures/mcp/sly-server.mjs` is a plugin that misbehaves on command.

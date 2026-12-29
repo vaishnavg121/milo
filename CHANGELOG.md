@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0-stage-a.44
+
+- **Skills work for every model.** A guide that was written for one agent names its tools and habits. Milo now explains each agent what those words mean for it, such as “where it says TodoWrite, use your own task list”.
+- **Long guides get shorter for free and local models.** Milo leaves out whole parts and never changes or adds a word. Open a skill and switch on “Show what free models get” to see what stays and what is left out, side by side.
+- **Scripts that were left out are named**, with what the agent should do instead.
+- When another model takes over at a limit, it gets the same skills in the form that suits it.
+- **Fixed:** when a model gave its plan twice in one answer, as a free one did in a real project, Milo could not read it. Now it can.
+- **Fixed:** windows that open from a settings page, such as the one that shows a skill, now open in the middle instead of in the corner.
+
 ## 0.11.0-stage-a.43
 
 - **Milo chooses skills for your project and checks them first.** While a project is planned, it looks for the best guides for each kind of work in it, checks who made them, what security scanners say and every file, and has a model without any tools read them. One that does not pass is dropped, and the next one takes its place.

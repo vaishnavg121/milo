@@ -4,10 +4,11 @@ import { readAnswer, type AutoCandidate, type AutoPick, type AutoPlan, type Auto
 import { SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
 import { skillsGiven, unreadable } from './autoPrompts';
 import type { Repository } from './database';
+import { chosenSchema } from './skillForm';
 import { examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer } from './skillReader';
-import type { ReadSkill, SkillOffer, SkillService } from './skillService';
+import type { GivenSkill, ReadSkill, SkillOffer, SkillService } from './skillService';
 
-export type SkillUse = Pick<SkillService, 'list' | 'prepare' | 'choose' | 'keep' | 'drop' | 'give' | 'helped' | 'text' | 'quick'>;
+export type SkillUse = Pick<SkillService, 'list' | 'prepare' | 'choose' | 'keep' | 'drop' | 'give' | 'helped' | 'text' | 'quick' | 'shorten'>;
 type Hooks = {
   log: (run: AutoRun, text: string) => void;
   folder: (chatId: string) => string | null;
@@ -26,6 +27,8 @@ const AGAIN_MS = 30 * 24 * 3600_000;
 /** So many models may try to pass for one project, and so many skills are read at once. */
 const TRY = 3;
 const LANES = 2;
+/** New for each question, so that no text can end its own frame. */
+const newMark = () => `=====${randomBytes(6).toString('hex')}=====`;
 /** Skills it brought are kept in the plan: a project never holds a longer list than the user can read. */
 const DROPPED = 16;
 
@@ -119,17 +122,19 @@ export class AutoSkills {
   }
   drop(run: AutoRun) {
     this.found.delete(run.chatId);
+    for (const k of this.shortening.keys()) if (k.startsWith(`${run.chatId}/`)) this.shortening.delete(k);
     try {
       this.service()?.drop(run.chatId);
     } catch {}
   }
 
-  /** Puts the skills of a step where its agent works. */
-  async give(run: AutoRun, step: AutoStep) {
+  /** Puts the skills of a step where its agent works. Who that is shows later, and another one may take over: each gets the form that suits it. */
+  async give(run: AutoRun, step: AutoStep, signal: AbortSignal): Promise<(pick: AutoPick) => string> {
     const skills = this.service();
     const place = this.hooks.place(run, step);
-    if (!skills || !place || !step.skills?.length) return '';
-    const given = [];
+    if (!skills || !place || !step.skills?.length) return () => '';
+    await this.shorten(run, step, signal);
+    const given: GivenSkill[] = [];
     for (const id of step.skills) {
       const skill = run.skills?.find((s) => s.id === id && s.on);
       if (!skill) continue;
@@ -138,7 +143,37 @@ export class AutoSkills {
       else if (got === null) this.hooks.log(run, `The skill “${skill.name}” is not there any more, so “${step.title}” is built without it.`);
     }
     if (given.length) this.hooks.log(run, `“${step.title}” is built with ${given.length === 1 ? 'the skill' : 'the skills'} ${given.map((s) => s.name).join(' and ')}.`);
-    return skillsGiven(given, run.options.discuss);
+    return (pick) => skillsGiven(given, { runtime: pick.runtime, small: pick.cost === 0, alone: true }, run.options.discuss);
+  }
+  /** Long guides are shortened once, by the model that reads skills, before a small one works with them. */
+  private async shorten(run: AutoRun, step: AutoStep, signal: AbortSignal) {
+    const skills = this.service()!;
+    const folder = this.hooks.folder(run.chatId);
+    for (const id of step.skills || []) {
+      const skill = run.skills?.find((s) => s.id === id && s.on);
+      const todo = skill && skills.shorten(id, folder, skill.origin === 'online' ? run.chatId : null);
+      if (!skill || !todo) continue;
+      const key = `${run.chatId}/${id}`;
+      // Two steps may want it at the same time, and one that did not work is not asked for again and again.
+      let work = this.shortening.get(key);
+      if (!work) this.shortening.set(key, (work = this.shortenOne(run, signal, skill.name, todo)));
+      await work;
+    }
+  }
+  private shortening = new Map<string, Promise<void>>();
+  private async shortenOne(run: AutoRun, signal: AbortSignal, name: string, todo: NonNullable<ReturnType<SkillUse['shorten']>>) {
+    // Only a project in which free or local models work has a use for it.
+    if (!(await this.hooks.readers(run).catch(() => [])).some((c) => c.cost === 0) || signal.aborted) return;
+    const pick = await this.reader(run, signal);
+    if (!pick || signal.aborted) return;
+    let taken = false;
+    await this.hooks.ask(run, signal, pick, (text) => {
+      const read = readAnswer(text, chosenSchema);
+      if (!read.ok) return unreadable(read.error);
+      taken = todo.take(read.value.keep, pick.modelName);
+      return taken ? null : 'These numbers do not fit the guide: some do not exist, or hardly anything would be left. Give the JSON again.';
+    }, todo.request(newMark()), LANES);
+    this.hooks.log(run, taken ? `${pick.modelName} chose the parts of the long guide “${name}” that free models get.` : `Free models get the beginning of each part of the long guide “${name}”.`);
   }
   /** What the primary agent saw of the skills in the result. It says so once for each step. */
   judged(run: AutoRun, step: AutoStep, said: { name: string; helped: boolean }[] | null | undefined) {
@@ -197,7 +232,7 @@ export class AutoSkills {
       if (!read.ok) return unreadable(read.error);
       answer = read.value;
       return null;
-    }, request(`=====${randomBytes(6).toString('hex')}=====`), lane);
+    }, request(newMark()), lane);
     return answer as ReaderAnswer | null;
   }
   private async reader(run: AutoRun, signal: AbortSignal): Promise<AutoPick | null> {

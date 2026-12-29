@@ -13,6 +13,9 @@ type Sent = { place: string; skills: { id: string; name: string }[] };
 /** Of a guide that is only to be read, more than this would crowd out the conversation. */
 const READ_IN_CHAT = 30_000;
 type Remind = ReturnType<HandoffService['remind']>;
+/** OpenCode runs the free and local models. The other agents have large ones of their own. */
+const told = (given: GivenSkill[], runtime: CodingRuntime, working: boolean) =>
+  (working ? skillsChosen(given, { runtime, small: runtime === 'opencode', alone: false }) : skillsToRead(given, runtime === 'opencode'));
 
 /**
  * What a project is made with, and the kinds of work a message can be about. Only words that stand here are suggested
@@ -164,7 +167,7 @@ export class ChatSkills {
     if (!given.length && !gone.length) return known;
     const text = [
       known?.text,
-      given.length ? (root ? skillsChosen(given) : skillsToRead(given)) : '',
+      given.length ? told(given, runtime, Boolean(root)) : '',
       gone.length ? `[Milo context: the user took ${gone.map((s) => `the skill “${s.name}”`).join(' and ')} out of this conversation. Do not follow ${gone.length === 1 ? 'it' : 'them'} any more.]` : '',
     ].filter(Boolean).join('\n\n');
     return {
@@ -181,6 +184,6 @@ export class ChatSkills {
     const sent = this.repo.setting<Sent | null>(this.sentKey(chatId, runtime), null);
     if ('blocked' in place || !sent) return '';
     const given = await this.give(this.chosen(chatId).filter((c) => sent.skills.some((s) => s.id === c.id)), 'reading' in place ? null : place.root);
-    return given.length ? ('reading' in place ? skillsToRead(given) : skillsChosen(given)) : '';
+    return given.length ? told(given, runtime, !('reading' in place)) : '';
   }
 }

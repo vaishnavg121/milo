@@ -28,6 +28,7 @@ import { ExecutionLeases } from '../../src/main/executionLeases';
 import { JevService } from '../../src/main/jevService';
 import { autoAgents, AutoOpenCode } from '../../src/main/autoOpenCode';
 import { AutoService } from '../../src/main/autoService';
+import { SkillService } from '../../src/main/skillService';
 import { lookOutside } from '../support/lookOutside';
 
 // This file runs under node --test. Its programs must not inherit that: their own "node --test" would skip every test and look as if it passed.
@@ -52,7 +53,7 @@ const files = (dir: string, under = ''): string[] =>
     return statSync(path.join(dir, f)).isDirectory() ? files(dir, f) : [f];
   });
 
-type Case = { statement: string; installs?: boolean; /** Discuss first: what the user answers, one after another, before they ask for the plan. */ answers?: string[]; /** Free models only. */ free?: boolean; feedback?: string; before?: (dir: string) => void; accept?: (dir: string) => void };
+type Case = { statement: string; installs?: boolean; /** Discuss first: what the user answers, one after another, before they ask for the plan. */ answers?: string[]; /** Free models only. */ free?: boolean; /** Skills from the real sites, found and checked as in a Quick project. False: none at all. */ skills?: boolean; feedback?: string; before?: (dir: string) => void; accept?: (dir: string) => void };
 /** `accept` is the harness's own check: no agent has seen it. */
 const SEMESTER = 'I am a college student. I want one beautiful web page that runs my semester: my week, my deadlines, my grades and a focus timer.';
 const SEMESTER_DETAILS = `It is for me and my friends, engineering students with five or six courses. It opens by double-clicking index.html, no server, and it remembers everything.
@@ -116,6 +117,20 @@ const CASES: Record<string, Case> = {
   },
 };
 
+/** One page, built by free models with and without skills, to see whether they help. */
+const PAGE: Case = {
+  free: true,
+  skills: false,
+  statement: 'One web page for me: I write down how many glasses of water I drank and how long I slept each day, and it shows the last 30 days as charts with my average and my best streak. Plain HTML, CSS and JavaScript without packages; it opens by double-clicking index.html, remembers everything, and shows example data the first time. It must look great on a phone and on a big screen, light and dark.',
+  accept: (dir) => {
+    const text = files(dir).filter((f) => /\.(js|html)$/.test(f)).map((f) => readFileSync(path.join(dir, f), 'utf8')).join('\n');
+    assert.ok(existsSync(path.join(dir, 'index.html')));
+    assert.match(text, /localStorage/);
+    assert.ok(!/<script[^>]+src=["']https?:/.test(text), 'nothing is loaded from elsewhere');
+  },
+};
+CASES['page-free'] = PAGE;
+CASES['page-free-skills'] = { ...PAGE, skills: true };
 /** The same project with the plans allowed, to compare what it uses. */
 CASES['tools-plans'] = { ...CASES['tools-free'], free: false };
 
@@ -179,7 +194,7 @@ for (const name of (process.env.MILO_LIVE_AUTO_CASES || Object.keys(CASES).join(
     }
     projects = new ConversationProjects(repo, { dataRoot: path.join(root, 'cli'), recent: () => [], toolsPath: () => null, busy: (id) => cli.busy(id), detach: (id) => repo.forgetRuntimeSessions(id) });
     const openCode = new AutoOpenCode(repo, { projects, leases, unattended: (id) => auto.unattended(id) });
-    auto = new AutoService(repo, { cli: autoAgents(cli, openCode), projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null), look: lookOutside(), places: path.join(root, 'places'), tryouts: path.join(root, 'model-tests') });
+    auto = new AutoService(repo, { cli: autoAgents(cli, openCode), projects, jev: () => (jev ? (input) => jev!.evaluate(input) : null), ...(c.skills ? { skills: new SkillService(repo, { root: path.join(root, 'skills'), home: null, fetch: (url, init) => fetch(url, { ...init, redirect: 'manual' }) }), reads: path.join(root, 'reads') } : {}), look: lookOutside(), places: path.join(root, 'places'), tryouts: path.join(root, 'model-tests') });
     const chatId = repo.createChat(name).id;
     projects.set(chatId, { kind: 'path', path: project });
     const started = Date.now();
