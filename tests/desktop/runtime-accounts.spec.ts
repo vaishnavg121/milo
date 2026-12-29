@@ -120,8 +120,10 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     await page.getByRole('button', { name: 'Remember the code word heron', exact: true }).click();
     await expect(chip).toHaveAttribute('title', /^Codex \(Removed account\)/, { timeout: 20000 });
     await chip.click();
+    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
     await expect(picker.getByText(/removed from Milo/)).toBeVisible();
-    await picker.getByRole('radio', { name: 'Main account' }).click();
+    await picker.getByRole('group', { name: 'Account' }).getByRole('button', { name: 'Main account' }).click();
+    await picker.getByRole('button', { name: /^Use / }).click();
     await expect(chip).toHaveAttribute('title', /^Codex · /, { timeout: 20000 });
     await page.keyboard.press('Escape');
 

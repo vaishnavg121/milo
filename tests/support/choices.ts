@@ -16,7 +16,7 @@ export async function openPicker(chip: Locator) {
 export async function openCliModelPicker(chip: Locator) {
   const picker = await openPicker(chip);
   const back = picker.getByRole('button', { name: 'Back', exact: true });
-  if ((await back.isVisible()) || (await chip.getAttribute('data-model')) === '') return picker;
+  if ((await back.isVisible()) || ((await chip.getAttribute('data-model')) === '' && !/Antigravity/.test((await chip.getAttribute('aria-label')) || ''))) return picker;
   await picker.locator('.step-row[aria-current]').click({ timeout: 40_000 });
   await expect(back).toBeVisible();
   return picker;
@@ -95,8 +95,8 @@ export async function pickAgent(picker: Locator, name: string, handoff = false) 
   const chip = page.getByRole('button', { name: `Choose ${name} model`, exact: true }).first();
   await toProviders(picker);
   const agent = name === 'OpenCode' ? picker.getByRole('group', { name: 'Free models', exact: true }).locator('.step-row').first() : picker.getByRole('button', { name, exact: true });
+  if (name === 'Antigravity' && !(await agent.isVisible())) await picker.getByRole('button', { name: 'Other providers' }).click();
   if ((await agent.getAttribute('aria-current')) !== 'true') {
-    if (name === 'Antigravity') await picker.getByRole('button', { name: 'Other providers' }).click();
     await agent.click({ timeout: 20_000 });
     if (name === 'Antigravity') await picker.getByRole('button', { name: 'Set up Antigravity', exact: true }).click();
     else {

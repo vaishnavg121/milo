@@ -125,6 +125,7 @@ export async function connectionsJourney(
       });
     });
     await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
+    await page.getByRole('button', { name: 'Other providers' }).click();
     await page.getByRole('button', { name: 'Antigravity', exact: true }).click();
     await page.getByRole('button', { name: 'Set up Antigravity', exact: true }).click();
     let recovery = page.getByRole('dialog', { name: 'Provider quota reached', exact: true });

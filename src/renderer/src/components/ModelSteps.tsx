@@ -458,7 +458,8 @@ function Agent({ agent, chatId, runtime, live, busy, back, use, connect }: Commo
   return (
     <>
       <Heading title={name} back={back} logo={<AgentLogo runtime={agent} size={30} />} />
-      {accounts.length > 1 && (
+      {/* Also a single one, when the conversation's own account was removed: it has to be chosen. */}
+      {(accounts.length > 1 || (at && accounts.length > 0 && !accounts.some((a) => a.route === at))) && (
         <div className="mention-accounts" role="group" aria-label="Account">
           {accounts.map((a) => <button key={a.route} type="button" aria-pressed={a.route === at} disabled={busy || live} onClick={() => setRoute(a.route)}>{a.route === 'api-key' ? 'API key' : a.name || 'Your plan'}{a.state === 'signed-out' && isPlanRoute(a.route) ? ' (signed out)' : ''}</button>)}
         </div>

@@ -53,6 +53,8 @@ export async function agentConnectionJourney(
 
   await picker.getByRole('group', { name: 'Free models', exact: true }).getByRole('button', { name: 'NVIDIA', exact: true }).click();
   await picker.locator(`[role=option][data-model="${model.id}"]`).click();
+  // One that can think harder asks how hard; one that cannot is taken at once.
+  if (model.variants.length) await picker.getByRole('button', { name: /^Use / }).click();
   await mkdir(evidence, { recursive: true });
   await page.screenshot({ path: `${evidence}/model-selector.png`, animations: 'disabled' });
   await panel.getByRole('button', { name: 'Create OpenCode session', exact: true }).click();

@@ -229,7 +229,7 @@ function freeServices(): { now: boolean; services: FreeServiceRow[] } {
   const services = new Map<string, FreeServiceRow>();
   for (const m of now.catalogue.models) {
     if (!m.free || !usableModel(m)) continue;
-    const one = services.get(m.providerId) || { id: m.providerId, name: now.catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId, models: 0, local: Boolean(m.local), rests: null };
+    const one = services.get(m.providerId) || { id: m.providerId, name: ONLINE_SOURCES.find((o) => o.id === m.providerId)?.name || now.catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId, models: 0, local: Boolean(m.local), rests: null };
     services.set(m.providerId, { ...one, models: one.models + 1 });
   }
   const found = [...services.values()];
