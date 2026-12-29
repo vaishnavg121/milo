@@ -7,10 +7,6 @@ import { Button, Dialog } from '../../src/renderer/src/components/ui';
 import { ask, useWatch } from './bridge';
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-export function shortEffort(value: string) {
-  const labels: Record<string, string> = { minimal: 'Min', medium: 'Med', xhigh: 'XHigh', 'extra-high': 'XHigh', maximum: 'Max' };
-  return labels[value.toLowerCase()] || cap(value);
-}
 type Model = PhoneAgent['models'][number];
 
 /** Each page is a draft. The last tap applies the choice, including any handoff. */

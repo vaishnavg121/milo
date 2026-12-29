@@ -266,7 +266,7 @@ export class CliRuntimeService {
       /** Plugins (v0.10.5): the servers each conversation hands to its runtime, and call attribution. */
       plugins?: () => Pick<PluginService, 'forRuntime' | 'forChat' | 'pluginForServer' | 'recordCall'> | null;
       /** Conversation projects (v0.10.6): each conversation's own folder, or none. */
-      projects?: () => Pick<ConversationProjects, 'get' | 'set' | 'root'> | null;
+      projects?: () => (Pick<ConversationProjects, 'get' | 'set' | 'root'> & Partial<Pick<ConversationProjects, 'placeForWork'>>) | null;
       /** The whole conversation, for an agent whose earlier session is gone (`exclude`: the message being sent). */
       recover?: (chatId: string, workspaceId: string | undefined, runtime: CliRuntimeId, exclude: string) => Promise<{ text: string; files: string[] } | null>;
       /** Auto Mode is running this conversation without the user: what may run by itself, and where refusals go. */
@@ -643,6 +643,13 @@ export class CliRuntimeService {
     } finally {
       if (this.statusFlights.get(key) === next) this.statusFlights.delete(key);
     }
+  }
+
+  /** What one account offers, for the model picker. */
+  async offer(runtime: CliRuntimeId, route: CliRoute): Promise<{ signedIn: boolean; error: string; models: CliModel[] }> {
+    const { account } = await this.status(runtime, false, route);
+    if (!account.signedIn) return { signedIn: false, error: account.error || 'Not signed in.', models: [] };
+    return this.models(runtime, route).then((models) => ({ signedIn: true, error: '', models }), (e: Error) => ({ signedIn: true, error: e.message, models: [] }));
   }
 
   /** Last verified sign-in from an earlier app session: non-secret metadata only. */
@@ -1104,7 +1111,7 @@ export class CliRuntimeService {
    * when a conversation that never chose a project starts Work mode, and that choice is recorded
    * visibly in the conversation. The tools' workspace ID is attached only when it is the same folder.
    */
-  private conversationRoot(chatId: string, workspaceId: string | undefined, mode: 'chat' | 'work') {
+  private conversationRoot(chatId: string, workspaceId: string | undefined, mode: 'chat' | 'work', text = '') {
     const projects = this.deps.projects?.();
     if (!projects) return { ...this.root(workspaceId, mode), isolated: false };
     let project = projects.get(chatId);
@@ -1117,6 +1124,8 @@ export class CliRuntimeService {
       }
       if (open) project = projects.set(chatId, { kind: 'path', path: open });
     }
+    // Work that nobody gave a folder gets one of its own, where the user finds it. "No project" stays as it was chosen.
+    if (project.kind === 'none' && project.source === 'default' && mode === 'work') project = projects.placeForWork?.(chatId, text) ?? project;
     const { root, isolated } = projects.root(chatId);
     // Before v0.10.6, conversations without a folder shared one neutral folder: keep their sessions there.
     const legacy = path.join(this.deps.dataRoot, 'chat-only');
@@ -1198,7 +1207,7 @@ export class CliRuntimeService {
     // Resolve the project and claim Work in the same synchronous step as committing the turn.
     const block = this.busy(chatId);
     if (block) throw Error(block);
-    const { root, workspaceId: usedWorkspace, isolated } = this.conversationRoot(chatId, workspaceId, mode);
+    const { root, workspaceId: usedWorkspace, isolated } = this.conversationRoot(chatId, workspaceId, mode, text);
     if (!usedWorkspace) mkdirSync(root, { recursive: true });
     const row = this.repo.runtimeSession(chatId, runtime);
     if (row?.directory && !same(row.directory, root))

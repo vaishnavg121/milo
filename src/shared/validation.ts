@@ -294,6 +294,7 @@ export const schemas = {
   'jev.journal': z.union([z.strictObject({ action: z.literal('list') }), z.strictObject({ action: z.literal('delete'), id }), z.strictObject({ action: z.literal('clear') })]),
   'cliRuntime.favorite': z.strictObject({ runtime: cliRuntime, model: cliModelId, favorite: z.boolean() }),
   'cliRuntime.catalog': z.undefined(),
+  'cliRuntime.offer': z.strictObject({ runtime: cliRuntime, route: cliRoute }),
   'accounts.status': z.strictObject({ refresh: z.enum(['antigravity', 'codex', 'claude-code', 'cursor']).optional(), route: cliRoute.optional() }).optional(),
   'cliRuntime.state': z.strictObject(cliChat),
   'cliRuntime.configure': z.strictObject({ ...cliChat, model: cliModelId.optional(), effort: z.string().trim().min(1).max(40).regex(/^[\w-]+$/).optional(), route: cliRoute.optional() }),
@@ -333,6 +334,7 @@ export const schemas = {
   'antigravity.permission': z.strictObject({ ...acpSession, requestId: id, optionId: acpValue.nullable() }),
   'antigravity.disconnect': z.strictObject(acpSession),
   'agent.detect': empty,
+  'agent.place': z.strictObject({ chatId: id }),
   'agent.connect': z.strictObject({ workspaceId: id }),
   'agent.disconnect': empty,
   'agent.state': z.strictObject({
@@ -701,6 +703,7 @@ export const schemas = {
   'media.answer': z.strictObject({ part: z.enum(MEDIA_PARTS), yes: z.boolean() }),
   'media.remove': z.strictObject({ part: z.enum(MEDIA_PARTS) }),
   'media.listen': z.strictObject({ voice: z.enum(VOICES.map((v) => v.id)) }),
+  'free.services': z.strictObject({}),
   'free.view': z.strictObject({}),
   'free.plan': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
   'free.service': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),

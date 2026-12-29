@@ -1,6 +1,8 @@
 import { modelHealth, type AgentModel, type AgentProviderInfo } from './agent';
 export const chatCapable = (m: AgentModel) =>
   !m.capabilities.output.length || m.capabilities.output.includes('text');
+/** Ready to be chosen for a conversation. */
+export const usableModel = (m: AgentModel) => m.inProject && m.enabled && chatCapable(m) && m.auth !== 'required' && ['CONFIGURED', 'VERIFIED'].includes(m.readiness);
 export function modelRank(m: AgentModel) {
   const health = modelHealth(m);
   const ready =

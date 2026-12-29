@@ -11,23 +11,17 @@ import { request, useMilo } from '../state';
 import { approvalLevelText } from '../../../shared/approvalLevels';
 import { MentionsInComposer } from './Mentions';
 import { AutoTextarea } from './AutoTextarea';
-import { ComposerPopover } from './ComposerPopover';
 import { ConversationMessages } from './ConversationMessage';
 import { ConnectionRecovery } from './ConnectionRecovery';
 import { CliConnect } from './CliConnect';
-import { Check, Puzzle, Star } from 'lucide-react';
+import { Puzzle } from 'lucide-react';
 import { PluginControl } from './PluginControl';
 import { SkillControl } from './Skills';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
 import { suggestPlugins } from '../../../shared/pluginCatalog';
-import { modelKeys, type RuntimeControl } from './SessionToolbar';
-import { ContextChip, ContextMeter, PlanChip, ThinkingLevels, contextOf } from './ModelFacts';
-import { OtherAgent, applyChoice, type OtherChoice } from './OtherAgent';
-import { RuntimeSwitch, RUNTIME_NAMES } from './RuntimeSwitch';
-import { AccountFooter, useAccounts } from './AccountPanel';
-import { ReadyDot } from './ReadyDot';
-import { cliModelReadiness } from '../../../shared/readiness';
-import { HandoffPanel } from './HandoffPanel';
+import type { RuntimeControl } from './SessionToolbar';
+import { ModelChip, ModelSteps } from './ModelSteps';
+import { ContextChip, PlanChip } from './ModelFacts';
 import { QuestionCard } from './QuestionCard';
 import { AgentEventView } from './AgentEventView';
 import { AgentSteps } from './AgentSteps';
@@ -92,199 +86,27 @@ export function cliChipLabel(runtimeName: string, state: CliRuntimeState | null)
   return `${name} · ${modelText} · ${effortText}`;
 }
 
-type OtherModel = { runtime: CodingRuntime; id: string; name: string; detail: string };
-
-/** The model chip and picker for a CLI runtime: runtime switch, search, models, thinking level. */
-function CliPicker({
-  state,
-  control,
-  onConfigure,
-  onConnect,
-  onRefresh,
-  disabled,
-}: {
-  state: CliRuntimeState | null;
-  control: RuntimeControl;
-  onConfigure: (input: { model?: string; effort?: string; route?: CliRoute }) => Promise<void>;
-  onConnect: () => void;
-  onRefresh: () => void;
-  disabled: boolean;
-}) {
+/** The model button of a CLI runtime, and its window. */
+function CliPicker({ state, control, onConfigure, onConnected, disabled }: { state: CliRuntimeState | null; control: RuntimeControl; onConfigure: (input: { model?: string; effort?: string; route?: CliRoute }) => Promise<void>; onConnected: () => void; disabled: boolean }) {
   const runtime = control.runtime as CliRuntimeId;
   const name = runtimeLabel[runtime];
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<'available' | 'favorites' | 'recent'>('available');
-  const [notice, setNotice] = useState('');
-  const [handoff, setHandoff] = useState<CodingRuntime | null>(null);
-  /** Another agent whose models are shown; the conversation stays with its own until one is picked. */
-  const [peek, setPeek] = useState<CodingRuntime | null>(null);
-  /** After a limit the free models are shown, and the user chooses. */
-  const [free, setFree] = useState(false);
+  const [open, setOpen] = useState<'steps' | 'free' | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // After a limit the free services are shown, and the user chooses.
   useEffect(() => {
-    const show = (e: Event) => {
-      if ((e as CustomEvent<{ chatId: string }>).detail?.chatId !== control.chatId) return;
-      setQuery('');
-      setNotice('');
-      setHandoff(null);
-      setPeek('opencode');
-      setFree(true);
-      setOpen(true);
-    };
+    const show = (e: Event) => (e as CustomEvent<{ chatId: string }>).detail?.chatId === control.chatId && setOpen('free');
     window.addEventListener(PICK_FREE, show);
     return () => window.removeEventListener(PICK_FREE, show);
   }, [control.chatId]);
-  /** The model picked for the agent that takes over after the handoff is approved. */
-  const picked = useRef<OtherChoice | null>(null);
-  const [others, setOthers] = useState<OtherModel[]>([]);
-  const [favorites, setFavorites] = useState<string[] | null>(null);
-  const [working, setWorking] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const picker = useRef<HTMLDivElement>(null);
-  const { state: agent, workspace } = useAgent();
-  const accounts = useAccounts();
   // Coming back from Settings opened by this picker: show the picker again (the draft is untouched).
   useEffect(() => {
     if (!control.returnFromSettings) return;
     control.returnFromSettings();
-    setOpen(true);
+    setOpen('steps');
   }, [control.returnFromSettings]);
-  // This conversation's own account decides whether a model can run; another account's sign-in does not.
-  const plan = state && isPlanRoute(state.route) ? state.route : 'subscription';
-  const runtimeAccounts = (accounts.snapshot?.accounts || []).filter((a) => a.runtime === runtime && (a.route === plan || a.route === 'api-key'));
-  const planAccounts = (accounts.snapshot?.accounts || []).filter((a) => a.runtime === runtime && isPlanRoute(a.route));
-  const live = state ? isLive(state.turn) : false;
-  const model = state?.models.find((m) => m.id === state.model) || null;
-  const effortModel = model || (!state?.model ? state?.models.find((m) => m.isDefault) : null) || null;
-  const ready = Boolean(state?.detection.installed && state.account.signedIn);
-  const stars = favorites ?? state?.favorites ?? [];
-  const recents = state?.recents || [];
-  const label = cliChipLabel(name, state);
-  const needle = query.trim().toLowerCase();
-  const rows = useMemo(
-    () =>
-      (state?.models || [])
-        .filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(needle))
-        .filter((m) => scope === 'available' || (scope === 'favorites' ? stars.includes(m.id) : recents.includes(m.id))),
-    [state?.models, needle, scope, stars.join(), recents.join()],
-  );
-  const recentRows = scope === 'available' && !needle ? recents.map((id) => rows.find((m) => m.id === id)).filter((m): m is CliModel => Boolean(m)).slice(0, 3) : [];
-  const featured = new Set(recentRows.map((m) => m.id));
-  const sorted = rows
-    .filter((m) => !featured.has(m.id))
-    .sort((a, b) => Number(b.id === state?.model) - Number(a.id === state?.model) || Number(stars.includes(b.id)) - Number(stars.includes(a.id)));
-
-  // Keyboard users keep their place: each step focuses its first control (as in the OpenCode picker).
-  useEffect(() => {
-    if (!open) return;
-    const frame = requestAnimationFrame(() => picker.current?.querySelector<HTMLElement>('input, [role=option], button')?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [open, Boolean(state?.account.signedIn)]);
-
-  // Search across runtimes: other runtimes' known models (cached lists only; nothing starts).
-  useEffect(() => {
-    if (!open) return;
-    setFavorites(null);
-    void request('cliRuntime.catalog', undefined)
-      .then((lists) => {
-        const cli = lists
-          .filter((l) => l.runtime !== runtime)
-          .flatMap((l) => l.models.map((m) => ({ runtime: l.runtime as CodingRuntime, id: m.id, name: m.name, detail: runtimeLabel[l.runtime] })));
-        const openCode = (agent?.catalogue.models || [])
-          .filter((m) => m.enabled && m.inProject)
-          .slice(0, 400)
-          .map((m) => ({ runtime: 'opencode' as CodingRuntime, id: `${m.providerId}/${m.id}`, name: m.name, detail: `OpenCode · ${m.providerId}` }));
-        setOthers([...cli, ...openCode]);
-      })
-      .catch(() => setOthers([]));
-  }, [open, runtime]);
-  const otherRows = needle ? others.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(needle)).slice(0, 12) : [];
-
-  async function choose(input: { model?: string; effort?: string; route?: CliRoute }) {
-    if (working) return;
-    setNotice('');
-    setWorking(true);
-    try {
-      await onConfigure(input);
-      return true;
-    } catch (e) {
-      setNotice((e as Error).message);
-      return false;
-    } finally {
-      setWorking(false);
-    }
-  }
-  async function switchTo(target: CodingRuntime, model: OtherChoice | null = null) {
-    setNotice('');
-    picked.current = model;
-    try {
-      // OpenCode reads its model when its panel opens.
-      if (target === 'opencode') await applyChoice(control.chatId, target, model);
-      await control.select(target);
-      if (target !== 'opencode') await applyChoice(control.chatId, target, model);
-      setOpen(false);
-    } catch (e) {
-      const message = (e as Error).message;
-      // A conversation with history switches through a reviewed handoff instead.
-      if (/keeps its original runtime/i.test(message)) {
-        setNotice('');
-        setHandoff(target);
-      } else setNotice(message);
-    }
-  }
-  async function toggleFavorite(id: string) {
-    const on = !stars.includes(id);
-    try {
-      setFavorites(await request('cliRuntime.favorite', { runtime, model: id, favorite: on }));
-    } catch (e) {
-      setNotice((e as Error).message);
-    }
-  }
-  const renderRow = (m: CliModel) => {
-    const starred = stars.includes(m.id);
-    return (
-      <div className="quick-model-row" key={m.id}>
-        <button
-          type="button"
-          role="option"
-          aria-selected={m.id === state?.model}
-          disabled={working}
-          title={m.name}
-          onClick={() =>
-            void choose({ model: m.id }).then((ok) => {
-              if (!ok) return;
-              // A model that can think harder or less stays in view with its levels.
-              if (!m.efforts.length) setOpen(false);
-            })
-          }
-        >
-          <ReadyDot
-            readiness={cliModelReadiness(runtimeAccounts, m, {
-              answered: Boolean(state?.answeredModels.includes(m.id) || (m.isDefault && state?.answeredModels.includes('default'))),
-              unavailable: Boolean(state?.modelUnavailable && m.id === state.model),
-            })}
-          />
-          <span>
-            <strong>{m.name}</strong>
-            {(!m.verified || m.isDefault || m.fixedEffort) && (
-              <small>{[m.verified ? '' : 'confirmed after its first reply', m.isDefault ? 'default' : '', m.fixedEffort ? `effort ${m.fixedEffort}, fixed by ${name}` : ''].filter(Boolean).join(' · ')}</small>
-            )}
-          </span>
-          {m.id === state?.model && <Check size={15} aria-label="Current model" />}
-        </button>
-        <button
-          className="quick-star"
-          type="button"
-          aria-pressed={starred}
-          aria-label={(starred ? 'Remove favorite ' : 'Favorite ') + m.name}
-          onClick={() => void toggleFavorite(m.id)}
-        >
-          <Star size={15} fill={starred ? 'currentColor' : 'none'} />
-        </button>
-      </div>
-    );
-  };
-
+  const model = state?.models.find((m) => m.id === state.model) || (!state?.model && state?.models.find((m) => m.isDefault)) || null;
+  const used = model?.name || state?.model || (state ? 'Default model' : name);
+  const effort = model?.fixedEffort || state?.effort || '';
   return (
     <div className="session-toolbar" aria-label={`${name} session configuration`}>
       <button
@@ -293,181 +115,20 @@ function CliPicker({
         className="model-chip"
         aria-label={`Choose ${name} model`}
         aria-haspopup="dialog"
-        aria-expanded={open}
-        title={label}
+        aria-expanded={Boolean(open)}
+        title={cliChipLabel(name, state)}
         disabled={disabled}
         data-unavailable={state?.modelUnavailable || undefined}
-        onClick={() => {
-          setQuery('');
-          setNotice('');
-          setHandoff(null);
-          setPeek(null);
-          setFree(false);
-          setOpen((v) => !v);
-        }}
+        onClick={() => setOpen((now) => (now ? null : 'steps'))}
       >
-        <span className="model-choice-label">{label}</span>
+        <ModelChip runtime={runtime} model={used} effort={effort} />
       </button>
       {open && button.current && (
-        <ComposerPopover
-          anchor={button.current}
-          close={() => setOpen(false)}
-          title="Choose model"
-        >
-          <div className="quick-picker" ref={picker}>
-                <RuntimeSwitch current={peek || runtime} disabled={live} unavailable={control.unavailable} onSelect={(id) => { setHandoff(null); setNotice(''); setPeek(id === runtime ? null : id); }} />
-                {peek && !handoff && <OtherAgent key={`${peek}${free}`} freeFirst={free && peek === 'opencode'} runtime={peek} chatId={control.chatId} disabled={live || working} use={(model) => void switchTo(peek, model)} />}
-                {!handoff && !peek && (
-                  <div className="account-box">
-                    <AccountFooter runtime={runtime} route={state?.route || 'subscription'} manage={() => { setOpen(false); onConnect(); }} />
-                    {state && isPlanRoute(state.route) && state.accountName && planAccounts.length > 0 && (
-                      <>
-                        <div className="account-pills" role="radiogroup" aria-label="Accounts">
-                          {planAccounts.map((a) => (
-                            <button
-                              key={a.route}
-                              type="button"
-                              role="radio"
-                              aria-checked={a.route === state.route}
-                              disabled={working || live}
-                              onClick={() => a.route !== state.route && void choose({ route: a.route })}
-                            >
-                              {a.route === state.route && <Check size={14} aria-hidden="true" />}
-                              <span>{a.name}</span>
-                              {a.state === 'signed-out' && <small>signed out</small>}
-                            </button>
-                          ))}
-                        </div>
-                        {state.nativeId && <small>Another account continues with this conversation’s saved history.</small>}
-                      </>
-                    )}
-                  </div>
-                )}
-                {handoff || peek ? null : !ready ? (
-                  <div className="quick-empty">
-                    <p role="status">
-                      {!state
-                        ? `Checking ${name}…`
-                        : !state.detection.installed
-                          ? `${name} is not installed. Connect installs it with ${name}’s official installer, after you approve.`
-                          : state.account.checked
-                            ? state.account.error
-                              ? /removed from Milo/.test(state.account.error) ? state.account.error : `${name} did not answer its sign-in check: ${state.account.error}`
-                              : state.accountName ? `The ${name} account “${state.accountName}” is not signed in.` : `${name} is not signed in.`
-                            : state.lastSignedIn
-                              ? `Checking your ${name} sign-in…`
-                              : `Checking ${name}…`}
-                    </p>
-                    {(!state || !state.detection.installed || state.account.checked) ? (
-                      <button type="button" onClick={() => { setOpen(false); onConnect(); }}>
-                        {state && !state.detection.installed ? `Install ${name}` : `Connect ${name}`}
-                      </button>
-                    ) : null}
-                  </div>
-                ) : (
-                  <>
-                    <input
-                      autoFocus
-                      className="picker-search-input"
-                      aria-label="Search models"
-                      placeholder="Search all models…"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Escape' && query) {
-                          event.stopPropagation();
-                          setQuery('');
-                        } else if (event.key === 'ArrowDown') modelKeys(event);
-                        else if (event.key === 'Enter') {
-                          event.preventDefault();
-                          event.currentTarget.closest('.quick-picker')?.querySelector<HTMLButtonElement>('.quick-model-list [role=option]:not(:disabled)')?.click();
-                        }
-                      }}
-                    />
-                    <div className="quick-segments quick-filters" role="group" aria-label="Model list">
-                      {(['available', 'favorites', 'recent'] as const).map((filter) => (
-                        <button type="button" key={filter} aria-pressed={scope === filter} onClick={() => setScope(filter)}>
-                          {{ available: 'Available', favorites: 'Favorites', recent: 'Recent' }[filter]}
-                        </button>
-                      ))}
-                    </div>
-                    <div
-                      className="quick-model-list"
-                      role="listbox"
-                      aria-label="Models"
-                      aria-busy={state?.modelsStatus === 'loading'}
-                      onKeyDown={modelKeys}
-                    >
-                      {state?.modelsStatus === 'loading' && !rows.length ? (
-                        <p role="status">Loading {name} models…</p>
-                      ) : state?.modelsStatus === 'error' ? (
-                        <div className="quick-empty" role="alert">
-                          <p>{state.modelsError}</p>
-                          <button type="button" onClick={onRefresh}>Retry</button>
-                        </div>
-                      ) : (
-                        <>
-                          {recentRows.length > 0 && (
-                            <div role="group" aria-label="Recently used">
-                              <small className="quick-group-label">Recently used</small>
-                              {recentRows.map(renderRow)}
-                            </div>
-                          )}
-                          {sorted.map(renderRow)}
-                          {!rows.length && <p>{scope === 'favorites' ? 'No favorites yet. Use the star next to a model.' : scope === 'recent' ? 'Nothing used recently.' : 'No matching models.'}</p>}
-                        </>
-                      )}
-                      {otherRows.length > 0 && (
-                        <div role="group" aria-label="Other runtimes">
-                          <small className="quick-group-label">Other runtimes</small>
-                          {otherRows.map((m) => (
-                            <div className="quick-model-row" key={`${m.runtime}:${m.id}`}>
-                              <button
-                                type="button"
-                                role="option"
-                                aria-selected={false}
-                                title={`${m.name} · ${m.detail}`}
-                                onClick={() =>
-                                  void switchTo(m.runtime, m.runtime === 'opencode' ? { id: m.id.slice(m.id.indexOf('/') + 1), providerId: m.id.split('/')[0] } : { id: m.id })
-                                }
-                              >
-                                <span>
-                                  <strong>{m.name}</strong>
-                                  <small>{m.detail} · switches runtime</small>
-                                </span>
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div className="model-facts" aria-label="This model">
-                      <ThinkingLevels
-                        levels={effortModel?.efforts.length ? [{ id: '', name: effortModel.defaultEffort ? `Default (${cap(effortModel.defaultEffort)})` : 'Default' }, ...effortModel.efforts.map((e) => ({ id: e, name: cap(e) }))] : []}
-                        value={state?.effort || ''}
-                        disabled={working || live}
-                        choose={(effort) => void choose({ effort: effort || undefined })}
-                      />
-                      <ContextMeter {...contextOf(state?.usage)} />
-                    </div>
-                  </>
-                )}
-            {notice && <p className="selection-notice" role="status">{notice}</p>}
-            {handoff && (
-              <HandoffPanel
-                chatId={control.chatId}
-                target={handoff}
-                onCancel={() => setHandoff(null)}
-                onDone={(next, continueTask) => {
-                  setHandoff(null);
-                  setOpen(false);
-                  void applyChoice(control.chatId, next, picked.current).catch(() => {}).finally(() => control.adopt?.(next));
-                  if (continueTask) control.continueTask?.();
-                }}
-              />
-            )}
-          </div>
-        </ComposerPopover>
+        <ModelSteps
+          anchor={button.current} close={() => setOpen(null)} chatId={control.chatId} control={control} runtime={runtime} live={state ? isLive(state.turn) : false} freeFirst={open === 'free'}
+          inUse={{ id: model?.id || state?.model || null, name: state ? used : '', effort: effort || null }}
+          onUse={({ id, effort, route }) => onConfigure({ model: id, effort, ...(route ? { route } : {}) })} onConnected={onConnected}
+        />
       )}
     </div>
   );
@@ -818,8 +479,7 @@ export function CliRuntimePanel({
             state={state}
             control={control}
             disabled={busy}
-            onConnect={() => setConnecting(true)}
-            onRefresh={() => void request('cliRuntime.refreshModels', { runtime }).catch((e) => setError(e.message)).finally(() => pollNow.current())}
+            onConnected={() => pollNow.current()}
             onConfigure={async (choice) => {
               setState(await request('cliRuntime.configure', { ...input, ...choice }));
             }}

@@ -17,6 +17,10 @@ type Deps = {
   busy: (chatId: string) => string | null;
   /** Forget native sessions bound to the previous folder (they cannot move). */
   detach: (chatId: string) => void;
+  /** Where Milo makes a folder for a conversation that needs one while none was chosen. */
+  ownPlace?: () => string;
+  /** This conversation got its folder by itself, not in the project picker. */
+  placed?: (chatId: string) => void;
   /** Delete the conversation records written for agents (they may hold the previous project's work). */
   dropRecords?: (chatId: string) => void;
 };
@@ -117,6 +121,51 @@ export class ConversationProjects {
         } catch {
           /* it stays, empty */
         }
+      throw error;
+    }
+  }
+
+  /**
+   * The folder for work that cannot do without one. The conversation's project; otherwise, in Work mode, the folder
+   * open in the tools (the project button names it) unless the user chose No Project; otherwise one that Milo makes.
+   */
+  place(chatId: string, mode: 'chat' | 'work', name = ''): ConversationProject {
+    const now = this.get(chatId);
+    if (now.kind === 'folder') return now;
+    const owner = this.parentOf(chatId) || chatId;
+    const open = mode === 'work' && now.source === 'default' ? this.deps.toolsPath() : null;
+    const project = open && existsSync(open) ? this.set(owner, { kind: 'path', path: open }) : this.own(owner, name);
+    this.deps.placed?.(owner);
+    return project;
+  }
+
+  /** The same for Codex, Claude Code and Cursor, which can also work in their private folder. Null: they stay there. */
+  placeForWork(chatId: string, name: string): ConversationProject | null {
+    // What an agent made there before must stay in its reach.
+    if (!this.deps.ownPlace || readdirSync(this.root(chatId).root).length) return null;
+    return this.place(chatId, 'work', name);
+  }
+
+  /**
+   * A folder of its own, named after the conversation, for an agent that cannot work without one while the user chose
+   * none. Called only when the work really starts, so looking around leaves no empty folders behind.
+   */
+  private own(chatId: string, name: string): ConversationProject {
+    if (!this.deps.ownPlace) throw new Error('Choose a project folder first.');
+    this.changeable(chatId);
+    const place = this.deps.ownPlace();
+    mkdirSync(place, { recursive: true });
+    const title = (name || this.repo.chat(chatId).chat.title || '').replace(/(^|\s)@[\w-]+/g, ' ').trim();
+    const base = (/^new (chat|conversation)$/i.test(title) ? '' : projectFolderName(title.split('\n')[0].slice(0, 48))) || `Chat ${new Date().toLocaleDateString('en-CA')}`;
+    const root = selectedDirectory(place);
+    let folder = path.join(root, base);
+    // Another conversation may have the same name: nobody's folder is taken over, not even an empty one.
+    for (let n = 2; existsSync(folder); n++) folder = path.join(root, `${base} ${n}`);
+    mkdirSync(folder);
+    try {
+      return this.set(chatId, { kind: 'path', path: folder });
+    } catch (error) {
+      rmdirSync(folder);
       throw error;
     }
   }

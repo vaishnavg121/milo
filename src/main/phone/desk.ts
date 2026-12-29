@@ -26,6 +26,8 @@ type Deps = {
   /** Every agent at work or with a question, and Milo's own projects. */
   working(): PhoneWork[];
   openCode(chatId: string): { workspaceId: string; snapshot: AgentSnapshot } | null;
+  /** Whether any folder is open in the tools. */
+  toolsOpen?(): boolean;
   /** Takes files that a phone sent into the message of a conversation. */
   attach(chatId: string, files: DroppedFile[]): Promise<unknown>;
   setting: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
@@ -282,6 +284,11 @@ export class PhoneDesk implements Desk {
       return true;
     }
     let open = this.deps.openCode(chat);
+    // Nothing is open in the tools yet: Milo sees to a folder. It never swaps one that is open while nobody is there.
+    if (!open && this.deps.toolsOpen?.() === false) {
+      await this.deps.desktop('agent.place', { chatId: chat });
+      open = this.deps.openCode(chat);
+    }
     if (!open) throw new Error('OpenCode works in the folder that is open in Milo’s tools. Open this conversation’s project on your computer first.');
     const { workspaceId } = open;
     if (open.snapshot.phase !== 'ready') await this.deps.desktop('agent.connect', { workspaceId });

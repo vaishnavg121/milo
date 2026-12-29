@@ -286,6 +286,8 @@ export interface AgentOperations {
     input: undefined;
     output: { installed: boolean; version: string; compatible: boolean };
   };
+  /** Sees to it that a folder is open where OpenCode may work for this conversation. Null: the user kept another one open. */
+  'agent.place': { input: { chatId: string }; output: string | null };
   'agent.connect': { input: { workspaceId: string }; output: AgentSnapshot };
   'agent.disconnect': { input: undefined; output: boolean };
   'agent.state': {

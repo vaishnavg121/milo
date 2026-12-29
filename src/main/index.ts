@@ -112,7 +112,9 @@ import { OpenCodeConnection } from './opencodeConnection';
 import type { VersionedAgent } from '../shared/agentVersions';
 import { localModels } from './localModels';
 import { LocalSetup } from './localSetup';
-import { DESCRIBED, FREE_ON, FREE_PLANS, LOCAL_SOURCES, ONLINE_SOURCES, extraProviders, serviceOn, type FreeOn, type FreeView, type LocalSource } from '../shared/freeSources';
+import { usableModel } from '../shared/modelOrder';
+import type { ConversationProject } from '../shared/conversationProject';
+import { DESCRIBED, FREE_ON, FREE_PLANS, LOCAL_SOURCES, ONLINE_SOURCES, extraProviders, serviceOn, type FreeOn, type FreeServiceRow, type FreeView, type LocalSource } from '../shared/freeSources';
 import { AutoService } from './autoService';
 import { TeamService } from './teamService';
 import type { TeamTask } from '../shared/team';
@@ -215,6 +217,26 @@ const localSetup = new LocalSetup({
   },
 });
 // The download is read first: once it is done, the list that comes after it has the model.
+/** The services with free models for the picker, kept so that they are there at once after a restart. */
+function freeServices(): { now: boolean; services: FreeServiceRow[] } {
+  const { activeId } = workspace.snapshot();
+  const now = activeId ? agents.snapshot(activeId) : null;
+  const rests = new FreeRests(repository);
+  if (!now || !['ready', 'setup-required'].includes(now.phase)) {
+    const on = repository.setting<FreeOn>(FREE_ON, {});
+    return { now: false, services: repository.setting<FreeServiceRow[]>('free.services', []).filter((s) => serviceOn(s.id, on)).map((s) => ({ ...s, rests: rests.until(`${s.id}/`) })) };
+  }
+  const services = new Map<string, FreeServiceRow>();
+  for (const m of now.catalogue.models) {
+    if (!m.free || !usableModel(m)) continue;
+    const one = services.get(m.providerId) || { id: m.providerId, name: now.catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId, models: 0, local: Boolean(m.local), rests: null };
+    services.set(m.providerId, { ...one, models: one.models + 1 });
+  }
+  const found = [...services.values()];
+  // Right after its start OpenCode has not read every service yet: an empty list says nothing.
+  if (found.length && JSON.stringify(found) !== JSON.stringify(repository.setting('free.services', []))) repository.saveSetting('free.services', found);
+  return { now: true, services: found.map((s) => ({ ...s, rests: rests.until(`${s.id}/`) })) };
+}
 const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory() });
 let awake: number | null = null;
 /** What every agent does, for notifications, the icon by the clock and whoever else wants to know. */
@@ -455,6 +477,7 @@ async function agentDispatch(operation: Operation, input: any) {
       return agents.testConnection(input);
     case 'agent.detect':
       return agents.detect();
+    case 'agent.place': return openCodePlace(input.chatId);
     case 'agent.connect': {
       const connected = await agents.connect(input.workspaceId);
       freeWatch.seen(connected.catalogue.models);
@@ -700,6 +723,8 @@ function newProjectLocation() {
   const last = repository.setting<string>('projects.location', '');
   return last && existsSync(last) ? last : join(app.getPath('documents'), 'Milo Projects');
 }
+/** Where Milo makes a folder for a conversation that needs one while the user chose none: always the same place. */
+const ownFolders = () => join(process.env.MILO_TEST_DATA ? join(process.env.MILO_TEST_DATA, 'Documents') : app.getPath('documents'), 'Milo Projects');
 function takeDirectory(token?: string): string | undefined {
   if (!token) return undefined;
   const grant = directoryGrants.get(token);
@@ -707,6 +732,43 @@ function takeDirectory(token?: string): string | undefined {
     throw new Error('Directory selection expired. Choose the directory again.');
   directoryGrants.delete(token);
   return selectedDirectory(grant.path);
+}
+/** Opens a conversation's folder in the shared tools, where OpenCode works. False: the user kept the one that is open. */
+async function showInTools(p: Extract<ConversationProject, { kind: 'folder' }>): Promise<boolean> {
+  if (!p.available) throw new Error(p.error);
+  const open = workspace.snapshot();
+  if (open.recent.some((w) => w.id === open.activeId && w.path.toLowerCase() === p.path.toLowerCase())) return true;
+  if (agents.running) throw new Error('Stop the active OpenCode task before switching the folder open in the tools.');
+  if (dirtyFiles || terminals.count) {
+    const result = await dialog.showMessageBox(mainWindow!, {
+      type: 'warning',
+      title: 'Open in the tools?',
+      message: `Open ${p.name} in the files, editor and terminals?`,
+      detail: `${dirtyFiles} unsaved file(s) and ${terminals.count} terminal(s) in the folder open now. Unsaved changes are discarded and shells stop. Conversations keep their own projects.`,
+      buttons: ['Keep the open folder', `Open ${p.name}`],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (result.response !== 1) return false;
+  }
+  await agents.disconnect();
+  workspace.select(p.path);
+  dirtyFiles = 0;
+  terminals.closeAll();
+  return true;
+}
+/**
+ * A folder open in the tools that OpenCode may use for this conversation: its project, the one that is open anyway, or
+ * one that Milo makes. Null: the user kept another folder open.
+ */
+async function openCodePlace(chatId: string): Promise<string | null> {
+  const p = conversationProjects.get(chatId);
+  const { activeId } = workspace.snapshot();
+  if (p.kind === 'none' && p.source === 'default' && activeId) return activeId;
+  const project = conversationProjects.place(chatId, 'chat');
+  if (project.kind !== 'folder' || !(await showInTools(project))) return null;
+  return workspace.snapshot().activeId;
 }
 /** OpenCode works in the folder that is open in the tools: null when this conversation's project is another one. */
 function openCodeHere(chatId: string) {
@@ -725,6 +787,7 @@ function createPhone() {
     accounts: () => accountHub.snapshot().accounts,
     setting: store,
     openCode: openCodeHere,
+    toolsOpen: () => Boolean(workspace.snapshot().activeId),
     working: () => {
       const { chats } = repository.snapshot();
       const listed = new Map(chats.map((c) => [c.id, c]));
@@ -939,6 +1002,7 @@ async function dispatch(operation: Operation, input: any) {
       case 'cliRuntime.refreshModels': return cliRuntimes.refreshModels(input.runtime);
       case 'cliRuntime.favorite': return cliRuntimes.favorite(input.runtime, input.model, input.favorite);
       case 'cliRuntime.catalog': return cliRuntimes.catalog();
+      case 'cliRuntime.offer': return cliRuntimes.offer(input.runtime, input.route);
       case 'accounts.status': {
         const refresh = input?.refresh as AccountRuntime | undefined;
         for (const runtime of ['codex', 'claude-code', 'cursor'] as CliRuntimeId[]) {
@@ -1518,7 +1582,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'sidechat.promote': return sideChats.promote(input.id);
     case 'auto.state': return auto.view(input.chatId);
     case 'auto.open': return auto.open(input.chatId, input.open);
-    case 'auto.start': return auto.start(input.chatId, input.statement, input.options, await auto.attach(input.chatId, input.attachments || []));
+    case 'auto.start': return auto.start(input.chatId, input.statement, input.options, await auto.attach(input.chatId, input.attachments || [], input.statement));
     case 'auto.say': return auto.say(input.chatId, input.text, await auto.attach(input.chatId, input.attachments || []));
     case 'auto.next': return auto.next(input.chatId);
     case 'auto.plugin': return auto.plugin(input.chatId, input.id, { on: input.on, tool: input.tool, add: input.add, get: input.get });
@@ -1590,6 +1654,7 @@ async function dispatch(operation: Operation, input: any) {
       const project = input.chatId ? conversationProjects.get(input.chatId) : null;
       return skills.text(input.id, project?.kind === 'folder' && project.available ? project.path : null, input.chatId);
     }
+    case 'free.services': return freeServices();
     case 'free.view': return freeView();
     case 'free.plan': {
       if (!ONLINE_SOURCES.some((s) => s.id === input.provider && s.free === 'plan')) throw Error('This service has no such setting.');
@@ -1734,28 +1799,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'project.showInTools': {
       const p = conversationProjects.get(input.chatId);
       if (p.kind !== 'folder') throw new Error('This conversation has no project.');
-      if (!p.available) throw new Error(p.error);
-      const open = workspace.snapshot();
-      if (open.recent.some((w) => w.id === open.activeId && w.path.toLowerCase() === p.path.toLowerCase())) return true;
-      if (agents.running) throw new Error('Stop the active OpenCode task before switching the folder open in the tools.');
-      if (dirtyFiles || terminals.count) {
-        const result = await dialog.showMessageBox(mainWindow!, {
-          type: 'warning',
-          title: 'Open in the tools?',
-          message: `Open ${p.name} in the files, editor and terminals?`,
-          detail: `${dirtyFiles} unsaved file(s) and ${terminals.count} terminal(s) in the folder open now. Unsaved changes are discarded and shells stop. Conversations keep their own projects.`,
-          buttons: ['Keep the open folder', `Open ${p.name}`],
-          defaultId: 0,
-          cancelId: 0,
-          noLink: true,
-        });
-        if (result.response !== 1) return false;
-      }
-      await agents.disconnect();
-      workspace.select(p.path);
-      dirtyFiles = 0;
-      terminals.closeAll();
-      return true;
+      return showInTools(p);
     }
     case 'home.agents': return home.agents();
     case 'home.usage': return home.usage();
@@ -2271,6 +2315,12 @@ if (ownInstance)
           (agents?.busyFor(chatId) ? 'OpenCode is still working on this conversation.' : null) ||
           (['working', 'waiting', 'needs-you', 'paused'].includes(auto?.view(chatId).run?.status || '') ? 'Milo has an unfinished project in this conversation.' : null),
         detach: (chatId) => repository.forgetRuntimeSessions(chatId),
+        ownPlace: ownFolders,
+        placed: (chatId) => {
+          const p = conversationProjects.get(chatId);
+          if (p.kind === 'folder') workspace.remember(p.path);
+          push({ type: 'project', chatId });
+        },
         dropRecords: (chatId) => {
           void records.remove(chatId).catch(() => {});
           // Once the new project is saved, its notes belong there.
