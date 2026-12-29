@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { MAX_ATTACHMENT_BYTES } from '../../src/shared/attachments';
 import type { MiloBridge, Preferences, Result, Snapshot } from '../../src/shared/contracts';
-import { base64url, fromBase64url, readInvite, type PairingInvite, type PhoneChat, type PhoneOperations } from '../../src/shared/phone';
+import { ATTACH_PART, base64url, fromBase64url, readInvite, type PairingInvite, type PhoneChat, type PhoneOperations } from '../../src/shared/phone';
 import { newKeys, type Keys } from '../../src/shared/phoneChannel';
 import { addressBook } from '../../src/shared/phoneFind';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
@@ -265,6 +266,49 @@ function picture(): Promise<string | null> {
   });
 }
 
+/** Files of any type, sent in parts. A part that is lost makes the computer say so. */
+function anyFiles(): Promise<File[]> {
+  return new Promise((done) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.addEventListener('cancel', () => done([]));
+    input.addEventListener('change', () => done([...(input.files || [])]));
+    input.click();
+  });
+}
+const base64Of = (part: Blob) =>
+  new Promise<string>((done, failed) => {
+    const reader = new FileReader();
+    reader.onload = () => done(String(reader.result).split(',')[1] || '');
+    reader.onerror = () => failed(new Error('This file could not be read.'));
+    reader.readAsDataURL(part);
+  });
+/** Asks again when the connection was lost on the way: a phone changes its network often. */
+async function surely<K extends keyof PhoneOperations>(op: K, input: PhoneOperations[K]['input']) {
+  for (let tries = 0; ; tries++)
+    try {
+      return await ask(op, input);
+    } catch (e) {
+      if (tries >= 4 || !/connection was lost|cannot be reached/.test((e as Error).message)) throw e;
+      for (let i = 0; i < 40 && link?.state.at !== 'ready'; i++) await new Promise((r) => setTimeout(r, 500));
+    }
+}
+async function sendFiles(chatId: string, files: File[]) {
+  const refused: string[] = [];
+  for (const file of files)
+    try {
+      if (file.size > MAX_ATTACHMENT_BYTES) throw new Error('This file is larger than 100 MiB.');
+      const id = crypto.randomUUID();
+      for (let at = 0; at === 0 || at < file.size; at += ATTACH_PART)
+        await surely('phone.attach', { chatId, file: id, name: file.name || 'File', size: file.size, at, base64: await base64Of(file.slice(at, at + ATTACH_PART)) });
+    } catch (e) {
+      const why = (e as Error).message;
+      refused.push(why.startsWith(file.name) ? why : `${file.name}: ${why}`);
+    }
+  if (refused.length) throw new Error(refused.join('\n'));
+}
+
 async function answer(op: string, input: any): Promise<unknown> {
   switch (op) {
     case 'window.state': return { maximized: true, minimized: false, visible: document.visibilityState === 'visible' };
@@ -282,6 +326,10 @@ async function answer(op: string, input: any): Promise<unknown> {
       return true;
     }
     case 'attachment.pick': {
+      if (input.kind === 'files') {
+        await sendFiles(input.chatId, await anyFiles());
+        return [];
+      }
       const base64 = await picture();
       if (base64) await answer('attachment.paste', { chatId: input.chatId, mime: 'image/png', base64 });
       return [];
@@ -329,7 +377,7 @@ const bridge: MiloBridge = {
       (value) => ({ ok: true, value: forPhone(op, value) }) as Result<any>,
       (e: Error) => ({ ok: false, error: e.message }) as Result<any>,
     ),
-  dropAttachments: async () => ({ ok: false, error: 'Use the + button to add a picture.' }) as Result<any>,
+  dropAttachments: async () => ({ ok: false, error: 'Use the + button to add files.' }) as Result<any>,
   onShortcut: () => () => {},
   onAccounts: () => () => {},
   onPush: (l) => (pushes.add(l), () => void pushes.delete(l)),

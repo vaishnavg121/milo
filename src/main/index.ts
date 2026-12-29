@@ -226,7 +226,17 @@ let windowHidden = false;
 /** Milo is about to end, so closing the window does not only hide it. */
 let quitting = false;
 /** Notifications on the screen: one that nothing refers to is thrown away, and a click on it does nothing. */
-const shownNotes = new Set<Notification>();
+const shownNotes = new Set<Note>();
+type Note = Pick<Notification, 'show'> & { on(event: 'click', does: () => void): unknown };
+/**
+ * Before its first notification, and already when it is asked whether it can show any, Electron points the Start menu's
+ * entry with this program's name to the program that runs. A test copy would take the place of the installed Milo there,
+ * so tests bring a stand-in (`globalThis.miloTestNote`) and without one nothing is shown.
+ */
+const newNote = (options: { title: string; body: string; icon: string }): Note | null => {
+  if (process.env.MILO_TEST_DATA) return (globalThis as { miloTestNote?: (o: typeof options) => Note }).miloTestNote?.(options) ?? null;
+  return Notification.isSupported() ? new Notification(options) : null;
+};
 const push = (p: Push) => {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('milo:push', p);
 };
@@ -278,9 +288,10 @@ function openMilo(chatId?: string, inAuto = false) {
 }
 /** A Windows notification, when the user does not have Milo in front of them. */
 function notify(title: string, text: string, chatId?: string, inAuto = false) {
-  if (repository.preferences().notifications === false || !Notification.isSupported()) return;
+  if (repository.preferences().notifications === false) return;
   if (mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()) return;
-  const note = new Notification({ title, body: text, icon: miloIcon() });
+  const note = newNote({ title, body: text, icon: miloIcon() });
+  if (!note) return;
   shownNotes.add(note);
   // Windows keeps old ones in its notification centre: enough stay clickable, without keeping all of them forever.
   if (shownNotes.size > 30) shownNotes.delete(shownNotes.values().next().value!);
@@ -730,6 +741,7 @@ function createPhone() {
       return [...projects, ...own].sort((a, b) => Number(b.state === 'asks') - Number(a.state === 'asks'));
     },
     forget: (id) => removeChat(id, false),
+    attach: (id, files) => attachments.take(id, files),
     changed: () => {
       clearTimeout(telling);
       telling = setTimeout(() => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send('milo:changed'), 150);
@@ -1257,6 +1269,8 @@ async function dispatch(operation: Operation, input: any) {
       return attachments.list(input.chatId);
     case 'attachment.remove':
       return attachments.remove(input.chatId, input.id);
+    case 'attachment.allow':
+      return attachments.allow(input.chatId, input.id);
     case 'attachment.preview':
       return attachments.preview(input.chatId, input.id);
     case 'attachment.extract':

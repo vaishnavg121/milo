@@ -54,6 +54,7 @@ const operations: Operation[] = [
   'attachment.pick',
   'attachment.list',
   'attachment.remove',
+  'attachment.allow',
   'attachment.preview',
   'attachment.extract',
   'chat.mode',

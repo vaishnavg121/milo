@@ -56,6 +56,7 @@ requests and the lessons.
 | 47 | a.35: music, video, pictures on the computer, asking for downloads | merged |
 | 48 | a.36: flat colours, tones, squashing switches, gliding highlight, Milo's logo as the icon | merged |
 | 49 | a.37: skills tried with real ones, GitHub's limit | merged |
+| 50 | a.38: files of any type, on the computer and from the phone | merged |
 
 Voice typing's branch was once force-pushed with the owner's yes. Never bring back `e55a4b0` or `9d225b1`.
 

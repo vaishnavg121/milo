@@ -5,6 +5,7 @@ import { container, readDoc, readNotebook, readPpt, readRtf } from './older';
 import { readPdf } from './pdf';
 import { pictureType, plainText } from './kinds';
 import { fit } from './pictures';
+import { readProgram } from './programs';
 import { PROTECTED, readSheets } from './sheets';
 import { MAX_TEXT, type FileReading } from './types';
 
@@ -24,7 +25,7 @@ const about = (reading: FileReading): FileReading => {
   return { ...reading, text: text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n\n(Milo cut this text here: it is ${text.length.toLocaleString('en-US')} characters long.)` : text };
 };
 
-/** Reads a document or a picture. Null when it is neither: plain text, an archive or something Milo does not know. */
+/** Reads a document or a picture, and looks at a program from the outside. Null when it is none of them: plain text, an archive or something Milo does not know. */
 export async function readFileContent(name: string, data: Buffer): Promise<FileReading | null> {
   const ext = path.extname(name).toLowerCase();
   if (data.subarray(0, 1024).includes('%PDF-')) return about(await readPdf(data));
@@ -32,6 +33,8 @@ export async function readFileContent(name: string, data: Buffer): Promise<FileR
   if (picture) return { text: '', pictures: [], about: '', image: (await fit(data, picture).catch((e) => {
     throw Error(/^(This|Milo)/.test((e as Error).message) ? (e as Error).message : 'Milo could not open this picture. It may be damaged.');
   })) || undefined };
+  const program = readProgram(data);
+  if (program) return about(program);
   if (data.length > 4 && data.readUInt32LE(0) === 0x04034b50) {
     const kind = EXTENSION[ext] || inZip(data);
     if (!kind) return null;

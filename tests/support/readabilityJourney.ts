@@ -98,7 +98,7 @@ export async function readabilityJourney(
       await expect(page.getByLabel('Draft message')).toHaveValue('line one\nline two');
     } finally {
       await app.close();
-      await rm(data, { recursive: true, force: true });
+      await rm(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   }
   await writeFile(

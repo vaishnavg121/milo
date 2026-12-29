@@ -21,7 +21,7 @@ async function start(root: string, setUp: (repo: Repository) => string) {
   repo.close();
   const app = await electron.launch({ args: ['.'], env: { ...fakeCliEnvironment(environment(data), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1' } });
   const page = await app.firstWindow();
-  await app.evaluate(({ dialog, Menu, Notification, BrowserWindow, Tray }, folder) => {
+  await app.evaluate(({ dialog, Menu, BrowserWindow, Tray }, folder) => {
     const g = globalThis as any;
     g.notes = [];
     g.asked = [];
@@ -29,9 +29,11 @@ async function start(root: string, setUp: (repo: Repository) => string) {
     BrowserWindow.getAllWindows()[0].setContentSize(1280, 860);
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     dialog.showMessageBox = (async (...a: any[]) => (g.asked.push(a.at(-1)), { response: g.answer, checkboxChecked: false })) as any;
-    (Notification as any).isSupported = () => true;
-    Notification.prototype.show = function (this: any) {
-      g.notes.push(this);
+    // Electron's own would change the Start menu of whoever runs this test.
+    g.miloTestNote = (options: { title: string; body: string }) => {
+      const clicks: (() => void)[] = [];
+      const note = { ...options, on: (_event: string, does: () => void) => void clicks.push(does), emit: () => clicks.forEach((c) => c()), show: () => void g.notes.push(note) };
+      return note;
     };
     const tip = Tray.prototype.setToolTip;
     Tray.prototype.setToolTip = function (this: any, text) {
