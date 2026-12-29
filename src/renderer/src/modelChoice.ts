@@ -14,6 +14,10 @@ export async function applyChoice(chatId: string, runtime: CodingRuntime, choice
   else if (runtime === 'opencode' && choice.providerId) draftChoices.set(chatId, { providerId: choice.providerId, modelId: choice.id, agentId: draftChoices.get(chatId)?.agentId || '', variantId: choice.effort || null });
 }
 
-/** The part of the settings where free services are connected, with a way back to this conversation. */
-export const getFreeModels = (runtime: string) =>
-  void window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#free-models', returnToConversation: true, runtime } }));
+/** Whether the settings should show "Connect all free services" as soon as they are there. */
+export const connectAll = { wanted: false };
+/** The window where all free services are connected, over the settings, with a way back to this conversation. */
+export const getFreeModels = (runtime: string) => {
+  connectAll.wanted = true;
+  window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#free-models', returnToConversation: true, runtime } }));
+};

@@ -110,12 +110,13 @@ import { autoAgents, AutoOpenCode } from './autoOpenCode';
 import { AgentVersions, agentName } from './agentVersions';
 import { OpenCodeConnection } from './opencodeConnection';
 import { planPlugin } from './planPlugin';
+import { handOver, OpenRouterSignIn } from './freeConnect';
 import type { VersionedAgent } from '../shared/agentVersions';
 import { localModels } from './localModels';
 import { LocalSetup } from './localSetup';
 import { usableModel } from '../shared/modelOrder';
 import type { ConversationProject } from '../shared/conversationProject';
-import { DESCRIBED, FREE_ON, FREE_PLANS, LOCAL_SOURCES, ONLINE_SOURCES, extraProviders, serviceOn, type FreeOn, type FreeServiceRow, type FreeView, type LocalSource } from '../shared/freeSources';
+import { DESCRIBED, FREE_ON, FREE_PLANS, LOCAL_SOURCES, ONLINE_SOURCES, extraProviders, serviceOn, type FreeOn, type FreeConnected, type FreeServiceRow, type FreeView, type LocalSource } from '../shared/freeSources';
 import { AutoService } from './autoService';
 import { TeamService } from './teamService';
 import type { TeamTask } from '../shared/team';
@@ -240,6 +241,23 @@ function freeServices(): { now: boolean; services: FreeServiceRow[] } {
   return { now: true, services: found.map((s) => ({ ...s, rests: rests.until(`${s.id}/`) })) };
 }
 const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory() });
+const openRouterSignIn = new OpenRouterSignIn((url) => shell.openExternal(url));
+/** One key of a free service: tried at the service itself, then handed to OpenCode, which keeps it. */
+async function connectFree(workspaceId: string, service: string, key: string, account?: string): Promise<FreeConnected> {
+  const done = await handOver({
+    model: (id) => agents.snapshot(workspaceId).catalogue.models.find((m) => m.providerId === id && m.free)?.id,
+    use: async (id) => {
+      const on = repository.setting<FreeOn>(FREE_ON, {});
+      if (serviceOn(id, on)) return;
+      repository.saveSetting(FREE_ON, { ...on, [id]: true });
+      // OpenCode learns about such a service only when it starts.
+      if (DESCRIBED.has(id)) await agents.restart();
+    },
+    keep: (id, own, fields) => agents.connectKey(workspaceId, id, own, fields),
+  }, { service, key, account });
+  autoOpenCode.forget();
+  return { ...done, view: await freeView() };
+}
 let awake: number | null = null;
 /** What every agent does, for notifications, the icon by the clock and whoever else wants to know. */
 const agentNews = new AgentNews();
@@ -1675,6 +1693,13 @@ async function dispatch(operation: Operation, input: any) {
       else agents.touch();
       return freeView();
     }
+    case 'free.connect': return connectFree(input.workspaceId, input.service, input.key, input.account);
+    case 'free.signIn': {
+      const key = await openRouterSignIn.key();
+      mainWindow?.focus();
+      return connectFree(input.workspaceId, 'openrouter', key);
+    }
+    case 'free.signInCancel': return openRouterSignIn.cancel();
     case 'free.look':
       await freeWatch.look();
       return freeView();
