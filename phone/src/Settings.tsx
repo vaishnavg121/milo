@@ -1,3 +1,4 @@
+import { FreeNotices } from '../../src/renderer/src/components/FreeNotices';
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PlanUsage } from '../../src/renderer/src/components/HomeWidgets';
@@ -34,6 +35,7 @@ export function Settings({ back, connect }: { back: () => void; connect: () => v
       </header>
       <main className="phone-scroll settings-content">
         <Updates />
+        {ready && <FreeNotices onPhone />}
         <section className="control-group">
           <h2>Your computer</h2>
           {!host && <ConnectButton connect={connect} />}

@@ -3,7 +3,6 @@ import { CircleArrowUp } from 'lucide-react';
 import type { CodingRuntime } from '../../src/shared/antigravity';
 import type { PhoneWork } from '../../src/shared/phone';
 import { AgentLogo } from '../../src/renderer/src/components/AgentLogo';
-import { FreeNotices } from '../../src/renderer/src/components/FreeNotices';
 import { Button } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { request, useMilo } from '../../src/renderer/src/state';
@@ -99,18 +98,12 @@ export function WorkCard({ work: p, open }: { work: PhoneWork; open: (id: string
     </button>
   );
 }
+/** Milo and the widgets, like the start page on the computer. */
 export function Home({ menu, open, go, connect }: { menu: () => void; open: (id: string) => void; go: (page: Page) => void; connect: () => void }) {
   const { host, link } = usePlace();
   const { value } = useWatch('phone.working', undefined);
   const work = link.at === 'ready' ? value || [] : [];
-  const needs = work.filter((w) => w.state === 'asks');
-  const projects = work.filter((w) => w.state !== 'asks' && (w.kind === 'milo' || w.state === 'working'));
-  const group = (title: string, cards: PhoneWork[]) => cards.length > 0 && (
-    <section className="phone-working" aria-label={title}>
-      <h2 className="sidebar-label">{title}</h2>
-      {cards.map((w) => <WorkCard key={w.chatId} work={w} open={open} />)}
-    </section>
-  );
+  const move = work.some((w) => w.state === 'asks') ? 'ask' : work.some((w) => w.state === 'working') ? 'build' : 'idle';
   return (
     <div className="phone-page">
       <header className="phone-top">
@@ -121,17 +114,9 @@ export function Home({ menu, open, go, connect }: { menu: () => void; open: (id:
       <main className="phone-scroll phone-list">
         <UpdateButton go={go} />
         {!host && <ConnectButton connect={connect} />}
-        {link.at === 'ready' && <FreeNotices onPhone />}
-        {group('Needs you', needs)}
-        {group('In progress', projects)}
+        {/* What runs or waits has its dot in the list of conversations. */}
+        <section className="phone-hello home-milo"><Milo size={6} move={move} /></section>
         {host && <Widgets open={open} go={go} connected={link.at === 'ready'} />}
-        {host && link.at === 'ready' && value && !needs.length && !projects.length && (
-          <section className="phone-hello home-empty">
-            <Milo size={6} />
-            <h2>All caught up</h2>
-            <Button onClick={() => go({ page: 'milo' })}>See Milo projects</Button>
-          </section>
-        )}
       </main>
     </div>
   );

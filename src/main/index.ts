@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, rm, stat, statfs } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { hostname } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { Repository } from './database';
 import {
   externalURL,
@@ -61,6 +61,7 @@ import { CliRuntimeSecrets } from './cliRuntimeSecrets';
 import { ApprovalMcpServer } from './approvalMcp';
 import { runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { validCodexLoginUrl } from './codexAppServer';
+import { storageView } from './storage';
 import { claudeSignInLink, waitForLink } from './signInLink';
 import { isPlanRoute, runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
 import type { TerminalInfo } from '../shared/workspace';
@@ -70,12 +71,13 @@ import { AccountHub } from './accountHub';
 import { HandoffService } from './handoffService';
 import { ContextArchive } from './contextArchive';
 import { ASSUMED_WINDOW } from '../shared/handoff';
+import type { Reach } from '../shared/workModels';
 import { JevService } from './jevService';
 import { installCommand } from './cliDiscovery';
 import { assertSafeCursorArguments, cursorEnvironment } from './cursorAcp';
 import { antigravityAccountStatus, type AccountRuntime } from '../shared/accounts';
 import { applicationURL, BROWSER_HOME } from './urlRouting';
-import { AgentService } from './agentService';
+import { AgentService, holdsNotes } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory } from './projectMemory';
@@ -113,6 +115,7 @@ import { OpenCodeConnection } from './opencodeConnection';
 import { planPlugin } from './planPlugin';
 import { handOver, OpenRouterSignIn } from './freeConnect';
 import type { VersionedAgent } from '../shared/agentVersions';
+import { LocalCard } from './localCard';
 import { localModels } from './localModels';
 import { LocalSetup } from './localSetup';
 import { usableModel } from '../shared/modelOrder';
@@ -227,6 +230,9 @@ const localSetup = new LocalSetup({
     void agents.expectModel('ollama', model);
   },
 });
+/** Tests have stand-ins for Ollama and LM Studio, or none: the real ones on this computer are never told to do anything. */
+let localCard: LocalCard | undefined;
+const cardInUse = () => (!process.env.MILO_TEST_DATA || process.env.MILO_TEST_CARD ? localCard ?? null : null);
 // The download is read first: once it is done, the list that comes after it has the model.
 /** The services with free models for the picker, kept so that they are there at once after a restart. */
 function freeServices(): { now: boolean; services: FreeServiceRow[] } {
@@ -248,7 +254,7 @@ function freeServices(): { now: boolean; services: FreeServiceRow[] } {
   if (found.length && JSON.stringify(found) !== JSON.stringify(repository.setting('free.services', []))) repository.saveSetting('free.services', found);
   return { now: true, services: found.map((s) => ({ ...s, rests: rests.until(`${s.id}/`) })) };
 }
-const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory(), keys: keyDates.all(), terms: termsWatch.news });
+const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels({}, process.env.MILO_TEST_DATA ? () => Boolean(process.env.MILO_TEST_CARD) : undefined), card: localCard!.view(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory(), keys: keyDates.all(), terms: termsWatch.news });
 const freeNotices = () => {
   const open = workspace.snapshot().activeId;
   const connected = open ? agents.snapshot(open).catalogue.providers.filter((p) => p.auth === 'configured').map((p) => p.id) : [];
@@ -1525,6 +1531,8 @@ async function dispatch(operation: Operation, input: any) {
         logsDirectory: applicationLogs.directory,
         packaged: app.isPackaged,
       };
+    case 'app.storage':
+      return storageView(app.getPath('userData'), join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode'));
     case 'app.openFolder': {
       const target = input.target === 'data' ? app.getPath('userData') : applicationLogs.directory;
       const error = await shell.openPath(target);
@@ -1768,6 +1776,17 @@ async function dispatch(operation: Operation, input: any) {
       return freeView();
     case 'free.room':
       await localSetup.room(input.model);
+      return freeView();
+    case 'free.rest':
+      localCard!.setRest(input.rest);
+      return freeView();
+    case 'free.card':
+      await cardInUse()?.free();
+      return freeView();
+    case 'free.serve':
+      if (input.on) await cardInUse()?.serve();
+      localCard!.setServes(input.on);
+      autoOpenCode.forget();
       return freeView();
     case 'free.notices': return freeNotices();
     case 'free.later':
@@ -2288,10 +2307,21 @@ if (ownInstance)
         },
         dropFiles: () => records.dropAll('memory', repository),
         hasFile: (chatId) => repository.setting<string[]>(`chat.readableFiles/${chatId}`, []).includes(records.file(chatId, 'memory')),
+        window: (chatId, runtime) => (runtime === 'opencode' ? agents?.contextWindowFor(chatId)?.tokens ?? null : null),
       });
+      /** Milo's notes stay away from a service that may learn, except those of a project that the user opened to such services. */
+      const reachOf = (chatId: string, learns: boolean): Reach => {
+        const step = repository.setting<string | null>(`auto.parent/${chatId}`, null);
+        const opened = auto?.shares(step || repository.setting<string | null>(`team.parent/${chatId}`, null) || repository.setting<string | null>(`sidechat.parent/${chatId}`, null) || chatId) === true;
+        return opened && (learns || step) ? 'own' : learns ? 'none' : 'all';
+      };
       /** Everything an agent has to hear besides the user's message, whichever agent it is. */
-      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string) =>
-        team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued), asked)));
+      const remind = async (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => {
+        const reach = runtime === 'opencode' ? reachOf(chatId, learns) : 'all';
+        // It could open what another agent of this conversation was given.
+        if (reach !== 'all') await records.drop(chatId, ['memory', 'notebook'], repository);
+        return team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued, reach), asked, reach)));
+      };
       versions = new AgentVersions(repository, { changed: (agent) => agent !== 'opencode' && cliRuntimes.versionChanged(agent) });
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
         versions,
@@ -2421,7 +2451,8 @@ if (ownInstance)
           void records.dropAll('notebook', repository);
         },
       });
-      autoOpenCode = new AutoOpenCode(repository, { plugins: () => plugins, connection: openCodeConnection, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked) => remind(chatId, undefined, 'opencode', queued, asked) });
+      localCard = new LocalCard(repository, { memory: () => localSetup.memory(), ...(process.env.MILO_TEST_DATA ? { serve: async () => (globalThis as { miloTestServe?: () => unknown }).miloTestServe?.() } : {}) });
+      autoOpenCode = new AutoOpenCode(repository, { plugins: () => plugins, connection: openCodeConnection, card: cardInUse, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked, learns) => remind(chatId, undefined, 'opencode', queued, asked, learns) });
       team = new TeamService(repository, {
         agents: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
@@ -2626,7 +2657,7 @@ if (ownInstance)
         undefined,
         attachments,
         () => plugins ?? null,
-        (chatId, workspaceId, queued, asked) => remind(chatId, workspaceId, 'opencode', queued, asked),
+        (chatId, workspaceId, queued, asked, learns) => remind(chatId, workspaceId, 'opencode', queued, asked, learns),
         undefined,
         (chatId, report, files) => {
           memory.learn(chatId, 'OpenCode', report, files);
@@ -2635,6 +2666,9 @@ if (ownInstance)
         },
         (n) => agentNews.tell(n),
       );
+      agents.card = cardInUse();
+      // Without its server LM Studio offers no models at all.
+      if (localCard.serves) setTimeout(() => void cardInUse()?.serve().catch((e: Error) => console.warn('Milo:', e.message)), 4000).unref();
       setTimeout(() => void notebook.fill(repository.snapshot().chats.map((c) => c.id)), 8000).unref();
       const scores = new AutoScores(repository);
       workLimits = new WorkLimits(repository, {
@@ -2670,6 +2704,7 @@ if (ownInstance)
         },
         route: (runtime, chatId) => cliRuntimes.last(runtime, chatId).route,
         shares: (chatId) => auto.shares(chatId),
+        holdsNotes: (chatId) => holdsNotes(repository, chatId),
         share: (chatId, on) => auto.allowShare(chatId, on),
         switchTo: async (chatId, runtime, why) => {
           const preview = await handoffs.prepare(chatId, undefined, runtime);
@@ -2872,7 +2907,7 @@ app.on('before-quit', (event) => {
   session.defaultSession.flushStorageData();
   // Stopping services gets a limited time, so closing always goes on.
   const limit = new Promise((resolve) => setTimeout(resolve, SHUTDOWN_LIMIT_MS, 'late'));
-  void Promise.race([Promise.allSettled([agents?.disconnect(), autoOpenCode?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
+  void Promise.race([Promise.allSettled([agents?.disconnect(), autoOpenCode?.close(), cardInUse()?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
     .then((result) => {
       if (result === 'late') console.warn('Milo: services did not stop in time; closing anyway.');
       shutdownFinished = true;

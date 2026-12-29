@@ -61,9 +61,11 @@ test('local programs tell their models, tools and real context; one that is not 
     assert.deepEqual(a, { id: 'ollama', running: true, models: [{ id: 'qwen3.5:9b', name: 'qwen3.5:9b', tools: true, context: null, room: 32_000 }, { id: 'old:7b', name: 'old:7b', tools: false, context: null }] });
     assert.deepEqual(b.models, [{ id: 'gemma', name: 'Gemma 4', tools: true, context: 32_000 }]);
     await fetch(`${ollama.origin}/v1/chat/completions`, { method: 'POST', body: JSON.stringify({ model: 'qwen3.5:9b', messages: [] }) }).then((r) => r.text());
-    [a, b] = await localModels({ ollama: ollama.origin, lmstudio: 'http://127.0.0.1:9' });
+    [a, b] = await localModels({ ollama: ollama.origin, lmstudio: 'http://127.0.0.1:9' }, () => false);
     assert.equal(a.models[0].context, 4096);
     assert.deepEqual(b, { id: 'lmstudio', running: false, models: [] });
+    // Installed, but closed or with its server off.
+    assert.equal((await localModels({ ollama: ollama.origin, lmstudio: 'http://127.0.0.1:9' }, () => true))[1].why, 'off');
   } finally {
     await ollama.close();
     studio.close();

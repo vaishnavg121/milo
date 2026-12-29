@@ -1138,3 +1138,28 @@ test('an answer that ends while Milo reads the conversation is not lost', async 
     await f.close();
   }
 });
+
+test('a service that may learn gets none of Milo’s notes, and no conversation that already holds them', async () => {
+  const f = await fixture();
+  try {
+    await f.service.connect(f.id);
+    const session = await f.create();
+    const chatId = f.repo.db.prepare('SELECT chatId FROM agent_sessions').get()!.chatId as string;
+    const asked: boolean[] = [];
+    (f.service as any).remind = async (_c: string, _w: string, _q: string | null, _t: string, learns: boolean) => (asked.push(learns), null);
+    f.repo.saveSetting(`chat.readableFiles/${chatId}`, ['C:\\r\\memory.md', 'C:\\r\\context.md']);
+    // NVIDIA's free models may learn.
+    await f.service.prompt(f.id, session.id, 'Hello');
+    assert.deepEqual(asked, [true]);
+    const rules = JSON.stringify(f.calls.filter((c) => c[0] === 'permissions').at(-1));
+    assert.ok(rules.includes('context.md') && !rules.includes('memory.md'), rules);
+    await f.service.stop?.(f.id, session.id).catch(() => {});
+    (f.service as any).selected.state = 'idle';
+    f.repo.saveSetting(`chat.notesIn/${chatId}`, true);
+    const before = f.calls.filter((c) => c[0] === 'prompt').length;
+    await assert.rejects(() => f.service.prompt(f.id, session.id, 'And now?'), /already holds Milo’s notes.*Nothing was sent/);
+    assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, before);
+  } finally {
+    await f.close();
+  }
+});

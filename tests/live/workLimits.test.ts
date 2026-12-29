@@ -7,6 +7,7 @@
  *   MILO_OPENCODE_BIN=… node --import tsx --test tests/live/workLimits.test.ts
  */
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { existsSync } from 'node:fs';
@@ -90,6 +91,7 @@ test('a daily limit in Work with real OpenCode: the next free service goes on in
       points: () => null,
       accounts: () => [], status: async () => ({ installed: false, signedIn: false, blocked: '', limits: [] }), known: () => ({ ready: false, reason: '' }), route: () => 'subscription',
       shares: () => true, share: () => {},
+      holdsNotes: () => false,
       switchTo: async () => assert.fail('OpenCode stays the agent'),
       changed: () => {}, told: () => {},
     });

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, ExternalLink, RefreshCw, Gift } from 'lucide-react';
-import { LEAST_CONTEXT, LOCAL_PICKS, LOCAL_SOURCES, localPicks, ONLINE_SOURCES, SOURCES_CHECKED, roomName, roomOf, type FreeView, type LocalSource, type LocalState } from '../../../shared/freeSources';
+import { CARD_REST, LEAST_CONTEXT, LOCAL_PICKS, LOCAL_SOURCES, localPicks, ONLINE_SOURCES, SOURCES_CHECKED, roomName, roomOf, type CardRest, type FreeOperations, type FreeView, type LocalSource, type LocalState } from '../../../shared/freeSources';
 import { termsWords } from '../../../shared/freeNotices';
 import { PRIVACY, privacyOf } from '../../../shared/workModels';
 import { useAgent } from '../agentState';
 import { connectAll } from '../modelChoice';
 import { request } from '../state';
 import { ProviderConnect } from './ProviderSetup';
+import { ChoiceSelect } from './ChoiceSelect';
 import { ConnectFree } from './ConnectFree';
 import { KeyEnds } from './KeyEnds';
 import { SettingsGroup } from './SettingsControls';
@@ -15,10 +16,18 @@ import { Button } from './ui';
 const thousands = (n: number) => n.toLocaleString('en-US');
 const HOW: Record<LocalSource, { room: string; empty: string }> = {
   ollama: { room: 'Models that read too little cannot work with files and commands. “Set up for agents” makes a copy that reads more. It takes no extra space on your drive.', empty: 'Ollama is running but has no models yet. Download one below.' },
-  lmstudio: { room: 'In LM Studio, load the model with a context length of 64k, or as far as your graphics card allows.', empty: 'LM Studio is running but has no models yet. Download one that can use tools in LM Studio.' },
+  lmstudio: { room: 'It was loaded by hand with too little room for an agent. Eject it in LM Studio, and Milo loads it with enough when you use it.', empty: 'LM Studio is running but has no models yet. Download one that can use tools in LM Studio.' },
 };
 
 type Change = (operation: 'free.download' | 'free.room' | 'free.cancel', model?: string) => void;
+type Tell = <O extends 'free.rest' | 'free.card' | 'free.serve'>(operation: O, input: FreeOperations[O]['input']) => void;
+const REST: Record<CardRest, string> = { now: 'Right after use', five: '5 minutes after use', keep: 'When Milo closes' };
+/** Why a program on this computer does not answer, and what helps. */
+const away = (s: LocalState) =>
+  s.why === 'locked' ? 'It asks for a token, which Milo does not have. In LM Studio’s server settings, switch “Require Authentication” off, then check again.'
+    : s.why !== 'off' ? 'Not found. Install and start it, then check again.'
+      : s.id === 'lmstudio' ? 'Installed, but its server is off. Milo can turn it on, now and whenever you need it.'
+        : 'Installed, but not running. Start it, then check again.';
 
 /** Which models suit this computer. Nothing is downloaded before the click, and the button says how much it is. */
 function Picks({ view, busy, change }: { view: FreeView; busy: boolean; change: Change }) {
@@ -65,7 +74,28 @@ function Picks({ view, busy, change }: { view: FreeView; busy: boolean; change: 
   );
 }
 
-function Local({ source, busy, change }: { source: LocalState; busy: boolean; change: Change }) {
+/** When models leave the graphics card again, and a way to have it free at once. */
+function Card({ view, busy, tell }: { view: FreeView; busy: boolean; tell: Tell }) {
+  const { rest, loaded } = view.card;
+  if (!loaded.length && !view.local.some((s) => s.running && s.models.length)) return null;
+  return (
+    <div className="free-source">
+      <div className="free-source-head">
+        <div>
+          <h3>Your graphics card</h3>
+          <p>Milo loads a model when you use it and takes it out again. What you loaded yourself stays as it is.</p>
+        </div>
+        <ChoiceSelect label="Take models out" below value={rest} options={CARD_REST.map((id) => ({ id, label: REST[id] }))} change={(id) => tell('free.rest', { rest: id as CardRest })} />
+      </div>
+      <div className="free-source-head">
+        <p role="status">{loaded.length ? loaded.map((m) => `${m.name} is loaded${m.busy ? ' and working' : ''}.`).join(' ') : 'Milo has nothing loaded now.'}</p>
+        {loaded.length > 0 && <Button disabled={busy || loaded.every((m) => m.busy)} title={loaded.every((m) => m.busy) ? 'It is working. Stop the agent first.' : undefined} onClick={() => tell('free.card', {})}>Free it now</Button>}
+      </div>
+    </div>
+  );
+}
+
+function Local({ source, busy, serves, change, tell }: { source: LocalState; busy: boolean; /** Milo turns its server on by itself. */ serves: boolean; change: Change; tell: Tell }) {
   const about = LOCAL_SOURCES[source.id];
   const copied = new Set(source.models.map((m) => roomOf(m.id)));
   const small = source.models.some((m) => m.room || (m.context !== null && m.context < LEAST_CONTEXT && m.tools !== false && !copied.has(m.id)));
@@ -74,22 +104,29 @@ function Local({ source, busy, change }: { source: LocalState; busy: boolean; ch
       <div className="free-source-head">
         <div>
           <h3>{about.name}</h3>
-          <p>{source.running ? (source.models.length ? `Running, ${source.models.length} model${source.models.length === 1 ? '' : 's'}` : HOW[source.id].empty) : 'Not found. Install and start it, then check again.'}</p>
+          <p>{source.running ? (source.models.length ? `Running, ${source.models.length} model${source.models.length === 1 ? '' : 's'}` : HOW[source.id].empty) : away(source)}</p>
         </div>
-        {!source.running && <Button onClick={() => void request('free.page', { source: source.id }).catch(() => {})}><ExternalLink size={14} aria-hidden="true" /> Get {about.name}</Button>}
+        {!source.running && source.why === 'off' && source.id === 'lmstudio' && <Button disabled={busy} aria-busy={busy} onClick={() => tell('free.serve', { on: true })}>Turn it on</Button>}
+        {!source.running && !source.why && <Button onClick={() => void request('free.page', { source: source.id }).catch(() => {})}><ExternalLink size={14} aria-hidden="true" /> Get {about.name}</Button>}
       </div>
       {source.models.length > 0 && (
         <ul className="free-models">
           {source.models.map((m) => (
             <li key={m.id}>
               <span>{m.name}</span>
-              <small>{m.tools === false ? 'Cannot use tools, so agents skip it' : copied.has(m.id) ? 'Agents use its copy, which reads more' : m.context === null ? 'Not loaded now' : m.context < LEAST_CONTEXT ? `Reads only ${thousands(m.context)} tokens at once: too little for an agent` : `Reads ${thousands(m.context)} tokens at once`}</small>
+              <small>{m.tools === false ? 'Cannot use tools, so agents skip it' : copied.has(m.id) ? 'Agents use its copy, which reads more' : m.context === null ? 'Milo loads it when you use it' : m.context < LEAST_CONTEXT ? `Reads only ${thousands(m.context)} tokens at once: too little for an agent` : `Reads ${thousands(m.context)} tokens at once`}</small>
               {m.room && <Button disabled={busy} aria-label={`Set up ${m.name} for agents`} onClick={() => change('free.room', m.id)}>Set up for agents</Button>}
             </li>
           ))}
         </ul>
       )}
       {small && <p className="free-hint">{HOW[source.id].room}</p>}
+      {source.id === 'lmstudio' && source.running && (
+        <label className="free-plan">
+          <span>Turn LM Studio’s server on by itself</span>
+          <span className="control-value"><input type="checkbox" role="switch" checked={serves} onChange={(e) => tell('free.serve', { on: e.target.checked })} /></span>
+        </label>
+      )}
     </div>
   );
 }
@@ -103,17 +140,19 @@ export function FreeModels() {
   const [view, setView] = useState<FreeView | null>(null);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
+  /** The same for the part about this computer, which stands further up. */
+  const [trouble, setTrouble] = useState('');
   const [notice, setNotice] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(connectAll.wanted);
   useEffect(() => void (connectAll.wanted = false), []);
   const check = useCallback(async () => {
     setChecking(true);
-    setError('');
+    setTrouble('');
     try {
       setView(await request('free.view', {}));
     } catch (e) {
-      setError((e as Error).message);
+      setTrouble((e as Error).message);
     } finally {
       setChecking(false);
     }
@@ -122,19 +161,28 @@ export function FreeModels() {
   const [changing, setChanging] = useState(false);
   const [looking, setLooking] = useState(false);
   const change: Change = (operation, model) => {
-    setError('');
+    setTrouble('');
     setChanging(true);
     void (operation === 'free.cancel' ? request(operation, {}) : request(operation, { model: model! }))
       .then(setView)
-      .catch((e: Error) => setError(e.message))
+      .catch((e: Error) => setTrouble(e.message))
       .finally(() => setChanging(false));
   };
-  const loading = view?.download?.state === 'loading';
+  const tell: Tell = (operation, input) => {
+    setTrouble('');
+    setChanging(true);
+    void request(operation, input)
+      .then(setView)
+      .catch((e: Error) => setTrouble(e.message))
+      .finally(() => setChanging(false));
+  };
+  // What is on its way, or loaded, changes without a click here.
+  const every = view?.download?.state === 'loading' ? 1000 : view?.card.loaded.length ? 3000 : 0;
   useEffect(() => {
-    if (!loading) return;
-    const timer = setInterval(() => void request('free.view', {}).then(setView).catch(() => {}), 1000);
+    if (!every) return;
+    const timer = setInterval(() => void request('free.view', {}).then(setView).catch(() => {}), every);
     return () => clearInterval(timer);
-  }, [loading]);
+  }, [every]);
   const ready = Boolean(workspace && state?.phase === 'ready');
   const connectOpenCode = () =>
     void run(async () => {
@@ -170,7 +218,8 @@ export function FreeModels() {
           <Button variant="ghost" aria-busy={checking} disabled={checking} onClick={() => void check()}><RefreshCw size={14} aria-hidden="true" /> Check again</Button>
         </div>
         <p className="muted">Private and without limits. How good and how fast they are depends on your graphics card.</p>
-        {view ? <>{view.local.map((s) => <Local key={s.id} source={s} busy={changing} change={change} />)}<Picks view={view} busy={changing} change={change} /></> : !error && <p className="muted">Checking…</p>}
+        {view ? <>{view.local.map((s) => <Local key={s.id} source={s} busy={changing} serves={view.card.serves} change={change} tell={tell} />)}<Card view={view} busy={changing} tell={tell} /><Picks view={view} busy={changing} change={change} /></> : !trouble && <p className="muted">Checking…</p>}
+        {trouble && <p role="alert" className="inline-error">{trouble}</p>}
       </div>
       <div className="free-part">
         <div className="free-part-head">

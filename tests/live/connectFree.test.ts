@@ -5,6 +5,7 @@
  *   MILO_OPENCODE_BIN=… node --import tsx --test tests/live/connectFree.test.ts
  */
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

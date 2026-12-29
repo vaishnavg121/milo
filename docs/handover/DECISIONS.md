@@ -29,6 +29,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 
 ## What Milo is and stays
 
+- Open source, for Windows, with the Android app beside it. No iPhone and no Linux version. Made for students and enthusiasts. It may become a product later, but
+  that is not the aim now. The license is decided later (2026-12-29).
 - An installed Windows desktop app. It stays on Electron and TypeScript. A move to Rust was considered and not done:
   most of the memory is the browser engine, which would stay.
 - Native ability first: use the agents' own official programs and sign-ins, unmodified, and show what they can really do.
@@ -59,7 +61,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   same dinosaur logo as the phone app's, not a newly drawn one, and takes the colours of the chosen theme. Built in a.36.
 - The gliding highlight stretches: "as one end reaches a different menu the other stays till it reaches then follows", everywhere (2026-12-29). Built in a.45.
 - Theme presets are two lists, single, double or triple in one and the themes in the other, and a custom option (2026-12-29). Built in a.45.
-- Before a key runs out there is a notice, so that the user can change it (2026-12-29). Built in a.46.
+- Before a key runs out there is a notice, so that the user can change it (2026-12-29). Built in a.47.
+- Models on this computer are loaded and ejected by Milo, so that the graphics card is free for other things and the user need not think about it (2026-12-29). What the user loaded by hand is never ejected. Built in a.47.
 - Every type of file can be added, whatever its ending: "every type of file possible should be addable" (2026-12-29). Built in a.38, before Version 2 of the skill section.
 - Then the skill section, in four versions, each tested and published before the next: real downloads, choose and check, every model, skills page (2026-12-28). While a project
   is planned, Milo looks for the skills that fit it and are rated best, checks that they are safe, drops a risky one for another, and every agent works with them, whoever they were
@@ -126,9 +129,13 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - Sharing between projects is **on by default** (the owner's wish, kept after a reviewer suggested off). "Off" and "clear" must
   really work.
 - Lines about the user, and lasting rules, need the user's yes.
+- The memory works in the background and never shows in the conversation (2026-12-29).
+- **Obsidian, planned, not built** (2026-12-29): Milo reads only the folders of a vault that the user picks, and writes only in a folder of its own there. Notes from a vault
+  never go to services that may learn from them, also not through Milo's memory or the notebook.
 
 ## Phone
 
+- Home shows only the mascot and the widgets. The sidebar stays as it is: its dots say enough about what runs. The same widgets are wanted on Android's home screen (2026-12-29).
 - The phone should keep new chats clear, show distinct project names and put Milo projects in one place. The proposed four sections are in a.28 for the owner to try. The user wants a staged model choice, home widgets, full project controls within the phone limits, and guided reconnection.
 
 - The phone works only through the computer. Same look as the desktop app. It must also connect on different networks.
@@ -154,10 +161,12 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Look | One-tone presets beside the two- and three-tone ones. Lists are cut off at their ends instead of fading. The shading inside buttons went with the gradients; their edges and the shadow below stay. The icon's ground is always dark, as on the phone. The shortcuts to Milo change their icon with the theme, because Windows shows the shortcut's icon in the Start menu and for a pinned Milo |
 | Skills | at least 100 installs or 50 stars, grade B or better, no scanner on skills.sh that sees a high risk, 2 per step, 3 per conversation, online scripts off. The best three for each kind of work, eight in all, up to three replacements for each. Free and local models get guides over 8,000 characters cut to about 5,000. A GitHub project newer than 90 days counts as too young, unless its maker is on the list in `skillCheck.ts`. A skill that no scanner and no grade speaks for is dropped, unless its maker is known. Without a model that passed the reader's test, only skills of known makers are used. In Chat one skill of the user's own can be added as reading, with no search |
 | Files | Milo never starts or unpacks an added file. A file that usually holds passwords or keys needs a click before an agent may read it, instead of being refused. 100 MiB for each file stays the limit |
+| Memory and services | A free service that may learn gets no notes at all; with the project opened to such services, only that project's own. A conversation that holds notes of more than its project refuses such a model instead of cutting its history. A greeting takes no background along (a.45) |
+| Chat window | The live line stands beside the dino (the owner's idea, a.46). A model is stopped after the same step with the same result four times in a row, commands after eight, never in Milo mode |
 | Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user; pinned lines at most 8,000 characters for a project and 4,000 in the main notebook; deleting a conversation keeps its memory lines unless the box is ticked |
 | GitHub | uses Git's own sign-in or a token; new repositories private; files that look private stop a push |
 | Home widgets | none until added; they stand on the first screen of a conversation |
-| Voice | on the PC, English, one download of 661 MB. Since a.46 also at Cloudflare or Groq, only after the user's choice |
+| Voice | on the PC, English, one download of 661 MB. Since a.47 also at Cloudflare or Groq, only after the user's choice |
 | Free services | added Z.ai and Kilo; left out Mistral, Cerebras, Hugging Face, Together, DeepSeek, SambaNova, Cohere, AMD and OVHcloud, because no lasting or clear free use was found |
 | Background | closing the window keeps Milo running; notifications on; up to 10 waiting messages |
 | Conversation list | starts on "All" each time; pinned chats follow the filter |
@@ -166,3 +175,4 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Phone | It opens normally without the computer (the owner's wish). For that it keeps up to 60 entries it has shown, such as conversations, in the app's own storage, until the phone is disconnected or removed |
 | Phone | Pair first, then set up a relay and check on mobile data. The owner deploys the relay. Reconnect keeps the pairing. A phone can ask the computer to confirm a relay session. Network settings stay with the owner. |
 | Phone | Home, Chat, Milo and Files. The phone opens on Chat. Home holds running projects and requests for attention. Milo starts projects and reopens them (a.28). The bar is hidden inside a conversation. A conversation can be deleted from the phone; the approval level, sign-ins, npm installs and new folders stay on the computer |
+| Phone | Widgets on Android's home screen show no titles, words or account names, because anybody who sees the phone can read them. Android refreshes them about every 30 minutes while Milo is closed, to spare the battery |

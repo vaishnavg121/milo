@@ -303,6 +303,11 @@ export async function seamlessJourney(
     await pop.getByRole('button',{name:/^(Get more|Connect) free models$/}).click();
     await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
     await expect(pop).toHaveCount(0);
+    // It opens with the window for all keys, which is closed first.
+    const all = page.getByRole('dialog', { name: 'Connect all free services' });
+    await expect(all).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(all).toHaveCount(0);
     await page.getByRole('button',{name:'Back to conversation',exact:true}).click();
     await expect(pop).toBeVisible();
     await page.keyboard.press('Escape');

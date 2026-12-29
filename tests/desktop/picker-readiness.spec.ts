@@ -101,6 +101,11 @@ test('picker → Settings → back: the conversation, its draft and the picker c
     await toProviders(picker);
     await picker.getByRole('button', { name: /^(Get more|Connect) free models$/ }).click();
     await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    // It opens with the window for all keys, which is closed first.
+    const all = page.getByRole('dialog', { name: 'Connect all free services' });
+    await expect(all).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(all).toHaveCount(0);
     const back = page.getByRole('button', { name: 'Back to conversation', exact: true });
     await expect(back).toBeVisible();
     await back.click();

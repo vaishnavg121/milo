@@ -27,8 +27,13 @@ import { redactArgs, redactPluginText, type PluginService } from './pluginServic
 import { noPermission, refusesWeb, sitesIn } from '../shared/miloPlugins';
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
 import { limitIssue, limitOf, serviceName } from './freeRests';
-import { FREE_ON, FREE_PLANS, freeKind, serviceOn, type FreeOn } from '../shared/freeSources';
+import { FREE_ON, FREE_PLANS, ONLINE_SOURCES, freeKind, serviceOn, type FreeOn } from '../shared/freeSources';
+import { privacyOf } from '../shared/workModels';
+import { modelTitle } from '../shared/modelNames';
+import { circling } from '../shared/oneReply';
+import { plainly } from '../shared/doing';
 import type { ConnectionIssue } from '../shared/connections';
+import type { LocalCard } from './localCard';
 import { localModels } from './localModels';
 import { LEAST_CONTEXT, type LocalState } from '../shared/freeSources';
 import { launchNativeAuth } from './nativeAuth';
@@ -207,6 +212,13 @@ export function normalizeMessages(
       };
     });
 }
+/** OpenCode sends the whole conversation each time, so notes that went to another model would go along to the next. */
+export function holdsNotes(repo: Pick<Repository, 'setting'>, chatId: string) {
+  const sent = repo.setting<{ user?: string; given?: string[] } | string | null>(`chat.memorySent/${chatId}/opencode`, null);
+  return repo.setting(`chat.notesIn/${chatId}`, false) || (typeof sent === 'string' ? sent !== '' : Boolean(sent?.user || sent?.given?.length));
+}
+/** Milo's files with notes from all projects and conversations. */
+const NOTE_FILES = /[\\/](?:memory|notebook)\.md$/;
 /** An ended turn is told after this long, when it has not turned out to go on. */
 const TURN_ENDED_MS = 700;
 /** So often a service may refuse because of its limit per minute before the turn ends. */
@@ -247,6 +259,8 @@ export class AgentService {
   private workspaceId: string | null = null;
   private busy = false;
   private promptPreparation: AbortController | null = null;
+  /** A model of this computer is on its way into memory. OpenCode has nothing of the message yet. */
+  private loading: AbortController | null = null;
   private reconnecting = false;
   private reconnectAttempts = 0;
   private wanted = false;
@@ -266,7 +280,7 @@ export class AgentService {
     /** Plugins (MCP servers) this conversation hands to OpenCode. */
     private plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null,
     /** What OpenCode needs to hear again: instructions after its session was summarised, new project notes. */
-    private remind?: (chatId: string, workspaceId: string | undefined, queued: string | null, /** The user's message. */ asked: string) => ReturnType<HandoffService['remind']>,
+    private remind?: (chatId: string, workspaceId: string | undefined, queued: string | null, /** The user's message. */ asked: string, /** The service may learn from what it gets. */ learns?: boolean) => ReturnType<HandoffService['remind']>,
     /** Auto Mode's own OpenCode: nobody is there to approve, and the user's recent models stay as they are. */
     private background?: { unattended: (chatId: string) => Unattended | null },
     /** An answer ended: what it reports for the project's memory, and the files it changed. */
@@ -649,6 +663,13 @@ export class AgentService {
     if (!agent) throw new Error('The selected OpenCode agent is unavailable.');
     return agent;
   }
+  /** A free service that may learn from what it gets, or does not say. */
+  private learns(m: { providerId: string; modelId: string }) {
+    const model = this.modelCatalogue.get(m.providerId, m.modelId);
+    return !model?.local && privacyOf(`${m.providerId}/${m.modelId}`) === 'shared' && (Boolean(model?.free) || ONLINE_SOURCES.some((s) => s.id === m.providerId));
+  }
+  /** The agent went round in circles, and Milo stopped it. */
+  private round: { sessionId: string; text: string } | null = null;
   private rulesFor(sessionId: string, rules: PermissionRuleset): PermissionRuleset {
     const mode = this.repo.setting<string>(`agent.uiMode/${sessionId}`, 'work') === 'chat' ? 'chat' : 'work';
     const chatId = this.store.get(sessionId).chatId;
@@ -663,7 +684,7 @@ export class AgentService {
       ...pluginRules(this.offered.get(sessionId) || [], mode),
       // Its own list of steps. In Milo mode the project has a plan already, and Chat only answers.
       ...(mode === 'work' && (!auto || auto.plan) ? [{ action: PLAN_TOOL, resource: '*', effect: 'allow' as const }] : []),
-      ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).slice(-60)),
+      ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).filter((f) => !this.learns(this.store.get(sessionId)) || !NOTE_FILES.test(f)).slice(-60)),
     ];
   }
   /** The plugin servers each session may use, as prepared for its latest message. */
@@ -962,7 +983,14 @@ export class AgentService {
     const able = this.modelCatalogue.get(session.providerId, session.modelId)?.capabilities;
     const attached = (attachmentIds.length && (await this.attachments?.promptFiles(session.chatId, attachmentIds, able?.input || [], able?.tools !== false))) || { files: [], refs: [], allowed: [] };
     preparation.signal.throwIfAborted();
-    const reminder = (await this.remind?.(session.chatId, session.workspaceId, HandoffService.consume(this.repo, session.chatId, 'opencode'), text).catch(() => null)) || null;
+    const learns = this.learns(session);
+    // In Milo mode and for helpers the project decides, and they get no more than its own notes there.
+    if (learns && !this.background && holdsNotes(this.repo, session.chatId))
+      throw Error(`${modelTitle(session.modelId)} may learn from what it gets, and this conversation already holds Milo’s notes about your projects. Start a new conversation for it, or choose a model marked “Private”. Nothing was sent.`);
+    const reminder = (await this.remind?.(session.chatId, session.workspaceId, HandoffService.consume(this.repo, session.chatId, 'opencode'), text, learns).catch((e) => {
+      if (learns) throw e; // Whether the notes are out of its reach is not known.
+      return null;
+    })) || null;
     preparation.signal.throwIfAborted();
     // Before the rules are sent: they let the agent open Milo's copies.
     HandoffService.readable(this.repo, session.chatId, [...attached.allowed, ...(reminder?.files || [])]);
@@ -986,9 +1014,35 @@ export class AgentService {
     this.error = '';
     this.bump();
     this.roomNotice = '';
+    this.round = null;
     this.limited = null;
     this.refusedNow = 0;
-    if (this.modelCatalogue.get(session.providerId, session.modelId)?.local) void this.checkRoom(this.selected!);
+    const local = this.modelCatalogue.get(session.providerId, session.modelId);
+    if (local?.local && this.card) {
+      const now = this.selected!;
+      const wait = `Loading ${local.name} on this computer…`;
+      now.error = [this.providerNotice, wait].filter(Boolean).join(' ');
+      this.bump();
+      const loading = (this.loading = new AbortController());
+      try {
+        const held = this.card.hold(session.providerId, session.modelId, () => !loading.signal.aborted && this.running && this.selected === now);
+        const stopped = new Promise<never>((_, no) => loading.signal.addEventListener('abort', () => no(Error('Stopped.')), { once: true }));
+        await Promise.race([held, stopped]);
+      } catch (error) {
+        if (this.loading === loading) this.loading = null;
+        if (loading.signal.aborted) return false;
+        now.state = 'error';
+        now.error = `${(error as Error).message} Nothing was sent.`;
+        this.store.save(now, this.messages);
+        this.bump();
+        return false;
+      }
+      this.loading = null;
+      if (this.selected !== now || (now.state as string) !== 'running') return false;
+      now.error = this.providerNotice;
+      this.bump();
+    }
+    if (local?.local) void this.checkRoom(this.selected!);
     // An approved handoff rides along with this message.
     const handoff = HandoffService.consume(this.repo, session.chatId, 'opencode');
     const context = [handoff, reminder?.text].filter(Boolean).join('\n\n');
@@ -1001,6 +1055,7 @@ export class AgentService {
       if (submitted?.id) this.repo.saveSetting(`chat.draft/${session.chatId}`, '');
       if (submitted?.id) {
         reminder?.delivered();
+        if (reminder?.text && !learns) this.repo.saveSetting(`chat.notesIn/${session.chatId}`, true);
         if (handoff) HandoffService.delivered(this.repo, session.chatId, 'opencode');
         this.repo.saveSetting(`chat.syncedAt/${session.chatId}/opencode`, new Date().toISOString());
       }
@@ -1018,6 +1073,12 @@ export class AgentService {
       this.bump();
       return false;
     }
+  }
+  /** Loads local models when they are needed, and takes them out again. */
+  card: LocalCard | null = null;
+  /** The same for a model that is only asked something. */
+  private held(m: { providerId: string; id: string }) {
+    return this.card && this.modelCatalogue.get(m.providerId, m.id)?.local ? this.card.hold(m.providerId, m.id) : Promise.resolve(() => {});
   }
   /** Asked for what local models really read at once. */
   localModels: () => Promise<LocalState[]> = localModels;
@@ -1051,6 +1112,13 @@ export class AgentService {
     if (this.selected?.id !== id) throw new Error('Select the running session before stopping it.');
     if (this.promptPreparation) {
       this.promptPreparation.abort(new Error('OpenCode stopped while preparing the prompt. Nothing was submitted.'));
+      return true;
+    }
+    if (this.loading) {
+      this.loading.abort();
+      this.selected.state = 'idle';
+      this.selected.error = 'Stopped before anything was sent.';
+      this.bump();
       return true;
     }
     if (this.selected.state === 'stopping') return false; // Already stopping: no second interrupt.
@@ -1414,7 +1482,7 @@ export class AgentService {
     }
     const client = this.client,
       selected = this.selected;
-    if (!client || !selected) return;
+    if (!client || !selected || this.loading) return;
     if (
       !this.catalogue.models.some(
         (model) => model.providerId === selected.providerId && model.id === selected.modelId,
@@ -1476,6 +1544,8 @@ export class AgentService {
               blocked: await this.blocked(selected, p),
             })),
         );
+        // Read before a model began to load: OpenCode knows nothing of that message.
+        if (this.loading) return;
         selected.state = this.permissions.length
           ? 'permission'
           : active[selected.remoteId]
@@ -1490,6 +1560,11 @@ export class AgentService {
         // OpenCode has seen the conversation up to the end of its own turn, not only to its start.
         if (wasWorking && ['idle', 'interrupted', 'error'].includes(selected.state) && this.repo.setting<string | null>(`chat.syncedAt/${selected.chatId}/opencode`, null))
           this.repo.saveSetting(`chat.syncedAt/${selected.chatId}/opencode`, new Date().toISOString());
+        const round = !this.background && selected.state === 'running' ? circling(this.messages) : null;
+        if (round) {
+          this.round = { sessionId: selected.id, text: `${modelTitle(selected.modelId)} did the same step ${round.times} times in a row and got nowhere (${plainly(`${round.name.toLowerCase()}: ${round.target}`).words}), so Milo stopped it. Ask again in other words, or choose another model.` };
+          void this.stop(selected.workspaceId, selected.id).catch(() => {});
+        }
         // A message cannot still be "receiving" once OpenCode reports the run inactive.
         if (!active[selected.remoteId])
           for (const m of this.messages)
@@ -1502,6 +1577,7 @@ export class AgentService {
           failure?.type === 'assistant' && failure.error
             ? safeDetail(failure.error.message)
             : this.providerNotice;
+        if (!this.running && this.round?.sessionId === selected.id) selected.error = this.round.text;
         if (
           info.outcome === 'failed' &&
           !active[selected.remoteId] &&
@@ -2051,7 +2127,9 @@ export class AgentService {
         variantId: input.variantId,
       });
       let stream: AbortController | null = null;
+      let release = () => {};
       try {
+        release = await this.held({ providerId: input.providerId, id: input.modelId });
         const remote = await client.session.create(
           {
             location: { directory },
@@ -2228,6 +2306,7 @@ export class AgentService {
             this.bump();
           } else await client.session.remove({ sessionID: remoteId }).catch(() => {});
         }
+        release();
         this.testing = false;
         this.testAbort = null;
       }
@@ -2251,6 +2330,8 @@ export class AgentService {
     this.asking++;
     await Promise.all(
       models.map(async (m) => {
+        const release = await this.held(m).catch(() => null);
+        if (!release) return;
         const started = Date.now(),
           signal = AbortSignal.timeout(limitMs);
         let sessionID = '';
@@ -2275,6 +2356,7 @@ export class AgentService {
             await client.session.remove({ sessionID }).catch(() => {});
             this.refusals.delete(sessionID);
           }
+          release();
         }
       }),
     ).finally(() => this.asking--);
@@ -2293,6 +2375,15 @@ export class AgentService {
     const allow = ['read', 'glob', 'grep', 'edit'].map((action) => ({ action, resource: '*', effect: 'allow' as const }));
     const outside = ['read', 'edit'].flatMap((action) => ['../*', '*/../*', '/*', '?:/*', '.git/*', '*.env', '*.env.*', 'opencode.json*', '.opencode/*'].map((resource) => ({ action, resource, effect: 'deny' as const })));
     const one = async (job: (typeof jobs)[number]) => {
+      let release = () => {};
+      try {
+        // Loading it does not count: the task measures the model.
+        release = await this.held(job);
+      } catch (e) {
+        const result: Tried = { text: '', seconds: 0, error: safeDetail((e as Error).message, 300) };
+        results.set(`${job.providerId}/${job.id}`, result);
+        return void (!stop?.aborted && each?.(`${job.providerId}/${job.id}`, result));
+      }
       const started = Date.now();
       const signal = AbortSignal.any([AbortSignal.timeout(limitMs), ...(stop ? [stop] : [])]);
       const end = (said: string, error: string, limited = false) => {
@@ -2359,6 +2450,7 @@ export class AgentService {
       } catch (e) {
         end('', signal.aborted ? 'It did not finish in time.' : (e as Error).message);
       } finally {
+        release();
         if (sessionID) {
           await client.session.interrupt({ sessionID, resume: false }).catch(() => {});
           await client.session.remove({ sessionID }).catch(() => {});

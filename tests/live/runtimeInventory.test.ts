@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import '../support/localPrograms';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

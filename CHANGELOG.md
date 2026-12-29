@@ -1,18 +1,34 @@
 # Changelog
 
-## 0.11.0-stage-a.47
+## 0.11.0-stage-a.48
 
 - **Videos without a download.** With your own free Agnes key, agents can have short videos made online when the video model is not on your computer. Agnes may train on what you send, so private projects and Work never use it. Milo reads Agnes’ price page first and stops when videos there no longer cost nothing.
 
-## 0.11.0-stage-a.46
+## 0.11.0-stage-a.47
 
 - **Milo reminds you before a key runs out**, 7 days and 1 day before, and when it is over, with a button for the new one. It reads the day from the key or asks the service where that is possible. Otherwise you say it once. For a Kilo or NVIDIA key that you connected earlier, Milo asks you when it ends.
 - **Milo tells you when a free service changes its terms or privacy rules.** It looks once a day, and the notice opens the page.
 - **Voice typing without a download.** Settings, General, Voice typing can now use Cloudflare or Groq, with your own free key. They understand about 100 languages, among them Hindi and Telugu. It is off until you choose it, because the sound of your voice goes to that service while you speak.
 - **A voice for your projects without a download.** When the speech model is not on your computer, agents can use a voice at Cloudflare, out of the same free day as your pictures.
 - **One key does more.** A Cloudflare, NVIDIA or Groq key that you give to “Connect all” is also used for pictures or offered for voice typing.
+- **Models on your computer load when you use them.** Milo tells LM Studio or Ollama to load a model with enough room for an agent, and takes it out of your graphics card again afterwards: right after use, after 5 minutes, or when Milo closes. “Free it now” does it at once. What you loaded yourself stays as it is.
+- **LM Studio's server can be turned on from Milo**, in Settings, Free models, and Milo says whether LM Studio is missing, switched off or asks for a token.
 - **A skill cannot open doors.** When an agent wants a website or a command that only a skill asks for, and nothing in your task does, Milo does not allow it by itself.
 - **Fixed:** when voice typing broke off, words that were heard last could be lost.
+
+## 0.11.0-stage-a.46
+
+- **You always see that something is happening.** While an answer is on its way, Milo's dino says what the agent does right now, such as “Reads index.html”, and for how long.
+- **One question, one answer.** Models in OpenCode answered in many small pieces, one for each file they read. Now it is one answer: what was said, and one row with all steps.
+- **An empty answer is said plainly**, with what you can do, instead of showing nothing.
+- **Milo stops a model that goes round in circles** and says which step it repeated.
+- Models that cannot hold a conversation, such as those that only call tools or only rate texts, are no longer offered.
+- **Notes from your other projects come along only when you name one** or ask about your projects. Before, a few words in common were enough.
+- **Fixed:** a project whose steps were all done was noted as “not finished yet: 14 of 14 steps done”. Milo now notes it right, and corrects what it noted before.
+- Models with a small window, such as local ones, get shorter notes, so that there is room for your conversation.
+- **Settings, Data & Privacy shows how much room Milo takes** on your disk, and what for.
+- **On the phone,** Home shows only Milo and your widgets. Your conversations are in the side menu, where a green dot marks the ones at work.
+- **Milo's widgets on Android's own home screen:** Milo with New chat, Agents at work, Plan usage, Projects and GitHub, in the colours of your theme. A tap opens the place in Milo. Add them in the phone app under Home, Arrange widgets, or by holding an empty place on the home screen. They show no titles or words of your conversations. While Milo is closed, Android refreshes them about every half hour; a tap on the time does it at once.
 
 ## 0.11.0-stage-a.45
 
@@ -25,6 +41,11 @@
 - **Connect all says what to press and copy** for each service. Its button for Cloudflare opens the page that shows the token and the account number together.
 - **Fixed:** Milo did not know Kilo’s new kind of key, a personal access token, and could refuse a good one.
 - **Theme presets are two short lists** instead of a page of tiles: how many tones, and which theme. Your own colours are one button beside them.
+- **Fixed:** in chats with free models and others in OpenCode, your own message showed the background notes that Milo sends along. You now see only what you typed, also in older conversations, on the phone, in search and in titles.
+- **Fixed, privacy:** Milo's notes about you and your projects went to every model in OpenCode, also at services that may learn from what they get. Now such a service gets none of them and cannot open Milo's files with notes. Only a project that you opened to these services shares its own notes, and never those of your other projects. A conversation that already holds notes does not go on with such a model: Milo says so and sends nothing.
+- **Fixed:** the menu of a conversation in the sidebar could end up half hidden when the conversation moved to the top of the list just then.
+- A greeting such as “hello” no longer takes background along. It comes with your first real message.
+- Free models answer under their own name, such as “GLM 4.5 Flash”, and “Response details” stands only under answers.
 
 ## 0.11.0-stage-a.44
 

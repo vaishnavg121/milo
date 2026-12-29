@@ -40,6 +40,43 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- Milo's widgets on the home screen, and what keeps them fresh. -->
+        <receiver android:name=".HomeWidget$Milo" android:exported="false" android:label="@string/widget_milo">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_milo" />
+        </receiver>
+
+        <receiver android:name=".HomeWidget$Agents" android:exported="false" android:label="@string/widget_agents">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_agents" />
+        </receiver>
+
+        <receiver android:name=".HomeWidget$Usage" android:exported="false" android:label="@string/widget_usage">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_usage" />
+        </receiver>
+
+        <receiver android:name=".HomeWidget$Projects" android:exported="false" android:label="@string/widget_projects">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_projects" />
+        </receiver>
+
+        <receiver android:name=".HomeWidget$GitHub" android:exported="false" android:label="@string/widget_github">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_github" />
+        </receiver>
+
+        <service android:name=".WidgetJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 
     <!-- Permissions -->

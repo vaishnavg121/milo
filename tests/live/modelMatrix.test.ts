@@ -3,6 +3,7 @@
 // documented aliases and Cursor's session options. "Live-verified" is taken only from evidence
 // files of earlier real runs, per exact model id.
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';

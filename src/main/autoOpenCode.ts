@@ -14,12 +14,13 @@ import type { CliRuntimeService, TurnResult, Unattended } from './cliRuntimeServ
 import type { ConversationProjects } from './conversationProjects';
 import type { ExecutionLeases } from './executionLeases';
 import type { PluginService } from './pluginService';
+import type { LocalCard } from './localCard';
 import { localModels } from './localModels';
 import { OpenCodeConnection } from './opencodeConnection';
 import { ProjectIntelService } from './projectIntelService';
 import { WorkspaceService } from './workspace';
 import { FreeRests, limitIssue, limitOf } from './freeRests';
-import { isListed, privacyOf } from '../shared/workModels';
+import { isListed, privacyOf, talks } from '../shared/workModels';
 
 /** A turn in which nothing happens for this long is over: OpenCode repeats a refused request for ever. */
 const QUIET_MS = 6 * 60_000;
@@ -73,8 +74,6 @@ const REFUSALS = 3;
 const AT_ONCE = 8;
 /** The tiny task takes a quick model half a minute. */
 const TRYOUT_MS = 4 * 60_000;
-/** Models that look at pictures or judge texts, and do no work. */
-const NO_AGENT = /\b(safety|guard|embed(ding)?|rerank|reward|ocr|tts|asr|translate)\b/i;
 
 type Tried = { model: string; name: string; folder: string; text: string; seconds: number; error: string; /** Its service was at its limit: that says nothing about the model. */ limited?: boolean };
 /** Whether a project may use this model (“service/model”) now. */
@@ -127,7 +126,7 @@ export function freeModels(models: AgentModel[], plans: string[] = [], allow: Al
   const there = (m: AgentModel) => ['CONFIGURED', 'VERIFIED'].includes(m.readiness) || (m.readiness === 'UNAVAILABLE' && m.verification?.kind === 'quota');
   const rank = (m: AgentModel) => (isListed(id(m)) ? 10 : 0) + (m.favorite ? 4 : 0) + (m.recentAt ? 2 : 0) + (m.readiness === 'VERIFIED' ? 2 : 0) + Math.min(1, (m.contextLimit || 0) / 1_000_000);
   return models
-    .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && free(m) && there(m) && m.capabilities.tools === true && !NO_AGENT.test(`${m.id} ${m.name}`.replace(/[-_/]/g, ' ')) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
+    .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && free(m) && there(m) && m.capabilities.tools === true && talks(m) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
     .filter((m) => allow(id(m), Boolean(m.local)))
     .sort((a, b) => rank(b) - rank(a))
     .filter(room)
@@ -168,6 +167,8 @@ export class AutoOpenCode {
       connection?: () => OpenCodeConnection;
       leases?: ExecutionLeases;
       local?: () => Promise<LocalState[]>;
+      /** Loads models of this computer when they are needed, and takes them out again. */
+      card?: () => LocalCard | null;
       /** Tests do not wait for minutes. */
       waits?: { quiet: number; silent: number; lead: number; think: number };
     },
@@ -233,6 +234,7 @@ export class AutoOpenCode {
     const state = { recent: [{ id, path: project.path, name: project.name, openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
     const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
     const slot: Slot = { folder: project.path, workspaceId: id, running: null, used: 0, agent: new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, this.deps.plugins, this.deps.remind, { unattended: (chat) => this.unattended(chat) }) };
+    slot.agent.card = this.deps.card?.() ?? null;
     this.slots.push(slot);
     return slot;
   }
@@ -272,8 +274,11 @@ export class AutoOpenCode {
       try {
         const agent = await this.connect(slot);
         let { catalogue } = agent.snapshot(slot.workspaceId);
+        // OpenCode lists the models of this computer a little later than the others.
+        const here = (await (this.deps.local || localModels)().catch(() => [])).filter((s) => s.models.some((m) => m.tools !== false)).map((s) => s.id as string);
+        const missing = () => here.some((s) => !catalogue.models.some((m) => m.local && m.providerId === s));
         // Without a filter: only a list that is still empty is worth waiting for.
-        for (let tries = 0; !this.free(catalogue.models).length && tries < 4; tries++) {
+        for (let tries = 0; (!this.free(catalogue.models).length || missing()) && tries < 4; tries++) {
           await new Promise((r) => setTimeout(r, 1000));
           ({ catalogue } = await agent.connect(slot.workspaceId));
         }
@@ -336,6 +341,7 @@ export class AutoOpenCode {
     const state = { recent: [{ id, path: base, name: 'Model test', openedAt: new Date().toISOString() }], activeId: id, tabs: [], activeFile: null };
     const workspace = new WorkspaceService({ setting: <T,>() => state as T, saveSetting: () => {} });
     const agent = new AgentService(this.repo, workspace, this.make(), undefined, undefined, undefined, undefined, undefined, { unattended: () => null });
+    agent.card = this.deps.card?.() ?? null;
     try {
       await agent.connect(id);
       let free: AgentModel[] = [];

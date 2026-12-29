@@ -5,6 +5,7 @@
 //   MILO_LIVE_READER_SKILLS=<folder>       folders with a SKILL.md that the first one that passed reads
 //   MILO_LIVE_READER_WORDS=a,b;c,d         the whole way with the real sites: found, checked, read, chosen or dropped
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';

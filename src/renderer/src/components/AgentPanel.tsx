@@ -1,5 +1,6 @@
 import { withoutSent } from '../../../shared/sentText';
 import { chatCapable } from '../../../shared/modelOrder';
+import { modelTitle } from '../../../shared/modelNames';
 import type { ComponentProps } from 'react';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import { AntigravityPanel } from './AntigravityPanel';
@@ -194,7 +195,10 @@ function OpenCodePanel({
   const shownError = error || state?.error || (matches && session?.error) || '';
   // What it does, for the agent pills and Milo.
   const answer = running ? state?.messages.filter((m) => m.chatId === session?.chatId && m.role === 'assistant' && m.state === 'streaming').at(-1) : undefined;
-  const steps = ((answer?.toolEvents || []) as { name: string; target?: string }[]).map((t) => [t.name, t.target].filter(Boolean).join(' '));
+  const did = (answer?.toolEvents || []) as { name: string; target?: string; status?: string }[];
+  const steps = did.map((t) => [t.name, t.target].filter(Boolean).join(' '));
+  // Agents say something, do the next step and go on: then the step is what happens now.
+  const writes = Boolean(answer?.content) && !/^(running|pending|in_?progress|streaming)$/i.test(did.at(-1)?.status || '');
   useReportWork(
     chatId,
     running && session
@@ -202,11 +206,11 @@ function OpenCodePanel({
           runtime: 'opencode',
           who: selectedModel?.name || session.modelId,
           mode: interfaceMode,
-          state: session.state === 'stopping' ? 'stopping' : session.state === 'permission' ? 'asks' : answer?.content ? 'answering' : steps.length ? 'working' : 'thinking',
-          doing: session.state === 'permission' ? 'Waits for your approval' : answer?.content ? 'Writing its answer' : steps.at(-1) || 'Thinking',
-          before: (answer?.content ? steps : steps.slice(0, -1)).slice(-2).reverse(),
+          state: session.state === 'stopping' ? 'stopping' : session.state === 'permission' ? 'asks' : writes ? 'answering' : steps.length ? 'working' : 'thinking',
+          doing: session.state === 'permission' ? 'Waits for your approval' : writes ? 'Writing its answer' : steps.at(-1) || 'Thinking',
+          before: (writes ? steps : steps.slice(0, -1)).slice(-2).reverse(),
           files: interfaceMode === 'work' ? (state?.changes || []).map((c) => c.file) : [],
-          startedAt: answer?.createdAt,
+          startedAt: state?.messages.filter((m) => m.chatId === session.chatId && m.role === 'user').at(-1)?.createdAt,
           stop: stopSession,
         }
       : null,
@@ -240,7 +244,7 @@ function OpenCodePanel({
               ),
             }
           : running
-            ? { text: 'OpenCode is working…', tone: 'muted' }
+            ? { text: `${selectedModel?.name || modelTitle(session?.modelId || '') || 'OpenCode'} is working…`, tone: 'muted' }
             : elsewhere
               ? {
                   text: `OpenCode works in the folder open in Tools. Open ${elsewhere.name} there to continue.`,
