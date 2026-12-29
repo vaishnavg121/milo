@@ -203,12 +203,13 @@ export function classifyCodexError(error: { message?: string; codexErrorInfo?: u
 }
 
 /** Map Claude Code result text to Milo's error classes, only from recognisable wording. */
-export function classifyClaudeError(text: string): ConnectionIssue {
+export function classifyClaudeError(text: string, spent?: { until: string | null }): ConnectionIssue {
+  if (spent) return issue('quota', 'Usage limit reached', text, spent.until);
   if (/not logged in|please run \/login|authentication|invalid api key|401/i.test(text))
     return issue('authentication', 'Sign-in needed', text);
-  if (/usage limit|limit reached|quota/i.test(text)) return issue('quota', 'Usage limit reached', text);
+  if (/usage limit|limit reached|quota|hit your (?!monthly spend|fast)(\w+ )?limit|out of extra usage/i.test(text)) return issue('quota', 'Usage limit reached', text);
   if (/rate limit|429|overloaded/i.test(text)) return issue('rate-limit', 'Rate limited', text);
-  if (/credit balance|billing/i.test(text)) return issue('billing', 'Billing', text);
+  if (/credit balance|billing|spend limit|usage credits/i.test(text)) return issue('billing', 'Billing', text);
   if (/ENOTFOUND|ECONNRESET|network|timed out/i.test(text)) return issue('network', 'Connection problem', text);
   return issue('runtime', 'Claude Code error', text);
 }
@@ -1878,7 +1879,7 @@ export class CliRuntimeService {
           case 'result':
             s.usage = { inputTokens: event.usage.input, outputTokens: event.usage.output, totalTokens: null, contextTokens: event.usage.context, contextWindow: event.usage.contextWindow };
             this.learnWindow(s.runtime, s.model, event.usage.contextWindow);
-            if (!event.ok) s.issue = classifyClaudeError(event.error);
+            if (!event.ok) s.issue = classifyClaudeError(event.error, event.spent);
             else if (s.model) this.claudeVerified.add(s.model);
             break;
         }

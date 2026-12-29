@@ -47,6 +47,6 @@ test('a model that goes round in circles is seen, one that works is not', () => 
 });
 
 test('models that do not hold a conversation are not offered', () => {
-  for (const id of ['scaledown/toolcall:free', 'nvidia/llama-guard-4', 'baai/bge-reranker', 'x/text-embedding-3', 'nvidia/content-safety']) assert.equal(talks({ id }), false, id);
+  for (const id of ['scaledown/toolcall:free', 'nvidia/llama-guard-4', 'baai/bge-reranker', 'x/text-embedding-3', 'nvidia/content-safety', 'google/lyria-3-pro-preview', 'google/gemini-3-flash-image']) assert.equal(talks({ id }), false, id);
   for (const id of ['glm-4.5-flash', 'qwen/qwen3.8-27b', 'moonshot/kimi-k2', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'thinkingmachines/inkling-2-mini']) assert.equal(talks({ id }), true, id);
 });

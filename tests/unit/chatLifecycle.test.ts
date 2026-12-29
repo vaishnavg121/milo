@@ -54,6 +54,9 @@ test('local titles handle opening instructions, markdown, multilingual input and
   );
   assert.equal(conversationTitle('如何实现二分查找'), '如何实现二分查找');
   assert.match(conversationTitle('```log\n123 ERROR\n```'), /^Conversation/);
+  assert.equal(conversationTitle('My shop sells three lamps: Moon (20 euros), Sun (35 euros)'), 'My shop sells three lamps');
+  assert.equal(conversationTitle('Add a list (sorted) to the page'), 'Add a list (sorted) to the page');
+  assert.equal(conversationTitle('Hi! Which day is it'), 'Hi! Which day is it');
   assert(conversationTitle('a '.repeat(100)).length <= 64);
 });
 

@@ -14,7 +14,8 @@ import { safeDetail } from '../../src/main/agentPolicy';
 import { answerOf, circles } from '../../src/main/autoOpenCode';
 import { changedSince, emptyTests, runCheck, withTests } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
-import { claudeLimit, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
+import { classifyClaudeError } from '../../src/main/cliRuntimeService';
+import { claudeLimit, claudeLimits, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
 
 const candidate = (extra: Partial<AutoCandidate> = {}): AutoCandidate => ({ runtime: 'codex', route: 'subscription', model: 'm', modelName: 'M', about: 'A model.', efforts: ['low', 'high'], tier: 2, usedPercent: null, contextWindow: null, session: null, passed: 0, failed: 0, points: null, known: '', ...extra, cost: extra.cost ?? (extra.tier ?? 2) as 2 });
 const task = (extra: Partial<AutoTask> = {}): AutoTask => ({ role: 'worker', title: 't', detail: 'd', difficulty: 'normal', problems: [], builtBy: [], ...extra });
@@ -99,6 +100,25 @@ test('Claude Code’s limits: rejected and extra usage count as reached', () => 
   assert.equal(claudeLimit({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.4 })?.reached, false);
   assert.equal(claudeLimit({ status: 'rejected', rateLimitType: 'seven_day' })?.reached, true);
   assert.equal(claudeLimit({ status: 'allowed', rateLimitType: 'five_hour', isUsingOverage: true })?.reached, true);
+});
+
+test('Claude Code at its weekly limit: every window is read, and its words are an error, not an answer', () => {
+  // As version 2.1.332 of the real program wrote it on 2026-12-29.
+  const info = { status: 'rejected', resetsAt: 1798790400, rateLimitType: 'seven_day', overageStatus: 'rejected', isUsingOverage: false, unifiedWindows: { five_hour: { utilization: 0, resetsAt: 1798576800, status: 'allowed' }, seven_day: { utilization: 1, resetsAt: 1798790400, status: 'rejected' } } };
+  assert.deepEqual(claudeLimits(info).map((l) => [l.label, l.usedPercent, l.reached]), [['7-day limit', 100, true], ['5-hour limit', 0, false]]);
+  const words = 'You\'ve hit your weekly limit · resets Jan 1, 2027, 1:30pm (Asia/Kolkata)';
+  const parser = new ClaudeStreamParser();
+  const events = [
+    { type: 'rate_limit_event', rate_limit_info: info },
+    { type: 'assistant', message: { id: 'x', model: '<synthetic>', content: [{ type: 'text', text: words }] }, error: 'rate_limit', is_api_error_message: true, api_error: 'usage_limit_reached' },
+    { type: 'result', subtype: 'success', is_error: true, api_error: 'usage_limit_reached', result: words },
+  ].flatMap((l) => parser.parse(JSON.stringify(l)));
+  assert.equal(events.some((e) => e.type === 'text'), false);
+  const end = events.at(-1)! as Extract<(typeof events)[number], { type: 'result' }>;
+  const issue = classifyClaudeError(end.error, end.spent);
+  assert.deepEqual([issue.kind, issue.message, issue.resetAt], ['quota', words, '2027-01-01T08:00:00.000Z']);
+  for (const [text, kind] of [["You've hit your limit · resets 3pm", 'quota'], ["You've hit your session limit · resets 3pm", 'quota'], ["You're out of extra usage", 'quota'], ["You've hit your monthly spend limit. See Usage in Settings", 'billing'], ["You're out of usage credits. See Usage in Settings", 'billing']])
+    assert.equal(classifyClaudeError(text).kind, kind, text);
 });
 
 test('files written with commands are found, but not old or generated ones', async () => {

@@ -65,7 +65,7 @@ export function SessionToolbar({ value, change, disabled, live = false, runtimeC
   const native = runtimeControl?.runtime === 'antigravity';
   const [snapshot, setSnapshot] = useState<AntigravityState | null>(null);
   const antigravity = snapshot || runtimeControl?.state;
-  const [open, setOpen] = useState<'steps' | 'free' | null>(null);
+  const [open, setOpen] = useState<'steps' | 'free' | 'limit' | null>(null);
   const [localBusy, setLocalBusy] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -86,7 +86,10 @@ export function SessionToolbar({ value, change, disabled, live = false, runtimeC
   const chat = runtimeControl?.chatId;
   useEffect(() => {
     if (!chat) return;
-    const free = (e: Event) => (e as CustomEvent<{ chatId: string }>).detail?.chatId === chat && setOpen('free');
+    const free = (e: Event) => {
+      const asked = (e as CustomEvent<{ chatId: string; page?: 'steps' | 'limit' }>).detail;
+      if (asked?.chatId === chat) setOpen(asked.page || 'limit');
+    };
     window.addEventListener(PICK_FREE, free);
     return () => window.removeEventListener(PICK_FREE, free);
   }, [chat]);
@@ -177,7 +180,7 @@ export function SessionToolbar({ value, change, disabled, live = false, runtimeC
       <FreeButton disabled={disabled} open={open === 'free'} at={freeButton} onClick={() => setOpen((now) => (now === 'free' ? null : 'free'))} />
       {open && button.current && (
         <ModelSteps
-          anchor={(open === 'free' && freeButton.current?.offsetWidth && freeButton.current) || button.current} close={() => setOpen(null)} chatId={chat} control={runtimeControl} runtime={native ? 'antigravity' : 'opencode'} live={live} native={nativeList} freeFirst={open === 'free'}
+          anchor={(open !== 'steps' && freeButton.current?.offsetWidth && freeButton.current) || button.current} close={() => setOpen(null)} chatId={chat} control={runtimeControl} runtime={native ? 'antigravity' : 'opencode'} live={live} native={nativeList} freeFirst={open === 'free' || open === 'limit'} freeNow={open === 'limit'}
           inUse={native ? { id: nativeModel?.currentValue || null, name: activeOption(nativeModel) || '', effort: nativeEffort?.currentValue || null } : { id: value.modelId || null, providerId: value.providerId, name: value.modelId ? model : '', effort: value.variantId }}
           onUse={async (choice) => (native ? takeNative(choice) : takeOpenCode(choice))}
         />

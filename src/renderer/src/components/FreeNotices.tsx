@@ -20,7 +20,9 @@ export function FreeNotices({ onPhone }: { onPhone?: boolean }) {
   }, []);
   const later = (service: string) => void request('free.later', { service }).then(setAll).catch(() => {});
   // The phone cannot answer, so it is not asked.
-  const keys = all?.keys.filter((n) => !onPhone || n.stage !== 'ask') || [];
+  const told = all?.keys.filter((n) => n.stage !== 'ask') || [];
+  // One question at a time.
+  const keys = onPhone ? told : [...told, ...(all?.keys.filter((n) => n.stage === 'ask').slice(0, 1) || [])];
   if (!all || (!keys.length && !all.terms.length)) return null;
   return (
     <div className="auto-popups free-notices" role="status">

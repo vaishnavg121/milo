@@ -16,7 +16,7 @@ import { Sitter } from '../mascot/Sitter';
 import { HomeWidgets } from './HomeWidgets';
 import { useReportWork } from '../work';
 import { Brand, Button } from './ui';
-import { OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
+import { ChatNotice, OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
 import { NextMessages, useNextMessages } from './NextMessages';
 import { ComposerAction, ComposerStatus, HistoryFrame, useNow } from './ConversationFrame';
 import { NO_EVENT_NOTICE_MS, formatSeconds } from '../../../shared/turnLifecycle';
@@ -193,10 +193,16 @@ function OpenCodePanel({
   // What was said before the switch to OpenCode stays on screen; the welcome is only for an empty conversation.
   const history = archivedMessages.filter((m) => m.chatId === chatId);
   const shownError = error || state?.error || (matches && session?.error) || '';
+  // The conversation itself says that the answer failed, and offers the ways to go on.
+  const failed = Boolean(!running && matches && session?.state === 'error' && session.error && !error && !state?.error);
+  const asked = history.concat(state?.messages.filter((m) => m.chatId === chatId) || []).filter((m) => m.role === 'user').sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)?.content || '';
   // What it does, for the agent pills and Milo.
   const answer = running ? state?.messages.filter((m) => m.chatId === session?.chatId && m.role === 'assistant' && m.state === 'streaming').at(-1) : undefined;
   const did = (answer?.toolEvents || []) as { name: string; target?: string; status?: string }[];
   const steps = did.map((t) => [t.name, t.target].filter(Boolean).join(' '));
+  // The service refused, and OpenCode asks it again by itself, without a word in the answer.
+  const again = running && matches ? state?.activity.slice(0, 2).find((a) => a.type === 'session.retry.scheduled') : undefined;
+  const retrying = again && again.at > (session?.lastWordAt || 0) && !answer?.content ? `The service is busy. Trying again (${state!.activity.filter((a) => a.type === 'session.retry.scheduled' && a.at >= Date.parse(answer?.createdAt || '') - 1000).length || 1})` : '';
   // Agents say something, do the next step and go on: then the step is what happens now.
   const writes = Boolean(answer?.content) && !/^(running|pending|in_?progress|streaming)$/i.test(did.at(-1)?.status || '');
   useReportWork(
@@ -207,7 +213,7 @@ function OpenCodePanel({
           who: selectedModel?.name || session.modelId,
           mode: interfaceMode,
           state: session.state === 'stopping' ? 'stopping' : session.state === 'permission' ? 'asks' : writes ? 'answering' : steps.length ? 'working' : 'thinking',
-          doing: session.state === 'permission' ? 'Waits for your approval' : writes ? 'Writing its answer' : steps.at(-1) || 'Thinking',
+          doing: session.state === 'permission' ? 'Waits for your approval' : writes ? 'Writing its answer' : retrying || steps.at(-1) || 'Thinking',
           before: (writes ? steps : steps.slice(0, -1)).slice(-2).reverse(),
           files: interfaceMode === 'work' ? (state?.changes || []).map((c) => c.file) : [],
           startedAt: state?.messages.filter((m) => m.chatId === session.chatId && m.role === 'user').at(-1)?.createdAt,
@@ -255,7 +261,7 @@ function OpenCodePanel({
                     </button>
                   ),
                 }
-            : shownError
+            : shownError && !(chatId && failed)
               ? { text: shownError, tone: 'error' }
               : { text: '', tone: 'muted' };
   async function create() {
@@ -756,8 +762,17 @@ function OpenCodePanel({
                 </div>
               )}
               {offline && session.state === 'running' && <OfflineNotice name="OpenCode" />}
-              <LimitNotice chatId={chatId} work={interfaceMode === 'work'} live={Boolean(running)} beat={`${session.state}/${session.error}/${archivedMessages.length}`} pick={() => pickFree(chatId)} />
-              {shownError && !running && <p className="history-error" role="alert">{shownError}</p>}
+              <LimitNotice chatId={chatId} work={interfaceMode === 'work'} live={Boolean(running)} beat={`${session.state}/${session.error}/${archivedMessages.length}`} pick={() => pickFree(chatId)} said={failed ? shownError : undefined}
+                otherwise={failed && (
+                  <ChatNotice tone="error" title={`${selectedModel?.name || modelTitle(session.modelId) || 'OpenCode'} could not answer.`} role="alert">
+                    <p>{shownError}</p>
+                    <div className="limit-actions">
+                      {asked && <Button type="button" variant="primary" disabled={busy} onClick={() => void send(asked)}>Send it again</Button>}
+                      <Button type="button" onClick={() => pickFree(chatId, 'steps')}>Choose another model</Button>
+                    </div>
+                  </ChatNotice>
+                )} />
+              {shownError && !running && !failed && <p className="history-error" role="alert">{shownError}</p>}
             </HistoryFrame>
           ) : (
             <div className="agent-message-scroll">
@@ -805,7 +820,6 @@ function OpenCodePanel({
                   stopping={session.state === 'stopping'}
                   stopDisabled={busy}
                   onStop={stopSession}
-                  label="Start"
                   disabled={!prompt.trim() || !state?.reconciled || !executionValid || busy}
                   next={!busy && Boolean(prompt.trim())}
                 />
@@ -944,7 +958,7 @@ export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reope
     returnFromSettings: loaded && props.reopenPicker ? () => props.reopenPicker?.() : undefined,
   } : undefined;
   if ((runtime === 'codex' || runtime === 'claude-code' || runtime === 'cursor') && control)
-    return <>{runtimeError && <p role="alert">{runtimeError}</p>}<CliRuntimePanel interfaceMode={props.interfaceMode} continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} /></>;
+    return <>{runtimeError && <p role="alert">{runtimeError}</p>}<CliRuntimePanel interfaceMode={props.interfaceMode} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} /></>;
   return <>{runtimeError && <p role="alert">{runtimeError}</p>}{runtime === 'antigravity' && control
     ? <AntigravityPanel continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} />
     : <OpenCodePanel {...props} runtimeControl={control} />}</>;

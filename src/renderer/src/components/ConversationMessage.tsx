@@ -3,7 +3,7 @@ import { AgentEventView } from './AgentEventView';
 import { AgentSteps } from './AgentSteps';
 import { replySteps, type ReplySteps } from '../../../shared/agentSteps';
 import { normalizeToolEvent } from '../../../shared/agentEvents';
-import { ArrowLeftRight, Check } from 'lucide-react';
+import { ArrowLeftRight, Check, X } from 'lucide-react';
 import { Milo } from '../mascot/Milo';
 import { AgentLogo } from './AgentLogo';
 import { FileIcon, fileSize } from './AttachmentTray';
@@ -30,7 +30,7 @@ function HandoffEvent({ message }: { message: Message }) {
     return (
       <div className="handoff-event is-project" id={`message-${message.id}`}>
         <ChatNotice tone="project" title={detail?.to ? `Project changed to ${message.content.slice(9).split('. The agent')[0]}` : 'No project from here on'}>
-          {message.content.replace(/^Project: .*?\. (?=The agent)/, '')}
+          {detail?.to ? <span title={detail.to}>From here on, the agent works in this project’s folder. Earlier messages stay here.</span> : message.content.replace(/^Project: .*?\. (?=The agent)/, '')}
         </ChatNotice>
       </div>
     );
@@ -233,7 +233,7 @@ export function ConversationMessage({ message, reply, part, open = false }: { me
             {did ? 'It took its steps and then said nothing.' : 'Nothing came back from the service.'} Ask again, or choose another model.
           </ChatNotice>
         )}
-        {agent && last && !open && message.execution && (
+        {agent && last && !open && message.state !== 'error' && message.execution && (
           <details className="execution-details">
             <summary>Response details</summary>
             <p>
@@ -259,11 +259,11 @@ export function ConversationMessage({ message, reply, part, open = false }: { me
         {/* Only what you would not know already: a turn that failed or is still arriving, or when a note was saved. */}
         {(!connected || (message.state !== 'complete' && !open)) && !notice && (
           <div className="message-detail">
-            <Check size={10} />
+            {message.state === 'error' ? <X size={10} /> : <Check size={10} />}
             {message.state === 'streaming'
               ? `${name} is writing…`
               : message.state === 'error'
-                ? 'Provider error'
+                ? all.trim() ? 'It stopped before the end' : 'No answer: the service reported an error'
                 : `Saved ${fullDate(message.createdAt)}`}
           </div>
         )}

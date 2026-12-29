@@ -12,7 +12,6 @@ import { approvalLevelText } from '../../../shared/approvalLevels';
 import { MentionsInComposer } from './Mentions';
 import { AutoTextarea } from './AutoTextarea';
 import { ConversationMessages } from './ConversationMessage';
-import { ConnectionRecovery } from './ConnectionRecovery';
 import { CliConnect } from './CliConnect';
 import { Puzzle } from 'lucide-react';
 import { PluginControl } from './PluginControl';
@@ -90,12 +89,15 @@ export function cliChipLabel(runtimeName: string, state: CliRuntimeState | null)
 function CliPicker({ state, control, onConfigure, onConnected, disabled }: { state: CliRuntimeState | null; control: RuntimeControl; onConfigure: (input: { model?: string; effort?: string; route?: CliRoute }) => Promise<void>; onConnected: () => void; disabled: boolean }) {
   const runtime = control.runtime as CliRuntimeId;
   const name = runtimeLabel[runtime];
-  const [open, setOpen] = useState<'steps' | 'free' | null>(null);
+  const [open, setOpen] = useState<'steps' | 'free' | 'limit' | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const freeButton = useRef<HTMLButtonElement>(null);
   // After a limit the free services are shown, and the user chooses.
   useEffect(() => {
-    const show = (e: Event) => (e as CustomEvent<{ chatId: string }>).detail?.chatId === control.chatId && setOpen('free');
+    const show = (e: Event) => {
+      const asked = (e as CustomEvent<{ chatId: string; page?: 'steps' | 'limit' }>).detail;
+      if (asked?.chatId === control.chatId) setOpen(asked.page || 'limit');
+    };
     window.addEventListener(PICK_FREE, show);
     return () => window.removeEventListener(PICK_FREE, show);
   }, [control.chatId]);
@@ -127,7 +129,7 @@ function CliPicker({ state, control, onConfigure, onConnected, disabled }: { sta
       {!control.unavailable?.opencode && <FreeButton disabled={disabled} open={open === 'free'} at={freeButton} onClick={() => setOpen((now) => (now === 'free' ? null : 'free'))} />}
       {open && button.current && (
         <ModelSteps
-          anchor={(open === 'free' && freeButton.current?.offsetWidth && freeButton.current) || button.current} close={() => setOpen(null)} chatId={control.chatId} control={control} runtime={runtime} live={state ? isLive(state.turn) : false} freeFirst={open === 'free'}
+          anchor={(open !== 'steps' && freeButton.current?.offsetWidth && freeButton.current) || button.current} close={() => setOpen(null)} chatId={control.chatId} control={control} runtime={runtime} live={state ? isLive(state.turn) : false} freeFirst={open === 'free' || open === 'limit'} freeNow={open === 'limit'}
           inUse={{ id: model?.id || state?.model || null, name: state ? used : '', effort: effort || null }}
           onUse={({ id, effort, route }) => onConfigure({ model: id, effort, ...(route ? { route } : {}) })} onConnected={onConnected}
         />
@@ -142,7 +144,6 @@ export function CliRuntimePanel({
   draft,
   onDraft,
   archivedMessages = [],
-  continued,
   interfaceMode,
 }: {
   control: RuntimeControl;
@@ -151,7 +152,6 @@ export function CliRuntimePanel({
   draft?: string;
   onDraft?: Dispatch<SetStateAction<string>>;
   archivedMessages?: Message[];
-  continued?: (id: string) => void;
 }) {
   const runtime = control.runtime as CliRuntimeId;
   const name = runtimeLabel[runtime];
@@ -455,7 +455,10 @@ export function CliRuntimePanel({
           <ChatNotice tone="error" title={`${state.issue.title}.`} role="alert">
             {/* The same words end the failed message above; here are the ways to go on. */}
             {!archivedMessages.at(-1)?.content.includes(state.issue.message) && <p>{state.issue.message}</p>}
-            <ConnectionRecovery chatId={control.chatId} workspaceId={workspace?.id} issue={state.issue} continued={continued} />
+            <div className="limit-actions">
+              {lastPrompt.current && canRun && <Button type="button" variant="primary" disabled={busy} onClick={() => void sendText(lastPrompt.current!)}>Send it again</Button>}
+              <Button type="button" onClick={() => pickFree(control.chatId, 'steps')}>Choose another model</Button>
+            </div>
           </ChatNotice>
         )}
         {(error || (state?.error && !state.issue && !live)) && (

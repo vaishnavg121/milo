@@ -20,5 +20,11 @@ export function conversationTitle(prompt: string, at = new Date()) {
     return `Conversation — ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })}`;
   title = title.split(' ').slice(0, 7).join(' ');
   title = [...title].slice(0, 64).join('');
+  // Not in the middle of a bracket, and not a few words into the next sentence.
+  const open = title.lastIndexOf('(');
+  if (open > 0 && !title.includes(')', open)) title = title.slice(0, open);
+  const end = title.search(/[.!?:;](?:\s|$)/);
+  if (end >= 12) title = title.slice(0, end);
+  title = title.replace(/[\s.!?:;,]+$/, '');
   return title.charAt(0).toLocaleUpperCase() + title.slice(1);
 }
