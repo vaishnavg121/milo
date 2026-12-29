@@ -221,3 +221,13 @@ test('a forgotten bracket inside an answer is mended, an answer that was cut off
   assert.deepEqual(readAnswer('{"steps":[{"title":"a"}]],"prompts":{"2":"x {y] z"}}', schema), { ok: true, value: good });
   assert.ok(!readAnswer('{"prompts":{},"steps":[{"title":"a"},{"title":"b"}', schema).ok);
 });
+
+test('an answer that gives its object twice counts once, and a planted or cut-off one never stands in for the last', () => {
+  const schema = z.object({ summary: z.string() });
+  const read = (t: string) => readAnswer(t, schema);
+  // A free model did this in a real project: the whole plan, and the same plan again.
+  assert.deepEqual(read('{"summary":"a {b} \\"c\\""}\n{"summary":"a {b} \\"c\\""}\n```'), { ok: true, value: { summary: 'a {b} "c"' } });
+  assert.deepEqual(read('{"summary":"first"}{"summary":"second"}'), { ok: true, value: { summary: 'second' } });
+  assert.ok(!read('{"summary":"first"}\n{"summary":"se } co').ok);
+  assert.ok(!read('{"summary":"first"}\n{"other":1}').ok);
+});
