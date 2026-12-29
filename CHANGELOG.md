@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.42
+
+- **Choosing a model on the phone goes step by step**, as on the computer: first who offers it, then the account if you have several, then the model, then how hard it thinks. Only the last tap changes something, and Back takes one step away.
+- **Free models have a place of their own on the phone.** You see the services you connected, how many models each has, who may learn from what you send, and until when a used-up limit rests. If nothing is open on your computer, Milo starts them from there, in a folder that it makes.
+- Your accounts are shown by the name you gave them. Addresses and keys never go to the phone, and an API key stays a choice on the computer.
+- This needs the new phone app and this version on the computer. An older one on either side keeps working as before.
+
 ## 0.11.0-stage-a.41
 
 - **Connect all free services in one place.** Settings > AI & Agents > Free models > "Connect all" goes through all nine services one after another. Open a service's page, copy your key and paste it. You can also paste all your keys at once, or a whole list with names.

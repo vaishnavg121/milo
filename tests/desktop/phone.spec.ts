@@ -41,7 +41,7 @@ async function relay() {
   return { url: url.replace(/^http/, 'ws'), stop: () => child.kill() };
 }
 
-async function setup(prefix: string, extra: Record<string, string> = {}) {
+async function setup(prefix: string, extra: Record<string, string> = {}, openCode = '') {
   const root = await mkdtemp(path.join(tmpdir(), prefix));
   const project = path.join(root, 'tip calculator');
   await mkdir(project, { recursive: true });
@@ -51,7 +51,9 @@ async function setup(prefix: string, extra: Record<string, string> = {}) {
     writeFileSync(path.join(fakes.codexDir, 'codex-state.json'), JSON.stringify({ log: fakes.codexState().log || [], signedIn: true, autoDelay: ms }));
     writeFileSync(path.join(fakes.claudeDir, 'claude-state.json'), JSON.stringify({ log: fakes.claudeState().log || [], loggedIn: true, autoDelay: ms }));
   };
-  const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1', ...extra };
+  const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1', ...extra } as Record<string, string>;
+  // Tests hide the installed OpenCode; one of them asks for it, with a store of its own.
+  if (openCode) for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') env[key] += path.delimiter + path.dirname(openCode);
   const app = await electron.launch({ args: ['.', ...(shots ? ['--force-device-scale-factor=2'] : [])], env });
   const page = await app.firstWindow();
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
@@ -838,5 +840,97 @@ test('Scanning the code again brings the new address, without adding the phone a
     expect(faults).toEqual([]);
   } finally {
     await end(s);
+  }
+});
+
+test('Choosing a model on the phone goes provider, account, model, thinking, and the free models have a place of their own', async () => {
+  test.setTimeout(90_000);
+  const s = await setup('milo-phone-steps-');
+  const { app, page, phone, faults } = s;
+  const shot = async (name: string) => void (shots && (await phone.screenshot({ path: path.join(shots, `${name}.png`) })));
+  try {
+    await app.evaluate(({ shell }) => { shell.openExternal = async () => {}; });
+    const route = await page.evaluate(async () => {
+      const invoke = (window as any).milo.invoke;
+      const before = (await invoke('cliRuntime.accounts', { runtime: 'codex', action: 'list' })).value;
+      await invoke('cliRuntime.accounts', { runtime: 'codex', action: 'add', name: 'College' });
+      const { value } = await invoke('cliRuntime.accounts', { runtime: 'codex', action: 'list' });
+      const route = value.find((a: any) => !before.some((b: any) => b.route === a.route)).route;
+      await invoke('cliRuntime.login', { runtime: 'codex', route });
+      await invoke('accounts.status', { refresh: 'codex' });
+      return route as string;
+    });
+    await expect.poll(() => page.evaluate(async (route) => (await (window as any).milo.invoke('accounts.status', { refresh: 'codex', route })).value.accounts.find((a: any) => a.route === route)?.state, route), { timeout: 20_000 }).toBe('signed-in');
+    await pairUp(page, phone, s.web.url, async () => {});
+    const chip = phone.getByRole('button', { name: 'Choose agent and model' });
+    await chip.click();
+    const sheet = phone.getByRole('dialog', { name: 'Choose model' });
+    await expect(sheet.getByRole('button', { name: 'Codex', exact: true })).toContainText('2 accounts');
+    await expect(sheet.getByRole('button', { name: 'OpenCode', exact: true })).toHaveCount(0);
+    await shot('phone-steps-who');
+    // The free models say in plain words what is missing on the computer.
+    await sheet.getByRole('button', { name: 'Free models', exact: true }).click();
+    await expect(sheet.getByRole('alert').or(sheet.getByText(/OpenCode/)).first()).toBeVisible({ timeout: 20_000 });
+    await shot('phone-steps-free');
+    await sheet.getByRole('button', { name: 'Back' }).click();
+    await sheet.getByRole('button', { name: 'Codex', exact: true }).click();
+    await expect(sheet.getByRole('heading', { name: 'Choose an account' })).toBeVisible();
+    await shot('phone-steps-account');
+    await sheet.getByRole('button', { name: 'College' }).click();
+    await sheet.getByRole('option', { name: /Stub Fast/ }).click({ timeout: 20_000 });
+    await expect(sheet.getByRole('heading', { name: 'Thinking level' })).toBeVisible();
+    // Back takes one step away each time, and nothing has changed so far.
+    await sheet.getByRole('button', { name: 'Back' }).click();
+    await expect(sheet.getByRole('option', { name: /Stub Fast/ })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Back' }).click();
+    await expect(sheet.getByRole('heading', { name: 'Choose an account' })).toBeVisible();
+    await expect(chip).not.toContainText('Stub Fast');
+    await sheet.getByRole('button', { name: 'College' }).click();
+    await sheet.getByRole('option', { name: /Stub Fast/ }).click();
+    await sheet.getByRole('button', { name: 'Low', exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(chip).toContainText('Stub Fast');
+    await chip.click();
+    await sheet.getByRole('button', { name: 'Codex', exact: true }).click();
+    await expect(sheet.getByRole('button', { name: 'College' }).locator('.lucide-check')).toBeVisible();
+    await expect.poll(() => sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
+test('The real OpenCode program is started from the phone, and its free models can be chosen there', async () => {
+  test.skip(!process.env.MILO_OPENCODE_BIN, 'Set MILO_OPENCODE_BIN. It only lists its models: no message, no account, and a store of its own.');
+  test.setTimeout(150_000);
+  const own = await mkdtemp(path.join(tmpdir(), 'milo-phone-oc-'));
+  const store = Object.fromEntries(['DATA', 'CONFIG', 'STATE', 'CACHE'].map((n) => [`XDG_${n}_HOME`, path.join(own, n.toLowerCase())]));
+  const s = await setup('milo-phone-free-', store, process.env.MILO_OPENCODE_BIN);
+  const { phone, faults } = s;
+  const shot = async (name: string) => void (shots && (await phone.screenshot({ path: path.join(shots, `${name}.png`) })));
+  try {
+    await pairUp(s.page, phone, s.web.url, async () => {});
+    const chip = phone.getByRole('button', { name: 'Choose agent and model' });
+    await chip.click();
+    const sheet = phone.getByRole('dialog', { name: 'Choose model' });
+    await sheet.getByRole('button', { name: 'Free models', exact: true }).click();
+    const services = sheet.getByRole('group', { name: 'Services' });
+    await expect(services.getByRole('button').first()).toBeVisible({ timeout: 60_000 });
+    await shot('phone-free-services');
+    await services.getByRole('button').first().click();
+    const models = sheet.getByRole('option');
+    await expect(models.first()).toContainText(/Good at|Not on Milo/);
+    expect(await models.evaluateAll((all) => all.filter((el) => el.scrollHeight > el.clientHeight + 1).length), 'no row is cut').toBe(0);
+    await shot('phone-free-models');
+    const name = (await models.first().locator('span').last().evaluate((el) => el.firstChild!.textContent))!;
+    await models.first().click();
+    const levels = sheet.getByRole('group', { name: 'Thinking level' });
+    await expect(levels.or(chip.filter({ hasText: name })).first()).toBeVisible({ timeout: 20_000 });
+    if (await levels.isVisible()) await levels.getByRole('button').first().click();
+    await expect(chip).toContainText(name, { timeout: 20_000 });
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+    await rm(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }).catch(() => {});
   }
 });

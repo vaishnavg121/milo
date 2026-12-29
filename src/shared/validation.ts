@@ -193,7 +193,7 @@ const cliRuntime = z.enum(['codex', 'claude-code', 'cursor']);
 const cliModelId = z.string().trim().min(1).max(200).regex(/^[\w.:/-]+(\[[\w.=,-]*\])?$/);
 const cliRoute = z.union([z.enum(['subscription', 'api-key']), z.string().regex(/^account-[0-9a-f]{8}$/)]);
 /** The CLI's own account or a further one; never the API key. */
-const planRoute = z.union([z.literal('subscription'), z.string().regex(/^account-[0-9a-f]{8}$/)]);
+export const planRoute = z.union([z.literal('subscription'), z.string().regex(/^account-[0-9a-f]{8}$/)]);
 const accountsRuntime = z.enum(['codex', 'claude-code']);
 const accountName = z.string().trim().min(1).max(40);
 const cliChat = { runtime: cliRuntime, chatId: id, workspaceId: id.optional() };

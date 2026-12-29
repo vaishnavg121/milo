@@ -172,3 +172,55 @@ test('connection checks cannot set addresses or reconfigure access', async () =>
     await assert.rejects(phone.answer(op, {}), /on your computer/);
   assert.equal(calls.length, 0);
 });
+
+test('the phone sees the signed-in accounts by name, chooses one, and never the API key', async () => {
+  const state = {
+    runtime: 'codex', route: 'subscription', account: { checked: true, signedIn: true }, detection: { installed: true }, gate: { executionEnabled: true },
+    models: [{ id: 'plain', name: 'Plain', efforts: [] }], rateLimits: [], clock: { startedAt: null }, approvals: [], questions: [], usage: null, model: 'plain', text: '', turn: 'idle',
+  };
+  const { phone, calls } = desk({
+    'cliRuntime.status': { account: { signedIn: true }, detection: { installed: true }, gate: { executionEnabled: true } }, 'cliRuntime.state': state, 'cliRuntime.configure': {},
+    'cliRuntime.offer': { signedIn: true, error: '', models: [{ id: 'other', name: 'Other', efforts: ['low'], description: 'private' }] },
+  });
+  const COLLEGE = 'account-0123abcd';
+  (phone as any).deps.accounts = () => [
+    { runtime: 'codex', route: 'subscription', name: null, accountType: 'ChatGPT Plus', state: 'signed-in', email: 'someone@example.invalid' },
+    { runtime: 'codex', route: COLLEGE, name: 'College', accountType: 'ChatGPT Pro', state: 'signed-in', email: 'second@example.invalid' },
+    { runtime: 'codex', route: 'account-99999999', name: 'Old', accountType: null, state: 'signed-out', email: null },
+    { runtime: 'codex', route: 'api-key', name: null, accountType: 'OpenAI API key', state: 'signed-in', keyPresent: true, email: null },
+  ];
+  const agents = await phone.answer('phone.agents', undefined) as any[];
+  assert.deepEqual(agents.find((a) => a.runtime === 'codex').accounts, [{ route: 'subscription', name: 'ChatGPT Plus', about: '' }, { route: COLLEGE, name: 'College', about: 'ChatGPT Pro' }]);
+  assert.doesNotMatch(JSON.stringify(agents), /example\.invalid/);
+  const at = { chatId: CHAT, runtime: 'codex' };
+  assert.equal((await phone.answer('phone.catalog', { ...at, route: 'subscription' }) as any).models[0].id, 'plain', 'its own account needs no further question');
+  assert.deepEqual(await phone.answer('phone.catalog', { ...at, route: COLLEGE }), { models: [{ id: 'other', name: 'Other', efforts: ['low'], isDefault: undefined }], reason: '' });
+  await phone.answer('phone.choose', { chatId: CHAT, model: 'other', effort: 'low', route: COLLEGE });
+  assert.deepEqual(calls.at(-1), ['cliRuntime.configure', { runtime: 'codex', chatId: CHAT, model: 'other', effort: 'low', route: COLLEGE }]);
+  calls.length = 0;
+  for (const route of ['account-99999999', 'account-77777777']) {
+    await assert.rejects(phone.answer('phone.choose', { chatId: CHAT, model: 'other', effort: null, route }), /signed out/);
+    await assert.rejects(phone.answer('phone.catalog', { ...at, route }), /signed out/);
+  }
+  await assert.rejects(phone.answer('phone.choose', { chatId: CHAT, model: 'other', effort: null, route: 'api-key' }), /Invalid input/);
+  assert.equal(calls.length, 0);
+});
+
+test('free models start from the phone only when nothing on the computer has to close', async () => {
+  const { phone, calls } = desk({ 'agent.place': 'w1', 'agent.connect': { phase: 'ready' } }, { runtime: 'opencode' });
+  const deps = (phone as any).deps;
+  const catalog = () => phone.answer('phone.catalog', { chatId: CHAT, runtime: 'opencode' }) as Promise<any>;
+  assert.equal((await catalog()).startable, true);
+  await phone.answer('phone.free', { chatId: CHAT });
+  assert.deepEqual(calls, [['agent.place', { chatId: CHAT }], ['agent.connect', { workspaceId: 'w1' }]]);
+  calls.length = 0;
+  // Another folder is open there: the phone leaves it alone.
+  deps.toolsOpen = () => true;
+  assert.equal('startable' in (await catalog()), false);
+  await phone.answer('phone.free', { chatId: CHAT });
+  assert.equal(calls.length, 0);
+  // Its own folder is open, and OpenCode only has to start.
+  deps.openCode = () => ({ workspaceId: 'w2', snapshot: { phase: 'disconnected', installed: true, catalogue: { models: [], providers: [] }, permissions: [], activity: [], messages: [] } });
+  await phone.answer('phone.free', { chatId: CHAT });
+  assert.deepEqual(calls, [['agent.connect', { workspaceId: 'w2' }]]);
+});
