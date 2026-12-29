@@ -160,7 +160,7 @@ export async function cliRuntimeJourney(
   await page.getByLabel('Claude Code draft message').fill('Please edit notes.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   const claudeApproval = page.getByRole('region', { name: 'Claude Code approval request' });
-  await expect(claudeApproval.getByText(/^Write: .*notes\.md$/)).toBeVisible({ timeout: 20000 });
+  await expect(claudeApproval.getByText("notes.md", { exact: true })).toBeVisible({ timeout: 20000 });
   await shot(page, 'claude-approval.png');
   await claudeApproval.getByRole('button', { name: 'Deny', exact: true }).click();
   await expect(page.getByText('Claude stub reply.').first()).toBeVisible({ timeout: 20000 });

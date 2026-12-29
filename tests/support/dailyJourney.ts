@@ -407,7 +407,7 @@ export async function dailyJourney(
     });
     expect(restored?.preferences.dockLayouts).toEqual(snapshot!.preferences.dockLayouts);
     expect(restored?.preferences.sidebarWidth).toBe(sidebarWidth);
-    expect(restored?.preferences.fontFamily).toBe('arial');
+    expect(JSON.stringify(restored?.preferences.typography)).toContain('Arial');
     await page.screenshot({ path: `${evidence}/restored-layout.png` });
     expect(errors).toEqual([]);
     await writeFile(

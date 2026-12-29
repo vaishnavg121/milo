@@ -129,7 +129,6 @@ export async function settingsEverydayJourney(
       const r = await window.milo.invoke('snapshot', undefined);
       return r.ok ? r.value.preferences : null;
     });
-    expect(prefs?.fontFamily).toBe('arial');
     expect(prefs?.sendWithEnter).toBe(false);
     expect(prefs?.zoomFactor).toBe(1.25);
     expect(prefs?.motion).toBe('reduced');

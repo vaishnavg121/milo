@@ -4108,6 +4108,16 @@
     .milo-main:has(> .is-railed) ~ .auto-side {
       left: 76px;
     }
+    /* No room for their names beside it: the tip says them. */
+    .milo-main:has(~ .auto-side) .is-railed > .milo-rail .button:is(:hover, :focus-visible) {
+      grid-template-columns: 40px 0fr;
+    }
+  }
+  /* A few letters of this hint help nobody. */
+  @container (max-width: 620px) {
+    .auto-hint {
+      display: none;
+    }
   }
 }
 

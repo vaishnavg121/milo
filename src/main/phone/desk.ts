@@ -88,6 +88,9 @@ const OWN = {
 } satisfies Record<keyof PhoneOperations, z.ZodType>;
 const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.contributions': 600000, 'phone.catalog': 1200, 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
 
+/** The phone's list of agents comes after this long, whoever has not answered yet. */
+const LOOK_MS = 3000;
+
 /** What a phone can see and do. There is no way from here to the terminal, the editor, sign-ins, keys or settings. */
 export class PhoneDesk implements Desk {
   private files = new PhoneFileDesk(async () => {
@@ -231,12 +234,18 @@ export class PhoneDesk implements Desk {
   private runtime(chat: string): CodingRuntime {
     return this.deps.chat(chat).runtime || 'opencode';
   }
+  /** Agents that are being looked up. */
+  private looking = new Map<string, Promise<Operations['cliRuntime.status']['output'] | null>>();
   private async agents(): Promise<PhoneAgentChoice[]> {
     const accounts = this.deps.accounts();
     const cli = CLI.map(async (runtime): Promise<PhoneAgentChoice> => {
       const name = runtimeLabel[runtime];
       // Looked up once, as the computer's own picker does; a later sign-in there changes the kept answer.
-      const now = await this.deps.desktop('cliRuntime.status', { runtime }).catch(() => null);
+      const look = this.looking.get(runtime) || this.deps.desktop('cliRuntime.status', { runtime }).catch(() => null).finally(() => this.looking.delete(runtime));
+      this.looking.set(runtime, look);
+      // One slow program does not keep the others waiting: the phone asks again every few seconds.
+      const now = await Promise.race([look, new Promise<'later'>((r) => setTimeout(r, LOOK_MS, 'later').unref())]);
+      if (now === 'later') return { runtime, name, ready: false, reason: 'Milo is still looking for it…', accounts: [] };
       const signedIn = now?.account.signedIn || accounts.some((a) => a.runtime === runtime && a.state === 'signed-in');
       const reason = !now ? `${name} does not answer on your computer.` : !now.detection.installed ? `${name} is not installed on your computer.` : !signedIn ? `${name} is signed out. Sign in on your computer.` : now.gate.executionEnabled ? '' : now.gate.reason;
       const own = accounts.filter((a) => a.runtime === runtime && isPlanRoute(a.route) && a.state === 'signed-in');
