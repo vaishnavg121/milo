@@ -124,7 +124,7 @@ export type Activity = {
   at: string;
 };
 export type SavedRoute =
-  | { page: 'home' | 'chats' | 'projects' | 'workspace' | 'agents' | 'settings' | 'plugins' }
+  | { page: 'home' | 'chats' | 'projects' | 'workspace' | 'agents' | 'settings' | 'plugins' | 'skills' }
   | { page: 'chat' | 'project'; id: string };
 export type Snapshot = {
   route?: SavedRoute;

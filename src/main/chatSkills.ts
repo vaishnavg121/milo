@@ -174,6 +174,7 @@ export class ChatSkills {
       text, files: known?.files || [],
       delivered: () => {
         known?.delivered();
+        for (const g of given) this.deps.skills.usedIn(g.id, { chatId, step: null });
         this.repo.saveSetting(key, { place: root || '', skills: [...left, ...given.map((g) => ({ id: g.id, name: g.name }))] } satisfies Sent);
       },
     };

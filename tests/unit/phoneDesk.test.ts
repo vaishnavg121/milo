@@ -224,3 +224,17 @@ test('free models start from the phone only when nothing on the computer has to 
   await phone.answer('phone.free', { chatId: CHAT });
   assert.deepEqual(calls, [['agent.connect', { workspaceId: 'w2' }]]);
 });
+
+test('a phone reads and switches the skills on the computer, and decides nothing else about them', async () => {
+  const skills = [{ id: 'layout', on: true }, { id: 'odd', on: false, doubts: ['It asks for keys.'] }];
+  const view = { skills, folders: [{ path: 'C:/Users/ann/skills', count: 2 }], quick: true, news: [], looked: null };
+  const { phone } = desk({ 'skills.view': view, 'skills.set': view, 'skills.text': { text: 'Use spacing' } });
+  assert.deepEqual(await phone.answer('skills.view', {}), { ...view, folders: [] });
+  assert.deepEqual(await phone.answer('skills.set', { id: 'layout', on: false }), { ...view, folders: [] });
+  assert.deepEqual(await phone.answer('skills.text', { chatId: null, id: 'layout' }), { text: 'Use spacing' });
+  await assert.rejects(phone.answer('skills.text', { chatId: null, id: 'other' }), /not there/);
+  await assert.rejects(phone.answer('skills.set', { id: 'odd', on: true }), /on your computer/);
+  await phone.answer('skills.set', { id: 'odd', on: false });
+  for (const [op, input] of [['skills.find', { words: 'design' }], ['skills.keep', { id: 'layout', hash: 'a'.repeat(64) }], ['skills.update', { id: 'layout', hash: 'a'.repeat(64) }], ['skills.remove', { id: 'layout' }], ['skills.quick', { on: true }], ['skills.use', { chatId: CHAT, id: 'layout', hash: null, scripts: true }]] as const)
+    await assert.rejects(phone.answer(op, input), /only be done on your computer/);
+});

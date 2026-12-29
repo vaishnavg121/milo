@@ -441,7 +441,7 @@ export const schemas = {
   snapshot: empty,
   'ui.route': z.union([
     z.strictObject({
-      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins']),
+      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins', 'skills']),
     }),
     z.strictObject({ page: z.enum(['chat', 'project']), id }),
   ]),
@@ -680,6 +680,12 @@ export const schemas = {
   'voice.audio': z.strictObject({ id, pcm: z.instanceof(Uint8Array).refine((d) => d.byteLength <= 2_000_000 && d.byteLength % 2 === 0, 'This is not sound.'), cut: z.number().int().min(0) }),
   'voice.stop': z.strictObject({ id }),
   'skills.view': z.strictObject({}),
+  'skills.find': z.strictObject({ words: z.string().trim().min(2).max(60) }),
+  'skills.open': z.strictObject({ id: skill }),
+  'skills.keep': z.strictObject({ id: skill, hash: z.string().regex(/^[0-9a-f]{64}$/) }),
+  'skills.look': z.strictObject({ now: z.boolean() }),
+  'skills.news': z.strictObject({ id: skill }),
+  'skills.update': z.strictObject({ id: skill, hash: z.string().regex(/^[0-9a-f]{64}$/) }),
   'skills.chat': z.strictObject({ chatId: id, draft: z.string().max(4000) }),
   'skills.search': z.strictObject({ chatId: id, words: z.string().trim().min(2).max(60) }),
   'skills.fetch': z.strictObject({ chatId: id, id: skill }),

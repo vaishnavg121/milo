@@ -87,3 +87,29 @@
 .plan-wanted small { color: var(--secondary); }
 .plan-wanted-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .media-link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
+
+/* The page for skills. */
+.skills-page .plugins-body { display: grid; align-content: start; gap: var(--space-4); max-width: 980px; width: 100%; }
+.skills-page p { margin: 0; }
+.skills-page .plugins-body > * { min-width: 0; }
+.skills-search { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); border-radius: var(--radius); background: var(--surface); color: var(--muted); }
+.skills-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; padding: var(--space-3) 0; }
+.skills-search:focus-within { outline: 2px solid var(--accent); }
+.skills-search input:focus { outline: none; }
+.skill-kinds { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.skill-kinds button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--secondary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.skill-kinds button:hover { background: var(--hover); color: var(--text); }
+.skill-kinds button[aria-pressed='true'] { background: var(--selected, var(--hover)); border-color: transparent; color: var(--text); font-weight: 600; }
+.skill-kinds small { color: var(--muted); }
+.skills-page .skill-list > li:first-child { border-top: 0; }
+.skills-page .skill-list > li > svg { margin-top: 2px; color: var(--muted); }
+.skills-empty { display: grid; justify-items: start; gap: var(--space-4); padding: var(--space-6) 0; color: var(--secondary); }
+.skills-news { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); color: var(--secondary); }
+.skills-news > div, .skills-news li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.skills-news ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.skills-news li > span { min-width: 0; overflow-wrap: anywhere; }
+.skills-news strong { color: var(--text); }
+.skills-news .button { flex: none; }
+.skill-diff .is-new { color: var(--success, var(--accent-text)); }
+.skill-diff .is-gone { color: var(--danger); }
+.skill-diff .is-cut { color: var(--muted); }

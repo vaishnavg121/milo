@@ -8,12 +8,12 @@ import { request } from '../state';
 import { SettingsGroup } from './SettingsControls';
 import { Button, Dialog } from './ui';
 
-const from = (s: Skill) =>
+export const from = (s: Skill) =>
   s.origin === 'own' ? (s.source === 'This project' ? 'From this project' : `Yours, from ${s.source}`) : `${s.origin === 'approved' ? 'Approved before, from' : 'Found online,'} ${s.source}${s.installs ? `, ${s.installs.toLocaleString()} installs` : ''}${s.stars ? `, ${s.stars.toLocaleString()} stars` : ''}`;
-const first = (text: string) => (/^.{20,220}?[.!?](?=\s|$)/.exec(text)?.[0] || (text.length > 220 ? `${text.slice(0, 220)}…` : text));
+export const first = (text: string) => (/^.{20,220}?[.!?](?=\s|$)/.exec(text)?.[0] || (text.length > 220 ? `${text.slice(0, 220)}…` : text));
 
 /** What Skills Directory's scan said, if that is where it is listed. A good grade is a sign, not proof. */
-function Grade({ skill }: { skill: Skill }) {
+export function Grade({ skill }: { skill: Skill }) {
   if (skill.grade === undefined) return null;
   return (
     <small className="skill-grade" title="Skills Directory scanned the text of this skill. A good grade means that few warning signs were found, not that it is safe.">
@@ -23,7 +23,7 @@ function Grade({ skill }: { skill: Skill }) {
 }
 
 /** What Milo did before it offered a skill from the internet. */
-function Checks({ skill }: { skill: Skill }) {
+export function Checks({ skill }: { skill: Skill }) {
   if (!skill.checks?.length) return null;
   return (
     <details className="skill-checks">
@@ -34,7 +34,7 @@ function Checks({ skill }: { skill: Skill }) {
   );
 }
 /** Those that Milo looked at and did not take, with the reason. */
-function Dropped({ skills }: { skills: DroppedSkill[] | undefined }) {
+export function Dropped({ skills }: { skills: DroppedSkill[] | undefined }) {
   if (!skills?.length) return null;
   return (
     <details className="skill-dropped">
@@ -43,10 +43,10 @@ function Dropped({ skills }: { skills: DroppedSkill[] | undefined }) {
     </details>
   );
 }
-const helped = (s: Skill) => (s.used?.helped ? `It helped in ${s.used.helped} of ${s.used.times} ${s.used.times === 1 ? 'step' : 'steps'} before.` : '');
+export const helped = (s: Skill) => (s.used?.helped ? `It helped in ${s.used.helped} of ${s.used.times} ${s.used.times === 1 ? 'step' : 'steps'} before.` : '');
 
 /** The whole skill as an agent reads it. Plain text on purpose: a rendered page would hide comments. */
-function SkillReader({ skill, chatId, close }: { skill: Skill; chatId: string | null; close: () => void }) {
+export function SkillReader({ skill, chatId, close }: { skill: Skill; chatId: string | null; close: () => void }) {
   const [read, setRead] = useState<SkillText | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -56,13 +56,13 @@ function SkillReader({ skill, chatId, close }: { skill: Skill; chatId: string | 
   }, [skill.id, chatId]);
   return <Dialog title={skill.name} close={close} wide><SkillText skill={skill} read={read} error={error} /></Dialog>;
 }
-function SkillText({ skill, read, error: failed }: { skill: Skill; read: SkillText | null; error: string }) {
+export function SkillText({ skill, read, error: failed }: { skill: Skill; read: SkillText | null; error: string }) {
   const [error, setError] = useState('');
   const [small, setSmall] = useState(false);
   const short = read?.short;
   return (
     <div className="skill-reader">
-      <p>{from(skill)}. This is the exact text that agents get.</p>
+      <p>{from(skill)}. {small ? 'This is the part of the text that free and local models get.' : 'This is the exact text that agents get.'}</p>
       {skill.teaches && <p>{skill.teaches}</p>}
       <Grade skill={skill} />
       <Checks skill={skill} />
@@ -323,33 +323,26 @@ function ChatSkillsDialog({ chatId, first: start, change, close }: { chatId: str
   );
 }
 
-/** Settings → AI & Agents → Skills. */
+/** Settings → AI & Agents → Skills: where they come from. The skills themselves have a page of their own. */
 export function SkillSettings() {
   const [view, setView] = useState<SkillsView | null>(null);
   const [error, setError] = useState('');
-  const [reading, setReading] = useState<string | null>(null);
   const act = useCallback((work: Promise<SkillsView | null>) => {
     setError('');
     void work.then((v) => v && setView(v)).catch((e: Error) => setError(e.message));
   }, []);
   useEffect(() => act(request('skills.view', {})), [act]);
-  const open = view?.skills.find((s) => s.id === reading);
-  const doubtful = view?.skills.filter((s) => s.doubts?.length && !s.on) || [];
-  const lists = [
-    { title: 'Yours', none: 'None yet. Milo also looks in the usual skill folders of Claude Code, Codex and OpenCode.', skills: view?.skills.filter((s) => s.origin === 'own') || [] },
-    { title: 'Approved by you', none: 'None yet. Skills from the internet that you approve are kept here for your next projects.', skills: view?.skills.filter((s) => s.origin !== 'own') || [] },
-  ];
   return (
-    <SettingsGroup id="skills" icon={<GraduationCap size={20} />} title="Skills" description="Guides that make agents better at one kind of work. Milo mode picks the ones that fit and shows them in the plan. In Work, choose them in the message box.">
+    <SettingsGroup id="skills" icon={<GraduationCap size={20} />} title="Skills" description="Guides that make agents better at one kind of work. Read them, switch them on or off and find more on the Skills page.">
+      <div className="free-part">
+        <Button onClick={() => window.dispatchEvent(new CustomEvent('milo:go', { detail: { page: 'skills' } }))}>Open the Skills page{view && view.skills.length > 0 ? ` (${view.skills.length})` : ''}</Button>
+      </div>
       <div className="free-part">
         <label className="skill-quick">
           <input type="checkbox" role="switch" checked={view?.quick ?? true} disabled={!view} onChange={(e) => act(request('skills.quick', { on: e.target.checked }))} />
           <span><strong>Quick projects may use skills from the internet</strong><small>Without a question, but only those that pass every check of Milo, and never their scripts. The project shows which ones it uses. Only a few general words are sent to look for them.</small></span>
         </label>
       </div>
-      {doubtful.length > 0 && (
-        <p role="note" className="skill-doubt"><TriangleAlert size={15} aria-hidden="true" /> {doubtful.length === 1 ? 'One skill on this computer is off' : `${doubtful.length} skills on this computer are off`} in Milo, because something in {doubtful.length === 1 ? 'it' : 'them'} could do harm. Read what Milo found below, and switch on what you trust. Nothing was changed in your folders.</p>
-      )}
       <div className="free-part">
         <div className="free-part-head">
           <h3>Your folders</h3>
@@ -365,26 +358,7 @@ export function SkillSettings() {
           </div>
         ))}
       </div>
-      {lists.map((l) => (
-        <div className="free-part" key={l.title}>
-          <div className="free-part-head"><h3>{l.title}</h3></div>
-          {view && !l.skills.length && <p className="muted">{l.none}</p>}
-          <ul className="skill-list" aria-label={l.title}>
-            {l.skills.map((s) => (
-              <li key={s.id}>
-                <input type="checkbox" role="switch" aria-label={`Agents may use ${s.name}`} checked={s.on} onChange={(e) => act(request('skills.set', { id: s.id, on: e.target.checked }))} />
-                <div><strong>{s.name}</strong><span>{first(s.about)}</span><small>{from(s)}{helped(s) && `. ${helped(s)}`}</small><Grade skill={s} /><Checks skill={s} />{s.doubts && <ul className="skill-notes is-risky">{s.doubts.map((d) => <li key={d}><TriangleAlert size={14} aria-hidden="true" />{d}</li>)}</ul>}</div>
-                <span className="skill-actions">
-                  <Button variant="ghost" aria-label={`Read ${s.name}`} onClick={() => setReading(s.id)}>Read</Button>
-                  {s.origin === 'approved' && <Button variant="ghost" aria-label={`Remove ${s.name}`} onClick={() => act(request('skills.remove', { id: s.id }))}>Remove</Button>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
       {error && <p role="alert" className="inline-error">{error}</p>}
-      {open && <SkillReader skill={open} chatId={null} close={() => setReading(null)} />}
     </SettingsGroup>
   );
 }

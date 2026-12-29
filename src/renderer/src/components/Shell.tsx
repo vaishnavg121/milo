@@ -5,6 +5,7 @@ import {
   Puzzle,
   ChevronRight,
   Folder,
+  GraduationCap,
   MessageSquarePlus,
   Minus,
   PanelLeftClose,
@@ -377,6 +378,15 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           >
             <Puzzle size={18} />
             <span>Plugins</span>
+          </button>
+          <button
+            className={`nav-item ${route.page === 'skills' ? 'active' : ''}`}
+            aria-label="Skills"
+            title="Skills: guides for your agents"
+            onClick={() => navigate({ page: 'skills' })}
+          >
+            <GraduationCap size={18} />
+            <span>Skills</span>
           </button>
           <button className="nav-item" aria-label="Search" title="Search · Ctrl+K" onClick={search}>
             <Search size={18} />

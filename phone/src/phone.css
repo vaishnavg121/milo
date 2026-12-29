@@ -1189,3 +1189,13 @@ html,
 .phone-internet strong { color: var(--text); font-size: 13px; }
 .phone-internet p:empty { display: none; }
 .phone-internet .button { min-height: 46px; }
+
+/* The page for skills, shared with the computer: here the page around it scrolls. */
+.phone-skills { display: grid; align-content: start; gap: 14px; padding: 4px 18px 28px; }
+.phone-skills > * { min-width: 0; }
+.phone-skills > p { margin: 0; }
+.phone-skills .plugins-view { height: auto; padding: 0; overflow: visible; background: none; border: 0; box-shadow: none; }
+.phone-skills .plugins-body { overflow: visible; padding: 0; }
+.phone-skills .skill-kinds { flex-wrap: nowrap; overflow-x: auto; margin: 0 -18px; padding: 0 18px; scrollbar-width: none; }
+.phone-skills .skill-kinds button { flex: none; min-height: 40px; }
+.phone-skills .skills-search input { min-height: 44px; font-size: 16px; }

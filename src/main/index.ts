@@ -1658,6 +1658,12 @@ async function dispatch(operation: Operation, input: any) {
     case 'voice.audio': return voice.audio(input.id, input.pcm, input.cut);
     case 'voice.stop': return voice.stop(input.id);
     case 'skills.view': return skills.view();
+    case 'skills.find': return skills.find(input.words);
+    case 'skills.open': return skills.open(input.id);
+    case 'skills.keep': return skills.keepRead(input.id, input.hash);
+    case 'skills.look': return skills.lookForNews(input.now);
+    case 'skills.news': return skills.news(input.id);
+    case 'skills.update': return skills.update(input.id, input.hash);
     case 'skills.chat': return chatSkills.view(input.chatId, input.draft);
     case 'skills.search': return chatSkills.search(input.chatId, input.words);
     case 'skills.fetch': return chatSkills.fetch(input.chatId, input.id);
@@ -2383,6 +2389,7 @@ if (ownInstance)
       });
       skills = new SkillService(repository, {
         root: join(app.getPath('userData'), 'skills'),
+        titles: () => new Map(repository.snapshot().chats.map((c) => [c.id, c.title])),
         home: process.env.MILO_TEST_DATA ? null : app.getPath('home'),
         fetch: (url, init) => net.fetch(url, init),
       });

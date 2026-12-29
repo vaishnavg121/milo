@@ -12,6 +12,7 @@ import { barsFor, leaveApp, onPhoneEvents } from './native';
 import { usePages } from './pages';
 import { Projects } from './Projects';
 import { Settings } from './Settings';
+import { Skills } from './Skills';
 import { Sidebar } from './Sidebar';
 import { Home, Start, useUnsent } from './Start';
 import { look } from './update';
@@ -116,6 +117,8 @@ export function App() {
           <Files connect={connect} at={page} menu={openMenu} go={go} back={back} />
         ) : page.page === 'file' ? (
           <FilePage key={page.file.project + page.file.path} file={page.file} back={back} />
+        ) : page.page === 'skills' ? (
+          <Skills back={back} open={openChat} connect={connect} />
         ) : page.page === 'settings' ? (
           <Settings back={back} connect={connect} />
         ) : (
